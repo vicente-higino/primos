@@ -1,6 +1,6 @@
 # Primos Restaurant Operations Prototype
 
-This repository contains the initial single-device prototype for the restaurant operations system.
+This repository contains an incremental local-first prototype for the restaurant operations system.
 
 ## Run locally
 
@@ -57,4 +57,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-The next implementation milestone is the operational layer: role-aware workflows and improved station controls, followed by cashier and inventory in separate commits.
+The next implementation milestone is role-aware staff workflows, followed by cashier, delivery, and inventory in separate commits.

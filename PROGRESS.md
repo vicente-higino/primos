@@ -42,3 +42,4 @@ The dashboard now reads and writes orders through a local SQLite API. Production
 - 2026-12-14 — Added local `devices` commands to list or revoke paired browser tokens. Next: serve the built interface over TLS for a controlled LAN deployment. No tests or build have been run.
 - 2026-12-14 — Added production static serving, TLS certificate/key configuration, non-loopback TLS enforcement, and basic response security headers. Documented build/start and tablet pairing. No build or tests have been run.
 - 2026-12-14 — Added versioned station-ticket and station-event tables, per-station start/ready actions, Packing dependency enforcement, and aggregate order-ready handling. The kitchen filters now show pending work and station progress. No build or tests have been run.
+- 2026-12-14 — Updated the run guide to reflect the current local-first, multi-screen architecture and the next milestone. No build or tests have been run.
