@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
-import { advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, getOrders, resetDemoOrders } from "./api"
+import { advanceOrder as advanceOrderRequest, ApiError, clearDeviceToken, createOrder as createOrderRequest, getOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
 import { menuItems, stations, stationsForOrder } from "./domain"
 import type { OrderSource, OrderStatus, RestaurantOrder, Station } from "./domain"
 import "./App.css"
@@ -116,8 +116,70 @@ function OrderCard({
   )
 }
 
+function DevicePairing({ onPaired }: { onPaired: () => void }) {
+  const [deviceName, setDeviceName] = useState("Cozinha 1")
+  const [pairingCode, setPairingCode] = useState("")
+  const [serverOnline, setServerOnline] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    let stopped = false
+    const checkServer = async () => {
+      try {
+        await getServerHealth()
+        if (!stopped) setServerOnline(true)
+      } catch {
+        if (!stopped) setServerOnline(false)
+      }
+    }
+    void checkServer()
+    const interval = window.setInterval(() => void checkServer(), 5_000)
+    return () => {
+      stopped = true
+      window.clearInterval(interval)
+    }
+  }, [])
+
+  async function submitPairing(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSaving(true)
+    setError("")
+    try {
+      await pairDevice(pairingCode, deviceName)
+      onPaired()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Não foi possível parear o dispositivo.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <main className="pairing-screen">
+      <section className="pairing-card">
+        <div className="pairing-brand"><div className="brand-mark">P<span>.</span></div><div><strong>PRIMOS</strong><small>OPERAÇÃO LOCAL</small></div></div>
+        <div className="pairing-icon">⌘</div>
+        <div className="eyebrow">ACESSO AO RESTAURANTE</div>
+        <h1>Parear dispositivo</h1>
+        <p className="pairing-description">Conecte esta tela ao servidor local para acessar a fila de pedidos.</p>
+        <div className={`pairing-server ${serverOnline ? "pairing-server-online" : ""}`}><span className={`online-indicator ${serverOnline ? "" : "offline-indicator"}`} />{serverOnline ? "Servidor local encontrado" : "Aguardando servidor local"}</div>
+        <form onSubmit={submitPairing}>
+          <label className="field-label">Identificação desta tela<input value={deviceName} maxLength={60} onChange={(event) => setDeviceName(event.target.value)} placeholder="Ex.: Caixa, Cozinha 1" /></label>
+          <label className="field-label">Código exibido no servidor<input className="pairing-code-input" value={pairingCode} onChange={(event) => setPairingCode(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" placeholder="00000000" /></label>
+          {error && <p className="pairing-error" role="alert">{error}</p>}
+          <button className="add-order-button pairing-submit" type="submit" disabled={!serverOnline || pairingCode.length !== 8 || !deviceName.trim() || saving}>{saving ? "Conectando…" : "Conectar dispositivo"}<span>→</span></button>
+        </form>
+        <div className="pairing-help">No computador do servidor, copie o código de pareamento mostrado no terminal. Um novo código é gerado sempre que o servidor reinicia.</div>
+      </section>
+      <div className="pairing-footer"><span className="online-indicator"/>Conexão protegida por pareamento local</div>
+    </main>
+  )
+}
+
 function App() {
   const [orders, setOrders] = useState<RestaurantOrder[]>([])
+  const [isPaired, setIsPaired] = useState(hasDeviceToken)
   const [apiState, setApiState] = useState<"connecting" | "online" | "offline">("connecting")
   const [apiError, setApiError] = useState("")
   const [refreshKey, setRefreshKey] = useState(0)
@@ -133,6 +195,7 @@ function App() {
   const dataRevision = useRef(0)
 
   useEffect(() => {
+    if (!isPaired) return
     let stopped = false
     const refresh = async () => {
       const startedAtRevision = dataRevision.current
@@ -143,8 +206,13 @@ function App() {
           setApiState("online")
           setApiError("")
         }
-      } catch {
+      } catch (error) {
         if (!stopped) {
+          if (error instanceof ApiError && error.status === 401) {
+            clearDeviceToken()
+            setIsPaired(false)
+            return
+          }
           setApiState("offline")
           setApiError("Não foi possível conectar ao servidor local. Os pedidos não podem ser alterados enquanto ele estiver indisponível.")
         }
@@ -156,7 +224,7 @@ function App() {
       stopped = true
       window.clearInterval(interval)
     }
-  }, [refreshKey])
+  }, [isPaired, refreshKey])
   useEffect(() => {
     const interval = window.setInterval(() => setClock(Date.now()), 30_000)
     return () => window.clearInterval(interval)
@@ -170,6 +238,8 @@ function App() {
   const lateCount = activeOrders.filter((order) => timeUntil(order.promisedAt) < 0 && order.status !== "ready").length
   const preparingCount = activeOrders.filter((order) => order.status === "preparing").length
   const readyCount = activeOrders.filter((order) => order.status === "ready").length
+
+  if (!isPaired) return <DevicePairing onPaired={() => { setIsPaired(true); setRefreshKey((current) => current + 1) }} />
 
   async function advanceOrder(id: string) {
     const current = orders.find((order) => order.id === id)

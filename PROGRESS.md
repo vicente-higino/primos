@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**Milestone 5 — browser screens use local SQLite API**
+**Milestone 6 — per-device pairing for local API**
 
 - [x] Initialize Git repository.
 - [x] Add a React + TypeScript + Vite app in `app/`.
@@ -12,12 +12,15 @@
 - [x] Add a local HTTP API and SQLite-backed order records.
 - [x] Store one demo fixture in JSON and seed the API; start the API and Vite with `npm run dev`.
 - [x] Connect browser screens to the API and remove browser order storage.
-- [ ] Add device pairing/access control before enabling LAN access.
+- [x] Require a paired device token for order API routes.
+- [x] Add schema-versioned migrations and a terminal pairing code.
+- [ ] Add production serving, TLS, and controlled LAN access.
+- [ ] Add a way to inspect/revoke paired devices.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
 ## Prototype boundary
 
-The dashboard now reads and writes orders through a local SQLite API. It still binds to the same computer only; safe access from kitchen tablets and other LAN devices needs pairing/access control first. External ordering, cashier, inventory, and delivery features are still future milestones.
+The dashboard now reads and writes orders through a local SQLite API. It still binds to the same computer only. Pairing is in place; production serving, TLS, and managed LAN access are still needed for kitchen tablets. External ordering, cashier, inventory, and delivery features are still future milestones.
 
 ## Change log
 
@@ -31,3 +34,4 @@ The dashboard now reads and writes orders through a local SQLite API. It still b
 - 2026-12-14 — Hardened order creation for concurrent clients by allocating order numbers on the API; demo fixture numbers remain fixed during seeding/reset. Next: switch the dashboard to API reads and writes.
 - 2026-12-14 — Switched the dashboard to API-backed loads, order creation, status changes, demo reset, and five-second refresh. Browser order storage is removed; connection failures are shown and writes are disabled. Next: add safe device pairing before LAN access. No tests have been added or run.
 - 2026-12-14 — Added connection health/error UI, disabled writes when the API is offline, and removed the browser-only order store. New order IDs have a fallback for non-secure LAN browser origins. Next: device pairing/access control. No tests or build have been run.
+- 2026-12-14 — Added schema-versioned device storage, an eight-digit session pairing code, per-device bearer tokens, pairing UI, and basic attempt throttling. API data routes now require a paired token. LAN bind remains disabled by default; HTTPS and device revocation remain open. No tests or build have been run.

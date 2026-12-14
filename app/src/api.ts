@@ -1,8 +1,39 @@
 import type { RestaurantOrder, OrderStatus } from "./domain"
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+const deviceTokenKey = "primos-device-token-v1"
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+    this.name = "ApiError"
+  }
+}
+
+function storedDeviceToken(): string | null {
+  try {
+    return localStorage.getItem(deviceTokenKey)
+  } catch {
+    return null
+  }
+}
+
+export function hasDeviceToken(): boolean {
+  return Boolean(storedDeviceToken())
+}
+
+export function clearDeviceToken(): void {
+  try {
+    localStorage.removeItem(deviceTokenKey)
+  } catch {
+    // Keep the app usable in private browser modes with restricted storage.
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit, authenticated = true): Promise<T> {
   const headers = new Headers(init?.headers)
   headers.set("content-type", "application/json")
+  const token = authenticated ? storedDeviceToken() : null
+  if (token) headers.set("authorization", `Bearer ${token}`)
   const response = await fetch(path, {
     ...init,
     headers,
@@ -12,9 +43,25 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const message = value && typeof value === "object" && "error" in value && typeof value.error === "string"
       ? value.error
       : `Falha na API (${response.status})`
-    throw new Error(message)
+    throw new ApiError(message, response.status)
   }
   return value as T
+}
+
+export function getServerHealth(): Promise<{ ok: boolean; database: string }> {
+  return request<{ ok: boolean; database: string }>("/api/health", undefined, false)
+}
+
+export async function pairDevice(pairingCode: string, deviceName: string): Promise<void> {
+  const result = await request<{ token: string }>("/api/pair", {
+    method: "POST",
+    body: JSON.stringify({ pairingCode, deviceName }),
+  }, false)
+  try {
+    localStorage.setItem(deviceTokenKey, result.token)
+  } catch {
+    throw new Error("Este navegador não permite salvar o pareamento. Ative o armazenamento local e tente novamente.")
+  }
 }
 
 export function getOrders(): Promise<RestaurantOrder[]> {

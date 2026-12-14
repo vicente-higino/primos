@@ -12,7 +12,7 @@ npm install
 npm run dev
 ```
 
-Open the local address printed by Vite. `npm run dev` starts both Vite and the local API. The API creates `app/data/restaurant.sqlite` and loads the shared sample orders on first launch. Order changes now persist in that database and refresh across tabs connected to the same local API.
+Open the local address printed by Vite. `npm run dev` starts both Vite and the local API. The API creates `app/data/restaurant.sqlite` and loads the shared sample orders on first launch. Order changes now persist in that database and refresh across tabs connected to the same local API. The first screen asks for a device name and the eight-digit pairing code printed by the API in the terminal.
 
 ## Prototype features
 
@@ -24,11 +24,11 @@ Open the local address printed by Vite. `npm run dev` starts both Vite and the l
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. It has no LAN access yet, real channel/payment/fiscal integrations, user authentication, stock ledger, or real menu administration. The API listens on this computer only until device pairing/access control is implemented. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access, but there is no device management/revocation screen yet. The API still listens on this computer only. Do not expose it to a LAN until production serving, HTTPS, and access controls are configured. Channel/payment/fiscal integrations, stock ledger, and real menu administration are not implemented. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-The next implementation milestone is adding device pairing/access control before enabling use from kitchen tablets over the LAN.
+The next implementation milestone is production serving with TLS and carefully controlled LAN access for kitchen tablets.

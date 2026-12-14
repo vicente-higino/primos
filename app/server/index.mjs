@@ -1,4 +1,5 @@
 import { createServer } from "node:http"
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -11,48 +12,69 @@ const databasePath = resolve(dataDirectory, "restaurant.sqlite")
 const demoOrdersPath = resolve(appDirectory, "shared", "demo-orders.json")
 const port = Number(process.env.API_PORT ?? 3001)
 const host = process.env.API_HOST ?? "127.0.0.1"
+const pairingCode = String(randomInt(0, 100_000_000)).padStart(8, "0")
+const pairingCodeHash = createHash("sha256").update(pairingCode).digest()
+const pairingAttempts = new Map()
 
 mkdirSync(dataDirectory, { recursive: true })
 
 const database = new DatabaseSync(databasePath)
-database.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
-  PRAGMA busy_timeout = 5000;
+database.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")
 
-  CREATE TABLE IF NOT EXISTS orders (
-    id TEXT PRIMARY KEY,
-    number TEXT NOT NULL UNIQUE,
-    source TEXT NOT NULL,
-    customer TEXT NOT NULL,
-    order_type TEXT NOT NULL,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    promised_at TEXT NOT NULL,
-    total REAL NOT NULL CHECK (total >= 0),
-    updated_at TEXT NOT NULL
-  );
+const migrations = [
+  `
+    CREATE TABLE IF NOT EXISTS orders (
+      id TEXT PRIMARY KEY,
+      number TEXT NOT NULL UNIQUE,
+      source TEXT NOT NULL,
+      customer TEXT NOT NULL,
+      order_type TEXT NOT NULL,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      promised_at TEXT NOT NULL,
+      total REAL NOT NULL CHECK (total >= 0),
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS order_lines (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      quantity INTEGER NOT NULL CHECK (quantity > 0),
+      notes TEXT,
+      stations_json TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS order_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      from_status TEXT,
+      to_status TEXT NOT NULL,
+      changed_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS order_events_order_id_idx ON order_events(order_id, id);
+    CREATE INDEX IF NOT EXISTS orders_created_at_idx ON orders(created_at);
+  `,
+  `
+    CREATE TABLE IF NOT EXISTS devices (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    );
+  `,
+]
 
-  CREATE TABLE IF NOT EXISTS order_lines (
-    id TEXT PRIMARY KEY,
-    order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    quantity INTEGER NOT NULL CHECK (quantity > 0),
-    notes TEXT,
-    stations_json TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS order_events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-    from_status TEXT,
-    to_status TEXT NOT NULL,
-    changed_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS order_events_order_id_idx ON order_events(order_id, id);
-  CREATE INDEX IF NOT EXISTS orders_created_at_idx ON orders(created_at);
-`)
+const currentSchemaVersion = database.prepare("PRAGMA user_version").get().user_version
+for (let index = currentSchemaVersion; index < migrations.length; index += 1) {
+  database.exec("BEGIN IMMEDIATE")
+  try {
+    database.exec(migrations[index])
+    database.exec(`PRAGMA user_version = ${index + 1}`)
+    database.exec("COMMIT")
+  } catch (error) {
+    database.exec("ROLLBACK")
+    throw error
+  }
+}
 
 const orderSources = new Set(["Counter", "WhatsApp", "iFood", "Kiosk", "Phone"])
 const orderTypes = new Set(["Dine in", "Pickup", "Delivery"])
@@ -68,6 +90,39 @@ function send(response, statusCode, value) {
     "cache-control": "no-store",
   })
   response.end(body)
+}
+
+function hashToken(token) {
+  return createHash("sha256").update(token).digest()
+}
+
+function hasValidDeviceToken(request) {
+  const authorization = request.headers.authorization ?? ""
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : ""
+  if (!token) return false
+
+  const candidate = hashToken(token)
+  const devices = database.prepare("SELECT token_hash FROM devices").all()
+  return devices.some((device) => timingSafeEqual(candidate, Buffer.from(device.token_hash, "hex")))
+}
+
+function pairingRateLimit(ip) {
+  const attempt = pairingAttempts.get(ip)
+  if (!attempt) return 0
+  const now = Date.now()
+  if (attempt.blockedUntil > now) return attempt.blockedUntil - now
+  if (attempt.windowEndsAt <= now) pairingAttempts.delete(ip)
+  return 0
+}
+
+function recordPairingFailure(ip) {
+  const now = Date.now()
+  const attempt = pairingAttempts.get(ip)
+  const next = !attempt || attempt.windowEndsAt <= now
+    ? { failures: 1, windowEndsAt: now + 10 * 60_000, blockedUntil: 0 }
+    : { ...attempt, failures: attempt.failures + 1 }
+  if (next.failures >= 5) next.blockedUntil = now + 10 * 60_000
+  pairingAttempts.set(ip, next)
 }
 
 async function readJson(request) {
@@ -216,6 +271,39 @@ const server = createServer(async (request, response) => {
   if (request.method === "GET" && path === "/api/health") {
     return send(response, 200, { ok: true, database: "connected" })
   }
+  if (request.method === "POST" && path === "/api/pair") {
+    const ip = request.socket.remoteAddress ?? "unknown"
+    const waitMs = pairingRateLimit(ip)
+    if (waitMs) return send(response, 429, { error: "Muitas tentativas. Aguarde alguns minutos antes de tentar novamente." })
+    try {
+      const body = await readJson(request)
+      const submittedCode = typeof body?.pairingCode === "string" ? body.pairingCode : ""
+      const submittedHash = hashToken(submittedCode)
+      if (!timingSafeEqual(submittedHash, pairingCodeHash)) {
+        recordPairingFailure(ip)
+        return send(response, 401, { error: "Código de pareamento inválido" })
+      }
+
+      const token = randomBytes(32).toString("base64url")
+      const deviceId = randomUUID()
+      const deviceName = typeof body?.deviceName === "string" && body.deviceName.trim()
+        ? body.deviceName.trim().slice(0, 60)
+        : "Dispositivo"
+      database.prepare("INSERT INTO devices(id, name, token_hash, created_at) VALUES (?, ?, ?, ?)")
+        .run(deviceId, deviceName, hashToken(token).toString("hex"), new Date().toISOString())
+      pairingAttempts.delete(ip)
+      return send(response, 201, { token, deviceId, deviceName })
+    } catch (error) {
+      if (error instanceof SyntaxError || error.message === "Request body is too large") {
+        return send(response, 400, { error: error.message })
+      }
+      console.error("Could not pair device:", error)
+      return send(response, 500, { error: "Não foi possível parear este dispositivo" })
+    }
+  }
+  if (path.startsWith("/api/") && !hasValidDeviceToken(request)) {
+    return send(response, 401, { error: "Dispositivo não pareado" })
+  }
   if (request.method === "GET" && path === "/api/orders") {
     return send(response, 200, listOrders())
   }
@@ -268,6 +356,7 @@ const server = createServer(async (request, response) => {
 server.listen(port, host, () => {
   console.log(`Restaurant API listening on http://${host}:${port}`)
   console.log(`SQLite database: ${databasePath}`)
+  console.log(`Pairing code for this server session: ${pairingCode}`)
 })
 
 function close() {
