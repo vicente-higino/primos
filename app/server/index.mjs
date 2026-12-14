@@ -1,5 +1,5 @@
 import { createServer } from "node:http"
-import { mkdirSync } from "node:fs"
+import { mkdirSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseSync } from "node:sqlite"
@@ -8,6 +8,7 @@ const serverDirectory = dirname(fileURLToPath(import.meta.url))
 const appDirectory = resolve(serverDirectory, "..")
 const dataDirectory = resolve(appDirectory, "data")
 const databasePath = resolve(dataDirectory, "restaurant.sqlite")
+const demoOrdersPath = resolve(appDirectory, "shared", "demo-orders.json")
 const port = Number(process.env.API_PORT ?? 3001)
 const host = process.env.API_HOST ?? "127.0.0.1"
 
@@ -170,6 +171,26 @@ const saveOrder = database.transaction((order) => {
   `).run(order.id, order.status, now)
 })
 
+function makeDemoOrders() {
+  const now = Date.now()
+  return JSON.parse(readFileSync(demoOrdersPath, "utf8")).map(({ ageMinutes, promiseInMinutes, ...order }) => ({
+    ...order,
+    createdAt: new Date(now - ageMinutes * 60_000).toISOString(),
+    promisedAt: new Date(now + promiseInMinutes * 60_000).toISOString(),
+  }))
+}
+
+function restoreDemoOrders() {
+  database.exec("DELETE FROM orders")
+  const demoOrders = makeDemoOrders()
+  for (const order of demoOrders) saveOrder(order)
+  return listOrders()
+}
+
+if (database.prepare("SELECT COUNT(*) AS count FROM orders").get().count === 0) {
+  restoreDemoOrders()
+}
+
 const advanceOrder = database.transaction((id, status) => {
   const order = database.prepare("SELECT status FROM orders WHERE id = ?").get(id)
   if (!order) return { error: "Order not found", statusCode: 404 }
@@ -193,6 +214,14 @@ const server = createServer(async (request, response) => {
   }
   if (request.method === "GET" && path === "/api/orders") {
     return send(response, 200, listOrders())
+  }
+  if (request.method === "POST" && path === "/api/demo/reset") {
+    try {
+      return send(response, 200, restoreDemoOrders())
+    } catch (error) {
+      console.error("Could not restore demo orders:", error)
+      return send(response, 500, { error: "Could not restore demo orders" })
+    }
   }
   if (request.method === "POST" && path === "/api/orders") {
     try {

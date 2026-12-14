@@ -12,7 +12,7 @@ npm install
 npm run dev
 ```
 
-Open the local address printed by Vite. The interface currently stores demo orders in that browser's local storage. The database API is being added in stages and is not connected to the interface yet.
+Open the local address printed by Vite. `npm run dev` starts both Vite and the local API. The API creates `app/data/restaurant.sqlite` and loads the shared sample orders on first launch. The dashboard still reads/writes browser storage until the next integration change.
 
 ## Prototype features
 

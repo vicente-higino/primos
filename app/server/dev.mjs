@@ -1,0 +1,35 @@
+import { spawn } from "node:child_process"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const appDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+const children = [
+  spawn(process.execPath, [resolve(appDirectory, "server", "index.mjs")], { stdio: "inherit", env: process.env }),
+  spawn(process.execPath, [resolve(appDirectory, "node_modules", "vite", "bin", "vite.js")], { stdio: "inherit", env: process.env }),
+]
+let stopping = false
+
+function stop(signal = "SIGINT") {
+  if (stopping) return
+  stopping = true
+  for (const child of children) {
+    if (!child.killed) child.kill(signal)
+  }
+}
+
+for (const child of children) {
+  child.once("error", (error) => {
+    console.error("Could not start the local app:", error)
+    stop()
+    process.exitCode = 1
+  })
+  child.once("exit", (code) => {
+    if (!stopping) {
+      process.exitCode = code ?? 1
+      stop()
+    }
+  })
+}
+
+process.once("SIGINT", () => stop("SIGINT"))
+process.once("SIGTERM", () => stop("SIGTERM"))
