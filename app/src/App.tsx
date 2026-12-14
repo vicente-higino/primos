@@ -1,121 +1,249 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useMemo, useState } from "react"
+import type { FormEvent } from "react"
+import { demoOrders } from "./demoData"
+import { menuItems, stations, stationsForOrder } from "./domain"
+import type { OrderSource, OrderStatus, RestaurantOrder, Station } from "./domain"
+import { loadOrders, saveOrders } from "./storage"
+import "./App.css"
 
-function App() {
-  const [count, setCount] = useState(0)
+type StationFilter = "Todas" | Station
+
+const statusLabels: Record<OrderStatus, string> = {
+  new: "Novo pedido",
+  preparing: "Em preparo",
+  ready: "Pronto",
+  completed: "Concluído",
+}
+
+const sourceLabels: Record<OrderSource, string> = {
+  Counter: "Balcão",
+  WhatsApp: "WhatsApp",
+  iFood: "iFood",
+  Kiosk: "Totem",
+  Phone: "Telefone",
+}
+
+function elapsedMinutes(date: string): number {
+  return Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / 60_000))
+}
+
+function timeUntil(date: string): number {
+  return Math.ceil((new Date(date).getTime() - Date.now()) / 60_000)
+}
+
+function money(value: number): string {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value)
+}
+
+function nextStatus(status: OrderStatus): OrderStatus {
+  if (status === "new") return "preparing"
+  if (status === "preparing") return "ready"
+  return "completed"
+}
+
+function nextAction(status: OrderStatus): string {
+  if (status === "new") return "Começar preparo"
+  if (status === "preparing") return "Marcar como pronto"
+  return "Finalizar pedido"
+}
+
+function OrderCard({
+  order,
+  station,
+  onAdvance,
+}: {
+  order: RestaurantOrder
+  station: StationFilter
+  onAdvance: (id: string) => void
+}) {
+  const minutes = elapsedMinutes(order.createdAt)
+  const remaining = timeUntil(order.promisedAt)
+  const late = remaining < 0 && order.status !== "ready"
+  const lines = station === "Todas" ? order.lines : order.lines.filter((line) => line.stations.includes(station))
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
+    <article className={`order-card ${late ? "is-late" : ""}`}>
+      <div className="order-card-top">
         <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
+          <div className="order-number">#{order.number}</div>
+          <div className="order-customer">{order.customer}</div>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+        <span className={`source-pill source-${order.source.toLowerCase().replace(" ", "-")}`}>
+          <span className="source-dot" />{sourceLabels[order.source]}
+        </span>
+      </div>
 
-      <div className="ticks"></div>
+      <div className="order-meta">
+        <span>{order.orderType === "Dine in" ? "Consumo no local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</span>
+        <span className={`status-pill status-${order.status}`}>{statusLabels[order.status]}</span>
+      </div>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+      <div className="ticket-lines">
+        {lines.map((line) => (
+          <div className="ticket-line" key={line.id}>
+            <span className="line-quantity">{line.quantity}×</span>
+            <span className="line-name">{line.name}{line.notes && <small>{line.notes}</small>}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="ticket-stations">
+        {stationsForOrder(order).map((assigned) => (
+          <span className={`station-tag ${station === assigned ? "station-tag-active" : ""}`} key={assigned}>{assigned}</span>
+        ))}
+      </div>
+
+      <div className="order-card-bottom">
+          <div className={`time-readout ${late ? "time-late" : ""}`}>
+          <span className="clock-icon">◷</span>
+          {order.status === "ready" ? `Pronto há ${minutes} min` : late ? `${Math.abs(remaining)} min atrasado` : `${minutes} min · ${remaining} min restantes`}
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        {order.status !== "completed" && (
+          <button className={`advance-button ${order.status === "preparing" ? "advance-primary" : ""}`} onClick={() => onAdvance(order.id)}>
+            {nextAction(order.status)} <span aria-hidden="true">→</span>
+          </button>
+        )}
+      </div>
+      <div className="progress-track"><span className={`progress-fill progress-${order.status}`} /></div>
+    </article>
+  )
+}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+function App() {
+  const [orders, setOrders] = useState<RestaurantOrder[]>(loadOrders)
+  const [activeView, setActiveView] = useState<"orders" | "kitchen">("orders")
+  const [stationFilter, setStationFilter] = useState<StationFilter>("Todas")
+  const [showNewOrder, setShowNewOrder] = useState(false)
+  const [customer, setCustomer] = useState("")
+  const [source, setSource] = useState<OrderSource>("Counter")
+  const [orderType, setOrderType] = useState<RestaurantOrder["orderType"]>("Dine in")
+  const [quantities, setQuantities] = useState<Record<string, number>>({})
+  const [clock, setClock] = useState(Date.now())
+
+  useEffect(() => saveOrders(orders), [orders])
+  useEffect(() => {
+    const interval = window.setInterval(() => setClock(Date.now()), 30_000)
+    return () => window.clearInterval(interval)
+  }, [])
+
+  const activeOrders = useMemo(() => orders.filter((order) => order.status !== "completed"), [orders, clock])
+  const visibleOrders = useMemo(() => {
+    const filtered = activeOrders.filter((order) => stationFilter === "Todas" || stationsForOrder(order).includes(stationFilter))
+    return filtered.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+  }, [activeOrders, stationFilter])
+  const lateCount = activeOrders.filter((order) => timeUntil(order.promisedAt) < 0 && order.status !== "ready").length
+  const preparingCount = activeOrders.filter((order) => order.status === "preparing").length
+  const readyCount = activeOrders.filter((order) => order.status === "ready").length
+
+  function advanceOrder(id: string) {
+    setOrders((current) => current.map((order) => order.id === id ? { ...order, status: nextStatus(order.status) } : order))
+  }
+
+  function updateQuantity(itemName: string, amount: number) {
+    setQuantities((current) => ({ ...current, [itemName]: Math.max(0, (current[itemName] ?? 0) + amount) }))
+  }
+
+  function createOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const lines = menuItems.flatMap((item) => {
+      const quantity = quantities[item.name] ?? 0
+      return quantity ? [{ id: crypto.randomUUID(), name: item.name, quantity, stations: item.stations }] : []
+    })
+    if (!lines.length) return
+
+    const latestNumber = orders.reduce((max, order) => Math.max(max, Number(order.number) || 0), 1047)
+    const now = new Date()
+    const order: RestaurantOrder = {
+      id: crypto.randomUUID(),
+      number: String(latestNumber + 1),
+      source,
+      customer: customer.trim() || (orderType === "Dine in" ? "Mesa sem identificação" : "Cliente"),
+      orderType,
+      lines,
+      status: "new",
+      createdAt: now.toISOString(),
+      promisedAt: new Date(now.getTime() + 20 * 60_000).toISOString(),
+      total: lines.reduce((sum, line) => sum + line.quantity * (menuItems.find((item) => item.name === line.name)?.price ?? 0), 0),
+    }
+    setOrders((current) => [order, ...current])
+    setShowNewOrder(false)
+    setCustomer("")
+    setQuantities({})
+    setActiveView("orders")
+    setStationFilter("Todas")
+  }
+
+  function resetDemo() {
+    setOrders(demoOrders)
+    setStationFilter("Todas")
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand-lockup">
+          <div className="brand-mark">P<span>.</span></div>
+          <div><strong>PRIMOS</strong><small>OPERAÇÃO</small></div>
+        </div>
+        <div className="restaurant-switcher"><span className="restaurant-avatar">P</span><span><strong>Restaurante Primos</strong><small>Unidade principal</small></span><span className="chevron">⌄</span></div>
+        <div className="nav-caption">RESTAURANTE</div>
+        <nav className="main-nav" aria-label="Navegação principal">
+          <button className={`nav-item ${activeView === "orders" ? "nav-active" : ""}`} onClick={() => setActiveView("orders")}><span className="nav-icon">▦</span>Pedidos<span className="nav-count">{activeOrders.length}</span></button>
+          <button className={`nav-item ${activeView === "kitchen" ? "nav-active" : ""}`} onClick={() => setActiveView("kitchen")}><span className="nav-icon">◫</span>Cozinha</button>
+          <button className="nav-item nav-disabled" title="Disponível em uma próxima etapa"><span className="nav-icon">▤</span>Caixa<span className="soon-label">depois</span></button>
+          <button className="nav-item nav-disabled" title="Disponível em uma próxima etapa"><span className="nav-icon">◉</span>Estoque<span className="soon-label">depois</span></button>
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="system-status"><span className="online-indicator"/><span><strong>Sistema local</strong><small>Este dispositivo</small></span><span className="status-check">✓</span></div>
+          <div className="profile-row"><div className="profile-avatar">VH</div><span><strong>Equipe Primos</strong><small>Gerenciador</small></span><button aria-label="Opções do perfil">···</button></div>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="topbar">
+          <div className="breadcrumbs"><span>Restaurante</span><b>/</b><strong>{activeView === "orders" ? "Pedidos" : "Cozinha"}</strong></div>
+          <div className="topbar-actions"><div className="service-status"><span className="online-indicator"/>Operação normal</div><span className="topbar-divider"/><span className="today-date">{new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", month: "short" }).format(new Date())}</span><button className="icon-button" aria-label="Notificações">♧<i/></button></div>
+        </header>
+
+        <div className="page-content">
+          <section className="page-heading">
+            <div><div className="eyebrow">{new Intl.DateTimeFormat("pt-BR", { weekday: "long" }).format(new Date()).toUpperCase()} · SERVIÇO DE HOJE</div><h1>{activeView === "orders" ? "Pedidos" : "Painel da cozinha"}<span className="live-badge"><i/> AO VIVO</span></h1><p>Acompanhe os pedidos e mantenha cada estação no ritmo.</p></div>
+            <div className="heading-actions"><button className="text-button" onClick={resetDemo}>Restaurar demonstração</button><button className="add-order-button" onClick={() => setShowNewOrder(true)}><span>＋</span> Novo pedido</button></div>
+          </section>
+
+          <section className="summary-grid" aria-label="Resumo dos pedidos">
+            <div className="summary-card"><div className="summary-label">PEDIDOS ATIVOS <span className="summary-icon icon-orders">▦</span></div><div className="summary-value">{activeOrders.length}<small> pedidos</small></div><div className="summary-foot"><span className="summary-dot dot-neutral"/>Entraram hoje</div></div>
+            <div className="summary-card"><div className="summary-label">EM PREPARO <span className="summary-icon icon-preparing">◷</span></div><div className="summary-value">{preparingCount}<small> pedidos</small></div><div className="summary-foot"><span className="summary-dot dot-blue"/>Nas estações</div></div>
+            <div className="summary-card"><div className="summary-label">PRONTOS <span className="summary-icon icon-ready">✓</span></div><div className="summary-value">{readyCount}<small> aguardando</small></div><div className="summary-foot"><span className="summary-dot dot-green"/>Retirada ou entrega</div></div>
+            <div className={`summary-card ${lateCount ? "summary-alert" : ""}`}><div className="summary-label">FORA DO PRAZO <span className="summary-icon icon-late">!</span></div><div className="summary-value">{lateCount}<small> pedidos</small></div><div className="summary-foot"><span className={`summary-dot ${lateCount ? "dot-red" : "dot-green"}`}/>{lateCount ? "Precisam de atenção" : "Tudo no prazo"}</div></div>
+          </section>
+
+          <section className="board-section">
+            <div className="board-header">
+              <div><h2>{activeView === "orders" ? "Fila de pedidos" : stationFilter === "Todas" ? "Todas as estações" : `Estação · ${stationFilter}`}</h2><p>Os pedidos mais antigos aparecem primeiro.</p></div>
+              <div className="board-tools"><div className="filter-select-wrap"><span>⌖</span><select aria-label="Filtrar por estação" value={stationFilter} onChange={(event) => setStationFilter(event.target.value as StationFilter)}><option value="Todas">Todas as estações</option>{stations.map((station) => <option value={station} key={station}>{station}</option>)}</select><span className="select-chevron">⌄</span></div><button className="view-toggle" onClick={() => setActiveView(activeView === "orders" ? "kitchen" : "orders")}><span>▤</span>{activeView === "orders" ? "Visão cozinha" : "Visão pedidos"}</button><button className="more-button" aria-label="Mais opções">···</button></div>
+            </div>
+            <div className="station-tabs"><button className={stationFilter === "Todas" ? "station-tab active-tab" : "station-tab"} onClick={() => setStationFilter("Todas")}>Todas <span>{activeOrders.length}</span></button>{stations.map((station) => { const count = activeOrders.filter((order) => stationsForOrder(order).includes(station)).length; return <button className={stationFilter === station ? "station-tab active-tab" : "station-tab"} key={station} onClick={() => setStationFilter(station)}>{station} <span>{count}</span></button> })}</div>
+            <div className="order-grid">
+              {visibleOrders.map((order) => <OrderCard key={order.id} order={order} station={stationFilter} onAdvance={advanceOrder} />)}
+              {!visibleOrders.length && <div className="empty-state"><span>✓</span><strong>Fila limpa</strong><p>Nenhum pedido aguardando nesta visualização.</p></div>}
+            </div>
+          </section>
+
+          <footer className="page-footer"><span><span className="online-indicator"/>Dados salvos neste dispositivo</span><button onClick={resetDemo}>Reiniciar dados de demonstração</button><span>Protótipo local · v0.1</span></footer>
+        </div>
+      </main>
+
+      {showNewOrder && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowNewOrder(false) }}><form className="new-order-modal" onSubmit={createOrder}>
+        <div className="modal-heading"><div><div className="eyebrow">ENTRADA MANUAL</div><h2>Adicionar pedido</h2><p>O pedido entra na fila da cozinha assim que for salvo.</p></div><button type="button" className="modal-close" aria-label="Fechar" onClick={() => setShowNewOrder(false)}>×</button></div>
+        <label className="field-label">Nome ou identificação<input autoFocus value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
+        <div className="form-row"><label className="field-label">Canal<select value={source} onChange={(event) => setSource(event.target.value as OrderSource)}><option value="Counter">Balcão</option><option value="Kiosk">Totem</option><option value="WhatsApp">WhatsApp</option><option value="iFood">iFood</option><option value="Phone">Telefone</option></select></label><label className="field-label">Tipo<select value={orderType} onChange={(event) => setOrderType(event.target.value as RestaurantOrder["orderType"])}><option value="Dine in">Consumo no local</option><option value="Pickup">Retirada</option><option value="Delivery">Entrega</option></select></label></div>
+        <div className="menu-picker-heading"><span className="field-label">Itens do pedido</span><small>Selecione os itens</small></div>
+        <div className="menu-picker">{menuItems.map((item) => <div className="menu-picker-item" key={item.name}><div className="menu-item-info"><strong>{item.name}</strong><small>{money(item.price)} · {item.stations.filter((s) => s !== "Packing").join(" + ")}</small></div><div className="quantity-control"><button type="button" aria-label={`Remover ${item.name}`} onClick={() => updateQuantity(item.name, -1)}>−</button><span>{quantities[item.name] ?? 0}</span><button type="button" aria-label={`Adicionar ${item.name}`} onClick={() => updateQuantity(item.name, 1)}>＋</button></div></div>)}</div>
+        <div className="modal-total"><span>Total estimado</span><strong>{money(menuItems.reduce((sum, item) => sum + item.price * (quantities[item.name] ?? 0), 0))}</strong></div>
+        <div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setShowNewOrder(false)}>Cancelar</button><button type="submit" className="add-order-button" disabled={!Object.values(quantities).some((quantity) => quantity > 0)}>Adicionar à fila <span>→</span></button></div>
+      </form></div>}
+    </div>
   )
 }
 

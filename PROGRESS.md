@@ -2,14 +2,15 @@
 
 ## Current milestone
 
-**Milestone 1 — order domain and local demo data**
+**Milestone 2 — first usable single-device prototype**
 
 - [x] Initialize Git repository.
 - [x] Add a React + TypeScript + Vite app in `app/`.
 - [x] Define the first order and station workflow.
-- [ ] Build the local order board and entry form.
-- [ ] Add kitchen station views and order-time indicators.
-- [ ] Record follow-up milestones for multi-device local server, integrations, cashier, and inventory.
+- [x] Build the local order board and entry form.
+- [x] Add kitchen station views and order-time indicators.
+- [ ] Replace browser-only storage with a shared local server/database.
+- [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
 ## Prototype boundary
 
@@ -19,3 +20,4 @@ The first slice is a UI prototype stored in the browser's local storage. It is i
 
 - 2026-12-13 — Initialized Git and scaffolded `app/` with React, TypeScript, and Vite. Dependencies are installed. No tests have been added or run.
 - 2026-12-13 — Added the canonical order, line item, status, channel, and prep-station types; demo menu/orders; and browser-local persistence. Next: build the order board and entry flow.
+- 2026-12-13 — Added the Portuguese operator dashboard, manual order form, station filters, order lifecycle actions, elapsed/promised-time indicators, and local persistence. All remain single-browser prototype behavior. No tests have been added or run.
