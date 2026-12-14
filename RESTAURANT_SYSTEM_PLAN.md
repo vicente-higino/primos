@@ -52,6 +52,8 @@ Manager┘                               ├─ integration workers     ├─ c
 
 Use a **modular monolith** initially: one deployable backend with clear modules and background workers, rather than many independently operated services. Make the clients browser-based and installable on kiosk/tablet/PC screens on the LAN. Use a relational database such as PostgreSQL for durable business records. Keep an append-only order event/audit history and a transactional outbox/queue for messages that must eventually reach external services. Add a small UPS, wired Ethernet for server and fixed screens, Wi-Fi coverage for tablets, and a separate guest Wi-Fi network.
 
+Connected screens should receive order and kitchen updates through an authenticated Server-Sent Events stream. Keep writes on the normal HTTP API, and reload an authoritative snapshot on connect/reconnect so a disconnected screen can recover events it missed.
+
 Prefer a local polling worker for iFood where supported, so the restaurant server does not need an inbound public endpoint. For WhatsApp inbound messages and status callbacks, use a small secured public bridge or a provider-managed connector that forwards signed events to the local system; do not expose the whole restaurant LAN. Keep any bridge stateless and queue events locally for processing. Document which functions stop during internet loss.
 
 ## Order flow and kitchen routing

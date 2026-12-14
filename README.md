@@ -57,4 +57,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-The next implementation milestone is migrating the current prototype persistence from SQLite to PostgreSQL, as specified in the system plan. Preserve existing orders and station history during migration; then continue with role-aware staff workflows, cashier, delivery, and inventory in separate commits.
+The next implementation milestone is migrating the current prototype persistence from SQLite to PostgreSQL, as specified in the system plan. The following milestone adds authenticated Server-Sent Events for live order and kitchen-screen updates. Preserve existing orders and station history during the database migration; then continue with role-aware staff workflows, cashier, delivery, and inventory in separate commits.

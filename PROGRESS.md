@@ -33,7 +33,15 @@
 - [ ] Add versioned PostgreSQL schema migrations and local connection configuration; do not commit credentials.
 - [ ] Keep the current API and browser order contract working over PostgreSQL.
 - [ ] Update local setup/run documentation and verify build, lint, and API workflows against PostgreSQL.
-- [ ] Start staff roles and cashier workflows only after this database milestone.
+
+**Milestone 11 — Live order updates with Server-Sent Events**
+
+- [ ] Add an authenticated SSE endpoint that notifies connected screens about order and kitchen-ticket changes.
+- [ ] Replace five-second client polling with event-driven refreshes while retaining snapshot reload on connect/reconnect so missed events are recovered.
+- [ ] Handle heartbeats, disconnects, reconnects, and multiple connected devices; keep order mutations on the existing HTTP API.
+- [ ] Verify order create, status, station-ticket, and demo-reset updates arrive on other connected screens.
+
+Start staff roles and cashier workflows after the PostgreSQL and live-update milestones.
 
 ## Prototype boundary
 
@@ -59,3 +67,4 @@ The dashboard currently reads and writes orders through a local SQLite prototype
 - 2026-12-14 — Fixed the existing frontend build error caused by a TypeScript parameter property under `erasableSyntaxOnly`; server TypeScript migration follows separately.
 - 2026-12-14 — Converted the local API, development runner, and device CLI from JavaScript modules to strict TypeScript. Added a dedicated server TypeScript project and updated Node entry scripts. Replaced unsupported `DatabaseSync.transaction()` calls with explicit nested-safe transactions, including atomic demo restore. Verified production build, lint (four existing React warnings), and API health/pair/order-list smoke flow on Node 26.4.0; no test suite is configured.
 - 2026-12-14 — Corrected the upcoming roadmap: replace prototype SQLite with PostgreSQL, preserving existing operational records, before beginning staff roles or cashier features. SQLite remains the current prototype database until that milestone is implemented.
+- 2026-12-14 — Added authenticated Server-Sent Events as Milestone 11 after PostgreSQL, to replace five-second screen polling with reconnect-safe live order and kitchen updates.
