@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
-import { advanceOrder as advanceOrderRequest, ApiError, clearDeviceToken, createOrder as createOrderRequest, getOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
-import { menuItems, stations, stationsForOrder } from "./domain"
-import type { OrderSource, OrderStatus, RestaurantOrder, Station } from "./domain"
+import { advanceOrder as advanceOrderRequest, ApiError, clearDeviceToken, createOrder as createOrderRequest, getOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders, updateStationTask as updateStationRequest } from "./api"
+import { menuItems, stations } from "./domain"
+import type { NewRestaurantOrder, OrderSource, OrderStatus, RestaurantOrder, Station, StationTaskStatus } from "./domain"
 import "./App.css"
 
 type StationFilter = "Todas" | Station
@@ -46,21 +46,19 @@ function nextStatus(status: OrderStatus): OrderStatus {
   return "completed"
 }
 
-function nextAction(status: OrderStatus): string {
-  if (status === "new") return "Começar preparo"
-  if (status === "preparing") return "Marcar como pronto"
-  return "Finalizar pedido"
-}
+const taskStatusLabels: Record<StationTaskStatus, string> = { pending: "Aguardando", preparing: "Em preparo", ready: "Concluída" }
 
 function OrderCard({
   order,
   station,
   onAdvance,
+  onUpdateStation,
   disabled,
 }: {
   order: RestaurantOrder
   station: StationFilter
   onAdvance: (id: string) => void
+  onUpdateStation: (id: string, station: Station, status: StationTaskStatus) => void
   disabled: boolean
 }) {
   const minutes = elapsedMinutes(order.createdAt)
@@ -95,8 +93,10 @@ function OrderCard({
       </div>
 
       <div className="ticket-stations">
-        {stationsForOrder(order).map((assigned) => (
-          <span className={`station-tag ${station === assigned ? "station-tag-active" : ""}`} key={assigned}>{assigned}</span>
+        {order.stationTasks.map((task) => (
+          <span className={`station-tag task-${task.status} ${station === task.station ? "station-tag-active" : ""}`} key={task.station}>
+            {task.station}<small>{taskStatusLabels[task.status]}</small>
+          </span>
         ))}
       </div>
 
@@ -105,10 +105,24 @@ function OrderCard({
           <span className="clock-icon">◷</span>
           {order.status === "ready" ? `Pronto há ${minutes} min` : late ? `${Math.abs(remaining)} min atrasado` : `${minutes} min · ${remaining} min restantes`}
         </div>
-        {order.status !== "completed" && (
-          <button disabled={disabled} className={`advance-button ${order.status === "preparing" ? "advance-primary" : ""}`} onClick={() => onAdvance(order.id)}>
-            {nextAction(order.status)} <span aria-hidden="true">→</span>
-          </button>
+        {station !== "Todas" && (() => {
+          const task = order.stationTasks.find((item) => item.station === station)
+          if (!task) return null
+          const waitingStations = station === "Packing"
+            ? order.stationTasks.filter((item) => item.station !== "Packing" && item.status !== "ready").map((item) => item.station)
+            : []
+          const blocked = waitingStations.length > 0
+          const nextTaskStatus: StationTaskStatus = task.status === "pending" ? "preparing" : "ready"
+          return task.status === "ready"
+            ? <span className="ticket-action-done">Estação concluída ✓</span>
+            : <button disabled={disabled || blocked} className={`advance-button advance-primary ${blocked ? "advance-waiting" : ""}`} onClick={() => onUpdateStation(order.id, station, nextTaskStatus)}>
+              {blocked ? "Aguardando preparo" : task.status === "pending" ? "Iniciar estação" : "Marcar estação pronta"} <span aria-hidden="true">→</span>
+            </button>
+        })()}
+        {station === "Todas" && order.status !== "completed" && (
+          order.status === "ready"
+            ? <button disabled={disabled} className="advance-button advance-primary" onClick={() => onAdvance(order.id)}>Finalizar pedido <span aria-hidden="true">→</span></button>
+            : <span className="station-progress-label">{order.stationTasks.filter((task) => task.status === "ready").length}/{order.stationTasks.length} estações prontas</span>
         )}
       </div>
       <div className="progress-track"><span className={`progress-fill progress-${order.status}`} /></div>
@@ -232,7 +246,7 @@ function App() {
 
   const activeOrders = useMemo(() => orders.filter((order) => order.status !== "completed"), [orders, clock])
   const visibleOrders = useMemo(() => {
-    const filtered = activeOrders.filter((order) => stationFilter === "Todas" || stationsForOrder(order).includes(stationFilter))
+    const filtered = activeOrders.filter((order) => stationFilter === "Todas" || order.stationTasks.some((task) => task.station === stationFilter && task.status !== "ready"))
     return filtered.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
   }, [activeOrders, stationFilter])
   const lateCount = activeOrders.filter((order) => timeUntil(order.promisedAt) < 0 && order.status !== "ready").length
@@ -254,6 +268,17 @@ function App() {
     }
   }
 
+  async function updateStation(id: string, station: Station, status: StationTaskStatus) {
+    try {
+      const updated = await updateStationRequest(id, station, status)
+      dataRevision.current += 1
+      setOrders((all) => all.map((order) => order.id === id ? updated : order))
+      setApiError("")
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : "Não foi possível atualizar a estação.")
+    }
+  }
+
   function updateQuantity(itemName: string, amount: number) {
     setQuantities((current) => ({ ...current, [itemName]: Math.max(0, (current[itemName] ?? 0) + amount) }))
   }
@@ -267,7 +292,7 @@ function App() {
     if (!lines.length) return
 
     const now = new Date()
-    const order: Omit<RestaurantOrder, "number"> = {
+    const order: NewRestaurantOrder = {
       id: createLocalId(),
       source,
       customer: customer.trim() || (orderType === "Dine in" ? "Mesa sem identificação" : "Cliente"),
@@ -356,9 +381,9 @@ function App() {
               <div><h2>{activeView === "orders" ? "Fila de pedidos" : stationFilter === "Todas" ? "Todas as estações" : `Estação · ${stationFilter}`}</h2><p>Os pedidos mais antigos aparecem primeiro.</p></div>
               <div className="board-tools"><div className="filter-select-wrap"><span>⌖</span><select aria-label="Filtrar por estação" value={stationFilter} onChange={(event) => setStationFilter(event.target.value as StationFilter)}><option value="Todas">Todas as estações</option>{stations.map((station) => <option value={station} key={station}>{station}</option>)}</select><span className="select-chevron">⌄</span></div><button className="view-toggle" onClick={() => setActiveView(activeView === "orders" ? "kitchen" : "orders")}><span>▤</span>{activeView === "orders" ? "Visão cozinha" : "Visão pedidos"}</button><button className="more-button" aria-label="Mais opções">···</button></div>
             </div>
-            <div className="station-tabs"><button className={stationFilter === "Todas" ? "station-tab active-tab" : "station-tab"} onClick={() => setStationFilter("Todas")}>Todas <span>{activeOrders.length}</span></button>{stations.map((station) => { const count = activeOrders.filter((order) => stationsForOrder(order).includes(station)).length; return <button className={stationFilter === station ? "station-tab active-tab" : "station-tab"} key={station} onClick={() => setStationFilter(station)}>{station} <span>{count}</span></button> })}</div>
+            <div className="station-tabs"><button className={stationFilter === "Todas" ? "station-tab active-tab" : "station-tab"} onClick={() => setStationFilter("Todas")}>Todas <span>{activeOrders.length}</span></button>{stations.map((station) => { const count = activeOrders.filter((order) => order.stationTasks.some((task) => task.station === station && task.status !== "ready")).length; return <button className={stationFilter === station ? "station-tab active-tab" : "station-tab"} key={station} onClick={() => setStationFilter(station)}>{station} <span>{count}</span></button> })}</div>
             <div className="order-grid">
-              {visibleOrders.map((order) => <OrderCard key={order.id} order={order} station={stationFilter} onAdvance={advanceOrder} disabled={apiState !== "online"} />)}
+              {visibleOrders.map((order) => <OrderCard key={order.id} order={order} station={stationFilter} onAdvance={advanceOrder} onUpdateStation={updateStation} disabled={apiState !== "online"} />)}
               {!visibleOrders.length && <div className="empty-state"><span>{apiState === "connecting" ? "◷" : "✓"}</span><strong>{apiState === "connecting" ? "Carregando pedidos" : "Fila limpa"}</strong><p>{apiState === "connecting" ? "Buscando os pedidos no servidor local." : "Nenhum pedido aguardando nesta visualização."}</p></div>}
             </div>
           </section>

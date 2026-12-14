@@ -74,6 +74,27 @@ const migrations = [
       created_at TEXT NOT NULL
     );
   `,
+  `
+    CREATE TABLE IF NOT EXISTS station_tasks (
+      order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      station TEXT NOT NULL,
+      status TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY(order_id, station)
+    );
+    CREATE INDEX IF NOT EXISTS station_tasks_queue_idx ON station_tasks(station, status, updated_at);
+  `,
+  `
+    CREATE TABLE IF NOT EXISTS station_task_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      station TEXT NOT NULL,
+      from_status TEXT,
+      to_status TEXT NOT NULL,
+      changed_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS station_task_events_order_idx ON station_task_events(order_id, station, id);
+  `,
 ]
 
 const currentSchemaVersion = database.prepare("PRAGMA user_version").get().user_version
@@ -93,7 +114,7 @@ const orderSources = new Set(["Counter", "WhatsApp", "iFood", "Kiosk", "Phone"])
 const orderTypes = new Set(["Dine in", "Pickup", "Delivery"])
 const orderStatuses = new Set(["new", "preparing", "ready", "completed"])
 const kitchenStations = new Set(["Grill", "Fryer", "Drinks", "Packing"])
-const transitions = { new: "preparing", preparing: "ready", ready: "completed" }
+const transitions = { ready: "completed" }
 
 function send(response, statusCode, value) {
   const body = JSON.stringify(value)
@@ -158,6 +179,9 @@ function mapOrder(row) {
     SELECT id, name, quantity, notes, stations_json
     FROM order_lines WHERE order_id = ? ORDER BY rowid
   `).all(row.id)
+  const stationTasks = database.prepare(`
+    SELECT station, status FROM station_tasks WHERE order_id = ? ORDER BY rowid
+  `).all(row.id)
 
   return {
     id: row.id,
@@ -169,6 +193,7 @@ function mapOrder(row) {
     createdAt: row.created_at,
     promisedAt: row.promised_at,
     total: row.total,
+    stationTasks,
     lines: lines.map((line) => ({
       id: line.id,
       name: line.name,
@@ -183,6 +208,33 @@ function listOrders() {
   return database.prepare("SELECT * FROM orders ORDER BY created_at DESC, number DESC").all().map(mapOrder)
 }
 
+const backfillStationTasks = database.transaction(() => {
+  const ordersWithoutTasks = database.prepare(`
+    SELECT id, status FROM orders o
+    WHERE NOT EXISTS (SELECT 1 FROM station_tasks s WHERE s.order_id = o.id)
+  `).all()
+  for (const order of ordersWithoutTasks) {
+    const lines = database.prepare("SELECT stations_json FROM order_lines WHERE order_id = ?").all(order.id)
+    const routedStations = new Set(lines.flatMap((line) => JSON.parse(line.stations_json)))
+    const now = new Date().toISOString()
+    for (const station of kitchenStations) {
+      if (!routedStations.has(station)) continue
+      const taskStatus = order.status === "ready" || order.status === "completed"
+        ? "ready"
+        : order.status === "preparing" && station !== "Packing"
+          ? "preparing"
+          : "pending"
+      database.prepare("INSERT INTO station_tasks(order_id, station, status, updated_at) VALUES (?, ?, ?, ?)")
+        .run(order.id, station, taskStatus, now)
+      database.prepare(`
+        INSERT INTO station_task_events(order_id, station, from_status, to_status, changed_at)
+        VALUES (?, ?, NULL, ?, ?)
+      `).run(order.id, station, taskStatus, now)
+    }
+  }
+})
+backfillStationTasks()
+
 function validateOrder(order) {
   if (!order || typeof order !== "object") return "Order body must be an object"
   if (typeof order.id !== "string" || !order.id || order.id.length > 100) return "Order id is required"
@@ -190,7 +242,7 @@ function validateOrder(order) {
   if (!orderSources.has(order.source)) return "Unknown order source"
   if (typeof order.customer !== "string" || order.customer.length > 160) return "Customer is invalid"
   if (!orderTypes.has(order.orderType)) return "Unknown order type"
-  if (!orderStatuses.has(order.status)) return "Unknown order status"
+  if (order.status !== "new") return "New orders must start in the new state"
   if (!Number.isFinite(Date.parse(order.createdAt)) || !Number.isFinite(Date.parse(order.promisedAt))) return "Order timestamps are invalid"
   if (!Number.isFinite(order.total) || order.total < 0) return "Order total is invalid"
   if (!Array.isArray(order.lines) || order.lines.length < 1 || order.lines.length > 100) return "An order must have between 1 and 100 lines"
@@ -244,7 +296,25 @@ const saveOrder = database.transaction((order, preserveNumber = false) => {
     VALUES (?, NULL, ?, ?)
   `).run(order.id, order.status, now)
 
-  return { ...order, number }
+  const routedStations = new Set(order.lines.flatMap((line) => line.stations))
+  const insertStationTask = database.prepare(`
+    INSERT INTO station_tasks(order_id, station, status, updated_at) VALUES (?, ?, ?, ?)
+  `)
+  for (const station of kitchenStations) {
+    if (!routedStations.has(station)) continue
+    const taskStatus = order.status === "ready" || order.status === "completed"
+      ? "ready"
+      : order.status === "preparing" && station !== "Packing"
+        ? "preparing"
+        : "pending"
+    insertStationTask.run(order.id, station, taskStatus, now)
+    database.prepare(`
+      INSERT INTO station_task_events(order_id, station, from_status, to_status, changed_at)
+      VALUES (?, ?, NULL, ?, ?)
+    `).run(order.id, station, taskStatus, now)
+  }
+
+  return mapOrder(database.prepare("SELECT * FROM orders WHERE id = ?").get(order.id))
 })
 
 function makeDemoOrders() {
@@ -278,6 +348,52 @@ const advanceOrder = database.transaction((id, status) => {
     INSERT INTO order_events(order_id, from_status, to_status, changed_at)
     VALUES (?, ?, ?, ?)
   `).run(id, order.status, status, now)
+  return { order: mapOrder(database.prepare("SELECT * FROM orders WHERE id = ?").get(id)) }
+})
+
+const updateStationTask = database.transaction((id, station, nextTaskStatus) => {
+  const order = database.prepare("SELECT status FROM orders WHERE id = ?").get(id)
+  if (!order) return { error: "Order not found", statusCode: 404 }
+  if (order.status === "completed") return { error: "Completed order cannot be changed", statusCode: 409 }
+
+  const task = database.prepare("SELECT status FROM station_tasks WHERE order_id = ? AND station = ?").get(id, station)
+  if (!task) return { error: "Station ticket not found", statusCode: 404 }
+  const allowed = nextTaskStatus === "preparing"
+    ? task.status === "pending"
+    : nextTaskStatus === "ready" && (task.status === "pending" || task.status === "preparing")
+  if (!allowed) return { error: "Station ticket transition is not allowed", statusCode: 409 }
+
+  if (station === "Packing") {
+    const unfinishedPrep = database.prepare(`
+      SELECT COUNT(*) AS count FROM station_tasks
+      WHERE order_id = ? AND station != 'Packing' AND status != 'ready'
+    `).get(id).count
+    if (unfinishedPrep > 0) return { error: "Packing waits for the other stations", statusCode: 409 }
+  }
+
+  const now = new Date().toISOString()
+  database.prepare("UPDATE station_tasks SET status = ?, updated_at = ? WHERE order_id = ? AND station = ?")
+    .run(nextTaskStatus, now, id, station)
+  database.prepare(`
+    INSERT INTO station_task_events(order_id, station, from_status, to_status, changed_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(id, station, task.status, nextTaskStatus, now)
+
+  if (nextTaskStatus === "preparing" && order.status === "new") {
+    database.prepare("UPDATE orders SET status = 'preparing', updated_at = ? WHERE id = ?").run(now, id)
+    database.prepare("INSERT INTO order_events(order_id, from_status, to_status, changed_at) VALUES (?, 'new', 'preparing', ?)")
+      .run(id, now)
+  }
+
+  if (nextTaskStatus === "ready") {
+    const unfinishedTasks = database.prepare("SELECT COUNT(*) AS count FROM station_tasks WHERE order_id = ? AND status != 'ready'").get(id).count
+    if (unfinishedTasks === 0 && order.status !== "ready") {
+      database.prepare("UPDATE orders SET status = 'ready', updated_at = ? WHERE id = ?").run(now, id)
+      database.prepare("INSERT INTO order_events(order_id, from_status, to_status, changed_at) VALUES (?, ?, 'ready', ?)")
+        .run(id, order.status, now)
+    }
+  }
+
   return { order: mapOrder(database.prepare("SELECT * FROM orders WHERE id = ?").get(id)) }
 })
 
@@ -369,6 +485,24 @@ const serverHandler = async (request, response) => {
       }
       console.error("Could not update order:", error)
       return send(response, 500, { error: "Could not update order" })
+    }
+  }
+  const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
+  if (request.method === "PATCH" && stationMatch) {
+    try {
+      const body = await readJson(request)
+      const station = decodeURIComponent(stationMatch[2])
+      if (!kitchenStations.has(station)) return send(response, 400, { error: "Unknown kitchen station" })
+      if (body?.status !== "preparing" && body?.status !== "ready") return send(response, 400, { error: "Unknown station ticket status" })
+      const result = updateStationTask(decodeURIComponent(stationMatch[1]), station, body.status)
+      if (result.error) return send(response, result.statusCode, { error: result.error })
+      return send(response, 200, result.order)
+    } catch (error) {
+      if (error instanceof SyntaxError || error.message === "Request body is too large") {
+        return send(response, 400, { error: error.message })
+      }
+      console.error("Could not update station ticket:", error)
+      return send(response, 500, { error: "Could not update station ticket" })
     }
   }
 

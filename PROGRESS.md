@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**Milestone 7 — local production serving and TLS-gated LAN**
+**Milestone 8 — per-station kitchen tickets**
 
 - [x] Initialize Git repository.
 - [x] Add a React + TypeScript + Vite app in `app/`.
@@ -17,11 +17,14 @@
 - [x] Serve the built interface and API from one local process.
 - [x] Require TLS files for non-loopback binding.
 - [x] Add command-line inspection and revocation for paired devices.
+- [x] Track kitchen station tickets separately from the overall order.
+- [x] Gate Packing until the other routed stations finish.
+- [x] Move an order to ready only after all station tickets are ready.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
 ## Prototype boundary
 
-The dashboard now reads and writes orders through a local SQLite API. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features are still future milestones.
+The dashboard now reads and writes orders through a local SQLite API. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is now tracked per station, with Packing waiting for other routed prep stations. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features are still future milestones.
 
 ## Change log
 
@@ -38,3 +41,4 @@ The dashboard now reads and writes orders through a local SQLite API. Production
 - 2026-12-14 — Added schema-versioned device storage, an eight-digit session pairing code, per-device bearer tokens, pairing UI, and basic attempt throttling. API data routes now require a paired token. LAN bind remains disabled by default; HTTPS and device revocation remain open. No tests or build have been run.
 - 2026-12-14 — Added local `devices` commands to list or revoke paired browser tokens. Next: serve the built interface over TLS for a controlled LAN deployment. No tests or build have been run.
 - 2026-12-14 — Added production static serving, TLS certificate/key configuration, non-loopback TLS enforcement, and basic response security headers. Documented build/start and tablet pairing. No build or tests have been run.
+- 2026-12-14 — Added versioned station-ticket and station-event tables, per-station start/ready actions, Packing dependency enforcement, and aggregate order-ready handling. The kitchen filters now show pending work and station progress. No build or tests have been run.

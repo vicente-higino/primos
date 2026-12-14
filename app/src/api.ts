@@ -1,4 +1,4 @@
-import type { RestaurantOrder, OrderStatus } from "./domain"
+import type { NewRestaurantOrder, RestaurantOrder, OrderStatus, Station, StationTaskStatus } from "./domain"
 
 const deviceTokenKey = "primos-device-token-v1"
 
@@ -68,8 +68,15 @@ export function getOrders(): Promise<RestaurantOrder[]> {
   return request<RestaurantOrder[]>("/api/orders")
 }
 
-export function createOrder(order: Omit<RestaurantOrder, "number">): Promise<RestaurantOrder> {
+export function createOrder(order: NewRestaurantOrder): Promise<RestaurantOrder> {
   return request<RestaurantOrder>("/api/orders", { method: "POST", body: JSON.stringify(order) })
+}
+
+export function updateStationTask(id: string, station: Station, status: StationTaskStatus): Promise<RestaurantOrder> {
+  return request<RestaurantOrder>(`/api/orders/${encodeURIComponent(id)}/stations/${encodeURIComponent(station)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  })
 }
 
 export function advanceOrder(id: string, status: OrderStatus): Promise<RestaurantOrder> {

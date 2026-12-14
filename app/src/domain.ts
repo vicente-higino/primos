@@ -3,6 +3,12 @@ export const stations = ["Grill", "Fryer", "Drinks", "Packing"] as const
 export type Station = (typeof stations)[number]
 export type OrderSource = "Counter" | "WhatsApp" | "iFood" | "Kiosk" | "Phone"
 export type OrderStatus = "new" | "preparing" | "ready" | "completed"
+export type StationTaskStatus = "pending" | "preparing" | "ready"
+
+export interface StationTask {
+  station: Station
+  status: StationTaskStatus
+}
 
 export interface OrderLine {
   id: string
@@ -23,7 +29,10 @@ export interface RestaurantOrder {
   createdAt: string
   promisedAt: string
   total: number
+  stationTasks: StationTask[]
 }
+
+export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks">
 
 export const menuItems: Array<Pick<OrderLine, "name" | "stations"> & { price: number }> = [
   { name: "Smash burger", price: 32, stations: ["Grill", "Packing"] },

@@ -41,6 +41,8 @@ Open `https://<the-certificate-name>:8443` from each tablet and pair it using th
 - Portuguese order dashboard with sample orders from counter, kiosk, WhatsApp, and iFood.
 - Manual order entry using the sample menu.
 - Filters for Grill, Fryer, Drinks, and Packing stations.
+- Per-station ticket start/ready controls, with an order becoming ready only after its required stations finish.
+- Packing stays blocked until grill, fryer, and drinks tickets for that order are ready.
 - Order progression from new to preparing to ready to completed.
 - Elapsed time, promised time, and overdue indicators.
 - Per-device pairing tokens; the setup code is printed at server start.

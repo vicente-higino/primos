@@ -16,6 +16,7 @@
 - The SQLite file under `app/data/` is runtime data and must never be committed.
 - The API defaults to `127.0.0.1`. Pairing creates per-device bearer tokens; listing and revocation are currently server-side CLI commands. Non-loopback binding must use TLS files whose certificate is trusted by each client. Do not recommend LAN operation without trusted TLS and a private restaurant network.
 - Order statuses currently move forward as `new → preparing → ready → completed`. Keep those transitions explicit and auditable.
+- Kitchen work is stored as per-order station tickets with `pending → preparing → ready` states. Packing cannot start before other assigned prep stations are ready; preserve that server-side check and audit station transitions.
 - Node's built-in SQLite API is used; Node.js 26 is the current documented runtime requirement. Check official Node documentation before changing the runtime or database layer.
 
 ## Development workflow
