@@ -28,6 +28,8 @@ The operational core should run on a small on-site server and local network. Ext
 - **Manager view:** sales by channel, order volume, median and overdue preparation times, cancellations, stock variance, cashier close, and integration health.
 - **Administration:** staff roles, audit log, backups, device status, menu publishing, and channel pause controls.
 
+Kitchen displays should support a dedicated full-screen, touch-friendly station mode on a tablet or browser-connected monitor. Pair each KDS device to one station so it opens directly into that station's queue and cannot accidentally switch to another station during service.
+
 ### Defer from the first release
 
 - Fully autonomous voice ordering and complex AI substitutions.

@@ -41,7 +41,14 @@
 - [ ] Handle heartbeats, disconnects, reconnects, and multiple connected devices; keep order mutations on the existing HTTP API.
 - [ ] Verify order create, status, station-ticket, and demo-reset updates arrive on other connected screens.
 
-Start staff roles and cashier workflows after the PostgreSQL and live-update milestones.
+**Milestone 12 — Dedicated KDS station screens**
+
+- [ ] Add a full-screen, touch-friendly kitchen display mode for tablets and browser-connected monitors.
+- [ ] Pair each KDS device with a specific station and keep its queue locked to that station across reloads.
+- [ ] Show actionable station tickets with clear timers, priorities, modifiers, and Start/Ready actions.
+- [ ] Use SSE updates from Milestone 11 and recover the queue after reconnects.
+
+Start staff roles and cashier workflows after the PostgreSQL, live-update, and dedicated KDS milestones.
 
 ## Prototype boundary
 
@@ -68,3 +75,4 @@ The dashboard currently reads and writes orders through a local SQLite prototype
 - 2026-12-14 — Converted the local API, development runner, and device CLI from JavaScript modules to strict TypeScript. Added a dedicated server TypeScript project and updated Node entry scripts. Replaced unsupported `DatabaseSync.transaction()` calls with explicit nested-safe transactions, including atomic demo restore. Verified production build, lint (four existing React warnings), and API health/pair/order-list smoke flow on Node 26.4.0; no test suite is configured.
 - 2026-12-14 — Corrected the upcoming roadmap: replace prototype SQLite with PostgreSQL, preserving existing operational records, before beginning staff roles or cashier features. SQLite remains the current prototype database until that milestone is implemented.
 - 2026-12-14 — Added authenticated Server-Sent Events as Milestone 11 after PostgreSQL, to replace five-second screen polling with reconnect-safe live order and kitchen updates.
+- 2026-12-14 — Added Milestone 12 for a full-screen, touch-friendly KDS mode that binds each paired kitchen device to one station and uses the SSE update stream.
