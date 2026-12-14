@@ -30,8 +30,10 @@
 
 - [ ] Replace the prototype's SQLite persistence with the PostgreSQL architecture specified in `RESTAURANT_SYSTEM_PLAN.md`.
 - [ ] Preserve existing runtime data while migrating orders, order lines, devices, order events, station tickets, and station events.
-- [ ] Add versioned PostgreSQL schema migrations and local connection configuration; do not commit credentials.
+- [ ] Adopt Prisma ORM as the typed data-access layer and schema source of truth; use Prisma Migrate for versioned PostgreSQL schema migrations.
+- [ ] Configure local PostgreSQL connections through environment variables; do not commit credentials.
 - [ ] Keep the current API and browser order contract working over PostgreSQL.
+- [ ] Use parameterized ORM operations by default; keep any necessary raw SQL narrowly scoped and documented.
 - [ ] Update local setup/run documentation and verify build, lint, and API workflows against PostgreSQL.
 
 **Milestone 11 — Live order updates with Server-Sent Events**

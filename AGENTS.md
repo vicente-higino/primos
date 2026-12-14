@@ -18,7 +18,7 @@
 - The API defaults to `127.0.0.1`. Pairing creates per-device bearer tokens; listing and revocation are currently server-side CLI commands. Non-loopback binding must use TLS files whose certificate is trusted by each client. Do not recommend LAN operation without trusted TLS and a private restaurant network.
 - Order statuses currently move forward as `new → preparing → ready → completed`. Keep those transitions explicit and auditable.
 - Kitchen work is stored as per-order station tickets with `pending → preparing → ready` states. Packing cannot start before other assigned prep stations are ready; preserve that server-side check and audit station transitions.
-- Node.js 26 is the current documented runtime requirement. PostgreSQL is the planned durable database; check current official documentation before implementing the migration or changing the database layer.
+- Node.js 26 is the current documented runtime requirement. PostgreSQL with Prisma ORM is the planned durable data layer. Use Prisma Migrate for schema changes and check current official documentation before implementing the migration or changing the database layer.
 
 ## Development workflow
 
