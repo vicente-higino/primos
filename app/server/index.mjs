@@ -114,7 +114,7 @@ function listOrders() {
 function validateOrder(order) {
   if (!order || typeof order !== "object") return "Order body must be an object"
   if (typeof order.id !== "string" || !order.id || order.id.length > 100) return "Order id is required"
-  if (typeof order.number !== "string" || !order.number || order.number.length > 30) return "Order number is required"
+  if (order.number !== undefined && (typeof order.number !== "string" || !order.number || order.number.length > 30)) return "Order number is invalid"
   if (!orderSources.has(order.source)) return "Unknown order source"
   if (typeof order.customer !== "string" || order.customer.length > 160) return "Customer is invalid"
   if (!orderTypes.has(order.orderType)) return "Unknown order type"
@@ -132,14 +132,16 @@ function validateOrder(order) {
   return null
 }
 
-const saveOrder = database.transaction((order) => {
+const saveOrder = database.transaction((order, preserveNumber = false) => {
   const now = new Date().toISOString()
+  const highestNumber = database.prepare("SELECT MAX(CAST(number AS INTEGER)) AS value FROM orders").get().value
+  const number = preserveNumber && order.number ? order.number : String(Math.max(1047, Number(highestNumber) || 0) + 1)
   database.prepare(`
     INSERT INTO orders(id, number, source, customer, order_type, status, created_at, promised_at, total, updated_at)
     VALUES (@id, @number, @source, @customer, @orderType, @status, @createdAt, @promisedAt, @total, @updatedAt)
   `).run({
     id: order.id,
-    number: order.number,
+    number,
     source: order.source,
     customer: order.customer,
     orderType: order.orderType,
@@ -169,6 +171,8 @@ const saveOrder = database.transaction((order) => {
     INSERT INTO order_events(order_id, from_status, to_status, changed_at)
     VALUES (?, NULL, ?, ?)
   `).run(order.id, order.status, now)
+
+  return { ...order, number }
 })
 
 function makeDemoOrders() {
@@ -183,7 +187,7 @@ function makeDemoOrders() {
 function restoreDemoOrders() {
   database.exec("DELETE FROM orders")
   const demoOrders = makeDemoOrders()
-  for (const order of demoOrders) saveOrder(order)
+  for (const order of demoOrders) saveOrder(order, true)
   return listOrders()
 }
 
@@ -228,8 +232,8 @@ const server = createServer(async (request, response) => {
       const order = await readJson(request)
       const problem = validateOrder(order)
       if (problem) return send(response, 400, { error: problem })
-      saveOrder(order)
-      return send(response, 201, order)
+      const saved = saveOrder(order)
+      return send(response, 201, saved)
     } catch (error) {
       if (error?.code === "ERR_SQLITE_CONSTRAINT_PRIMARYKEY" || error?.code === "ERR_SQLITE_CONSTRAINT_UNIQUE") {
         return send(response, 409, { error: "An order with this id or number already exists" })
