@@ -11,14 +11,14 @@
 ## Architecture
 
 - `app/src/domain.ts` is the canonical browser-side order and station model. Keep API payloads compatible with it.
-- `app/server/index.ts` is the local API and SQLite persistence layer. `app/server/dev.ts` runs the local API and Vite together; `app/server/devices.ts` manages paired devices. Orders, lines, and status history belong in SQLite, not browser local storage.
+- `app/server/index.ts` is the local API and currently uses SQLite for the prototype. This is a temporary implementation: migrate persistence to PostgreSQL in the next milestone, before adding staff roles or cashier features. Preserve current orders, device records, order history, and station-ticket history during that migration. `app/server/dev.ts` runs the local API and Vite together; `app/server/devices.ts` manages paired devices.
 - Server TypeScript is checked with `app/tsconfig.server.json` and runs through Node's native TypeScript support; use type-only imports and `.ts` extensions for local runtime imports.
 - `app/shared/demo-orders.json` is the shared demo fixture. Keep seeded order examples in sync through this file rather than duplicating fixtures.
-- The SQLite file under `app/data/` is runtime data and must never be committed.
+- The current SQLite file under `app/data/` is runtime data and must never be committed. Never commit database credentials or generated database files.
 - The API defaults to `127.0.0.1`. Pairing creates per-device bearer tokens; listing and revocation are currently server-side CLI commands. Non-loopback binding must use TLS files whose certificate is trusted by each client. Do not recommend LAN operation without trusted TLS and a private restaurant network.
 - Order statuses currently move forward as `new → preparing → ready → completed`. Keep those transitions explicit and auditable.
 - Kitchen work is stored as per-order station tickets with `pending → preparing → ready` states. Packing cannot start before other assigned prep stations are ready; preserve that server-side check and audit station transitions.
-- Node's built-in SQLite API is used; Node.js 26 is the current documented runtime requirement. Check official Node documentation before changing the runtime or database layer.
+- Node.js 26 is the current documented runtime requirement. PostgreSQL is the planned durable database; check current official documentation before implementing the migration or changing the database layer.
 
 ## Development workflow
 

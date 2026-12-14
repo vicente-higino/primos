@@ -24,9 +24,20 @@
 - [x] Replace unsupported SQLite transaction calls with explicit atomic transactions.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
+## Next milestone
+
+**Milestone 10 — PostgreSQL persistence**
+
+- [ ] Replace the prototype's SQLite persistence with the PostgreSQL architecture specified in `RESTAURANT_SYSTEM_PLAN.md`.
+- [ ] Preserve existing runtime data while migrating orders, order lines, devices, order events, station tickets, and station events.
+- [ ] Add versioned PostgreSQL schema migrations and local connection configuration; do not commit credentials.
+- [ ] Keep the current API and browser order contract working over PostgreSQL.
+- [ ] Update local setup/run documentation and verify build, lint, and API workflows against PostgreSQL.
+- [ ] Start staff roles and cashier workflows only after this database milestone.
+
 ## Prototype boundary
 
-The dashboard now reads and writes orders through a local SQLite API. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is now tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript and uses Node's native TypeScript runtime plus strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features are still future milestones.
+The dashboard currently reads and writes orders through a local SQLite prototype API. This is temporary; PostgreSQL is the planned durable database per `RESTAURANT_SYSTEM_PLAN.md` and is the next milestone. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
 
 ## Change log
 
@@ -47,3 +58,4 @@ The dashboard now reads and writes orders through a local SQLite API. Production
 - 2026-12-14 — Updated the run guide to reflect the current local-first, multi-screen architecture and the next milestone. No build or tests have been run.
 - 2026-12-14 — Fixed the existing frontend build error caused by a TypeScript parameter property under `erasableSyntaxOnly`; server TypeScript migration follows separately.
 - 2026-12-14 — Converted the local API, development runner, and device CLI from JavaScript modules to strict TypeScript. Added a dedicated server TypeScript project and updated Node entry scripts. Replaced unsupported `DatabaseSync.transaction()` calls with explicit nested-safe transactions, including atomic demo restore. Verified production build, lint (four existing React warnings), and API health/pair/order-list smoke flow on Node 26.4.0; no test suite is configured.
+- 2026-12-14 — Corrected the upcoming roadmap: replace prototype SQLite with PostgreSQL, preserving existing operational records, before beginning staff roles or cashier features. SQLite remains the current prototype database until that milestone is implemented.
