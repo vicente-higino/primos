@@ -8,6 +8,7 @@
     "dev:web": "vite",
     "dev:api": "node server/index.mjs",
     "start": "node server/index.mjs",
+    "devices": "node server/devices.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"

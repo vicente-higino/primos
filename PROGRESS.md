@@ -15,7 +15,7 @@
 - [x] Require a paired device token for order API routes.
 - [x] Add schema-versioned migrations and a terminal pairing code.
 - [ ] Add production serving, TLS, and controlled LAN access.
-- [ ] Add a way to inspect/revoke paired devices.
+- [x] Add command-line inspection and revocation for paired devices.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
 ## Prototype boundary
@@ -35,3 +35,4 @@ The dashboard now reads and writes orders through a local SQLite API. It still b
 - 2026-12-14 — Switched the dashboard to API-backed loads, order creation, status changes, demo reset, and five-second refresh. Browser order storage is removed; connection failures are shown and writes are disabled. Next: add safe device pairing before LAN access. No tests have been added or run.
 - 2026-12-14 — Added connection health/error UI, disabled writes when the API is offline, and removed the browser-only order store. New order IDs have a fallback for non-secure LAN browser origins. Next: device pairing/access control. No tests or build have been run.
 - 2026-12-14 — Added schema-versioned device storage, an eight-digit session pairing code, per-device bearer tokens, pairing UI, and basic attempt throttling. API data routes now require a paired token. LAN bind remains disabled by default; HTTPS and device revocation remain open. No tests or build have been run.
+- 2026-12-14 — Added local `devices` commands to list or revoke paired browser tokens. Next: serve the built interface over TLS for a controlled LAN deployment. No tests or build have been run.

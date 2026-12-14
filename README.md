@@ -24,7 +24,7 @@ Open the local address printed by Vite. `npm run dev` starts both Vite and the l
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access, but there is no device management/revocation screen yet. The API still listens on this computer only. Do not expose it to a LAN until production serving, HTTPS, and access controls are configured. Channel/payment/fiscal integrations, stock ledger, and real menu administration are not implemented. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. The API still listens on this computer only. Do not expose it to a LAN until production serving, HTTPS, and access controls are configured. Channel/payment/fiscal integrations, stock ledger, and real menu administration are not implemented. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 
