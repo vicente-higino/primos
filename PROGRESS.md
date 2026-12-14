@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**Milestone 4 — shared demo data and local dev runtime**
+**Milestone 5 — browser screens use local SQLite API**
 
 - [x] Initialize Git repository.
 - [x] Add a React + TypeScript + Vite app in `app/`.
@@ -10,14 +10,14 @@
 - [x] Build the local order board and entry form.
 - [x] Add kitchen station views and order-time indicators.
 - [x] Add a local HTTP API and SQLite-backed order records.
-- [x] Share one demo fixture between the browser and API; start both with `npm run dev`.
-- [ ] Connect browser screens to the API and remove browser order storage.
+- [x] Store one demo fixture in JSON and seed the API; start the API and Vite with `npm run dev`.
+- [x] Connect browser screens to the API and remove browser order storage.
 - [ ] Add device pairing/access control before enabling LAN access.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
 ## Prototype boundary
 
-The first slice is a UI prototype stored in the browser's local storage. It is intended to explore restaurant workflows on one device. It is not yet a shared, multi-device on-site system; that needs a local backend/database in a later milestone.
+The dashboard now reads and writes orders through a local SQLite API. It still binds to the same computer only; safe access from kitchen tablets and other LAN devices needs pairing/access control first. External ordering, cashier, inventory, and delivery features are still future milestones.
 
 ## Change log
 
@@ -29,3 +29,5 @@ The first slice is a UI prototype stored in the browser's local storage. It is i
 - 2026-12-14 — Added first-run demo seeding, a reset-demo route, a Vite API proxy, and one command to start the API and browser app. Next: switch order screens from local storage to the API. No tests have been added or run.
 - 2026-12-14 — Added root `AGENTS.md` with the product direction, data boundaries, LAN safety constraint, and incremental Git/progress workflow requested. Continuing the API-to-UI connection next.
 - 2026-12-14 — Hardened order creation for concurrent clients by allocating order numbers on the API; demo fixture numbers remain fixed during seeding/reset. Next: switch the dashboard to API reads and writes.
+- 2026-12-14 — Switched the dashboard to API-backed loads, order creation, status changes, demo reset, and five-second refresh. Browser order storage is removed; connection failures are shown and writes are disabled. Next: add safe device pairing before LAN access. No tests have been added or run.
+- 2026-12-14 — Added connection health/error UI, disabled writes when the API is offline, and removed the browser-only order store. New order IDs have a fallback for non-secure LAN browser origins. Next: device pairing/access control. No tests or build have been run.

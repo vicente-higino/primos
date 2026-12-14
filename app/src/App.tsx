@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
-import { demoOrders } from "./demoData"
+import { advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, getOrders, resetDemoOrders } from "./api"
 import { menuItems, stations, stationsForOrder } from "./domain"
 import type { OrderSource, OrderStatus, RestaurantOrder, Station } from "./domain"
-import { loadOrders, saveOrders } from "./storage"
 import "./App.css"
 
 type StationFilter = "Todas" | Station
@@ -35,6 +34,12 @@ function money(value: number): string {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value)
 }
 
+function createLocalId(): string {
+  return typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `order-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+}
+
 function nextStatus(status: OrderStatus): OrderStatus {
   if (status === "new") return "preparing"
   if (status === "preparing") return "ready"
@@ -51,10 +56,12 @@ function OrderCard({
   order,
   station,
   onAdvance,
+  disabled,
 }: {
   order: RestaurantOrder
   station: StationFilter
   onAdvance: (id: string) => void
+  disabled: boolean
 }) {
   const minutes = elapsedMinutes(order.createdAt)
   const remaining = timeUntil(order.promisedAt)
@@ -94,12 +101,12 @@ function OrderCard({
       </div>
 
       <div className="order-card-bottom">
-          <div className={`time-readout ${late ? "time-late" : ""}`}>
+        <div className={`time-readout ${late ? "time-late" : ""}`}>
           <span className="clock-icon">◷</span>
           {order.status === "ready" ? `Pronto há ${minutes} min` : late ? `${Math.abs(remaining)} min atrasado` : `${minutes} min · ${remaining} min restantes`}
         </div>
         {order.status !== "completed" && (
-          <button className={`advance-button ${order.status === "preparing" ? "advance-primary" : ""}`} onClick={() => onAdvance(order.id)}>
+          <button disabled={disabled} className={`advance-button ${order.status === "preparing" ? "advance-primary" : ""}`} onClick={() => onAdvance(order.id)}>
             {nextAction(order.status)} <span aria-hidden="true">→</span>
           </button>
         )}
@@ -110,7 +117,11 @@ function OrderCard({
 }
 
 function App() {
-  const [orders, setOrders] = useState<RestaurantOrder[]>(loadOrders)
+  const [orders, setOrders] = useState<RestaurantOrder[]>([])
+  const [apiState, setApiState] = useState<"connecting" | "online" | "offline">("connecting")
+  const [apiError, setApiError] = useState("")
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [savingOrder, setSavingOrder] = useState(false)
   const [activeView, setActiveView] = useState<"orders" | "kitchen">("orders")
   const [stationFilter, setStationFilter] = useState<StationFilter>("Todas")
   const [showNewOrder, setShowNewOrder] = useState(false)
@@ -119,8 +130,33 @@ function App() {
   const [orderType, setOrderType] = useState<RestaurantOrder["orderType"]>("Dine in")
   const [quantities, setQuantities] = useState<Record<string, number>>({})
   const [clock, setClock] = useState(Date.now())
+  const dataRevision = useRef(0)
 
-  useEffect(() => saveOrders(orders), [orders])
+  useEffect(() => {
+    let stopped = false
+    const refresh = async () => {
+      const startedAtRevision = dataRevision.current
+      try {
+        const latest = await getOrders()
+        if (!stopped && startedAtRevision === dataRevision.current) {
+          setOrders(latest)
+          setApiState("online")
+          setApiError("")
+        }
+      } catch {
+        if (!stopped) {
+          setApiState("offline")
+          setApiError("Não foi possível conectar ao servidor local. Os pedidos não podem ser alterados enquanto ele estiver indisponível.")
+        }
+      }
+    }
+    void refresh()
+    const interval = window.setInterval(() => void refresh(), 5_000)
+    return () => {
+      stopped = true
+      window.clearInterval(interval)
+    }
+  }, [refreshKey])
   useEffect(() => {
     const interval = window.setInterval(() => setClock(Date.now()), 30_000)
     return () => window.clearInterval(interval)
@@ -135,27 +171,34 @@ function App() {
   const preparingCount = activeOrders.filter((order) => order.status === "preparing").length
   const readyCount = activeOrders.filter((order) => order.status === "ready").length
 
-  function advanceOrder(id: string) {
-    setOrders((current) => current.map((order) => order.id === id ? { ...order, status: nextStatus(order.status) } : order))
+  async function advanceOrder(id: string) {
+    const current = orders.find((order) => order.id === id)
+    if (!current) return
+    try {
+      const updated = await advanceOrderRequest(id, nextStatus(current.status))
+      dataRevision.current += 1
+      setOrders((all) => all.map((order) => order.id === id ? updated : order))
+      setApiError("")
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : "Não foi possível atualizar o pedido.")
+    }
   }
 
   function updateQuantity(itemName: string, amount: number) {
     setQuantities((current) => ({ ...current, [itemName]: Math.max(0, (current[itemName] ?? 0) + amount) }))
   }
 
-  function createOrder(event: FormEvent<HTMLFormElement>) {
+  async function createOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const lines = menuItems.flatMap((item) => {
       const quantity = quantities[item.name] ?? 0
-      return quantity ? [{ id: crypto.randomUUID(), name: item.name, quantity, stations: item.stations }] : []
+      return quantity ? [{ id: createLocalId(), name: item.name, quantity, stations: item.stations }] : []
     })
     if (!lines.length) return
 
-    const latestNumber = orders.reduce((max, order) => Math.max(max, Number(order.number) || 0), 1047)
     const now = new Date()
-    const order: RestaurantOrder = {
-      id: crypto.randomUUID(),
-      number: String(latestNumber + 1),
+    const order: Omit<RestaurantOrder, "number"> = {
+      id: createLocalId(),
       source,
       customer: customer.trim() || (orderType === "Dine in" ? "Mesa sem identificação" : "Cliente"),
       orderType,
@@ -165,17 +208,35 @@ function App() {
       promisedAt: new Date(now.getTime() + 20 * 60_000).toISOString(),
       total: lines.reduce((sum, line) => sum + line.quantity * (menuItems.find((item) => item.name === line.name)?.price ?? 0), 0),
     }
-    setOrders((current) => [order, ...current])
-    setShowNewOrder(false)
-    setCustomer("")
-    setQuantities({})
-    setActiveView("orders")
-    setStationFilter("Todas")
+    setSavingOrder(true)
+    try {
+      const saved = await createOrderRequest(order)
+      dataRevision.current += 1
+      setOrders((current) => [saved, ...current])
+      setShowNewOrder(false)
+      setCustomer("")
+      setQuantities({})
+      setActiveView("orders")
+      setStationFilter("Todas")
+      setApiError("")
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : "Não foi possível salvar o pedido.")
+    } finally {
+      setSavingOrder(false)
+    }
   }
 
-  function resetDemo() {
-    setOrders(demoOrders)
-    setStationFilter("Todas")
+  async function resetDemo() {
+    if (!window.confirm("Os pedidos atuais serão substituídos pelos pedidos de demonstração. Continuar?")) return
+    try {
+      const demo = await resetDemoOrders()
+      dataRevision.current += 1
+      setOrders(demo)
+      setStationFilter("Todas")
+      setApiError("")
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : "Não foi possível restaurar a demonstração.")
+    }
   }
 
   return (
@@ -194,7 +255,7 @@ function App() {
           <button className="nav-item nav-disabled" title="Disponível em uma próxima etapa"><span className="nav-icon">◉</span>Estoque<span className="soon-label">depois</span></button>
         </nav>
         <div className="sidebar-bottom">
-          <div className="system-status"><span className="online-indicator"/><span><strong>Sistema local</strong><small>Este dispositivo</small></span><span className="status-check">✓</span></div>
+          <div className="system-status"><span className={`online-indicator ${apiState === "offline" ? "offline-indicator" : ""}`}/><span><strong>{apiState === "online" ? "Servidor local" : apiState === "connecting" ? "Conectando" : "Servidor offline"}</strong><small>{apiState === "online" ? "SQLite conectado" : "Banco local"}</small></span>{apiState === "online" && <span className="status-check">✓</span>}</div>
           <div className="profile-row"><div className="profile-avatar">VH</div><span><strong>Equipe Primos</strong><small>Gerenciador</small></span><button aria-label="Opções do perfil">···</button></div>
         </div>
       </aside>
@@ -202,14 +263,16 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <div className="breadcrumbs"><span>Restaurante</span><b>/</b><strong>{activeView === "orders" ? "Pedidos" : "Cozinha"}</strong></div>
-          <div className="topbar-actions"><div className="service-status"><span className="online-indicator"/>Operação normal</div><span className="topbar-divider"/><span className="today-date">{new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", month: "short" }).format(new Date())}</span><button className="icon-button" aria-label="Notificações">♧<i/></button></div>
+          <div className="topbar-actions"><div className="service-status"><span className={`online-indicator ${apiState === "offline" ? "offline-indicator" : ""}`}/>{apiState === "online" ? "API local conectada" : apiState === "connecting" ? "Conectando…" : "API local desconectada"}</div><span className="topbar-divider"/><span className="today-date">{new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", month: "short" }).format(new Date())}</span><button className="icon-button" aria-label="Notificações">♧<i/></button></div>
         </header>
 
         <div className="page-content">
           <section className="page-heading">
             <div><div className="eyebrow">{new Intl.DateTimeFormat("pt-BR", { weekday: "long" }).format(new Date()).toUpperCase()} · SERVIÇO DE HOJE</div><h1>{activeView === "orders" ? "Pedidos" : "Painel da cozinha"}<span className="live-badge"><i/> AO VIVO</span></h1><p>Acompanhe os pedidos e mantenha cada estação no ritmo.</p></div>
-            <div className="heading-actions"><button className="text-button" onClick={resetDemo}>Restaurar demonstração</button><button className="add-order-button" onClick={() => setShowNewOrder(true)}><span>＋</span> Novo pedido</button></div>
+            <div className="heading-actions"><button className="text-button" disabled={apiState !== "online"} onClick={resetDemo}>Restaurar demonstração</button><button className="add-order-button" disabled={apiState !== "online"} onClick={() => setShowNewOrder(true)}><span>＋</span> Novo pedido</button></div>
           </section>
+
+          {apiError && <div className="api-alert" role="alert"><span>!</span><p>{apiError}</p><button onClick={() => setRefreshKey((current) => current + 1)}>Tentar novamente</button></div>}
 
           <section className="summary-grid" aria-label="Resumo dos pedidos">
             <div className="summary-card"><div className="summary-label">PEDIDOS ATIVOS <span className="summary-icon icon-orders">▦</span></div><div className="summary-value">{activeOrders.length}<small> pedidos</small></div><div className="summary-foot"><span className="summary-dot dot-neutral"/>Entraram hoje</div></div>
@@ -225,23 +288,24 @@ function App() {
             </div>
             <div className="station-tabs"><button className={stationFilter === "Todas" ? "station-tab active-tab" : "station-tab"} onClick={() => setStationFilter("Todas")}>Todas <span>{activeOrders.length}</span></button>{stations.map((station) => { const count = activeOrders.filter((order) => stationsForOrder(order).includes(station)).length; return <button className={stationFilter === station ? "station-tab active-tab" : "station-tab"} key={station} onClick={() => setStationFilter(station)}>{station} <span>{count}</span></button> })}</div>
             <div className="order-grid">
-              {visibleOrders.map((order) => <OrderCard key={order.id} order={order} station={stationFilter} onAdvance={advanceOrder} />)}
-              {!visibleOrders.length && <div className="empty-state"><span>✓</span><strong>Fila limpa</strong><p>Nenhum pedido aguardando nesta visualização.</p></div>}
+              {visibleOrders.map((order) => <OrderCard key={order.id} order={order} station={stationFilter} onAdvance={advanceOrder} disabled={apiState !== "online"} />)}
+              {!visibleOrders.length && <div className="empty-state"><span>{apiState === "connecting" ? "◷" : "✓"}</span><strong>{apiState === "connecting" ? "Carregando pedidos" : "Fila limpa"}</strong><p>{apiState === "connecting" ? "Buscando os pedidos no servidor local." : "Nenhum pedido aguardando nesta visualização."}</p></div>}
             </div>
           </section>
 
-          <footer className="page-footer"><span><span className="online-indicator"/>Dados salvos neste dispositivo</span><button onClick={resetDemo}>Reiniciar dados de demonstração</button><span>Protótipo local · v0.1</span></footer>
+          <footer className="page-footer"><span><span className={`online-indicator ${apiState === "offline" ? "offline-indicator" : ""}`}/>{apiState === "online" ? "Dados salvos no servidor local" : apiState === "connecting" ? "Conectando ao servidor local" : "Servidor local indisponível"}</span><button disabled={apiState !== "online"} onClick={resetDemo}>Reiniciar dados de demonstração</button><span>Protótipo local · v0.2</span></footer>
         </div>
       </main>
 
-      {showNewOrder && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowNewOrder(false) }}><form className="new-order-modal" onSubmit={createOrder}>
+      {showNewOrder && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingOrder) setShowNewOrder(false) }}><form className="new-order-modal" onSubmit={createOrder}>
         <div className="modal-heading"><div><div className="eyebrow">ENTRADA MANUAL</div><h2>Adicionar pedido</h2><p>O pedido entra na fila da cozinha assim que for salvo.</p></div><button type="button" className="modal-close" aria-label="Fechar" onClick={() => setShowNewOrder(false)}>×</button></div>
         <label className="field-label">Nome ou identificação<input autoFocus value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
         <div className="form-row"><label className="field-label">Canal<select value={source} onChange={(event) => setSource(event.target.value as OrderSource)}><option value="Counter">Balcão</option><option value="Kiosk">Totem</option><option value="WhatsApp">WhatsApp</option><option value="iFood">iFood</option><option value="Phone">Telefone</option></select></label><label className="field-label">Tipo<select value={orderType} onChange={(event) => setOrderType(event.target.value as RestaurantOrder["orderType"])}><option value="Dine in">Consumo no local</option><option value="Pickup">Retirada</option><option value="Delivery">Entrega</option></select></label></div>
         <div className="menu-picker-heading"><span className="field-label">Itens do pedido</span><small>Selecione os itens</small></div>
         <div className="menu-picker">{menuItems.map((item) => <div className="menu-picker-item" key={item.name}><div className="menu-item-info"><strong>{item.name}</strong><small>{money(item.price)} · {item.stations.filter((s) => s !== "Packing").join(" + ")}</small></div><div className="quantity-control"><button type="button" aria-label={`Remover ${item.name}`} onClick={() => updateQuantity(item.name, -1)}>−</button><span>{quantities[item.name] ?? 0}</span><button type="button" aria-label={`Adicionar ${item.name}`} onClick={() => updateQuantity(item.name, 1)}>＋</button></div></div>)}</div>
+        {apiError && <p className="modal-error" role="alert">{apiError}</p>}
         <div className="modal-total"><span>Total estimado</span><strong>{money(menuItems.reduce((sum, item) => sum + item.price * (quantities[item.name] ?? 0), 0))}</strong></div>
-        <div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setShowNewOrder(false)}>Cancelar</button><button type="submit" className="add-order-button" disabled={!Object.values(quantities).some((quantity) => quantity > 0)}>Adicionar à fila <span>→</span></button></div>
+        <div className="modal-actions"><button type="button" className="cancel-button" disabled={savingOrder} onClick={() => setShowNewOrder(false)}>Cancelar</button><button type="submit" className="add-order-button" disabled={savingOrder || !Object.values(quantities).some((quantity) => quantity > 0)}>{savingOrder ? "Salvando…" : "Adicionar à fila"} <span>→</span></button></div>
       </form></div>}
     </div>
   )
