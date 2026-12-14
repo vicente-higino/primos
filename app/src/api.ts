@@ -3,9 +3,12 @@ import type { NewRestaurantOrder, RestaurantOrder, OrderStatus, Station, Station
 const deviceTokenKey = "primos-device-token-v1"
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  readonly status: number
+
+  constructor(message: string, status: number) {
     super(message)
     this.name = "ApiError"
+    this.status = status
   }
 }
 
