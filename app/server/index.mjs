@@ -1,0 +1,248 @@
+import { createServer } from "node:http"
+import { mkdirSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { DatabaseSync } from "node:sqlite"
+
+const serverDirectory = dirname(fileURLToPath(import.meta.url))
+const appDirectory = resolve(serverDirectory, "..")
+const dataDirectory = resolve(appDirectory, "data")
+const databasePath = resolve(dataDirectory, "restaurant.sqlite")
+const port = Number(process.env.API_PORT ?? 3001)
+const host = process.env.API_HOST ?? "127.0.0.1"
+
+mkdirSync(dataDirectory, { recursive: true })
+
+const database = new DatabaseSync(databasePath)
+database.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+  PRAGMA busy_timeout = 5000;
+
+  CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    number TEXT NOT NULL UNIQUE,
+    source TEXT NOT NULL,
+    customer TEXT NOT NULL,
+    order_type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    promised_at TEXT NOT NULL,
+    total REAL NOT NULL CHECK (total >= 0),
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS order_lines (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    notes TEXT,
+    stations_json TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS order_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS order_events_order_id_idx ON order_events(order_id, id);
+  CREATE INDEX IF NOT EXISTS orders_created_at_idx ON orders(created_at);
+`)
+
+const orderSources = new Set(["Counter", "WhatsApp", "iFood", "Kiosk", "Phone"])
+const orderTypes = new Set(["Dine in", "Pickup", "Delivery"])
+const orderStatuses = new Set(["new", "preparing", "ready", "completed"])
+const kitchenStations = new Set(["Grill", "Fryer", "Drinks", "Packing"])
+const transitions = { new: "preparing", preparing: "ready", ready: "completed" }
+
+function send(response, statusCode, value) {
+  const body = JSON.stringify(value)
+  response.writeHead(statusCode, {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(body),
+    "cache-control": "no-store",
+  })
+  response.end(body)
+}
+
+async function readJson(request) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of request) {
+    size += chunk.length
+    if (size > 1_000_000) throw new Error("Request body is too large")
+    chunks.push(chunk)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"))
+}
+
+function mapOrder(row) {
+  const lines = database.prepare(`
+    SELECT id, name, quantity, notes, stations_json
+    FROM order_lines WHERE order_id = ? ORDER BY rowid
+  `).all(row.id)
+
+  return {
+    id: row.id,
+    number: row.number,
+    source: row.source,
+    customer: row.customer,
+    orderType: row.order_type,
+    status: row.status,
+    createdAt: row.created_at,
+    promisedAt: row.promised_at,
+    total: row.total,
+    lines: lines.map((line) => ({
+      id: line.id,
+      name: line.name,
+      quantity: line.quantity,
+      ...(line.notes ? { notes: line.notes } : {}),
+      stations: JSON.parse(line.stations_json),
+    })),
+  }
+}
+
+function listOrders() {
+  return database.prepare("SELECT * FROM orders ORDER BY created_at DESC, number DESC").all().map(mapOrder)
+}
+
+function validateOrder(order) {
+  if (!order || typeof order !== "object") return "Order body must be an object"
+  if (typeof order.id !== "string" || !order.id || order.id.length > 100) return "Order id is required"
+  if (typeof order.number !== "string" || !order.number || order.number.length > 30) return "Order number is required"
+  if (!orderSources.has(order.source)) return "Unknown order source"
+  if (typeof order.customer !== "string" || order.customer.length > 160) return "Customer is invalid"
+  if (!orderTypes.has(order.orderType)) return "Unknown order type"
+  if (!orderStatuses.has(order.status)) return "Unknown order status"
+  if (!Number.isFinite(Date.parse(order.createdAt)) || !Number.isFinite(Date.parse(order.promisedAt))) return "Order timestamps are invalid"
+  if (!Number.isFinite(order.total) || order.total < 0) return "Order total is invalid"
+  if (!Array.isArray(order.lines) || order.lines.length < 1 || order.lines.length > 100) return "An order must have between 1 and 100 lines"
+
+  for (const line of order.lines) {
+    if (!line || typeof line.id !== "string" || !line.id || typeof line.name !== "string" || !line.name) return "Order line is invalid"
+    if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 1000) return "Order line quantity is invalid"
+    if (!Array.isArray(line.stations) || line.stations.length < 1 || !line.stations.every((station) => kitchenStations.has(station))) return "Order line stations are invalid"
+    if (line.notes !== undefined && (typeof line.notes !== "string" || line.notes.length > 500)) return "Order line notes are invalid"
+  }
+  return null
+}
+
+const saveOrder = database.transaction((order) => {
+  const now = new Date().toISOString()
+  database.prepare(`
+    INSERT INTO orders(id, number, source, customer, order_type, status, created_at, promised_at, total, updated_at)
+    VALUES (@id, @number, @source, @customer, @orderType, @status, @createdAt, @promisedAt, @total, @updatedAt)
+  `).run({
+    id: order.id,
+    number: order.number,
+    source: order.source,
+    customer: order.customer,
+    orderType: order.orderType,
+    status: order.status,
+    createdAt: order.createdAt,
+    promisedAt: order.promisedAt,
+    total: order.total,
+    updatedAt: now,
+  })
+
+  const insertLine = database.prepare(`
+    INSERT INTO order_lines(id, order_id, name, quantity, notes, stations_json)
+    VALUES (@id, @orderId, @name, @quantity, @notes, @stations)
+  `)
+  for (const line of order.lines) {
+    insertLine.run({
+      id: line.id,
+      orderId: order.id,
+      name: line.name,
+      quantity: line.quantity,
+      notes: line.notes ?? null,
+      stations: JSON.stringify(line.stations),
+    })
+  }
+
+  database.prepare(`
+    INSERT INTO order_events(order_id, from_status, to_status, changed_at)
+    VALUES (?, NULL, ?, ?)
+  `).run(order.id, order.status, now)
+})
+
+const advanceOrder = database.transaction((id, status) => {
+  const order = database.prepare("SELECT status FROM orders WHERE id = ?").get(id)
+  if (!order) return { error: "Order not found", statusCode: 404 }
+  if (transitions[order.status] !== status) return { error: "Order status transition is not allowed", statusCode: 409 }
+
+  const now = new Date().toISOString()
+  database.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ?").run(status, now, id)
+  database.prepare(`
+    INSERT INTO order_events(order_id, from_status, to_status, changed_at)
+    VALUES (?, ?, ?, ?)
+  `).run(id, order.status, status, now)
+  return { order: mapOrder(database.prepare("SELECT * FROM orders WHERE id = ?").get(id)) }
+})
+
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`)
+  const path = url.pathname
+
+  if (request.method === "GET" && path === "/api/health") {
+    return send(response, 200, { ok: true, database: "connected" })
+  }
+  if (request.method === "GET" && path === "/api/orders") {
+    return send(response, 200, listOrders())
+  }
+  if (request.method === "POST" && path === "/api/orders") {
+    try {
+      const order = await readJson(request)
+      const problem = validateOrder(order)
+      if (problem) return send(response, 400, { error: problem })
+      saveOrder(order)
+      return send(response, 201, order)
+    } catch (error) {
+      if (error?.code === "ERR_SQLITE_CONSTRAINT_PRIMARYKEY" || error?.code === "ERR_SQLITE_CONSTRAINT_UNIQUE") {
+        return send(response, 409, { error: "An order with this id or number already exists" })
+      }
+      if (error instanceof SyntaxError || error.message === "Request body is too large") {
+        return send(response, 400, { error: error.message })
+      }
+      console.error("Could not save order:", error)
+      return send(response, 500, { error: "Could not save order" })
+    }
+  }
+  const statusMatch = path.match(/^\/api\/orders\/([^/]+)\/status$/)
+  if (request.method === "PATCH" && statusMatch) {
+    try {
+      const body = await readJson(request)
+      if (!orderStatuses.has(body?.status)) return send(response, 400, { error: "Unknown order status" })
+      const result = advanceOrder(decodeURIComponent(statusMatch[1]), body.status)
+      if (result.error) return send(response, result.statusCode, { error: result.error })
+      return send(response, 200, result.order)
+    } catch (error) {
+      if (error instanceof SyntaxError || error.message === "Request body is too large") {
+        return send(response, 400, { error: error.message })
+      }
+      console.error("Could not update order:", error)
+      return send(response, 500, { error: "Could not update order" })
+    }
+  }
+
+  return send(response, 404, { error: "Not found" })
+})
+
+server.listen(port, host, () => {
+  console.log(`Restaurant API listening on http://${host}:${port}`)
+  console.log(`SQLite database: ${databasePath}`)
+})
+
+function close() {
+  server.close(() => {
+    database.close()
+    process.exit(0)
+  })
+}
+
+process.once("SIGINT", close)
+process.once("SIGTERM", close)

@@ -2,14 +2,16 @@
 
 ## Current milestone
 
-**Milestone 2 — first usable single-device prototype**
+**Milestone 3 — local database API foundation**
 
 - [x] Initialize Git repository.
 - [x] Add a React + TypeScript + Vite app in `app/`.
 - [x] Define the first order and station workflow.
 - [x] Build the local order board and entry form.
 - [x] Add kitchen station views and order-time indicators.
-- [ ] Replace browser-only storage with a shared local server/database.
+- [x] Add a local HTTP API and SQLite-backed order records.
+- [ ] Connect browser screens to the API and remove browser order storage.
+- [ ] Add device pairing/access control before enabling LAN access.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
 ## Prototype boundary
@@ -22,3 +24,4 @@ The first slice is a UI prototype stored in the browser's local storage. It is i
 - 2026-12-13 — Added the canonical order, line item, status, channel, and prep-station types; demo menu/orders; and browser-local persistence. Next: build the order board and entry flow.
 - 2026-12-13 — Added the Portuguese operator dashboard, manual order form, station filters, order lifecycle actions, elapsed/promised-time indicators, and local persistence. All remain single-browser prototype behavior. No tests have been added or run.
 - 2026-12-13 — Added root run instructions and a clear list of prototype boundaries. Next milestone: shared local backend and database.
+- 2026-12-14 — Added SQLite tables for orders, lines, and status history plus local health/list/create/advance API routes. API currently binds to loopback and is not connected to the dashboard; LAN exposure waits for access control. Node's built-in SQLite is a release-candidate API in current Node docs. No tests have been added or run.

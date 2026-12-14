@@ -4,7 +4,7 @@ This repository contains the initial single-device prototype for the restaurant 
 
 ## Run locally
 
-Requirements: Node.js and npm.
+Requirements: Node.js 26 and npm. The local API uses Node's built-in SQLite support.
 
 ```powershell
 cd app
@@ -12,7 +12,7 @@ npm install
 npm run dev
 ```
 
-Open the local address printed by Vite. Demo orders and changes are saved in that browser's local storage. Use **Restaurar demonstração** to reset the sample queue.
+Open the local address printed by Vite. The interface currently stores demo orders in that browser's local storage. The database API is being added in stages and is not connected to the interface yet.
 
 ## Prototype features
 
@@ -31,4 +31,4 @@ This is a UI and workflow prototype, not a production POS. It has no shared back
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-The next implementation milestone is replacing browser-only storage with a local backend and database while preserving the order workflow.
+The next implementation milestone is connecting the interface to the local API and SQLite database. The API currently binds to `127.0.0.1`; LAN access will be added after device pairing/access control is in place.
