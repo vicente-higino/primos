@@ -4,7 +4,7 @@ This repository contains an incremental local-first prototype for the restaurant
 
 ## Run locally
 
-Requirements: Node.js 26 and npm. The local API uses Node's built-in SQLite support.
+Requirements: Node.js 26 and npm. The local API uses Node's built-in SQLite and TypeScript support; `npm run build` type-checks both the browser app and server.
 
 ```powershell
 cd app

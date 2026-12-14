@@ -5,6 +5,9 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, extname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseSync } from "node:sqlite"
+import type { IncomingMessage, ServerResponse } from "node:http"
+import type { NewRestaurantOrder, OrderSource, OrderStatus, RestaurantOrder, Station, StationTaskStatus } from "../src/domain.ts"
+import type { SQLOutputValue } from "node:sqlite"
 
 const serverDirectory = dirname(fileURLToPath(import.meta.url))
 const appDirectory = resolve(serverDirectory, "..")
@@ -27,7 +30,7 @@ if (tlsCertPath && (!existsSync(tlsCertPath) || !existsSync(tlsKeyPath))) {
 }
 const pairingCode = String(randomInt(0, 100_000_000)).padStart(8, "0")
 const pairingCodeHash = createHash("sha256").update(pairingCode).digest()
-const pairingAttempts = new Map()
+const pairingAttempts = new Map<string, { failures: number; windowEndsAt: number; blockedUntil: number }>()
 
 mkdirSync(dataDirectory, { recursive: true })
 
@@ -97,11 +100,57 @@ const migrations = [
   `,
 ]
 
-const currentSchemaVersion = database.prepare("PRAGMA user_version").get().user_version
-for (let index = currentSchemaVersion; index < migrations.length; index += 1) {
+function withTransaction<T>(work: () => T): T {
+  if (database.isTransaction) return work()
   database.exec("BEGIN IMMEDIATE")
   try {
-    database.exec(migrations[index])
+    const result = work()
+    database.exec("COMMIT")
+    return result
+  } catch (error) {
+    database.exec("ROLLBACK")
+    throw error
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function readString(value: SQLOutputValue, field: string): string {
+  if (typeof value !== "string") throw new Error(`Invalid database value for ${field}`)
+  return value
+}
+
+function readNumber(value: SQLOutputValue, field: string): number {
+  if (typeof value !== "number") throw new Error(`Invalid database value for ${field}`)
+  return value
+}
+
+function requiredRow(row: Record<string, SQLOutputValue> | undefined, label: string): Record<string, SQLOutputValue> {
+  if (!row) throw new Error(`${label} was not found`)
+  return row
+}
+
+function isConstraintError(error: unknown): boolean {
+  return isRecord(error) && (error.code === "ERR_SQLITE_CONSTRAINT_PRIMARYKEY" || error.code === "ERR_SQLITE_CONSTRAINT_UNIQUE")
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Unknown error"
+}
+
+function isOrderStatus(value: unknown): value is OrderStatus {
+  return typeof value === "string" && orderStatuses.has(value as OrderStatus)
+}
+
+const currentSchemaVersion = readNumber(requiredRow(database.prepare("PRAGMA user_version").get(), "Schema version").user_version, "user_version")
+for (let index = currentSchemaVersion; index < migrations.length; index += 1) {
+  const migration = migrations[index]
+  if (!migration) throw new Error(`Missing database migration ${index + 1}`)
+  database.exec("BEGIN IMMEDIATE")
+  try {
+    database.exec(migration)
     database.exec(`PRAGMA user_version = ${index + 1}`)
     database.exec("COMMIT")
   } catch (error) {
@@ -110,13 +159,13 @@ for (let index = currentSchemaVersion; index < migrations.length; index += 1) {
   }
 }
 
-const orderSources = new Set(["Counter", "WhatsApp", "iFood", "Kiosk", "Phone"])
-const orderTypes = new Set(["Dine in", "Pickup", "Delivery"])
-const orderStatuses = new Set(["new", "preparing", "ready", "completed"])
-const kitchenStations = new Set(["Grill", "Fryer", "Drinks", "Packing"])
-const transitions = { ready: "completed" }
+const orderSources = new Set<OrderSource>(["Counter", "WhatsApp", "iFood", "Kiosk", "Phone"])
+const orderTypes = new Set<RestaurantOrder["orderType"]>(["Dine in", "Pickup", "Delivery"])
+const orderStatuses = new Set<OrderStatus>(["new", "preparing", "ready", "completed"])
+const kitchenStations = new Set<Station>(["Grill", "Fryer", "Drinks", "Packing"])
+const transitions: Partial<Record<OrderStatus, OrderStatus>> = { ready: "completed" }
 
-function send(response, statusCode, value) {
+function send(response: ServerResponse, statusCode: number, value: unknown): void {
   const body = JSON.stringify(value)
   response.writeHead(statusCode, {
     "content-type": "application/json; charset=utf-8",
@@ -130,21 +179,24 @@ function send(response, statusCode, value) {
   response.end(body)
 }
 
-function hashToken(token) {
+function hashToken(token: string): Buffer {
   return createHash("sha256").update(token).digest()
 }
 
-function hasValidDeviceToken(request) {
+function hasValidDeviceToken(request: IncomingMessage): boolean {
   const authorization = request.headers.authorization ?? ""
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : ""
   if (!token) return false
 
   const candidate = hashToken(token)
   const devices = database.prepare("SELECT token_hash FROM devices").all()
-  return devices.some((device) => timingSafeEqual(candidate, Buffer.from(device.token_hash, "hex")))
+  return devices.some((device) => {
+    const tokenHash = device.token_hash
+    return typeof tokenHash === "string" && timingSafeEqual(candidate, Buffer.from(tokenHash, "hex"))
+  })
 }
 
-function pairingRateLimit(ip) {
+function pairingRateLimit(ip: string): number {
   const attempt = pairingAttempts.get(ip)
   if (!attempt) return 0
   const now = Date.now()
@@ -153,7 +205,7 @@ function pairingRateLimit(ip) {
   return 0
 }
 
-function recordPairingFailure(ip) {
+function recordPairingFailure(ip: string): void {
   const now = Date.now()
   const attempt = pairingAttempts.get(ip)
   const next = !attempt || attempt.windowEndsAt <= now
@@ -163,18 +215,19 @@ function recordPairingFailure(ip) {
   pairingAttempts.set(ip, next)
 }
 
-async function readJson(request) {
-  const chunks = []
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request) {
-    size += chunk.length
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += buffer.length
     if (size > 1_000_000) throw new Error("Request body is too large")
-    chunks.push(chunk)
+    chunks.push(buffer)
   }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"))
+  return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown
 }
 
-function mapOrder(row) {
+function mapOrder(row: Record<string, SQLOutputValue>): RestaurantOrder {
   const lines = database.prepare(`
     SELECT id, name, quantity, notes, stations_json
     FROM order_lines WHERE order_id = ? ORDER BY rowid
@@ -184,22 +237,25 @@ function mapOrder(row) {
   `).all(row.id)
 
   return {
-    id: row.id,
-    number: row.number,
-    source: row.source,
-    customer: row.customer,
-    orderType: row.order_type,
-    status: row.status,
-    createdAt: row.created_at,
-    promisedAt: row.promised_at,
-    total: row.total,
-    stationTasks,
+    id: readString(row.id, "orders.id"),
+    number: readString(row.number, "orders.number"),
+    source: readString(row.source, "orders.source") as OrderSource,
+    customer: readString(row.customer, "orders.customer"),
+    orderType: readString(row.order_type, "orders.order_type") as RestaurantOrder["orderType"],
+    status: readString(row.status, "orders.status") as OrderStatus,
+    createdAt: readString(row.created_at, "orders.created_at"),
+    promisedAt: readString(row.promised_at, "orders.promised_at"),
+    total: readNumber(row.total, "orders.total"),
+    stationTasks: stationTasks.map((task) => ({
+      station: readString(task.station, "station_tasks.station") as Station,
+      status: readString(task.status, "station_tasks.status") as StationTaskStatus,
+    })),
     lines: lines.map((line) => ({
-      id: line.id,
-      name: line.name,
-      quantity: line.quantity,
-      ...(line.notes ? { notes: line.notes } : {}),
-      stations: JSON.parse(line.stations_json),
+      id: readString(line.id, "order_lines.id"),
+      name: readString(line.name, "order_lines.name"),
+      quantity: readNumber(line.quantity, "order_lines.quantity"),
+      ...(typeof line.notes === "string" && line.notes ? { notes: line.notes } : {}),
+      stations: JSON.parse(readString(line.stations_json, "order_lines.stations_json")) as Station[],
     })),
   }
 }
@@ -208,14 +264,14 @@ function listOrders() {
   return database.prepare("SELECT * FROM orders ORDER BY created_at DESC, number DESC").all().map(mapOrder)
 }
 
-const backfillStationTasks = database.transaction(() => {
+withTransaction(() => {
   const ordersWithoutTasks = database.prepare(`
     SELECT id, status FROM orders o
     WHERE NOT EXISTS (SELECT 1 FROM station_tasks s WHERE s.order_id = o.id)
   `).all()
   for (const order of ordersWithoutTasks) {
     const lines = database.prepare("SELECT stations_json FROM order_lines WHERE order_id = ?").all(order.id)
-    const routedStations = new Set(lines.flatMap((line) => JSON.parse(line.stations_json)))
+    const routedStations = new Set(lines.flatMap((line) => JSON.parse(readString(line.stations_json, "order_lines.stations_json")) as Station[]))
     const now = new Date().toISOString()
     for (const station of kitchenStations) {
       if (!routedStations.has(station)) continue
@@ -233,32 +289,32 @@ const backfillStationTasks = database.transaction(() => {
     }
   }
 })
-backfillStationTasks()
 
-function validateOrder(order) {
-  if (!order || typeof order !== "object") return "Order body must be an object"
+function validateOrder(order: unknown): string | null {
+  if (!isRecord(order)) return "Order body must be an object"
   if (typeof order.id !== "string" || !order.id || order.id.length > 100) return "Order id is required"
   if (order.number !== undefined && (typeof order.number !== "string" || !order.number || order.number.length > 30)) return "Order number is invalid"
-  if (!orderSources.has(order.source)) return "Unknown order source"
+  if (typeof order.source !== "string" || !orderSources.has(order.source as OrderSource)) return "Unknown order source"
   if (typeof order.customer !== "string" || order.customer.length > 160) return "Customer is invalid"
-  if (!orderTypes.has(order.orderType)) return "Unknown order type"
+  if (typeof order.orderType !== "string" || !orderTypes.has(order.orderType as RestaurantOrder["orderType"])) return "Unknown order type"
   if (order.status !== "new") return "New orders must start in the new state"
-  if (!Number.isFinite(Date.parse(order.createdAt)) || !Number.isFinite(Date.parse(order.promisedAt))) return "Order timestamps are invalid"
-  if (!Number.isFinite(order.total) || order.total < 0) return "Order total is invalid"
+  if (typeof order.createdAt !== "string" || typeof order.promisedAt !== "string" || !Number.isFinite(Date.parse(order.createdAt)) || !Number.isFinite(Date.parse(order.promisedAt))) return "Order timestamps are invalid"
+  if (typeof order.total !== "number" || !Number.isFinite(order.total) || order.total < 0) return "Order total is invalid"
   if (!Array.isArray(order.lines) || order.lines.length < 1 || order.lines.length > 100) return "An order must have between 1 and 100 lines"
 
   for (const line of order.lines) {
-    if (!line || typeof line.id !== "string" || !line.id || typeof line.name !== "string" || !line.name) return "Order line is invalid"
-    if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 1000) return "Order line quantity is invalid"
-    if (!Array.isArray(line.stations) || line.stations.length < 1 || !line.stations.every((station) => kitchenStations.has(station))) return "Order line stations are invalid"
+    if (!isRecord(line) || typeof line.id !== "string" || !line.id || typeof line.name !== "string" || !line.name) return "Order line is invalid"
+    if (typeof line.quantity !== "number" || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 1000) return "Order line quantity is invalid"
+    if (!Array.isArray(line.stations) || line.stations.length < 1 || !line.stations.every((station) => typeof station === "string" && kitchenStations.has(station as Station))) return "Order line stations are invalid"
     if (line.notes !== undefined && (typeof line.notes !== "string" || line.notes.length > 500)) return "Order line notes are invalid"
   }
   return null
 }
 
-const saveOrder = database.transaction((order, preserveNumber = false) => {
+function saveOrder(order: NewRestaurantOrder & { number?: string }, preserveNumber = false): RestaurantOrder {
+ return withTransaction(() => {
   const now = new Date().toISOString()
-  const highestNumber = database.prepare("SELECT MAX(CAST(number AS INTEGER)) AS value FROM orders").get().value
+  const highestNumber = requiredRow(database.prepare("SELECT MAX(CAST(number AS INTEGER)) AS value FROM orders").get(), "Order number").value
   const number = preserveNumber && order.number ? order.number : String(Math.max(1047, Number(highestNumber) || 0) + 1)
   database.prepare(`
     INSERT INTO orders(id, number, source, customer, order_type, status, created_at, promised_at, total, updated_at)
@@ -314,44 +370,56 @@ const saveOrder = database.transaction((order, preserveNumber = false) => {
     `).run(order.id, station, taskStatus, now)
   }
 
-  return mapOrder(database.prepare("SELECT * FROM orders WHERE id = ?").get(order.id))
-})
+  const saved = database.prepare("SELECT * FROM orders WHERE id = ?").get(order.id)
+  if (!saved) throw new Error("Saved order could not be read back")
+  return mapOrder(saved)
+ })
+}
 
-function makeDemoOrders() {
+function makeDemoOrders(): Array<NewRestaurantOrder & { number?: string }> {
   const now = Date.now()
-  return JSON.parse(readFileSync(demoOrdersPath, "utf8")).map(({ ageMinutes, promiseInMinutes, ...order }) => ({
+  const fixture = JSON.parse(readFileSync(demoOrdersPath, "utf8")) as Array<NewRestaurantOrder & { number: string; ageMinutes: number; promiseInMinutes: number }>
+  return fixture.map(({ ageMinutes, promiseInMinutes, ...order }) => ({
     ...order,
     createdAt: new Date(now - ageMinutes * 60_000).toISOString(),
     promisedAt: new Date(now + promiseInMinutes * 60_000).toISOString(),
   }))
 }
 
-function restoreDemoOrders() {
+function restoreDemoOrders(): RestaurantOrder[] {
+  return withTransaction(() => {
   database.exec("DELETE FROM orders")
   const demoOrders = makeDemoOrders()
   for (const order of demoOrders) saveOrder(order, true)
   return listOrders()
+  })
 }
 
-if (database.prepare("SELECT COUNT(*) AS count FROM orders").get().count === 0) {
+if (readNumber(requiredRow(database.prepare("SELECT COUNT(*) AS count FROM orders").get(), "Order count").count, "order count") === 0) {
   restoreDemoOrders()
 }
 
-const advanceOrder = database.transaction((id, status) => {
+function advanceOrder(id: string, status: OrderStatus) {
+ return withTransaction(() => {
   const order = database.prepare("SELECT status FROM orders WHERE id = ?").get(id)
   if (!order) return { error: "Order not found", statusCode: 404 }
-  if (transitions[order.status] !== status) return { error: "Order status transition is not allowed", statusCode: 409 }
+  const currentStatus = readString(order.status, "orders.status") as OrderStatus
+  if (transitions[currentStatus] !== status) return { error: "Order status transition is not allowed", statusCode: 409 }
 
   const now = new Date().toISOString()
   database.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ?").run(status, now, id)
   database.prepare(`
     INSERT INTO order_events(order_id, from_status, to_status, changed_at)
     VALUES (?, ?, ?, ?)
-  `).run(id, order.status, status, now)
-  return { order: mapOrder(database.prepare("SELECT * FROM orders WHERE id = ?").get(id)) }
-})
+  `).run(id, currentStatus, status, now)
+  const updated = database.prepare("SELECT * FROM orders WHERE id = ?").get(id)
+  if (!updated) return { error: "Order not found", statusCode: 404 }
+  return { order: mapOrder(updated) }
+ })
+}
 
-const updateStationTask = database.transaction((id, station, nextTaskStatus) => {
+function updateStationTask(id: string, station: Station, nextTaskStatus: StationTaskStatus) {
+ return withTransaction(() => {
   const order = database.prepare("SELECT status FROM orders WHERE id = ?").get(id)
   if (!order) return { error: "Order not found", statusCode: 404 }
   if (order.status === "completed") return { error: "Completed order cannot be changed", statusCode: 409 }
@@ -364,10 +432,10 @@ const updateStationTask = database.transaction((id, station, nextTaskStatus) => 
   if (!allowed) return { error: "Station ticket transition is not allowed", statusCode: 409 }
 
   if (station === "Packing") {
-    const unfinishedPrep = database.prepare(`
+    const unfinishedPrep = readNumber(requiredRow(database.prepare(`
       SELECT COUNT(*) AS count FROM station_tasks
       WHERE order_id = ? AND station != 'Packing' AND status != 'ready'
-    `).get(id).count
+    `).get(id), "Station task count").count, "station task count")
     if (unfinishedPrep > 0) return { error: "Packing waits for the other stations", statusCode: 409 }
   }
 
@@ -386,7 +454,7 @@ const updateStationTask = database.transaction((id, station, nextTaskStatus) => 
   }
 
   if (nextTaskStatus === "ready") {
-    const unfinishedTasks = database.prepare("SELECT COUNT(*) AS count FROM station_tasks WHERE order_id = ? AND status != 'ready'").get(id).count
+    const unfinishedTasks = readNumber(requiredRow(database.prepare("SELECT COUNT(*) AS count FROM station_tasks WHERE order_id = ? AND status != 'ready'").get(id), "Station task count").count, "station task count")
     if (unfinishedTasks === 0 && order.status !== "ready") {
       database.prepare("UPDATE orders SET status = 'ready', updated_at = ? WHERE id = ?").run(now, id)
       database.prepare("INSERT INTO order_events(order_id, from_status, to_status, changed_at) VALUES (?, ?, 'ready', ?)")
@@ -394,10 +462,13 @@ const updateStationTask = database.transaction((id, station, nextTaskStatus) => 
     }
   }
 
-  return { order: mapOrder(database.prepare("SELECT * FROM orders WHERE id = ?").get(id)) }
-})
+  const updated = database.prepare("SELECT * FROM orders WHERE id = ?").get(id)
+  if (!updated) return { error: "Order not found", statusCode: 404 }
+  return { order: mapOrder(updated) }
+ })
+}
 
-const serverHandler = async (request, response) => {
+const serverHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
   const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`)
   const path = url.pathname
 
@@ -415,7 +486,8 @@ const serverHandler = async (request, response) => {
     if (waitMs) return send(response, 429, { error: "Muitas tentativas. Aguarde alguns minutos antes de tentar novamente." })
     try {
       const body = await readJson(request)
-      const submittedCode = typeof body?.pairingCode === "string" ? body.pairingCode : ""
+      const pairingBody = isRecord(body) ? body : {}
+      const submittedCode = typeof pairingBody.pairingCode === "string" ? pairingBody.pairingCode : ""
       const submittedHash = hashToken(submittedCode)
       if (!timingSafeEqual(submittedHash, pairingCodeHash)) {
         recordPairingFailure(ip)
@@ -424,16 +496,16 @@ const serverHandler = async (request, response) => {
 
       const token = randomBytes(32).toString("base64url")
       const deviceId = randomUUID()
-      const deviceName = typeof body?.deviceName === "string" && body.deviceName.trim()
-        ? body.deviceName.trim().slice(0, 60)
+      const deviceName = typeof pairingBody.deviceName === "string" && pairingBody.deviceName.trim()
+        ? pairingBody.deviceName.trim().slice(0, 60)
         : "Dispositivo"
       database.prepare("INSERT INTO devices(id, name, token_hash, created_at) VALUES (?, ?, ?, ?)")
         .run(deviceId, deviceName, hashToken(token).toString("hex"), new Date().toISOString())
       pairingAttempts.delete(ip)
       return send(response, 201, { token, deviceId, deviceName })
     } catch (error) {
-      if (error instanceof SyntaxError || error.message === "Request body is too large") {
-        return send(response, 400, { error: error.message })
+      if (error instanceof SyntaxError || errorMessage(error) === "Request body is too large") {
+        return send(response, 400, { error: errorMessage(error) })
       }
       console.error("Could not pair device:", error)
       return send(response, 500, { error: "Não foi possível parear este dispositivo" })
@@ -458,14 +530,14 @@ const serverHandler = async (request, response) => {
       const order = await readJson(request)
       const problem = validateOrder(order)
       if (problem) return send(response, 400, { error: problem })
-      const saved = saveOrder(order)
+      const saved = saveOrder(order as NewRestaurantOrder & { number?: string })
       return send(response, 201, saved)
     } catch (error) {
-      if (error?.code === "ERR_SQLITE_CONSTRAINT_PRIMARYKEY" || error?.code === "ERR_SQLITE_CONSTRAINT_UNIQUE") {
+      if (isConstraintError(error)) {
         return send(response, 409, { error: "An order with this id or number already exists" })
       }
-      if (error instanceof SyntaxError || error.message === "Request body is too large") {
-        return send(response, 400, { error: error.message })
+      if (error instanceof SyntaxError || errorMessage(error) === "Request body is too large") {
+        return send(response, 400, { error: errorMessage(error) })
       }
       console.error("Could not save order:", error)
       return send(response, 500, { error: "Could not save order" })
@@ -475,13 +547,16 @@ const serverHandler = async (request, response) => {
   if (request.method === "PATCH" && statusMatch) {
     try {
       const body = await readJson(request)
-      if (!orderStatuses.has(body?.status)) return send(response, 400, { error: "Unknown order status" })
-      const result = advanceOrder(decodeURIComponent(statusMatch[1]), body.status)
+      const nextStatus = isRecord(body) && isOrderStatus(body.status) ? body.status : null
+      if (!nextStatus) return send(response, 400, { error: "Unknown order status" })
+      const orderId = statusMatch[1]
+      if (!orderId) return send(response, 400, { error: "Invalid order id" })
+      const result = advanceOrder(decodeURIComponent(orderId), nextStatus)
       if (result.error) return send(response, result.statusCode, { error: result.error })
       return send(response, 200, result.order)
     } catch (error) {
-      if (error instanceof SyntaxError || error.message === "Request body is too large") {
-        return send(response, 400, { error: error.message })
+      if (error instanceof SyntaxError || errorMessage(error) === "Request body is too large") {
+        return send(response, 400, { error: errorMessage(error) })
       }
       console.error("Could not update order:", error)
       return send(response, 500, { error: "Could not update order" })
@@ -491,15 +566,19 @@ const serverHandler = async (request, response) => {
   if (request.method === "PATCH" && stationMatch) {
     try {
       const body = await readJson(request)
-      const station = decodeURIComponent(stationMatch[2])
-      if (!kitchenStations.has(station)) return send(response, 400, { error: "Unknown kitchen station" })
-      if (body?.status !== "preparing" && body?.status !== "ready") return send(response, 400, { error: "Unknown station ticket status" })
-      const result = updateStationTask(decodeURIComponent(stationMatch[1]), station, body.status)
+      const stationValue = decodeURIComponent(stationMatch[2] ?? "")
+      const station = [...kitchenStations].find((candidate) => candidate === stationValue)
+      if (!station) return send(response, 400, { error: "Unknown kitchen station" })
+      const taskStatus = isRecord(body) && (body.status === "preparing" || body.status === "ready") ? body.status : null
+      if (!taskStatus) return send(response, 400, { error: "Unknown station ticket status" })
+      const stationOrderId = stationMatch[1]
+      if (!stationOrderId) return send(response, 400, { error: "Invalid order id" })
+      const result = updateStationTask(decodeURIComponent(stationOrderId), station, taskStatus)
       if (result.error) return send(response, result.statusCode, { error: result.error })
       return send(response, 200, result.order)
     } catch (error) {
-      if (error instanceof SyntaxError || error.message === "Request body is too large") {
-        return send(response, 400, { error: error.message })
+      if (error instanceof SyntaxError || errorMessage(error) === "Request body is too large") {
+        return send(response, 400, { error: errorMessage(error) })
       }
       console.error("Could not update station ticket:", error)
       return send(response, 500, { error: "Could not update station ticket" })
@@ -509,7 +588,7 @@ const serverHandler = async (request, response) => {
   return send(response, 404, { error: "Not found" })
 }
 
-function serveBuiltApp(request, response, requestPath) {
+function serveBuiltApp(request: IncomingMessage, response: ServerResponse, requestPath: string): boolean {
   const indexPath = resolve(builtAppDirectory, "index.html")
   if (!existsSync(indexPath)) return false
 
@@ -528,7 +607,7 @@ function serveBuiltApp(request, response, requestPath) {
 
   let filePath = candidate
   if (!existsSync(filePath) || !statSync(filePath).isFile()) filePath = indexPath
-  const contentTypes = {
+  const contentTypes: Record<string, string> = {
     ".css": "text/css; charset=utf-8",
     ".html": "text/html; charset=utf-8",
     ".ico": "image/x-icon",

@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**Milestone 8 — per-station kitchen tickets**
+**Milestone 9 — TypeScript local server**
 
 - [x] Initialize Git repository.
 - [x] Add a React + TypeScript + Vite app in `app/`.
@@ -20,11 +20,13 @@
 - [x] Track kitchen station tickets separately from the overall order.
 - [x] Gate Packing until the other routed stations finish.
 - [x] Move an order to ready only after all station tickets are ready.
+- [x] Convert the API, dev runner, and device CLI to TypeScript with strict server type-checking.
+- [x] Replace unsupported SQLite transaction calls with explicit atomic transactions.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
 ## Prototype boundary
 
-The dashboard now reads and writes orders through a local SQLite API. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is now tracked per station, with Packing waiting for other routed prep stations. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features are still future milestones.
+The dashboard now reads and writes orders through a local SQLite API. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is now tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript and uses Node's native TypeScript runtime plus strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features are still future milestones.
 
 ## Change log
 
@@ -44,3 +46,4 @@ The dashboard now reads and writes orders through a local SQLite API. Production
 - 2026-12-14 — Added versioned station-ticket and station-event tables, per-station start/ready actions, Packing dependency enforcement, and aggregate order-ready handling. The kitchen filters now show pending work and station progress. No build or tests have been run.
 - 2026-12-14 — Updated the run guide to reflect the current local-first, multi-screen architecture and the next milestone. No build or tests have been run.
 - 2026-12-14 — Fixed the existing frontend build error caused by a TypeScript parameter property under `erasableSyntaxOnly`; server TypeScript migration follows separately.
+- 2026-12-14 — Converted the local API, development runner, and device CLI from JavaScript modules to strict TypeScript. Added a dedicated server TypeScript project and updated Node entry scripts. Replaced unsupported `DatabaseSync.transaction()` calls with explicit nested-safe transactions, including atomic demo restore. Verified production build, lint (four existing React warnings), and API health/pair/order-list smoke flow on Node 26.4.0; no test suite is configured.

@@ -4,11 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node server/dev.mjs",
+    "dev": "node server/dev.ts",
     "dev:web": "vite",
-    "dev:api": "node server/index.mjs",
-    "start": "node server/index.mjs",
-    "devices": "node server/devices.mjs",
+    "dev:api": "node server/index.ts",
+    "start": "node server/index.ts",
+    "devices": "node server/devices.ts",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
