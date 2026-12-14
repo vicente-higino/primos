@@ -27,3 +27,4 @@ The first slice is a UI prototype stored in the browser's local storage. It is i
 - 2026-12-13 — Added root run instructions and a clear list of prototype boundaries. Next milestone: shared local backend and database.
 - 2026-12-14 — Added SQLite tables for orders, lines, and status history plus local health/list/create/advance API routes. API currently binds to loopback and is not connected to the dashboard; LAN exposure waits for access control. Node's built-in SQLite is a release-candidate API in current Node docs. No tests have been added or run.
 - 2026-12-14 — Added first-run demo seeding, a reset-demo route, a Vite API proxy, and one command to start the API and browser app. Next: switch order screens from local storage to the API. No tests have been added or run.
+- 2026-12-14 — Added root `AGENTS.md` with the product direction, data boundaries, LAN safety constraint, and incremental Git/progress workflow requested. Continuing the API-to-UI connection next.
