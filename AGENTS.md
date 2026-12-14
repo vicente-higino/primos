@@ -14,7 +14,7 @@
 - `app/server/index.mjs` is the local API and SQLite persistence layer. Orders, lines, and status history belong in SQLite, not browser local storage.
 - `app/shared/demo-orders.json` is the shared demo fixture. Keep seeded order examples in sync through this file rather than duplicating fixtures.
 - The SQLite file under `app/data/` is runtime data and must never be committed.
-- The API currently binds to `127.0.0.1`. Pairing creates per-device bearer tokens, but there is no revocation screen yet. Do not expose it to the LAN until production serving, HTTPS, device management, and access controls are implemented and documented.
+- The API defaults to `127.0.0.1`. Pairing creates per-device bearer tokens; listing and revocation are currently server-side CLI commands. Non-loopback binding must use TLS files whose certificate is trusted by each client. Do not recommend LAN operation without trusted TLS and a private restaurant network.
 - Order statuses currently move forward as `new → preparing → ready → completed`. Keep those transitions explicit and auditable.
 - Node's built-in SQLite API is used; Node.js 26 is the current documented runtime requirement. Check official Node documentation before changing the runtime or database layer.
 

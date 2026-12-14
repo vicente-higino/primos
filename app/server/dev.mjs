@@ -3,8 +3,9 @@ import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const appDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+const serverEnvironment = { ...process.env, API_HOST: "127.0.0.1" }
 const children = [
-  spawn(process.execPath, [resolve(appDirectory, "server", "index.mjs")], { stdio: "inherit", env: process.env }),
+  spawn(process.execPath, [resolve(appDirectory, "server", "index.mjs")], { stdio: "inherit", env: serverEnvironment }),
   spawn(process.execPath, [resolve(appDirectory, "node_modules", "vite", "bin", "vite.js")], { stdio: "inherit", env: process.env }),
 ]
 let stopping = false

@@ -14,6 +14,28 @@ npm run dev
 
 Open the local address printed by Vite. `npm run dev` starts both Vite and the local API. The API creates `app/data/restaurant.sqlite` and loads the shared sample orders on first launch. Order changes now persist in that database and refresh across tabs connected to the same local API. The first screen asks for a device name and the eight-digit pairing code printed by the API in the terminal.
 
+## Run the built app on-site
+
+Build the frontend, then start the local server:
+
+```powershell
+cd app
+npm run build
+npm start
+```
+
+By default the server listens on this computer only at `http://127.0.0.1:3001`. To serve kitchen tablets over a private LAN, provide a trusted TLS certificate whose name matches the address the tablets will use:
+
+```powershell
+$env:API_HOST = "0.0.0.0"
+$env:API_PORT = "8443"
+$env:API_TLS_CERT_PATH = "C:\restaurant-certs\primos.pem"
+$env:API_TLS_KEY_PATH = "C:\restaurant-certs\primos-key.pem"
+npm start
+```
+
+Open `https://<the-certificate-name>:8443` from each tablet and pair it using the code printed by the server. The server refuses non-loopback binding without both TLS files. Make sure the certificate authority is trusted by every device and that the restaurant firewall limits access to the restaurant network.
+
 ## Prototype features
 
 - Portuguese order dashboard with sample orders from counter, kiosk, WhatsApp, and iFood.
@@ -21,14 +43,16 @@ Open the local address printed by Vite. `npm run dev` starts both Vite and the l
 - Filters for Grill, Fryer, Drinks, and Packing stations.
 - Order progression from new to preparing to ready to completed.
 - Elapsed time, promised time, and overdue indicators.
+- Per-device pairing tokens; the setup code is printed at server start.
+- Device list/revocation from the server computer: `npm run devices -- list` and `npm run devices -- revoke <device-id>`.
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. The API still listens on this computer only. Do not expose it to a LAN until production serving, HTTPS, and access controls are configured. Channel/payment/fiscal integrations, stock ledger, and real menu administration are not implemented. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving is available only with configured TLS files; the certificate must be trusted on every device. Role-based staff permissions, a device-management screen, channel/payment/fiscal integrations, stock ledger, and real menu administration are not implemented. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-The next implementation milestone is production serving with TLS and carefully controlled LAN access for kitchen tablets.
+The next implementation milestone is the operational layer: role-aware workflows and improved station controls, followed by cashier and inventory in separate commits.

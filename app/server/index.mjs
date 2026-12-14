@@ -1,7 +1,8 @@
-import { createServer } from "node:http"
+import { createServer as createHttpServer } from "node:http"
+import { createServer as createHttpsServer } from "node:https"
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto"
-import { mkdirSync, readFileSync } from "node:fs"
-import { dirname, resolve } from "node:path"
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
+import { dirname, extname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DatabaseSync } from "node:sqlite"
 
@@ -10,8 +11,20 @@ const appDirectory = resolve(serverDirectory, "..")
 const dataDirectory = resolve(appDirectory, "data")
 const databasePath = resolve(dataDirectory, "restaurant.sqlite")
 const demoOrdersPath = resolve(appDirectory, "shared", "demo-orders.json")
+const builtAppDirectory = resolve(appDirectory, "dist")
 const port = Number(process.env.API_PORT ?? 3001)
 const host = process.env.API_HOST ?? "127.0.0.1"
+const tlsCertPath = process.env.API_TLS_CERT_PATH ? resolve(process.env.API_TLS_CERT_PATH) : ""
+const tlsKeyPath = process.env.API_TLS_KEY_PATH ? resolve(process.env.API_TLS_KEY_PATH) : ""
+const loopbackHosts = new Set(["127.0.0.1", "::1", "localhost"])
+const isLoopback = loopbackHosts.has(host)
+if (Boolean(tlsCertPath) !== Boolean(tlsKeyPath)) throw new Error("Set both API_TLS_CERT_PATH and API_TLS_KEY_PATH")
+if (!isLoopback && (!tlsCertPath || !tlsKeyPath)) {
+  throw new Error("LAN binding requires trusted TLS files. Set API_TLS_CERT_PATH and API_TLS_KEY_PATH before using a non-loopback API_HOST.")
+}
+if (tlsCertPath && (!existsSync(tlsCertPath) || !existsSync(tlsKeyPath))) {
+  throw new Error("The configured TLS certificate or private key file does not exist")
+}
 const pairingCode = String(randomInt(0, 100_000_000)).padStart(8, "0")
 const pairingCodeHash = createHash("sha256").update(pairingCode).digest()
 const pairingAttempts = new Map()
@@ -88,6 +101,10 @@ function send(response, statusCode, value) {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(body),
     "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "x-frame-options": "SAMEORIGIN",
+    ...(tlsCertPath ? { "strict-transport-security": "max-age=31536000" } : {}),
   })
   response.end(body)
 }
@@ -264,9 +281,14 @@ const advanceOrder = database.transaction((id, status) => {
   return { order: mapOrder(database.prepare("SELECT * FROM orders WHERE id = ?").get(id)) }
 })
 
-const server = createServer(async (request, response) => {
+const serverHandler = async (request, response) => {
   const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`)
   const path = url.pathname
+
+  if ((request.method === "GET" || request.method === "HEAD") && !path.startsWith("/api/")) {
+    const staticResponse = serveBuiltApp(request, response, path)
+    if (staticResponse) return
+  }
 
   if (request.method === "GET" && path === "/api/health") {
     return send(response, 200, { ok: true, database: "connected" })
@@ -351,10 +373,58 @@ const server = createServer(async (request, response) => {
   }
 
   return send(response, 404, { error: "Not found" })
-})
+}
+
+function serveBuiltApp(request, response, requestPath) {
+  const indexPath = resolve(builtAppDirectory, "index.html")
+  if (!existsSync(indexPath)) return false
+
+  let decodedPath
+  try {
+    decodedPath = decodeURIComponent(requestPath)
+  } catch {
+    send(response, 400, { error: "Invalid URL path" })
+    return true
+  }
+  const candidate = resolve(builtAppDirectory, `.${decodedPath}`)
+  if (candidate !== builtAppDirectory && !candidate.startsWith(`${builtAppDirectory}${sep}`)) {
+    send(response, 403, { error: "Forbidden" })
+    return true
+  }
+
+  let filePath = candidate
+  if (!existsSync(filePath) || !statSync(filePath).isFile()) filePath = indexPath
+  const contentTypes = {
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".ico": "image/x-icon",
+    ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+    ".woff2": "font/woff2",
+  }
+  const body = readFileSync(filePath)
+  response.writeHead(200, {
+    "content-type": contentTypes[extname(filePath)] ?? "application/octet-stream",
+    "content-length": body.length,
+    "cache-control": filePath === indexPath ? "no-cache" : "public, max-age=3600",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "x-frame-options": "SAMEORIGIN",
+    ...(tlsCertPath ? { "strict-transport-security": "max-age=31536000" } : {}),
+  })
+  response.end(request.method === "HEAD" ? undefined : body)
+  return true
+}
+
+const server = tlsCertPath
+  ? createHttpsServer({ cert: readFileSync(tlsCertPath), key: readFileSync(tlsKeyPath) }, serverHandler)
+  : createHttpServer(serverHandler)
 
 server.listen(port, host, () => {
-  console.log(`Restaurant API listening on http://${host}:${port}`)
+  console.log(`Restaurant app listening on ${tlsCertPath ? "https" : "http"}://${host}:${port}`)
   console.log(`SQLite database: ${databasePath}`)
   console.log(`Pairing code for this server session: ${pairingCode}`)
 })

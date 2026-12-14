@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**Milestone 6 — per-device pairing for local API**
+**Milestone 7 — local production serving and TLS-gated LAN**
 
 - [x] Initialize Git repository.
 - [x] Add a React + TypeScript + Vite app in `app/`.
@@ -14,13 +14,14 @@
 - [x] Connect browser screens to the API and remove browser order storage.
 - [x] Require a paired device token for order API routes.
 - [x] Add schema-versioned migrations and a terminal pairing code.
-- [ ] Add production serving, TLS, and controlled LAN access.
+- [x] Serve the built interface and API from one local process.
+- [x] Require TLS files for non-loopback binding.
 - [x] Add command-line inspection and revocation for paired devices.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
 ## Prototype boundary
 
-The dashboard now reads and writes orders through a local SQLite API. It still binds to the same computer only. Pairing is in place; production serving, TLS, and managed LAN access are still needed for kitchen tablets. External ordering, cashier, inventory, and delivery features are still future milestones.
+The dashboard now reads and writes orders through a local SQLite API. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features are still future milestones.
 
 ## Change log
 
@@ -36,3 +37,4 @@ The dashboard now reads and writes orders through a local SQLite API. It still b
 - 2026-12-14 — Added connection health/error UI, disabled writes when the API is offline, and removed the browser-only order store. New order IDs have a fallback for non-secure LAN browser origins. Next: device pairing/access control. No tests or build have been run.
 - 2026-12-14 — Added schema-versioned device storage, an eight-digit session pairing code, per-device bearer tokens, pairing UI, and basic attempt throttling. API data routes now require a paired token. LAN bind remains disabled by default; HTTPS and device revocation remain open. No tests or build have been run.
 - 2026-12-14 — Added local `devices` commands to list or revoke paired browser tokens. Next: serve the built interface over TLS for a controlled LAN deployment. No tests or build have been run.
+- 2026-12-14 — Added production static serving, TLS certificate/key configuration, non-loopback TLS enforcement, and basic response security headers. Documented build/start and tablet pairing. No build or tests have been run.
