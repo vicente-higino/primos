@@ -48,7 +48,15 @@
 - [ ] Show actionable station tickets with clear timers, priorities, modifiers, and Start/Ready actions.
 - [ ] Use SSE updates from Milestone 11 and recover the queue after reconnects.
 
-Start staff roles and cashier workflows after the PostgreSQL, live-update, and dedicated KDS milestones.
+**Milestone 13 — Product recipes, modifiers, and live ingredient demand**
+
+- [ ] Define each product's base recipe as ingredient quantities with explicit units and portion sizes.
+- [ ] Support customization groups and options such as remove, add, and extra; map each choice to recipe and price changes.
+- [ ] Roll up required ingredient quantities from accepted, active orders (for example, 14 patties needed now); exclude canceled and completed orders.
+- [ ] Show customizations clearly on KDS tickets and update demand totals when orders change.
+- [ ] Keep active demand separate from the inventory consumption ledger so order edits/cancellations do not create duplicate stock movements.
+
+Start staff roles and cashier workflows after the PostgreSQL, live-update, dedicated KDS, and recipe/demand milestones; complete receiving, waste, counts, and stock reconciliation in the full inventory milestone.
 
 ## Prototype boundary
 
@@ -76,3 +84,4 @@ The dashboard currently reads and writes orders through a local SQLite prototype
 - 2026-12-14 — Corrected the upcoming roadmap: replace prototype SQLite with PostgreSQL, preserving existing operational records, before beginning staff roles or cashier features. SQLite remains the current prototype database until that milestone is implemented.
 - 2026-12-14 — Added authenticated Server-Sent Events as Milestone 11 after PostgreSQL, to replace five-second screen polling with reconnect-safe live order and kitchen updates.
 - 2026-12-14 — Added Milestone 12 for a full-screen, touch-friendly KDS mode that binds each paired kitchen device to one station and uses the SSE update stream.
+- 2026-12-14 — Added Milestone 13 for product recipes, ingredient-aware customization options, active-order demand totals, and clear modifier display on kitchen tickets.

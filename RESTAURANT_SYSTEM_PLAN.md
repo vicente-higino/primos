@@ -30,6 +30,8 @@ The operational core should run on a small on-site server and local network. Ext
 
 Kitchen displays should support a dedicated full-screen, touch-friendly station mode on a tablet or browser-connected monitor. Pair each KDS device to one station so it opens directly into that station's queue and cannot accidentally switch to another station during service.
 
+Each sellable product should have a portioned recipe/BOM (for example, a single burger uses one patty and a double uses two). Customization groups should support defaults, removals, additions, and extras, with each option able to change both price and ingredient quantities. Aggregate demand from accepted, active orders into a live prep count (such as patties needed now); exclude canceled and completed orders and recalculate after edits. Keep this demand projection separate from the inventory consumption ledger so fulfillment and stock movements remain auditable and are not double-counted. Show the selected modifiers and substitutions on the relevant KDS tickets.
+
 ### Defer from the first release
 
 - Fully autonomous voice ordering and complex AI substitutions.
