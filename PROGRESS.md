@@ -24,14 +24,14 @@
 - [x] Replace unsupported SQLite transaction calls with explicit atomic transactions.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
-## Next milestone
+## In progress
 
 **Milestone 10 — PostgreSQL persistence**
 
 - [ ] Replace the prototype's SQLite persistence with the PostgreSQL architecture specified in `RESTAURANT_SYSTEM_PLAN.md`.
 - [ ] Preserve existing runtime data while migrating orders, order lines, devices, order events, station tickets, and station events.
-- [ ] Adopt Prisma ORM as the typed data-access layer and schema source of truth; use Prisma Migrate for versioned PostgreSQL schema migrations.
-- [ ] Configure local PostgreSQL connections through environment variables; do not commit credentials.
+- [x] Adopt Prisma ORM with versioned PostgreSQL migrations.
+- [x] Configure local PostgreSQL through DATABASE_URL and ignore credentials.
 - [ ] Keep the current API and browser order contract working over PostgreSQL.
 - [ ] Use parameterized ORM operations by default; keep any necessary raw SQL narrowly scoped and documented.
 - [ ] Update local setup/run documentation and verify build, lint, and API workflows against PostgreSQL.
@@ -65,6 +65,8 @@ Start staff roles and cashier workflows after the PostgreSQL, live-update, dedic
 The dashboard currently reads and writes orders through a local SQLite prototype API. This is temporary; PostgreSQL is the planned durable database per `RESTAURANT_SYSTEM_PLAN.md` and is the next milestone. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
 
 ## Change log
+
+- 2026-12-16 — Started Milestone 10. Generated the Prisma 7 client and deployed the initial schema on an isolated PostgreSQL 17 cluster. Import and API cutover follow.
 
 - 2026-12-13 — Initialized Git and scaffolded `app/` with React, TypeScript, and Vite. Dependencies are installed. No tests have been added or run.
 - 2026-12-13 — Added the canonical order, line item, status, channel, and prep-station types; demo menu/orders; and browser-local persistence. Next: build the order board and entry flow.

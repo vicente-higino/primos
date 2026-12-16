@@ -4,6 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "db:start": "pwsh -NoProfile -File scripts/local-db.ps1",
+    "db:stop": "pwsh -NoProfile -File scripts/local-db.ps1 stop",
+    "db:deploy": "prisma migrate deploy",
+    "db:generate": "prisma generate",
+    "postinstall": "prisma generate",
     "dev": "node server/dev.ts",
     "dev:web": "vite",
     "dev:api": "node server/index.ts",
@@ -14,6 +19,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "dotenv": "18.0.10",
+    "pg": "8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -23,6 +32,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
+    "prisma": "7.10.1",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
   }

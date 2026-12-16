@@ -11,6 +11,11 @@ node_modules
 dist
 dist-ssr
 *.local
+/data/
+.env
+.env.*
+!.env.example
+/generated/
 /data/*.sqlite
 /data/*.sqlite-shm
 /data/*.sqlite-wal
