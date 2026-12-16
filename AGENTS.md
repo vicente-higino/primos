@@ -18,6 +18,7 @@
 - `app/shared/demo-orders.json` is the shared demo fixture. Keep seeded order examples in sync through this file rather than duplicating fixtures.
 - Keep app/data, database dumps, credentials and generated Prisma clients out of Git. Preserve imported history and restrict reset to demo databases.
 - The API defaults to `127.0.0.1`. Pairing creates per-device bearer tokens; listing and revocation are currently server-side CLI commands. Non-loopback binding must use TLS files whose certificate is trusted by each client. Do not recommend LAN operation without trusted TLS and a private restaurant network.
+- Publish order changes through `app/server/live.ts` only after a successful commit. Keep the paired SSE stream free of customer data and credentials. Reload snapshots on reconnect.
 - Order statuses currently move forward as `new → preparing → ready → completed`. Keep those transitions explicit and auditable.
 - Kitchen work is stored as per-order station tickets with `pending → preparing → ready` states. Packing cannot start before other assigned prep stations are ready; preserve that server-side check and audit station transitions.
 - Node.js 26 is the current documented runtime requirement. PostgreSQL with Prisma ORM is the durable data layer. Use Prisma Migrate for schema changes and check current official documentation before implementing the migration or changing the database layer.

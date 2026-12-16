@@ -67,8 +67,70 @@ export async function pairDevice(pairingCode: string, deviceName: string): Promi
   }
 }
 
-export function getOrders(): Promise<RestaurantOrder[]> {
-  return request<RestaurantOrder[]>("/api/orders")
+// Native EventSource cannot send our bearer header. Keep credentials out of URLs.
+export function watchOrders(
+  onSnapshot: (orders: RestaurantOrder[]) => void,
+  onOffline: () => void,
+  onUnauthorized: () => void,
+): () => void {
+  let stopped = false
+  let delay = 1000
+  let retry: number | undefined
+  let current: AbortController | undefined
+
+  async function connect() {
+    const controller = new AbortController()
+    current = controller
+    const { signal } = controller
+    const timeout = () => window.setTimeout(() => controller.abort(), 40_000)
+    let watchdog = timeout()
+    try {
+      const response = await fetch("/api/events", {
+        headers: { Authorization: `Bearer ${storedDeviceToken() ?? ""}`, Accept: "text/event-stream" },
+        signal,
+      })
+      if (stopped) return
+      if (response.status === 401) return onUnauthorized()
+      if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
+        throw new Error("Fluxo de pedidos indisponível")
+      }
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+      let pending = ""
+      while (!signal.aborted) {
+        const { done, value } = await reader.read()
+        if (done) break
+        window.clearTimeout(watchdog)
+        watchdog = timeout()
+
+        // Our server emits LF-delimited frames. Coalesce changes in each batch
+        // and serialize reads so an older snapshot cannot replace a newer one.
+        const frames = (pending + value).split("\n\n")
+        pending = frames.pop() ?? ""
+        if (!frames.some(frame => frame.startsWith("data:"))) continue
+        const orders = await request<RestaurantOrder[]>("/api/orders", { signal })
+        if (!signal.aborted) {
+          delay = 1000
+          onSnapshot(orders)
+        }
+      }
+    } catch (error) {
+      if (!stopped && error instanceof ApiError && error.status === 401) return onUnauthorized()
+    } finally {
+      window.clearTimeout(watchdog)
+      controller.abort()
+    }
+    if (stopped) return
+    onOffline()
+    retry = window.setTimeout(() => void connect(), delay)
+    delay = Math.min(delay * 2, 15_000)
+  }
+
+  void connect()
+  return () => {
+    stopped = true
+    window.clearTimeout(retry)
+    current?.abort()
+  }
 }
 
 export function createOrder(order: NewRestaurantOrder): Promise<RestaurantOrder> {

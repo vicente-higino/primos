@@ -66,6 +66,12 @@ Open `https://<the-certificate-name>:8443` from each tablet and pair it using th
 - Per-device pairing tokens; the setup code is printed at server start.
 - Device list/revocation from the server computer: `npm run devices -- list` and `npm run devices -- revoke <device-id>`.
 
+## Live updates
+
+Run one local API process for all screens. Each paired screen opens an authenticated SSE stream at `/api/events`. A connection or change notification triggers a fresh order snapshot. Writes still use HTTP. The stream carries no order details. Direct database edits and writes from a second process do not trigger notifications.
+
+Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 40 seconds of silence the board disables editing and retries automatically, with delays from 1 to 15 seconds. A successful snapshot restores editing. Unpaired screens still check server health every five seconds.
+
 ## Current limitations
 
 This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving is available only with configured TLS files; the certificate must be trusted on every device. Role-based staff permissions, a device-management screen, channel/payment/fiscal integrations, stock ledger, and real menu administration are not implemented. Labels indicate a local demo state; external services are not connected.
@@ -75,4 +81,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestone 10 uses local PostgreSQL and Prisma ORM. Next are live updates via SSE, dedicated station screens, then recipes and ingredient demand.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. Dedicated KDS screens are next, followed by recipes and ingredient demand.

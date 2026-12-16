@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { FormEvent } from "react"
-import { advanceOrder as advanceOrderRequest, ApiError, clearDeviceToken, createOrder as createOrderRequest, getOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders, updateStationTask as updateStationRequest } from "./api"
+import { advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders, updateStationTask as updateStationRequest } from "./api"
 import { menuItems, stations } from "./domain"
 import type { NewRestaurantOrder, OrderSource, OrderStatus, RestaurantOrder, Station, StationTaskStatus } from "./domain"
 import "./App.css"
@@ -219,40 +219,32 @@ function App() {
   const [orderType, setOrderType] = useState<RestaurantOrder["orderType"]>("Dine in")
   const [quantities, setQuantities] = useState<Record<string, number>>({})
   const [clock, setClock] = useState(Date.now)
-  const dataRevision = useRef(0)
-
   useEffect(() => {
     if (!isPaired) return
     let stopped = false
-    const refresh = async () => {
-      const startedAtRevision = dataRevision.current
-      try {
-        const latest = await getOrders()
-        if (!stopped && startedAtRevision === dataRevision.current) {
-          setOrders(latest)
-          setApiState("online")
-          setApiError("")
-        }
-      } catch (error) {
-        if (!stopped) {
-          if (error instanceof ApiError && error.status === 401) {
-            clearDeviceToken()
-            setIsPaired(false)
-            return
-          }
-          setApiState("offline")
-          setApiError("Não foi possível conectar ao servidor local. Os pedidos não podem ser alterados enquanto ele estiver indisponível.")
-        }
-      }
-    }
     void getServerHealth().then(health => { if (!stopped) setDemo(health.demo) }).catch(() => {
       if (!stopped) setDemo(false)
     })
-    void refresh()
-    const interval = window.setInterval(() => void refresh(), 5_000)
+    const unsubscribe = watchOrders(
+      latest => {
+        setOrders(latest)
+        setApiState("online")
+        setApiError("")
+      },
+      () => {
+        setApiState("offline")
+        setApiError("Conexão interrompida. Tentando reconectar ao servidor local…")
+      },
+      () => {
+        clearDeviceToken()
+        setOrders([])
+        setApiState("connecting")
+        setIsPaired(false)
+      },
+    )
     return () => {
       stopped = true
-      window.clearInterval(interval)
+      unsubscribe()
     }
   }, [isPaired, refreshKey])
   useEffect(() => {
@@ -275,9 +267,7 @@ function App() {
     const current = orders.find((order) => order.id === id)
     if (!current) return
     try {
-      const updated = await advanceOrderRequest(id, nextStatus(current.status))
-      dataRevision.current += 1
-      setOrders((all) => all.map((order) => order.id === id ? updated : order))
+      await advanceOrderRequest(id, nextStatus(current.status))
       setApiError("")
     } catch (error) {
       setApiError(error instanceof Error ? error.message : "Não foi possível atualizar o pedido.")
@@ -286,9 +276,7 @@ function App() {
 
   async function updateStation(id: string, station: Station, status: StationTaskStatus) {
     try {
-      const updated = await updateStationRequest(id, station, status)
-      dataRevision.current += 1
-      setOrders((all) => all.map((order) => order.id === id ? updated : order))
+      await updateStationRequest(id, station, status)
       setApiError("")
     } catch (error) {
       setApiError(error instanceof Error ? error.message : "Não foi possível atualizar a estação.")
@@ -321,9 +309,7 @@ function App() {
     }
     setSavingOrder(true)
     try {
-      const saved = await createOrderRequest(order)
-      dataRevision.current += 1
-      setOrders((current) => [saved, ...current])
+      await createOrderRequest(order)
       setShowNewOrder(false)
       setCustomer("")
       setQuantities({})
@@ -340,9 +326,7 @@ function App() {
   async function resetDemo() {
     if (!window.confirm("Os pedidos atuais serão substituídos pelos pedidos de demonstração. Continuar?")) return
     try {
-      const demo = await resetDemoOrders()
-      dataRevision.current += 1
-      setOrders(demo)
+      await resetDemoOrders()
       setStationFilter("Todas")
       setApiError("")
     } catch (error) {

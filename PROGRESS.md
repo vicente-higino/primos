@@ -1,6 +1,6 @@
 # Prototype progress
 
-## Current milestone
+## Last completed milestone
 
 **Milestone 11 — Live order updates with Server-Sent Events**
 
@@ -40,9 +40,9 @@
 ### Live order updates
 
 - [x] Add an authenticated SSE endpoint that notifies connected screens about order and kitchen-ticket changes.
-- [ ] Replace five-second client polling with event-driven refreshes while retaining snapshot reload on connect/reconnect so missed events are recovered.
-- [ ] Handle heartbeats, disconnects, reconnects, and multiple connected devices; keep order mutations on the existing HTTP API.
-- [ ] Verify order create, status, station-ticket, and demo-reset updates arrive on other connected screens.
+- [x] Replace five-second client polling with event-driven refreshes while retaining snapshot reload on connect/reconnect so missed events are recovered.
+- [x] Handle heartbeats, disconnects, reconnects, and multiple connected devices; keep order mutations on the existing HTTP API.
+- [x] Verify order create, status, station-ticket, and demo-reset updates arrive on other connected screens.
 
 ## Upcoming milestones
 
@@ -65,7 +65,7 @@ Start staff roles and cashier workflows after the PostgreSQL, live-update, dedic
 
 ## Prototype boundary
 
-The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Screens still poll every five seconds. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
+The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
 
 ## Change log
 
@@ -98,3 +98,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Switched the API and device CLI to Prisma, protected imported orders from demo reset, and serialized station updates per order. Build, lint and migration status passed. Read back 5 orders, 9 lines, 17 tickets and 5 devices through Prisma. Pinned the migration CLI's Effect dependency to a patched version. No API workflow tests run.
 - 2026-12-16 — Verified Milestone 10 on a disposable PostgreSQL database migrated from scratch. Two paired devices exercised order creation, duplicate conflicts, concurrent station updates with and without Packing, completion, event counts, demo reset and CLI revocation. Removed the temporary database.
 - 2026-12-16 — Added paired GET /api/events streams and post-commit order notifications. Heartbeats recheck device access every 15 seconds. Browser migration and multi-screen checks pending.
+- 2026-12-16 — Completed Milestone 11. Paired screens use authenticated SSE with snapshot recovery, a 40-second silence timeout and bounded retry delays. Build and lint passed. Two simulated devices running the frontend stream client against a disposable PostgreSQL API verified creation, station changes, completion, reset, missed-order recovery and active stream revocation. Physical tablet and LAN checks remain outstanding.
