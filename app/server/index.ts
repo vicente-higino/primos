@@ -8,7 +8,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, extname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { db } from "./db.ts"
-import { changeOrder, listOrders, restoreDemoOrders, saveOrder } from "./orders.ts"
+import { changeOrder, listOrders, restoreDemoOrders, saveOrder, stationQueue, stationView } from "./orders.ts"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { NewRestaurantOrder, OrderSource, OrderStatus, RestaurantOrder, Station } from "../src/domain.ts"
 
@@ -89,7 +89,7 @@ async function pairedDevice(request: IncomingMessage) {
   if (!token) return null
 
   return db.device.findUnique({
-    where: { tokenHash: hashToken(token).toString("hex") }, select: { id: true },
+    where: { tokenHash: hashToken(token).toString("hex") }, select: { id: true, station: true },
   })
 }
 
@@ -175,12 +175,16 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
         return send(response, 401, { error: "Código de pareamento inválido" })
       }
 
+      const station = [...kitchenStations].find(item => item === pairingBody.station)
+      if (pairingBody.station != null && !station) {
+        return send(response, 400, { error: "Estação inválida" })
+      }
       const token = randomBytes(32).toString("base64url")
       const deviceId = randomUUID()
       const deviceName = typeof pairingBody.deviceName === "string" && pairingBody.deviceName.trim()
         ? pairingBody.deviceName.trim().slice(0, 60)
         : "Dispositivo"
-      await db.device.create({ data: { id: deviceId, name: deviceName, tokenHash: hashToken(token).toString("hex") } })
+      await db.device.create({ data: { id: deviceId, name: deviceName, station: station ?? null, tokenHash: hashToken(token).toString("hex") } })
       pairingAttempts.delete(ip)
       return send(response, 201, { token, deviceId, deviceName })
     } catch (error) {
@@ -199,8 +203,14 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     subscribe(response, device.id)
     return
   }
-  if (request.method === "GET" && path === "/api/orders") {
-    return send(response, 200, await listOrders())
+  const assigned = device?.station ?? null
+  if (request.method === "GET" && (path === "/api/orders" || path === "/api/queue")) {
+    const orders = assigned ? await stationQueue(assigned) : await listOrders()
+    return send(response, 200, path === "/api/queue" ? { station: assigned, orders } : orders)
+  }
+  const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
+  if (assigned && (request.method !== "PATCH" || stationMatch?.[2] !== assigned)) {
+    return send(response, 403, { error: "Esta tela só pode atualizar a própria estação." })
   }
   if (request.method === "POST" && path === "/api/demo/reset") {
     if (!demo) return send(response, 403, { error: "A restauração só está disponível na base de demonstração." })
@@ -252,7 +262,6 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       return send(response, 500, { error: "Could not update order" })
     }
   }
-  const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
   if (request.method === "PATCH" && stationMatch) {
     try {
       const body = await readJson(request)
@@ -266,7 +275,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       const result = await changeOrder(decodeURIComponent(stationOrderId), { station, status: taskStatus })
       if ("error" in result) return send(response, result.statusCode, { error: result.error })
       ordersChanged()
-      return send(response, 200, result.order)
+      return send(response, 200, assigned ? stationView(result.order, assigned) : result.order)
     } catch (error) {
       if (error instanceof SyntaxError || errorMessage(error) === "Request body is too large") {
         return send(response, 400, { error: errorMessage(error) })

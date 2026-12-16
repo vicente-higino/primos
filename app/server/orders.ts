@@ -24,6 +24,26 @@ export async function listOrders(tx: Tx = db) {
   return (await tx.order.findMany({ include, orderBy: [{ createdAt: "desc" }, { number: "desc" }] })).map(present)
 }
 
+export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
+  return {
+    ...order, customer: "", total: 0,
+    lines: order.lines.filter(line => line.stations.includes(station)),
+    stationTasks: order.stationTasks.filter(task => station === "Packing" || task.station === station),
+  }
+}
+
+export async function stationQueue(station: Station) {
+  const rows = await db.order.findMany({
+    where: {
+      status: { not: "completed" },
+      stationTasks: { some: { station, status: { not: "ready" } } },
+    },
+    include,
+    orderBy: [{ promisedAt: "asc" }, { createdAt: "asc" }, { number: "asc" }],
+  })
+  return rows.map(row => stationView(present(row), station))
+}
+
 async function insert(tx: Tx, order: NewRestaurantOrder, number: string) {
   const { id, customer, orderType, source, status, total } = order
   const routed = new Set(order.lines.flatMap(line => line.stations))

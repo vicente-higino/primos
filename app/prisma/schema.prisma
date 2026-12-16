@@ -38,6 +38,7 @@ enum TaskStatus {
 }
 
 model Device {
+  station   Station?
   id        String   @id
   name      String
   tokenHash String   @unique
