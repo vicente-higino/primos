@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import { advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders, updateStationTask as updateStationRequest } from "./api"
 import { MenuPicker } from "./MenuPicker"
-import { draftTotal, previewLine, type Draft } from "./recipes"
+import { available, draftTotal, previewLine, type Draft } from "./recipes"
 import { stations } from "./domain"
 import type { NewRestaurantOrder, OrderSource, OrderStatus, RestaurantOrder, Station, StationTaskStatus } from "./domain"
 import { elapsedMinutes, timeUntil, stationNames } from "./ticketLabels"
@@ -294,14 +294,15 @@ function App() {
 
   if (!menu) return <main role="status">Carregando cardápio…</main>
   const stale = cartMenu !== null && cartMenu.version !== menu.version
-  const items = (cartMenu ?? menu).items.filter(item => item.availability === "active")
+  const catalog = (cartMenu ?? menu).items
+  const items = catalog.filter(item => available(item, catalog))
     .map(item => ({ ...item, base: item.prices[source] ?? item.base }))
   const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
 
   function reviewCart(latest: Menu) {
     const updated: Draft[] = []
     for (const line of draft) {
-      const item = latest.items.find(i => i.id === line.productId && i.availability === "active")
+      const item = latest.items.find(i => i.id === line.productId && available(i, latest.items))
       if (!item) {
         setApiError("Retire o item indisponível antes de atualizar: " + line.name)
         return

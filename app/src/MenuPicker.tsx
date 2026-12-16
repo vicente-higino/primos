@@ -129,7 +129,7 @@ export function MenuPicker({ lines, update, newId, menuItems }: {
     </div>
     {!products.length && <p role="status">Nenhum produto encontrado.</p>}
     {products.map(item => {
-      const { price } = prepare(item, {}, true)
+      const { price } = prepare(item, {}, true, menuItems)
       return <div className="menu-picker-item" key={item.name}>
         <div className="menu-item-info"><strong>{item.name}</strong>
           <small>{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) ? "A partir de " : ""}

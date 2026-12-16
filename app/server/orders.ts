@@ -16,6 +16,7 @@ function isPart(value: Prisma.JsonValue): value is Part {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false
   return typeof value.name === "string" && typeof value.amount === "number"
     && (value.unit === "g" || value.unit === "ml" || value.unit === "un" || value.unit === "porção")
+    && (value.component === undefined || typeof value.component === "string")
     && (value.instruction === undefined || typeof value.instruction === "string")
     && stations.some(s => s === value.station)
     && (value.change === undefined || value.change === "add" || value.change === "remove" || value.change === "extra")
@@ -30,7 +31,7 @@ function priceOrder(order: NewRestaurantOrder, items: (Product | MenuItem)[], fi
     }
     if ("availability" in item && item.availability !== "active") throw new MenuInvalid("Produto indisponível.")
     const base = "prices" in item ? item.prices[order.source] ?? item.base : item.base
-    const { price, parts, stations } = prepare({ ...item, base }, changes)
+    const { price, parts, stations } = prepare({ ...item, base }, changes, false, items)
     total += quantity * Math.round(price * 100)
     return { id, name, quantity, notes, stations, parts, productId }
   })

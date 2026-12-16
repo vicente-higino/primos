@@ -1,9 +1,10 @@
 import type { OrderLine, RestaurantOrder, Station } from "./domain.ts"
-import type { Product, Portion, MenuItem } from "./catalog.ts"
+import type { Product, Portion, MenuItem, Group } from "./catalog.ts"
 
 export type Part = Portion & {
   change?: "remove" | "add" | "extra" // Older order snapshots
   instruction?: string
+  component?: string
 }
 export type Choices = Record<string, string>
 export type Draft = { productId: string; id: string; name: string; quantity: number; changes: Choices; notes?: string }
@@ -16,28 +17,65 @@ export function productFor(items: MenuItem[], id: string) {
 
 // Half placement belongs to the recipe even if the preparation station changes.
 export function usesHalves(item: Product) {
-  return item.groups.some(group => group.label === "1ª metade")
+  return item.halfExtras ?? item.groups.some(group => group.label === "1ª metade")
 }
 
 export function extraCount(item: Product, value: string) {
   if (usesHalves(item)) {
     if (value === "inteira") return 2
     if (value === "1ª metade" || value === "2ª metade") return 1
-  } else if (/^[1-7]$/.test(value)) return Number(value)
+  } else if (/^[1-9]\d?$/.test(value) && Number(value) <= item.limit) return Number(value)
   throw new Error("Adicional inválido")
 }
 
+export function available(item: MenuItem, items: MenuItem[]) {
+  return item.availability === "active" && (item.components ?? []).every(c =>
+    items.some(i => i.id === c.productId && i.availability === "active" && !i.components?.length))
+}
+
+export function minimumCharge(group: Group) {
+  return group.options.map(o => o.price).sort((a,b) => a-b).slice(0, group.min ?? 1).reduce((a,b) => a+b, 0)
+}
+
+export function componentChoices(changes: Choices, id: string) {
+  const prefix = "@" + id + ":"
+  return Object.fromEntries(Object.entries(changes).filter(([key]) => key.startsWith(prefix))
+    .map(([key, value]) => [key.slice(prefix.length), value]))
+}
+
 // Missing selections use the minimum displayed price in previews only.
-export function prepare(item: Product, changes: Choices = {}, preview = false) {
+export function prepare(item: Product, changes: Choices = {}, preview = false, items: (Product | MenuItem)[] = []) {
   let price = item.base
   const pending = new Set(Object.keys(changes))
   const parts: Part[] = []
   const missing: string[] = []
   const instruction = (text: string, station = item.station) =>
     parts.push({ station, name: text, amount: 0, unit: "un", instruction: text })
+  const route = new Set<Station>([item.station, ...item.routes ?? []])
+  for (const component of item.components ?? []) {
+    const child = items.find(i => "id" in i && i.id === component.productId)
+    if (!child || !("availability" in child) || child.availability !== "active" || child.components?.length)
+      throw new Error("Componente indisponível")
+    const choices = componentChoices(changes, child.id)
+    for (const key of Object.keys(choices)) pending.delete("@" + child.id + ":" + key)
+    const prepared = prepare({ ...child, base: 0 }, choices, preview)
+    const standard = child.groups.reduce((sum, group) => sum + minimumCharge(group), 0)
+    price += (prepared.price - standard) * component.quantity
+    missing.push(...prepared.missing.map(label => child.name + " · " + label))
+    for (const station of prepared.stations) {
+      route.add(station)
+      parts.push({ name: child.name, amount: 0, unit: "un", station, component: child.id,
+        instruction: component.quantity + "× " + child.name })
+    }
+    for (const part of prepared.parts)
+      parts.push({ ...part, amount: part.amount * component.quantity, component: child.id })
+  }
   for (const part of item.parts) {
     const key = "-" + part.name
-    if (!pending.has(key)) parts.push(part)
+    if (!pending.has(key)) {
+      parts.push(part)
+      if (part.station !== item.station) instruction(part.amount + " " + part.unit + " · " + part.name, part.station)
+    }
     else {
       if (!item.removable.includes(part.name) || changes[key] !== "remove") throw new Error("Remoção inválida")
       pending.delete(key)
@@ -45,19 +83,34 @@ export function prepare(item: Product, changes: Choices = {}, preview = false) {
     }
   }
   for (const group of item.groups) {
-    const value = changes[group.label] ?? group.defaultLabel ?? (group.options.length === 1 ? group.options[0].label : undefined)
-    const choice = group.options.find(option => option.label === value)
-    if (!choice) {
-      if (!preview || pending.has(group.label)) throw new Error("Seleção obrigatória")
-      price += Math.min(...group.options.map(option => option.price))
+    const min = group.min ?? 1
+    const max = group.max ?? 1
+    const selected = group.options.filter(option => {
+      if (max > 1) {
+        const key = "#" + option.id
+        if (!pending.has(key)) return false
+        if (changes[key] !== "1") throw new Error("Seleção inválida")
+        pending.delete(key)
+        return true
+      }
+      const value = changes[group.label] ?? group.defaultLabel ??
+        (min === 1 && group.options.length === 1 ? group.options[0].label : undefined)
+      if (option.label !== value) return false
+      pending.delete(group.label)
+      return true
+    })
+    if (selected.length > max) throw new Error("Limite do grupo excedido")
+    if (selected.length < min) {
+      if (!preview) throw new Error("Seleção obrigatória")
+      price += minimumCharge({ ...group, options: group.options.filter(o => !selected.includes(o)), min: min - selected.length })
       missing.push(group.label)
-      continue
     }
-    pending.delete(group.label)
-    price += choice.price
-    parts.push(...choice.parts)
-    const station = choice.parts[0]?.station ?? item.station
-    instruction(group.label + ": " + choice.label, station)
+    for (const choice of selected) {
+      price += choice.price
+      parts.push(...choice.parts)
+      const targets = new Set([choice.station ?? choice.parts[0]?.station ?? item.station, ...choice.parts.map(p => p.station)])
+      for (const target of targets) instruction(group.label + ": " + choice.label, target)
+    }
   }
   let extraTotal = 0
   for (const extra of item.extras) {
@@ -70,15 +123,16 @@ export function prepare(item: Product, changes: Choices = {}, preview = false) {
     if (extraTotal > item.limit) throw new Error("Limite de adicionais excedido")
     price += extra.price * count
     parts.push(...extra.parts.map(p => ({ ...p, amount: p.amount * count })))
-    instruction(usesHalves(item) ? "+ " + extra.label + " · " + value : "+ " + count + "× " + extra.label)
+    const targets = new Set([extra.station ?? extra.parts[0]?.station ?? item.station, ...extra.parts.map(p => p.station)])
+    for (const target of targets) instruction(usesHalves(item) ? "+ " + extra.label + " · " + value : "+ " + count + "× " + extra.label, target)
   }
   if (pending.size) throw new Error("Opção inválida")
-  const stations = [...new Set<Station>([item.station, ...parts.map(p => p.station), "Packing"])]
+  const stations = [...new Set<Station>([...route, ...parts.map(p => p.station), "Packing"])]
   return { price: Math.round(price * 100) / 100, parts, stations, missing, extraTotal }
 }
 
 export function previewLine(line: Draft, items: MenuItem[]) {
-  return prepare(productFor(items, line.productId), line.changes, true)
+  return prepare(productFor(items, line.productId), line.changes, true, items)
 }
 
 export function draftTotal(lines: Draft[], items: MenuItem[]) {

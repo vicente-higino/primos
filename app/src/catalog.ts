@@ -8,9 +8,13 @@ export type Portion = {
   unit: "un" | "g" | "ml" | "porção"
   station: Station
 }
-export type Option = { id?: string; label: string; price: number; parts: Portion[] }
-export type Group = { label: string; options: Option[]; defaultLabel?: string }
+export type Option = { id?: string; station?: Station; label: string; price: number; parts: Portion[] }
+export type Group = { min?: number; max?: number; label: string; options: Option[]; defaultLabel?: string }
+export type Component = { productId: string; quantity: number }
 export type Product = {
+  components?: Component[]
+  routes?: Station[]
+  halfExtras?: boolean
   name: string
   category: string
   station: Station

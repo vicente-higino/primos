@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react"
 import { publishProduct } from "./api"
 import type { Menu, MenuItem, Portion } from "./catalog"
 import { stations, type OrderSource } from "./domain"
-import { prepare } from "./recipes"
+import { available, minimumCharge } from "./recipes"
 import { stationNames } from "./ticketLabels"
 import "./MenuManager.css"
 
@@ -154,8 +154,8 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
     {results.map(item => <button className="product-row" type="button" key={item.id} disabled={!online}
       onClick={() => setEdit({ item, version: menu.version })}>
       <span>{item.name}<small>{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small></span>
-      <span className={item.availability === "active" ? "online" : "late"}>{availability[item.availability]}</span>
-      <span>{money(prepare(item, {}, true).price)}</span>
+      <span className={item.availability === "active" ? "online" : "late"}>{item.availability === "active" && !available(item, menu.items) ? "Falta componente" : availability[item.availability]}</span>
+      <span>{money(item.base + item.groups.reduce((sum,g) => sum + minimumCharge(g), 0))}</span>
       <span>Editar</span>
     </button>)}
     {edit && <ProductEditor menu={menu} edit={edit} online={online} close={() => setEdit(null)} />}
