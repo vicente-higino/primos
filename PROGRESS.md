@@ -140,3 +140,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Switched order entry, server pricing, demo fixtures and KDS tickets to the local iFood snapshot. Added search, variants, 140-character notes, half-pizza placement, required choices and limits. Pizza drinks route to Bebidas with multiplied quantities. Preserved existing orders. TypeScript/Vite build passed. No automated or real-device tests run for this cutover.
 - 2026-12-16 — Moved Milestone 14 to pre-launch preparation. Staff roles and cashier workflows follow Milestone 13. Shared HTTP testing remains available during development.
 - 2026-12-16 — Scheduled Milestone 15 for database-backed menu management immediately after Milestone 13. Milestone 14 remains deferred until pre-launch.
+- 2026-12-16 — Added five-hour usage-limit guidance to AGENTS.md with frequent checkpoints and a handoff for unfinished work.

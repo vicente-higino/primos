@@ -27,6 +27,8 @@
 
 - Make one coherent, reviewable change at a time. Commit each completed milestone with a clear conventional commit message; do not bundle unrelated modules into one large commit.
 - Update `PROGRESS.md` in the same commit as the work it describes. Keep the next milestone and known limits current.
+- Plan for the five-hour usage limit. Check available usage indicators before long tasks and at each checkpoint. If the remaining allowance is unavailable, track elapsed time and save progress frequently. Usage can run out before five hours elapse.
+- When the allowance runs low or four hours and thirty minutes of work have elapsed, save a checkpoint before starting another long step. Commit completed changes and record unfinished work, verification status, blockers and the next action in `PROGRESS.md`. Save partial edits on disk and list any uncommitted files in the handoff. Never wait for a final warning to save work.
 - Preserve user data and avoid destructive database migrations. Add a versioned migration before changing persisted schema.
 - Keep `README.md` run instructions accurate. `cd app; npm run dev` starts the local API and Vite frontend.
 - Do not add or run tests unless the user asks to test or verify the implementation. Report when verification has not been run.
