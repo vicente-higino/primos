@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**Milestone 13 — Product recipes, modifiers, and live ingredient demand**
+**Milestone 15 — Menu management**
 
 ### Earlier milestones
 
@@ -54,7 +54,7 @@
 - [x] Verify station isolation, timers, Packing, reload and reconnect in separate browser sessions.
 - [ ] Repeat on physical kitchen screens and restaurant Wi-Fi before rollout.
 
-### Recipes, modifiers, and live ingredient demand
+### Milestone 13 — Recipes, modifiers, and live ingredient demand (software verified)
 
 - [x] Define each product's base recipe as ingredient quantities with explicit units and portion sizes.
 - [x] Support customization groups and options such as remove, add, and extra; map each choice to recipe and price changes.
@@ -65,9 +65,7 @@
 - [x] Replace the seven-item prototype with the 29 visible iFood products and use the same catalog in order entry and the API.
 - [ ] Confirm portion weights, in-store pricing, repeated extras and inferred station assignments with the restaurant. Recheck demand when cancellation and inventory posting are introduced.
 
-## Upcoming milestones
-
-**Milestone 15 — Menu management (next after Milestone 13)**
+### Menu management
 
 - [ ] Use Prisma Migrate to store the menu in PostgreSQL with stable product and option IDs. Import the current 29 products once, preserving existing orders and subsequent menu edits.
 - [ ] Build a Portuguese menu editor for categories, products, combos, availability, channel prices and prep times. Support archiving items and temporarily marking them sold out.
@@ -75,6 +73,8 @@
 - [ ] Load the published menu from the local API. Use it for server-side validation, pricing, routing and demand. Remove runtime dependencies on hardcoded menu data.
 - [ ] Preview and publish versioned changes, record revisions and notify screens via SSE. Require review of stale carts and preserve accepted orders’ prices, recipes and tickets.
 - [ ] Verify that changing a price, marking an item sold out and adding a product work across PC and phone without internet, code edits, rebuilds or restarts.
+
+## Upcoming milestones
 
 **Following menu management — Staff roles and cashier workflows**
 
@@ -141,3 +141,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Moved Milestone 14 to pre-launch preparation. Staff roles and cashier workflows follow Milestone 13. Shared HTTP testing remains available during development.
 - 2026-12-16 — Scheduled Milestone 15 for database-backed menu management immediately after Milestone 13. Milestone 14 remains deferred until pre-launch.
 - 2026-12-16 — Added five-hour usage-limit guidance to AGENTS.md with frequent checkpoints and a handoff for unfinished work.
+- 2026-12-16 — Verified Milestone 13 against the captured iFood catalog. Corrected the optional drink on medium pizzas. Node checks cover all 29 prices and routes, 768 half combinations, extras, removals and demand. A disposable database and Chrome sessions verified stored orders, mixed pizza pricing, beverage quantity, packing and checkout. Build and lint passed. Physical portions and in-store policies remain for restaurant review.

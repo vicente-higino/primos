@@ -41,7 +41,7 @@ export function prepare(item: Product, changes: Choices = {}, preview = false) {
     }
   }
   for (const group of item.groups) {
-    const value = changes[group.label] ?? (group.options.length === 1 ? group.options[0].label : undefined)
+    const value = changes[group.label] ?? group.defaultLabel ?? (group.options.length === 1 ? group.options[0].label : undefined)
     const choice = group.options.find(option => option.label === value)
     if (!choice) {
       if (!preview || pending.has(group.label)) throw new Error("Seleção obrigatória")

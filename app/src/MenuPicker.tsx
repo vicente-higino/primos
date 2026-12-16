@@ -24,7 +24,7 @@ function Options({ line, update }: { line: Draft; update: (line: Draft) => void 
     {item.parts.length > 0 && <small>{description(item)}</small>}
     {item.groups.map(group => {
       const fixed = group.options.length === 1
-      const value = fixed ? group.options[0].label : line.changes[group.label] ?? ""
+      const value = fixed ? group.options[0].label : line.changes[group.label] ?? group.defaultLabel ?? ""
       const selected = group.options.find(option => option.label === value)
       return <div key={group.label}>
         <label>{group.label}

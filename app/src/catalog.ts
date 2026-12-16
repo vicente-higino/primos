@@ -9,7 +9,7 @@ export type Portion = {
   station: Station
 }
 export type Option = { label: string; price: number; parts: Portion[] }
-export type Group = { label: string; options: Option[] }
+export type Group = { label: string; options: Option[]; defaultLabel?: string }
 export type Product = {
   name: string
   category: string
@@ -105,7 +105,7 @@ const pizzas = ["Gigante 45cm", "Família 40cm", "Média 30cm"].map((size, index
   return product("Pizzas", "Pizza", "Pizza " + size, 0, [part("Pizza", "Disco " + size)], {
     groups: [
       { label: "1ª metade", options: halves }, { label: "2ª metade", options: halves },
-      { label: "Refrigerante", options: (index === 2 ? [0, 1, 2, 3, 4] : [0, 1]).map(soda) },
+      { label: "Refrigerante", ...(index === 2 ? { defaultLabel: "Sem refrigerante" } : {}), options: (index === 2 ? [0, 1, 2, 3, 4] : [0, 1]).map(soda) },
     ],
     extras: ["Cheddar", "Catupiry", "Azeitona", "Calabresa", "Presunto", "Milho", "Ervilha", "Cebola", "Tomate", "Pimentão", "Ovo ralado", "Bacon", "Alho"]
       .map(name => option(name, 7, topping(name))),
