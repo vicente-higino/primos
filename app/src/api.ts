@@ -55,10 +55,10 @@ export function getServerHealth(): Promise<{ ok: boolean; database: string; demo
   return request<{ ok: boolean; database: string; demo: boolean }>("/api/health", undefined, false)
 }
 
-export async function pairDevice(pairingCode: string, deviceName: string): Promise<void> {
+export async function pairDevice(pairingCode: string, deviceName: string, station: Station | null): Promise<void> {
   const result = await request<{ token: string }>("/api/pair", {
     method: "POST",
-    body: JSON.stringify({ pairingCode, deviceName }),
+    body: JSON.stringify({ pairingCode, deviceName, station }),
   }, false)
   try {
     localStorage.setItem(deviceTokenKey, result.token)
@@ -69,7 +69,7 @@ export async function pairDevice(pairingCode: string, deviceName: string): Promi
 
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
 export function watchOrders(
-  onSnapshot: (orders: RestaurantOrder[]) => void,
+  onSnapshot: (orders: RestaurantOrder[], station: Station | null) => void,
   onOffline: () => void,
   onUnauthorized: () => void,
 ): () => void {
@@ -107,10 +107,10 @@ export function watchOrders(
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const orders = await request<RestaurantOrder[]>("/api/orders", { signal })
+        const queue = await request<{ orders: RestaurantOrder[]; station: Station | null }>("/api/queue", { signal })
         if (!signal.aborted) {
           delay = 1000
-          onSnapshot(orders)
+          onSnapshot(queue.orders, queue.station)
         }
       }
     } catch (error) {

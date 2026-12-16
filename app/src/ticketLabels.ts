@@ -1,0 +1,25 @@
+import type { Station } from "./domain"
+
+export function elapsedMinutes(date: string, clock: number): number {
+  return Math.max(0, Math.floor((clock - new Date(date).getTime()) / 60_000))
+}
+
+export function timeUntil(date: string, clock: number): number {
+  return Math.ceil((new Date(date).getTime() - clock) / 60_000)
+}
+
+const menuLabels = new Map([
+  ["Smash burger", "Smash burger"],
+  ["Chicken sandwich", "Sanduíche de frango"],
+  ["Fries", "Batata frita"],
+  ["House lemonade", "Limonada da casa"],
+  ["Cheeseburger combo", "Combo de cheeseburger"],
+])
+
+export function menuLabel(name: string) {
+  return menuLabels.get(name) ?? name
+}
+
+export const stationNames: Record<Station, string> = {
+  Grill: "Chapa", Fryer: "Fritura", Drinks: "Bebidas", Packing: "Embalagem",
+}

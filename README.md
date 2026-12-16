@@ -69,6 +69,16 @@ With PostgreSQL running, run `npm run build` and then `npm run phone` in `app/`.
 3. Open the printed HTTPS address and pair with the terminal code. Stop if the browser shows a certificate warning. If the address changes or the 30-day certificate expires, remove the old test CA and install the new one.
 4. Press Ctrl+C to stop serving and remove the test CA from the phone when finished. This command leaves the default localhost configuration unchanged.
 
+## Dedicated kitchen displays (Milestone 12)
+
+After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/` before restarting the server. The HTTP phone launcher deploys migrations to its own fresh database at startup.
+
+1. Open the same server address in two separate browser profiles or devices. Pair one as **Painel geral de pedidos** for order entry.
+2. On the kitchen device choose **Função desta tela** and select **KDS · Chapa**, **Fritura**, **Bebidas** or **Embalagem**. Enter the terminal pairing code. Use **Tela cheia** where supported. Browser fullscreen may require another tap after reload.
+3. Work from the earliest deadline. Tap **Iniciar preparo**, then **Marcar como pronto**. Packing shows which stations must finish first. Offline screens pause actions and reload the queue after reconnecting.
+
+The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke its token from the server CLI and pair again. For the disposable HTTP demo use a separate browser profile or start a new demo session. The assignment restricts API actions for that token. It does not lock the operating system or provide staff roles. Anyone with the server pairing code can register a new general board.
+
 ## Prototype features
 
 - Portuguese order dashboard with sample orders from counter, kiosk, WhatsApp, and iFood.
@@ -96,4 +106,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. Dedicated KDS screens are next, followed by recipes and ingredient demand.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. Dedicated KDS screens are in progress. Recipes and ingredient demand follow, then Caddy for local HTTPS.

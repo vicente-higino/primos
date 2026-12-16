@@ -46,10 +46,12 @@
 
 ### Dedicated KDS station screens
 
-- [ ] Add a full-screen, touch-friendly kitchen display mode for tablets and browser-connected monitors.
-- [ ] Pair each KDS device with a specific station and keep its queue locked to that station across reloads.
-- [ ] Show actionable station tickets with clear timers, priorities, modifiers, and Start/Ready actions.
-- [ ] Use SSE updates from Milestone 11 and recover the queue after reconnects.
+- [x] Add a full-screen, touch-friendly kitchen display mode for tablets and browser-connected monitors.
+- [x] Pair each KDS device with a specific station and keep its queue locked to that station across reloads.
+- [x] Show actionable station tickets with clear timers, priorities, modifiers, and Start/Ready actions.
+- [x] Use SSE updates from Milestone 11 and recover the queue after reconnects.
+
+- [ ] Verify station isolation, timers, Packing, reload and reconnect on physical kitchen screens and a separate order board.
 
 ## Upcoming milestones
 
@@ -109,3 +111,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Added certificate-free HTTP phone testing on a private subnet using a disposable PostgreSQL demo database. The LAN health endpoint reported demo mode and a connected database. Phone pairing and SSE on physical devices remain unverified.
 - 2026-12-16 — Opened Milestone 12 and scheduled Caddy with local HTTPS for Milestone 14. Retained certificate-free testing with the disposable HTTP demo.
 - 2026-12-16 — Applied the additive device-station migration and regenerated Prisma. Added station assignment at pairing, scoped queue snapshots, server-side write restrictions and station labels in the device CLI. Existing devices remain general boards. KDS interface and device verification pending.
+- 2026-12-16 — Added KDS pairing, deadline-ordered tickets with notes and elapsed time, full-screen control where supported, and offline recovery through SSE. Station transitions now require starting before marking ready. Frontend and server build passed. Physical display and end-to-end checks are outstanding.

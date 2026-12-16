@@ -110,7 +110,8 @@ export function changeOrder(id: string, change: Change): Promise<Result> {
       const { station, status: next } = change
       const task = order.stationTasks.find(item => item.station === station)
       if (!task) return { error: "Station ticket not found", statusCode: 404 }
-      if (status === "completed" || status === "ready" || task.status === "ready" || task.status === next)
+      if (status === "completed" || status === "ready" || task.status === "ready" || task.status === next
+        || (task.status === "pending" && next !== "preparing"))
         return { error: "Station ticket transition is not allowed", statusCode: 409 }
       const othersReady = order.stationTasks.every(item => item.station === station || item.status === "ready")
       if (station === "Packing" && !othersReady)

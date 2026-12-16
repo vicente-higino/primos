@@ -3,7 +3,9 @@ import type { FormEvent } from "react"
 import { advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders, updateStationTask as updateStationRequest } from "./api"
 import { menuItems, stations } from "./domain"
 import type { NewRestaurantOrder, OrderSource, OrderStatus, RestaurantOrder, Station, StationTaskStatus } from "./domain"
+import { elapsedMinutes, timeUntil, menuLabel, stationNames } from "./ticketLabels"
 import "./App.css"
+import KitchenDisplay from "./KitchenDisplay"
 
 type StationFilter = "Todas" | Station
 
@@ -20,14 +22,6 @@ const sourceLabels: Record<OrderSource, string> = {
   iFood: "iFood",
   Kiosk: "Totem",
   Phone: "Telefone",
-}
-
-function elapsedMinutes(date: string, clock: number): number {
-  return Math.max(0, Math.floor((clock - new Date(date).getTime()) / 60_000))
-}
-
-function timeUntil(date: string, clock: number): number {
-  return Math.ceil((new Date(date).getTime() - clock) / 60_000)
 }
 
 function money(value: number): string {
@@ -47,18 +41,6 @@ function nextStatus(status: OrderStatus): OrderStatus {
 }
 
 const taskStatusLabels: Record<StationTaskStatus, string> = { pending: "Aguardando", preparing: "Em preparo", ready: "Concluída" }
-
-const menuLabels = new Map([
-  ["Smash burger", "Smash burger"],
-  ["Chicken sandwich", "Sanduíche de frango"],
-  ["Fries", "Batata frita"],
-  ["House lemonade", "Limonada da casa"],
-  ["Cheeseburger combo", "Combo de cheeseburger"],
-])
-
-function menuLabel(name: string) {
-  return menuLabels.get(name) ?? name
-}
 
 function OrderCard({
   order,
@@ -125,9 +107,6 @@ function OrderCard({
   )
 }
 
-const stationNames: Record<Station, string> = {
-  Grill: "Chapa", Fryer: "Fritura", Drinks: "Bebidas", Packing: "Embalagem",
-}
 const stationOptions: StationFilter[] = ["Todas", ...stations]
 type ConnectionState = "connecting" | "online" | "offline"
 
@@ -142,6 +121,7 @@ function Connection({ state }: { state: ConnectionState }) {
 }
 
 function DevicePairing({ onPaired }: { onPaired: () => void }) {
+  const [station, setStation] = useState<Station | null>(null)
   const [deviceName, setDeviceName] = useState("Cozinha 1")
   const [pairingCode, setPairingCode] = useState("")
   const [connection, setConnection] = useState<ConnectionState>("connecting")
@@ -171,7 +151,7 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
     setSaving(true)
     setError("")
     try {
-      await pairDevice(pairingCode, deviceName)
+      await pairDevice(pairingCode, deviceName, station)
       onPaired()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível parear o dispositivo.")
@@ -188,6 +168,13 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
         <p>Digite o código de oito dígitos que aparece no terminal do servidor do restaurante.</p>
         <form onSubmit={submitPairing}>
           <label className="field-label">Identificação desta tela<input value={deviceName} maxLength={60} onChange={(event) => setDeviceName(event.target.value)} placeholder="Ex.: Caixa, Cozinha 1" /></label>
+          <label className="field-label">Função desta tela
+            <select value={station ?? ""} onChange={event => setStation(stations.find(item => item === event.target.value) ?? null)}>
+              <option value="">Painel geral de pedidos</option>
+              {stations.map(item => <option key={item} value={item}>KDS · {stationNames[item]}</option>)}
+            </select>
+          </label>
+          {station && <small>Esta tela ficará vinculada à estação {stationNames[station]} até um novo pareamento.</small>}
           <label className="field-label">Código de pareamento<input className="pairing-code-input" value={pairingCode} onChange={(event) => setPairingCode(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" required minLength={8} /></label>
           {error && <p className="pairing-error" role="alert">{error}</p>}
           <button className="primary pairing-submit" type="submit" disabled={connection !== "online" || pairingCode.length !== 8 || !deviceName.trim() || saving}>{saving ? "Conectando…" : "Conectar dispositivo"}</button>
@@ -204,6 +191,7 @@ function openDialog(dialog: HTMLDialogElement | null) {
 }
 
 function App() {
+  const [assigned, setAssigned] = useState<Station | null | undefined>(undefined)
   const [orders, setOrders] = useState<RestaurantOrder[]>([])
   const [demo, setDemo] = useState(false)
   const [isPaired, setIsPaired] = useState(hasDeviceToken)
@@ -226,7 +214,8 @@ function App() {
       if (!stopped) setDemo(false)
     })
     const unsubscribe = watchOrders(
-      latest => {
+      (latest, station) => {
+        setAssigned(station)
         setOrders(latest)
         setApiState("online")
         setApiError("")
@@ -237,6 +226,7 @@ function App() {
       },
       () => {
         clearDeviceToken()
+        setAssigned(undefined)
         setOrders([])
         setApiState("connecting")
         setIsPaired(false)
@@ -262,6 +252,16 @@ function App() {
   const readyCount = visibleOrders.filter((order) => order.status === "ready").length
 
   if (!isPaired) return <DevicePairing onPaired={() => { setIsPaired(true); setRefreshKey((current) => current + 1) }} />
+
+  if (assigned === undefined) return <main className="pairing-screen">
+    <div role="status">{apiState === "offline" ? apiError : "Carregando a fila…"}
+      {apiState === "offline" && <button onClick={() => setRefreshKey(key => key + 1)}>Reconectar</button>}
+    </div>
+  </main>
+
+  if (assigned) return <KitchenDisplay station={assigned} orders={orders} clock={clock}
+    demo={demo} online={apiState === "online"} connection={<Connection state={apiState} />}
+    retry={() => setRefreshKey(key => key + 1)} />
 
   async function advanceOrder(id: string) {
     const current = orders.find((order) => order.id === id)
