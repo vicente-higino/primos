@@ -54,6 +54,15 @@ npm start
 
 Open `https://<the-certificate-name>:8443` from each tablet and pair it using the code printed by the server. The server refuses non-loopback binding without both TLS files. Make sure the certificate authority is trusted by every device and that the restaurant firewall limits access to the restaurant network.
 
+## Test on a phone over private Wi-Fi (Windows)
+
+With PostgreSQL running, run `npm run build` and then `npm run phone` in `app/`. This serves the built interface and API together on port 8443 of the private Ethernet adapter. For a PC connected over Wi-Fi use `npm run phone -- -InterfaceAlias Wi-Fi`. Keep one API process running so all screens share live updates.
+
+1. Connect the phone to the same trusted private network. Guest Wi-Fi may isolate devices.
+2. Transfer only the printed `Primos-Phone.crt` file over a trusted channel such as USB. Install it as a trusted test CA on the phone. Never share the server key or the data directory. The signing key is discarded after issuance.
+3. Open the printed HTTPS address and pair with the terminal code. Stop if the browser shows a certificate warning. If the address changes or the 30-day certificate expires, remove the old test CA and install the new one.
+4. Press Ctrl+C to stop serving and remove the test CA from the phone when finished. This command leaves the default localhost configuration unchanged.
+
 ## Prototype features
 
 - Portuguese order dashboard with sample orders from counter, kiosk, WhatsApp, and iFood.
