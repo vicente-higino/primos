@@ -7,6 +7,7 @@
     "db:start": "pwsh -NoProfile -File scripts/local-db.ps1",
     "db:stop": "pwsh -NoProfile -File scripts/local-db.ps1 stop",
     "db:deploy": "prisma migrate deploy",
+    "db:import": "node server/import-sqlite.ts",
     "db:generate": "prisma generate",
     "postinstall": "prisma generate",
     "dev": "node server/dev.ts",

@@ -29,7 +29,7 @@
 **Milestone 10 — PostgreSQL persistence**
 
 - [ ] Replace the prototype's SQLite persistence with the PostgreSQL architecture specified in `RESTAURANT_SYSTEM_PLAN.md`.
-- [ ] Preserve existing runtime data while migrating orders, order lines, devices, order events, station tickets, and station events.
+- [x] Preserve existing runtime data while migrating orders, order lines, devices, order events, station tickets, and station events.
 - [x] Adopt Prisma ORM with versioned PostgreSQL migrations.
 - [x] Configure local PostgreSQL through DATABASE_URL and ignore credentials.
 - [ ] Keep the current API and browser order contract working over PostgreSQL.
@@ -67,6 +67,7 @@ The dashboard currently reads and writes orders through a local SQLite prototype
 ## Change log
 
 - 2026-12-16 — Started Milestone 10. Generated the Prisma 7 client and deployed the initial schema on an isolated PostgreSQL 17 cluster. Import and API cutover follow.
+- 2026-12-16 — Imported a read-only SQLite snapshot into empty PostgreSQL tables in one transaction. Matched 5 orders, 9 lines, 5 devices, 17 tickets, 13 order events and 34 station events. Original file retained.
 
 - 2026-12-13 — Initialized Git and scaffolded `app/` with React, TypeScript, and Vite. Dependencies are installed. No tests have been added or run.
 - 2026-12-13 — Added the canonical order, line item, status, channel, and prep-station types; demo menu/orders; and browser-local persistence. Next: build the order board and entry flow.
