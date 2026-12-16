@@ -2,7 +2,9 @@
 
 ## Current milestone
 
-**Milestone 9 — TypeScript local server**
+**Milestone 10 — PostgreSQL persistence**
+
+### Earlier milestones
 
 - [x] Initialize Git repository.
 - [x] Add a React + TypeScript + Vite app in `app/`.
@@ -24,17 +26,18 @@
 - [x] Replace unsupported SQLite transaction calls with explicit atomic transactions.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
-## In progress
+### PostgreSQL cutover
 
-**Milestone 10 — PostgreSQL persistence**
-
-- [ ] Replace the prototype's SQLite persistence with the PostgreSQL architecture specified in `RESTAURANT_SYSTEM_PLAN.md`.
+- [x] Replace the prototype's SQLite persistence with the PostgreSQL architecture specified in `RESTAURANT_SYSTEM_PLAN.md`.
 - [x] Preserve existing runtime data while migrating orders, order lines, devices, order events, station tickets, and station events.
 - [x] Adopt Prisma ORM with versioned PostgreSQL migrations.
 - [x] Configure local PostgreSQL through DATABASE_URL and ignore credentials.
-- [ ] Keep the current API and browser order contract working over PostgreSQL.
-- [ ] Use parameterized ORM operations by default; keep any necessary raw SQL narrowly scoped and documented.
-- [ ] Update local setup/run documentation and verify build, lint, and API workflows against PostgreSQL.
+- [x] Keep the current API and browser order contract working over PostgreSQL.
+- [x] Use parameterized ORM operations by default; keep any necessary raw SQL narrowly scoped and documented.
+- [x] Document local setup and check build, lint, migration status and imported reads.
+- [ ] Verify API writes, concurrent kitchen transitions, pairing, revocation and demo reset in a separate demo database.
+
+## Upcoming milestones
 
 **Milestone 11 — Live order updates with Server-Sent Events**
 
@@ -62,7 +65,7 @@ Start staff roles and cashier workflows after the PostgreSQL, live-update, dedic
 
 ## Prototype boundary
 
-The dashboard currently reads and writes orders through a local SQLite prototype API. This is temporary; PostgreSQL is the planned durable database per `RESTAURANT_SYSTEM_PLAN.md` and is the next milestone. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
+The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Screens still poll every five seconds. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
 
 ## Change log
 
@@ -92,3 +95,4 @@ The dashboard currently reads and writes orders through a local SQLite prototype
 - 2026-12-14 — Added Milestone 13 for product recipes, ingredient-aware customization options, active-order demand totals, and clear modifier display on kitchen tickets.
 - 2026-12-16 — Applied anti-ui-slop to pairing, the order board, station tickets and manual entry. Consolidated navigation and filters, clarified timing and packing dependencies, and inspected desktop and tablet renders with demo data. Station locking and SSE remain planned.
 - 2026-12-16 — Localized sample menu labels, demo customer descriptions and the onion removal note while preserving stored data. Kept order actions in reach when scrolling the menu.
+- 2026-12-16 — Switched the API and device CLI to Prisma, protected imported orders from demo reset, and serialized station updates per order. Build, lint and migration status passed. Read back 5 orders, 9 lines, 17 tickets and 5 devices through Prisma. Pinned the migration CLI's Effect dependency to a patched version. No API workflow tests run.

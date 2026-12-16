@@ -3,11 +3,15 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "overrides": {
+    "@prisma/config": { "effect": "3.22.6" }
+  },
   "scripts": {
     "db:start": "pwsh -NoProfile -File scripts/local-db.ps1",
     "db:stop": "pwsh -NoProfile -File scripts/local-db.ps1 stop",
     "db:deploy": "prisma migrate deploy",
     "db:import": "node server/import-sqlite.ts",
+    "db:demo": "node server/demo.ts",
     "db:generate": "prisma generate",
     "postinstall": "prisma generate",
     "dev": "node server/dev.ts",

@@ -4,15 +4,33 @@ This repository contains an incremental local-first prototype for the restaurant
 
 ## Run locally
 
-Requirements: Node.js 26 and npm. The local API uses Node's built-in SQLite and TypeScript support; `npm run build` type-checks both the browser app and server.
+Use Node.js 26, npm and PostgreSQL 17. The Windows helper requires PowerShell 7.4+ and the PostgreSQL bin directory on PATH. Run these commands from the repository root.
 
 ```powershell
 cd app
-npm install
+npm ci
+npm run db:start
+npm run db:deploy
+```
+
+The helper creates a dedicated cluster in `app/data/pg17` on 127.0.0.1 port 55432. It writes a generated application URL to `app/.env` and the separate administrator password to `app/data/pg-admin.local`. Restrict both to the server operator. For an existing PostgreSQL installation, skip `db:start` and set `DATABASE_URL` to a dedicated empty database owned by the application role before deploying. Use the public schema.
+
+### Initialize once
+
+- **Upgrading from SQLite** — Stop the old API, back up the SQLite database including its WAL, and run `npm run db:import`. It reads schema version 4 from `app/data/restaurant.sqlite`, checks all six row counts and only commits to an empty database. Keep the source file for recovery. If reverting after new orders have arrived, reconcile those writes first.
+- **Fresh demonstration** — Run `npm run db:demo` instead. Only demo databases allow the reset command. Imported databases retain their paired devices and history.
+
+### Daily startup
+
+```powershell
+# From app, start the helper cluster if stopped
+npm run db:start
 npm run dev
 ```
 
-Open the local address printed by Vite. `npm run dev` starts both Vite and the local API. The API creates `app/data/restaurant.sqlite` and loads the shared sample orders on first launch. Order changes now persist in that database and refresh across tabs connected to the same local API. The first screen asks for a device name and the eight-digit pairing code printed by the API in the terminal.
+Open the address printed by Vite. Pair new screens with the eight-digit code printed by the API. Existing paired screens need the same browser origin to reuse their token. If port 3001 is occupied, add `API_PORT=3301` to `app/.env` before starting both processes. Stop the app before `npm run db:stop`. For external clusters, manage PostgreSQL independently.
+
+For schema development use Prisma Migrate on a separate development database with shadow database access. Commit reviewed migrations and run `npm run db:generate` after schema changes. On-site, back up PostgreSQL before deploying pending migrations with `npm run db:deploy`.
 
 ## Run the built app on-site
 
@@ -57,4 +75,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-The next implementation milestone is migrating the current prototype persistence from SQLite to PostgreSQL with Prisma ORM, as specified in the system plan. The following milestones add authenticated Server-Sent Events for live order and kitchen-screen updates, a full-screen station-locked KDS mode, and product recipes/customizations with live ingredient demand. Preserve existing orders and station history during the database migration; then continue with role-aware staff workflows, cashier, delivery, and full inventory in separate commits.
+Milestone 10 uses local PostgreSQL and Prisma ORM. Next are live updates via SSE, dedicated station screens, then recipes and ingredient demand.

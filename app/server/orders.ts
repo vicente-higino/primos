@@ -1,0 +1,116 @@
+import { readFileSync } from "node:fs"
+import { Prisma } from "../generated/prisma/client.ts"
+import { stations, type NewRestaurantOrder, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
+import { db } from "./db.ts"
+
+type Tx = Prisma.TransactionClient
+const include = {
+  lines: { orderBy: { position: "asc" } },
+  stationTasks: { select: { station: true, status: true }, orderBy: { station: "asc" } },
+} satisfies Prisma.OrderInclude
+
+function present(row: Prisma.OrderGetPayload<{ include: typeof include }>): RestaurantOrder {
+  const { id, number, source, orderType, customer, status, stationTasks } = row
+  if (orderType !== "Dine in" && orderType !== "Pickup" && orderType !== "Delivery") throw new Error("Invalid order type")
+  return {
+    id, number, source, orderType, customer, status, stationTasks,
+    total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
+    lines: row.lines.map(({ id, name, quantity, notes, stations }) =>
+      ({ id, name, quantity, stations, ...(notes === null ? {} : { notes }) })),
+  }
+}
+
+export async function listOrders(tx: Tx = db) {
+  return (await tx.order.findMany({ include, orderBy: [{ createdAt: "desc" }, { number: "desc" }] })).map(present)
+}
+
+async function insert(tx: Tx, order: NewRestaurantOrder, number: string) {
+  const { id, customer, orderType, source, status, total } = order
+  const routed = new Set(order.lines.flatMap(line => line.stations))
+  return present(await tx.order.create({
+    data: {
+      id, customer, orderType, source, status, total, number,
+      createdAt: new Date(order.createdAt), promisedAt: new Date(order.promisedAt),
+      lines: { create: order.lines.map(({ id, name, notes, quantity, stations }, position) =>
+        ({ id, name, notes, quantity, stations, position })) },
+      events: { create: { toStatus: status } },
+      stationTasks: { create: stations.filter(s => routed.has(s)).map(station => {
+        const initial: StationTaskStatus = status === "ready" || status === "completed" ? "ready"
+          : status === "preparing" && station !== "Packing" ? "preparing" : "pending"
+        return { station, status: initial, events: { create: { toStatus: initial } } }
+      }) },
+    }, include,
+  }))
+}
+
+export function saveOrder(order: NewRestaurantOrder) {
+  return db.$transaction(async tx => {
+    const state = await tx.serviceState.update({ where: { id: 1 }, data: { lastNumber: { increment: 1 } } })
+    return insert(tx, order, String(state.lastNumber))
+  })
+}
+
+type Demo = Omit<NewRestaurantOrder, "createdAt" | "promisedAt"> & {
+  number: string
+  ageMinutes: number
+  promiseInMinutes: number
+}
+
+export function restoreDemoOrders() {
+  return db.$transaction(async tx => {
+    const fixture: Demo[] = JSON.parse(readFileSync(new URL("../shared/demo-orders.json", import.meta.url), "utf8"))
+    const lastNumber = Math.max(1047, ...fixture.map(order => Number(order.number)))
+    const state = await tx.serviceState.upsert({
+      where: { id: 1 }, create: { id: 1, origin: "demo", lastNumber }, update: { lastNumber },
+    })
+    if (state.origin !== "demo") throw new Error("Protected database")
+    await tx.order.deleteMany()
+    const now = Date.now()
+    for (const order of fixture) {
+      await insert(tx, {
+        ...order, createdAt: new Date(now - order.ageMinutes * 60000).toISOString(),
+        promisedAt: new Date(now + order.promiseInMinutes * 60000).toISOString(),
+      }, order.number)
+    }
+    return listOrders(tx)
+  })
+}
+
+type Result = { order: RestaurantOrder } | { error: string, statusCode: number }
+type Change = { status: OrderStatus } | { station: Station, status: "preparing" | "ready" }
+
+export function changeOrder(id: string, change: Change): Promise<Result> {
+  return db.$transaction(async tx => {
+    // Lock the parent before reading tickets so parallel stations cannot miss the final ready transition.
+    const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`
+    if (!locked.length) return { error: "Order not found", statusCode: 404 }
+    const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { stationTasks: true } })
+    let status = order.status
+    if ("station" in change) {
+      const { station, status: next } = change
+      const task = order.stationTasks.find(item => item.station === station)
+      if (!task) return { error: "Station ticket not found", statusCode: 404 }
+      if (status === "completed" || status === "ready" || task.status === "ready" || task.status === next)
+        return { error: "Station ticket transition is not allowed", statusCode: 409 }
+      const othersReady = order.stationTasks.every(item => item.station === station || item.status === "ready")
+      if (station === "Packing" && !othersReady)
+        return { error: "Packing waits for the other stations", statusCode: 409 }
+      await tx.stationTask.update({
+        where: { orderId_station: { orderId: id, station } },
+        data: { status: next, events: { create: { fromStatus: task.status, toStatus: next } } },
+      })
+      if (next === "ready" && othersReady) status = "ready"
+      else if (status === "new" && next === "preparing") status = "preparing"
+    } else {
+      if (status !== "ready" || change.status !== "completed")
+        return { error: "Order status transition is not allowed", statusCode: 409 }
+      status = "completed"
+    }
+    if (status !== order.status) {
+      await tx.order.update({ where: { id }, data: {
+        status, events: { create: { fromStatus: order.status, toStatus: status } },
+      } })
+    }
+    return { order: present(await tx.order.findUniqueOrThrow({ where: { id }, include })) }
+  })
+}

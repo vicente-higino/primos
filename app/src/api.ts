@@ -51,8 +51,8 @@ async function request<T>(path: string, init?: RequestInit, authenticated = true
   return value as T
 }
 
-export function getServerHealth(): Promise<{ ok: boolean; database: string }> {
-  return request<{ ok: boolean; database: string }>("/api/health", undefined, false)
+export function getServerHealth(): Promise<{ ok: boolean; database: string; demo: boolean }> {
+  return request<{ ok: boolean; database: string; demo: boolean }>("/api/health", undefined, false)
 }
 
 export async function pairDevice(pairingCode: string, deviceName: string): Promise<void> {

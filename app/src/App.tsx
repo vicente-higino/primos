@@ -205,6 +205,7 @@ function openDialog(dialog: HTMLDialogElement | null) {
 
 function App() {
   const [orders, setOrders] = useState<RestaurantOrder[]>([])
+  const [demo, setDemo] = useState(false)
   const [isPaired, setIsPaired] = useState(hasDeviceToken)
   const [apiState, setApiState] = useState<ConnectionState>("connecting")
   const [apiError, setApiError] = useState("")
@@ -244,6 +245,9 @@ function App() {
         }
       }
     }
+    void getServerHealth().then(health => { if (!stopped) setDemo(health.demo) }).catch(() => {
+      if (!stopped) setDemo(false)
+    })
     void refresh()
     const interval = window.setInterval(() => void refresh(), 5_000)
     return () => {
@@ -386,7 +390,7 @@ function App() {
             {apiState === "connecting" ? "Carregando pedidos…" : apiState === "offline" ? "Fila indisponível" : "Nenhum pedido pendente nesta fila."}
           </p>}
         </section>
-        <footer>Protótipo local <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button></footer>
+        <footer>Protótipo local {demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
       </main>
 
       {showNewOrder && <dialog ref={openDialog} aria-labelledby="new-title" onCancel={event => {
