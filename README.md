@@ -52,9 +52,15 @@ $env:API_TLS_KEY_PATH = "C:\restaurant-certs\primos-key.pem"
 npm start
 ```
 
-Open `https://<the-certificate-name>:8443` from each tablet and pair it using the code printed by the server. The server refuses non-loopback binding without both TLS files. Make sure the certificate authority is trusted by every device and that the restaurant firewall limits access to the restaurant network.
+Open `https://<the-certificate-name>:8443` from each tablet and pair it using the code printed by the server. The normal server refuses non-loopback binding without both TLS files. For production, a publicly trusted certificate for a domain you control plus local DNS avoids manually installing a CA on each compatible device. DNS-01 validation allows renewal without exposing the app publicly. Make sure the certificate authority is trusted by every device and that the restaurant firewall limits access to the restaurant network.
 
-## Test on a phone over private Wi-Fi (Windows)
+## HTTP phone demo without certificates (Windows)
+
+With the local `db:start` cluster running, run `npm run build` and `npm run phone:http` in `app/`. For a Wi-Fi adapter use `npm run phone:http -- -InterfaceAlias Wi-Fi`. Open the printed HTTP address on both the PC and phone and pair each browser using the terminal code. Use a trusted private network without guest isolation.
+
+Only fictional data belongs here. HTTP exposes pairing credentials and orders to network interception. The launcher uses port 8088 on one private address, accepts same-subnet clients and creates a fresh demo database for each session. Press Ctrl+C to stop and clean up. Abrupt termination may leave an unused demo database. This queue is separate from the normal app.
+
+## HTTPS phone testing over private Wi-Fi (Windows)
 
 With PostgreSQL running, run `npm run build` and then `npm run phone` in `app/`. This serves the built interface and API together on port 8443 of the private Ethernet adapter. For a PC connected over Wi-Fi use `npm run phone -- -InterfaceAlias Wi-Fi`. Keep one API process running so all screens share live updates.
 
@@ -83,7 +89,7 @@ Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving is available only with configured TLS files; the certificate must be trusted on every device. Role-based staff permissions, a device-management screen, channel/payment/fiscal integrations, stock ledger, and real menu administration are not implemented. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Role-based staff permissions, a device-management screen, channel/payment/fiscal integrations, stock ledger, and real menu administration are not implemented. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 

@@ -18,6 +18,7 @@
     "dev:web": "vite",
     "dev:api": "node server/index.ts",
     "start": "node server/index.ts",
+    "phone:http": "pwsh -NoProfile -File scripts/phone.ps1 -HttpDemo",
     "phone": "pwsh -NoProfile -File scripts/phone.ps1",
     "devices": "node server/devices.ts",
     "build": "tsc -b && vite build",

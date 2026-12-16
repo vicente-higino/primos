@@ -1,3 +1,5 @@
+import { BlockList } from "node:net"
+import { networkInterfaces } from "node:os"
 import { closeStreams, ordersChanged, subscribe } from "./live.ts"
 import { createServer as createHttpServer } from "node:http"
 import { createServer as createHttpsServer } from "node:https"
@@ -20,7 +22,17 @@ const tlsKeyPath = process.env.API_TLS_KEY_PATH ? resolve(process.env.API_TLS_KE
 const loopbackHosts = new Set(["127.0.0.1", "::1", "localhost"])
 const isLoopback = loopbackHosts.has(host)
 if (Boolean(tlsCertPath) !== Boolean(tlsKeyPath)) throw new Error("Set both API_TLS_CERT_PATH and API_TLS_KEY_PATH")
-if (!isLoopback && (!tlsCertPath || !tlsKeyPath)) {
+const httpDemo = process.argv.includes("--http-demo")
+const allowedPeers = new BlockList()
+if (httpDemo) {
+  const lan = Object.values(networkInterfaces()).flat().find(item => item?.address === host && item.family === "IPv4")
+  if (!lan?.cidr || !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
+    || tlsCertPath || !/^\/primos_phone_[a-f0-9]{32}$/.test(new URL(process.env.DATABASE_URL ?? "").pathname)) {
+    throw new Error("HTTP phone testing requires a private interface and a disposable demo database.")
+  }
+  allowedPeers.addSubnet(host, Number(lan.cidr.split("/")[1]))
+}
+if (!httpDemo && !isLoopback && (!tlsCertPath || !tlsKeyPath)) {
   throw new Error("LAN binding requires trusted TLS files. Set API_TLS_CERT_PATH and API_TLS_KEY_PATH before using a non-loopback API_HOST.")
 }
 if (tlsCertPath && (!existsSync(tlsCertPath) || !existsSync(tlsKeyPath))) {
@@ -33,6 +45,8 @@ const pairingAttempts = new Map<string, { failures: number; windowEndsAt: number
 const state = await db.serviceState.findUnique({ where: { id: 1 } })
 if (!state) throw new Error("Run npm run db:import or npm run db:demo before starting the API.")
 const demo = state.origin === "demo"
+if (httpDemo && !demo) throw new Error("HTTP phone testing requires demo data.")
+
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -132,6 +146,9 @@ function validateOrder(order: unknown): string | null {
 }
 
 const serverHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+  if (httpDemo && !allowedPeers.check(request.socket.remoteAddress ?? "")) {
+    return send(response, 403, { error: "Acesso restrito à rede local" })
+  }
   const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`)
   const path = url.pathname
 
