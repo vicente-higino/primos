@@ -69,9 +69,9 @@
 
 - [x] Use Prisma Migrate to store the menu in PostgreSQL with stable product and option IDs. Import the current 29 products once, preserving existing orders and subsequent menu edits.
 - [x] Add a Portuguese editor for simple products, categories, availability, archiving, channel prices and prep times.
-- [ ] Add combo composition and creation of new modifier groups.
+- [x] Add combo composition and creation of new modifier groups.
 - [x] Edit base recipes, quantities, units, primary station and existing option prices, including pizza halves.
-- [ ] Edit required choices, option ingredients, secondary routing and selection limits.
+- [x] Edit required choices, option ingredients, secondary routing and selection limits.
 - [x] Load the published menu from the local API. Use it for server-side validation, pricing, routing and demand. Remove runtime dependencies on hardcoded menu data.
 - [x] Preview and publish versioned changes, record revisions and notify screens via SSE. Require review of stale carts and preserve accepted orders’ prices, recipes and tickets.
 - [x] Verify price changes, sold-out status and new products across independent desktop and phone-sized browser sessions without restarting.
@@ -149,3 +149,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Cut over order entry and pricing to published PostgreSQL revisions. Added loopback general-board publication, SSE menu refresh, product IDs, channel pricing, stale order guards and historical snapshots. Repeated full catalog and Chrome pizza checks on a disposable database. Editor UI pending.
 - 2026-12-16 — Added the local general-board Cardápio editor. Build, lint, catalog checks and disposable Chrome/PostgreSQL workflows passed. Verified stale carts, channel prices, sold-out enforcement, new recipe routing, historical snapshots, restart persistence and conflicting edits. Loopback publishing is temporary pending staff roles.
 - 2026-12-16 — Extended menu revision validation, pricing and route generation for bounded group choices, quantity-based combos and ingredient/option destinations. Standard component choices are included and upgrades multiply by quantity. Sold-out components disable combos. Build, lint and five Node checks passed. Editing and ordering controls follow.
+- 2026-12-16 — Added Portuguese combo, route and choice editors with ingredient controls and new checkout controls for multi-select groups and component-specific customizations. Existing database/Chrome workflows passed, including restart and conflicting publishers. Dedicated combo and routing browser checks follow.

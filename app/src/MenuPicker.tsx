@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type { MenuItem, Product } from "./catalog"
-import { extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
+import { componentChoices, extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
 import { stationNames } from "./ticketLabels"
 
 const money = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
@@ -8,7 +8,7 @@ const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "")
 const description = (item: Product) => item.parts.map(p =>
   (p.amount > 1 && p.unit === "un" ? p.amount + "× " : "") + p.name).join(", ")
 
-function Options({ line, update, menuItems }: { menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void }) {
+function Options({ line, update, menuItems, child = false }: { menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void; child?: boolean }) {
   const item = productFor(menuItems, line.productId)
   const { extraTotal } = previewLine(line, menuItems)
   const pizza = usesHalves(item)
@@ -21,14 +21,44 @@ function Options({ line, update, menuItems }: { menuItems: MenuItem[]; line: Dra
 
   return <div className="customize">
     {item.parts.length > 0 && <small>{description(item)}</small>}
+    {item.components?.map(component => {
+      const product = productFor(menuItems, component.productId)
+      const prefix = "@" + product.id + ":"
+      const childLine = { ...line, name: product.name, productId: product.id, changes: componentChoices(line.changes, product.id) }
+      return <fieldset key={product.id} className="component-choices">
+        <legend>{component.quantity}× {product.name}</legend>
+        <Options child line={childLine} menuItems={menuItems} update={edited => {
+          const changes = Object.fromEntries(Object.entries(line.changes).filter(([key]) => !key.startsWith(prefix)))
+          for (const [key, value] of Object.entries(edited.changes)) changes[prefix + key] = value
+          update({ ...line, changes })
+        }} />
+      </fieldset>
+    })}
     {item.groups.map(group => {
-      const fixed = group.options.length === 1
+      const min = group.min ?? 1
+      const max = group.max ?? 1
+      if (max > 1) {
+        const count = group.options.filter(option => line.changes["#" + option.id]).length
+        return <fieldset key={group.label} className="multiple">
+          <legend>{group.label} · {count}/{max} {min > 0 ? "(mín. " + min + ")" : "(opcional)"}</legend>
+          {group.options.map(option => {
+            const key = "#" + option.id
+            const checked = line.changes[key] === "1"
+            return <label key={key}>
+              <input type="checkbox" checked={checked} disabled={!checked && count >= max}
+                onChange={event => choose(key, event.target.checked ? "1" : "")} />
+              {option.label} {option.price > 0 && <small>+{money(option.price)}</small>}
+            </label>
+          })}
+        </fieldset>
+      }
+      const fixed = min === 1 && group.options.length === 1
       const value = fixed ? group.options[0].label : line.changes[group.label] ?? group.defaultLabel ?? ""
       const selected = group.options.find(option => option.label === value)
       return <div key={group.label}>
         <label>{group.label}
-          <select required disabled={fixed} value={value} onChange={event => choose(group.label, event.target.value)}>
-            <option value="">Escolha uma opção</option>
+          <select required={min > 0} disabled={fixed} value={value} onChange={event => choose(group.label, event.target.value)}>
+            <option value="">{min === 0 ? "Nenhuma" : "Escolha uma opção"}</option>
             {group.options.map(option => <option key={option.label} value={option.label}>
               {option.label}{option.price ? " · " + (item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price) : ""}
             </option>)}
@@ -69,8 +99,8 @@ function Options({ line, update, menuItems }: { menuItems: MenuItem[]; line: Dra
         </label>
       })}
     </details>}
-    <input placeholder="Observação para a cozinha" aria-label={"Observação · " + line.name} maxLength={140}
-      value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} />
+    {!child && <input placeholder="Observação para a cozinha" aria-label={"Observação · " + line.name} maxLength={140}
+      value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} />}
   </div>
 }
 
@@ -102,7 +132,7 @@ export function MenuPicker({ lines, update, newId, menuItems }: {
     {lines.map(line => {
       const { price, parts, missing } = previewLine(line, menuItems)
       const open = editing === line.id
-      const instructions = parts.map(p => p.instruction).filter(Boolean).join(" · ")
+      const instructions = [...new Set(parts.map(p => p.instruction).filter(Boolean))].join(" · ")
       return <section className="draft-line" key={line.id} id={line.id}>
         <div className="menu-picker-item">
           <button className="edit-line" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
@@ -129,11 +159,11 @@ export function MenuPicker({ lines, update, newId, menuItems }: {
     </div>
     {!products.length && <p role="status">Nenhum produto encontrado.</p>}
     {products.map(item => {
-      const { price } = prepare(item, {}, true, menuItems)
+      const { price, stations: routes } = prepare(item, {}, true, menuItems)
       return <div className="menu-picker-item" key={item.name}>
         <div className="menu-item-info"><strong>{item.name}</strong>
           <small>{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) ? "A partir de " : ""}
-            {money(price)} · {stationNames[item.station]}</small>
+            {money(price)} · {routes.filter(s => s !== "Packing" || routes.length === 1).map(s => stationNames[s]).join(" + ")}</small>
         </div>
         <button type="button" aria-label={"Adicionar " + item.name} disabled={lines.length >= 100} onClick={() => add(item)}>
           {lines.some(line => line.name === item.name) ? "+ Outra versão" : "Adicionar"}

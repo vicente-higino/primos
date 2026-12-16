@@ -34,3 +34,27 @@
   .editor-actions { bottom: -16px; }
   .bar nav { flex-wrap: wrap; }
 }
+.manager .heading h1 { margin-right: auto; }
+.ingredient-edit > select:last-of-type { grid-column: 1 / 2; }
+.ingredient-edit > label { grid-column: 2 / -1; }
+.choice-editor h3 { margin: 0; }
+.choice-editor small, .combo-editor small { display: block; color: var(--muted); margin: 4px 0 12px; }
+.choice-editor > details, .combo-editor { margin-block: 8px; }
+.choice-editor .form-row, .option-block { margin-block: 10px; }
+.option-block { background: #f3f5f1; padding: 10px; }
+.option-block summary { border: none; font-size: .94rem; color: var(--green); }
+.combo-row, .option-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 46px; gap: 6px; align-items: center; }
+.combo-row { margin-bottom: 8px; overflow-wrap: anywhere; }
+.choice-editor .late { margin-left: 8px; }
+.route-list { display: flex; gap: 4px 16px; flex-wrap: wrap; }
+.route-list label, .check { display: flex; align-items: center; gap: 6px; min-height: 46px; }
+.route-list input, .check input { width: 20px; min-height: 20px; accent-color: var(--green); }
+.product-editor summary { overflow-wrap: anywhere; }
+.product-editor input, .product-editor select { min-width: 0; }
+@media (max-width: 660px) {
+  .manager .heading h1 { flex-basis: 100%; }
+  .combo-row, .option-row { grid-template-columns: minmax(0, 1fr) 76px 46px; }
+  .option-row input { padding: 6px; }
+  .ingredient-edit > select:last-of-type, .ingredient-edit > label { grid-column: 1 / -1; }
+  .choice-editor .late { margin: 4px 0; }
+}

@@ -7,18 +7,22 @@ const labels = { remove: "Sem", extra: "Extra de", add: "Com" }
 function Modifiers({ line, station }: { line: OrderLine; station?: Station }) {
   const count = station === "Grill" ? partsFor(line).reduce((sum, part) =>
     part.name === "Hambúrguer" ? sum + part.amount * line.quantity : sum, 0) : 0
+  const seen = new Set<string>()
   return <>
     {count > 0 && <small className="patty-count">{count} {count === 1 ? "hambúrguer" : "hambúrgueres"} no total</small>}
     {line.parts?.map((part, index) => {
       if (station && station !== "Packing" && part.station !== station) return null
       const text = part.instruction ?? (part.change && labels[part.change] + " " + part.name.toLowerCase())
+      const key = JSON.stringify([part.component, text])
+      if (seen.has(key)) return null
+      seen.add(key)
       return text && <strong key={index} className="note">{text}</strong>
     })}
   </>
 }
 
 export function TicketLine({ line, station, demo }: { line: OrderLine; station?: Station; demo: boolean }) {
-  const drink = station === "Drinks" && line.stations.includes("Pizza")
+  const drink = station === "Drinks" && line.stations.includes("Pizza") && !line.parts?.some(p => p.component) && line.parts?.filter(p => p.station === "Drinks" && p.amount > 0).length === 1
     ? line.parts?.find(p => p.station === "Drinks" && p.amount > 0) : undefined
   const quantity = line.quantity * (drink?.amount ?? 1)
   return <li>

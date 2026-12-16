@@ -129,3 +129,8 @@ dialog { scroll-padding-bottom: 88px; }
 .remove-grid [aria-pressed=true] { color: #8d2b14; border-color: currentColor; background: #fff0e8; }
 .categories [aria-pressed=true] { background: #273129; color: white; }
 .catalog-tools { display: grid; gap: 10px; margin-bottom: 8px; }
+.component-choices, .multiple { min-width: 0; padding: 8px 12px; border: 1px solid var(--rule); margin: 12px 0; }
+.component-choices legend, .multiple legend { font-weight: 700; padding: 0 5px; }
+.customize .multiple label { justify-content: flex-start; min-height: 46px; }
+.multiple input { width: 22px; min-height: 22px; accent-color: var(--green); }
+.multiple small { margin-left: auto; }
