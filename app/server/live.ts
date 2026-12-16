@@ -1,0 +1,55 @@
+import type { ServerResponse } from "node:http"
+import { db } from "./db.ts"
+
+const screens = new Map<ServerResponse, string>()
+let closing = false
+
+function write(response: ServerResponse, message: string) {
+  // A slow screen can reconnect for a snapshot instead of buffering stale events.
+  if (!response.write(message)) response.destroy()
+}
+
+export function subscribe(response: ServerResponse, deviceId: string) {
+  if (closing || response.destroyed) return response.destroy()
+  response.writeHead(200, {
+    "content-type": "text/event-stream; charset=utf-8",
+    "cache-control": "no-store, no-transform",
+    "x-accel-buffering": "no",
+  })
+  screens.set(response, deviceId)
+  response.once("close", () => screens.delete(response))
+  write(response, "data: connected\n\n")
+}
+
+export function ordersChanged() {
+  for (const response of screens.keys()) write(response, "data: changed\n\n")
+}
+
+async function heartbeat() {
+  const current = [...screens]
+  if (!current.length) return
+  try {
+    const devices = await db.device.findMany({
+      where: { id: { in: [...new Set(screens.values())] } },
+      select: { id: true },
+    })
+    const active = new Set(devices.map(device => device.id))
+    for (const [response, id] of current) {
+      if (!screens.has(response) || response.writableEnded) continue
+      if (active.has(id)) write(response, ": heartbeat\n\n")
+      else response.end()
+    }
+  } catch {
+    for (const [response] of current) response.destroy()
+  }
+}
+
+const timer = setInterval(() => void heartbeat(), 15_000)
+timer.unref()
+
+export function closeStreams() {
+  closing = true
+  clearInterval(timer)
+  for (const response of screens.keys()) response.end()
+  screens.clear()
+}

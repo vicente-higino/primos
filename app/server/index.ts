@@ -1,3 +1,4 @@
+import { closeStreams, ordersChanged, subscribe } from "./live.ts"
 import { createServer as createHttpServer } from "node:http"
 import { createServer as createHttpsServer } from "node:https"
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto"
@@ -68,14 +69,14 @@ function hashToken(token: string): Buffer {
   return createHash("sha256").update(token).digest()
 }
 
-async function hasValidDeviceToken(request: IncomingMessage): Promise<boolean> {
+async function pairedDevice(request: IncomingMessage) {
   const authorization = request.headers.authorization ?? ""
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : ""
-  if (!token) return false
+  if (!token) return null
 
-  return Boolean(await db.device.findUnique({
+  return db.device.findUnique({
     where: { tokenHash: hashToken(token).toString("hex") }, select: { id: true },
-  }))
+  })
 }
 
 function pairingRateLimit(ip: string): number {
@@ -173,8 +174,13 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       return send(response, 500, { error: "Não foi possível parear este dispositivo" })
     }
   }
-  if (path.startsWith("/api/") && !(await hasValidDeviceToken(request))) {
+  const device = path.startsWith("/api/") ? await pairedDevice(request) : null
+  if (path.startsWith("/api/") && !device) {
     return send(response, 401, { error: "Dispositivo não pareado" })
+  }
+  if (request.method === "GET" && path === "/api/events" && device) {
+    subscribe(response, device.id)
+    return
   }
   if (request.method === "GET" && path === "/api/orders") {
     return send(response, 200, await listOrders())
@@ -182,7 +188,9 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   if (request.method === "POST" && path === "/api/demo/reset") {
     if (!demo) return send(response, 403, { error: "A restauração só está disponível na base de demonstração." })
     try {
-      return send(response, 200, await restoreDemoOrders())
+      const orders = await restoreDemoOrders()
+      ordersChanged()
+      return send(response, 200, orders)
     } catch (error) {
       console.error("Could not restore demo orders:", isRecord(error) ? error.code : "unknown")
       return send(response, 500, { error: "Could not restore demo orders" })
@@ -194,6 +202,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       const problem = validateOrder(order)
       if (problem) return send(response, 400, { error: problem })
       const saved = await saveOrder(order as NewRestaurantOrder)
+      ordersChanged()
       return send(response, 201, saved)
     } catch (error) {
       if (isRecord(error) && error.code === "P2002") {
@@ -216,6 +225,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       if (!orderId) return send(response, 400, { error: "Invalid order id" })
       const result = await changeOrder(decodeURIComponent(orderId), { status: nextStatus })
       if ("error" in result) return send(response, result.statusCode, { error: result.error })
+      ordersChanged()
       return send(response, 200, result.order)
     } catch (error) {
       if (error instanceof SyntaxError || errorMessage(error) === "Request body is too large") {
@@ -238,6 +248,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       if (!stationOrderId) return send(response, 400, { error: "Invalid order id" })
       const result = await changeOrder(decodeURIComponent(stationOrderId), { station, status: taskStatus })
       if ("error" in result) return send(response, result.statusCode, { error: result.error })
+      ordersChanged()
       return send(response, 200, result.order)
     } catch (error) {
       if (error instanceof SyntaxError || errorMessage(error) === "Request body is too large") {
@@ -313,6 +324,7 @@ server.listen(port, host, () => {
 })
 
 function close() {
+  closeStreams()
   server.close(() => {
     void db.$disconnect()
   })

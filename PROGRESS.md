@@ -39,7 +39,7 @@
 
 ### Live order updates
 
-- [ ] Add an authenticated SSE endpoint that notifies connected screens about order and kitchen-ticket changes.
+- [x] Add an authenticated SSE endpoint that notifies connected screens about order and kitchen-ticket changes.
 - [ ] Replace five-second client polling with event-driven refreshes while retaining snapshot reload on connect/reconnect so missed events are recovered.
 - [ ] Handle heartbeats, disconnects, reconnects, and multiple connected devices; keep order mutations on the existing HTTP API.
 - [ ] Verify order create, status, station-ticket, and demo-reset updates arrive on other connected screens.
@@ -97,3 +97,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Localized sample menu labels, demo customer descriptions and the onion removal note while preserving stored data. Kept order actions in reach when scrolling the menu.
 - 2026-12-16 — Switched the API and device CLI to Prisma, protected imported orders from demo reset, and serialized station updates per order. Build, lint and migration status passed. Read back 5 orders, 9 lines, 17 tickets and 5 devices through Prisma. Pinned the migration CLI's Effect dependency to a patched version. No API workflow tests run.
 - 2026-12-16 — Verified Milestone 10 on a disposable PostgreSQL database migrated from scratch. Two paired devices exercised order creation, duplicate conflicts, concurrent station updates with and without Packing, completion, event counts, demo reset and CLI revocation. Removed the temporary database.
+- 2026-12-16 — Added paired GET /api/events streams and post-commit order notifications. Heartbeats recheck device access every 15 seconds. Browser migration and multi-screen checks pending.
