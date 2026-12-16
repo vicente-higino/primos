@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**Milestone 10 — PostgreSQL persistence**
+**Milestone 11 — Live order updates with Server-Sent Events**
 
 ### Earlier milestones
 
@@ -26,7 +26,7 @@
 - [x] Replace unsupported SQLite transaction calls with explicit atomic transactions.
 - [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
 
-### PostgreSQL cutover
+### Milestone 10 — PostgreSQL cutover (complete)
 
 - [x] Replace the prototype's SQLite persistence with the PostgreSQL architecture specified in `RESTAURANT_SYSTEM_PLAN.md`.
 - [x] Preserve existing runtime data while migrating orders, order lines, devices, order events, station tickets, and station events.
@@ -35,16 +35,16 @@
 - [x] Keep the current API and browser order contract working over PostgreSQL.
 - [x] Use parameterized ORM operations by default; keep any necessary raw SQL narrowly scoped and documented.
 - [x] Document local setup and check build, lint, migration status and imported reads.
-- [ ] Verify API writes, concurrent kitchen transitions, pairing, revocation and demo reset in a separate demo database.
+- [x] Verify API writes, concurrent kitchen transitions, pairing, revocation and demo reset in a separate demo database.
 
-## Upcoming milestones
-
-**Milestone 11 — Live order updates with Server-Sent Events**
+### Live order updates
 
 - [ ] Add an authenticated SSE endpoint that notifies connected screens about order and kitchen-ticket changes.
 - [ ] Replace five-second client polling with event-driven refreshes while retaining snapshot reload on connect/reconnect so missed events are recovered.
 - [ ] Handle heartbeats, disconnects, reconnects, and multiple connected devices; keep order mutations on the existing HTTP API.
 - [ ] Verify order create, status, station-ticket, and demo-reset updates arrive on other connected screens.
+
+## Upcoming milestones
 
 **Milestone 12 — Dedicated KDS station screens**
 
@@ -96,3 +96,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Applied anti-ui-slop to pairing, the order board, station tickets and manual entry. Consolidated navigation and filters, clarified timing and packing dependencies, and inspected desktop and tablet renders with demo data. Station locking and SSE remain planned.
 - 2026-12-16 — Localized sample menu labels, demo customer descriptions and the onion removal note while preserving stored data. Kept order actions in reach when scrolling the menu.
 - 2026-12-16 — Switched the API and device CLI to Prisma, protected imported orders from demo reset, and serialized station updates per order. Build, lint and migration status passed. Read back 5 orders, 9 lines, 17 tickets and 5 devices through Prisma. Pinned the migration CLI's Effect dependency to a patched version. No API workflow tests run.
+- 2026-12-16 — Verified Milestone 10 on a disposable PostgreSQL database migrated from scratch. Two paired devices exercised order creation, duplicate conflicts, concurrent station updates with and without Packing, completion, event counts, demo reset and CLI revocation. Removed the temporary database.
