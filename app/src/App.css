@@ -88,7 +88,11 @@ dialog::backdrop { background: #17221988; }
 .menu-item-info small { display: block; color: var(--muted); }
 .quantity-control button { width: 46px; font-size: 1.2rem; padding: 0; }
 .modal-total { font-size: 1.15rem; }
+.modal-actions { position: sticky; bottom: -22px; background: white; padding: 10px 0; border-top: 1px solid var(--rule); }
+.new-order-modal { scroll-margin-bottom: 80px; }
+dialog { scroll-padding-bottom: 88px; }
 @media (max-width: 660px) {
+  .modal-actions { bottom: -16px; }
   .bar { flex-wrap: wrap; gap: 6px; padding-top: 12px; }
   nav { order: 3; width: 100%; gap: 0; }
   nav button { flex: 1; padding-block: 12px; }

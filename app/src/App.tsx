@@ -48,6 +48,18 @@ function nextStatus(status: OrderStatus): OrderStatus {
 
 const taskStatusLabels: Record<StationTaskStatus, string> = { pending: "Aguardando", preparing: "Em preparo", ready: "Concluída" }
 
+const menuLabels = new Map([
+  ["Smash burger", "Smash burger"],
+  ["Chicken sandwich", "Sanduíche de frango"],
+  ["Fries", "Batata frita"],
+  ["House lemonade", "Limonada da casa"],
+  ["Cheeseburger combo", "Combo de cheeseburger"],
+])
+
+function menuLabel(name: string) {
+  return menuLabels.get(name) ?? name
+}
+
 function OrderCard({
   order,
   station,
@@ -63,6 +75,7 @@ function OrderCard({
   clock: number
   disabled: boolean
 }) {
+  const demo = order.id.startsWith("demo-")
   const minutes = elapsedMinutes(order.createdAt, clock)
   const remaining = timeUntil(order.promisedAt, clock)
   const late = remaining < 0 && order.status !== "ready"
@@ -82,14 +95,14 @@ function OrderCard({
           {order.status === "ready" ? "Pronto" : late ? `${-remaining} min de atraso` : remaining === 0 ? "Prazo agora" : `${remaining === 1 ? "Falta" : "Faltam"} ${remaining} min`}
         </strong>
       </header>
-      <strong>{order.customer}</strong>
+      <strong>{demo && order.customer === "Walk-in" ? "Balcão" : demo ? order.customer.replace(/^Table /, "Mesa ") : order.customer}</strong>
       <div className="meta">
         {sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}
       </div>
       <ul>
         {lines.map(line => <li key={line.id}>
           <b>{line.quantity}×</b>
-          <div>{line.name}{line.notes && <strong className="note">{line.notes}</strong>}</div>
+          <div>{menuLabel(line.name)}{line.notes && <strong className="note">{demo && line.notes === "No onion" ? "Sem cebola" : line.notes}</strong>}</div>
         </li>)}
       </ul>
       <div className="tasks">
@@ -384,7 +397,7 @@ function App() {
         <label className="field-label">Nome ou identificação<input autoFocus value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
         <div className="form-row"><label className="field-label">Canal<select value={source} onChange={(event) => setSource(event.target.value as OrderSource)}><option value="Counter">Balcão</option><option value="Kiosk">Totem</option><option value="WhatsApp">WhatsApp</option><option value="iFood">iFood</option><option value="Phone">Telefone</option></select></label><label className="field-label">Tipo<select value={orderType} onChange={(event) => setOrderType(event.target.value as RestaurantOrder["orderType"])}><option value="Dine in">Consumo no local</option><option value="Pickup">Retirada</option><option value="Delivery">Entrega</option></select></label></div>
         <div className="menu-picker-heading"><span className="field-label">Itens do pedido</span></div>
-        <div className="menu-picker">{menuItems.map((item) => <div className="menu-picker-item" key={item.name}><div className="menu-item-info"><strong>{item.name}</strong><small>{money(item.price)} · {item.stations.filter((s) => s !== "Packing").map(s => stationNames[s]).join(" + ")}</small></div><div className="quantity-control"><button type="button" aria-label={`Remover ${item.name}`} onClick={() => updateQuantity(item.name, -1)}>−</button><span>{quantities[item.name] ?? 0}</span><button type="button" aria-label={`Adicionar ${item.name}`} onClick={() => updateQuantity(item.name, 1)}>＋</button></div></div>)}</div>
+        <div className="menu-picker">{menuItems.map((item) => <div className="menu-picker-item" key={menuLabel(item.name)}><div className="menu-item-info"><strong>{menuLabel(item.name)}</strong><small>{money(item.price)} · {item.stations.filter((s) => s !== "Packing").map(s => stationNames[s]).join(" + ")}</small></div><div className="quantity-control"><button type="button" aria-label={`Remover ${menuLabel(item.name)}`} onClick={() => updateQuantity(item.name, -1)}>−</button><span>{quantities[item.name] ?? 0}</span><button type="button" aria-label={`Adicionar ${menuLabel(item.name)}`} onClick={() => updateQuantity(item.name, 1)}>＋</button></div></div>)}</div>
         {apiError && <p className="modal-error" role="alert">{apiError}</p>}
         <div className="modal-total"><span>Total estimado</span><strong>{money(menuItems.reduce((sum, item) => sum + item.price * (quantities[item.name] ?? 0), 0))}</strong></div>
         <div className="modal-actions"><button type="button" className="cancel-button" disabled={savingOrder} onClick={() => setShowNewOrder(false)}>Cancelar</button><button type="submit" className="primary" disabled={apiState !== "online" || savingOrder || !Object.values(quantities).some((quantity) => quantity > 0)}>{savingOrder ? "Salvando…" : "Adicionar à fila"} </button></div>
