@@ -70,7 +70,7 @@
 - [x] Use Prisma Migrate to store the menu in PostgreSQL with stable product and option IDs. Import the current 29 products once, preserving existing orders and subsequent menu edits.
 - [ ] Build a Portuguese menu editor for categories, products, combos, availability, channel prices and prep times. Support archiving items and temporarily marking them sold out.
 - [ ] Edit recipes, ingredient quantities and units, station routing, required choices, extra prices and selection limits, including pizza halves.
-- [ ] Load the published menu from the local API. Use it for server-side validation, pricing, routing and demand. Remove runtime dependencies on hardcoded menu data.
+- [x] Load the published menu from the local API. Use it for server-side validation, pricing, routing and demand. Remove runtime dependencies on hardcoded menu data.
 - [ ] Preview and publish versioned changes, record revisions and notify screens via SSE. Require review of stale carts and preserve accepted orders’ prices, recipes and tickets.
 - [ ] Verify that changing a price, marking an item sold out and adding a product work across PC and phone without internet, code edits, rebuilds or restarts.
 
@@ -143,3 +143,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Added five-hour usage-limit guidance to AGENTS.md with frequent checkpoints and a handoff for unfinished work.
 - 2026-12-16 — Verified Milestone 13 against the captured iFood catalog. Corrected the optional drink on medium pizzas. Node checks cover all 29 prices and routes, 768 half combinations, extras, removals and demand. A disposable database and Chrome sessions verified stored orders, mixed pizza pricing, beverage quantity, packing and checkout. Build and lint passed. Physical portions and in-store policies remain for restaurant review.
 - 2026-12-16 — Applied the versioned menu migration and imported 29 products into PostgreSQL as revision 1. The idempotent seed assigns product and option IDs. Added validated single-product revisions with publishing device and time. API and UI cutover pending.
+- 2026-12-16 — Cut over order entry and pricing to published PostgreSQL revisions. Added loopback general-board publication, SSE menu refresh, product IDs, channel pricing, stale order guards and historical snapshots. Repeated full catalog and Chrome pizza checks on a disposable database. Editor UI pending.

@@ -1,3 +1,4 @@
+import type { Menu } from "./catalog"
 import { Demand, TicketLine } from "./Ingredients"
 import { useEffect, useMemo, useState } from "react"
 import type { FormEvent } from "react"
@@ -205,6 +206,8 @@ function App() {
   const [customer, setCustomer] = useState("")
   const [source, setSource] = useState<OrderSource>("Counter")
   const [orderType, setOrderType] = useState<RestaurantOrder["orderType"]>("Dine in")
+  const [menu, setMenu] = useState<Menu | null>(null)
+  const [cartMenu, setCartMenu] = useState<Menu | null>(null)
   const [draft, setDraft] = useState<Draft[]>([])
   const [clock, setClock] = useState(Date.now)
   useEffect(() => {
@@ -214,7 +217,8 @@ function App() {
       if (!stopped) setDemo(false)
     })
     const unsubscribe = watchOrders(
-      (latest, station) => {
+      (latest, station, published) => {
+        setMenu(published)
         setAssigned(station)
         setOrders(latest)
         setApiState("online")
@@ -226,6 +230,10 @@ function App() {
       },
       () => {
         clearDeviceToken()
+        setMenu(null)
+        setDraft([])
+        setCartMenu(null)
+        setShowNewOrder(false)
         setAssigned(undefined)
         setOrders([])
         setApiState("connecting")
@@ -283,18 +291,39 @@ function App() {
     }
   }
 
-  const incomplete = draft.some(line => previewLine(line).missing.length > 0)
+  if (!menu) return <main role="status">Carregando cardápio…</main>
+  const stale = cartMenu !== null && cartMenu.version !== menu.version
+  const items = (cartMenu ?? menu).items.filter(item => item.availability === "active")
+    .map(item => ({ ...item, base: item.prices[source] ?? item.base }))
+  const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
+
+  function reviewCart(latest: Menu) {
+    const updated: Draft[] = []
+    for (const line of draft) {
+      const item = latest.items.find(i => i.id === line.productId && i.availability === "active")
+      if (!item) {
+        setApiError("Retire o item indisponível antes de atualizar: " + line.name)
+        return
+      }
+      updated.push({ ...line, name: item.name })
+    }
+    setDraft(updated)
+    setCartMenu(latest)
+    setApiError("")
+  }
 
   async function createOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!menu || stale) return
     const lines = draft.map(line => ({
-      ...line, stations: previewLine(line).stations,
+      ...line, stations: previewLine(line, items).stations,
     }))
     if (incomplete || savingOrder || apiState !== "online" || !lines.length) return
 
     const now = new Date()
     const order: NewRestaurantOrder = {
       id: createLocalId(),
+      menuVersion: menu.version,
       source,
       customer: customer.trim() || (orderType === "Dine in" ? "Mesa sem identificação" : "Cliente"),
       orderType,
@@ -302,7 +331,7 @@ function App() {
       status: "new",
       createdAt: now.toISOString(),
       promisedAt: new Date(now.getTime() + 20 * 60_000).toISOString(),
-      total: draftTotal(draft),
+      total: draftTotal(draft, items),
     }
     setSavingOrder(true)
     try {
@@ -310,6 +339,7 @@ function App() {
       setShowNewOrder(false)
       setCustomer("")
       setDraft([])
+      setCartMenu(null)
       setActiveView("orders")
       setStationFilter("Todas")
       setApiError("")
@@ -382,10 +412,16 @@ function App() {
         <div className="modal-heading"><h2 id="new-title">Novo pedido</h2><button disabled={savingOrder} type="button" className="modal-close" aria-label="Fechar" onClick={() => setShowNewOrder(false)}>×</button></div>
         <label className="field-label">Nome ou identificação<input autoFocus value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
         <div className="form-row"><label className="field-label">Canal<select value={source} onChange={(event) => setSource(event.target.value as OrderSource)}><option value="Counter">Balcão</option><option value="Kiosk">Totem</option><option value="WhatsApp">WhatsApp</option><option value="iFood">iFood</option><option value="Phone">Telefone</option></select></label><label className="field-label">Tipo<select value={orderType} onChange={(event) => setOrderType(event.target.value as RestaurantOrder["orderType"])}><option value="Dine in">Consumo no local</option><option value="Pickup">Retirada</option><option value="Delivery">Entrega</option></select></label></div>
-        <MenuPicker lines={draft} update={setDraft} newId={createLocalId} />
+        {stale && <div className="alert" role="alert">O cardápio mudou. Atualize e confira o total antes de enviar.
+          <button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</button>
+        </div>}
+        <MenuPicker key={(cartMenu ?? menu).version} menuItems={items} lines={draft} update={lines => {
+          setDraft(lines)
+          setCartMenu(lines.length ? cartMenu ?? menu : null)
+        }} newId={createLocalId} />
         {apiError && <p className="modal-error" role="alert">{apiError}</p>}
-        <div className="modal-total"><span>{incomplete ? "A partir de" : "Total"}</span><strong>{money(draftTotal(draft))}</strong></div>
-        <div className="modal-actions"><button type="button" className="cancel-button" disabled={savingOrder} onClick={() => setShowNewOrder(false)}>Cancelar</button><button type="submit" className="primary" disabled={apiState !== "online" || savingOrder || incomplete || !draft.length}>{savingOrder ? "Salvando…" : "Adicionar à fila"} </button></div>
+        <div className="modal-total"><span>{incomplete ? "A partir de" : "Total"}</span><strong>{money(draftTotal(draft, items))}</strong></div>
+        <div className="modal-actions"><button type="button" className="cancel-button" disabled={savingOrder} onClick={() => setShowNewOrder(false)}>Cancelar</button><button type="submit" className="primary" disabled={apiState !== "online" || savingOrder || stale || incomplete || !draft.length}>{savingOrder ? "Salvando…" : "Adicionar à fila"} </button></div>
       </form></dialog>}
     </div>
   )

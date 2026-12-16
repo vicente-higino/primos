@@ -1,17 +1,16 @@
 import { useState } from "react"
-import { menuItems, type Product } from "./catalog"
+import type { MenuItem, Product } from "./catalog"
 import { extraCount, prepare, previewLine, productFor, type Draft } from "./recipes"
 import { stationNames } from "./ticketLabels"
 
 const money = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
-const categories = [...new Set(menuItems.map(item => item.category))]
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 const description = (item: Product) => item.parts.map(p =>
   (p.amount > 1 && p.unit === "un" ? p.amount + "× " : "") + p.name).join(", ")
 
-function Options({ line, update }: { line: Draft; update: (line: Draft) => void }) {
-  const item = productFor(line.name)
-  const { extraTotal } = previewLine(line)
+function Options({ line, update, menuItems }: { menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void }) {
+  const item = productFor(menuItems, line.productId)
+  const { extraTotal } = previewLine(line, menuItems)
   const pizza = item.station === "Pizza"
   function choose(key: string, value: string) {
     const changes = { ...line.changes }
@@ -50,7 +49,7 @@ function Options({ line, update }: { line: Draft; update: (line: Draft) => void 
       })}</div>
     </details>}
     {item.extras.length > 0 && <details>
-      <summary>Adicionais · {extraTotal}/{item.limit}{pizza && " · R$ 7 por metade"}</summary>
+      <summary>Adicionais · {extraTotal}/{item.limit}{pizza && " · por metade"}</summary>
       {item.extras.map(extra => {
         const key = "+" + extra.label
         const value = line.changes[key] ?? ""
@@ -75,11 +74,13 @@ function Options({ line, update }: { line: Draft; update: (line: Draft) => void 
   </div>
 }
 
-export function MenuPicker({ lines, update, newId }: {
+export function MenuPicker({ lines, update, newId, menuItems }: {
+  menuItems: MenuItem[]
   lines: Draft[]
   update: (lines: Draft[]) => void
   newId: () => string
 }) {
+  const categories = [...new Set(menuItems.map(item => item.category))]
   const [category, setCategory] = useState(categories[0])
   const [search, setSearch] = useState("")
   const [editing, setEditing] = useState("")
@@ -89,9 +90,9 @@ export function MenuPicker({ lines, update, newId }: {
   function replace(line: Draft) {
     update(lines.map(current => current.id === line.id ? line : current).filter(current => current.quantity > 0))
   }
-  function add(item: Product) {
+  function add(item: MenuItem) {
     const id = newId()
-    update([...lines, { id, name: item.name, quantity: 1, changes: {} }])
+    update([...lines, { id, productId: item.id, name: item.name, quantity: 1, changes: {} }])
     setEditing(id)
     setSearch("")
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "nearest" }))
@@ -99,7 +100,7 @@ export function MenuPicker({ lines, update, newId }: {
 
   return <div className="menu-picker">
     {lines.map(line => {
-      const { price, parts, missing } = previewLine(line)
+      const { price, parts, missing } = previewLine(line, menuItems)
       const open = editing === line.id
       const instructions = parts.map(p => p.instruction).filter(Boolean).join(" · ")
       return <section className="draft-line" key={line.id} id={line.id}>
@@ -116,7 +117,7 @@ export function MenuPicker({ lines, update, newId }: {
         {instructions && <p className="note">{instructions}</p>}
         {!open && line.notes && <p>{line.notes}</p>}
         {missing.length > 0 && <button className="late edit-line" type="button" onClick={() => setEditing(line.id)}>Escolha: {missing.join(", ")}</button>}
-        {open && <Options line={line} update={replace} />}
+        {open && <Options menuItems={menuItems} line={line} update={replace} />}
       </section>
     })}
     <div className="catalog-tools">

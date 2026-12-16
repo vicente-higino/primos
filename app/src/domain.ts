@@ -1,5 +1,4 @@
 import type { Choices, Part } from "./recipes.ts"
-export { menuItems } from "./recipes.ts"
 
 export const stations = ["Grill", "Fryer", "Drinks", "HotDog", "Pizza", "Packing"] as const
 
@@ -14,6 +13,7 @@ export interface StationTask {
 }
 
 export interface OrderLine {
+  productId?: string
   id: string
   name: string
   quantity: number
@@ -24,6 +24,7 @@ export interface OrderLine {
 }
 
 export interface RestaurantOrder {
+  menuVersion?: number
   id: string
   number: string
   source: OrderSource

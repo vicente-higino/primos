@@ -1,3 +1,4 @@
+import { currentMenu, ensureMenu, MenuConflict, MenuInvalid, publish } from "./menu.ts"
 import { BlockList } from "node:net"
 import { networkInterfaces } from "node:os"
 import { closeStreams, ordersChanged, subscribe } from "./live.ts"
@@ -8,7 +9,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, extname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { db } from "./db.ts"
-import { changeOrder, listOrders, priceOrder, restoreDemoOrders, saveOrder, stationQueue, stationView } from "./orders.ts"
+import { changeOrder, listOrders, restoreDemoOrders, saveOrder, stationQueue, stationView } from "./orders.ts"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { stations, type NewRestaurantOrder, type OrderSource, type OrderStatus, type RestaurantOrder, type Station } from "../src/domain.ts"
 
@@ -45,6 +46,7 @@ const pairingAttempts = new Map<string, { failures: number; windowEndsAt: number
 const state = await db.serviceState.findUnique({ where: { id: 1 } })
 if (!state) throw new Error("Run npm run db:import or npm run db:demo before starting the API.")
 const demo = state.origin === "demo"
+await ensureMenu()
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -202,13 +204,37 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     return
   }
   const assigned = device?.station ?? null
+  const canEdit = !assigned && loopbackHosts.has(request.socket.remoteAddress ?? "")
   if (request.method === "GET" && (path === "/api/orders" || path === "/api/queue")) {
     const orders = assigned ? await stationQueue(assigned) : await listOrders()
-    return send(response, 200, path === "/api/queue" ? { station: assigned, orders } : orders)
+    if (path === "/api/orders") return send(response, 200, orders)
+    const version = assigned ? null : (await db.menuRevision.findFirstOrThrow({
+      orderBy: { version: "desc" }, select: { version: true },
+    })).version
+    return send(response, 200, { station: assigned, orders, version })
   }
   const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
   if (assigned && (request.method !== "PATCH" || stationMatch?.[2] !== assigned)) {
     return send(response, 403, { error: "Esta tela só pode atualizar a própria estação." })
+  }
+  if (path === "/api/menu" && device) {
+    if (request.method === "GET") {
+      const menu = await currentMenu()
+      return send(response, 200, { ...menu, canEdit })
+    }
+    if (request.method === "POST") {
+      if (!canEdit) return send(response, 403, { error: "Use o painel geral no computador do servidor." })
+      try {
+        const menu = await publish(await readJson(request), device.id)
+        ordersChanged()
+        return send(response, 200, { ...menu, canEdit })
+      } catch (error) {
+        if (error instanceof MenuConflict) return send(response, 409, { error: "O cardápio mudou. Reabra o produto antes de publicar." })
+        if (error instanceof MenuInvalid) return send(response, 400, { error: error.message })
+        if (error instanceof SyntaxError) return send(response, 400, { error: "Dados inválidos." })
+        throw error
+      }
+    }
   }
   if (request.method === "POST" && path === "/api/demo/reset") {
     if (!demo) return send(response, 403, { error: "A restauração só está disponível na base de demonstração." })
@@ -226,16 +252,12 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       const order = await readJson(request)
       const problem = validateOrder(order)
       if (problem) return send(response, 400, { error: problem })
-      let priced
-      try {
-        priced = priceOrder(order as NewRestaurantOrder)
-      } catch {
-        return send(response, 400, { error: "Produto ou personalização inválida." })
-      }
-      const saved = await saveOrder(priced)
+      const saved = await saveOrder(order as NewRestaurantOrder)
       ordersChanged()
       return send(response, 201, saved)
     } catch (error) {
+      if (error instanceof MenuConflict) return send(response, 409, { error: "O cardápio mudou. Revise o pedido." })
+      if (error instanceof MenuInvalid) return send(response, 400, { error: error.message })
       if (isRecord(error) && error.code === "P2002") {
         return send(response, 409, { error: "An order with this id or number already exists" })
       }

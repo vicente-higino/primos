@@ -1,3 +1,4 @@
+import type { Menu } from "./catalog"
 import type { NewRestaurantOrder, RestaurantOrder, OrderStatus, Station, StationTaskStatus } from "./domain"
 
 const deviceTokenKey = "primos-device-token-v1"
@@ -69,10 +70,11 @@ export async function pairDevice(pairingCode: string, deviceName: string, statio
 
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
 export function watchOrders(
-  onSnapshot: (orders: RestaurantOrder[], station: Station | null) => void,
+  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null) => void,
   onOffline: () => void,
   onUnauthorized: () => void,
 ): () => void {
+  let menu: Menu | null = null
   let stopped = false
   let delay = 1000
   let retry: number | undefined
@@ -107,10 +109,12 @@ export function watchOrders(
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ orders: RestaurantOrder[]; station: Station | null }>("/api/queue", { signal })
+        const queue = await request<{ orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
+        if (queue.station) menu = null
+        else if (queue.version !== menu?.version) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
-          onSnapshot(queue.orders, queue.station)
+          onSnapshot(queue.orders, queue.station, menu)
         }
       }
     } catch (error) {
@@ -157,4 +161,8 @@ export function advanceOrder(id: string, status: OrderStatus): Promise<Restauran
 
 export function resetDemoOrders(): Promise<RestaurantOrder[]> {
   return request<RestaurantOrder[]>("/api/demo/reset", { method: "POST" })
+}
+
+export function publishProduct(version: number, product: unknown) {
+  return request<Menu>("/api/menu", { method: "POST", body: JSON.stringify({ version, product }) })
 }

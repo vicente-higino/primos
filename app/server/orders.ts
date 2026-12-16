@@ -1,4 +1,6 @@
-import { menuItems, prepare, type Part } from "../src/recipes.ts"
+import { currentMenu, MenuConflict, MenuInvalid } from "./menu.ts"
+import type { Product, MenuItem } from "../src/catalog.ts"
+import { prepare, type Part } from "../src/recipes.ts"
 import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
 import { stations, type NewRestaurantOrder, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
@@ -19,28 +21,30 @@ function isPart(value: Prisma.JsonValue): value is Part {
     && (value.change === undefined || value.change === "add" || value.change === "remove" || value.change === "extra")
 }
 
-export function priceOrder(order: NewRestaurantOrder) {
+function priceOrder(order: NewRestaurantOrder, items: (Product | MenuItem)[], fixture = false) {
   let total = 0
-  const lines = order.lines.map(({ id, name, quantity, notes, changes }) => {
-    const item = menuItems.find(item => item.name === name)
+  const lines = order.lines.map(({ id, name, quantity, notes, changes, productId }) => {
+    const item = items.find(item => fixture ? item.name === name : "id" in item && item.id === productId && item.name === name)
     if (!item || (changes !== undefined && (!changes || typeof changes !== "object" || Array.isArray(changes)))) {
       throw new Error("Invalid product or modifiers")
     }
-    const { price, parts, stations } = prepare(item, changes)
-    total += quantity * price
-    return { id, name, quantity, notes, stations, parts }
+    if ("availability" in item && item.availability !== "active") throw new MenuInvalid("Produto indisponível.")
+    const base = "prices" in item ? item.prices[order.source] ?? item.base : item.base
+    const { price, parts, stations } = prepare({ ...item, base }, changes)
+    total += quantity * Math.round(price * 100)
+    return { id, name, quantity, notes, stations, parts, productId }
   })
-  return { ...order, lines, total }
+  return { ...order, lines, total: total / 100 }
 }
 
 function present(row: Prisma.OrderGetPayload<{ include: typeof include }>): RestaurantOrder {
   const { id, number, source, orderType, customer, status, stationTasks } = row
   if (orderType !== "Dine in" && orderType !== "Pickup" && orderType !== "Delivery") throw new Error("Invalid order type")
   return {
-    id, number, source, orderType, customer, status, stationTasks,
+    id, number, source, orderType, customer, status, stationTasks, menuVersion: row.menuVersion ?? undefined,
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
-    lines: row.lines.map(({ id, name, quantity, notes, stations, parts }) =>
-      ({ id, name, quantity, stations, ...(Array.isArray(parts) ? { parts: parts.filter(isPart) } : {}), ...(notes === null ? {} : { notes }) })),
+    lines: row.lines.map(({ id, name, quantity, notes, stations, parts, productId }) =>
+      ({ id, name, quantity, stations, productId: productId ?? undefined, ...(Array.isArray(parts) ? { parts: parts.filter(isPart) } : {}), ...(notes === null ? {} : { notes }) })),
   }
 }
 
@@ -73,10 +77,10 @@ async function insert(tx: Tx, order: NewRestaurantOrder, number: string) {
   const routed = new Set(order.lines.flatMap(line => line.stations))
   return present(await tx.order.create({
     data: {
-      id, customer, orderType, source, status, total, number,
+      id, customer, orderType, source, status, total, number, menuVersion: order.menuVersion,
       createdAt: new Date(order.createdAt), promisedAt: new Date(order.promisedAt),
-      lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts }, position) =>
-        ({ id, name, notes, quantity, stations, position, ...(parts ? { parts } : {}) })) },
+      lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts, productId }, position) =>
+        ({ id, name, notes, quantity, stations, position, productId, ...(parts ? { parts } : {}) })) },
       events: { create: { toStatus: status } },
       stationTasks: { create: stations.filter(s => routed.has(s)).map(station => {
         const initial: StationTaskStatus = status === "ready" || status === "completed" ? "ready"
@@ -90,7 +94,15 @@ async function insert(tx: Tx, order: NewRestaurantOrder, number: string) {
 export function saveOrder(order: NewRestaurantOrder) {
   return db.$transaction(async tx => {
     const state = await tx.serviceState.update({ where: { id: 1 }, data: { lastNumber: { increment: 1 } } })
-    return insert(tx, order, String(state.lastNumber))
+    const menu = await currentMenu(tx)
+    if (menu.version !== order.menuVersion) throw new MenuConflict()
+    let priced
+    try {
+      priced = priceOrder(order, menu.items)
+    } catch {
+      throw new MenuInvalid("Produto indisponível ou personalização inválida.")
+    }
+    return insert(tx, priced, String(state.lastNumber))
   })
 }
 
@@ -102,6 +114,7 @@ type Demo = Omit<NewRestaurantOrder, "createdAt" | "promisedAt"> & {
 
 export function restoreDemoOrders() {
   return db.$transaction(async tx => {
+    const { menuItems } = await import("../src/catalog.ts")
     const fixture: Demo[] = JSON.parse(readFileSync(new URL("../shared/demo-orders.json", import.meta.url), "utf8"))
     const lastNumber = Math.max(1047, ...fixture.map(order => Number(order.number)))
     const state = await tx.serviceState.upsert({
@@ -114,7 +127,7 @@ export function restoreDemoOrders() {
       await insert(tx, priceOrder({
         ...order, createdAt: new Date(now - order.ageMinutes * 60000).toISOString(),
         promisedAt: new Date(now + order.promiseInMinutes * 60000).toISOString(),
-      }), order.number)
+      }, menuItems, true), order.number)
     }
     return listOrders(tx)
   })

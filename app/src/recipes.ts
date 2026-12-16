@@ -1,16 +1,15 @@
 import type { OrderLine, RestaurantOrder, Station } from "./domain.ts"
-import { menuItems, type Product, type Portion } from "./catalog.ts"
+import type { Product, Portion, MenuItem } from "./catalog.ts"
 
-export { menuItems }
 export type Part = Portion & {
   change?: "remove" | "add" | "extra" // Older order snapshots
   instruction?: string
 }
 export type Choices = Record<string, string>
-export type Draft = { id: string; name: string; quantity: number; changes: Choices; notes?: string }
+export type Draft = { productId: string; id: string; name: string; quantity: number; changes: Choices; notes?: string }
 
-export function productFor(name: string) {
-  const item = menuItems.find(item => item.name === name)
+export function productFor(items: MenuItem[], id: string) {
+  const item = items.find(item => item.id === id)
   if (!item) throw new Error("Produto desconhecido")
   return item
 }
@@ -70,15 +69,15 @@ export function prepare(item: Product, changes: Choices = {}, preview = false) {
   }
   if (pending.size) throw new Error("Opção inválida")
   const stations = [...new Set<Station>([item.station, ...parts.map(p => p.station), "Packing"])]
-  return { price, parts, stations, missing, extraTotal }
+  return { price: Math.round(price * 100) / 100, parts, stations, missing, extraTotal }
 }
 
-export function previewLine(line: Draft) {
-  return prepare(productFor(line.name), line.changes, true)
+export function previewLine(line: Draft, items: MenuItem[]) {
+  return prepare(productFor(items, line.productId), line.changes, true)
 }
 
-export function draftTotal(lines: Draft[]) {
-  return lines.reduce((sum, line) => sum + previewLine(line).price * line.quantity, 0)
+export function draftTotal(lines: Draft[], items: MenuItem[]) {
+  return lines.reduce((sum, line) => sum + previewLine(line, items).price * line.quantity, 0)
 }
 
 // Historical pre-snapshot estimates. These names are never available for sale.
