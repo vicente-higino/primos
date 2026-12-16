@@ -90,7 +90,7 @@ export function partsFor(line: OrderLine) {
 export function demand(orders: RestaurantOrder[], station?: Station) {
   const totals = new Map<string, number>()
   for (const order of orders) {
-    if (order.status === "completed") continue
+    if (!["new", "preparing", "ready"].includes(order.status)) continue
     for (const line of order.lines) {
       for (const part of partsFor(line)) {
         if (!part.amount || (station && station !== "Packing" && part.station !== station)) continue
@@ -100,4 +100,13 @@ export function demand(orders: RestaurantOrder[], station?: Station) {
     }
   }
   return [...totals]
+}
+
+export type Draft = { id: string; name: string; quantity: number; changes: Record<string, Choice> }
+
+export function draftTotal(lines: Draft[]) {
+  return lines.reduce((sum, line) => {
+    const item = menuItems.find(item => item.name === line.name)
+    return item ? sum + prepare(item, line.changes).price * line.quantity : sum
+  }, 0)
 }

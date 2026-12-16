@@ -79,6 +79,12 @@ After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run bui
 
 The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke its token from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system or provide staff roles. Anyone with the server pairing code can register a new general board.
 
+## Recipes and demand (Milestone 13)
+
+In **Novo pedido**, add a product and expand **Personalizar**. Changes apply to every unit in that row. Choose **Outra versão** to add a differently prepared unit. The server uses the sample catalog in `app/src/recipes.ts` to validate options, set the total and route each product. It stores the selected ingredients and portions with new lines. For example, the sample Smash uses one patty and the combo uses two. Replace sample portions and prices with restaurant values before operational use.
+
+Open **Ingredientes da fila** to see active ingredient quantities in units, grams and milliliters. The general board includes new, preparing and ready orders until completion. Each KDS counts unfinished tickets at that station. Packing covers the contents of its routed lines. The Chapa screen shows the patty count per line and across the queue. Older lines use estimates for recognized menu names and the sample onion removal. Unknown legacy products cannot contribute to the totals. These calculations never deduct inventory. Cancellation and inventory posting are future work.
+
 ## Prototype features
 
 - Portuguese order dashboard with sample orders from counter, kiosk, WhatsApp, and iFood.
@@ -106,4 +112,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. Dedicated KDS screens are in progress. Recipes and ingredient demand follow, then Caddy for local HTTPS.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Recipes and ingredient demand are in progress. Local HTTPS with Caddy follows.

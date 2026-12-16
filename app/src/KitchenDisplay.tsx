@@ -1,3 +1,4 @@
+import { Demand, Modifiers } from "./Ingredients"
 import { useEffect, useState, type ReactNode } from "react"
 import { updateStationTask } from "./api"
 import type { RestaurantOrder, Station } from "./domain"
@@ -72,7 +73,7 @@ function Ticket({ order, station, clock, online }: Screen & { order: RestaurantO
     <ul>
       {order.lines.map(line => <li key={line.id}>
         <b>{line.quantity}×</b>
-        <div>{menuLabel(line.name)}
+        <div>{menuLabel(line.name)}<Modifiers line={line} station={station} />
           {line.notes && <strong className="note">{order.id.startsWith("demo-") && line.notes === "No onion" ? "Sem cebola" : line.notes}</strong>}
         </div>
       </li>)}
@@ -111,6 +112,7 @@ export default function KitchenDisplay({ station, orders, clock, online, connect
       <span>{started} em preparo</span>
       {late > 0 && <strong className="late">{late} fora do prazo</strong>}
     </div>
+    <Demand orders={orders} station={station} />
     <section className="tickets" aria-label={`Fila de ${stationNames[station]} por prazo`}>
       {orders.map(order => <Ticket key={order.id} order={order} station={station} clock={clock} online={online} />)}
       {!orders.length && <p role="status" className="empty">{online ? "Nenhum pedido pendente nesta estação." : "Fila indisponível"}</p>}

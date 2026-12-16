@@ -57,10 +57,12 @@
 ### Recipes, modifiers, and live ingredient demand
 
 - [x] Define each product's base recipe as ingredient quantities with explicit units and portion sizes.
-- [ ] Support customization groups and options such as remove, add, and extra; map each choice to recipe and price changes.
-- [ ] Roll up required ingredient quantities from accepted, active orders (for example, 14 patties needed now); exclude canceled and completed orders.
-- [ ] Show customizations clearly on KDS tickets and update demand totals when orders change.
-- [ ] Keep active demand separate from the inventory consumption ledger so order edits/cancellations do not create duplicate stock movements.
+- [x] Support customization groups and options such as remove, add, and extra; map each choice to recipe and price changes.
+- [x] Roll up required ingredient quantities from accepted, active orders (for example, 14 patties needed now); exclude canceled and completed orders.
+- [x] Show customizations clearly on KDS tickets and update demand totals when orders change.
+- [x] Keep active demand separate from the inventory consumption ledger so order edits/cancellations do not create duplicate stock movements.
+
+- [ ] Confirm actual menu portions, available extras and prices with the restaurant. Recheck demand when cancellation and inventory posting are introduced.
 
 ## Upcoming milestones
 
@@ -117,3 +119,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Added Cachorro-quente and Pizza to the shared station model, pairing, filters, KDS and menu. Each sample item routes to its dedicated station and Packing. Applied the additive PostgreSQL migration and built the app. End-to-end phone checks pending.
 - 2026-12-16 — Verified Milestone 12 in four independent Chrome sessions at 390, 768, 1024 and 1280 px. Fixed offline detection and rechecked missed-order recovery, reload, notes, timing, fullscreen, station isolation, Packing gates and live completion. Physical device verification is outstanding.
 - 2026-12-16 — Added sample portions to seven products, server-side validation, pricing and routing, and a nullable JSONB ingredient snapshot for each new line. Existing orders retain their stored totals. Legacy quantities are estimated from the sample catalog. Applied Prisma migration and built successfully.
+- 2026-12-16 — Added line variants, grouped customization options, KDS instructions and live demand by queue. Build and lint passed. Chrome checks covered different burgers on one ticket, persisted choices, server pricing and validation, per-line patty counts, seven double combos adding 14 patties, and demand removal on station readiness and checkout. No inventory writes or cancellation workflow.
