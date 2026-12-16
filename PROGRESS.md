@@ -1,8 +1,8 @@
 # Prototype progress
 
-## Last completed milestone
+## Current milestone
 
-**Milestone 11 — Live order updates with Server-Sent Events**
+**Milestone 12 — Dedicated KDS station screens**
 
 ### Earlier milestones
 
@@ -37,21 +37,21 @@
 - [x] Document local setup and check build, lint, migration status and imported reads.
 - [x] Verify API writes, concurrent kitchen transitions, pairing, revocation and demo reset in a separate demo database.
 
-### Live order updates
+### Milestone 11 — Live order updates (complete)
 
 - [x] Add an authenticated SSE endpoint that notifies connected screens about order and kitchen-ticket changes.
 - [x] Replace five-second client polling with event-driven refreshes while retaining snapshot reload on connect/reconnect so missed events are recovered.
 - [x] Handle heartbeats, disconnects, reconnects, and multiple connected devices; keep order mutations on the existing HTTP API.
 - [x] Verify order create, status, station-ticket, and demo-reset updates arrive on other connected screens.
 
-## Upcoming milestones
-
-**Milestone 12 — Dedicated KDS station screens**
+### Dedicated KDS station screens
 
 - [ ] Add a full-screen, touch-friendly kitchen display mode for tablets and browser-connected monitors.
 - [ ] Pair each KDS device with a specific station and keep its queue locked to that station across reloads.
 - [ ] Show actionable station tickets with clear timers, priorities, modifiers, and Start/Ready actions.
 - [ ] Use SSE updates from Milestone 11 and recover the queue after reconnects.
+
+## Upcoming milestones
 
 **Milestone 13 — Product recipes, modifiers, and live ingredient demand**
 
@@ -61,11 +61,17 @@
 - [ ] Show customizations clearly on KDS tickets and update demand totals when orders change.
 - [ ] Keep active demand separate from the inventory consumption ledger so order edits/cancellations do not create duplicate stock movements.
 
+**Milestone 14 — Local HTTPS with Caddy**
+
+- [ ] Run Caddy on the restaurant server with an internal CA and a stable local name or reserved LAN address. Proxy to the loopback API and keep PostgreSQL private.
+- [ ] Document one-time CA trust on each managed device, secure CA key backup, renewal, recovery and device removal.
+- [ ] Verify pairing, SSE, reconnects and offline operation over trusted HTTPS on the private network. Keep HTTP phone testing isolated from actual orders.
+
 Start staff roles and cashier workflows after the PostgreSQL, live-update, dedicated KDS, and recipe/demand milestones; complete receiving, waste, counts, and stock reconciliation in the full inventory milestone.
 
 ## Prototype boundary
 
-The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; LAN binding requires TLS files and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
+The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the isolated phone demo permits HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
 
 ## Change log
 
@@ -101,3 +107,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Completed Milestone 11. Paired screens use authenticated SSE with snapshot recovery, a 40-second silence timeout and bounded retry delays. Build and lint passed. Two simulated devices running the frontend stream client against a disposable PostgreSQL API verified creation, station changes, completion, reset, missed-order recovery and active stream revocation. Physical tablet and LAN checks remain outstanding.
 - 2026-12-16 — Added optional Windows phone testing via `npm run phone` on one private LAN address with a 30-day test certificate. Confirmed startup on port 8443. Phone trust, pairing and real-device SSE checks remain pending.
 - 2026-12-16 — Added certificate-free HTTP phone testing on a private subnet using a disposable PostgreSQL demo database. The LAN health endpoint reported demo mode and a connected database. Phone pairing and SSE on physical devices remain unverified.
+- 2026-12-16 — Opened Milestone 12 and scheduled Caddy with local HTTPS for Milestone 14. Retained certificate-free testing with the disposable HTTP demo.
