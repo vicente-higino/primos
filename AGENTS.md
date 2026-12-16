@@ -2,6 +2,8 @@
 
 ## Product direction
 
+- Use [anti-ui-slop](https://github.com/github/awesome-copilot/blob/main/skills/anti-ui-slop/SKILL.md) for frontend components. Prioritize the operator's next action, readable tickets and accessible touch controls.
+
 - Build a local-first restaurant operations system. The on-site service is the source of truth for orders created or handled in the restaurant.
 - Keep provider-specific integrations behind adapters. Do not present iFood, WhatsApp, payment, phone, fiscal, or delivery integrations as working until they are actually connected and approved.
 - The current UI is a prototype. Clearly label demo behavior and limits; do not imply production readiness.

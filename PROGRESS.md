@@ -87,3 +87,4 @@ The dashboard currently reads and writes orders through a local SQLite prototype
 - 2026-12-14 — Added authenticated Server-Sent Events as Milestone 11 after PostgreSQL, to replace five-second screen polling with reconnect-safe live order and kitchen updates.
 - 2026-12-14 — Added Milestone 12 for a full-screen, touch-friendly KDS mode that binds each paired kitchen device to one station and uses the SSE update stream.
 - 2026-12-14 — Added Milestone 13 for product recipes, ingredient-aware customization options, active-order demand totals, and clear modifier display on kitchen tickets.
+- 2026-12-16 — Applied anti-ui-slop to pairing, the order board, station tickets and manual entry. Consolidated navigation and filters, clarified timing and packing dependencies, and inspected desktop and tablet renders with demo data. Station locking and SSE remain planned.
