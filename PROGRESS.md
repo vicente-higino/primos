@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**Milestone 12 — Dedicated KDS station screens**
+**Milestone 13 — Product recipes, modifiers, and live ingredient demand**
 
 ### Earlier milestones
 
@@ -44,24 +44,25 @@
 - [x] Handle heartbeats, disconnects, reconnects, and multiple connected devices; keep order mutations on the existing HTTP API.
 - [x] Verify order create, status, station-ticket, and demo-reset updates arrive on other connected screens.
 
-### Dedicated KDS station screens
+### Milestone 12 — Dedicated KDS station screens
 
 - [x] Add a full-screen, touch-friendly kitchen display mode for tablets and browser-connected monitors.
 - [x] Pair each KDS device with a specific station and keep its queue locked to that station across reloads.
 - [x] Show actionable station tickets with clear timers, priorities, modifiers, and Start/Ready actions.
 - [x] Use SSE updates from Milestone 11 and recover the queue after reconnects.
 
-- [ ] Verify station isolation, timers, Packing, reload and reconnect on physical kitchen screens and a separate order board.
+- [x] Verify station isolation, timers, Packing, reload and reconnect in separate browser sessions.
+- [ ] Repeat on physical kitchen screens and restaurant Wi-Fi before rollout.
 
-## Upcoming milestones
-
-**Milestone 13 — Product recipes, modifiers, and live ingredient demand**
+### Recipes, modifiers, and live ingredient demand
 
 - [ ] Define each product's base recipe as ingredient quantities with explicit units and portion sizes.
 - [ ] Support customization groups and options such as remove, add, and extra; map each choice to recipe and price changes.
 - [ ] Roll up required ingredient quantities from accepted, active orders (for example, 14 patties needed now); exclude canceled and completed orders.
 - [ ] Show customizations clearly on KDS tickets and update demand totals when orders change.
 - [ ] Keep active demand separate from the inventory consumption ledger so order edits/cancellations do not create duplicate stock movements.
+
+## Upcoming milestones
 
 **Milestone 14 — Local HTTPS with Caddy**
 
@@ -114,3 +115,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Added KDS pairing, deadline-ordered tickets with notes and elapsed time, full-screen control where supported, and offline recovery through SSE. Station transitions now require starting before marking ready. Frontend and server build passed. Physical display and end-to-end checks are outstanding.
 - 2026-12-16 — Changed phone:http to serve both loopback and private LAN from one API process, sharing PostgreSQL, pairing and SSE. Removed the disposable database lifecycle. Existing PC test records persist.
 - 2026-12-16 — Added Cachorro-quente and Pizza to the shared station model, pairing, filters, KDS and menu. Each sample item routes to its dedicated station and Packing. Applied the additive PostgreSQL migration and built the app. End-to-end phone checks pending.
+- 2026-12-16 — Verified Milestone 12 in four independent Chrome sessions at 390, 768, 1024 and 1280 px. Fixed offline detection and rechecked missed-order recovery, reload, notes, timing, fullscreen, station isolation, Packing gates and live completion. Physical device verification is outstanding.

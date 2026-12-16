@@ -125,8 +125,12 @@ export function watchOrders(
     delay = Math.min(delay * 2, 15_000)
   }
 
+  // A network change can leave a streaming response open until the watchdog fires.
+  const disconnect = () => current?.abort()
+  window.addEventListener("offline", disconnect)
   void connect()
   return () => {
+    window.removeEventListener("offline", disconnect)
     stopped = true
     window.clearTimeout(retry)
     current?.abort()
