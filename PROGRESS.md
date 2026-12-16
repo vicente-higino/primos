@@ -73,7 +73,7 @@ Start staff roles and cashier workflows after the PostgreSQL, live-update, dedic
 
 ## Prototype boundary
 
-The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the isolated phone demo permits HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
+The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
 
 ## Change log
 
@@ -112,3 +112,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Opened Milestone 12 and scheduled Caddy with local HTTPS for Milestone 14. Retained certificate-free testing with the disposable HTTP demo.
 - 2026-12-16 — Applied the additive device-station migration and regenerated Prisma. Added station assignment at pairing, scoped queue snapshots, server-side write restrictions and station labels in the device CLI. Existing devices remain general boards. KDS interface and device verification pending.
 - 2026-12-16 — Added KDS pairing, deadline-ordered tickets with notes and elapsed time, full-screen control where supported, and offline recovery through SSE. Station transitions now require starting before marking ready. Frontend and server build passed. Physical display and end-to-end checks are outstanding.
+- 2026-12-16 — Changed phone:http to serve both loopback and private LAN from one API process, sharing PostgreSQL, pairing and SSE. Removed the disposable database lifecycle. Existing PC test records persist.

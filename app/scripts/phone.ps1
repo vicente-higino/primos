@@ -1,7 +1,7 @@
 using namespace System.Security.Cryptography
 using namespace System.Security.Cryptography.X509Certificates
 
-param([string]$InterfaceAlias = 'Ethernet', [switch]$HttpDemo)
+param([string]$InterfaceAlias = 'Ethernet', [switch]$HttpTest)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 if (!(Test-Path 'dist/index.html')) { throw 'Run npm run build first.' }
@@ -11,36 +11,11 @@ $addresses = @(Get-NetIPAddress -InterfaceIndex $profile.InterfaceIndex -Address
   Where-Object IPAddress -Match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)')
 if ($addresses.Count -ne 1) { throw 'Expected one private IPv4 address on this interface.' }
 $ip = $addresses[0].IPAddress
-if ($HttpDemo) {
-  $PSNativeCommandUseErrorActionPreference = $true
-  $database = 'primos_phone_' + [Guid]::NewGuid().ToString('N')
-  $connection = @('-h','127.0.0.1','-p','55432','-U','postgres','-w')
-  $admin = (Get-Content -Raw data/pg-admin.local).Trim()
-  try {
-    $env:PGPASSWORD = $admin
-    createdb @connection -O primos $database
-  } finally {
-    Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
-  }
-  try {
-    $url = [UriBuilder]::new((node --env-file=.env -p 'process.env.DATABASE_URL'))
-    if ($url.Host -ne '127.0.0.1' -or $url.Port -ne 55432 -or $url.UserName -ne 'primos' -or $url.Query) {
-      throw 'HTTP demo requires the local db:start cluster.'
-    }
-    $url.Path = "/$database"
-    $env:DATABASE_URL = $url.Uri.AbsoluteUri
-    $env:API_HOST = $ip
-    $env:API_PORT = '8088'
-    node node_modules/prisma/build/index.js migrate deploy
-    node server/demo.ts
-    Write-Host 'HTTP DEMO ONLY. Use fictional data. Press Ctrl+C to end the session.'
-    node server/index.ts --http-demo
-  } finally {
-    $env:PGPASSWORD = $admin
-    try { dropdb @connection $database }
-    finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
-  }
-  exit
+if ($HttpTest) {
+  $env:API_HOST = '127.0.0.1'
+  Write-Host 'HTTP TEST ONLY. PC and phone share the configured database. Use only fictional data on a trusted private network.'
+  node server/index.ts --http-test $ip
+  exit $LASTEXITCODE
 }
 
 $dir = New-Item -ItemType Directory -Force "data/phone-$ip"

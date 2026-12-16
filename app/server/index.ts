@@ -22,17 +22,17 @@ const tlsKeyPath = process.env.API_TLS_KEY_PATH ? resolve(process.env.API_TLS_KE
 const loopbackHosts = new Set(["127.0.0.1", "::1", "localhost"])
 const isLoopback = loopbackHosts.has(host)
 if (Boolean(tlsCertPath) !== Boolean(tlsKeyPath)) throw new Error("Set both API_TLS_CERT_PATH and API_TLS_KEY_PATH")
-const httpDemo = process.argv.includes("--http-demo")
+const testHost = process.argv[2] === "--http-test" ? process.argv[3] : undefined
 const allowedPeers = new BlockList()
-if (httpDemo) {
-  const lan = Object.values(networkInterfaces()).flat().find(item => item?.address === host && item.family === "IPv4")
-  if (!lan?.cidr || !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
-    || tlsCertPath || !/^\/primos_phone_[a-f0-9]{32}$/.test(new URL(process.env.DATABASE_URL ?? "").pathname)) {
-    throw new Error("HTTP phone testing requires a private interface and a disposable demo database.")
+if (testHost) {
+  const lan = Object.values(networkInterfaces()).flat().find(item => item?.address === testHost && item.family === "IPv4")
+  if (!lan?.cidr || !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(testHost)
+    || tlsCertPath || !isLoopback) {
+    throw new Error("HTTP phone testing requires a private IPv4 interface and a loopback API.")
   }
-  allowedPeers.addSubnet(host, Number(lan.cidr.split("/")[1]))
+  allowedPeers.addSubnet(testHost, Number(lan.cidr.split("/")[1]))
 }
-if (!httpDemo && !isLoopback && (!tlsCertPath || !tlsKeyPath)) {
+if (!isLoopback && (!tlsCertPath || !tlsKeyPath)) {
   throw new Error("LAN binding requires trusted TLS files. Set API_TLS_CERT_PATH and API_TLS_KEY_PATH before using a non-loopback API_HOST.")
 }
 if (tlsCertPath && (!existsSync(tlsCertPath) || !existsSync(tlsKeyPath))) {
@@ -45,8 +45,6 @@ const pairingAttempts = new Map<string, { failures: number; windowEndsAt: number
 const state = await db.serviceState.findUnique({ where: { id: 1 } })
 if (!state) throw new Error("Run npm run db:import or npm run db:demo before starting the API.")
 const demo = state.origin === "demo"
-if (httpDemo && !demo) throw new Error("HTTP phone testing requires demo data.")
-
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -146,7 +144,7 @@ function validateOrder(order: unknown): string | null {
 }
 
 const serverHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
-  if (httpDemo && !allowedPeers.check(request.socket.remoteAddress ?? "")) {
+  if (testHost && request.socket.localAddress === testHost && !allowedPeers.check(request.socket.remoteAddress ?? "")) {
     return send(response, 403, { error: "Acesso restrito à rede local" })
   }
   const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`)
@@ -343,7 +341,10 @@ const server = tlsCertPath
   ? createHttpsServer({ cert: readFileSync(tlsCertPath), key: readFileSync(tlsKeyPath) }, handle)
   : createHttpServer(handle)
 
+// Both listeners share the same Prisma client, pairing session and SSE subscribers.
+const phoneServer = testHost ? createHttpServer(handle) : undefined
 server.listen(port, host, () => {
+  phoneServer?.listen(8088, testHost, () => console.log(`Phone (HTTP test only): http://${testHost}:8088`))
   console.log(`Restaurant app listening on ${tlsCertPath ? "https" : "http"}://${host}:${port}`)
   console.log("PostgreSQL connected")
   console.log(`Pairing code for this server session: ${pairingCode}`)
@@ -351,9 +352,10 @@ server.listen(port, host, () => {
 
 function close() {
   closeStreams()
-  server.close(() => {
-    void db.$disconnect()
-  })
+  const listeners = phoneServer ? [server, phoneServer] : [server]
+  void Promise.all(listeners.map(listener => new Promise<void>(resolveClose => {
+    listener.close(() => resolveClose())
+  }))).then(() => db.$disconnect())
 }
 
 process.once("SIGINT", close)

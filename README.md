@@ -54,11 +54,11 @@ npm start
 
 Open `https://<the-certificate-name>:8443` from each tablet and pair it using the code printed by the server. The normal server refuses non-loopback binding without both TLS files. For production, a publicly trusted certificate for a domain you control plus local DNS avoids manually installing a CA on each compatible device. DNS-01 validation allows renewal without exposing the app publicly. Make sure the certificate authority is trusted by every device and that the restaurant firewall limits access to the restaurant network.
 
-## HTTP phone demo without certificates (Windows)
+## Shared HTTP phone testing without certificates (Windows)
 
-With the local `db:start` cluster running, run `npm run build` and `npm run phone:http` in `app/`. For a Wi-Fi adapter use `npm run phone:http -- -InterfaceAlias Wi-Fi`. Open the printed HTTP address on both the PC and phone and pair each browser using the terminal code. Use a trusted private network without guest isolation.
+With the local `db:start` cluster running, run `npm run build` and `npm run phone:http` in `app/`. For a Wi-Fi adapter use `npm run phone:http -- -InterfaceAlias Wi-Fi`. Stop other API processes first. Open the printed loopback URL on the PC and the LAN URL on the phone. Pair each browser using the same terminal code. Use a trusted private network without guest isolation.
 
-Only fictional data belongs here. HTTP exposes pairing credentials and orders to network interception. The launcher uses port 8088 on one private address, accepts same-subnet clients and creates a fresh demo database for each session. Press Ctrl+C to stop and clean up. Abrupt termination may leave an unused demo database. This queue is separate from the normal app.
+Use only fictional data. HTTP exposes pairing credentials and orders to network interception. The same process serves the PC and same-subnet phone clients on port 8088 of one private interface. Both use the configured DATABASE_URL, shared SSE notifications and persistent devices. Press Ctrl+C to stop. No database is created, seeded or dropped. Tokens from the previous disposable phone demo require another pairing.
 
 ## HTTPS phone testing over private Wi-Fi (Windows)
 
@@ -71,13 +71,13 @@ With PostgreSQL running, run `npm run build` and then `npm run phone` in `app/`.
 
 ## Dedicated kitchen displays (Milestone 12)
 
-After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/` before restarting the server. The HTTP phone launcher deploys migrations to its own fresh database at startup.
+After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/` before restarting the server.
 
 1. Open the same server address in two separate browser profiles or devices. Pair one as **Painel geral de pedidos** for order entry.
 2. On the kitchen device choose **Função desta tela** and select **KDS · Chapa**, **Fritura**, **Bebidas** or **Embalagem**. Enter the terminal pairing code. Use **Tela cheia** where supported. Browser fullscreen may require another tap after reload.
 3. Work from the earliest deadline. Tap **Iniciar preparo**, then **Marcar como pronto**. Packing shows which stations must finish first. Offline screens pause actions and reload the queue after reconnecting.
 
-The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke its token from the server CLI and pair again. For the disposable HTTP demo use a separate browser profile or start a new demo session. The assignment restricts API actions for that token. It does not lock the operating system or provide staff roles. Anyone with the server pairing code can register a new general board.
+The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke its token from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system or provide staff roles. Anyone with the server pairing code can register a new general board.
 
 ## Prototype features
 
