@@ -127,4 +127,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Recipes and ingredient demand are in progress. Local HTTPS with Caddy follows.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Recipes and ingredient demand are in progress. Staff roles and cashier workflows are next. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.

@@ -67,13 +67,19 @@
 
 ## Upcoming milestones
 
-**Milestone 14 — Local HTTPS with Caddy**
+**Next after Milestone 13 — Staff roles and cashier workflows**
+
+Complete receiving, waste, counts and stock reconciliation in the full inventory milestone.
+
+## Pre-launch milestones
+
+**Milestone 14 — Local HTTPS with Caddy (deferred until final rollout preparation)**
+
+Keep using `npm run phone:http` with test data during development. Complete the following before live restaurant use.
 
 - [ ] Run Caddy on the restaurant server with an internal CA and a stable local name or reserved LAN address. Proxy to the loopback API and keep PostgreSQL private.
 - [ ] Document one-time CA trust on each managed device, secure CA key backup, renewal, recovery and device removal.
 - [ ] Verify pairing, SSE, reconnects and offline operation over trusted HTTPS on the private network. Keep HTTP phone testing isolated from actual orders.
-
-Start staff roles and cashier workflows after the PostgreSQL, live-update, dedicated KDS, and recipe/demand milestones; complete receiving, waste, counts, and stock reconciliation in the full inventory milestone.
 
 ## Prototype boundary
 
@@ -123,3 +129,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Added line variants, grouped customization options, KDS instructions and live demand by queue. Build and lint passed. Chrome checks covered different burgers on one ticket, persisted choices, server pricing and validation, per-line patty counts, seven double combos adding 14 patties, and demand removal on station readiness and checkout. No inventory writes or cancellation workflow.
 - 2026-12-16 — Recorded the 29 visible Primos Lanches iFood products in a local catalog with all 48 pizza half-prices, ingredient portions, option groups and station mappings. Direct listing review only. No live provider connection. Order entry cutover follows.
 - 2026-12-16 — Switched order entry, server pricing, demo fixtures and KDS tickets to the local iFood snapshot. Added search, variants, 140-character notes, half-pizza placement, required choices and limits. Pizza drinks route to Bebidas with multiplied quantities. Preserved existing orders. TypeScript/Vite build passed. No automated or real-device tests run for this cutover.
+- 2026-12-16 — Moved Milestone 14 to pre-launch preparation. Staff roles and cashier workflows follow Milestone 13. Shared HTTP testing remains available during development.
