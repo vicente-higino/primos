@@ -67,7 +67,16 @@
 
 ## Upcoming milestones
 
-**Next after Milestone 13 — Staff roles and cashier workflows**
+**Milestone 15 — Menu management (next after Milestone 13)**
+
+- [ ] Use Prisma Migrate to store the menu in PostgreSQL with stable product and option IDs. Import the current 29 products once, preserving existing orders and subsequent menu edits.
+- [ ] Build a Portuguese menu editor for categories, products, combos, availability, channel prices and prep times. Support archiving items and temporarily marking them sold out.
+- [ ] Edit recipes, ingredient quantities and units, station routing, required choices, extra prices and selection limits, including pizza halves.
+- [ ] Load the published menu from the local API. Use it for server-side validation, pricing, routing and demand. Remove runtime dependencies on hardcoded menu data.
+- [ ] Preview and publish versioned changes, record revisions and notify screens via SSE. Require review of stale carts and preserve accepted orders’ prices, recipes and tickets.
+- [ ] Verify that changing a price, marking an item sold out and adding a product work across PC and phone without internet, code edits, rebuilds or restarts.
+
+**Following menu management — Staff roles and cashier workflows**
 
 Complete receiving, waste, counts and stock reconciliation in the full inventory milestone.
 
@@ -130,3 +139,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Recorded the 29 visible Primos Lanches iFood products in a local catalog with all 48 pizza half-prices, ingredient portions, option groups and station mappings. Direct listing review only. No live provider connection. Order entry cutover follows.
 - 2026-12-16 — Switched order entry, server pricing, demo fixtures and KDS tickets to the local iFood snapshot. Added search, variants, 140-character notes, half-pizza placement, required choices and limits. Pizza drinks route to Bebidas with multiplied quantities. Preserved existing orders. TypeScript/Vite build passed. No automated or real-device tests run for this cutover.
 - 2026-12-16 — Moved Milestone 14 to pre-launch preparation. Staff roles and cashier workflows follow Milestone 13. Shared HTTP testing remains available during development.
+- 2026-12-16 — Scheduled Milestone 15 for database-backed menu management immediately after Milestone 13. Milestone 14 remains deferred until pre-launch.
