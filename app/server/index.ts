@@ -8,7 +8,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, extname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { db } from "./db.ts"
-import { changeOrder, listOrders, restoreDemoOrders, saveOrder, stationQueue, stationView } from "./orders.ts"
+import { changeOrder, listOrders, priceOrder, restoreDemoOrders, saveOrder, stationQueue, stationView } from "./orders.ts"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { stations, type NewRestaurantOrder, type OrderSource, type OrderStatus, type RestaurantOrder, type Station } from "../src/domain.ts"
 
@@ -226,7 +226,13 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       const order = await readJson(request)
       const problem = validateOrder(order)
       if (problem) return send(response, 400, { error: problem })
-      const saved = await saveOrder(order as NewRestaurantOrder)
+      let priced
+      try {
+        priced = priceOrder(order as NewRestaurantOrder)
+      } catch {
+        return send(response, 400, { error: "Produto ou personalização inválida." })
+      }
+      const saved = await saveOrder(priced)
       ordersChanged()
       return send(response, 201, saved)
     } catch (error) {

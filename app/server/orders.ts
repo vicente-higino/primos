@@ -1,3 +1,4 @@
+import { menuItems, prepare, type Part } from "../src/recipes.ts"
 import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
 import { stations, type NewRestaurantOrder, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
@@ -9,14 +10,36 @@ const include = {
   stationTasks: { select: { station: true, status: true }, orderBy: { station: "asc" } },
 } satisfies Prisma.OrderInclude
 
+function isPart(value: Prisma.JsonValue): value is Part {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false
+  return typeof value.name === "string" && typeof value.amount === "number"
+    && (value.unit === "g" || value.unit === "ml" || value.unit === "un")
+    && stations.some(s => s === value.station)
+    && (value.change === undefined || value.change === "add" || value.change === "remove" || value.change === "extra")
+}
+
+export function priceOrder(order: NewRestaurantOrder) {
+  let total = 0
+  const lines = order.lines.map(({ id, name, quantity, notes, changes }) => {
+    const item = menuItems.find(item => item.name === name)
+    if (!item || (changes !== undefined && (!changes || typeof changes !== "object" || Array.isArray(changes)))) {
+      throw new Error("Invalid product or modifiers")
+    }
+    const { price, parts } = prepare(item, changes)
+    total += quantity * price
+    return { id, name, quantity, notes, stations: item.stations, parts }
+  })
+  return { ...order, lines, total }
+}
+
 function present(row: Prisma.OrderGetPayload<{ include: typeof include }>): RestaurantOrder {
   const { id, number, source, orderType, customer, status, stationTasks } = row
   if (orderType !== "Dine in" && orderType !== "Pickup" && orderType !== "Delivery") throw new Error("Invalid order type")
   return {
     id, number, source, orderType, customer, status, stationTasks,
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
-    lines: row.lines.map(({ id, name, quantity, notes, stations }) =>
-      ({ id, name, quantity, stations, ...(notes === null ? {} : { notes }) })),
+    lines: row.lines.map(({ id, name, quantity, notes, stations, parts }) =>
+      ({ id, name, quantity, stations, ...(Array.isArray(parts) ? { parts: parts.filter(isPart) } : {}), ...(notes === null ? {} : { notes }) })),
   }
 }
 
@@ -51,8 +74,8 @@ async function insert(tx: Tx, order: NewRestaurantOrder, number: string) {
     data: {
       id, customer, orderType, source, status, total, number,
       createdAt: new Date(order.createdAt), promisedAt: new Date(order.promisedAt),
-      lines: { create: order.lines.map(({ id, name, notes, quantity, stations }, position) =>
-        ({ id, name, notes, quantity, stations, position })) },
+      lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts }, position) =>
+        ({ id, name, notes, quantity, stations, position, ...(parts ? { parts } : {}) })) },
       events: { create: { toStatus: status } },
       stationTasks: { create: stations.filter(s => routed.has(s)).map(station => {
         const initial: StationTaskStatus = status === "ready" || status === "completed" ? "ready"

@@ -79,6 +79,7 @@ model OrderLine {
   name     String
   quantity Int
   notes    String?
+  parts    Json?
   stations Station[]
 
   @@unique([orderId, position])
