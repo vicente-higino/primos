@@ -1,4 +1,4 @@
-import type { Station } from "./domain.ts"
+import type { OrderSource, Station } from "./domain.ts"
 
 // Primos Lanches, Jardim América. Prices in BRL from the public iFood menu.
 // A portion is one application or one recipe serving where no weight was listed.
@@ -8,7 +8,7 @@ export type Portion = {
   unit: "un" | "g" | "ml" | "porção"
   station: Station
 }
-export type Option = { label: string; price: number; parts: Portion[] }
+export type Option = { id?: string; label: string; price: number; parts: Portion[] }
 export type Group = { label: string; options: Option[]; defaultLabel?: string }
 export type Product = {
   name: string
@@ -21,6 +21,14 @@ export type Product = {
   limit: number
   removable: string[]
 }
+
+export type MenuItem = Product & {
+  id: string
+  availability: "active" | "soldOut" | "archived"
+  minutes: number | null
+  prices: Partial<Record<OrderSource, number>>
+}
+export type Menu = { version: number; items: MenuItem[]; canEdit: boolean }
 
 function part(station: Station, name: string, amount = 1, unit: Portion["unit"] = "un"): Portion {
   return { station, name, amount, unit }

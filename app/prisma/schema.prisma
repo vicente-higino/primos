@@ -53,7 +53,17 @@ model ServiceState {
   origin     String
 }
 
+model MenuRevision {
+  version     Int      @id
+  items       Json
+  publishedAt DateTime @default(now()) @db.Timestamptz(3)
+  deviceId    String?
+  orders      Order[]
+}
+
 model Order {
+  menuVersion  Int?
+  menu         MenuRevision? @relation(fields: [menuVersion], references: [version])
   id           String        @id
   number       String        @unique
   source       Source
@@ -69,9 +79,11 @@ model Order {
   events       OrderEvent[]
 
   @@index([createdAt])
+  @@index([menuVersion])
 }
 
 model OrderLine {
+  productId String?
   id       String    @id
   orderId  String
   order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
