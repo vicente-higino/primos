@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url"
 import { db } from "./db.ts"
 import { changeOrder, listOrders, restoreDemoOrders, saveOrder, stationQueue, stationView } from "./orders.ts"
 import type { IncomingMessage, ServerResponse } from "node:http"
-import type { NewRestaurantOrder, OrderSource, OrderStatus, RestaurantOrder, Station } from "../src/domain.ts"
+import { stations, type NewRestaurantOrder, type OrderSource, type OrderStatus, type RestaurantOrder, type Station } from "../src/domain.ts"
 
 const serverDirectory = dirname(fileURLToPath(import.meta.url))
 const appDirectory = resolve(serverDirectory, "..")
@@ -61,7 +61,7 @@ function isOrderStatus(value: unknown): value is OrderStatus {
 const orderSources = new Set<OrderSource>(["Counter", "WhatsApp", "iFood", "Kiosk", "Phone"])
 const orderTypes = new Set<RestaurantOrder["orderType"]>(["Dine in", "Pickup", "Delivery"])
 const orderStatuses = new Set<OrderStatus>(["new", "preparing", "ready", "completed"])
-const kitchenStations = new Set<Station>(["Grill", "Fryer", "Drinks", "Packing"])
+const kitchenStations = new Set<Station>(stations)
 
 function send(response: ServerResponse, statusCode: number, value: unknown): void {
   const body = JSON.stringify(value)

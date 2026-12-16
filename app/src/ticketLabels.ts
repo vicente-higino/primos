@@ -21,5 +21,6 @@ export function menuLabel(name: string) {
 }
 
 export const stationNames: Record<Station, string> = {
-  Grill: "Chapa", Fryer: "Fritura", Drinks: "Bebidas", Packing: "Embalagem",
+  Grill: "Chapa", Fryer: "Fritura", Drinks: "Bebidas",
+  HotDog: "Cachorro-quente", Pizza: "Pizza", Packing: "Embalagem",
 }

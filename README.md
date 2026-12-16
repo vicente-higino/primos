@@ -74,7 +74,7 @@ With PostgreSQL running, run `npm run build` and then `npm run phone` in `app/`.
 After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/` before restarting the server.
 
 1. Open the same server address in two separate browser profiles or devices. Pair one as **Painel geral de pedidos** for order entry.
-2. On the kitchen device choose **Função desta tela** and select **KDS · Chapa**, **Fritura**, **Bebidas** or **Embalagem**. Enter the terminal pairing code. Use **Tela cheia** where supported. Browser fullscreen may require another tap after reload.
+2. On the kitchen device choose **Função desta tela** and select **KDS · Chapa**, **Fritura**, **Bebidas**, **Cachorro-quente**, **Pizza** or **Embalagem**. Enter the terminal pairing code. Use **Tela cheia** where supported. Browser fullscreen may require another tap after reload.
 3. Work from the earliest deadline. Tap **Iniciar preparo**, then **Marcar como pronto**. Packing shows which stations must finish first. Offline screens pause actions and reload the queue after reconnecting.
 
 The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke its token from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system or provide staff roles. Anyone with the server pairing code can register a new general board.
@@ -83,9 +83,9 @@ The station is stored with the device token on the server. Reloading retains it.
 
 - Portuguese order dashboard with sample orders from counter, kiosk, WhatsApp, and iFood.
 - Manual order entry using the sample menu.
-- Filters for Grill, Fryer, Drinks, and Packing stations.
+- Filters for Chapa, Fritura, Bebidas, Cachorro-quente, Pizza and Embalagem.
 - Per-station ticket start/ready controls, with an order becoming ready only after its required stations finish.
-- Packing stays blocked until grill, fryer, and drinks tickets for that order are ready.
+- Packing stays blocked until every assigned prep station is ready. The sample Cachorro-quente and Pizza each route to their own station and then Packing.
 - Order progression from new to preparing to ready to completed.
 - Elapsed time, promised time, and overdue indicators.
 - Per-device pairing tokens; the setup code is printed at server start.

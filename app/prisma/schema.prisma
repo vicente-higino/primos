@@ -28,6 +28,8 @@ enum Station {
   Grill
   Fryer
   Drinks
+  HotDog
+  Pizza
   Packing
 }
 

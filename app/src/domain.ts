@@ -1,4 +1,4 @@
-export const stations = ["Grill", "Fryer", "Drinks", "Packing"] as const
+export const stations = ["Grill", "Fryer", "Drinks", "HotDog", "Pizza", "Packing"] as const
 
 export type Station = (typeof stations)[number]
 export type OrderSource = "Counter" | "WhatsApp" | "iFood" | "Kiosk" | "Phone"
@@ -39,6 +39,8 @@ export const menuItems: Array<Pick<OrderLine, "name" | "stations"> & { price: nu
   { name: "Chicken sandwich", price: 29, stations: ["Fryer", "Packing"] },
   { name: "Fries", price: 12, stations: ["Fryer", "Packing"] },
   { name: "House lemonade", price: 9, stations: ["Drinks", "Packing"] },
+  { name: "Cachorro-quente", price: 15, stations: ["HotDog", "Packing"] },
+  { name: "Pizza", price: 40, stations: ["Pizza", "Packing"] },
   { name: "Cheeseburger combo", price: 42, stations: ["Grill", "Fryer", "Drinks", "Packing"] },
 ]
 
