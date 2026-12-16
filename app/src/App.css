@@ -113,8 +113,19 @@ dialog { scroll-padding-bottom: 88px; }
 .demand dd { margin: 0; font-weight: bold; }
 .demand small { display: block; color: var(--muted); padding: 10px 0; }
 .customize select { width: min(64%, 230px); }
-.variant { color: var(--green); border: none; padding-left: 0; }
+
 .menu-picker .note { font-size: .94rem; }
 .patty-count { display: block; color: var(--green); }
-.customize fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-.customize legend { padding: 8px 0; font-weight: 700; }
+
+.menu-picker, .draft-line { min-width: 0; overflow-wrap: anywhere; }
+.draft-line { border-block-start: 2px solid var(--green); padding-bottom: 12px; }
+.draft-line .menu-picker-item { padding: 4px 0; border: none; }
+.edit-line { text-align: left; border: 0; padding: 4px 0; }
+.edit-line small, .customize small { display: block; font-weight: 400; color: var(--muted); }
+.side-drink { display: block; color: var(--muted); }
+.customize > input { margin-top: 8px; }
+.remove-grid, .categories { display: flex; flex-wrap: wrap; gap: 5px; }
+.remove-grid button, .categories button { padding-inline: 9px; font-size: .92rem; flex-grow: 1; }
+.remove-grid [aria-pressed=true] { color: #8d2b14; border-color: currentColor; background: #fff0e8; }
+.categories [aria-pressed=true] { background: #273129; color: white; }
+.catalog-tools { display: grid; gap: 10px; margin-bottom: 8px; }

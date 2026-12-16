@@ -81,17 +81,32 @@ The station is stored with the device token on the server. Reloading retains it.
 
 ## Recipes and demand (Milestone 13)
 
-In **Novo pedido**, add a product and expand **Personalizar**. Changes apply to every unit in that row. Choose **Outra versão** to add a differently prepared unit. The server uses the sample catalog in `app/src/recipes.ts` to validate options, set the total and route each product. It stores the selected ingredients and portions with new lines. For example, the sample Smash uses one patty and the combo uses two. Replace sample portions and prices with restaurant values before operational use.
+The local catalog in `app/src/catalog.ts` reflects the 29 products visible on the [Primos Lanches iFood listing](https://www.ifood.com.br/delivery/rio-de-janeiro-rj/primos-lanches-jardim-america/f604a833-2ba6-40d9-addf-8fe9f2cb5c1d) on 2026-12-16. This is a manual snapshot. It has no automatic price sync or iFood order intake. The same prices apply to every local order channel.
 
-Open **Ingredientes da fila** to see active ingredient quantities in units, grams and milliliters. The general board includes new, preparing and ready orders until completion. Each KDS counts unfinished tickets at that station. Packing covers the contents of its routed lines. The Chapa screen shows the patty count per line and across the queue. Older lines use estimates for recognized menu names and the sample onion removal. Unknown legacy products cannot contribute to the totals. These calculations never deduct inventory. Cancellation and inventory posting are future work.
+In **Novo pedido**, search or select a category. Choose **Adicionar**, fill in required choices, then set extras, removals and a kitchen note of up to 140 characters. Use **+ Outra versão** for a separate configuration. Use the quantity controls for identical units. Both pizza halves must be selected, including for a single flavor. Pizza additions are charged per half. The whole pizza uses two of the ten available applications.
+
+The API validates selections, computes the total and saves portions and instructions with each line. Earlier orders keep their history. No reset is needed. Only new demo initializations and explicit demo restores use the updated fixture.
+
+| Product | Preparation |
+| --- | --- |
+| Burgers and misto quente | Chapa |
+| Cachorro quente | Cachorro-quente |
+| Fries including toppings | Fritura |
+| Pizza | Pizza, plus Bebidas when a drink is selected |
+| Drinks | Bebidas |
+| Packaged sweets | Embalagem directly |
+
+All prepared products finish at Embalagem. Routing is inferred from the restaurant's existing stations. Confirm who handles packaged sweets and fry toppings. H2OH uses the displayed R$ 18 total with Limoneto. Large fries include bacon. Free ingredient removals are local conveniences. Confirm in-store prices and repeated extra limits before operational use.
+
+Open **Ingredientes da fila** to see units, grams and portions. A portion is one serving or application when no weight was listed. Pizza portions refer to half of a specific size. The general board includes new, preparing and ready orders until completion. Each KDS counts unfinished tickets at that station. Chapa shows individual and total patty counts. Legacy lines without snapshots use estimates when recognized. Free-text notes do not change totals. These calculations never deduct inventory.
 
 ## Prototype features
 
 - Portuguese order dashboard with sample orders from counter, kiosk, WhatsApp, and iFood.
-- Manual order entry using the sample menu.
+- Manual order entry using the local Primos Lanches catalog.
 - Filters for Chapa, Fritura, Bebidas, Cachorro-quente, Pizza and Embalagem.
 - Per-station ticket start/ready controls, with an order becoming ready only after its required stations finish.
-- Packing stays blocked until every assigned prep station is ready. The sample Cachorro-quente and Pizza each route to their own station and then Packing.
+- Packing stays blocked until every assigned prep station is ready. Packaged sweets can go directly to Packing.
 - Order progression from new to preparing to ready to completed.
 - Elapsed time, promised time, and overdue indicators.
 - Per-device pairing tokens; the setup code is printed at server start.

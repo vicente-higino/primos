@@ -8,11 +8,41 @@
     "status": "preparing",
     "ageMinutes": 8,
     "promiseInMinutes": 14,
-    "total": 53,
+    "total": 40,
     "lines": [
-      { "id": "1048-a", "name": "Smash burger", "quantity": 1, "notes": "No onion", "stations": ["Grill", "Packing"] },
-      { "id": "1048-b", "name": "Fries", "quantity": 1, "stations": ["Fryer", "Packing"] },
-      { "id": "1048-c", "name": "House lemonade", "quantity": 1, "stations": ["Drinks", "Packing"] }
+      {
+        "id": "1048-a",
+        "name": "X-tudo",
+        "quantity": 1,
+        "stations": [
+          "Grill",
+          "Packing"
+        ],
+        "changes": {
+          "-Cebola crua": "remove"
+        }
+      },
+      {
+        "id": "1048-b",
+        "name": "Batata pequena 145g",
+        "quantity": 1,
+        "stations": [
+          "Fryer",
+          "Packing"
+        ]
+      },
+      {
+        "id": "1048-c",
+        "name": "Lata",
+        "quantity": 1,
+        "stations": [
+          "Drinks",
+          "Packing"
+        ],
+        "changes": {
+          "Sabor": "Coca"
+        }
+      }
     ]
   },
   {
@@ -24,8 +54,24 @@
     "status": "new",
     "ageMinutes": 3,
     "promiseInMinutes": 12,
-    "total": 42,
-    "lines": [{ "id": "1049-a", "name": "Cheeseburger combo", "quantity": 1, "stations": ["Grill", "Fryer", "Drinks", "Packing"] }]
+    "total": 79.5,
+    "lines": [
+      {
+        "id": "1049-a",
+        "name": "Pizza Família 40cm",
+        "quantity": 1,
+        "stations": [
+          "Pizza",
+          "Drinks",
+          "Packing"
+        ],
+        "changes": {
+          "1ª metade": "Calabresa",
+          "2ª metade": "Portuguesa",
+          "Refrigerante": "1× Guaraná Antarctica 1,5 L"
+        }
+      }
+    ]
   },
   {
     "id": "demo-1050",
@@ -36,10 +82,29 @@
     "status": "ready",
     "ageMinutes": 16,
     "promiseInMinutes": -2,
-    "total": 41,
+    "total": 36,
     "lines": [
-      { "id": "1050-a", "name": "Chicken sandwich", "quantity": 1, "stations": ["Fryer", "Packing"] },
-      { "id": "1050-b", "name": "Fries", "quantity": 1, "stations": ["Fryer", "Packing"] }
+      {
+        "id": "1050-a",
+        "name": "Cachorro quente (20cm)",
+        "quantity": 1,
+        "stations": [
+          "HotDog",
+          "Packing"
+        ],
+        "changes": {
+          "Recheio": "Salsicha"
+        }
+      },
+      {
+        "id": "1050-b",
+        "name": "Batata média 215g",
+        "quantity": 1,
+        "stations": [
+          "Fryer",
+          "Packing"
+        ]
+      }
     ]
   },
   {
@@ -51,10 +116,26 @@
     "status": "preparing",
     "ageMinutes": 5,
     "promiseInMinutes": 9,
-    "total": 38,
+    "total": 25,
     "lines": [
-      { "id": "1051-a", "name": "Chicken sandwich", "quantity": 1, "stations": ["Fryer", "Packing"] },
-      { "id": "1051-b", "name": "House lemonade", "quantity": 1, "stations": ["Drinks", "Packing"] }
+      {
+        "id": "1051-a",
+        "name": "X-duplo",
+        "quantity": 1,
+        "stations": [
+          "Grill",
+          "Packing"
+        ]
+      },
+      {
+        "id": "1051-b",
+        "name": "Guaravita",
+        "quantity": 1,
+        "stations": [
+          "Drinks",
+          "Packing"
+        ]
+      }
     ]
   }
 ]

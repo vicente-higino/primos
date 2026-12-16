@@ -1,11 +1,12 @@
-import { Demand, MenuPicker, Modifiers } from "./Ingredients"
+import { Demand, TicketLine } from "./Ingredients"
 import { useEffect, useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import { advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders, updateStationTask as updateStationRequest } from "./api"
-import { draftTotal, type Draft } from "./recipes"
-import { menuItems, stations } from "./domain"
+import { MenuPicker } from "./MenuPicker"
+import { draftTotal, previewLine, type Draft } from "./recipes"
+import { stations } from "./domain"
 import type { NewRestaurantOrder, OrderSource, OrderStatus, RestaurantOrder, Station, StationTaskStatus } from "./domain"
-import { elapsedMinutes, timeUntil, menuLabel, stationNames } from "./ticketLabels"
+import { elapsedMinutes, timeUntil, stationNames } from "./ticketLabels"
 import "./App.css"
 import KitchenDisplay from "./KitchenDisplay"
 
@@ -84,10 +85,7 @@ function OrderCard({
         {sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}
       </div>
       <ul>
-        {lines.map(line => <li key={line.id}>
-          <b>{line.quantity}×</b>
-          <div>{menuLabel(line.name)}<Modifiers line={line} station={station === "Todas" ? undefined : station} />{line.notes && <strong className="note">{demo && line.notes === "No onion" ? "Sem cebola" : line.notes}</strong>}</div>
-        </li>)}
+        {lines.map(line => <TicketLine key={line.id} line={line} demo={demo} station={station === "Todas" ? undefined : station} />)}
       </ul>
       <div className="tasks">
         {order.stationTasks.map(item => <div key={item.station} className={item.status}>
@@ -285,12 +283,14 @@ function App() {
     }
   }
 
+  const incomplete = draft.some(line => previewLine(line).missing.length > 0)
+
   async function createOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const lines = draft.map(line => ({
-      ...line, stations: menuItems.find(item => item.name === line.name)!.stations,
+      ...line, stations: previewLine(line).stations,
     }))
-    if (savingOrder || apiState !== "online" || !lines.length) return
+    if (incomplete || savingOrder || apiState !== "online" || !lines.length) return
 
     const now = new Date()
     const order: NewRestaurantOrder = {
@@ -382,11 +382,10 @@ function App() {
         <div className="modal-heading"><h2 id="new-title">Novo pedido</h2><button disabled={savingOrder} type="button" className="modal-close" aria-label="Fechar" onClick={() => setShowNewOrder(false)}>×</button></div>
         <label className="field-label">Nome ou identificação<input autoFocus value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
         <div className="form-row"><label className="field-label">Canal<select value={source} onChange={(event) => setSource(event.target.value as OrderSource)}><option value="Counter">Balcão</option><option value="Kiosk">Totem</option><option value="WhatsApp">WhatsApp</option><option value="iFood">iFood</option><option value="Phone">Telefone</option></select></label><label className="field-label">Tipo<select value={orderType} onChange={(event) => setOrderType(event.target.value as RestaurantOrder["orderType"])}><option value="Dine in">Consumo no local</option><option value="Pickup">Retirada</option><option value="Delivery">Entrega</option></select></label></div>
-        <div className="menu-picker-heading"><span className="field-label">Itens do pedido</span></div>
         <MenuPicker lines={draft} update={setDraft} newId={createLocalId} />
         {apiError && <p className="modal-error" role="alert">{apiError}</p>}
-        <div className="modal-total"><span>Total estimado</span><strong>{money(draftTotal(draft))}</strong></div>
-        <div className="modal-actions"><button type="button" className="cancel-button" disabled={savingOrder} onClick={() => setShowNewOrder(false)}>Cancelar</button><button type="submit" className="primary" disabled={apiState !== "online" || savingOrder || !draft.length}>{savingOrder ? "Salvando…" : "Adicionar à fila"} </button></div>
+        <div className="modal-total"><span>{incomplete ? "A partir de" : "Total"}</span><strong>{money(draftTotal(draft))}</strong></div>
+        <div className="modal-actions"><button type="button" className="cancel-button" disabled={savingOrder} onClick={() => setShowNewOrder(false)}>Cancelar</button><button type="submit" className="primary" disabled={apiState !== "online" || savingOrder || incomplete || !draft.length}>{savingOrder ? "Salvando…" : "Adicionar à fila"} </button></div>
       </form></dialog>}
     </div>
   )

@@ -1,8 +1,8 @@
-import { Demand, Modifiers } from "./Ingredients"
+import { Demand, TicketLine } from "./Ingredients"
 import { useEffect, useState, type ReactNode } from "react"
 import { updateStationTask } from "./api"
 import type { RestaurantOrder, Station } from "./domain"
-import { elapsedMinutes, menuLabel, stationNames, timeUntil } from "./ticketLabels"
+import { elapsedMinutes, stationNames, timeUntil } from "./ticketLabels"
 import "./KitchenDisplay.css"
 
 type Screen = {
@@ -71,12 +71,7 @@ function Ticket({ order, station, clock, online }: Screen & { order: RestaurantO
       <span>Há {elapsedMinutes(order.createdAt, clock)} min</span>
     </div>
     <ul>
-      {order.lines.map(line => <li key={line.id}>
-        <b>{line.quantity}×</b>
-        <div>{menuLabel(line.name)}<Modifiers line={line} station={station} />
-          {line.notes && <strong className="note">{order.id.startsWith("demo-") && line.notes === "No onion" ? "Sem cebola" : line.notes}</strong>}
-        </div>
-      </li>)}
+      {order.lines.map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} />)}
     </ul>
     {error && <p className="late" role="alert">Não foi possível atualizar. Confira a fila e tente novamente.</p>}
     <button disabled={!online || saving || waiting.length > 0} className={started ? "finish" : "primary"}

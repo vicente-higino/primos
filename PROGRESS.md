@@ -62,7 +62,8 @@
 - [x] Show customizations clearly on KDS tickets and update demand totals when orders change.
 - [x] Keep active demand separate from the inventory consumption ledger so order edits/cancellations do not create duplicate stock movements.
 
-- [ ] Confirm actual menu portions, available extras and prices with the restaurant. Recheck demand when cancellation and inventory posting are introduced.
+- [x] Replace the seven-item prototype with the 29 visible iFood products and use the same catalog in order entry and the API.
+- [ ] Confirm portion weights, in-store pricing, repeated extras and inferred station assignments with the restaurant. Recheck demand when cancellation and inventory posting are introduced.
 
 ## Upcoming milestones
 
@@ -121,3 +122,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Added sample portions to seven products, server-side validation, pricing and routing, and a nullable JSONB ingredient snapshot for each new line. Existing orders retain their stored totals. Legacy quantities are estimated from the sample catalog. Applied Prisma migration and built successfully.
 - 2026-12-16 — Added line variants, grouped customization options, KDS instructions and live demand by queue. Build and lint passed. Chrome checks covered different burgers on one ticket, persisted choices, server pricing and validation, per-line patty counts, seven double combos adding 14 patties, and demand removal on station readiness and checkout. No inventory writes or cancellation workflow.
 - 2026-12-16 — Recorded the 29 visible Primos Lanches iFood products in a local catalog with all 48 pizza half-prices, ingredient portions, option groups and station mappings. Direct listing review only. No live provider connection. Order entry cutover follows.
+- 2026-12-16 — Switched order entry, server pricing, demo fixtures and KDS tickets to the local iFood snapshot. Added search, variants, 140-character notes, half-pizza placement, required choices and limits. Pizza drinks route to Bebidas with multiplied quantities. Preserved existing orders. TypeScript/Vite build passed. No automated or real-device tests run for this cutover.

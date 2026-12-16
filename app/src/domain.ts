@@ -1,4 +1,4 @@
-import type { Choice, Part } from "./recipes.ts"
+import type { Choices, Part } from "./recipes.ts"
 export { menuItems } from "./recipes.ts"
 
 export const stations = ["Grill", "Fryer", "Drinks", "HotDog", "Pizza", "Packing"] as const
@@ -18,7 +18,7 @@ export interface OrderLine {
   name: string
   quantity: number
   notes?: string
-  changes?: Record<string, Choice>
+  changes?: Choices
   parts?: Part[]
   stations: Station[]
 }

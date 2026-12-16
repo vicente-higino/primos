@@ -1,0 +1,143 @@
+import { useState } from "react"
+import { menuItems, type Product } from "./catalog"
+import { extraCount, prepare, previewLine, productFor, type Draft } from "./recipes"
+import { stationNames } from "./ticketLabels"
+
+const money = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+const categories = [...new Set(menuItems.map(item => item.category))]
+const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+const description = (item: Product) => item.parts.map(p =>
+  (p.amount > 1 && p.unit === "un" ? p.amount + "× " : "") + p.name).join(", ")
+
+function Options({ line, update }: { line: Draft; update: (line: Draft) => void }) {
+  const item = productFor(line.name)
+  const { extraTotal } = previewLine(line)
+  const pizza = item.station === "Pizza"
+  function choose(key: string, value: string) {
+    const changes = { ...line.changes }
+    if (value) changes[key] = value
+    else delete changes[key]
+    update({ ...line, changes })
+  }
+
+  return <div className="customize">
+    {item.parts.length > 0 && <small>{description(item)}</small>}
+    {item.groups.map(group => {
+      const fixed = group.options.length === 1
+      const value = fixed ? group.options[0].label : line.changes[group.label] ?? ""
+      const selected = group.options.find(option => option.label === value)
+      return <div key={group.label}>
+        <label>{group.label}
+          <select required disabled={fixed} value={value} onChange={event => choose(group.label, event.target.value)}>
+            <option value="">Escolha uma opção</option>
+            {group.options.map(option => <option key={option.label} value={option.label}>
+              {option.label}{option.price ? " · " + (item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price) : ""}
+            </option>)}
+          </select>
+        </label>
+        {pizza && selected && group.label !== "Refrigerante" &&
+          <small>{selected.parts.map(part => part.name.split(" · ")[0]).join(", ")}</small>}
+      </div>
+    })}
+    {item.removable.length > 0 && <details>
+      <summary>Retirar ingredientes</summary>
+      <div className="remove-grid">{item.removable.map(name => {
+        const key = "-" + name
+        return <button type="button" key={name} aria-pressed={!!line.changes[key]}
+          onClick={() => choose(key, line.changes[key] ? "" : "remove")}>
+          {line.changes[key] ? "Sem " + name.toLowerCase() : name}
+        </button>
+      })}</div>
+    </details>}
+    {item.extras.length > 0 && <details>
+      <summary>Adicionais · {extraTotal}/{item.limit}{pizza && " · R$ 7 por metade"}</summary>
+      {item.extras.map(extra => {
+        const key = "+" + extra.label
+        const value = line.changes[key] ?? ""
+        const available = item.limit - extraTotal + (value ? extraCount(item, value) : 0)
+        const options = pizza ? ["1ª metade", "2ª metade", "inteira"]
+          : Array.from({ length: item.limit }, (_, i) => String(i + 1))
+        return <label key={key}>{extra.label}
+          <select value={value} onChange={event => choose(key, event.target.value)}>
+            <option value="">Nenhum</option>
+            {options.map(choice => {
+              const count = extraCount(item, choice)
+              return <option key={choice} value={choice} disabled={count > available}>
+                {pizza ? choice : count + "×"} +{money(count * extra.price)}
+              </option>
+            })}
+          </select>
+        </label>
+      })}
+    </details>}
+    <input placeholder="Observação para a cozinha" aria-label={"Observação · " + line.name} maxLength={140}
+      value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} />
+  </div>
+}
+
+export function MenuPicker({ lines, update, newId }: {
+  lines: Draft[]
+  update: (lines: Draft[]) => void
+  newId: () => string
+}) {
+  const [category, setCategory] = useState(categories[0])
+  const [search, setSearch] = useState("")
+  const [editing, setEditing] = useState("")
+  const query = normalize(search.trim())
+  const products = menuItems.filter(item => query ? normalize(item.name + " " + item.category).includes(query) : item.category === category)
+
+  function replace(line: Draft) {
+    update(lines.map(current => current.id === line.id ? line : current).filter(current => current.quantity > 0))
+  }
+  function add(item: Product) {
+    const id = newId()
+    update([...lines, { id, name: item.name, quantity: 1, changes: {} }])
+    setEditing(id)
+    setSearch("")
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "nearest" }))
+  }
+
+  return <div className="menu-picker">
+    {lines.map(line => {
+      const { price, parts, missing } = previewLine(line)
+      const open = editing === line.id
+      const instructions = parts.map(p => p.instruction).filter(Boolean).join(" · ")
+      return <section className="draft-line" key={line.id} id={line.id}>
+        <div className="menu-picker-item">
+          <button className="edit-line" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
+            {line.name}<small>{missing.length ? "A partir de " : ""}{money(price)} · {open ? "Recolher" : "Personalizar"}</small>
+          </button>
+          <div className="quantity-control">
+            <button type="button" aria-label={"Remover " + line.name} onClick={() => replace({ ...line, quantity: line.quantity - 1 })}>−</button>
+            <span>{line.quantity}</span>
+            <button type="button" disabled={line.quantity >= 1000} aria-label={"Aumentar " + line.name} onClick={() => replace({ ...line, quantity: line.quantity + 1 })}>＋</button>
+          </div>
+        </div>
+        {instructions && <p className="note">{instructions}</p>}
+        {!open && line.notes && <p>{line.notes}</p>}
+        {missing.length > 0 && <button className="late edit-line" type="button" onClick={() => setEditing(line.id)}>Escolha: {missing.join(", ")}</button>}
+        {open && <Options line={line} update={replace} />}
+      </section>
+    })}
+    <div className="catalog-tools">
+      <input type="search" aria-label="Buscar produto" value={search} placeholder="Buscar no cardápio"
+        onKeyDown={event => { if (event.key === "Enter") event.preventDefault() }}
+        onChange={event => setSearch(event.target.value)} />
+      {!query && <div className="categories">{categories.map(name =>
+        <button type="button" key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}</div>}
+    </div>
+    {!products.length && <p role="status">Nenhum produto encontrado.</p>}
+    {products.map(item => {
+      const { price } = prepare(item, {}, true)
+      return <div className="menu-picker-item" key={item.name}>
+        <div className="menu-item-info"><strong>{item.name}</strong>
+          <small>{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) ? "A partir de " : ""}
+            {money(price)} · {stationNames[item.station]}</small>
+        </div>
+        <button type="button" aria-label={"Adicionar " + item.name} disabled={lines.length >= 100} onClick={() => add(item)}>
+          {lines.some(line => line.name === item.name) ? "+ Outra versão" : "Adicionar"}
+        </button>
+      </div>
+    })}
+  </div>
+}

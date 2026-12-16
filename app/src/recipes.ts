@@ -1,90 +1,130 @@
 import type { OrderLine, RestaurantOrder, Station } from "./domain.ts"
+import { menuItems, type Product, type Portion } from "./catalog.ts"
 
-export type Choice = "remove" | "add" | "extra"
-export type Part = {
-  name: string
-  amount: number
-  unit: "un" | "g" | "ml"
-  station: Station
-  change?: Choice
+export { menuItems }
+export type Part = Portion & {
+  change?: "remove" | "add" | "extra" // Older order snapshots
+  instruction?: string
+}
+export type Choices = Record<string, string>
+export type Draft = { id: string; name: string; quantity: number; changes: Choices; notes?: string }
+
+export function productFor(name: string) {
+  const item = menuItems.find(item => item.name === name)
+  if (!item) throw new Error("Produto desconhecido")
+  return item
 }
 
-type Ingredient = Part & { extraPrice?: number; optional?: boolean }
-type Product = { name: string; price: number; ingredients: Ingredient[]; stations: Station[] }
-
-function product(name: string, price: number, ingredients: Ingredient[]): Product {
-  return { name, price, ingredients, stations: [...new Set(ingredients.map(i => i.station)), "Packing"] }
+export function extraCount(item: Product, value: string) {
+  if (item.station === "Pizza") {
+    if (value === "inteira") return 2
+    if (value === "1ª metade" || value === "2ª metade") return 1
+  } else if (/^[1-7]$/.test(value)) return Number(value)
+  throw new Error("Adicional inválido")
 }
 
-function kitchen(station: Station) {
-  return (name: string, amount: number, unit: Part["unit"], extraPrice?: number): Ingredient =>
-    ({ station, name, amount, unit, extraPrice })
-}
-
-const grill = kitchen("Grill")
-const fry = kitchen("Fryer")
-const drink = kitchen("Drinks")
-const dog = kitchen("HotDog")
-const pizza = kitchen("Pizza")
-
-function toppings(make: ReturnType<typeof kitchen>, included: string[]) {
-  const portions: [string, number][] = [
-    ["Ketchup", 10], ["Maionese", 15], ["Mostarda", 5], ["Milho", 20], ["Ervilha", 15],
-    ["Cebola", 10], ["Tomate", 25], ["Pimentão", 10], ["Batata palha", 15], ["Queijo ralado", 10],
-  ]
-  return portions.map(([name, grams]) => {
-    const item = make(name, grams, "g", 1)
-    return { ...item, optional: !included.includes(item.name) }
-  })
-}
-
-const burger = (count: number) => [
-  grill("Hambúrguer", count, "un", 5), grill("Pão de hambúrguer", 1, "un"),
-  grill("Cheddar", count * 20, "g", 2), ...toppings(grill, ["Cebola", "Ketchup", "Mostarda"]),
-]
-const fries = [fry("Batata frita", 150, "g")]
-const lemonade = [drink("Suco de limão", 50, "ml"), drink("Água", 250, "ml"), drink("Açúcar", 10, "g", 0)]
-
-export const menuItems = [
-  product("Smash burger", 32, burger(1)),
-  product("Chicken sandwich", 29, [fry("Filé de frango", 1, "un", 5), fry("Pão de hambúrguer", 1, "un"),
-    ...toppings(fry, ["Tomate", "Maionese"])]),
-  product("Fries", 12, fries),
-  product("House lemonade", 9, lemonade),
-  product("Cachorro-quente", 15, [dog("Salsicha", 1, "un", 3), dog("Pão de cachorro-quente", 1, "un"),
-    ...toppings(dog, ["Ketchup", "Maionese", "Mostarda", "Milho", "Batata palha"])]),
-  product("Pizza", 40, [pizza("Disco de pizza", 1, "un"), pizza("Molho de tomate", 80, "g"),
-    pizza("Muçarela", 180, "g", 5), ...toppings(pizza, ["Tomate"])]),
-  product("Cheeseburger combo", 42, [...burger(2), ...fries, ...lemonade]),
-]
-
-export function prepare(item: Product, changes: Record<string, Choice> = {}) {
-  let price = item.price
+// Missing selections use the minimum displayed price in previews only.
+export function prepare(item: Product, changes: Choices = {}, preview = false) {
+  let price = item.base
+  const pending = new Set(Object.keys(changes))
   const parts: Part[] = []
-  for (const [key, value] of Object.entries(changes)) {
-    const ingredient = item.ingredients.find(i => i.name === key)
-    if (ingredient?.extraPrice === undefined ||
-        (ingredient.optional ? value !== "add" : value !== "remove" && value !== "extra")) {
-      throw new Error("Opção inválida")
+  const missing: string[] = []
+  const instruction = (text: string, station = item.station) =>
+    parts.push({ station, name: text, amount: 0, unit: "un", instruction: text })
+  for (const part of item.parts) {
+    const key = "-" + part.name
+    if (!pending.has(key)) parts.push(part)
+    else {
+      if (!item.removable.includes(part.name) || changes[key] !== "remove") throw new Error("Remoção inválida")
+      pending.delete(key)
+      instruction("Sem " + part.name.toLowerCase())
     }
   }
-  for (const { name, amount, unit, station, extraPrice, optional } of item.ingredients) {
-    const change = changes[name]
-    if (optional && !change) continue
-    if (change === "extra" || change === "add") price += extraPrice ?? 0
-    const quantity = change === "remove" ? 0 : change === "extra" ? amount * 2 : amount
-    parts.push({ name, unit, station, amount: quantity, ...(change ? { change } : {}) })
+  for (const group of item.groups) {
+    const value = changes[group.label] ?? (group.options.length === 1 ? group.options[0].label : undefined)
+    const choice = group.options.find(option => option.label === value)
+    if (!choice) {
+      if (!preview || pending.has(group.label)) throw new Error("Seleção obrigatória")
+      price += Math.min(...group.options.map(option => option.price))
+      missing.push(group.label)
+      continue
+    }
+    pending.delete(group.label)
+    price += choice.price
+    parts.push(...choice.parts)
+    const station = choice.parts[0]?.station ?? item.station
+    instruction(group.label + ": " + choice.label, station)
   }
-  return { price, parts }
+  let extraTotal = 0
+  for (const extra of item.extras) {
+    const key = "+" + extra.label
+    if (!pending.delete(key)) continue
+    const value = changes[key]
+    if (typeof value !== "string") throw new Error("Adicional inválido")
+    const count = extraCount(item, value)
+    extraTotal += count
+    if (extraTotal > item.limit) throw new Error("Limite de adicionais excedido")
+    price += extra.price * count
+    parts.push(...extra.parts.map(p => ({ ...p, amount: p.amount * count })))
+    instruction(item.station === "Pizza" ? "+ " + extra.label + " · " + value : "+ " + count + "× " + extra.label)
+  }
+  if (pending.size) throw new Error("Opção inválida")
+  const stations = [...new Set<Station>([item.station, ...parts.map(p => p.station), "Packing"])]
+  return { price, parts, stations, missing, extraTotal }
+}
+
+export function previewLine(line: Draft) {
+  return prepare(productFor(line.name), line.changes, true)
+}
+
+export function draftTotal(lines: Draft[]) {
+  return lines.reduce((sum, line) => sum + previewLine(line).price * line.quantity, 0)
+}
+
+// Historical pre-snapshot estimates. These names are never available for sale.
+function legacyParts(line: OrderLine): Part[] {
+  const parts: Part[] = []
+  function add(station: Station, name: string, amount = 1, unit: Part["unit"] = "un") {
+    parts.push({ station, name, amount, unit })
+  }
+  const combo = line.name === "Cheeseburger combo"
+  if (line.name === "Smash burger" || combo) {
+    add("Grill", "Hambúrguer", combo ? 2 : 1)
+    add("Grill", "Pão de hambúrguer")
+    add("Grill", "Cheddar", combo ? 40 : 20, "g")
+    if (!["No onion", "Sem cebola"].includes(line.notes ?? "")) add("Grill", "Cebola", 10, "g")
+    add("Grill", "Ketchup", 10, "g")
+    add("Grill", "Mostarda", 5, "g")
+  }
+  if (line.name === "Chicken sandwich") {
+    add("Fryer", "Filé de frango")
+    add("Fryer", "Pão de hambúrguer")
+    add("Fryer", "Tomate", 25, "g")
+    add("Fryer", "Maionese", 15, "g")
+  }
+  if (line.name === "Fries" || combo) add("Fryer", "Batata frita", 150, "g")
+  if (line.name === "House lemonade" || combo) {
+    add("Drinks", "Suco de limão", 50, "ml")
+    add("Drinks", "Água", 250, "ml")
+    add("Drinks", "Açúcar", 10, "g")
+  }
+  if (line.name === "Cachorro-quente") {
+    add("HotDog", "Salsicha")
+    add("HotDog", "Pão de cachorro-quente")
+    for (const [name, grams] of Object.entries({ Ketchup: 10, Maionese: 15, Mostarda: 5, Milho: 20, "Batata palha": 15 }))
+      add("HotDog", name, grams, "g")
+  }
+  if (line.name === "Pizza") {
+    add("Pizza", "Disco de pizza")
+    add("Pizza", "Molho de tomate", 80, "g")
+    add("Pizza", "Muçarela", 180, "g")
+    add("Pizza", "Tomate", 25, "g")
+  }
+  return parts
 }
 
 export function partsFor(line: OrderLine) {
-  if (line.parts) return line.parts
-  const item = menuItems.find(item => item.name === line.name)
-  if (!item) return []
-  const noOnion = line.notes === "No onion" || line.notes === "Sem cebola"
-  return prepare(item, noOnion && item.ingredients.some(i => i.name === "Cebola" && !i.optional)
-    ? { Cebola: "remove" } : {}).parts
+  return line.parts ?? legacyParts(line)
 }
 
 export function demand(orders: RestaurantOrder[], station?: Station) {
@@ -100,13 +140,4 @@ export function demand(orders: RestaurantOrder[], station?: Station) {
     }
   }
   return [...totals]
-}
-
-export type Draft = { id: string; name: string; quantity: number; changes: Record<string, Choice> }
-
-export function draftTotal(lines: Draft[]) {
-  return lines.reduce((sum, line) => {
-    const item = menuItems.find(item => item.name === line.name)
-    return item ? sum + prepare(item, line.changes).price * line.quantity : sum
-  }, 0)
 }

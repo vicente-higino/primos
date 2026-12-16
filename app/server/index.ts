@@ -138,7 +138,7 @@ function validateOrder(order: unknown): string | null {
     if (!isRecord(line) || typeof line.id !== "string" || !line.id || typeof line.name !== "string" || !line.name) return "Order line is invalid"
     if (typeof line.quantity !== "number" || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 1000) return "Order line quantity is invalid"
     if (!Array.isArray(line.stations) || line.stations.length < 1 || !line.stations.every((station) => typeof station === "string" && kitchenStations.has(station as Station))) return "Order line stations are invalid"
-    if (line.notes !== undefined && (typeof line.notes !== "string" || line.notes.length > 500)) return "Order line notes are invalid"
+    if (line.notes !== undefined && (typeof line.notes !== "string" || line.notes.length > 140)) return "Order line notes are invalid"
   }
   return null
 }

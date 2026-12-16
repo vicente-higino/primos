@@ -13,7 +13,8 @@ const include = {
 function isPart(value: Prisma.JsonValue): value is Part {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false
   return typeof value.name === "string" && typeof value.amount === "number"
-    && (value.unit === "g" || value.unit === "ml" || value.unit === "un")
+    && (value.unit === "g" || value.unit === "ml" || value.unit === "un" || value.unit === "porção")
+    && (value.instruction === undefined || typeof value.instruction === "string")
     && stations.some(s => s === value.station)
     && (value.change === undefined || value.change === "add" || value.change === "remove" || value.change === "extra")
 }
@@ -25,9 +26,9 @@ export function priceOrder(order: NewRestaurantOrder) {
     if (!item || (changes !== undefined && (!changes || typeof changes !== "object" || Array.isArray(changes)))) {
       throw new Error("Invalid product or modifiers")
     }
-    const { price, parts } = prepare(item, changes)
+    const { price, parts, stations } = prepare(item, changes)
     total += quantity * price
-    return { id, name, quantity, notes, stations: item.stations, parts }
+    return { id, name, quantity, notes, stations, parts }
   })
   return { ...order, lines, total }
 }
@@ -110,10 +111,10 @@ export function restoreDemoOrders() {
     await tx.order.deleteMany()
     const now = Date.now()
     for (const order of fixture) {
-      await insert(tx, {
+      await insert(tx, priceOrder({
         ...order, createdAt: new Date(now - order.ageMinutes * 60000).toISOString(),
         promisedAt: new Date(now + order.promiseInMinutes * 60000).toISOString(),
-      }, order.number)
+      }), order.number)
     }
     return listOrders(tx)
   })
