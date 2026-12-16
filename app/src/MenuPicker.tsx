@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type { MenuItem, Product } from "./catalog"
-import { extraCount, prepare, previewLine, productFor, type Draft } from "./recipes"
+import { extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
 import { stationNames } from "./ticketLabels"
 
 const money = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
@@ -11,7 +11,7 @@ const description = (item: Product) => item.parts.map(p =>
 function Options({ line, update, menuItems }: { menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void }) {
   const item = productFor(menuItems, line.productId)
   const { extraTotal } = previewLine(line, menuItems)
-  const pizza = item.station === "Pizza"
+  const pizza = usesHalves(item)
   function choose(key: string, value: string) {
     const changes = { ...line.changes }
     if (value) changes[key] = value
@@ -85,7 +85,7 @@ export function MenuPicker({ lines, update, newId, menuItems }: {
   const [search, setSearch] = useState("")
   const [editing, setEditing] = useState("")
   const query = normalize(search.trim())
-  const products = menuItems.filter(item => query ? normalize(item.name + " " + item.category).includes(query) : item.category === category)
+  const products = menuItems.filter(item => query ? normalize(item.name + " " + item.category).includes(query) : item.category === (categories.includes(category) ? category : categories[0]))
 
   function replace(line: Draft) {
     update(lines.map(current => current.id === line.id ? line : current).filter(current => current.quantity > 0))

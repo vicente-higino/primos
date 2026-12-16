@@ -81,9 +81,9 @@ The station is stored with the device token on the server. Reloading retains it.
 
 ## Recipes and demand (Milestone 13)
 
-The local catalog in `app/src/catalog.ts` reflects the 29 products visible on the [Primos Lanches iFood listing](https://www.ifood.com.br/delivery/rio-de-janeiro-rj/primos-lanches-jardim-america/f604a833-2ba6-40d9-addf-8fe9f2cb5c1d) on 2026-12-16. This is a manual snapshot. It has no automatic price sync or iFood order intake. The same prices apply to every local order channel.
+The initial seed in `app/src/catalog.ts` reflects the 29 products visible on the [Primos Lanches iFood listing](https://www.ifood.com.br/delivery/rio-de-janeiro-rj/primos-lanches-jardim-america/f604a833-2ba6-40d9-addf-8fe9f2cb5c1d) on 2026-12-16. This is a manual snapshot. It has no automatic price sync or iFood order intake. Each channel starts with the same base prices. Published overrides apply locally.
 
-In **Novo pedido**, search or select a category. Choose **Adicionar**, fill in required choices, then set extras, removals and a kitchen note of up to 140 characters. Use **+ Outra versão** for a separate configuration. Use the quantity controls for identical units. Both pizza halves must be selected, including for a single flavor. Pizza additions are charged per half. The whole pizza uses two of the ten available applications.
+In **Novo pedido**, search or select a category. Choose **Adicionar**, fill in required choices, then set extras, removals and a kitchen note of up to 140 characters. Use **+ Outra versão** for a separate configuration. Use the quantity controls for identical units. Both pizza halves must be selected, including for a single flavor. Medium pizzas default to no drink. The two larger sizes require an explicit drink selection. Pizza additions are charged per half. The whole pizza uses two of the ten available applications.
 
 The API validates selections, computes the total and saves portions and instructions with each line. Earlier orders keep their history. No reset is needed. Only new demo initializations and explicit demo restores use the updated fixture.
 
@@ -99,6 +99,17 @@ The API validates selections, computes the total and saves portions and instruct
 All prepared products finish at Embalagem. Routing is inferred from the restaurant's existing stations. Confirm who handles packaged sweets and fry toppings. H2OH uses the displayed R$ 18 total with Limoneto. Large fries include bacon. Free ingredient removals are local conveniences. Confirm in-store prices and repeated extra limits before operational use.
 
 Open **Ingredientes da fila** to see units, grams and portions. A portion is one serving or application when no weight was listed. Pizza portions refer to half of a specific size. The general board includes new, preparing and ready orders until completion. Each KDS counts unfinished tickets at that station. Chapa shows individual and total patty counts. Legacy lines without snapshots use estimates when recognized. Free-text notes do not change totals. These calculations never deduct inventory.
+
+## Menu management (Milestone 15)
+
+When upgrading, stop the old API and run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/`. The API imports the initial catalog once on startup. You can also run `npm run db:menu` before startup. Rerunning the importer preserves published revisions. The demo reset uses the original sample orders and does not reset the menu.
+
+1. Open the loopback URL on the server PC using a paired general board. Select **Cardápio**. Only general boards connecting from loopback can publish. This temporary restriction does not provide staff authentication. Keep the API and Vite proxy private.
+2. Search for a product or choose **Novo produto**. Edit the category, availability, base price, prep time, main station and recipe. Use **Preços por canal** to override the base. Option charges are added to that base. Expand existing groups to edit option prices. Prep times are informational.
+3. Check the price preview and choose **Publicar alterações**. Each publication writes a complete PostgreSQL revision with its timestamp and publishing device. Connected screens refresh through SSE. Open carts require review before submission. Archived and sold-out products stay in the editor and disappear from order entry. Accepted orders retain their prices, portions and routing.
+4. Create and edit simple products now. Creating combos, defining new choice groups and editing the composition of individual options remain future work.
+
+Run `node --test tests/catalog.test.ts` in `app/` to check the original listing snapshot and recipe calculations.
 
 ## Prototype features
 
@@ -120,11 +131,11 @@ Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Role-based staff permissions, a device-management screen, channel/payment/fiscal integrations, stock ledger, and real menu administration are not implemented. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Role-based staff permissions, a device-management screen, channel/payment/fiscal integrations, stock ledger, and full modifier administration are not implemented. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Recipes and ingredient demand are in progress. Milestone 15 is next and will move the catalog into PostgreSQL with an in-app menu editor. Staff roles and cashier workflows follow. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 is in progress with a PostgreSQL-backed editor. Staff roles and cashier workflows follow. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.

@@ -1,3 +1,4 @@
+import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
 import { Demand, TicketLine } from "./Ingredients"
 import { useEffect, useMemo, useState } from "react"
@@ -200,7 +201,7 @@ function App() {
   const [apiError, setApiError] = useState("")
   const [refreshKey, setRefreshKey] = useState(0)
   const [savingOrder, setSavingOrder] = useState(false)
-  const [activeView, setActiveView] = useState<"orders" | "kitchen">("orders")
+  const [activeView, setActiveView] = useState<"orders" | "kitchen" | "menu">("orders")
   const [stationFilter, setStationFilter] = useState<StationFilter>("Todas")
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [customer, setCustomer] = useState("")
@@ -305,6 +306,12 @@ function App() {
         setApiError("Retire o item indisponível antes de atualizar: " + line.name)
         return
       }
+      try {
+        previewLine(line, latest.items)
+      } catch {
+        setApiError("As opções mudaram. Retire e adicione novamente o item " + line.name)
+        return
+      }
       updated.push({ ...line, name: item.name })
     }
     setDraft(updated)
@@ -368,10 +375,11 @@ function App() {
         <nav aria-label="Visualização">
           <button aria-pressed={activeView === "orders"} onClick={() => { setActiveView("orders"); setStationFilter("Todas") }}>Pedidos</button>
           <button aria-pressed={activeView === "kitchen"} onClick={() => setActiveView("kitchen")}>Cozinha</button>
+          {menu.canEdit && <button aria-pressed={activeView === "menu"} onClick={() => setActiveView("menu")}>Cardápio</button>}
         </nav>
         <Connection state={apiState} />
       </header>
-      <main className="queue">
+      {activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} online={apiState === "online"} /> : <main className="queue">
         <div className="heading">
           <h1>{activeView === "orders" ? "Fila de pedidos" : "Cozinha"}</h1>
           <button className="primary" disabled={apiState !== "online"} onClick={() => setShowNewOrder(true)}>Novo pedido</button>
@@ -403,7 +411,7 @@ function App() {
           </p>}
         </section>
         <footer>Protótipo local {demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
-      </main>
+      </main>}
 
       {showNewOrder && <dialog ref={openDialog} aria-labelledby="new-title" onCancel={event => {
         if (savingOrder) event.preventDefault()

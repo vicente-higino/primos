@@ -61,6 +61,8 @@ function updateProduct(input: Record<string, unknown>, previous?: MenuItem): Men
     if (input.prices[source] !== undefined) prices[source] = price(input.prices[source])
   }
   const item = previous ?? identify({ name, category, station, base: 0, groups: [], parts: [], removable: [], limit: 0, extras: [] })
+  check(!item.groups.some(g => g.options.some(o => o.parts.some(p => p.station !== item.station && p.station === station))),
+    "Escolha uma estação diferente da usada pelos adicionais.")
   check(Array.isArray(input.parts) && input.parts.length <= 80, "Receita inválida.")
   const removable: string[] = []
   const parts = input.parts.map((raw: unknown): Portion => {
@@ -85,7 +87,8 @@ function updateProduct(input: Record<string, unknown>, previous?: MenuItem): Men
   const groups = item.groups.map(g => ({ ...g, options: g.options.map(adjust) }))
   const extras = item.extras.map(adjust)
   const base = price(input.base)
-  check(base + groups.reduce((sum,g) => sum + Math.min(...g.options.map(o => o.price)), 0) > 0, "O preço final deve ser positivo.")
+  const minimum = groups.reduce((sum,g) => sum + Math.min(...g.options.map(o => o.price)), 0)
+  check([base, ...Object.values(prices)].every(value => value + minimum > 0), "O preço final deve ser positivo em todos os canais.")
   return { ...item, name, category, station, availability, minutes, base, prices, parts, removable, groups, extras }
 }
 

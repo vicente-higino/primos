@@ -18,6 +18,7 @@
 - `app/shared/demo-orders.json` is the shared demo fixture. Keep seeded order examples in sync through this file rather than duplicating fixtures.
 - Keep app/data, database dumps, credentials and generated Prisma clients out of Git. Preserve imported history and restrict reset to demo databases.
 - The API defaults to `127.0.0.1`. Pairing creates per-device bearer tokens; listing and revocation are currently server-side CLI commands. Normal non-loopback binding must use TLS files whose certificate is trusted by each client. The sole HTTP exception is the explicit `phone:http` test launcher on a trusted private subnet. It shares the PC test database and SSE process. Use only fictional data in HTTP mode.
+- PostgreSQL menu revisions are authoritative for new orders. Keep `app/src/catalog.ts` as a one-time seed and original demo fixture reference. Preserve published revisions, product and option identities, and previously accepted order snapshots. Check the submitted menu version in the order transaction.
 - Publish order changes through `app/server/live.ts` only after a successful commit. Keep the paired SSE stream free of customer data and credentials. Reload snapshots on reconnect.
 - Order statuses currently move forward as `new → preparing → ready → completed`. Keep those transitions explicit and auditable.
 - Kitchen work is stored as per-order station tickets with `pending → preparing → ready` states. Packing cannot start before other assigned prep stations are ready; preserve that server-side check and audit station transitions.

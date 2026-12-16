@@ -1,0 +1,36 @@
+.manager { max-width: 1100px; }
+.menu-search { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.product-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 140px 60px;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 0;
+  border-width: 0 0 1px;
+  overflow-wrap: anywhere;
+}
+.product-row small { display: block; font-weight: 400; color: var(--muted); }
+.product-row span:nth-child(3), .product-row span:last-child { text-align: right; }
+.product-row span:last-child { color: var(--green); }
+.product-editor { width: min(590px, 96vw); }
+.product-editor form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.product-editor summary { cursor: pointer; font-weight: 650; padding-block: 12px; border-top: 1px solid var(--rule); }
+.price-row { display: grid; grid-template-columns: 1fr 130px; align-items: center; gap: 12px; margin-block: 8px; }
+.ingredient-edit { display: grid; grid-template-columns: minmax(0, 1fr) 95px 100px auto; gap: 5px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.ingredient-edit input, .ingredient-edit select { padding: 6px; }
+.ingredient-edit label { grid-column: 1/-1; display: flex; align-items: center; gap: 6px; font-size: .9rem; min-height: 36px; }
+.ingredient-edit input[type=checkbox] { min-height: 20px; height: 20px; width: 20px; accent-color: var(--green); }
+.editor-actions { position: sticky; bottom: -22px; background: white; }
+.editor-actions .modal-actions { position: static; }
+@media (max-width: 660px) {
+  .menu-search { grid-template-columns: 1fr; }
+  .product-row { grid-template-columns: 1fr auto; gap: 6px; padding: 12px; }
+  .product-row span:nth-child(3) { text-align: left; }
+  .ingredient-edit { grid-template-columns: 1fr 1fr auto; }
+  .ingredient-edit input:first-child { grid-column: 1/-1; }
+  .editor-actions { bottom: -16px; }
+  .bar nav { flex-wrap: wrap; }
+}

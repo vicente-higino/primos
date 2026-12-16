@@ -14,8 +14,13 @@ export function productFor(items: MenuItem[], id: string) {
   return item
 }
 
+// Half placement belongs to the recipe even if the preparation station changes.
+export function usesHalves(item: Product) {
+  return item.groups.some(group => group.label === "1ª metade")
+}
+
 export function extraCount(item: Product, value: string) {
-  if (item.station === "Pizza") {
+  if (usesHalves(item)) {
     if (value === "inteira") return 2
     if (value === "1ª metade" || value === "2ª metade") return 1
   } else if (/^[1-7]$/.test(value)) return Number(value)
@@ -65,7 +70,7 @@ export function prepare(item: Product, changes: Choices = {}, preview = false) {
     if (extraTotal > item.limit) throw new Error("Limite de adicionais excedido")
     price += extra.price * count
     parts.push(...extra.parts.map(p => ({ ...p, amount: p.amount * count })))
-    instruction(item.station === "Pizza" ? "+ " + extra.label + " · " + value : "+ " + count + "× " + extra.label)
+    instruction(usesHalves(item) ? "+ " + extra.label + " · " + value : "+ " + count + "× " + extra.label)
   }
   if (pending.size) throw new Error("Opção inválida")
   const stations = [...new Set<Station>([item.station, ...parts.map(p => p.station), "Packing"])]
