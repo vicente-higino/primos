@@ -1,5 +1,6 @@
 import type { Correct } from "./OrderCorrection"
 import { canEditOrder } from "./review"
+import { methods } from "./cash"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
@@ -60,6 +61,9 @@ function OrderRow({ order, online, clock, finish, receive, manage, correct, reor
     </div>
     <details>
       <summary>{count} {count === 1 ? "item" : "itens"} · Detalhes</summary>
+      {order.contactPhone && <p>Telefone · {order.contactPhone}</p>}
+      {order.receipt ? <p>Pago · {methods[order.receipt.method]}</p>
+        : order.preferredMethod && <p>Pagamento previsto · {methods[order.preferredMethod]}</p>}
       {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas. Confira a entrega manualmente.</p>}
       {order.delivery && <p>{order.delivery.areaName && order.delivery.areaName + " · "}{order.delivery.address} · {order.delivery.phone} · Taxa {money(order.delivery.fee)}</p>}
       <ul>{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
@@ -81,7 +85,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
   const [status, setStatus] = useState<OrderStatus | "">("")
   const search = normalize(query)
   const visible = (closed ? history : orders).filter(order => (!status || order.status === status)
-    && normalize("#" + order.number + " " + identification(order) + " " + (order.delivery?.phone ?? "")).includes(search))
+    && normalize("#" + order.number + " " + identification(order) + " " + (order.delivery?.phone ?? order.contactPhone ?? "")).includes(search))
     .sort((a, b) => Number(b.status === "ready") - Number(a.status === "ready") || Date.parse(a.createdAt) - Date.parse(b.createdAt))
   return <>
     <div className="heading">

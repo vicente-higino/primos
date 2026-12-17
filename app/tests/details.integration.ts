@@ -33,11 +33,13 @@ test("editing contact and payment preserves reservations, privacy and original r
     await assert.rejects(correctOrder(correction,audit,false))
     await assert.rejects(correctOrder({...correction,confirmed:false},audit,true))
     await assert.rejects(correctOrder({...correction,shiftId:2},audit,true))
-    await correctOrder(correction,audit,true)
+    await assert.rejects(correctOrder({...correction,cashReceived:"1"},audit,true))
+    await correctOrder({...correction,cashReceived:"50"},audit,true)
     const shift = (await drawer(manager))!
     assert.equal(shift.totals.pix,0)
     assert.equal(shift.totals.cash,order.total)
     assert.equal(shift.receipts.length,2)
+    assert.equal(shift.receipts[0].tendered,50)
     assert.equal(shift.receipts[1].reversal?.actor,manager.login)
     assert.equal(shift.receipts[0].paidAt,shift.receipts[1].paidAt)
   } finally { await db.$disconnect() }

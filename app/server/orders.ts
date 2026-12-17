@@ -349,11 +349,14 @@ export function correctOrder(body: Record<string, unknown>, audit: Operator, man
           throw new CorrectionError("Dinheiro insuficiente no caixa.")
       }
       if (replaceMethod && details.method) {
+        const tendered = details.method === "cash"
+          ? new Prisma.Decimal(cents(body.cashReceived) ?? -1).div(100) : payment.amount
+        if (tendered.lt(payment.amount)) throw new CorrectionError("Confira o valor recebido em dinheiro.")
         await tx.payment.update({ where: { id: payment.id }, data: {
           reversedAt: new Date(), reversedBy: audit.actor, reversalDevice: audit.deviceId, reversalReason: reason,
         } })
         await tx.payment.create({ data: { orderId, shiftId, method: details.method, recordedBy: audit.actor,
-          deviceId: audit.deviceId, amount: payment.amount, tendered: payment.amount, paidAt: payment.paidAt } })
+          deviceId: audit.deviceId, amount: payment.amount, tendered, paidAt: payment.paidAt } })
       }
     }
     const revision = row.revision + 1

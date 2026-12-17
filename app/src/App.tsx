@@ -472,7 +472,7 @@ function App() {
         <footer>Protótipo local {!terminal && access.manage && !cash && !menu.stockVersion && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
       </main>}
 
-      {change && <OrderCorrection {...change} menu={menu} newId={createLocalId} online={apiState === "online"}
+      {change && <OrderCorrection {...change} plan={plan} menu={menu} newId={createLocalId} online={apiState === "online"}
         deliveryOnly={dispatch} shiftId={cash && !cash.closedAt ? cash.id : undefined}
         close={done => { if (done) setChangedNumber(change.order.number); setChange(undefined) }} />}
       {showNewOrder && <dialog className="order-workspace" ref={openDialog} aria-labelledby="new-title" onCancel={event => {

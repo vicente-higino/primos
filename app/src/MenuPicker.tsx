@@ -124,7 +124,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
 
 type Page = "menu" | "cart" | "details"
 
-export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, summaryAction, total, issue, fee, saving, blocked, notice }: {
+export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, blocked, notice }: {
   menuItems: MenuItem[]
   lines: Draft[]
   update: (lines: Draft[]) => void
@@ -136,7 +136,7 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
   title?: string
   submitLabel?: string
   summary: string
-  summaryAction?: string
+  detailsOnly?: boolean
   total: number
   issue: string
   fee: number | null
@@ -217,7 +217,7 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
         {issue && <p className="late">{issue}</p>}
       </section>
       <section className="entry-cart" aria-label="Itens do pedido">
-        <button type="button" className="customer-summary" onClick={() => setPage("details")}>{summary} <small>{summaryAction ?? (kiosk ? "Alterar" : "Editar dados")}</small></button>
+        <button type="button" className="customer-summary" onClick={() => setPage("details")}>{summary} <small>{kiosk ? "Alterar" : "Editar dados"}</small></button>
         {!lines.length && <p>Escolha um produto no cardápio para começar.</p>}
         {lines.map(line => {
           const { price, parts, missing } = previewLine(line, menuItems)
@@ -255,10 +255,11 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
           <small>{missingLine ? "A partir de" : "Total"}{fee !== null && " · inclui " + money(fee) + " de entrega"}</small>
           <strong>{money(total)}</strong>
         </div>
-        {page === "details" || (page === "menu" && lines.length > 0) ?
+        {page === "details" && detailsOnly ? <button key="review-details" type="submit" className="primary" disabled={blocked || saving || !!issue}>{submitLabel}</button>
+          : page === "details" || (page === "menu" && lines.length > 0) ?
           <button type="button" className="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</button>
           : missingLine ? <button type="button" onClick={() => edit(missingLine.id)}>Completar item</button>
-          : issue && lines.length ? <button type="button" onClick={() => setPage("details")}>Revisar entrega</button>
+          : issue && lines.length ? <button type="button" onClick={() => setPage("details")}>{detailsOnly !== undefined ? "Revisar dados" : "Revisar entrega"}</button>
           : <button key="submit" type="submit" className="primary" disabled={blocked || saving || !lines.length}>
             {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : submitLabel ?? "Adicionar à fila"}
           </button>}

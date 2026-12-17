@@ -3,7 +3,8 @@ import { locate, quote, type DeliveryPlan } from "./areas"
 import type { DeliveryInput } from "./delivery"
 import { money } from "./ticketLabels"
 
-export function AreaPicker({ plan, value, update }: {
+export function AreaPicker({ plan, value, update, editing }: {
+  editing?: boolean
   plan: DeliveryPlan; value: DeliveryInput; update: (d: DeliveryInput) => void
 }) {
   const { point, areaId } = value
@@ -25,6 +26,6 @@ export function AreaPicker({ plan, value, update }: {
         {result.options.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
     </label>}
-    {!stale && result.resolved && <strong role="status">{result.area?.name ?? "Padrão da loja"} · {money(result.feeCents/100)} · {result.minutes} min</strong>}
+    {!stale && result.resolved && <strong role="status">{result.area?.name ?? "Padrão da loja"} · {editing && "Taxa sugerida "}{money(result.feeCents/100)}{!editing && " · " + result.minutes + " min"}</strong>}
   </>
 }

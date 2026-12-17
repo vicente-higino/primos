@@ -40,7 +40,7 @@ function Payment({ order, shiftId, submit, couriers }: { couriers: Courier[]; or
 }
 
 function CounterPayment({ order, shiftId, submit }: { order: RestaurantOrder; shiftId: number; submit: Submit }) {
-  const [method, setMethod] = useState<Method>("cash")
+  const [method, setMethod] = useState<Method>(order.preferredMethod ?? "cash")
   const [received, setReceived] = useState("")
   const tendered = cents(received)
   const change = (tendered ?? 0) - Math.round(order.total * 100)

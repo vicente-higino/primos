@@ -208,6 +208,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-17 — Editar pedido → Dados now supports order-specific customer contact, delivery address, reference, area, fee, collection, cash change and payment preferences. Confirmed paid corrections preserve an audit trail and validate cash tender. Build, lint, 26 unit tests, six PostgreSQL scenarios and eight Chrome suites passed on disposable data. Chrome verified phone, tablet and desktop layouts, live updates, reloads, ready-state preservation, changed items, price overrides, receipt replacements and change. Physical device and external payment processing checks were not performed.
+
 - 2026-12-17 — Applied the additive order contact and preferred payment migration. Details-only corrections preserve kitchen, inventory and original food prices. A confirmed manager payment method correction reverses and replaces an unrefunded receipt in its open shift, preserving the payment date. Build and six isolated PostgreSQL scenarios passed, including reporting day boundaries. Next, connect the shared editor and check browser workflows.
 
 - 2026-12-17 — Editar pedido opens the shared new-order cart directly from Pedidos, Caixa and Entregas, including dedicated terminals. Paid orders remain accessible to managers and revised totals clear stale cash tender. Customer and delivery details stay fixed. Build, lint, 26 unit tests, isolated inventory and corrections integration checks and all seven Chrome suites passed. Verified ready edits, blocked handoff until repacking, live kitchen updates, cash amount reset, ingredient removal, delivery fee and tender, and paid increase protection. Browser viewports covered 320–1366 px. Physical devices remain untested.
