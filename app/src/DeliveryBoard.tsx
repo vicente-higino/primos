@@ -1,3 +1,5 @@
+import SearchField from "./SearchField"
+import { normalize } from "./search"
 import { useState } from "react"
 import { cents, methods } from "./cash"
 import { deliveryCommand } from "./api"
@@ -20,6 +22,7 @@ function useDispatch() {
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   async function save(command: DeliveryCommand) {
+    if (busy) return false
     setError("")
     setBusy(true)
     try {
@@ -34,20 +37,24 @@ function useDispatch() {
 }
 
 function Roster({ couriers, online, manage, jobs }: Pick<Props, "couriers" | "online" | "manage"> & { jobs: Job[] }) {
+  const [query, setQuery] = useState("")
+  const visible = couriers.filter(person => normalize(person.name).includes(normalize(query)))
   const [name, setName] = useState("")
   const { busy, error, save } = useDispatch()
   return <section className="couriers">
     <h2>Motoboys</h2>
     {manage && <form onSubmit={async e => {
       e.preventDefault()
-      if (await save({ action: "add", name })) setName("")
+      if (await save({ action: "add", name })) { setName(""); setQuery("") }
     }}>
       <label className="field-label">Nome do motoboy<input value={name} onChange={e => setName(e.target.value)} maxLength={60} required /></label>
       <button disabled={!online || busy || !name.trim()} className="primary">Cadastrar motoboy</button>
     </form>}
     {error && <p className="alert" role="alert">{error}</p>}
     {!couriers.length && <p>Nenhum motoboy cadastrado. O gerente pode adicionar a equipe aqui.</p>}
-    {couriers.map(courier => {
+    {(couriers.length > 4 || query) && <SearchField label="Buscar motoboy" value={query} update={setQuery} />}
+    {query && !visible.length && <p role="status">Nenhum motoboy encontrado.</p>}
+    {visible.map(courier => {
       const assigned = jobs.filter(o => o.delivery.courierId === courier.id && o.status !== "completed")
       const pending = assigned.filter(o => o.delivery.state === "delivered" && !o.paid)
       const onRoad = assigned.filter(o => ["dispatched", "failed"].includes(o.delivery.state))
@@ -97,7 +104,7 @@ function DispatchControls({ order, couriers, online, receive }: Pick<Props, "cou
     </button>}
     {job.state === "dispatched" && !mode && <>
       <button className="primary" onClick={() => setMode("deliver")}>Registrar entrega</button>
-      <button onClick={() => setMode("fail")}>Tentativa falhou</button>
+      <button className="caution" onClick={() => setMode("fail")}>Tentativa falhou</button>
     </>}
     {job.state === "failed" && !mode && <button onClick={() => setMode("return")}>Registrar retorno</button>}
     {mode && <form className="dispatch-confirm" onSubmit={e => {
@@ -152,19 +159,22 @@ function DeliveryRow({ order, clock, couriers, receive, online }: Pick<Props, "c
 }
 
 export default function DeliveryBoard({ orders, couriers, manage, clock, online, receive }: Props) {
+  const [search, setSearch] = useState("")
   const [tab, setTab] = useState("Em aberto")
   const [filter, setFilter] = useState("")
   const jobs = orders.filter((order): order is Job => Boolean(order.delivery))
   const active = jobs.filter(o => o.status !== "completed")
   const visible = jobs.filter(o => (tab === "Concluídas" ? o.status === "completed"
     : tab === "Para acerto" ? o.status !== "completed" && o.delivery.state === "delivered"
-    : o.status !== "completed") && (!filter || o.delivery.courierId === Number(filter)))
+    : o.status !== "completed") && (!filter || o.delivery.courierId === Number(filter))
+    && normalize(["#" + o.number, o.customer, o.delivery.address, o.delivery.phone].join(" ")).includes(normalize(search)))
   if (tab !== "Concluídas") visible.sort((a, b) => Date.parse(a.delivery.arrival) - Date.parse(b.delivery.arrival))
   const late = active.filter(o => o.delivery.state !== "delivered" && timeUntil(o.delivery.arrival, clock) < 0)
   return <>
     <div className="heading"><h1>Entregas</h1>
       <b className={late.length ? "late" : ""}>{active.length} em aberto · {late.length} fora do prazo</b>
     </div>
+    {tab !== "Motoboys" && <SearchField label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
     <div className="stations delivery-tabs">
       {["Em aberto", "Para acerto", "Concluídas", "Motoboys"].map(label =>
         <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>)}
@@ -174,6 +184,10 @@ export default function DeliveryBoard({ orders, couriers, manage, clock, online,
       </select>}
     </div>
     {tab === "Motoboys" ? <Roster couriers={couriers} online={online} manage={manage} jobs={jobs} /> : <>
+      {(filter || search) && <div className="filter-result">
+        <span role="status">{visible.length} {visible.length === 1 ? "entrega" : "entregas"}</span>
+        <button onClick={() => { setSearch(""); setFilter("") }}>Limpar filtros</button>
+      </div>}
       {tab === "Em aberto" && !couriers.some(c => c.active) && <p className="alert">Nenhum motoboy disponível. Confira a aba Motoboys.</p>}
       {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} />)}
       {!visible.length && <p className="empty">Nenhuma entrega nesta lista.</p>}

@@ -1,3 +1,4 @@
+import SearchField from "./SearchField"
 import { useEffect, useState } from "react"
 import { shiftHistory } from "./api"
 import { cents, methods, type CashCommand, type Drawer, type MovementKind, type Receipt } from "./cash"
@@ -54,6 +55,8 @@ function Correction({ drawer, edit, receipt, cancel }: {
 
 export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?: Edit; historical?: boolean }) {
   const [target, setTarget] = useState<number | "move">()
+  const [search, setSearch] = useState("")
+  const receipts = drawer.receipts.filter(row => ("#" + row.number).includes(search.trim()))
   const cancel = () => setTarget(undefined)
   const effective = drawer.receipts.filter(r => !r.reversal)
   const count = effective.length
@@ -63,7 +66,10 @@ export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?:
     const key = row.courier + " · " + methods[row.method]
     collected.set(key, (collected.get(key) ?? 0) + Math.round(row.amount * 100))
   }
-  return <section className="statement">
+  return <section className="statement" tabIndex={-1}>
+    {historical && <button className="return-to-shifts" onClick={() => {
+      document.querySelector<HTMLButtonElement>(".shift-row[aria-pressed=true]")?.focus()
+    }}>Voltar à lista de turnos</button>}
     <h2>{historical ? "Turno" : drawer.closedAt ? "Último fechamento" : "Resumo do turno"} #{drawer.id}</h2>
     <p>Aberto por {drawer.openedBy} · {time(drawer.openedAt)}</p>
     <dl>
@@ -94,14 +100,17 @@ export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?:
     </>}
     <h3>Recebimentos ({count})</h3>
     {!drawer.receipts.length && <p>Nenhum recebimento registrado.</p>}
-    {drawer.receipts.map(row => <div key={row.id}>
+    {(drawer.receipts.length > 5 || search) && target === undefined &&
+      <SearchField label="Buscar recebimento por pedido" value={search} update={setSearch} />}
+    {search && !receipts.length && <p role="status">Nenhum recebimento encontrado.</p>}
+    {receipts.map(row => <div key={row.id}>
       <div className="cash-line">
         <div>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}<small>{drawer.openedBy} · {time(row.paidAt)}</small>
           {row.method === "cash" && <small>Recebido {money(row.tendered)} · Troco {money(row.tendered - row.amount)}</small>}
         </div>
         {row.reversal ? <s>{money(row.amount)}</s> : <b>{money(row.amount)}</b>}
         {row.reversal ? <div className="reversed">Estornado · {row.reversal.reason}<small>{row.reversal.actor} · {time(row.reversal.at)}</small></div>
-          : edit && target !== row.id && <button disabled={edit.disabled || target !== undefined}
+          : edit && target !== row.id && <button className="caution" disabled={edit.disabled || target !== undefined}
             aria-label={"Estornar pedido " + row.number} onClick={() => setTarget(row.id)}>Estornar</button>}
       </div>
       {edit && target === row.id && !row.reversal && <Correction key={String(row.completed)} drawer={drawer} receipt={row} edit={edit} cancel={cancel} />}
@@ -144,13 +153,17 @@ export function History({ manager, online }: { manager: boolean; online: boolean
       {shifts.map(row => <button key={row.id} className="shift-row" aria-pressed={row.id === selected}
         onClick={() => {
           setSelected(row.id)
-          if (window.matchMedia("(max-width: 760px)").matches) document.querySelector(".statement")?.scrollIntoView()
+          if (window.matchMedia("(max-width: 760px)").matches) requestAnimationFrame(() => {
+            const detail = document.querySelector<HTMLElement>(".statement")
+            detail?.focus({ preventScroll: true })
+            detail?.scrollIntoView()
+          })
         }}>
         <span>#{row.id} · {row.openedBy}<small>{time(row.openedAt)}</small></span>
         <span>{money(row.counted ?? 0)}<small className={row.difference ? "late" : ""}>Diferença {money(row.difference ?? 0)}</small></span>
       </button>)}
       {more && <button disabled={!online || busy} onClick={() => void load(shifts.at(-1)?.id)}>Carregar anteriores</button>}
     </section>
-    {active && <Statement drawer={active} historical />}
+    {active && <Statement key={active.id} drawer={active} historical />}
   </div>
 }

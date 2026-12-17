@@ -1,3 +1,5 @@
+import SearchField from "./SearchField"
+import { normalize } from "./search"
 import { canCollect, type Courier } from "./delivery"
 import { Statement, History } from "./ShiftStatement"
 import { useState, type FormEvent } from "react"
@@ -51,7 +53,12 @@ function CounterPayment({ order, shiftId, submit }: { order: RestaurantOrder; sh
     </div>
     {method === "cash" ? <>
       <Amount label="Valor recebido (R$)" value={received} update={setReceived} />
-      {tendered !== null && <div className="cash-line"><b>{change < 0 ? "Falta" : "Troco"}</b><strong>{money(Math.abs(change) / 100)}</strong></div>}
+      <div className="stations cash-shortcuts" role="group" aria-label="Preencher valor recebido">
+        <button type="button" onClick={() => setReceived(order.total.toFixed(2).replace(".", ","))}>Valor exato</button>
+        {[10, 20, 50, 100, 200].filter(value => value > order.total).slice(0, 3).map(value =>
+          <button type="button" key={value} onClick={() => setReceived(String(value))}>R$ {value}</button>)}
+      </div>
+      {tendered !== null && <div role="status" className="cash-line"><b>{change < 0 ? "Falta" : "Troco"}</b><strong>{money(Math.abs(change) / 100)}</strong></div>}
     </> : <p>Confirme o recebimento {method === "pix" ? "no banco" : "na maquininha"} antes de registrar.</p>}
     <button disabled={method === "cash" && (tendered === null || change < 0)} className="primary">Registrar {methods[method]} · {money(order.total)}</button>
   </form>
@@ -83,11 +90,12 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const unpaid = orders.filter(order => !order.paid && canCollect(order.delivery))
-  const matches = unpaid.filter(order => ("#" + order.number + " " + order.customer).toLowerCase().includes(search.trim().toLowerCase()))
+  const matches = unpaid.filter(order => normalize("#" + order.number + " " + order.customer).includes(normalize(search)))
   const current = unpaid.find(order => order.id === selected)
   const active = drawer && !drawer.closedAt ? drawer : null
   const owner = active?.openedBy === staff.login
   async function submit(command: CashCommand) {
+    if (busy || !online) return false
     setError("")
     setNotice("")
     setBusy(true)
@@ -122,7 +130,9 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
     <div className="heading"><h1>Caixa</h1><strong>{active ? "Aberto · " + active.openedBy : "Fechado"}</strong>
       <button disabled={busy || !online} onClick={() => { setHistory(true); setClosing(undefined) }}>Histórico de turnos</button>
     </div>
-    <div className="cash-layout">
+    <div className="cash-layout" onKeyDown={event => {
+      if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
+    }}>
       <section>
         <fieldset disabled={!online || busy}>
           {!active ? <form onSubmit={open}>
@@ -134,15 +144,9 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
               : owner ? <>
                 <h2>Receber pedido</h2>
                 {!unpaid.length ? <p>Nenhum recebimento disponível no caixa.</p> : <>
+                  {(dedicated || search || unpaid.length > 5) && <SearchField label="Buscar por número ou nome" value={search}
+                    update={value => { setSearch(value); setSelected(""); setNotice(""); setError("") }} />}
                   {dedicated ? <>
-                    <label className="field-label">Buscar por número ou nome
-                      <input type="search" value={search} placeholder="Ex.: 1048 ou Ana" onChange={event => {
-                        setSearch(event.target.value)
-                        setSelected("")
-                        setNotice("")
-                        setError("")
-                      }} />
-                    </label>
                     <div className="unpaid-orders">
                       {matches.map(order => <button type="button" key={order.id} aria-pressed={order.id === selected}
                         onClick={() => { setSelected(order.id); setNotice(""); setError("") }}>
@@ -152,14 +156,14 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
                     </div>
                   </> : <label className="field-label">Pedido em aberto
                     <select value={current?.id ?? ""} onChange={e => { setSelected(e.target.value); setNotice(""); setError("") }}>
-                      <option value="">Selecione um pedido</option>
-                      {unpaid.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}</option>)}
+                      <option value="">{matches.length ? "Selecione um pedido" : "Nenhum pedido encontrado"}</option>
+                      {matches.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}</option>)}
                     </select>
                   </label>}
                   {current && <Payment couriers={couriers} key={active.id + ":" + current.id} order={current} shiftId={active.id} submit={submit} />}
                 </>}
               </> : <p>Somente {active.openedBy} pode registrar pagamentos neste turno.</p>}
-            {(owner || staff.role === "manager") && <button onClick={() => {
+            {(owner || staff.role === "manager") && <button className={closing === active.id ? "" : "close-shift caution"} onClick={() => {
               setClosing(closing === active.id ? undefined : active.id)
               setError("")
               setNotice("")

@@ -26,3 +26,14 @@
   .delivery-tabs select, .couriers form > * { width: 100%; flex: auto; }
   .delivery-fields input, .delivery-fields select, .dispatch-confirm input { min-width: 0; }
 }
+.queue > .search-field, .couriers > .search-field { clear: both; margin-block: 16px; max-width: 540px; }
+.dispatch-controls .caution { margin-top: 8px; }
+.dispatch-controls .dispatch-confirm { border-top: 2px solid var(--rule); padding-top: 12px; gap: 12px; }
+.delivery-row details { margin-top: 8px; }
+.delivery-tabs button { min-height: 52px; }
+@media (max-width: 560px) {
+  .dispatch-controls form > button, .dispatch-controls form > select { flex-basis: 100%; }
+  .delivery-tabs { gap: 8px; }
+  .delivery-tabs select { max-width: none; }
+  .couriers form > label { flex-basis: 100%; }
+}

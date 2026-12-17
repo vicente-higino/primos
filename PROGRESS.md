@@ -291,3 +291,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Started Milestone 23 with shared 48 px controls, grouped pairing choices, staff password visibility, responsive navigation and a reusable search field with a full-size clear action. Build passed. Workflow updates and browser checks follow.
 
 - 2026-12-17 — Reworked Pedidos search and filter reset, kitchen station targets, ingredient lookup, and KDS layout on short screens. A brief action lock prevents a second tap from instantly completing a started task. Build passed. Browser checks pending.
+
+- 2026-12-17 — Added cash amount shortcuts with explicit payment confirmation, searchable payments and a return control for shift history. Delivery staff can search by number, customer, address or phone and reset filters. Separated high-impact controls. Build passed, running cashier and dispatch browser checks.
