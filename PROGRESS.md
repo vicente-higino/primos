@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-Milestones 26, 25, 27 and 24 are software verified. Pause for owner review. Do not start deferred milestones 28–34 or 14. Physical restaurant Wi-Fi testing remains open.
+**Next is Milestone 35 — Offline maps and delivery order entry.** Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -180,9 +180,20 @@ Scope for the restaurant's own delivery team
 - [x] Record waste, spoilage and manual adjustments. Reconcile physical counts and report discrepancies.
 - [x] Calculate product costs and estimated profit margins.
 
+### Milestone 35 — Offline maps and delivery order entry (next, planned)
+
+- [ ] Replace the fixed Jardim América map with MapLibre GL JS and locally hosted vector tiles covering metropolitan Rio de Janeiro. Load tiles as users pan and zoom. Bundle styles, fonts, icons and attribution locally. Include streets, buildings, parks, waterways and landmarks where data permits. Document map data imports and updates.
+- [ ] Build a local address index for search and reverse geocoding. Keep customer addresses and coordinates on the restaurant network. Support accent-insensitive search and distinguish duplicate street names by neighborhood and municipality.
+- [ ] Rework **Novo pedido** and **Editar pedido → Dados** across Pedidos, Caixa and Delivery, including dedicated terminals. Show the address and map together with touch-friendly controls. Reuse the map for managing delivery areas.
+- [ ] **Map to address** — Tapping the map or moving the pin fills the street, neighborhood and municipality. Suggest the house number only when supported by the data. Flag approximate matches and let staff confirm or correct the address, number, complement and reference.
+- [ ] **Address to map** — Typing an address offers local matches. Selecting one centers the map and moves the pin. Refine the pin when the number changes. Clear stale coordinates when the street changes, ignore outdated search results and preserve manually entered complements and references.
+- [ ] Recalculate the delivery area, fee, ETA, total and cash change after either input changes. Flag overlaps, addresses outside coverage and conflicts with a manual fee or promised time before saving. Keep manual entry and area selection available if a match is missing.
+- [ ] Preserve existing area boundaries, rates, saved profiles and historical orders. Save the confirmed address and coordinates together. Reopening or repeating an order must show the correct location without silently changing the original.
+- [ ] Verify both directions on phone, tablet and PC with the internet disconnected. Pan beyond the old map, check ambiguous and missing addresses, cross a fee boundary, save and reopen on another device, and confirm delivery details stay off kitchen screens.
+
 ## Deferred until the owner is satisfied with core functionality
 
-Keep these milestones on hold after Milestone 24 until the owner confirms readiness to continue.
+Keep these milestones on hold until the owner confirms readiness to continue.
 
 - [ ] **Milestone 28** — Financial reports and profitability
 - [ ] **Milestone 29** — Thermal printers and receipt printing
@@ -207,6 +218,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-17 — Scheduled Milestone 35 next for metropolitan offline maps and two-way map and address selection in delivery orders. Preserved the existing deferred milestone numbers. Planning only.
 
 - 2026-12-17 — Refined the shared delivery map with layered roads, screen-sized labels, a distance scale, matching area colors and a delivery pin. Added pan, pinch, fit, direct area selection and numbered boundary editing with undo. Existing saved areas and local street data are unchanged. Build, lint and diff checks passed. Reviewed Chrome previews of fictional areas and pins at phone and desktop sizes. Automated scenarios and physical touch gestures were not tested.
 
