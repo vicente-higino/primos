@@ -1,3 +1,4 @@
+import { completeDelivery } from "./delivery.ts"
 import { balance } from "./balance.ts"
 import { Prisma } from "../generated/prisma/client.ts"
 import { cents, type Drawer } from "../src/cash.ts"
@@ -13,7 +14,7 @@ function amount(value: unknown) {
 }
 
 const details = {
-  payments: { orderBy: [{ paidAt: "desc" }, { id: "desc" }], include: { order: { select: { number: true, status: true } } } },
+  payments: { orderBy: [{ paidAt: "desc" }, { id: "desc" }], include: { order: { select: { number: true, status: true, delivery: { select: { collection: true, courier: { select: { name: true } } } } } } } },
   movements: { orderBy: { id: "desc" } },
 } satisfies Prisma.CashShiftInclude
 
@@ -23,6 +24,7 @@ function statement(shift: Statement): Drawer {
   const summary = balance(shift.opening, shift.payments, shift.movements)
   const { totals, correctionCount } = summary
   const receipts = shift.payments.map(row => ({
+    courier: row.order.delivery?.collection !== "prepaid" ? row.order.delivery?.courier?.name : undefined,
     id: row.id, number: row.order.number, completed: row.order.status === "completed",
     reversal: row.reversedAt && row.reversedBy && row.reversalReason
       ? { actor: row.reversedBy, reason: row.reversalReason, at: row.reversedAt.toISOString() } : null,
@@ -105,6 +107,9 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
         `SELECT status = 'completed' AS completed FROM "Order" WHERE id = ${receipt.orderId} FOR UPDATE`
       if (!order || order.completed !== body.completed)
         throw new CashError("A situação do pedido mudou. Confira a entrega antes de estornar.")
+      const delivery = await tx.delivery.findUnique({ where: { orderId: receipt.orderId } })
+      if (delivery && ["dispatched", "failed"].includes(delivery.state))
+        throw new CashError("Aguarde a entrega ou o retorno antes de estornar.")
       await tx.payment.update({ where: { id: receipt.id }, data: {
         reversedAt: new Date(), reversedBy: staff.login, reversalReason: reason, reversalDevice: deviceId,
       } })
@@ -117,8 +122,14 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { payments: { where: { reversedAt: null } } } })
     if (!order || order.status === "completed" || order.payments.length) throw new CashError("Pedido já pago ou indisponível.")
+    const job = await tx.delivery.findUnique({ where: { orderId } })
+    const collection = job && job.collection !== "prepaid"
+    if (collection && (job.state !== "delivered" || method !== job.collection || body.courierId !== job.courierId))
+      throw new CashError("Confirme a entrega e o recebimento do motoboy antes do acerto.")
     const tendered = method === "cash" ? amount(body.tendered) : order.total
+    if (collection && job.tendered && !tendered.equals(job.tendered)) throw new CashError("Valor diferente do registrado pelo motoboy.")
     if (tendered.lt(order.total)) throw new CashError("Valor recebido menor que o total.")
     await tx.payment.create({ data: { orderId, shiftId: id, amount: order.total, tendered, method, deviceId } })
+    if (collection) await completeDelivery(tx, orderId, { actor: staff.login, deviceId })
   })
 }

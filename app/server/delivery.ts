@@ -1,0 +1,117 @@
+import { Prisma, type DispatchState } from "../generated/prisma/client.ts"
+import { cents } from "../src/cash.ts"
+import { deliveryIssue, type Delivery } from "../src/delivery.ts"
+import type { NewRestaurantOrder } from "../src/domain.ts"
+import { db } from "./db.ts"
+
+export class DeliveryError extends Error {}
+
+export const deliveryDetails = {
+  include: { events: { orderBy: { id: "asc" }, omit: { deviceId: true, orderId: true } } },
+} satisfies Prisma.DeliveryDefaultArgs
+
+export function presentDelivery(row: Prisma.DeliveryGetPayload<typeof deliveryDetails>): Delivery {
+  const { orderId: _id, arrival, fee, tendered, events, ...details } = row
+  return { ...details, arrival: arrival.toISOString(), fee: fee.toNumber(), tendered: tendered?.toNumber() ?? null,
+    events: events.map(event => ({ ...event, createdAt: event.createdAt.toISOString() })) }
+}
+
+export function deliveryData(order: NewRestaurantOrder) {
+  const input = order.delivery
+  if (order.orderType !== "Delivery") {
+    if (input !== undefined) throw new DeliveryError("Dados de entrega em pedido de balcão.")
+    return
+  }
+  if (!input) throw new DeliveryError("Preencha os dados da entrega.")
+  const issue = deliveryIssue(input, order.total)
+  if (issue) throw new DeliveryError(issue)
+  const fee = new Prisma.Decimal(cents(input.fee) ?? 0).div(100)
+  const total = fee.plus(order.total)
+  return {
+    phone: input.phone.trim(), address: input.address.trim(), reference: input.reference.trim(), fee,
+    arrival: new Date(Date.now() + input.minutes * 60000), collection: input.collection,
+    tendered: input.collection === "cash" ? (input.tendered ? new Prisma.Decimal(cents(input.tendered) ?? 0).div(100) : total) : null,
+  }
+}
+
+type Actor = { actor: string; deviceId: string }
+type Tx = Prisma.TransactionClient
+
+export async function completeDelivery(tx: Tx, orderId: string, audit: Actor) {
+  await tx.order.update({ where: { id: orderId, status: "ready" }, data: {
+    status: "completed", events: { create: { ...audit, fromStatus: "ready", toStatus: "completed" } },
+  } })
+}
+
+function courierKey(value: unknown) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 2147483647)
+    throw new DeliveryError("Escolha um motoboy.")
+  return value
+}
+
+export function manageCourier(body: Record<string, unknown>, audit: Actor) {
+  return db.$transaction(async tx => {
+    let courier
+    if (body.action === "add") {
+      const name = typeof body.name === "string" ? body.name.trim().replace(/\s+/g, " ") : ""
+      if (!name || name.length > 60) throw new DeliveryError("Informe um nome de até 60 caracteres.")
+      courier = await tx.courier.create({ data: { name } })
+    } else {
+      const id = courierKey(body.courierId)
+      const active = body.active
+      if (typeof active !== "boolean") throw new DeliveryError("Disponibilidade inválida.")
+      await tx.$queryRaw`SELECT id FROM "Courier" WHERE id = ${id} FOR UPDATE`
+      if (!await tx.courier.findUnique({ where: { id } })) throw new DeliveryError("Motoboy não encontrado.")
+      if (!active && await tx.delivery.count({ where: { courierId: id, state: { in: ["assigned", "dispatched", "failed"] } } }))
+        throw new DeliveryError("Reatribua ou conclua as entregas deste motoboy primeiro.")
+      courier = await tx.courier.update({ where: { id }, data: { active } })
+    }
+    await tx.managementEvent.create({ data: { ...audit, target: courier.name, detail: "Motoboy #" + courier.id,
+      action: body.action === "add" ? "Motoboy cadastrado" : courier.active ? "Motoboy disponível" : "Motoboy indisponível" } })
+  })
+}
+
+export function dispatch(body: Record<string, unknown>, audit: Actor) {
+  const { orderId, action } = body
+  if (typeof orderId !== "string") throw new DeliveryError("Pedido inválido.")
+  return db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
+    const order = await tx.order.findUnique({ where: { id: orderId } })
+    const job = await tx.delivery.findUnique({ where: { orderId } })
+    if (!order || !job || order.status === "completed" || job.version !== body.version)
+      throw new DeliveryError("Entrega alterada ou indisponível. Confira a fila.")
+    let state: DispatchState
+    let courierId = job.courierId
+    let tendered = job.tendered
+    const reason = typeof body.reason === "string" ? body.reason.trim() : ""
+    if (reason.length > 240) throw new DeliveryError("Use até 240 caracteres para o motivo.")
+    const prepaid = job.collection === "prepaid"
+    if (action === "assign" && ["waiting", "assigned", "returned"].includes(job.state)) {
+      courierId = courierKey(body.courierId)
+      const [courier] = await tx.$queryRaw<{ active: boolean }[]>`SELECT active FROM "Courier" WHERE id = ${courierId} FOR UPDATE`
+      if (!courier?.active || (job.state === "assigned" && courierId === job.courierId))
+        throw new DeliveryError("Escolha outro motoboy disponível.")
+      state = "assigned"
+    } else if (action === "depart" && job.state === "assigned") {
+      const packing = await tx.stationTask.findUnique({ where: { orderId_station: { orderId, station: "Packing" } } })
+      if (order.status !== "ready" || packing?.status !== "ready") throw new DeliveryError("Aguarde a embalagem.")
+      if (prepaid && !await tx.payment.findFirst({ where: { orderId, reversedAt: null } }))
+        throw new DeliveryError("Registre o pagamento antes da saída.")
+      state = "dispatched"
+    } else if (action === "deliver" && job.state === "dispatched") {
+      if (job.collection === "cash") {
+        const units = cents(body.tendered)
+        if (units === null || order.total.mul(100).gt(units)) throw new DeliveryError("Confira o dinheiro recebido.")
+        tendered = new Prisma.Decimal(units).div(100)
+      }
+      state = "delivered"
+      if (prepaid) await completeDelivery(tx, orderId, audit)
+    } else if (action === "fail" && job.state === "dispatched" && reason) {
+      state = "failed"
+    } else if (action === "return" && job.state === "failed" && reason) {
+      state = "returned"
+    } else throw new DeliveryError("Confira a etapa da entrega e o motivo da ocorrência.")
+    await tx.delivery.update({ where: { orderId }, data: { state, courierId, tendered, version: { increment: 1 },
+      events: { create: { state, courierId, ...audit, reason: reason || null } } } })
+  })
+}

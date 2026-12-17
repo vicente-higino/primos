@@ -1,3 +1,4 @@
+import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
 import { prepare, type Part } from "../src/recipes.ts"
@@ -54,14 +55,14 @@ const newest = [{ createdAt: "desc" }, { number: "desc" }] satisfies Prisma.Orde
 
 export async function listOrders() {
   const rows = await db.order.findMany({
-    include: { ...include, payments: { where: { reversedAt: null }, select: { id: true } } }, orderBy: newest,
+    include: { ...include, delivery: deliveryDetails, payments: { where: { reversedAt: null }, select: { id: true } } }, orderBy: newest,
   })
-  return rows.map(row => present(row, row.payments.length > 0))
+  return rows.map(row => ({ ...present(row, row.payments.length > 0), delivery: row.delivery ? presentDelivery(row.delivery) : undefined }))
 }
 
 export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
   return {
-    ...order, customer: "", total: 0, paid: undefined,
+    ...order, customer: "", total: 0, paid: undefined, delivery: undefined,
     lines: order.lines.filter(line => line.stations.includes(station)),
     stationTasks: order.stationTasks.filter(task => station === "Packing" || task.station === station),
   }
@@ -109,7 +110,14 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit) {
     } catch {
       throw new MenuInvalid("Produto indisponível ou personalização inválida.")
     }
-    return insert(tx, priced, String(state.lastNumber), audit)
+    const delivery = deliveryData(priced)
+    if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
+    const saved = await insert(tx, priced, String(state.lastNumber), audit)
+    if (delivery) {
+      const row = await tx.delivery.create({ data: { ...delivery, orderId: saved.id }, ...deliveryDetails })
+      saved.delivery = presentDelivery(row)
+    }
+    return saved
   })
 }
 
@@ -170,6 +178,8 @@ export function changeOrder(id: string, change: Change, audit: Audit): Promise<R
     } else {
       if (status !== "ready" || change.status !== "completed")
         return { error: "Order status transition is not allowed", statusCode: 409 }
+      if (await tx.delivery.findUnique({ where: { orderId: id } }))
+        return { error: "Finalize a entrega em Entregas e confira o acerto no caixa.", statusCode: 409 }
       if (!payment) return { error: "Registre o pagamento antes de finalizar.", statusCode: 409 }
       status = "completed"
     }

@@ -63,6 +63,7 @@ model MenuRevision {
 }
 
 model Order {
+  delivery Delivery?
   payments Payment[]
   menuVersion  Int?
   menu         MenuRevision? @relation(fields: [menuVersion], references: [version])
@@ -247,4 +248,63 @@ model ManagementEvent {
   target String
   detail String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+enum DispatchState {
+  waiting
+  assigned
+  dispatched
+  failed
+  returned
+  delivered
+}
+
+enum Collection {
+  prepaid
+  cash
+  pix
+  card
+}
+
+model Courier {
+  id         Int             @id @default(autoincrement())
+  name       String          @unique
+  active     Boolean         @default(true)
+  deliveries Delivery[]
+  events     DeliveryEvent[]
+}
+
+model Delivery {
+  orderId    String          @id
+  order      Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  phone      String
+  address    String
+  reference  String
+  fee        Decimal         @db.Decimal(14, 2)
+  arrival    DateTime        @db.Timestamptz(3)
+  collection Collection
+  tendered   Decimal?        @db.Decimal(14, 2)
+  state      DispatchState   @default(waiting)
+  version    Int             @default(0)
+  courierId  Int?
+  courier    Courier?        @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  events     DeliveryEvent[]
+
+  @@index([courierId, state])
+}
+
+model DeliveryEvent {
+  id         Int           @id @default(autoincrement())
+  orderId    String
+  delivery   Delivery      @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  courierId  Int?
+  courier    Courier?      @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  state      DispatchState
+  actor      String
+  deviceId   String
+  reason     String?
+  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([orderId, id])
+  @@index([courierId])
 }

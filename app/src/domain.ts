@@ -1,3 +1,4 @@
+import type { Delivery, DeliveryInput } from "./delivery.ts"
 import type { Choices, Part } from "./recipes.ts"
 
 export const stations = ["Grill", "Fryer", "Drinks", "HotDog", "Pizza", "Packing"] as const
@@ -24,6 +25,7 @@ export interface OrderLine {
 }
 
 export interface RestaurantOrder {
+  delivery?: Delivery
   paid?: boolean
   menuVersion?: number
   id: string
@@ -39,7 +41,7 @@ export interface RestaurantOrder {
   stationTasks: StationTask[]
 }
 
-export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid">
+export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid" | "delivery"> & { delivery?: DeliveryInput }
 
 
 export function stationsForOrder(order: RestaurantOrder): Station[] {

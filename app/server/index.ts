@@ -1,3 +1,4 @@
+import { DeliveryError, dispatch, manageCourier } from "./delivery.ts"
 import { manage, ManagementError, managerData } from "./manager.ts"
 import { CashError, drawer, history, recordCash } from "./cash.ts"
 import { employee, signIn, signOut } from "./access.ts"
@@ -150,7 +151,7 @@ function validateOrder(order: unknown): string | null {
 }
 
 function kitchenView(order: RestaurantOrder) {
-  return { ...order, customer: "", total: 0, paid: undefined }
+  return { ...order, customer: "", total: 0, paid: undefined, delivery: undefined }
 }
 
 const serverHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -273,11 +274,31 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       orderBy: { version: "desc" }, select: { version: true },
     })).version
     const cash = access?.cash && staff ? await drawer(staff) : null
-    return send(response, 200, { station: assigned, orders, version, staff, cash })
+    const couriers = access?.sell ? await db.courier.findMany({ orderBy: { name: "asc" } }) : []
+    return send(response, 200, { station: assigned, orders, version, staff, cash, couriers })
   }
   const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
   if (assigned && (request.method !== "PATCH" || stationMatch?.[2] !== assigned)) {
     return send(response, 403, { error: "Esta tela só pode atualizar a própria estação." })
+  }
+  if (request.method === "POST" && path === "/api/delivery") {
+    if (!staff || !access?.sell) return forbidden()
+    try {
+      const body = await readJson(request)
+      if (!isRecord(body)) return send(response, 400, { error: "Dados inválidos." })
+      const operator = { actor: staff.login, deviceId: device.id }
+      if (body.action === "add" || body.action === "availability") {
+        if (!access.manage) return forbidden()
+        await manageCourier(body, operator)
+      } else await dispatch(body, operator)
+      ordersChanged()
+      return send(response, 200, { ok: true })
+    } catch (error) {
+      if (error instanceof DeliveryError) return send(response, 409, { error: error.message })
+      if (error instanceof SyntaxError) return send(response, 400, { error: "Dados inválidos." })
+      if (isRecord(error) && error.code === "P2002") return send(response, 409, { error: "Motoboy já cadastrado." })
+      throw error
+    }
   }
   if (request.method === "GET" && path === "/api/cash/history") {
     if (!staff || !access?.cash) return forbidden()
@@ -345,6 +366,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       ordersChanged()
       return send(response, 201, saved)
     } catch (error) {
+      if (error instanceof DeliveryError) return send(response, 400, { error: error.message })
       if (error instanceof MenuConflict) return send(response, 409, { error: "O cardápio mudou. Revise o pedido." })
       if (error instanceof MenuInvalid) return send(response, 400, { error: error.message })
       if (isRecord(error) && error.code === "P2002") {

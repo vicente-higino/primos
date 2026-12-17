@@ -4,7 +4,7 @@
 
 **Milestone 19 — Manager panel (software complete)**
 
-Next is Milestone 20 — Delivery and motoboy dispatch. Inventory management follows in Milestone 21. Physical restaurant Wi-Fi testing remains open.
+In progress is Milestone 20 — Delivery and motoboy dispatch. Inventory management follows in Milestone 21. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -117,7 +117,9 @@ Next is Milestone 20 — Delivery and motoboy dispatch. Inventory management fol
 
 **Milestone 20 — Delivery and motoboy dispatch (Entregas)**
 
-Proposed scope for the restaurant's own delivery team
+Scope for the restaurant's own delivery team
+
+- [x] Add dispatch and courier tables, role checks, order locking, delivery events and cashier settlement guards.
 
 - [ ] Capture the customer's phone, delivery address, reference point, delivery fee and promised arrival time in Pedidos. Include the fee in the order total.
 - [ ] Show preparation progress and late deliveries in Entregas. Assign or reassign a motoboy and record departure only after Embalagem finishes.
@@ -222,3 +224,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Built Gestão with Hoje, Turnos, Equipe, Dispositivos and Registro. Verified manager-only access, secret exclusion, payment breakdowns, open orders, late work, staff changes, session expiry display, live revocation, device renaming, pairing revocation, audit attribution and 320–1280 px layouts. Build, lint, 13 Node tests, the PostgreSQL cutoff test and all five earlier Chrome suites passed. Shared deployment pending.
 
 - 2026-12-16 — Completed Milestone 19 software verification. Restored a private test copy first, backed up the idle shared PostgreSQL database, deployed migrations 008 and 009, and confirmed all pre-existing app-visible values across 13 models matched, including timestamps. Reconciled the three shared test receipts against daily totals by method. Physical restaurant Wi-Fi verification remains open.
+
+- 2026-12-17 — Milestone 20 API checkpoint. Build, lint, 15 Node tests and isolated PostgreSQL/API checks passed for fee validation, courier availability, kitchen privacy, packing, prepaid dispatch, failed attempts, returns, retry, settlement and concurrent collection. UI and shared deployment pending.

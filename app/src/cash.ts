@@ -9,10 +9,11 @@ export type CashCommand =
   | { action: "move"; shiftId: number; kind: MovementKind; amount: string; reason: string; correctionCount: number }
   | { action: "reverse"; shiftId: number; paymentId: number; completed: boolean; reason: string; correctionCount: number }
   | { action: "open"; opening: string }
-  | { action: "pay"; shiftId: number; orderId: string; method: Method; tendered?: string }
+  | { action: "pay"; shiftId: number; orderId: string; method: Method; tendered?: string; courierId?: number }
   | { action: "close"; shiftId: number; counted: string; paymentCount: number; correctionCount: number }
 
 export type Receipt = {
+  courier?: string
   id: number
   completed: boolean
   reversal: { actor: string; reason: string; at: string } | null
