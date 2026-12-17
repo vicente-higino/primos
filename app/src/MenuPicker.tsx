@@ -122,11 +122,12 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
 
 type Page = "menu" | "cart" | "details"
 
-export function MenuPicker({ lines, update, newId, menuItems, startDetails, children, close, summary, total, issue, fee, saving, blocked, notice }: {
+export function MenuPicker({ lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, total, issue, fee, saving, blocked, notice }: {
   menuItems: MenuItem[]
   lines: Draft[]
   update: (lines: Draft[]) => void
   newId: () => string
+  kiosk?: boolean
   startDetails?: boolean
   children: ReactNode
   close: () => void
@@ -179,11 +180,11 @@ export function MenuPicker({ lines, update, newId, menuItems, startDetails, chil
 
   return <>
     <header className="entry-heading">
-      <h2 id="new-title">Novo pedido</h2>
+      <h2 id="new-title">{kiosk ? "Seu pedido" : "Novo pedido"}</h2>
       <button type="button" className="show-menu" aria-pressed={page === "menu"} onClick={() => setPage("menu")}>Cardápio</button>
-      <button type="button" aria-pressed={page === "details"} onClick={() => setPage("details")}>Dados</button>
+      <button type="button" aria-pressed={page === "details"} onClick={() => setPage("details")}>{kiosk ? "Local" : "Dados"}</button>
       <button type="button" aria-pressed={page === "cart"} onClick={() => setPage("cart")}>Pedido ({count})</button>
-      <button type="button" className="modal-close" aria-label="Fechar" disabled={saving} onClick={close}>×</button>
+      <button type="button" className="modal-close" aria-label={kiosk ? "Cancelar pedido" : "Fechar"} disabled={saving} onClick={close}>{kiosk ? "Cancelar" : "×"}</button>
     </header>
     <div className="entry-body" data-page={page} inert={saving}>
       <section className="entry-catalog" aria-label="Cardápio">
@@ -201,7 +202,7 @@ export function MenuPicker({ lines, update, newId, menuItems, startDetails, chil
           const { price, stations } = prepare(item, {}, true, menuItems)
           return <button type="button" key={item.id} aria-label={"Adicionar " + item.name} disabled={lines.length >= lineLimit} onClick={() => add(item)}>
             <strong>{item.name}</strong>
-            <small>{stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationNames[s]).join(" + ")}</small>
+            <small>{!kiosk && stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationNames[s]).join(" + ")}</small>
             <span>{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) && "A partir de "}
               {money(price)}</span>
             <small>{lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}</small>
@@ -213,7 +214,7 @@ export function MenuPicker({ lines, update, newId, menuItems, startDetails, chil
         {issue && <p className="late">{issue}</p>}
       </section>
       <section className="entry-cart" aria-label="Itens do pedido">
-        <button type="button" className="customer-summary" onClick={() => setPage("details")}>{summary} <small>Editar dados</small></button>
+        <button type="button" className="customer-summary" onClick={() => setPage("details")}>{summary} <small>{kiosk ? "Alterar" : "Editar dados"}</small></button>
         {!lines.length && <p>Escolha um produto no cardápio para começar.</p>}
         {lines.map(line => {
           const { price, parts, missing } = previewLine(line, menuItems)
@@ -246,6 +247,7 @@ export function MenuPicker({ lines, update, newId, menuItems, startDetails, chil
         <button type="button" disabled={saving || lines.length >= lineLimit} onClick={restore}>Desfazer</button>
       </div>}
       <div className="entry-checkout">
+        {kiosk && <span className="pay-hint">Pague no caixa</span>}
         <div className="modal-total" aria-live="polite">
           <small>{missingLine ? "A partir de" : "Total"}{fee !== null && " · inclui " + money(fee) + " de entrega"}</small>
           <strong>{money(total)}</strong>
@@ -255,7 +257,7 @@ export function MenuPicker({ lines, update, newId, menuItems, startDetails, chil
           : missingLine ? <button type="button" onClick={() => edit(missingLine.id)}>Completar item</button>
           : issue && lines.length ? <button type="button" onClick={() => setPage("details")}>Revisar entrega</button>
           : <button key="submit" type="submit" className="primary" disabled={blocked || saving || !lines.length}>
-            {saving ? "Salvando…" : "Adicionar à fila"}
+            {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : "Adicionar à fila"}
           </button>}
       </div>
     </div>

@@ -1,0 +1,38 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { canSignIn } from "../src/terminals.ts"
+import { terminalAllows, kioskMenu } from "../server/terminals.ts"
+import type { MenuItem } from "../src/catalog.ts"
+import { prepare } from "../src/recipes.ts"
+
+test("dedicated devices narrow staff permissions even for managers", () => {
+  assert.equal(canSignIn("Cashier", "attendant"), false)
+  assert.equal(canSignIn("Cashier", "cashier"), true)
+  assert.equal(canSignIn("Delivery", "attendant"), true)
+  assert.equal(canSignIn("Delivery", "kitchen"), false)
+  assert.equal(canSignIn("Kiosk", "manager"), false)
+  for (const terminal of ["Cashier", "Delivery", "Kiosk"] as const) {
+    assert.equal(terminalAllows(terminal, "POST", "/api/orders"), true)
+    assert.equal(terminalAllows(terminal, "POST", "/api/cash"), terminal === "Cashier")
+    assert.equal(terminalAllows(terminal, "POST", "/api/delivery"), terminal === "Delivery")
+    assert.equal(terminalAllows(terminal, "GET", "/api/orders"), terminal !== "Kiosk")
+    assert.equal(terminalAllows(terminal, "GET", "/api/manager"), false)
+    assert.equal(terminalAllows(terminal, "POST", "/api/menu"), false)
+    assert.equal(terminalAllows(terminal, "PATCH", "/api/orders/1/stations/Grill"), false)
+  }
+})
+
+test("kiosk menu preserves options and kiosk prices without disclosing internal routing or unavailable items", () => {
+  const item: MenuItem = {
+    id: "a", name: "Teste", category: "Lanches", station: "Grill", routes: ["Fryer"],
+    parts: [{ name: "Cebola", amount: 50, unit: "g", station: "Grill" }],
+    base: 15, prices: { Kiosk: 18, iFood: 20 }, minutes: 15, availability: "active",
+    removable: ["Cebola"], groups: [], limit: 2, extras: [{ label: "Queijo", station: "Grill", price: 2, parts: [] }],
+  }
+  const menu = kioskMenu([item, { ...item, id: "b", availability: "soldOut" },
+    { ...item, id: "c", components: [{ productId: "b", quantity: 1 }] }])
+  assert.equal(menu.length, 1)
+  assert.doesNotMatch(JSON.stringify(menu), /Grill|Fryer|iFood|50/)
+  assert.equal(prepare(menu[0], { "-Cebola": "remove", "+Queijo": "2" }).price, 22)
+  assert.equal(item.base, 15)
+})

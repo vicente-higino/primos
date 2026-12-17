@@ -272,3 +272,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Migrated local PostgreSQL with an optional order terminal assignment independent of KDS routing. Restricted terminal API operations, isolated kiosk menu and receipt data, and added mode labels to device management. Build passed. Pairing UI, dedicated screens and browser verification follow.
 
 - 2026-12-17 — Added Caixa and Delivery pairing and dedicated staff views without dashboard navigation. Caixa filters unpaid orders and selects the new sale for payment. Delivery opens a delivery-only form and dispatch queue. Build passed. Kiosk UI and end-to-end tests pending.
+
+- 2026-12-17 — Added the customer kiosk flow for dine-in or pickup, public menu customization, cash-desk payment instructions, receipt and inactivity resets. Added tests for device permissions, pricing and kiosk data isolation. Build, lint and unit checks passed. Browser checks running.

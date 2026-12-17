@@ -1,3 +1,4 @@
+import Kiosk from "./Kiosk"
 import { terminals, terminalLabels, type Terminal } from "./terminals"
 import DeliveryBoard from "./DeliveryBoard"
 import DeliveryFields from "./DeliveryFields"
@@ -92,7 +93,7 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
           <label className="field-label">Função desta tela
             <select value={station ?? ""} onChange={event => setStation([...stations, ...terminals].find(item => item === event.target.value) ?? null)}>
               <option value="">Painel geral de pedidos</option>
-              {terminals.filter(item => item !== "Kiosk").map(item => <option key={item} value={item}>{terminalLabels[item]}</option>)}
+              {terminals.map(item => <option key={item} value={item}>{terminalLabels[item]}</option>)}
               {stations.map(item => <option key={item} value={item}>KDS · {stationNames[item]}</option>)}
             </select>
           </label>
@@ -256,6 +257,7 @@ function App() {
     }
   }
 
+  if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} online={apiState === "online"} newId={createLocalId} />
   if (!staff) return <main role="status">Carregando acesso…</main>
   const access = permissions(staff)
   const operator = <div className="operator">

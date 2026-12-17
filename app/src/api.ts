@@ -221,3 +221,9 @@ export function changeAccess(command: ManagementCommand) {
 export function deliveryCommand(command: DeliveryCommand) {
   return request("/api/delivery", { method: "POST", body: JSON.stringify(command) })
 }
+
+export function submitKioskOrder(order: NewRestaurantOrder) {
+  return request<{ number: string; total: number }>("/api/orders", {
+    method: "POST", body: JSON.stringify(order), signal: AbortSignal.timeout(15_000),
+  })
+}
