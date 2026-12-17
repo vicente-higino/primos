@@ -1,14 +1,123 @@
-.local-map, .area-settings, .area-editor, .area-list { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-content:start; }
-.local-map svg { display:block; background:#e2e7dd; width:100%; aspect-ratio:1; cursor:crosshair; border-radius:6px; touch-action:manipulation; }
-.local-map text { font-size:16px; fill:#36433d; font-weight:600; text-anchor:middle; paint-order:stroke; stroke:#fafaf5; stroke-width:4px; pointer-events:none; }
-.local-map .district { font-size:22px; fill:#273328; }
-.map-controls { display:flex; flex-wrap:wrap; gap:6px; }
-.map-controls button { width:48px; padding:0; font-size:1.3rem; }
-.area-settings { max-width:1080px; margin:auto; }
-.area-list > button { display:grid; gap:6px; text-align:left; overflow-wrap:anywhere; }
-.area-editor { padding:14px; background:#fff; border:1px solid var(--rule); border-radius:8px; }
-.area-editor .action-line { margin:0; }
-.area-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:20px; }
-.area-columns > * { min-width:0; }
-.area-settings summary, .local-map summary { padding-block:12px; color:var(--green); font-weight:600; }
-@media(max-width:760px) { .area-columns { grid-template-columns:minmax(0,1fr); } }
+.local-map, .area-settings, .area-editor, .area-list {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 12px;
+  align-content: start;
+}
+.local-map { gap: 10px; min-width: 0; }
+.map-toolbar, .map-controls {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 48px 48px;
+  gap: 6px;
+  position: relative;
+}
+.map-toolbar button, .map-controls button { padding: 0; font-size: 1.35rem; }
+.map-controls { grid-template-columns: minmax(98px,1fr) repeat(4,48px); }
+.map-controls button:first-child { font-size: .95rem; }
+.map-results {
+  position: absolute;
+  top: calc(100% + 4px);
+  width: 100%;
+  z-index: 1;
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px #1a38271c;
+  max-height: 44dvh;
+  overflow: auto;
+}
+.map-results button, .map-results p {
+  width: 100%;
+  font-size: 1rem;
+  padding: 10px 14px;
+  text-align: left;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+}
+.map-results button:last-child { color: var(--green); }
+.street-match { color: #164d87; background: #eef6ff; }
+.map-frame { position: relative; border-radius: 8px; overflow: hidden; background: #e7ece9; }
+.local-map svg {
+  display: block;
+  width: 100%;
+  height: clamp(270px, 48dvh, 410px);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.area-settings .local-map svg { height: clamp(360px, 54dvh, 620px); }
+.local-map svg:active { cursor: grabbing; }
+.local-map text {
+  font: 500 12px "Segoe UI", Arial, sans-serif;
+  fill: #47565a;
+  text-anchor: middle;
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: #ffffffed;
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.local-map .avenue { font-weight: 600; fill: #594725; stroke: #fffcf2; }
+.local-map .matched { fill: #083d78; font-weight: 700; stroke-width: 5px; }
+.local-map .district { font-size: 16px; font-weight: 700; letter-spacing: .6px; fill: #344750; stroke-width: 5px; }
+.local-map .area-name { font-size: 14px; font-weight: 700; stroke-width: 6px; }
+.local-map .vertex { font-size: 12px; font-weight: 700; fill: white; stroke: none; }
+.map-scale, .map-frame small {
+  position: absolute;
+  bottom: 0;
+  font-size: 11px;
+  background: #ffffffec;
+  padding: 3px 6px;
+  color: #30454b;
+}
+.map-scale { left: 0; pointer-events: none; text-align: center; }
+.map-scale span { display: block; height: 5px; border: 1.5px solid currentColor; border-top: none; }
+.map-frame small { right: 0; }
+.map-frame a { color: inherit; }
+.map-frame .map-status {
+  position: absolute;
+  top: 6px;
+  margin: 0 6px;
+  padding: 6px 10px;
+  background: #ffffffed;
+  border-radius: 4px;
+  font-size: .9rem;
+  pointer-events: none;
+}
+.local-map { container-type: inline-size; }
+@container (max-width: 320px) {
+  .map-controls { grid-template-columns: repeat(4,1fr); }
+  .map-controls button:first-child { grid-column: 1/-1; }
+  .map-edit button { padding-inline: 8px; }
+}
+.area-settings { max-width: 1250px; margin: auto; gap: 16px; }
+.area-list > button { display: grid; gap: 6px; text-align: left; overflow-wrap: anywhere; }
+.area-list > .area-choice { grid-template-columns: 12px 1fr; gap: 4px 12px; align-items: center; padding-block: 12px; }
+.area-color { width: 12px; height: 12px; border-radius: 3px; }
+.area-choice span:last-child { grid-column: 2; color: var(--muted); font-weight: 400; }
+.area-editor { padding: 18px; background: white; border-top: 2px solid currentColor; }
+.area-editor h2 { font-size: 1.16rem; }
+.area-editor .form-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.area-editor small, .local-map > small { color: var(--muted); font-size: .91rem; }
+.area-columns { display: grid; grid-template-columns: minmax(300px, 31%) minmax(0,1fr); gap: 22px; }
+.area-columns > * { min-width: 0; }
+.area-actions { display: grid; gap: 14px; align-content: start; }
+@media (min-width: 761px) {
+  .area-columns.editing { grid-template-rows: auto 1fr; row-gap: 12px; }
+  .area-columns.editing .area-map { grid-area: 1 / 2 / 3 / 3; }
+}
+.area-settings summary, .local-map summary { padding-block: 12px; color: var(--green); font-weight: 600; }
+.map-edit { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; }
+.map-edit p, .map-edit .caution { grid-column: 1/-1; }
+.map-edit p { font-size: .95rem; }
+.map-edit select { padding-inline: 8px; }
+.local-map details .form-row, .local-map details > button { margin-top: 10px; }
+@media (max-width:760px) {
+  .area-columns { grid-template-columns: minmax(0,1fr); }
+  .area-list { display: contents; }
+  .area-choice { order: 1; }
+  .area-editor { padding: 14px; }
+  .area-settings .local-map svg { height: clamp(270px, 48dvh, 440px); }
+}

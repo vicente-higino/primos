@@ -13,7 +13,7 @@ export function AreaPicker({ plan, value, update, editing }: {
   return <>
     <details>
       <summary>Marcar no mapa {point && "· ponto marcado"}</summary>
-      <LocalMap areas={plan.areas} points={point ? [point] : []} focus={point}
+      <LocalMap areas={plan.areas} points={point ? [point] : []}
         mark={p => update(locate(plan,value,p))} />
     </details>
     {point && <button type="button" onClick={() => update(locate(plan,value))}>Remover ponto e escolher manualmente</button>}

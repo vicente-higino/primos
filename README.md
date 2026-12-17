@@ -273,7 +273,9 @@ Feature integration tests require a separate empty migrated local database named
 
 ## Delivery areas (Milestone 25)
 
-On a general board, a manager opens **Entregas → Áreas**. Save the store fee and minutes to arrival. Until the first publication the original manual fee and time fields remain available. Use **Nova área**, enter a name and tap at least three points in order around the perimeter. Leave either override empty to use the corresponding store default. The last edge closes automatically. Use **Desfazer ponto** or select a vertex to move it with the next tap or coordinate entry. To retire an area, uncheck **Disponível para entregas** and save. Older orders keep their fee, area name and promised time.
+On a general board, a manager opens **Entregas → Áreas**. Save the store fee and minutes to arrival. Until the first publication the original manual fee and time fields remain available. Use **Nova área**, enter a name and tap at least three points in order around the perimeter. Leave either override empty to use the corresponding store default. The dashed edge closes automatically. Select a numbered point to move it with the next tap or coordinate entry, or choose **Remover ponto**. **Desfazer** reverses the last point edit. Save to publish the boundary.
+
+Tap a colored area or choose it from the list to edit it. Use the list for overlapping or disabled areas. Drag to pan and pinch to zoom, or use the arrows and **+** and **−** controls. **Enquadrar** brings the current boundary, active areas or delivery pin back into view. To retire an area, uncheck **Disponível para entregas** and save. Older orders keep their fee, area name and promised time.
 
 For a delivery in **Novo pedido → Dados**, enter the address first. Search the local map for a street and tap the correct location, enter coordinates or select the area manually. Street search centers the map, with no house-number lookup. Check shared boundaries or outside points explicitly before accepting. The server checks the selected area, fee, time and settings revision at submission. Pending carts may require a refresh after publication.
 

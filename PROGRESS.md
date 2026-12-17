@@ -208,6 +208,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-17 — Refined the shared delivery map with layered roads, screen-sized labels, a distance scale, matching area colors and a delivery pin. Added pan, pinch, fit, direct area selection and numbered boundary editing with undo. Existing saved areas and local street data are unchanged. Build, lint and diff checks passed. Reviewed Chrome previews of fictional areas and pins at phone and desktop sizes. Automated scenarios and physical touch gestures were not tested.
+
 - 2026-12-17 — Caixa accepts Entrega under Novo pedido → Dados → Tipo on dedicated and general screens. Consumo no local stays the default. Counter-origin deliveries use the regular delivery validation and queue. The general Caixa tab stays open after entry. Build, lint and diff checks passed. Browser and automated tests were not run for this change.
 
 - 2026-12-17 — Editar pedido → Dados now supports order-specific customer contact, delivery address, reference, area, fee, collection, cash change and payment preferences. Confirmed paid corrections preserve an audit trail and validate cash tender. Build, lint, 26 unit tests, six PostgreSQL scenarios and eight Chrome suites passed on disposable data. Chrome verified phone, tablet and desktop layouts, live updates, reloads, ready-state preservation, changed items, price overrides, receipt replacements and change. Physical device and external payment processing checks were not performed.
