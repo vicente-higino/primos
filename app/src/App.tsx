@@ -18,7 +18,7 @@ import { stationNames, sourceLabels, typeLabels } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
-import { logout, advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
+import { type QueueNotice, logout, advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
 import { available, draftTotal, previewLine, type Draft } from "./recipes"
 import { stations } from "./domain"
@@ -127,6 +127,7 @@ function App() {
   const [staff, setStaff] = useState<Employee | null>(null)
   const [terminal, setTerminal] = useState<Terminal | null>(null)
   const [assigned, setAssigned] = useState<Station | null | undefined>(undefined)
+  const [notices, setNotices] = useState<QueueNotice[]>([])
   const [orders, setOrders] = useState<RestaurantOrder[]>([])
   const [demo, setDemo] = useState(false)
   const [isPaired, setIsPaired] = useState(hasDeviceToken)
@@ -167,7 +168,8 @@ function App() {
       if (!stopped) setDemo(false)
     })
     const unsubscribe = watchOrders(
-      (latest, station, published, employee, drawer, drivers, mode) => {
+      (latest, station, published, employee, drawer, drivers, mode, changes) => {
+        setNotices(changes)
         setTerminal(mode)
         setCouriers(drivers)
         setCash(drawer)
@@ -229,7 +231,11 @@ function App() {
     </div>
   </main>
 
-  if (assigned) return <KitchenDisplay station={assigned} orders={orders} clock={clock}
+  const updates = (deliveryOnly = false) => {
+    const messages = notices.filter(n => !deliveryOnly || n.delivery).map(n => n.message)
+    return messages.length > 0 && <p className="alert" role="status">Alterações recentes · {messages.join(" · ")}</p>
+  }
+  if (assigned) return <KitchenDisplay notices={updates()} station={assigned} orders={orders} clock={clock}
     demo={demo} online={apiState === "online"} connection={<Connection state={apiState} />}
     retry={() => setRefreshKey(key => key + 1)} />
 
@@ -255,6 +261,7 @@ function App() {
     <header className="bar"><Brand /><Connection state={apiState} />{operator}</header>
     <main className="queue">
       {apiState !== "online" && <div role="alert" className="alert">{apiError}</div>}
+      {updates()}
       <KitchenBoard orders={activeOrders} online={apiState === "online"} clock={clock} />
       <footer>Protótipo local</footer>
     </main>
@@ -372,6 +379,8 @@ function App() {
             {draft.length || customer || delivery.phone || delivery.address ? "Continuar pedido" : dispatch ? "Nova entrega" : "Novo pedido"}
           </button>
         </div>}
+        {activeView === "kitchen" && updates()}
+        {(dispatch || activeView === "delivery") && updates(true)}
         {dispatch || activeView === "delivery"
           ? <DeliveryBoard orders={orders.filter(o => !o.canceled)} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
               receive={!dispatch && access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
@@ -382,7 +391,8 @@ function App() {
           ? <CashBoard key={counter ? lastCreated : "general"} dedicated={counter} couriers={couriers} orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={counter ? lastCreated : selectedOrder} />
           : access.prepare && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />
-          : <OrdersBoard key={lastCreated} orders={activeOrders} clock={clock} online={apiState === "online"}
+          : <OrdersBoard key={lastCreated} menu={menu} newId={createLocalId} manage={access.manage}
+              history={orders.filter(o => o.canceled || o.status === "completed")} shiftId={cash && !cash.closedAt ? cash.id : undefined} orders={activeOrders} clock={clock} online={apiState === "online"}
               receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
               create={() => setShowNewOrder(true)} finish={advanceOrder} />}
         <footer>Protótipo local {!terminal && access.manage && !cash && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>

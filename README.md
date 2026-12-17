@@ -252,3 +252,13 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Progress log](PROGRESS.md)
 
 Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 19 adds live sales reporting and manager controls for staff and devices. Milestone 20 adds on-site courier dispatch, delivery events and collection settlement. Milestone 21 adds full-screen touch order entry. Milestone 22 adds dedicated cashier, delivery and kiosk screens. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
+
+## Corrections and refunds (Milestone 26)
+
+Upgrade with the API stopped after backing up PostgreSQL. From `app`, run `npm run db:deploy`, `npm run db:generate`, then `npm run build`. Restart the API and reload paired screens.
+
+On a general board, open **Pedidos → Detalhes → Corrigir itens** for a new unpaid order. Managers can also correct orders in preparation and paid orders. Check the current menu prices and options, especially for older items without saved selections. The original delivery fee stays fixed. Review the total and enter a reason. An increased paid total requires reversing the receipt first in its open shift. A decrease requires a manual refund. Kitchen stations with changed work must check the revised ticket again. Ready tickets cannot be edited.
+
+Managers can **Cancelar pedido** before handoff or departure, including after a recorded return. Record the reason and confirm any full refund. For partial or full refunds after handoff, use **Pedidos → Histórico → Detalhes → Reembolsar**. Confirm the actual return of funds separately before recording it. No bank transaction runs. Refunds use the original tender, reduce sales on the refund date and appear in the current open drawer. They cannot exceed the remaining receipt or cash balance. Review the original payment and any manual refunds under **Caixa**. A refunded receipt cannot also be reversed.
+
+Feature integration tests require a separate empty migrated local database named `verify_*` with `PRIMOS_TEST=1` and its own DATABASE_URL. Use a fresh database per scenario. Run `node --test tests/corrections.integration.ts` or `node tests/corrections.browser.ts` from `app`. Browser scripts use Chrome and Playwright available to Node. Never point these at the restaurant database.

@@ -285,7 +285,15 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     })).version
     const cash = terminal !== "Delivery" && access?.cash && staff ? await drawer(staff) : null
     const couriers = access?.sell ? await db.courier.findMany({ orderBy: { name: "asc" } }) : []
-    return send(response, 200, { station: assigned, terminal, orders, version, staff, cash, couriers })
+    const changes = await db.orderCorrection.findMany({
+      where: { action: { in: ["cancel", "edit"] }, createdAt: { gt: new Date(Date.now() - 300000) },
+        order: assigned ? { stationTasks: { some: { station: assigned } } } : terminal === "Delivery" ? { delivery: { isNot: null } } : {} },
+      select: { action: true, order: { select: { number: true, orderType: true } } },
+      orderBy: { id: "desc" }, take: 12,
+    })
+    const notices = changes.map(c => ({ delivery: c.order.orderType === "Delivery",
+      message: "#" + c.order.number + (c.action === "cancel" ? " cancelado" : " revisado") }))
+    return send(response, 200, { station: assigned, terminal, orders, version, staff, cash, couriers, notices })
   }
   const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
   if (assigned && (request.method !== "PATCH" || stationMatch?.[2] !== assigned)) {

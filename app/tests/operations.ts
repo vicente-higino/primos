@@ -6,7 +6,7 @@ import { recordCash } from "../server/cash.ts"
 import { randomUUID } from "node:crypto"
 import assert from "node:assert/strict"
 
-export const isolated = process.env.PRIMOS_TEST === "1" && /^\/verify_\w+$/.test(new URL(process.env.DATABASE_URL!).pathname)
+export const isolated = process.env.PRIMOS_TEST === "1" && /^\/verify_\w+$/.test(new URL(process.env.DATABASE_URL ?? "file:///").pathname)
 export const audit = { actor: "gerente", deviceId: "test" }
 export const manager = { login: audit.actor, role: "manager" as const }
 

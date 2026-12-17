@@ -136,7 +136,7 @@ function DeliveryRow({ order, clock, couriers, receive, online }: Pick<Props, "c
   const waiting = order.stationTasks.filter(t => t.status !== "ready").map(t => stationNames[t.station])
   return <article className="delivery-row">
     <div>
-      <h2>#{order.number} · {order.customer}</h2>
+      <h2>#{order.number} · {order.customer}{!!order.revision && " · Revisado"}</h2>
       <b className={late ? "late" : ""}>Até {dateTime(job.arrival)}{late && " · " + -remaining + " min de atraso"}</b>
       <p>{job.address}</p>
       {job.reference && <p>{job.reference}</p>}

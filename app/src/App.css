@@ -225,3 +225,11 @@ dialog { scroll-padding-block: 12px; }
   .pairing-card p { margin-bottom: 12px; }
   .pairing-card form { gap: 12px; }
 }
+
+.action-line, .check-action { display: flex; gap: 12px; align-items: center; min-height: 48px; }
+.action-line { justify-content: space-between; flex-wrap: wrap; margin-block: 12px; }
+.action-line:empty { display: none; }
+.check-action input { width: 24px; flex: none; }
+.review-content { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.review-content li { display: flex; gap: 10px; }
+.heading { flex-wrap: wrap; }

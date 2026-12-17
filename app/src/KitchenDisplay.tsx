@@ -62,8 +62,9 @@ export function Ticket({ order, station, clock, online, supervisor }: Screen & {
   </article>
 }
 
-export default function KitchenDisplay({ station, orders, clock, online, connection, demo, retry }: Screen & {
+export default function KitchenDisplay({ notices, station, orders, clock, online, connection, demo, retry }: Screen & {
   orders: RestaurantOrder[]
+  notices: ReactNode
   connection: ReactNode
   demo: boolean
   retry: () => void
@@ -88,6 +89,7 @@ export default function KitchenDisplay({ station, orders, clock, online, connect
       <span>{started} em preparo</span>
       {late > 0 && <strong className="late">{late} fora do prazo</strong>}
     </div>
+    {notices}
     <Demand orders={orders} station={station} />
     <section className="tickets" aria-label={`Fila de ${stationNames[station]} por prazo`}>
       {orders.map(order => <Ticket key={order.id} order={order} station={station} clock={clock} online={online} />)}

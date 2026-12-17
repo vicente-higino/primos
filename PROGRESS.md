@@ -2,9 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 23 — Touch-friendly controls across the remaining screens (software complete)**
-
-Next is Milestone 26 — Order editing, cancellations and refunds. Follow the agreed order **26 → 25 → 27 → 24**. After inventory, pause until the owner is satisfied with the core functionality. Physical restaurant Wi-Fi testing remains open.
+Milestone 26 is software verified. Next is Milestone 25, followed by 27 and 24. Pause after inventory. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -156,12 +154,12 @@ Scope for the restaurant's own delivery team
 
 - [ ] Check tap comfort, native keyboards and Wi-Fi on the restaurant’s physical devices.
 
+### Milestone 26 — Order editing, cancellations and refunds (software verified)
+
+- [x] Let authorized staff correct items, quantities and customizations or cancel an order. Show the revised total before confirmation and notify affected kitchen and delivery stations.
+- [x] Record reasons, staff attribution and before-and-after totals. Reconcile manual refunds with Caixa and preserve the original payment history.
+
 ## Upcoming milestones
-
-**Milestone 26 — Order editing, cancellations and refunds**
-
-- [ ] Let authorized staff correct items, quantities and customizations or cancel an order. Show the revised total before confirmation and notify affected kitchen and delivery stations.
-- [ ] Record reasons, staff attribution and before-and-after totals. Reconcile manual refunds with Caixa and preserve the original payment history.
 
 **Milestone 25 — Delivery areas, fees and time estimates (Áreas de entrega)**
 
@@ -211,6 +209,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance, inventory and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-17 — Milestone 26 verified. General boards support edits with current pricing, cancellations, partial and full manual refunds and order history. Manager approval is required after prep starts or for paid orders, cancellation and refunds. Ready orders cannot be edited. Build, lint, 20 unit tests, isolated PostgreSQL corrections and reporting tests and Chrome touch checks (375, 1024 and 1280 px) passed. Verified live KDS correction and cancellation notices, shift statement and refund. Shared database remains unchanged. Next is Milestone 25.
 
 - 2026-12-17 — Milestone 26 API checkpoint. Added correction snapshots, version guards, transactionally rerouted tickets, cancellation and manager refunds in the current shift. Build, lint, 20 unit checks, an isolated PostgreSQL corrections test and the São Paulo cutoff check passed. Migration 012 applied only in isolation. Next implement Pedidos controls and verify in Chrome.
 

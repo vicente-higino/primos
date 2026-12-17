@@ -123,7 +123,7 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
 
 type Page = "menu" | "cart" | "details"
 
-export function MenuPicker({ lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, total, issue, fee, saving, blocked, notice }: {
+export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, total, issue, fee, saving, blocked, notice }: {
   menuItems: MenuItem[]
   lines: Draft[]
   update: (lines: Draft[]) => void
@@ -132,6 +132,8 @@ export function MenuPicker({ lines, update, newId, menuItems, kiosk, startDetail
   startDetails?: boolean
   children: ReactNode
   close: () => void
+  title?: string
+  submitLabel?: string
   summary: string
   total: number
   issue: string
@@ -181,7 +183,7 @@ export function MenuPicker({ lines, update, newId, menuItems, kiosk, startDetail
 
   return <>
     <header className="entry-heading">
-      <h2 id="new-title">{kiosk ? "Seu pedido" : "Novo pedido"}</h2>
+      <h2 id="new-title">{kiosk ? "Seu pedido" : title ?? "Novo pedido"}</h2>
       <button type="button" className="show-menu" aria-pressed={page === "menu"} onClick={() => setPage("menu")}>Cardápio</button>
       <button type="button" aria-pressed={page === "details"} onClick={() => setPage("details")}>{kiosk ? "Local" : "Dados"}</button>
       <button type="button" aria-pressed={page === "cart"} onClick={() => setPage("cart")}>Pedido ({count})</button>
@@ -256,7 +258,7 @@ export function MenuPicker({ lines, update, newId, menuItems, kiosk, startDetail
           : missingLine ? <button type="button" onClick={() => edit(missingLine.id)}>Completar item</button>
           : issue && lines.length ? <button type="button" onClick={() => setPage("details")}>Revisar entrega</button>
           : <button key="submit" type="submit" className="primary" disabled={blocked || saving || !lines.length}>
-            {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : "Adicionar à fila"}
+            {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : submitLabel ?? "Adicionar à fila"}
           </button>}
       </div>
     </div>

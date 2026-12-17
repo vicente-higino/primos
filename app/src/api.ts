@@ -99,8 +99,9 @@ export async function pairDevice(pairingCode: string, deviceName: string, assign
 }
 
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
+export type QueueNotice = { delivery: boolean; message: string }
 export function watchOrders(
-  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null, cash: Drawer | null, couriers: Courier[], terminal: Terminal | null) => void,
+  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null, cash: Drawer | null, couriers: Courier[], terminal: Terminal | null, notices: QueueNotice[]) => void,
   onOffline: () => void,
   onLocked: () => void,
   onUnauthorized: () => void,
@@ -141,13 +142,13 @@ export function watchOrders(
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ terminal: "Kiosk"; version: number } | { terminal: Exclude<Terminal, "Kiosk"> | null; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ terminal: "Kiosk"; version: number } | { terminal: Exclude<Terminal, "Kiosk"> | null; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
-          if (queue.terminal === "Kiosk") onSnapshot([], null, menu, null, null, [], "Kiosk")
-          else onSnapshot(queue.orders, queue.station, menu, queue.staff, queue.cash, queue.couriers, queue.terminal ?? null)
+          if (queue.terminal === "Kiosk") onSnapshot([], null, menu, null, null, [], "Kiosk", [])
+          else onSnapshot(queue.orders, queue.station, menu, queue.staff, queue.cash, queue.couriers, queue.terminal ?? null, queue.notices)
         }
       }
     } catch (error) {
