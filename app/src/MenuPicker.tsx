@@ -1,6 +1,7 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import type { MenuItem, Product } from "./catalog"
 import { componentChoices, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
+import "./OrderEntry.css"
 import { stationNames } from "./ticketLabels"
 
 const money = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
@@ -87,32 +88,58 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
         const key = "+" + extra.label
         const value = line.changes[key] ?? ""
         const available = item.limit - extraTotal + (value ? extraCount(item, value) : 0)
-        const options = pizza ? ["1ª metade", "2ª metade", "inteira"]
-          : Array.from({ length: item.limit }, (_, i) => String(i + 1))
+        if (!pizza) {
+          const count = Number(value)
+          return <div className="extra-row" key={key}>
+            <span>{extra.label}<small>+{money(extra.price)} cada</small></span>
+            <div className="quantity-control">
+              <button type="button" disabled={!count} aria-label={"Diminuir " + extra.label}
+                onClick={() => choose(key, count > 1 ? String(count - 1) : "")}>−</button>
+              <span>{count}</span>
+              <button type="button" disabled={count >= available} aria-label={"Acrescentar " + extra.label}
+                onClick={() => choose(key, String(count + 1))}>+</button>
+            </div>
+          </div>
+        }
         return <label key={key}>{extra.label}
           <select value={value} onChange={event => choose(key, event.target.value)}>
             <option value="">Nenhum</option>
-            {options.map(choice => {
+            {["1ª metade", "2ª metade", "inteira"].map(choice => {
               const count = extraCount(item, choice)
               return <option key={choice} value={choice} disabled={count > available}>
-                {pizza ? choice : count + "×"} +{money(count * extra.price)}
+                {choice} +{money(count * extra.price)}
               </option>
             })}
           </select>
         </label>
       })}
     </details>}
-    {!child && <input placeholder="Observação para a cozinha" aria-label={"Observação · " + line.name} maxLength={140}
-      value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} />}
+    {!child && <label>Observação para a cozinha<input placeholder="Observação para a cozinha" aria-label={"Observação · " + line.name} maxLength={140}
+      value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} /></label>}
   </div>
 }
 
-export function MenuPicker({ lines, update, newId, menuItems }: {
+type Page = "menu" | "cart" | "details"
+
+export function MenuPicker({ lines, update, newId, menuItems, children, close, summary, total, issue, fee, saving, blocked, notice }: {
   menuItems: MenuItem[]
   lines: Draft[]
   update: (lines: Draft[]) => void
   newId: () => string
+  children: ReactNode
+  close: () => void
+  summary: string
+  total: number
+  issue: string
+  fee: number | null
+  saving: boolean
+  blocked: boolean
+  notice: ReactNode
 }) {
+  const [page, setPage] = useState<Page>(lines.length ? "cart" : "menu")
+  const [removed, setRemoved] = useState<{ line: Draft; index: number }>()
+  const count = lines.reduce((sum, line) => sum + line.quantity, 0)
+  const missingLine = lines.find(line => previewLine(line, menuItems).missing.length)
   const categories = [...new Set(menuItems.map(item => item.category))]
   const [category, setCategory] = useState(categories[0])
   const [search, setSearch] = useState("")
@@ -120,58 +147,116 @@ export function MenuPicker({ lines, update, newId, menuItems }: {
   const query = normalize(search.trim())
   const products = menuItems.filter(item => query ? normalize(item.name + " " + item.category).includes(query) : item.category === (categories.includes(category) ? category : categories[0]))
 
+  function edit(id: string) {
+    setPage("cart")
+    setEditing(id)
+    requestAnimationFrame(() => {
+      const row = document.getElementById(id)
+      row?.querySelector("button")?.focus({ preventScroll: true })
+      row?.scrollIntoView({ block: "start" })
+    })
+  }
+
   function replace(line: Draft) {
+    if (!line.quantity) setRemoved({ line, index: lines.findIndex(current => current.id === line.id) })
     update(lines.map(current => current.id === line.id ? line : current).filter(current => current.quantity > 0))
   }
   function add(item: MenuItem) {
     const id = newId()
     update([...lines, { id, productId: item.id, name: item.name, quantity: 1, changes: {} }])
-    setEditing(id)
-    setSearch("")
-    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "nearest" }))
+    edit(id)
   }
 
-  return <div className="menu-picker">
-    {lines.map(line => {
-      const { price, parts, missing } = previewLine(line, menuItems)
-      const open = editing === line.id
-      const instructions = [...new Set(parts.map(p => p.instruction).filter(Boolean))].join(" · ")
-      return <section className="draft-line" key={line.id} id={line.id}>
-        <div className="menu-picker-item">
-          <button className="edit-line" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
-            {line.name}<small>{missing.length ? "A partir de " : ""}{money(price)} · {open ? "Recolher" : "Personalizar"}</small>
+  function restore() {
+    if (!removed || lines.length >= 100) return
+    const next = lines.slice()
+    next.splice(removed.index, 0, removed.line)
+    update(next)
+    setRemoved(undefined)
+    edit(removed.line.id)
+  }
+
+  return <>
+    <header className="entry-heading">
+      <h2 id="new-title">Novo pedido</h2>
+      <button type="button" className="show-menu" aria-pressed={page === "menu"} onClick={() => setPage("menu")}>Cardápio</button>
+      <button type="button" aria-pressed={page === "details"} onClick={() => setPage("details")}>Dados</button>
+      <button type="button" aria-pressed={page === "cart"} onClick={() => setPage("cart")}>Pedido ({count})</button>
+      <button type="button" className="modal-close" aria-label="Fechar" disabled={saving} onClick={close}>×</button>
+    </header>
+    <div className="entry-body" data-page={page} inert={saving}>
+      <section className="entry-catalog" aria-label="Cardápio">
+        <div className="catalog-tools">
+          <input type="search" aria-label="Buscar produto" value={search} placeholder="Buscar no cardápio"
+            onChange={event => setSearch(event.target.value)} />
+          {search && <button type="button" onClick={() => setSearch("")}>Limpar</button>}
+        </div>
+        {!query && <div className="categories">{categories.map(name =>
+          <button type="button" key={name} aria-pressed={name === (categories.includes(category) ? category : categories[0])}
+            onClick={() => setCategory(name)}>{name}</button>)}</div>}
+        {!products.length && <p role="status">Nenhum produto encontrado.</p>}
+        {lines.length >= 100 && <p role="status">Limite de 100 itens diferentes por pedido.</p>}
+        <div className="product-grid">{products.map(item => {
+          const { price, stations } = prepare(item, {}, true, menuItems)
+          return <button type="button" key={item.id} aria-label={"Adicionar " + item.name} disabled={lines.length >= 100} onClick={() => add(item)}>
+            <strong>{item.name}</strong>
+            <small>{stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationNames[s]).join(" + ")}</small>
+            <span>{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) && "A partir de "}
+              {money(price)}</span>
+            <small>{lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}</small>
           </button>
-          <div className="quantity-control">
-            <button type="button" aria-label={"Remover " + line.name} onClick={() => replace({ ...line, quantity: line.quantity - 1 })}>−</button>
-            <span>{line.quantity}</span>
-            <button type="button" disabled={line.quantity >= 1000} aria-label={"Aumentar " + line.name} onClick={() => replace({ ...line, quantity: line.quantity + 1 })}>＋</button>
-          </div>
-        </div>
-        {instructions && <p className="note">{instructions}</p>}
-        {!open && line.notes && <p>{line.notes}</p>}
-        {missing.length > 0 && <button className="late edit-line" type="button" onClick={() => setEditing(line.id)}>Escolha: {missing.join(", ")}</button>}
-        {open && <Options menuItems={menuItems} line={line} update={replace} />}
+        })}</div>
       </section>
-    })}
-    <div className="catalog-tools">
-      <input type="search" aria-label="Buscar produto" value={search} placeholder="Buscar no cardápio"
-        onKeyDown={event => { if (event.key === "Enter") event.preventDefault() }}
-        onChange={event => setSearch(event.target.value)} />
-      {!query && <div className="categories">{categories.map(name =>
-        <button type="button" key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}</div>}
+      <section className="entry-details" aria-label="Dados do pedido">
+        {children}
+        {issue && <p className="late">{issue}</p>}
+      </section>
+      <section className="entry-cart" aria-label="Itens do pedido">
+        <button type="button" className="customer-summary" onClick={() => setPage("details")}>{summary} <small>Editar dados</small></button>
+        {!lines.length && <p>Escolha um produto no cardápio para começar.</p>}
+        {lines.map(line => {
+          const { price, parts, missing } = previewLine(line, menuItems)
+          const open = editing === line.id
+          const instructions = [...new Set(parts.map(p => p.instruction).filter(Boolean))].join(" · ")
+          return <section className="draft-line" key={line.id} id={line.id}>
+            <div className="menu-picker-item">
+              <button className="edit-line" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
+                {line.name}<small>{missing.length ? "A partir de " : ""}{money(price * line.quantity)} · {open ? "Recolher" : "Personalizar"}</small>
+              </button>
+              <div className="quantity-control">
+                <button type="button" aria-label={"Remover " + line.name} onClick={() => replace({ ...line, quantity: line.quantity - 1 })}>−</button>
+                <span>{line.quantity}</span>
+                <button type="button" disabled={line.quantity >= 1000} aria-label={"Aumentar " + line.name} onClick={() => replace({ ...line, quantity: line.quantity + 1 })}>＋</button>
+              </div>
+            </div>
+            {instructions && <p className="note">{instructions}</p>}
+            {!open && line.notes && <p>{line.notes}</p>}
+            {missing.length > 0 && <button className="late edit-line" type="button" onClick={() => edit(line.id)}>Escolha: {missing.join(", ")}</button>}
+            {open && <Options menuItems={menuItems} line={line} update={replace} />}
+          </section>
+        })}
+        <button className="show-menu" type="button" onClick={() => setPage("menu")}>+ Mais itens</button>
+      </section>
     </div>
-    {!products.length && <p role="status">Nenhum produto encontrado.</p>}
-    {products.map(item => {
-      const { price, stations: routes } = prepare(item, {}, true, menuItems)
-      return <div className="menu-picker-item" key={item.name}>
-        <div className="menu-item-info"><strong>{item.name}</strong>
-          <small>{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) ? "A partir de " : ""}
-            {money(price)} · {routes.filter(s => s !== "Packing" || routes.length === 1).map(s => stationNames[s]).join(" + ")}</small>
+    <div className="entry-bottom">
+      {notice}
+      {removed && <div className="undo-line" role="status">
+        <span>{removed.line.name} removido</span>
+        <button type="button" disabled={saving || lines.length >= 100} onClick={restore}>Desfazer</button>
+      </div>}
+      <div className="entry-checkout">
+        <div className="modal-total" aria-live="polite">
+          <small>{missingLine ? "A partir de" : "Total"}{fee !== null && " · inclui " + money(fee) + " de entrega"}</small>
+          <strong>{money(total)}</strong>
         </div>
-        <button type="button" aria-label={"Adicionar " + item.name} disabled={lines.length >= 100} onClick={() => add(item)}>
-          {lines.some(line => line.name === item.name) ? "+ Outra versão" : "Adicionar"}
-        </button>
+        {page === "details" || (page === "menu" && lines.length > 0) ?
+          <button type="button" className="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</button>
+          : missingLine ? <button type="button" onClick={() => edit(missingLine.id)}>Completar item</button>
+          : issue && lines.length ? <button type="button" onClick={() => setPage("details")}>Revisar entrega</button>
+          : <button key="submit" type="submit" className="primary" disabled={blocked || saving || !lines.length}>
+            {saving ? "Salvando…" : "Adicionar à fila"}
+          </button>}
       </div>
-    })}
-  </div>
+    </div>
+  </>
 }

@@ -75,7 +75,7 @@ footer button { text-decoration: underline; }
 .pairing-card header { border-bottom: 2px solid currentColor; padding-bottom: 18px; margin-bottom: 32px; flex-wrap: wrap; }
 .pairing-card p { margin: 8px 0 24px; }
 .pairing-card small { display: block; margin-top: 16px; color: var(--muted); }
-.pairing-card form, .new-order-modal { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+.pairing-card form { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
 .field-label { display: grid; gap: 6px; font-weight: 600; font-size: .94rem; min-width: 0; }
 input, select { width: 100%; min-width: 0; font-size: 1rem; font-weight: 400; border-color: #939c93; }
 .pairing-code-input { font-size: 1.5rem; letter-spacing: .22em; }
@@ -85,10 +85,10 @@ dialog::backdrop { background: #17221988; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .menu-picker-item { padding: 10px 0; border-bottom: 1px solid var(--rule); }
 .menu-item-info small { display: block; color: var(--muted); }
-.quantity-control button { width: 46px; font-size: 1.2rem; padding: 0; }
+
 .modal-total { font-size: 1.15rem; }
 .modal-actions { position: sticky; bottom: -22px; background: white; padding: 10px 0; border-top: 1px solid var(--rule); }
-.new-order-modal { scroll-margin-bottom: 80px; }
+
 dialog { scroll-padding-bottom: 88px; }
 @media (max-width: 660px) {
   .modal-actions { bottom: -16px; }
@@ -108,21 +108,19 @@ dialog { scroll-padding-bottom: 88px; }
 .demand summary, .customize summary { cursor: pointer; padding: 13px 0; font-weight: 650; color: var(--green); }
 .demand summary b { display: inline-block; margin-left: 12px; color: #222722; }
 .demand dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 0 28px; }
-.demand dl div, .customize label { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--rule); padding: 7px 0; }
+.demand dl div { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--rule); padding: 7px 0; }
 .demand dd { margin: 0; font-weight: bold; }
 .demand small { display: block; color: var(--muted); padding: 10px 0; }
-.customize select { width: min(64%, 230px); }
 
-.menu-picker .note { font-size: .94rem; }
 .patty-count { display: block; color: var(--green); }
 
-.menu-picker, .draft-line { min-width: 0; overflow-wrap: anywhere; }
+.draft-line { min-width: 0; overflow-wrap: anywhere; }
 .draft-line { border-block-start: 2px solid var(--green); padding-bottom: 12px; }
 .draft-line .menu-picker-item { padding: 4px 0; border: none; }
 .edit-line { text-align: left; border: 0; padding: 4px 0; }
 .edit-line small, .customize small { display: block; font-weight: 400; color: var(--muted); }
 .side-drink { display: block; color: var(--muted); }
-.customize > input { margin-top: 8px; }
+
 .remove-grid, .categories { display: flex; flex-wrap: wrap; gap: 5px; }
 .remove-grid button, .categories button { padding-inline: 9px; font-size: .92rem; flex-grow: 1; }
 .remove-grid [aria-pressed=true] { color: #8d2b14; border-color: currentColor; background: #fff0e8; }
@@ -130,7 +128,7 @@ dialog { scroll-padding-bottom: 88px; }
 .catalog-tools { display: grid; gap: 10px; margin-bottom: 8px; }
 .component-choices, .multiple { min-width: 0; padding: 8px 12px; border: 1px solid var(--rule); margin: 12px 0; }
 .component-choices legend, .multiple legend { font-weight: 700; padding: 0 5px; }
-.customize .multiple label { justify-content: flex-start; min-height: 46px; }
+.customize .multiple label { justify-content: flex-start; min-height: 48px; }
 .multiple input { width: 22px; min-height: 22px; accent-color: var(--green); }
 .multiple small { margin-left: auto; }
 .order-search { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }

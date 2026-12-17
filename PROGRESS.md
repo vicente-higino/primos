@@ -249,3 +249,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Completed Milestone 20 software verification. Build, lint, 15 Node tests, the PostgreSQL reporting check, both delivery suites and six existing browser suites passed. Prepaid, cash, Pix and card deliveries reconciled with no closing difference. Backed up the shared test database, deployed 202612170001_delivery and verified checksums across all 14 original models. Earlier deliveries retain manual handoff. Physical phone and restaurant Wi-Fi verification remain pending.
 
 - 2026-12-17 — Started Milestone 21. Guarded rapid submissions, reused the order ID on retry and accepted stream confirmation after response loss. Prevented Enter in text fields from sending an order. Layout and verification pending.
+
+- 2026-12-17 — Replaced the small order dialog with a full-screen catalog and cart, compact phone navigation, customer and delivery details, touch quantity and extra controls, and undo for the last removed line. Build, lint and 15 unit tests passed. Browser verification is in progress.

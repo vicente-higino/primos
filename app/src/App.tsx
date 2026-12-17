@@ -10,7 +10,7 @@ import { permissions, roles, type Employee } from "./staff"
 import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
 import OrdersBoard from "./OrdersBoard"
-import { stationNames, money } from "./ticketLabels"
+import { stationNames } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
@@ -106,8 +106,22 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
 }
 
 function openDialog(dialog: HTMLDialogElement | null) {
-  dialog?.showModal()
-  return () => dialog?.close()
+  if (!dialog) return
+  dialog.showModal()
+  const viewport = window.visualViewport
+  function resize() {
+    if (!dialog || !viewport) return
+    dialog.style.height = viewport.height + "px"
+    dialog.style.top = viewport.offsetTop + "px"
+  }
+  resize()
+  viewport?.addEventListener("resize", resize)
+  viewport?.addEventListener("scroll", resize)
+  return () => {
+    viewport?.removeEventListener("resize", resize)
+    viewport?.removeEventListener("scroll", resize)
+    dialog.close()
+  }
 }
 
 const blankDelivery: DeliveryInput = {
@@ -358,26 +372,30 @@ function App() {
         <footer>Protótipo local {access.manage && !cash && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
       </main>}
 
-      {showNewOrder && <dialog ref={openDialog} aria-labelledby="new-title" onCancel={event => {
+      {showNewOrder && <dialog className="order-workspace" ref={openDialog} aria-labelledby="new-title" onCancel={event => {
         if (savingOrder) event.preventDefault()
         else setShowNewOrder(false)
-      }}><form className="new-order-modal" onKeyDown={event => {
+      }}><form noValidate className="new-order-modal" onKeyDown={event => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
       }} onSubmit={createOrder}>
-        <div className="modal-heading"><h2 id="new-title">Novo pedido</h2><button disabled={savingOrder} type="button" className="modal-close" aria-label="Fechar" onClick={() => setShowNewOrder(false)}>×</button></div>
-        <label className="field-label">Nome ou identificação<input autoFocus value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
-        <div className="form-row"><label className="field-label">Canal<select value={source} onChange={(event) => setSource(event.target.value as OrderSource)}><option value="Counter">Balcão</option><option value="Kiosk">Totem</option><option value="WhatsApp">WhatsApp</option><option value="iFood">iFood</option><option value="Phone">Telefone</option></select></label><label className="field-label">Tipo<select value={orderType} onChange={(event) => setOrderType(event.target.value as RestaurantOrder["orderType"])}><option value="Dine in">Consumo no local</option><option value="Pickup">Retirada</option><option value="Delivery">Entrega</option></select></label></div>
-        {shipping && <DeliveryFields value={delivery} update={setDelivery} total={total} />}
-        {stale && <div className="alert" role="alert">O cardápio mudou. Atualize e confira o total antes de enviar.
-          <button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</button>
-        </div>}
         <MenuPicker key={(cartMenu ?? menu).version} menuItems={items} lines={draft} update={lines => {
           setDraft(lines)
           setCartMenu(lines.length ? cartMenu ?? menu : null)
-        }} newId={createLocalId} />
-        {apiError && <p className="modal-error" role="alert">{apiError}</p>}
-        <div className="modal-total"><span>{incomplete ? "A partir de" : "Total"}</span><strong>{money(total)}</strong></div>
-        <div className="modal-actions"><button type="button" className="cancel-button" disabled={savingOrder} onClick={() => setShowNewOrder(false)}>Cancelar</button><button type="submit" className="primary" disabled={apiState !== "online" || savingOrder || stale || incomplete || !draft.length}>{savingOrder ? "Salvando…" : "Adicionar à fila"} </button></div>
+        }} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
+          summary={[customer.trim(), {Counter: "Balcão", Kiosk: "Totem", Phone: "Telefone", WhatsApp: "WhatsApp", iFood: "iFood"}[source],
+            {"Dine in": "Consumo no local", Delivery: "Entrega", Pickup: "Retirada"}[orderType]].filter(Boolean).join(" · ")}
+          issue={issue} saving={savingOrder} blocked={apiState !== "online" || stale}
+          close={() => setShowNewOrder(false)}
+          notice={<>
+            {stale && <div className="alert" role="alert">O cardápio mudou. Confira o total após atualizar.
+              <button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</button>
+            </div>}
+            {apiError && <p className="modal-error" role="alert">{apiError}</p>}
+          </>}>
+          <label className="field-label">Nome ou identificação<input value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
+          <div className="form-row"><label className="field-label">Canal<select value={source} onChange={(event) => setSource(event.target.value as OrderSource)}><option value="Counter">Balcão</option><option value="Kiosk">Totem</option><option value="WhatsApp">WhatsApp</option><option value="iFood">iFood</option><option value="Phone">Telefone</option></select></label><label className="field-label">Tipo<select value={orderType} onChange={(event) => setOrderType(event.target.value as RestaurantOrder["orderType"])}><option value="Dine in">Consumo no local</option><option value="Pickup">Retirada</option><option value="Delivery">Entrega</option></select></label></div>
+          {shipping && <DeliveryFields value={delivery} update={setDelivery} total={total} />}
+        </MenuPicker>
       </form></dialog>}
     </div>
   )
