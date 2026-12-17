@@ -98,7 +98,15 @@ The API validates selections, computes the total and saves portions and instruct
 
 All prepared products finish at Embalagem. Routing is inferred from the restaurant's existing stations. Confirm who handles packaged sweets and fry toppings. H2OH uses the displayed R$ 18 total with Limoneto. Large fries include bacon. Free ingredient removals are local conveniences. Confirm in-store prices and repeated extra limits before operational use.
 
-Open **Ingredientes da fila** to see units, grams and portions. A portion is one serving or application when no weight was listed. Pizza portions refer to half of a specific size. The general board includes new, preparing and ready orders until completion. Each KDS counts unfinished tickets at that station. Chapa shows individual and total patty counts. Legacy lines without snapshots use estimates when recognized. Free-text notes do not change totals. These calculations never deduct inventory.
+Open **Ingredientes da fila** to see units, grams and portions. A portion is one serving or application when no weight was listed. Pizza portions refer to half of a specific size. Cozinha counts unfinished preparation once per order line across stations. A station filter or KDS limits demand to that station. Embalagem keeps the full contents for checking until packing finishes. Chapa shows individual and total patty counts. Legacy lines without snapshots use estimates when recognized. Free-text notes do not change totals. These calculations never deduct inventory.
+
+## Pedidos and Cozinha (Milestone 16)
+
+On a paired general board, use **Pedidos** to create orders, search by number, name or table, and filter by status. Ready orders appear first. Expand **Detalhes** to check items and notes. Station progress is read-only here. Use **Finalizar pedido** at handoff once the order is ready.
+
+Use **Cozinha** to start and finish individual station tickets. Station counts include blocked packing tickets. The workload indicator compares unblocked tasks, including work in progress. Available tickets appear by earliest deadline, followed by blocked packing. A single order may have several tickets. The displayed age starts at order entry.
+
+Both tabs share the same device permissions. Pair a separate KDS for server-enforced station restrictions.
 
 ## Menu management (Milestone 15)
 
@@ -148,4 +156,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 will separate Pedidos for order management from Cozinha for kitchen supervision. Staff roles and cashier workflows follow. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Staff roles and cashier workflows follow. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.

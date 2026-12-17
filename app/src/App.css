@@ -24,7 +24,7 @@ button:disabled { cursor: default; color: #596059; background: #e5e8e3; border-c
 .primary { background: var(--accent); color: white; border-color: transparent; }
 .primary:hover:enabled { background: #922811; }
 .bar, nav, .heading, .stations, .summary, footer, .alert, .ticket header,
-.timing, .tasks > div, .pairing-card header, .modal-heading, .menu-picker-item,
+.tasks > div, .pairing-card header, .modal-heading, .menu-picker-item,
 .quantity-control, .modal-total, .modal-actions {
   display: flex;
   align-items: center;
@@ -57,14 +57,13 @@ nav [aria-pressed=true] { box-shadow: inset 0 -3px var(--accent); color: var(--a
 .ticket header strong { text-align: right; }
 .overdue { border-color: #cc543d; }
 .overdue header { background: #fff0ea; margin: -15px -15px 10px; padding: 12px 15px; }
-.meta, .tasks, .timing { font-size: .9em; color: var(--muted); }
+.tasks { font-size: .9em; color: var(--muted); }
 .ticket ul { border-top: 1px dashed var(--rule); padding: 14px 0; margin: 12px 0 auto; }
-.ticket li { display: flex; gap: 10px; font-weight: 600; margin-bottom: 8px; }
-.ticket li b { min-width: 2ch; }
+.ticket li, .order-row li { display: flex; gap: 10px; font-weight: 600; margin-bottom: 8px; }
+.ticket li b, .order-row li b { min-width: 2ch; }
 .note { display: block; color: #8a4407; }
 .tasks > div { padding: 4px 0; }
 .preparing { color: #135d84; }
-.timing { border-top: 1px solid var(--rule); margin-top: 10px; padding-top: 12px; flex-wrap: wrap; }
 .ticket button { margin-top: 14px; }
 .empty { grid-column: 1/-1; padding: 48px 0; text-align: center; }
 footer { margin-top: 28px; border-top: 1px solid var(--rule); flex-wrap: wrap; }
@@ -134,3 +133,34 @@ dialog { scroll-padding-bottom: 88px; }
 .customize .multiple label { justify-content: flex-start; min-height: 46px; }
 .multiple input { width: 22px; min-height: 22px; accent-color: var(--green); }
 .multiple small { margin-left: auto; }
+.order-search { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.order-search input { flex: 1; min-width: min(100%, 240px); max-width: 420px; }
+.order-row {
+  background: white;
+  border-top: 1px solid var(--rule);
+  padding: 16px 20px 0;
+  display: grid;
+  grid-template-columns: 1.3fr 1fr minmax(210px, 1fr) .7fr 165px;
+  align-items: start;
+  gap: 0 22px;
+  overflow-wrap: anywhere;
+}
+.order-row h2, .order-total { font-size: 1.14rem; }
+.order-total { text-align: right; }
+.order-row small { display: block; color: var(--muted); font-size: .92rem; }
+.order-row details { grid-column: 1/-1; }
+.order-row summary { cursor: pointer; color: var(--green); font-weight: 600; width: fit-content; padding: 12px 0; }
+.order-row ul { padding: 0; margin: 0 0 18px; }
+.kitchen .ticket h2 { font-size: 1.28rem; }
+.kitchen .ticket { font-size: 1.07rem; }
+@media (max-width: 1000px) {
+  .order-row { grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 16px 14px 0; }
+  .order-row > div:nth-child(2) { text-align: right; }
+  .order-row .tasks { grid-column: 1/-1; border-top: 1px dashed var(--rule); padding-top: 6px; }
+  .order-total { text-align: left; align-self: center; }
+  .order-row button { padding-inline: 6px; }
+}
+@media (max-width: 540px) {
+  .order-search .stations { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .order-search input { max-width: none; }
+}

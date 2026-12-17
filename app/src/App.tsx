@@ -1,37 +1,17 @@
 import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
-import { Demand, TicketLine } from "./Ingredients"
+import OrdersBoard from "./OrdersBoard"
+import { stationNames, money } from "./ticketLabels"
+import KitchenBoard from "./KitchenBoard"
 import { useEffect, useMemo, useState } from "react"
 import type { FormEvent } from "react"
-import { advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders, updateStationTask as updateStationRequest } from "./api"
+import { advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
 import { available, draftTotal, previewLine, type Draft } from "./recipes"
 import { stations } from "./domain"
-import type { NewRestaurantOrder, OrderSource, OrderStatus, RestaurantOrder, Station, StationTaskStatus } from "./domain"
-import { elapsedMinutes, timeUntil, stationNames } from "./ticketLabels"
+import type { NewRestaurantOrder, OrderSource, RestaurantOrder, Station } from "./domain"
 import "./App.css"
 import KitchenDisplay from "./KitchenDisplay"
-
-type StationFilter = "Todas" | Station
-
-const statusLabels: Record<OrderStatus, string> = {
-  new: "Novo pedido",
-  preparing: "Em preparo",
-  ready: "Pronto",
-  completed: "Concluído",
-}
-
-const sourceLabels: Record<OrderSource, string> = {
-  Counter: "Balcão",
-  WhatsApp: "WhatsApp",
-  iFood: "iFood",
-  Kiosk: "Totem",
-  Phone: "Telefone",
-}
-
-function money(value: number): string {
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value)
-}
 
 function createLocalId(): string {
   return typeof crypto.randomUUID === "function"
@@ -39,77 +19,6 @@ function createLocalId(): string {
     : `order-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
-function nextStatus(status: OrderStatus): OrderStatus {
-  if (status === "new") return "preparing"
-  if (status === "preparing") return "ready"
-  return "completed"
-}
-
-const taskStatusLabels: Record<StationTaskStatus, string> = { pending: "Aguardando", preparing: "Em preparo", ready: "Concluída" }
-
-function OrderCard({
-  order,
-  station,
-  onAdvance,
-  onUpdateStation,
-  clock,
-  disabled,
-}: {
-  order: RestaurantOrder
-  station: StationFilter
-  onAdvance: (id: string) => void
-  onUpdateStation: (id: string, station: Station, status: StationTaskStatus) => void
-  clock: number
-  disabled: boolean
-}) {
-  const demo = order.id.startsWith("demo-")
-  const minutes = elapsedMinutes(order.createdAt, clock)
-  const remaining = timeUntil(order.promisedAt, clock)
-  const late = remaining < 0 && order.status !== "ready"
-  const lines = station === "Todas" ? order.lines : order.lines.filter((line) => line.stations.includes(station))
-
-  const task = order.stationTasks.find(item => item.station === station)
-  const waiting = station === "Packing" ? order.stationTasks
-    .filter(item => item.station !== "Packing" && item.status !== "ready")
-    .map(item => stationNames[item.station]) : []
-  const next = task?.status === "pending" ? "preparing" : "ready"
-
-  return (
-    <article className={late ? "ticket overdue" : "ticket"}>
-      <header>
-        <h2>#{order.number}</h2>
-        <strong className={late ? "late" : order.status}>
-          {order.status === "ready" ? "Pronto" : late ? `${-remaining} min de atraso` : remaining === 0 ? "Prazo agora" : `${remaining === 1 ? "Falta" : "Faltam"} ${remaining} min`}
-        </strong>
-      </header>
-      <strong>{demo && order.customer === "Walk-in" ? "Balcão" : demo ? order.customer.replace(/^Table /, "Mesa ") : order.customer}</strong>
-      <div className="meta">
-        {sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}
-      </div>
-      <ul>
-        {lines.map(line => <TicketLine key={line.id} line={line} demo={demo} station={station === "Todas" ? undefined : station} />)}
-      </ul>
-      <div className="tasks">
-        {order.stationTasks.map(item => <div key={item.station} className={item.status}>
-          {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
-        </div>)}
-      </div>
-      <div className="timing">
-        <b>{order.status === "ready" ? money(order.total) : statusLabels[order.status]}</b> <span>Recebido há {minutes} min</span>
-      </div>
-      {station !== "Todas" && task && task.status !== "ready" && (
-        <button className="primary" disabled={disabled || waiting.length > 0}
-          onClick={() => onUpdateStation(order.id, station, next)}>
-          {waiting.length ? `Aguarda ${waiting.join(", ")}` : next === "preparing" ? "Iniciar preparo" : "Marcar como pronto"}
-        </button>
-      )}
-      {station === "Todas" && order.status === "ready" &&
-        <button className="primary" disabled={disabled} onClick={() => onAdvance(order.id)}>Finalizar pedido</button>}
-    </article>
-  )
-}
-
-const stationOptions: StationFilter[] = ["Todas", ...stations]
 type ConnectionState = "connecting" | "online" | "offline"
 
 function Brand() {
@@ -201,8 +110,8 @@ function App() {
   const [apiError, setApiError] = useState("")
   const [refreshKey, setRefreshKey] = useState(0)
   const [savingOrder, setSavingOrder] = useState(false)
+  const [lastCreated, setLastCreated] = useState("")
   const [activeView, setActiveView] = useState<"orders" | "kitchen" | "menu">("orders")
-  const [stationFilter, setStationFilter] = useState<StationFilter>("Todas")
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [customer, setCustomer] = useState("")
   const [source, setSource] = useState<OrderSource>("Counter")
@@ -252,14 +161,6 @@ function App() {
   }, [])
 
   const activeOrders = useMemo(() => orders.filter((order) => order.status !== "completed"), [orders])
-  const visibleOrders = useMemo(() => {
-    const filtered = activeOrders.filter((order) => stationFilter === "Todas" || order.stationTasks.some((task) => task.station === stationFilter && task.status !== "ready"))
-    return filtered.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-  }, [activeOrders, stationFilter])
-  const lateCount = visibleOrders.filter((order) => timeUntil(order.promisedAt, clock) < 0 && order.status !== "ready").length
-  const preparingCount = visibleOrders.filter((order) => order.status === "preparing").length
-  const readyCount = visibleOrders.filter((order) => order.status === "ready").length
-
   if (!isPaired) return <DevicePairing onPaired={() => { setIsPaired(true); setRefreshKey((current) => current + 1) }} />
 
   if (assigned === undefined) return <main className="pairing-screen">
@@ -274,21 +175,12 @@ function App() {
 
   async function advanceOrder(id: string) {
     const current = orders.find((order) => order.id === id)
-    if (!current) return
+    if (current?.status !== "ready") return
     try {
-      await advanceOrderRequest(id, nextStatus(current.status))
+      await advanceOrderRequest(id, "completed")
       setApiError("")
     } catch (error) {
       setApiError(error instanceof Error ? error.message : "Não foi possível atualizar o pedido.")
-    }
-  }
-
-  async function updateStation(id: string, station: Station, status: StationTaskStatus) {
-    try {
-      await updateStationRequest(id, station, status)
-      setApiError("")
-    } catch (error) {
-      setApiError(error instanceof Error ? error.message : "Não foi possível atualizar a estação.")
     }
   }
 
@@ -344,12 +236,12 @@ function App() {
     setSavingOrder(true)
     try {
       await createOrderRequest(order)
+      setLastCreated(order.id)
       setShowNewOrder(false)
       setCustomer("")
       setDraft([])
       setCartMenu(null)
       setActiveView("orders")
-      setStationFilter("Todas")
       setApiError("")
     } catch (error) {
       setApiError(error instanceof Error ? error.message : "Não foi possível salvar o pedido.")
@@ -362,7 +254,6 @@ function App() {
     if (!window.confirm("Os pedidos atuais serão substituídos pelos pedidos de demonstração. Continuar?")) return
     try {
       await resetDemoOrders()
-      setStationFilter("Todas")
       setApiError("")
     } catch (error) {
       setApiError(error instanceof Error ? error.message : "Não foi possível restaurar a demonstração.")
@@ -374,44 +265,21 @@ function App() {
       <header className="bar">
         <Brand />
         <nav aria-label="Visualização">
-          <button aria-pressed={activeView === "orders"} onClick={() => { setActiveView("orders"); setStationFilter("Todas") }}>Pedidos</button>
+          <button aria-pressed={activeView === "orders"} onClick={() => setActiveView("orders")}>Pedidos</button>
           <button aria-pressed={activeView === "kitchen"} onClick={() => setActiveView("kitchen")}>Cozinha</button>
           {menu.canEdit && <button aria-pressed={activeView === "menu"} onClick={() => setActiveView("menu")}>Cardápio</button>}
         </nav>
         <Connection state={apiState} />
       </header>
       {activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} online={apiState === "online"} /> : <main className="queue">
-        <div className="heading">
-          <h1>{activeView === "orders" ? "Fila de pedidos" : "Cozinha"}</h1>
-          <button className="primary" disabled={apiState !== "online"} onClick={() => setShowNewOrder(true)}>Novo pedido</button>
-        </div>
-        {apiError && <div className="alert" role="alert">{apiError}
+        {apiError && (activeView !== "kitchen" || apiState === "offline") && <div className="alert" role="alert">{apiError}
           <button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</button>
         </div>}
-        <div className="stations" role="group" aria-label="Filtrar por estação">
-          {stationOptions.map(name => {
-            const count = name === "Todas" ? activeOrders.length : activeOrders.filter(order =>
-              order.stationTasks.some(task => task.station === name && task.status !== "ready")).length
-            return <button key={name} aria-pressed={stationFilter === name} onClick={() => setStationFilter(name)}>
-              {name === "Todas" ? "Todas" : stationNames[name]} <b>{count}</b>
-            </button>
-          })}
-        </div>
-        <div className="summary">
-          <span>{visibleOrders.length} na fila</span>
-          <span>{preparingCount} em preparo</span>
-          <span>{readyCount} {readyCount === 1 ? "pronto" : "prontos"}</span>
-          {lateCount > 0 && <strong className="late">{lateCount} fora do prazo</strong>}
-        </div>
-        <Demand orders={visibleOrders} station={stationFilter === "Todas" ? undefined : stationFilter} />
-        <section className={activeView === "orders" ? "tickets" : "tickets kitchen"} aria-label="Pedidos da fila">
-          {visibleOrders.map(order => <OrderCard key={order.id} order={order} station={stationFilter}
-            onAdvance={advanceOrder} onUpdateStation={updateStation} disabled={apiState !== "online"} clock={clock} />)}
-          {!visibleOrders.length && <p className="empty" role="status">
-            {apiState === "connecting" ? "Carregando pedidos…" : apiState === "offline" ? "Fila indisponível" : "Nenhum pedido pendente nesta fila."}
-          </p>}
-        </section>
-        <footer>Protótipo local {demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
+        {activeView === "kitchen"
+          ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />
+          : <OrdersBoard key={lastCreated} orders={activeOrders} clock={clock} online={apiState === "online"}
+              create={() => setShowNewOrder(true)} finish={advanceOrder} />}
+        <footer>Protótipo local {activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
       </main>}
 
       {showNewOrder && <dialog ref={openDialog} aria-labelledby="new-title" onCancel={event => {

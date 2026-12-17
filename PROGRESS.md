@@ -2,9 +2,9 @@
 
 ## Current roadmap
 
-**Milestone 15 — Menu management (software complete)**
+**Milestone 16 — Pedidos and Cozinha (software complete)**
 
-Milestone 16 is in progress. Separate Pedidos and Cozinha before staff roles and cashier workflows.
+Next is Milestone 17 — Staff roles and cashier workflows. General boards can currently switch between both views.
 
 ### Earlier milestones
 
@@ -83,17 +83,17 @@ Milestone 16 is in progress. Separate Pedidos and Cozinha before staff roles and
 
 - [ ] Repeat on the physical PC and phone over restaurant Wi-Fi with external internet disconnected.
 
-## Upcoming milestones
-
-**Milestone 16 — Separate order management from kitchen supervision**
+### Order management and kitchen supervision
 
 - [x] Prioritize actionable tickets by deadline, defer blocked packing and exclude finished prep from ingredient demand. All 9 Node tests passed.
-- [ ] Make **Pedidos** the attendant view for order entry, customer details, totals, fulfillment status and finalizing ready orders. Show station progress read-only. Move preparation controls and ingredient demand to the kitchen views.
-- [ ] Make **Cozinha** the supervisor view across all stations. Show workload, bottlenecks, overdue tickets, preparation priorities, timing, modifiers and ingredient demand. Allow starting and completing station tasks. Hide prices, order entry and finalization.
-- [ ] Keep **KDS** locked to one station with its own queue and local demand. Preserve server-side station restrictions and Packing dependencies.
-- [ ] Verify the same order across three screens from entry through preparation to handoff. Check live updates, reconnects and the controls visible on each screen.
+- [x] Make **Pedidos** the attendant view for order entry, customer details, totals, fulfillment status and finalizing ready orders. Show station progress read-only. Move preparation controls and ingredient demand to the kitchen views.
+- [x] Make **Cozinha** the supervisor view across all stations. Show workload, bottlenecks, overdue tickets, preparation priorities, timing, modifiers and ingredient demand. Allow starting and completing station tasks. Hide prices, order entry and finalization.
+- [x] Keep **KDS** locked to one station with its own queue and local demand. Preserve server-side station restrictions and Packing dependencies.
+- [x] Verify the same order across three screens from entry through preparation to handoff. Check live updates, reconnects and the controls visible on each screen.
 
-**After Milestone 16 — Staff roles and cashier workflows**
+## Upcoming milestones
+
+**Milestone 17 — Staff roles and cashier workflows**
 
 Complete receiving, waste, counts and stock reconciliation in the full inventory milestone.
 
@@ -166,3 +166,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Added Portuguese combo, route and choice editors with ingredient controls and new checkout controls for multi-select groups and component-specific customizations. Existing database/Chrome workflows passed, including restart and conflicting publishers. Dedicated combo and routing browser checks follow.
 - 2026-12-16 — Completed Milestone 15 software checks. Verified custom options, multi-station combos, ingredient removal, quantity limits, blocked invalid submissions, offline browser operation over the LAN listener, preserved accepted orders and all six station transitions. Adjusted checkout to distinguish included amounts from upgrades. Test products stayed in disposable databases. Physical restaurant phone and Wi-Fi checks remain pending.
 - 2026-12-16 — Scheduled the Pedidos and Cozinha split as Milestone 16, ahead of staff roles and cashier work. Dedicated KDS screens remain station-specific.
+
+- 2026-12-16 — Completed Milestone 16. Build, lint, 9 Node tests and Chrome checks against disposable PostgreSQL databases passed. Verified entry, search, filters, read-only progress, station-specific lines, packing restrictions, KDS authorization, reconnection after a missed update and ready handoff. Checked 320–1280 px layouts, all 29 products, six routes, combos, menu conflicts and restart persistence. A physical restaurant Wi-Fi check remains open.

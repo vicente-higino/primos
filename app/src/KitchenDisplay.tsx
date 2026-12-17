@@ -1,3 +1,4 @@
+import { dependencies } from "./kitchen"
 import { Demand, TicketLine } from "./Ingredients"
 import { useEffect, useState, type ReactNode } from "react"
 import { updateStationTask } from "./api"
@@ -35,15 +36,13 @@ function FullscreenButton() {
   </>
 }
 
-function Ticket({ order, station, clock, online }: Screen & { order: RestaurantOrder }) {
+export function Ticket({ order, station, clock, online, supervisor }: Screen & { order: RestaurantOrder; supervisor?: boolean }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const task = order.stationTasks.find(item => item.station === station)
   if (!task || task.status === "ready") return null
   const started = task.status === "preparing"
-  const waiting = station === "Packing" ? order.stationTasks
-    .filter(item => item.station !== station && item.status !== "ready")
-    .map(item => stationNames[item.station]) : []
+  const waiting = dependencies(order, station).map(name => stationNames[name])
   const remaining = timeUntil(order.promisedAt, clock)
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 
@@ -61,7 +60,7 @@ function Ticket({ order, station, clock, online }: Screen & { order: RestaurantO
 
   return <article className={`ticket kds-ticket ${remaining < 0 ? "overdue" : ""}`}>
     <header>
-      <h2>#{order.number}</h2>
+      <h2>{supervisor && stationNames[station] + " "}#{order.number}</h2>
       <strong className={remaining < 0 ? "late" : ""}>
         {remaining < 0 ? `${-remaining} min de atraso` : remaining === 0 ? "Prazo agora" : `Prazo ${due}`}
       </strong>
@@ -71,7 +70,7 @@ function Ticket({ order, station, clock, online }: Screen & { order: RestaurantO
       <span>Há {elapsedMinutes(order.createdAt, clock)} min</span>
     </div>
     <ul>
-      {order.lines.map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} />)}
+      {order.lines.filter(line => line.stations.includes(station)).map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} />)}
     </ul>
     {error && <p className="late" role="alert">Não foi possível atualizar. Confira a fila e tente novamente.</p>}
     <button disabled={!online || saving || waiting.length > 0} className={started ? "finish" : "primary"}

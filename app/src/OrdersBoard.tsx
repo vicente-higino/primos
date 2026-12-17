@@ -1,0 +1,91 @@
+import { useState } from "react"
+import type { OrderSource, OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
+import { TicketLine } from "./Ingredients"
+import { elapsedMinutes, money, stationNames, timeUntil } from "./ticketLabels"
+
+const statusLabels: Record<OrderStatus, string> = {
+  new: "Novo",
+  preparing: "Em preparo",
+  ready: "Pronto",
+  completed: "Concluído",
+}
+
+const sourceLabels: Record<OrderSource, string> = {
+  Counter: "Balcão",
+  WhatsApp: "WhatsApp",
+  iFood: "iFood",
+  Kiosk: "Totem",
+  Phone: "Telefone",
+}
+
+const taskStatusLabels: Record<StationTaskStatus, string> = { pending: "Aguardando", preparing: "Em preparo", ready: "Concluída" }
+
+function identification(order: RestaurantOrder) {
+  if (!order.id.startsWith("demo-")) return order.customer
+  return order.customer === "Walk-in" ? "Balcão" : order.customer.replace(/^Table /, "Mesa ")
+}
+
+type Actions = { online: boolean; clock: number; finish: (id: string) => Promise<void> }
+
+function OrderRow({ order, online, clock, finish }: Actions & { order: RestaurantOrder }) {
+  const [saving, setSaving] = useState(false)
+  const ready = order.status === "ready"
+  const remaining = timeUntil(order.promisedAt, clock)
+  const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+  const count = order.lines.reduce((total, line) => total + line.quantity, 0)
+  return <article className="order-row">
+    <div>
+      <h2>#{order.number} {identification(order)}</h2>
+      <small>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</small>
+    </div>
+    <div>
+      <strong className={order.status}>{statusLabels[order.status]}</strong>
+      <small>Há {elapsedMinutes(order.createdAt, clock)} min · <span className={!ready && remaining < 0 ? "late" : ""}>
+        {!ready && remaining < 0 ? `${-remaining} min de atraso` : `Prazo ${due}`}
+      </span></small>
+    </div>
+    <div className="tasks">
+      {order.stationTasks.map(item => <div key={item.station} className={item.status}>
+        {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
+      </div>)}
+    </div>
+    <strong className="order-total">{money(order.total)}</strong>
+    {ready && <button className="primary" disabled={!online || saving} onClick={async () => {
+      setSaving(true)
+      try { await finish(order.id) } finally { setSaving(false) }
+    }}>{saving ? "Finalizando…" : "Finalizar pedido"}</button>}
+    <details>
+      <summary>{count} {count === 1 ? "item" : "itens"} · Detalhes</summary>
+      <ul>{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
+    </details>
+  </article>
+}
+
+export default function OrdersBoard({ orders, create, ...actions }: Actions & { orders: RestaurantOrder[]; create: () => void }) {
+  const [query, setQuery] = useState("")
+  const [status, setStatus] = useState<OrderStatus | "">("")
+  const search = query.trim().toLowerCase()
+  const visible = orders.filter(order => (!status || order.status === status)
+    && ("#" + order.number + " " + identification(order)).toLowerCase().includes(search))
+    .sort((a, b) => Number(b.status === "ready") - Number(a.status === "ready") || Date.parse(a.createdAt) - Date.parse(b.createdAt))
+  return <>
+    <div className="heading">
+      <h1>Pedidos</h1>
+      <button className="primary" disabled={!actions.online} onClick={create}>Novo pedido</button>
+    </div>
+    <div className="order-search">
+      <input type="search" aria-label="Buscar pedido" placeholder="Número, nome ou mesa" value={query} onChange={event => setQuery(event.target.value)} />
+      <div className="stations" role="group" aria-label="Situação do pedido">
+        {(["", "new", "preparing", "ready"] as const).map(value =>
+          <button key={value} aria-pressed={status === value} onClick={() => setStatus(value)}>
+            {value ? statusLabels[value] : "Todos"} <b>{orders.filter(o => !value || o.status === value).length}</b>
+          </button>)}
+      </div>
+    </div>
+    <section aria-label="Pedidos da fila">
+      {visible.map(order => <OrderRow key={order.id} order={order} {...actions} />)}
+      {!visible.length && <p className="empty" role="status">{!actions.online ? "Fila indisponível" :
+        orders.length ? "Nenhum pedido encontrado." : "Nenhum pedido pendente."}</p>}
+    </section>
+  </>
+}

@@ -25,3 +25,9 @@ export const stationNames: Record<Station, string> = {
   Grill: "Chapa", Fryer: "Fritura", Drinks: "Bebidas",
   HotDog: "Cachorro-quente", Pizza: "Pizza", Packing: "Embalagem",
 }
+
+const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
+
+export function money(value: number) {
+  return currency.format(value)
+}
