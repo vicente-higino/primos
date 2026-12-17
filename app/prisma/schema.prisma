@@ -164,6 +164,7 @@ model Staff {
 }
 
 model StaffSession {
+  id Int @unique @default(autoincrement())
   hash String @id
   deviceId String
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
@@ -211,6 +212,7 @@ model Payment {
   paidAt DateTime @default(now()) @db.Timestamptz(3)
   deviceId String
 
+  @@index([paidAt])
   @@index([reversedBy])
   @@index([orderId])
   @@index([shiftId])
@@ -235,4 +237,14 @@ model CashMovement {
 
   @@index([actor])
   @@index([shiftId])
+}
+
+model ManagementEvent {
+  id Int @id @default(autoincrement())
+  actor String
+  deviceId String?
+  action String
+  target String
+  detail String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

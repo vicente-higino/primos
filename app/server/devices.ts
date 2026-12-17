@@ -1,3 +1,4 @@
+import { manage, ManagementError } from "./manager.ts"
 import { db } from "./db.ts"
 
 const [action, deviceId] = process.argv.slice(2)
@@ -9,10 +10,12 @@ try {
     if (!devices.length) console.log("No paired devices.")
     for (const device of devices) console.log([device.id, device.name, device.station ?? "General", device.createdAt.toISOString()].join("\t"))
   } else if (action === "revoke" && deviceId) {
-    const { count } = await db.device.deleteMany({ where: { id: deviceId } })
-    if (count) console.log("Device revoked.")
-    else {
-      console.error("Device not found.")
+    try {
+      await manage({ action: "revokeDevice", id: deviceId }, "terminal")
+      console.log("Device revoked.")
+    } catch (error) {
+      if (!(error instanceof ManagementError)) throw error
+      console.error(error.message)
       process.exitCode = 1
     }
   } else {

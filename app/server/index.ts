@@ -1,3 +1,4 @@
+import { manage, ManagementError, managerData } from "./manager.ts"
 import { CashError, drawer, history, recordCash } from "./cash.ts"
 import { employee, signIn, signOut } from "./access.ts"
 import { permissions } from "../src/staff.ts"
@@ -191,7 +192,11 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       const deviceName = typeof pairingBody.deviceName === "string" && pairingBody.deviceName.trim()
         ? pairingBody.deviceName.trim().slice(0, 60)
         : "Dispositivo"
-      await db.device.create({ data: { id: deviceId, name: deviceName, station: station ?? null, tokenHash: hashToken(token).toString("hex") } })
+      await db.$transaction([
+        db.device.create({ data: { id: deviceId, name: deviceName, station: station ?? null, tokenHash: hashToken(token).toString("hex") } }),
+        db.managementEvent.create({ data: { actor: "Código de pareamento", deviceId, action: "Tela pareada", target: deviceName, detail: deviceId } }),
+      ])
+      ordersChanged()
       pairingAttempts.delete(ip)
       return send(response, 201, { token, deviceId, deviceName })
     } catch (error) {
@@ -212,6 +217,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   if (!assigned && path === "/api/session") {
     if (request.method === "DELETE") {
       await signOut(device.id, token)
+      ordersChanged()
       return send(response, 200, { ok: true })
     }
     if (request.method === "POST") {
@@ -227,6 +233,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       const session = await signIn(device.id, body.login, body.secret)
       if (!session) return send(response, 403, { error: "Usuário ou senha inválidos." })
       pairingAttempts.delete(bucket)
+      ordersChanged()
       return send(response, 200, session)
     }
   }
@@ -238,6 +245,24 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   if (request.method === "GET" && path === "/api/events") {
     subscribe(response, device.id, staff ? hashToken(token).toString("hex") : undefined)
     return
+  }
+  if (path === "/api/manager") {
+    if (!access?.manage || !staff) return forbidden()
+    const operator = { login: staff.login, deviceId: device.id, hash: hashToken(token).toString("hex") }
+    if (request.method === "GET") return send(response, 200, await managerData(operator))
+    if (request.method === "POST") {
+      try {
+        const body = await readJson(request)
+        if (!isRecord(body)) return send(response, 400, { error: "Dados inválidos." })
+        const result = await manage(body, operator)
+        ordersChanged()
+        return send(response, 200, result)
+      } catch (error) {
+        if (error instanceof ManagementError) return send(response, 409, { error: error.message })
+        if (error instanceof SyntaxError) return send(response, 400, { error: "Dados inválidos." })
+        throw error
+      }
+    }
   }
   const canEdit = access?.manage && loopbackHosts.has(request.socket.remoteAddress ?? "")
   if (request.method === "GET" && (path === "/api/orders" || path === "/api/queue")) {

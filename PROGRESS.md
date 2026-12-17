@@ -4,7 +4,7 @@
 
 **Milestone 18 — Cashier corrections and history (software complete)**
 
-Next is Milestone 19 — Manager panel (Painel do gerente). Physical restaurant Wi-Fi testing remains open.
+Milestone 19 — Manager panel (Painel do gerente) is in progress. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -108,7 +108,7 @@ Next is Milestone 19 — Manager panel (Painel do gerente). Physical restaurant 
 
 **Milestone 19 — Manager panel (Painel do gerente)**
 
-Proposed scope
+- [x] Add manager-only APIs, daily receipt totals, public session IDs and a durable log for access changes.
 
 - [ ] Show daily sales by payment method, open orders, overdue kitchen tickets and current drawer status.
 - [ ] Let managers review shift history, discrepancies, reversals, withdrawals and adjustments using the records from Milestone 18. Link each entry to its operator and timestamp.
@@ -204,3 +204,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Added Portuguese correction controls and paginated shift history. The order lock checks the handoff state again before reversal. Build, lint, 13 Node tests and isolated Chrome/PostgreSQL checks passed for audited reversals, cash-to-Pix re-payment, completed orders, balance differences, withdrawals, simultaneous writes, staff access, 11 closed shifts, mobile layouts and restart persistence. Shared upgrade pending.
 
 - 2026-12-16 — Completed Milestone 18 verification. Backed up the shared local database under ignored app/data, checked the backup catalog, deployed migration 007 and compared row counts and checksums for all original payment fields, shifts, orders, order and station events, devices, menu revisions and staff. All matched, including the three existing receipts. Existing browser checks passed for accounts, checkout, 29 menu products, combos, six stations, KDS and SSE recovery. No physical restaurant Wi-Fi or payment-provider test was performed.
+
+- 2026-12-16 — Milestone 19 API checkpoint. Migration 008 applied to isolated PostgreSQL. Build, lint, manager snapshot and permissions checks passed for all four staff roles and KDS. Checked self-lockout protection and credential exclusion. Interface and shared deployment pending.
