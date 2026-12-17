@@ -1,0 +1,135 @@
+import { useState, type FormEvent } from "react"
+import { changeAccess } from "./api"
+import type { ManagementCommand, ManagerData } from "./manager"
+import { roles } from "./staff"
+import { stationNames } from "./ticketLabels"
+
+const when = (date: string) => new Date(date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
+type Prompt = { title: string; description: string; command: ManagementCommand }
+type Props = {
+  page: "Equipe" | "Dispositivos" | "Registro"
+  data: ManagerData
+  login: string
+  online: boolean
+  refresh: () => void
+}
+
+function show(dialog: HTMLDialogElement | null) {
+  dialog?.showModal()
+  return () => dialog?.close()
+}
+
+function Confirmation({ prompt, online, refresh, close }: Pick<Props, "online" | "refresh"> & { prompt: Prompt; close: () => void }) {
+  const [command, setCommand] = useState(prompt.command)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [secret, setSecret] = useState("")
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy || !online) return
+    setBusy(true)
+    setError("")
+    try {
+      const response = await changeAccess(command)
+      refresh()
+      if (response.secret) setSecret(response.secret)
+      else close()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Não foi possível salvar a alteração.")
+    } finally { setBusy(false) }
+  }
+  const sameRole = command.action === "role" && "role" in prompt.command && command.role === prompt.command.role
+  return <dialog ref={show} aria-labelledby="access-title" onCancel={e => busy ? e.preventDefault() : close()}>
+    {secret ? <div className="access-prompt">
+      <h2 id="access-title">Senha de {"login" in command && command.login}</h2>
+      <p>Entregue a senha em particular. Ela só aparece agora.</p>
+      <code>{secret}</code>
+      <button className="primary" onClick={close}>Concluir</button>
+    </div> : <form className="access-prompt" onSubmit={submit}>
+      <h2 id="access-title">{prompt.title}</h2>
+      <p>{prompt.description}</p>
+      {command.action === "add" && <label className="field-label">Usuário
+        <input autoCapitalize="none" autoComplete="off" value={command.login} minLength={2} maxLength={32} required
+          onChange={e => setCommand({ ...command, login: e.target.value.trim().toLowerCase() })} />
+      </label>}
+      {(command.action === "add" || command.action === "role") && <label className="field-label">Função
+        <select value={command.role} onChange={e => {
+          const role = Object.keys(roles).find((key): key is keyof typeof roles => key === e.target.value)
+          if (role) setCommand({ ...command, role })
+        }}>
+          {Object.entries(roles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>}
+      {command.action === "rename" && <label className="field-label">Nome da tela
+        <input required maxLength={60} value={command.name} onChange={e => setCommand({ ...command, name: e.target.value })} />
+      </label>}
+      {!online && <p role="alert">Aguarde a reconexão para salvar.</p>}
+      {error && <p role="alert" className="late">{error}</p>}
+      <div className="stations">
+        <button type="button" disabled={busy} onClick={close}>Cancelar</button>
+        <button className="primary" disabled={busy || sameRole || !online}>{busy ? "Salvando…" : "Confirmar"}</button>
+      </div>
+    </form>}
+  </dialog>
+}
+
+export default function AccessPanel({ page, data, login, online, refresh }: Props) {
+  const [prompt, ask] = useState<Prompt>()
+  if (page === "Registro") return <section className="management-list">
+    <h2>Últimas alterações de acesso</h2>
+    <p>Até 50 registros recentes.</p>
+    {data.events.map(event => <div key={event.id} className="management-row">
+      <div><b>{event.action} · {event.target}</b><small>{event.detail}</small></div>
+      <div>{event.actor}<small>{when(event.createdAt)}</small></div>
+    </div>)}
+    {!data.events.length && <p>Nenhuma alteração registrada.</p>}
+  </section>
+  return <>
+    <fieldset className="management-list" disabled={!online}>
+      {page === "Equipe" ? <>
+        <div className="management-row">
+          <h2>Contas da equipe</h2>
+          <button className="primary" onClick={() => ask({ title: "Adicionar funcionário", description: "Escolha a função para gerar uma senha individual.",
+            command: { action: "add", login: "", role: "attendant" } })}>Adicionar funcionário</button>
+        </div>
+        {data.accounts.map(account => <div className="management-row" key={account.login}>
+          <div><b>{account.login}{login === account.login && " · Você"}</b>
+            <small>{roles[account.role]} · {account.enabled ? "Ativa" : "Desativada"}</small>
+          </div>
+          {account.login !== login && <div className="stations">
+            <button onClick={() => ask({ title: "Alterar função de " + account.login, description: "As sessões atuais serão encerradas.",
+              command: { action: "role", login: account.login, role: account.role } })}>Alterar função</button>
+            <button onClick={() => ask({ title: "Gerar nova senha para " + account.login,
+              description: "A conta ficará ativa com uma nova senha. As sessões anteriores serão encerradas.",
+              command: { action: "reset", login: account.login } })}>{account.enabled ? "Redefinir senha" : "Reativar"}</button>
+            {account.enabled && <button onClick={() => ask({ title: "Desativar " + account.login + "?", description: "O acesso será interrompido em todas as telas. O histórico será mantido.",
+              command: { action: "disable", login: account.login } })}>Desativar</button>}
+          </div>}
+        </div>)}
+      </> : <>
+        <h2>Telas pareadas</h2>
+        <p>Para trocar de estação, revogue a tela e faça o pareamento novamente.</p>
+        {data.devices.map(device => <div key={device.id} className="device-entry">
+          <div className="management-row">
+            <div><b>{device.name}{device.current && " · Esta tela"}</b>
+              <small>{device.station ? "KDS · " + stationNames[device.station] : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
+            </div>
+            <div className="stations">
+              <button onClick={() => ask({ title: "Renomear dispositivo", description: "Use um nome que identifique a tela no restaurante.",
+                command: { action: "rename", id: device.id, name: device.name } })}>Renomear</button>
+              {!device.current && <button onClick={() => ask({ title: "Revogar " + device.name + "?", description: "O dispositivo perderá o acesso até um novo pareamento.",
+                command: { action: "revokeDevice", id: device.id } })}>Revogar tela</button>}
+            </div>
+          </div>
+          {device.logins.map(session => <div key={session.id} className="management-row session-row">
+            <span>{session.login} · #{session.id}<small>Expira em {when(session.expiresAt)}</small></span>
+            {session.current ? <b>Sessão atual</b> : <button onClick={() => ask({ title: "Encerrar sessão de " + session.login + "?",
+              description: device.name + " continuará pareada. Será preciso entrar novamente.",
+              command: { action: "revokeSession", id: session.id } })}>Encerrar sessão</button>}
+          </div>)}
+        </div>)}
+      </>}
+    </fieldset>
+    {prompt && <Confirmation prompt={prompt} online={online} refresh={refresh} close={() => ask(undefined)} />}
+  </>
+}

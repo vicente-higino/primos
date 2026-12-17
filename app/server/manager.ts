@@ -9,8 +9,8 @@ export class ManagementError extends Error {}
 
 type Operator = { login: string; deviceId: string; hash: string }
 
-async function dailySales() {
-  const rows = await db.$queryRaw<{ day: string; method: Method | null; total: Prisma.Decimal; count: number }[]>`
+export async function dailySales(tx: Prisma.TransactionClient = db) {
+  const rows = await tx.$queryRaw<{ day: string; method: Method | null; total: Prisma.Decimal; count: number }[]>`
     WITH local_day AS (SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date AS day)
     SELECT to_char(day, 'YYYY-MM-DD') AS day, method, COALESCE(sum(amount), 0) AS total, count(p.id)::int AS count
     FROM local_day LEFT JOIN "Payment" p ON p."reversedAt" IS NULL

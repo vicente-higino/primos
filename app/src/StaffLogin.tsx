@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { login } from "./api"
+import { ApiError, clearDeviceToken, login } from "./api"
 
 export default function StaffLogin() {
   const [busy, setBusy] = useState(false)
@@ -12,6 +12,11 @@ export default function StaffLogin() {
       await login(String(fields.get("login")).trim().toLowerCase(), String(fields.get("secret")))
       window.location.reload()
     } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) {
+        clearDeviceToken()
+        window.location.reload()
+        return
+      }
       setError(reason instanceof Error ? reason.message : "Falha ao entrar.")
       setBusy(false)
     }

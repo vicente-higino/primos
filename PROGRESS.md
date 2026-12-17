@@ -110,10 +110,10 @@ Milestone 19 — Manager panel (Painel do gerente) is in progress. Physical rest
 
 - [x] Add manager-only APIs, daily receipt totals, public session IDs and a durable log for access changes.
 
-- [ ] Show daily sales by payment method, open orders, overdue kitchen tickets and current drawer status.
-- [ ] Let managers review shift history, discrepancies, reversals, withdrawals and adjustments using the records from Milestone 18. Link each entry to its operator and timestamp.
-- [ ] Manage staff accounts, roles and paired devices, including session and device revocation. Record who made each change.
-- [ ] Enforce manager access on the server. Verify that other roles and KDS devices cannot access the panel or its API, and reconcile displayed totals against the cashier history.
+- [x] Show daily sales by payment method, open orders, overdue kitchen tickets and current drawer status.
+- [x] Let managers review shift history, discrepancies, reversals, withdrawals and adjustments using the records from Milestone 18. Link each entry to its operator and timestamp.
+- [x] Manage staff accounts, roles and paired devices, including session and device revocation. Record who made each change.
+- [x] Enforce manager access on the server. Verify that other roles and KDS devices cannot access the panel or its API, and reconcile displayed totals against the cashier history.
 
 **Future inventory work**
 
@@ -208,3 +208,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Milestone 19 API checkpoint. Migration 008 applied to isolated PostgreSQL. Build, lint, manager snapshot and permissions checks passed for all four staff roles and KDS. Checked self-lockout protection and credential exclusion. Interface and shared deployment pending.
 
 - 2026-12-16 — Found a three-hour receipt drift near the local day boundary. Migration 009 converts earlier PostgreSQL timestamp values to the instants the Prisma adapter exposed. New connections use UTC. Restored an isolated backup, applied 008 and 009, then verified identical application-level checksums for all original fields across 13 models. Daily reporting matched R$101 over two shifts and excluded the prior-day payment.
+
+- 2026-12-16 — Built Gestão with Hoje, Turnos, Equipe, Dispositivos and Registro. Verified manager-only access, secret exclusion, payment breakdowns, open orders, late work, staff changes, session expiry display, live revocation, device renaming, pairing revocation, audit attribution and 320–1280 px layouts. Build, lint, 13 Node tests, the PostgreSQL cutoff test and all five earlier Chrome suites passed. Shared deployment pending.

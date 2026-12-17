@@ -1,3 +1,4 @@
+import ManagerPanel from "./ManagerPanel"
 import CashBoard from "./CashBoard"
 import type { Drawer } from "./cash"
 import StaffLogin from "./StaffLogin"
@@ -119,7 +120,7 @@ function App() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
-  const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu">("orders")
+  const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu" | "manager">("orders")
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [customer, setCustomer] = useState("")
   const [source, setSource] = useState<OrderSource>("Counter")
@@ -296,6 +297,7 @@ function App() {
           {access.prepare && <button aria-pressed={activeView === "kitchen"} onClick={() => setActiveView("kitchen")}>Cozinha</button>}
           {access.cash && <button aria-pressed={activeView === "cash"} onClick={() => { setSelectedOrder(""); setActiveView("cash") }}>Caixa</button>}
           {menu.canEdit && <button aria-pressed={activeView === "menu"} onClick={() => setActiveView("menu")}>Cardápio</button>}
+          {access.manage && <button aria-pressed={activeView === "manager"} onClick={() => setActiveView("manager")}>Gestão</button>}
         </nav>
         <Connection state={apiState} />
         {operator}
@@ -304,7 +306,10 @@ function App() {
         {apiError && (activeView !== "kitchen" || apiState === "offline") && <div className="alert" role="alert">{apiError}
           <button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</button>
         </div>}
-        {access.cash && activeView === "cash"
+        {access.manage && activeView === "manager"
+          ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} clock={clock}
+              open={view => setActiveView(view)} />
+          : access.cash && activeView === "cash"
           ? <CashBoard orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={selectedOrder} />
           : access.prepare && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />

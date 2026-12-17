@@ -1,3 +1,4 @@
+import type { ManagerData, ManagementCommand } from "./manager"
 import type { CashCommand, Drawer } from "./cash"
 import type { Employee } from "./staff"
 const sessionKey = "primos-staff"
@@ -199,4 +200,12 @@ export function recordCash(command: CashCommand) {
 export function shiftHistory(before?: number) {
   const query = before === undefined ? "" : "?before=" + before
   return request<{ shifts: Drawer[]; more: boolean }>("/api/cash/history" + query)
+}
+
+export function getManagement(signal: AbortSignal) {
+  return request<ManagerData>("/api/manager", { signal })
+}
+
+export function changeAccess(command: ManagementCommand) {
+  return request<{ secret?: string }>("/api/manager", { method: "POST", body: JSON.stringify(command) })
 }
