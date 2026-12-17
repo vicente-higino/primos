@@ -131,6 +131,14 @@ Scope for the restaurant's own delivery team
 
 - [ ] Track receiving, recipe-based consumption, waste, physical counts and stock reconciliation.
 
+**Milestone 22 — Delivery areas, fees and time estimates (Áreas de entrega)**
+
+- [ ] Let managers set the restaurant's default delivery fee in reais and default time to arrival in minutes.
+- [ ] Let managers draw, name, edit and disable delivery areas on a map. Each area can override the fee and time independently or use the restaurant defaults.
+- [ ] In Pedidos, match the delivery location to an area and show the selected area, fee, estimated arrival and updated total before submission. Flag ambiguous or out-of-area locations for review.
+- [ ] Keep saved areas and defaults available on-site for manual selection when maps or address lookup are offline. Preserve the accepted fee and promised arrival on existing orders when settings change.
+- [ ] Verify default and area-specific pricing, boundary addresses, offline selection and reconciliation with Caixa.
+
 ## Pre-launch milestones
 
 **Milestone 14 — Local HTTPS with Caddy (deferred until final rollout preparation)**
