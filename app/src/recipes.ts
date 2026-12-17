@@ -187,10 +187,14 @@ export function partsFor(line: OrderLine) {
 export function demand(orders: RestaurantOrder[], station?: Station) {
   const totals = new Map<string, number>()
   for (const order of orders) {
-    if (!["new", "preparing", "ready"].includes(order.status)) continue
+    if (order.status !== "new" && order.status !== "preparing") continue
+    const finished = new Set(order.stationTasks.filter(task => task.status === "ready").map(task => task.station))
+    if (station && finished.has(station)) continue
     for (const line of order.lines) {
       for (const part of partsFor(line)) {
         if (!part.amount || (station && station !== "Packing" && part.station !== station)) continue
+        // Packing checks the full contents. Production counts only unfinished work.
+        if (station !== "Packing" && finished.has(part.station)) continue
         const key = part.name + " (" + part.unit + ")"
         totals.set(key, (totals.get(key) ?? 0) + part.amount * line.quantity)
       }

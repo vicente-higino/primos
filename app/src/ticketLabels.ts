@@ -5,7 +5,8 @@ export function elapsedMinutes(date: string, clock: number): number {
 }
 
 export function timeUntil(date: string, clock: number): number {
-  return Math.ceil((new Date(date).getTime() - clock) / 60_000)
+  const minutes = (Date.parse(date) - clock) / 60_000
+  return minutes < 0 ? Math.floor(minutes) : Math.ceil(minutes)
 }
 
 const menuLabels = new Map([

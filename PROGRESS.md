@@ -4,7 +4,7 @@
 
 **Milestone 15 — Menu management (software complete)**
 
-Next is Milestone 16 — Separate Pedidos and Cozinha before staff roles and cashier workflows.
+Milestone 16 is in progress. Separate Pedidos and Cozinha before staff roles and cashier workflows.
 
 ### Earlier milestones
 
@@ -87,6 +87,7 @@ Next is Milestone 16 — Separate Pedidos and Cozinha before staff roles and cas
 
 **Milestone 16 — Separate order management from kitchen supervision**
 
+- [x] Prioritize actionable tickets by deadline, defer blocked packing and exclude finished prep from ingredient demand. All 9 Node tests passed.
 - [ ] Make **Pedidos** the attendant view for order entry, customer details, totals, fulfillment status and finalizing ready orders. Show station progress read-only. Move preparation controls and ingredient demand to the kitchen views.
 - [ ] Make **Cozinha** the supervisor view across all stations. Show workload, bottlenecks, overdue tickets, preparation priorities, timing, modifiers and ingredient demand. Allow starting and completing station tasks. Hide prices, order entry and finalization.
 - [ ] Keep **KDS** locked to one station with its own queue and local demand. Preserve server-side station restrictions and Packing dependencies.
