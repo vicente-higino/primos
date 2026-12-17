@@ -4,7 +4,7 @@
 
 **Milestone 15 — Menu management (software complete)**
 
-Next up are staff roles and cashier workflows.
+Next is Milestone 16 — Separate Pedidos and Cozinha before staff roles and cashier workflows.
 
 ### Earlier milestones
 
@@ -85,7 +85,14 @@ Next up are staff roles and cashier workflows.
 
 ## Upcoming milestones
 
-**Following menu management — Staff roles and cashier workflows**
+**Milestone 16 — Separate order management from kitchen supervision**
+
+- [ ] Make **Pedidos** the attendant view for order entry, customer details, totals, fulfillment status and finalizing ready orders. Show station progress read-only. Move preparation controls and ingredient demand to the kitchen views.
+- [ ] Make **Cozinha** the supervisor view across all stations. Show workload, bottlenecks, overdue tickets, preparation priorities, timing, modifiers and ingredient demand. Allow starting and completing station tasks. Hide prices, order entry and finalization.
+- [ ] Keep **KDS** locked to one station with its own queue and local demand. Preserve server-side station restrictions and Packing dependencies.
+- [ ] Verify the same order across three screens from entry through preparation to handoff. Check live updates, reconnects and the controls visible on each screen.
+
+**After Milestone 16 — Staff roles and cashier workflows**
 
 Complete receiving, waste, counts and stock reconciliation in the full inventory milestone.
 
@@ -157,3 +164,4 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Extended menu revision validation, pricing and route generation for bounded group choices, quantity-based combos and ingredient/option destinations. Standard component choices are included and upgrades multiply by quantity. Sold-out components disable combos. Build, lint and five Node checks passed. Editing and ordering controls follow.
 - 2026-12-16 — Added Portuguese combo, route and choice editors with ingredient controls and new checkout controls for multi-select groups and component-specific customizations. Existing database/Chrome workflows passed, including restart and conflicting publishers. Dedicated combo and routing browser checks follow.
 - 2026-12-16 — Completed Milestone 15 software checks. Verified custom options, multi-station combos, ingredient removal, quantity limits, blocked invalid submissions, offline browser operation over the LAN listener, preserved accepted orders and all six station transitions. Adjusted checkout to distinguish included amounts from upgrades. Test products stayed in disposable databases. Physical restaurant phone and Wi-Fi checks remain pending.
+- 2026-12-16 — Scheduled the Pedidos and Cozinha split as Milestone 16, ahead of staff roles and cashier work. Dedicated KDS screens remain station-specific.
