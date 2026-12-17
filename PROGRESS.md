@@ -4,7 +4,7 @@
 
 **Milestone 17 — Staff roles and cashier workflows (software complete)**
 
-Proposed next milestone is cashier corrections and shift history. Physical restaurant Wi-Fi testing remains open.
+Milestone 18 covers cashier corrections and shift history. Milestone 19 follows with a manager panel. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -100,9 +100,20 @@ Proposed next milestone is cashier corrections and shift history. Physical resta
 
 ## Upcoming milestones
 
-**Proposed Milestone 18 — Cashier corrections and history**
+**Milestone 18 — Cashier corrections and history**
 
 - [ ] Add a shift history browser, audited manager reversals, withdrawals and float adjustments. Preserve original payments and order events.
+
+**Milestone 19 — Manager panel (Painel do gerente)**
+
+Proposed scope
+
+- [ ] Show daily sales by payment method, open orders, overdue kitchen tickets and current drawer status.
+- [ ] Let managers review shift history, discrepancies, reversals, withdrawals and adjustments using the records from Milestone 18. Link each entry to its operator and timestamp.
+- [ ] Manage staff accounts, roles and paired devices, including session and device revocation. Record who made each change.
+- [ ] Enforce manager access on the server. Verify that other roles and KDS devices cannot access the panel or its API, and reconcile displayed totals against the cashier history.
+
+**Future inventory work**
 
 Complete receiving, waste, counts and stock reconciliation in the full inventory milestone.
 
