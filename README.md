@@ -98,7 +98,7 @@ After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run bui
 2. On the kitchen device choose **Função desta tela** and select **KDS · Chapa**, **Fritura**, **Bebidas**, **Cachorro-quente**, **Pizza** or **Embalagem**. Enter the terminal pairing code. Use **Tela cheia** where supported. Browser fullscreen may require another tap after reload.
 3. Work from the earliest deadline. Tap **Iniciar preparo**, then **Marcar como pronto**. Packing shows which stations must finish first. Offline screens pause actions and reload the queue after reconnecting.
 
-The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke its token from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system. Anyone with the server pairing code can register a new general board.
+The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke it under **Gestão → Dispositivos** or from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system. Anyone with the server pairing code can register a new general board.
 
 ## Recipes and demand (Milestone 13)
 
@@ -148,6 +148,22 @@ Back up PostgreSQL and stop the old app before upgrading. Run `npm run db:deploy
 - Before handoff, reversal returns the order to **A receber**. The drawer owner can record the correct payment. A reversal after handoff leaves the completed order final and prevents another payment. Corrections cannot change closed shifts.
 - **Histórico de turnos** shows closed shifts newest first. Cashiers see shifts they opened and managers see all shifts. Select a shift to inspect the opening float, net totals by method, cash adjustments, counted amount, difference and receipts. Use **Carregar anteriores** for older shifts.
 
+## Manager panel (Milestone 19)
+
+Sign in on a general board as a manager and select **Gestão**. Staff accounts, device pairings and menu publishing have separate controls. The menu editor still requires a manager connecting from loopback.
+
+- **Hoje** shows daily sales by tender, open orders, overdue station tasks and current drawer status. Receipts count on their original payment date in America/Sao_Paulo. Reversed receipts are excluded. Drawer float, deposits and withdrawals affect expected physical cash only. The dashboard updates with live order snapshots.
+- **Turnos** opens read-only statements for the active drawer and closed shifts. Use **Caixa** for corrections.
+- **Equipe** creates accounts, changes roles, resets passwords, disables accounts and reactivates them with a new password. Save the generated password privately when displayed. A change to an existing account signs it out across devices. Another manager must edit your account. The server CLI remains available for recovery.
+- **Dispositivos** lists pairings and unexpired sessions, including tabs that may have closed. Ending a session keeps the device paired. Revoking the device ends its sessions and requires pairing again. Rename a screen to identify its location. Use another screen to revoke the current device.
+- **Registro** shows the 50 most recent access changes with actor, target and time. Terminal commands and pairing-code registrations are labeled by source because they have no signed-in operator. Earlier actions are not backfilled.
+
+### Upgrading to the manager panel
+
+Stop old API processes, back up PostgreSQL, then run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/` before restarting. Migration 008 adds session identifiers and the access log. Migration 009 normalizes existing timestamps for UTC Prisma connections. It assumes existing data was written by this app using the same PostgreSQL session time zone as the migration. For external imports or a changed database time zone, review a restored copy before upgrading. The app still uses São Paulo calendar days for reporting.
+
+To verify the cutoff with PostgreSQL running, run `node --test tests/manager.integration.ts`. The test uses an isolated temporary payment table.
+
 ## Menu management (Milestone 15)
 
 When upgrading, stop the old API and run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/`. The API imports the initial catalog once on startup. You can also run `npm run db:menu` before startup. Rerunning the importer preserves published revisions. The demo reset uses the original sample orders and does not reset the menu.
@@ -189,11 +205,11 @@ Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. A device-management screen, channel/payment/fiscal integrations, and stock ledger are not implemented. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Channel, payment and fiscal integrations and the stock ledger remain future work. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 19 adds live sales reporting and manager controls for staff and devices. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
