@@ -15,6 +15,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
   const item = productFor(menuItems, line.productId)
   const { extraTotal } = previewLine(line, menuItems)
   const pizza = usesHalves(item)
+  const removedCount = item.removable.filter(name => line.changes["-" + name]).length
   function choose(key: string, value: string) {
     const changes = { ...line.changes }
     if (value) changes[key] = value
@@ -75,12 +76,12 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       </div>
     })}
     {item.removable.length > 0 && <details>
-      <summary>Retirar ingredientes</summary>
+      <summary>Retirar ingredientes <span className="removal-count">{removedCount}/{item.removable.length}</span></summary>
       <div className="remove-grid">{item.removable.map(name => {
         const key = "-" + name
         return <button type="button" key={name} aria-pressed={!!line.changes[key]}
           onClick={() => choose(key, line.changes[key] ? "" : "remove")}>
-          {line.changes[key] ? "Sem " + name.toLowerCase() : name}
+          {name}
         </button>
       })}</div>
     </details>}
@@ -232,7 +233,7 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
                 <button type="button" disabled={line.quantity >= 1000} aria-label={"Aumentar " + line.name} onClick={() => replace({ ...line, quantity: line.quantity + 1 })}>＋</button>
               </div>
             </div>
-            {instructions && <p className="note">{instructions}</p>}
+            {!open && instructions && <p className="note">{instructions}</p>}
             {!open && line.notes && <p>{line.notes}</p>}
             {missing.length > 0 && <button className="late edit-line" type="button" onClick={() => edit(line.id)}>Escolha: {missing.join(", ")}</button>}
             {open && <Options menuItems={menuItems} line={line} update={replace} />}

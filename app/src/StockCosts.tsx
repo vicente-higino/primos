@@ -45,7 +45,7 @@ function Cost({item,items,stock}:{item:MenuItem;items:MenuItem[];stock:StockItem
         })}
       </> : <p>Complete as opções para calcular o custo.</p>}
     </div>
-    <div>
+    <div className="stock-customization">
       <h2>Personalização</h2>
       <Options menuItems={items} line={line} hideNotes update={l=>setChoices(l.changes)} />
     </div>

@@ -23,7 +23,7 @@ button, input, select, summary, label:has(input[type=checkbox]) {
   touch-action: manipulation;
   scroll-margin-block: 12px;
 }
-button:enabled:active, summary:active { box-shadow: inset 0 0 0 3px var(--green); }
+button:enabled:active, summary:active { box-shadow: inset 0 0 0 3px currentColor; }
 button:disabled, fieldset:disabled { cursor: default; }
 button.caution:enabled { color: #982910; border-color: #d39786; }
 button.caution:hover:enabled { background: #fff0ea; }
@@ -33,7 +33,7 @@ button.caution:hover:enabled { background: #fff0ea; }
 body:has(dialog[open]) { overflow: hidden; }
 dialog { overscroll-behavior: contain; }
 dialog :focus-visible, .unpaid-orders :focus-visible { outline-offset: -3px; }
-button:hover:enabled { background: #ecefe9; }
+button:enabled:hover:where(:not([aria-pressed=true])) { background: #ecefe9; }
 button:disabled { cursor: default; color: #596059; background: #e5e8e3; border-color: transparent; }
 :focus-visible { outline: 3px solid #1476d1; outline-offset: 2px; }
 .primary { background: var(--accent); color: white; border-color: transparent; }
@@ -62,7 +62,9 @@ nav [aria-pressed=true] { box-shadow: inset 0 -3px var(--accent); color: var(--a
 .stations, .summary { justify-content: flex-start; flex-wrap: wrap; }
 .stations { gap: 8px; }
 .stations b { margin-left: 6px; }
-.stations [aria-pressed=true] { background: #273129; color: white; border-color: #273129; }
+:where(.stations, .stock-filter, .entry-heading, .categories) button[aria-pressed=true]:enabled {
+  background: #273129; color: white; border-color: #273129;
+}
 .summary, footer { color: var(--muted); font-size: .9rem; padding: 16px 0; }
 .summary { gap: 6px 20px; }
 .tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 276px), 1fr)); gap: 16px; }
@@ -140,9 +142,8 @@ dialog { scroll-padding-block: 12px; }
 .edit-line small, .customize small { display: block; font-weight: 400; color: var(--muted); }
 .side-drink { display: block; color: var(--muted); }
 
-.remove-grid, .categories { display: flex; flex-wrap: wrap; gap: 8px; }
-.remove-grid button, .categories button { padding-inline: 9px; font-size: .92rem; flex-grow: 1; }
-.remove-grid [aria-pressed=true] { color: #8d2b14; border-color: currentColor; background: #fff0e8; }
+.categories { display: flex; flex-wrap: wrap; gap: 8px; }
+.categories button { padding-inline: 9px; font-size: .92rem; flex-grow: 1; }
 .component-choices, .multiple { min-width: 0; padding: 8px 12px; border: 1px solid var(--rule); margin: 12px 0; }
 .component-choices legend, .multiple legend { font-weight: 700; padding: 0 5px; }
 .customize .multiple label { justify-content: flex-start; min-height: 48px; }
@@ -242,9 +243,4 @@ button, summary { -webkit-tap-highlight-color: rgba(22, 81, 53, .12); }
 @media (max-width:364px) {
   .bar nav:has(:last-child:nth-child(7)) { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .bar nav:has(:last-child:nth-child(7)) button:last-child { grid-column:1/-1; }
-}
-
-.stations button[aria-pressed=true]:enabled:hover, .entry-heading button[aria-pressed=true]:enabled:hover {
-  background:#273129;
-  color:white;
 }

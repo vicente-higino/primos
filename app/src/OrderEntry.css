@@ -15,7 +15,6 @@ dialog.order-workspace {
 }
 .entry-heading { padding: 10px var(--space); border-bottom: 1px solid var(--rule); }
 .entry-heading h2 { margin-right: auto; }
-.entry-heading button[aria-pressed=true], .categories button[aria-pressed=true] { background: #273129; color: white; }
 .entry-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 40%, 560px); }
 .entry-body > section {
   min-width: 0; padding: var(--space); overflow-y: auto;
@@ -48,7 +47,16 @@ dialog.order-workspace {
 .multiple label:has(:disabled) { color: var(--muted); background: #eee; cursor: default; }
 .multiple input { flex: none; }
 .customize summary { border-top: 1px solid var(--rule); }
-.customize .remove-grid { margin-bottom: 10px; }
+.removal-count { display: inline-block; min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+.remove-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+  gap: 8px; margin-bottom: 10px;
+}
+.remove-grid button { padding-inline: 8px; font-size: .94rem; overflow-wrap: anywhere; }
+.remove-grid button[aria-pressed=true] {
+  color: #8d2b14; background: #fff0e8; border-color: currentColor;
+  text-decoration: line-through 2px;
+}
 .extra-row { flex-wrap: wrap; }
 .extra-row .quantity-control { margin-left: auto; }
 .entry-bottom {
