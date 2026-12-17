@@ -289,6 +289,12 @@ model Courier {
 }
 
 model Delivery {
+  areaName String?
+  areaVersion Int?
+  areaId String?
+  latitude Float?
+  longitude Float?
+  estimatedMinutes Int?
   orderId    String          @id
   order      Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   phone      String
@@ -347,4 +353,14 @@ model OrderCorrection {
   @@index([paymentId])
   @@index([shiftId])
   @@index([createdAt])
+}
+
+model DeliveryPlan {
+  version Int @id
+  feeCents Int
+  minutes Int
+  areas Json
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

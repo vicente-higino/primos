@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-Milestone 26 is software verified. Next is Milestone 25, followed by 27 and 24. Pause after inventory. Physical restaurant Wi-Fi testing remains open.
+Milestones 26 and 25 are software verified. Next is Milestone 27 followed by 24. Pause after inventory. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -159,15 +159,15 @@ Scope for the restaurant's own delivery team
 - [x] Let authorized staff correct items, quantities and customizations or cancel an order. Show the revised total before confirmation and notify affected kitchen and delivery stations.
 - [x] Record reasons, staff attribution and before-and-after totals. Reconcile manual refunds with Caixa and preserve the original payment history.
 
+### Milestone 25 — Delivery areas, fees and time estimates (Áreas de entrega) (software verified)
+
+- [x] Let managers set the restaurant's default delivery fee in reais and default time to arrival in minutes.
+- [x] Let managers draw, name, edit and disable delivery areas on a map. Each area can override the fee and time independently or use the restaurant defaults.
+- [x] In Pedidos, match the delivery location to an area and show the selected area, fee, estimated arrival and updated total before submission. Flag ambiguous or out-of-area locations for review.
+- [x] Keep saved areas and defaults available on-site for manual selection when maps or address lookup are offline. Preserve the accepted fee and promised arrival on existing orders when settings change.
+- [x] Verify default and area-specific pricing, boundary addresses, offline selection and reconciliation with Caixa.
+
 ## Upcoming milestones
-
-**Milestone 25 — Delivery areas, fees and time estimates (Áreas de entrega)**
-
-- [ ] Let managers set the restaurant's default delivery fee in reais and default time to arrival in minutes.
-- [ ] Let managers draw, name, edit and disable delivery areas on a map. Each area can override the fee and time independently or use the restaurant defaults.
-- [ ] In Pedidos, match the delivery location to an area and show the selected area, fee, estimated arrival and updated total before submission. Flag ambiguous or out-of-area locations for review.
-- [ ] Keep saved areas and defaults available on-site for manual selection when maps or address lookup are offline. Preserve the accepted fee and promised arrival on existing orders when settings change.
-- [ ] Verify default and area-specific pricing, boundary addresses, offline selection and reconciliation with Caixa.
 
 **Milestone 27 — Customer database and order history**
 
@@ -209,6 +209,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance, inventory and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-17 — Milestone 25 verified. Added immutable delivery plans, local street search, tap and coordinate polygons, explicit coverage review and authoritative quotes. The bundled ODbL extract covers Jardim América and surroundings only. House numbers require a pin or manual choice. Manual pricing remains until first publication. Build, lint, 22 unit tests, isolated PostgreSQL day cutoff, plan race and cashier reconciliation checks passed. Chrome verified 1130 px drawing, 375 px pin matching and manual selection with the map blocked, disable and retained order details. Migration 013 tested in isolation. Next is Milestone 27.
 
 - 2026-12-17 — Milestone 26 verified. General boards support edits with current pricing, cancellations, partial and full manual refunds and order history. Manager approval is required after prep starts or for paid orders, cancellation and refunds. Ready orders cannot be edited. Build, lint, 20 unit tests, isolated PostgreSQL corrections and reporting tests and Chrome touch checks (375, 1024 and 1280 px) passed. Verified live KDS correction and cancellation notices, shift statement and refund. Shared database remains unchanged. Next is Milestone 25.
 

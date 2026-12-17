@@ -58,7 +58,7 @@ function OrderRow({ order, online, clock, finish, receive, manage, correct }: Ac
     <details>
       <summary>{count} {count === 1 ? "item" : "itens"} · Detalhes</summary>
       {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas. Confira a entrega manualmente.</p>}
-      {order.delivery && <p>{order.delivery.address} · {order.delivery.phone} · Taxa {money(order.delivery.fee)}</p>}
+      {order.delivery && <p>{order.delivery.areaName && order.delivery.areaName + " · "}{order.delivery.address} · {order.delivery.phone} · Taxa {money(order.delivery.fee)}</p>}
       <ul>{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
       {order.corrections?.map(c => <p key={c.at}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
         {c.refund > 0 && " · Devolvido " + money(c.refund)}</p>)}

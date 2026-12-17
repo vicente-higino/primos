@@ -1,4 +1,5 @@
 import { Prisma, type DispatchState } from "../generated/prisma/client.ts"
+import { areaIssue, initialPlan, quote, type DeliveryPlan } from "../src/areas.ts"
 import { cents } from "../src/cash.ts"
 import { deliveryIssue, type Delivery } from "../src/delivery.ts"
 import type { NewRestaurantOrder } from "../src/domain.ts"
@@ -16,18 +17,21 @@ export function presentDelivery(row: Prisma.DeliveryGetPayload<typeof deliveryDe
     events: events.map(event => ({ ...event, createdAt: event.createdAt.toISOString() })) }
 }
 
-export function deliveryData(order: NewRestaurantOrder) {
+export function deliveryData(order: NewRestaurantOrder, plan: DeliveryPlan = initialPlan) {
   const input = order.delivery
   if (order.orderType !== "Delivery") {
     if (input !== undefined) throw new DeliveryError("Dados de entrega em pedido de balcão.")
     return
   }
   if (!input) throw new DeliveryError("Preencha os dados da entrega.")
-  const issue = deliveryIssue(input, order.total)
+  const issue = deliveryIssue(input, order.total) || areaIssue(plan, input)
   if (issue) throw new DeliveryError(issue)
   const fee = new Prisma.Decimal(cents(input.fee) ?? 0).div(100)
   const total = fee.plus(order.total)
+  const area = quote(plan, input.point, input.areaId).area
   return {
+    areaName: area?.name ?? (plan.version ? "Padrão" : null), areaId: area?.id, areaVersion: plan.version,
+    latitude: input.point?.lat, longitude: input.point?.lng, estimatedMinutes: input.minutes,
     phone: input.phone.trim(), address: input.address.trim(), reference: input.reference.trim(), fee,
     arrival: new Date(Date.now() + input.minutes * 60000), collection: input.collection,
     tendered: input.collection === "cash" ? (input.tendered ? new Prisma.Decimal(cents(input.tendered) ?? 0).div(100) : total) : null,

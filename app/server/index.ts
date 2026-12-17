@@ -1,5 +1,6 @@
 import { acceptsOrder, canSignIn, terminals } from "../src/terminals.ts"
 import { kioskMenu, terminalAllows } from "./terminals.ts"
+import { deliveryPlan, publishAreas } from "./areas.ts"
 import { DeliveryError, dispatch, manageCourier } from "./delivery.ts"
 import { manage, ManagementError, managerData } from "./manager.ts"
 import { CashError, drawer, history, recordCash } from "./cash.ts"
@@ -253,6 +254,20 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     subscribe(response, device.id, staff ? hashToken(token).toString("hex") : undefined)
     return
   }
+  if (request.method === "POST" && path === "/api/areas") {
+    if (!staff || !access?.manage || terminal) return forbidden()
+    try {
+      const body = await readJson(request)
+      if (!isRecord(body)) return send(response, 400, { error: "Dados inválidos." })
+      await publishAreas(body, { actor: staff.login, deviceId: device.id })
+      ordersChanged()
+      return send(response, 200, { ok: true })
+    } catch (error) {
+      if (error instanceof DeliveryError) return send(response, 409, { error: error.message })
+      if (error instanceof SyntaxError) return send(response, 400, { error: "Dados inválidos." })
+      throw error
+    }
+  }
   if (path === "/api/manager") {
     if (!access?.manage || !staff) return forbidden()
     const operator = { login: staff.login, deviceId: device.id, hash: hashToken(token).toString("hex") }
@@ -293,7 +308,8 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     })
     const notices = changes.map(c => ({ delivery: c.order.orderType === "Delivery",
       message: "#" + c.order.number + (c.action === "cancel" ? " cancelado" : " revisado") }))
-    return send(response, 200, { station: assigned, terminal, orders, version, staff, cash, couriers, notices })
+    const plan = access?.sell && terminal !== "Cashier" ? await deliveryPlan() : undefined
+    return send(response, 200, { station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan })
   }
   const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
   if (assigned && (request.method !== "PATCH" || stationMatch?.[2] !== assigned)) {

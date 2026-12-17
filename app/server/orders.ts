@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util"
 import { balance } from "./balance.ts"
 import { cents } from "../src/cash.ts"
+import { deliveryPlan } from "./areas.ts"
 import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
@@ -133,7 +134,7 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
     } catch {
       throw new MenuInvalid("Produto indisponível ou personalização inválida.")
     }
-    const delivery = deliveryData(priced)
+    const delivery = deliveryData(priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
     if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
     const saved = await insert(tx, priced, String(state.lastNumber), audit)
     if (delivery) {

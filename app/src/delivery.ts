@@ -7,10 +7,12 @@ export const states = {
 export type DispatchState = keyof typeof states
 export type Courier = { id: number; name: string; active: boolean }
 export type DeliveryInput = {
+  areaId?: string; areaVersion?: number; point?: import("./areas.ts").Point
   phone: string; address: string; reference: string; fee: string; minutes: number
   collection: "prepaid" | Method; tendered: string
 }
 export type Delivery = Pick<DeliveryInput, "phone" | "address" | "reference" | "collection"> & {
+  areaId?: string | null; areaName?: string | null; latitude?: number | null; longitude?: number | null; estimatedMinutes?: number | null
   fee: number; arrival: string; state: DispatchState; version: number
   courierId: number | null; tendered: number | null
   events: { id: number; state: DispatchState; courierId: number | null; actor: string; reason: string | null; createdAt: string }[]

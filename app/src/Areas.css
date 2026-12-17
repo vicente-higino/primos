@@ -1,0 +1,14 @@
+.local-map, .area-settings, .area-editor, .area-list { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-content:start; }
+.local-map svg { display:block; background:#e2e7dd; width:100%; aspect-ratio:1; cursor:crosshair; border-radius:6px; touch-action:manipulation; }
+.local-map text { font-size:16px; fill:#36433d; font-weight:600; text-anchor:middle; paint-order:stroke; stroke:#fafaf5; stroke-width:4px; pointer-events:none; }
+.local-map .district { font-size:22px; fill:#273328; }
+.map-controls { display:flex; flex-wrap:wrap; gap:6px; }
+.map-controls button { width:48px; padding:0; font-size:1.3rem; }
+.area-settings { max-width:1080px; margin:auto; }
+.area-list > button { display:grid; gap:6px; text-align:left; overflow-wrap:anywhere; }
+.area-editor { padding:14px; background:#fff; border:1px solid var(--rule); border-radius:8px; }
+.area-editor .action-line { margin:0; }
+.area-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:20px; }
+.area-columns > * { min-width:0; }
+.area-settings summary, .local-map summary { padding-block:12px; color:var(--green); font-weight:600; }
+@media(max-width:760px) { .area-columns { grid-template-columns:minmax(0,1fr); } }

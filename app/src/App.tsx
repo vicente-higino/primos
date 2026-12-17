@@ -3,6 +3,8 @@ import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
 import { terminals, terminalLabels, type Terminal } from "./terminals"
 import DeliveryBoard from "./DeliveryBoard"
+import { areaIssue, initialPlan } from "./areas"
+import { locate } from "./areas"
 import DeliveryFields from "./DeliveryFields"
 import { deliveryIssue, type DeliveryInput, type Courier } from "./delivery"
 import { cents } from "./cash"
@@ -119,6 +121,7 @@ const blankDelivery: DeliveryInput = {
 }
 
 function App() {
+  const [plan, setPlan] = useState(initialPlan)
   const [delivery, setDelivery] = useState(blankDelivery)
   const [couriers, setCouriers] = useState<Courier[]>([])
   const [cash, setCash] = useState<Drawer | null>(null)
@@ -168,7 +171,8 @@ function App() {
       if (!stopped) setDemo(false)
     })
     const unsubscribe = watchOrders(
-      (latest, station, published, employee, drawer, drivers, mode, changes) => {
+      (latest, station, published, employee, drawer, drivers, mode, changes, latestPlan) => {
+        setPlan(latestPlan ?? initialPlan)
         setNotices(changes)
         setTerminal(mode)
         setCouriers(drivers)
@@ -270,6 +274,7 @@ function App() {
   const counter = terminal === "Cashier"
   const dispatch = terminal === "Delivery"
   function startSale() {
+    if (plan.version && delivery.areaVersion === undefined) setDelivery(locate(plan,delivery))
     if (!draft.length && !customer && !delivery.phone && !delivery.address) {
       setSource(dispatch ? "Phone" : "Counter")
       setOrderType(dispatch ? "Delivery" : "Dine in")
@@ -283,7 +288,9 @@ function App() {
   const subtotal = draftTotal(draft, items)
   const shipping = orderType === "Delivery"
   const total = (Math.round(subtotal * 100) + (shipping ? cents(delivery.fee) ?? 0 : 0)) / 100
-  const issue = shipping ? deliveryIssue(delivery, subtotal) : ""
+  const issue = shipping ? deliveryIssue(delivery, subtotal) || areaIssue(plan,delivery) : ""
+  const arrival = new Date(clock + delivery.minutes * 60000).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
+  const area = plan.areas.find(a => a.id === delivery.areaId)?.name ?? "Padrão da loja"
   const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
 
   function reviewCart(latest: Menu) {
@@ -382,7 +389,7 @@ function App() {
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
         {dispatch || activeView === "delivery"
-          ? <DeliveryBoard orders={orders.filter(o => !o.canceled)} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
+          ? <DeliveryBoard plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
               receive={!dispatch && access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
           : access.manage && activeView === "manager"
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} clock={clock}
@@ -394,7 +401,7 @@ function App() {
           : <OrdersBoard key={lastCreated} menu={menu} newId={createLocalId} manage={access.manage}
               history={orders.filter(o => o.canceled || o.status === "completed")} shiftId={cash && !cash.closedAt ? cash.id : undefined} orders={activeOrders} clock={clock} online={apiState === "online"}
               receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
-              create={() => setShowNewOrder(true)} finish={advanceOrder} />}
+              create={() => { if (plan.version && delivery.areaVersion === undefined) setDelivery(locate(plan,delivery)); setShowNewOrder(true) }} finish={advanceOrder} />}
         <footer>Protótipo local {!terminal && access.manage && !cash && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
       </main>}
 
@@ -408,7 +415,7 @@ function App() {
           setDraft(lines)
           setCartMenu(lines.length ? cartMenu ?? menu : null)
         }} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
-          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType]].filter(Boolean).join(" · ")}
+          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
           issue={issue} saving={savingOrder} blocked={apiState !== "online" || stale}
           close={() => setShowNewOrder(false)}
           notice={<>
@@ -430,7 +437,7 @@ function App() {
               </select>
             </label>}
           </div>
-          {shipping && <DeliveryFields value={delivery} update={setDelivery} total={total} />}
+          {shipping && <DeliveryFields plan={plan} value={delivery} update={setDelivery} total={total} />}
         </MenuPicker>
       </form></dialog>}
     </div>

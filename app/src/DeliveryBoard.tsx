@@ -1,3 +1,5 @@
+import type { DeliveryPlan } from "./areas"
+import AreaManager from "./AreaManager"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { useState } from "react"
@@ -10,6 +12,7 @@ import "./DeliveryBoard.css"
 
 type Job = RestaurantOrder & { delivery: Delivery }
 type Props = {
+  plan: DeliveryPlan; newId: () => string
   orders: RestaurantOrder[]; couriers: Courier[]; manage: boolean; online: boolean; clock: number
   receive?: (id: string) => void
 }
@@ -149,7 +152,7 @@ function DeliveryRow({ order, clock, couriers, receive, online }: Pick<Props, "c
         : job.collection === "prepaid" ? "Pagar antes da saída" : methods[job.collection] + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>
       {job.tendered !== null && <p>{job.state === "delivered" ? "Recebido" : "Receber"} {money(job.tendered)} · Troco {money(job.tendered - order.total)}</p>}
       <details><summary>Histórico da entrega</summary>
-        <p>Taxa incluída · {money(job.fee)}</p>
+        <p>{job.areaName && job.areaName + " · "}Taxa incluída · {money(job.fee)}{job.estimatedMinutes && " · " + job.estimatedMinutes + " min"}</p>
         {job.events.map(event => <p key={event.id}>{dateTime(event.createdAt)} · {states[event.state]} · {name(event.courierId)} · {event.actor}
           {event.reason && <strong> · {event.reason}</strong>}</p>)}
       </details>
@@ -158,7 +161,7 @@ function DeliveryRow({ order, clock, couriers, receive, online }: Pick<Props, "c
   </article>
 }
 
-export default function DeliveryBoard({ orders, couriers, manage, clock, online, receive }: Props) {
+export default function DeliveryBoard({ plan, newId, orders, couriers, manage, clock, online, receive }: Props) {
   const [search, setSearch] = useState("")
   const [tab, setTab] = useState("Em aberto")
   const [filter, setFilter] = useState("")
@@ -174,16 +177,17 @@ export default function DeliveryBoard({ orders, couriers, manage, clock, online,
     <div className="heading"><h1>Entregas</h1>
       <b className={late.length ? "late" : ""}>{active.length} em aberto · {late.length} fora do prazo</b>
     </div>
-    {tab !== "Motoboys" && <SearchField label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
+    {tab !== "Motoboys" && tab !== "Áreas" && <SearchField label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
     <div className="stations delivery-tabs">
       {["Em aberto", "Para acerto", "Concluídas", "Motoboys"].map(label =>
         <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>)}
-      {tab !== "Motoboys" && <select aria-label="Filtrar por motoboy" value={filter} onChange={e => setFilter(e.target.value)}>
+      {manage && receive && <button aria-pressed={tab === "Áreas"} onClick={() => setTab("Áreas")}>Áreas</button>}
+      {tab !== "Motoboys" && tab !== "Áreas" && <select aria-label="Filtrar por motoboy" value={filter} onChange={e => setFilter(e.target.value)}>
         <option value="">Todos os motoboys</option>
         {couriers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>}
     </div>
-    {tab === "Motoboys" ? <Roster couriers={couriers} online={online} manage={manage} jobs={jobs} /> : <>
+    {tab === "Áreas" && manage && receive ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Motoboys" ? <Roster couriers={couriers} online={online} manage={manage} jobs={jobs} /> : <>
       {(filter || search) && <div className="filter-result">
         <span role="status">{visible.length} {visible.length === 1 ? "entrega" : "entregas"}</span>
         <button onClick={() => { setSearch(""); setFilter("") }}>Limpar filtros</button>
