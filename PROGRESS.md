@@ -4,7 +4,7 @@
 
 **Milestone 23 — Touch-friendly controls across the remaining screens (software complete)**
 
-Next is Milestone 24 — Inventory management (Estoque), followed by delivery areas in Milestone 25. Physical restaurant Wi-Fi testing remains open.
+Next is Milestone 26 — Order editing, cancellations and refunds. Follow the agreed order **26 → 25 → 27 → 24**. After inventory, pause until the owner is satisfied with the core functionality. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -158,9 +158,10 @@ Scope for the restaurant's own delivery team
 
 ## Upcoming milestones
 
-**Milestone 24 — Inventory management (Estoque)**
+**Milestone 26 — Order editing, cancellations and refunds**
 
-- [ ] Track receiving, recipe-based consumption, waste, physical counts and stock reconciliation.
+- [ ] Let authorized staff correct items, quantities and customizations or cancel an order. Show the revised total before confirmation and notify affected kitchen and delivery stations.
+- [ ] Record reasons, staff attribution and before-and-after totals. Reconcile manual refunds with Caixa and preserve the original payment history.
 
 **Milestone 25 — Delivery areas, fees and time estimates (Áreas de entrega)**
 
@@ -170,7 +171,32 @@ Scope for the restaurant's own delivery team
 - [ ] Keep saved areas and defaults available on-site for manual selection when maps or address lookup are offline. Preserve the accepted fee and promised arrival on existing orders when settings change.
 - [ ] Verify default and area-specific pricing, boundary addresses, offline selection and reconciliation with Caixa.
 
-## Pre-launch milestones
+**Milestone 27 — Customer database and order history**
+
+- [ ] Find returning customers by name or phone, maintain delivery addresses and review previous orders.
+- [ ] Let staff start a new order from a previous one and review current prices, customizations and availability before submitting.
+
+**Milestone 24 — Inventory management (Estoque)**
+
+- [ ] Register ingredients, units, costs, minimum stock, suppliers, purchases and receipts.
+- [ ] Track available and reserved stock. Calculate consumption from recipes and customizations, accounting for edits and cancellations.
+- [ ] Alert staff to low stock and automatically mark products unavailable when ingredients run out.
+- [ ] Record waste, spoilage and manual adjustments. Reconcile physical counts and report discrepancies.
+- [ ] Calculate product costs and estimated profit margins.
+
+## Deferred until the owner is satisfied with core functionality
+
+Keep these milestones on hold after Milestone 24 until the owner confirms readiness to continue.
+
+- [ ] **Milestone 28** — Financial reports and profitability
+- [ ] **Milestone 29** — Thermal printers and receipt printing
+- [ ] **Milestone 30** — Backup, recovery and offline resilience
+- [ ] **Milestone 31** — iFood integration
+- [ ] **Milestone 32** — Automated WhatsApp ordering
+- [ ] **Milestone 33** — AI telephone ordering
+- [ ] **Milestone 34** — Integrated payments and fiscal issuance
+
+### Final rollout preparation
 
 **Milestone 14 — Local HTTPS with Caddy (deferred until final rollout preparation)**
 
@@ -185,6 +211,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance, inventory and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-17 — Preserved milestone numbers and reordered the next work to 26, 25, 27, then 24. Saved the remaining roadmap for owner review after inventory. Milestone 14 stays at final rollout.
 
 - 2026-12-17 — Made touch-first design a repository guideline and scheduled the remaining interface work for Milestone 23. Moved inventory to Milestone 24 and delivery areas to Milestone 25.
 
