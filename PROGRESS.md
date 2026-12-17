@@ -4,7 +4,7 @@
 
 **Milestone 20 — Delivery and motoboy dispatch (software complete)**
 
-Next is Milestone 21 — Inventory management (Estoque). Physical restaurant Wi-Fi testing remains open.
+Next is Milestone 21 — Touch-friendly order entry (Novo pedido). Inventory follows in Milestone 22 and delivery areas in Milestone 23. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -127,11 +127,20 @@ Scope for the restaurant's own delivery team
 
 ## Upcoming milestones
 
-**Milestone 21 — Inventory management (Estoque)**
+**Milestone 21 — Touch-friendly order entry (Novo pedido)**
+
+- [ ] Rework the entire order flow for dine-in, pickup and delivery across all order channels. Use a full-screen workspace with the menu and cart side by side on wide displays and an easily reachable cart on phones.
+- [ ] Make frequent actions easy to tap. Target at least 48 × 48 CSS pixels, separate neighboring controls, show selected and disabled states clearly and preserve keyboard navigation and visible focus.
+- [ ] Make it easy to choose a channel and order type, enter customer details, browse categories, search products and adjust quantities. Use appropriate mobile keyboards for phone numbers, fees, arrival time and change.
+- [ ] Provide large, labeled controls for required choices, combos, pizza halves, ingredient removals, extras and kitchen notes. Show price changes, selection limits and missing choices next to the relevant item.
+- [ ] Keep the total and submit action reachable without covering fields or the last cart item. Support reviewing and editing separate versions of the same product, recovering from accidental removal and preventing duplicate submissions.
+- [ ] Verify complete orders on phone, tablet and cashier touchscreens, including portrait and landscape, the on-screen keyboard, rapid taps, unavailable products and reconnects. Check totals, delivery fees and KDS instructions against the submitted order.
+
+**Milestone 22 — Inventory management (Estoque)**
 
 - [ ] Track receiving, recipe-based consumption, waste, physical counts and stock reconciliation.
 
-**Milestone 22 — Delivery areas, fees and time estimates (Áreas de entrega)**
+**Milestone 23 — Delivery areas, fees and time estimates (Áreas de entrega)**
 
 - [ ] Let managers set the restaurant's default delivery fee in reais and default time to arrival in minutes.
 - [ ] Let managers draw, name, edit and disable delivery areas on a map. Each area can override the fee and time independently or use the restaurant defaults.
