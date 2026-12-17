@@ -208,6 +208,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-17 — Added frame-by-frame ingredient regression checks. Chrome measured no change in the monitored controls’ positions or sizes across 312 taps and clicks in the cart, corrections, costing, kiosk and a combo crossing R$100. Tested 320×568, 390×844, 844×390, 768×1024, 1024×768 and 1366×768 using browser emulation, without physical devices. Build, lint, 26 unit tests and six browser suites passed.
+
 - 2026-12-17 — Shared dialogs now dismiss on outside clicks and taps with a fallback for older browsers. Kiosk cancellation and inactivity prompts return to the order. Required recovery prompts and in-progress saves remain protected. Chrome checks passed for mouse, touch, inside clicks, dragging out, Escape, the fallback and a delayed save.
 
 - 2026-12-17 — Stabilized ingredient removal across order entry, corrections, combos, kiosk and stock costing. Buttons keep their names and use a strike-through for removed ingredients. The editor shows a removal count and the collapsed line retains the kitchen summary. Unified pressed and hover feedback across selection controls. Source review and Git whitespace check only. Browser behavior remains unverified.
