@@ -113,7 +113,7 @@ After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run bui
 
 | Screen | Access | Workflow |
 | --- | --- | --- |
-| **Caixa** | Cashier or manager | Open the shift, use **Novo pedido** for counter sales, or find an unpaid order by name or number. New counter sales are selected for payment. The drawer owner or any manager can take payment. |
+| **Caixa** | Cashier or manager | Use **Novo pedido → Dados → Tipo** to choose **Consumo no local** (default), **Retirada** or **Entrega**. Delivery orders enter the Entregas queue. Orders payable at the counter are selected for payment. The drawer owner or any manager can take payment. |
 | **Delivery** | Attendant, cashier or manager | Use **Nova entrega** to enter contact details, address, fee, timing and payment arrangement. Choose products and submit. Track preparation and dispatch through the courier queue. Settle payments at Caixa. |
 | **Totem de autoatendimento** | Paired device only | Choose **Comer aqui** or **Para levar**, customize items and tap **Confirmar pedido**. The order goes to the kitchen unpaid. Give the displayed number to Caixa for manual payment. |
 

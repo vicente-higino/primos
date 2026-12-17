@@ -208,17 +208,17 @@ dialog { scroll-padding-block: 12px; }
 
 .terminal .bar { padding-block: 10px; flex-wrap: wrap; gap: 16px; }
 .terminal-title { margin-right: auto; border-left: 1px solid var(--rule); padding-left: 16px; }
-.terminal .sale-actions { float: right; margin: 0 0 12px 16px; }
-.terminal .sale-actions button { min-width: 170px; }
+.sale-actions { float: right; margin: 0 0 12px 16px; }
+.sale-actions button { min-width: 170px; }
 .terminal .heading { flex-wrap: wrap; min-height: 48px; }
-.terminal .delivery-tabs, .terminal .cash-layout { clear: both; }
+.terminal .delivery-tabs, .cash-layout { clear: both; }
 .unpaid-orders { display: grid; gap: 6px; max-height: 32dvh; overflow: auto; }
 .unpaid-orders button { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; overflow-wrap: anywhere; }
 .unpaid-orders [aria-pressed=true] { background: var(--green); color: white; }
 .unpaid-orders strong { white-space: nowrap; }
 @media (max-width: 760px) {
-  .terminal .sale-actions { float: none; margin: 0 0 14px; }
-  .terminal .sale-actions button { width: 100%; }
+  .sale-actions { float: none; margin: 0 0 14px; }
+  .sale-actions button { width: 100%; }
   .terminal .bar { gap: 8px; }
 }
 @media (max-height: 480px) {

@@ -15,5 +15,6 @@ export function canSignIn(terminal: Terminal | null, role: Employee["role"]) {
 
 export function acceptsOrder(terminal: Terminal, order: NewRestaurantOrder) {
   if (terminal === "Delivery") return order.orderType === "Delivery" && !!order.delivery && order.source !== "Kiosk"
-  return !order.delivery && order.orderType !== "Delivery" && order.source === (terminal === "Kiosk" ? "Kiosk" : "Counter")
+  if (terminal === "Cashier") return order.source === "Counter" && (order.orderType === "Delivery") === !!order.delivery
+  return !order.delivery && order.orderType !== "Delivery" && order.source === "Kiosk"
 }

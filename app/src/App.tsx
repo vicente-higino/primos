@@ -179,7 +179,8 @@ function App() {
     setDelivery(blankDelivery)
     setDraft([])
     setCartMenu(null)
-    setActiveView("orders")
+    setSelectedOrder(id)
+    setActiveView(view => view === "cash" ? "cash" : "orders")
     setApiError("")
   }
 
@@ -445,7 +446,7 @@ function App() {
           Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
           {access.manage && <button onClick={() => setActiveView("stock")}>Ver estoque</button>}
         </div>}
-        {terminal && <div className="sale-actions">
+        {(terminal || (activeView === "cash" && access.cash)) && <div className="sale-actions">
           <button className="primary" onClick={startSale}>
             {draft.length || customer || delivery.phone || delivery.address ? "Continuar pedido" : dispatch ? "Nova entrega" : "Novo pedido"}
           </button>
@@ -462,7 +463,7 @@ function App() {
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} clock={clock}
               open={view => setActiveView(view)} />
           : counter || (access.cash && activeView === "cash")
-          ? <CashBoard correct={correct} key={counter ? lastCreated : "general"} dedicated={counter} couriers={couriers} orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={counter ? lastCreated : selectedOrder} />
+          ? <CashBoard correct={correct} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={selectedOrder} />
           : access.prepare && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />
           : <OrdersBoard correct={correct} reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} manage={access.manage}
@@ -509,7 +510,7 @@ function App() {
             </label>}
             {!dispatch && <label className="field-label">Tipo
               <select value={orderType} onChange={event => setOrderType(event.target.value as RestaurantOrder["orderType"])}>
-                {Object.entries(typeLabels).filter(([id]) => !counter || id !== "Delivery").map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                {Object.entries(typeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
               </select>
             </label>}
           </div>
