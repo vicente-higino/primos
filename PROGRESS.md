@@ -208,6 +208,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-17 — Gestão → Equipe now accepts manual passwords (8–128 characters) or editable random passwords on creation, reset and reactivation. Blank fields and CLI requests retain server generation. Manual passwords are hashed without returning them or logging them in access events. Build, lint and diff checks passed. Browser and sign-in tests were not run.
+
 - 2026-12-17 — Managers can receive payments and settle courier collections on any open shift. Caixa and the API share the same owner-or-manager rule. Receipts identify the signed-in operator and use the opener for historical records. Applied the additive payment recorder migration to local PostgreSQL and regenerated Prisma Client. Build, lint and diff checks passed. A live cashier-to-manager payment was not exercised.
 
 - 2026-12-17 — Added frame-by-frame ingredient regression checks. Chrome measured no change in the monitored controls’ positions or sizes across 312 taps and clicks in the cart, corrections, costing, kiosk and a combo crossing R$100. Tested 320×568, 390×844, 844×390, 768×1024, 1024×768 and 1366×768 using browser emulation, without physical devices. Build, lint, 26 unit tests and six browser suites passed.

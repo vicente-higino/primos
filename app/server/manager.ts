@@ -59,8 +59,19 @@ export async function managerData(operator: Operator): Promise<ManagerData> {
 export async function manage(body: Record<string, unknown>, operator: Operator | "terminal") {
   const { action, login, id } = body
   const role = Object.keys(roles).find((key): key is keyof typeof roles => key === body.role)
-  const secret = action === "add" || action === "reset" ? randomBytes(12).toString("base64url") : undefined
-  const secretHash = secret && await encode(secret)
+  let secret: string | undefined
+  let secretHash: string | undefined
+  if (action === "add" || action === "reset") {
+    const password = body.password
+    if (password === undefined) {
+      secret = randomBytes(12).toString("base64url")
+      secretHash = await encode(secret)
+    } else {
+      if (typeof password !== "string" || password.length < 8 || password.length > 128 || !password.trim() || /[\r\n]/.test(password))
+        throw new ManagementError("Use uma senha de 8 a 128 caracteres, sem quebras de linha e não apenas espaços.")
+      secretHash = await encode(password)
+    }
+  }
   return db.$transaction(async tx => {
     // Serialize account changes and re-check authority after waiting for competing managers.
     await tx.$queryRaw`SELECT id FROM "ServiceState" WHERE id = 1 FOR UPDATE`

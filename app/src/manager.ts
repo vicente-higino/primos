@@ -4,8 +4,10 @@ import type { Station } from "./domain.ts"
 import type { Method } from "./cash.ts"
 
 export type ManagementCommand =
-  | { action: "add" | "role"; login: string; role: Employee["role"] }
-  | { action: "disable" | "reset"; login: string }
+  | { action: "add"; login: string; role: Employee["role"]; password?: string }
+  | { action: "reset"; login: string; password?: string }
+  | { action: "role"; login: string; role: Employee["role"] }
+  | { action: "disable"; login: string }
   | { action: "revokeSession"; id: number }
   | { action: "revokeDevice"; id: string }
   | { action: "rename"; id: string; name: string }

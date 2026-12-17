@@ -18,6 +18,7 @@
 .session-row { margin-left: 16px; font-size: .94rem; }
 .access-prompt { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
 .access-prompt .stations { justify-content: flex-end; }
+.access-prompt .password-entry small, .access-prompt .password-entry button:last-child { grid-column: 1 / -1; }
 .access-prompt code { font-size: 1.25rem; background: #edf0eb; padding: 14px; user-select: all; }
 .current-shift { margin: 0 0 18px; }
 .current-shift summary { color: var(--green); font-weight: 600; cursor: pointer; padding: 12px 0; }

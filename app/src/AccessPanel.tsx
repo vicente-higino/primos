@@ -24,15 +24,19 @@ function Confirmation({ prompt, online, refresh, close }: Pick<Props, "online" |
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [secret, setSecret] = useState("")
+  const [visible, setVisible] = useState(false)
+  const [generated, setGenerated] = useState(false)
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy || !online) return
     setBusy(true)
+    setVisible(false)
     setError("")
     try {
       const response = await changeAccess(command)
       refresh()
       if (response.secret) setSecret(response.secret)
+      else if (generated && "password" in command && command.password) setSecret(command.password)
       else close()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível salvar a alteração.")
@@ -60,6 +64,26 @@ function Confirmation({ prompt, online, refresh, close }: Pick<Props, "online" |
           {Object.entries(roles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </label>}
+      {(command.action === "add" || command.action === "reset") && <div className="password-entry">
+        <label className="field-label" htmlFor="new-password">Nova senha</label>
+        <input id="new-password" type={visible ? "text" : "password"} autoComplete="new-password"
+          autoCapitalize="none" spellCheck={false} minLength={8} maxLength={128} disabled={busy}
+          aria-describedby="password-hint" value={command.password ?? ""} onChange={event => {
+            setGenerated(false)
+            setCommand({ ...command, password: event.target.value || undefined })
+          }} />
+        <button type="button" disabled={busy} aria-controls="new-password"
+          onClick={() => setVisible(!visible)}>{visible ? "Ocultar" : "Mostrar"}</button>
+        <small id="password-hint">Use de 8 a 128 caracteres. Em branco, a senha será gerada ao confirmar.</small>
+        <button type="button" disabled={busy} onClick={() => {
+          const bytes = crypto.getRandomValues(new Uint8Array(12))
+          const password = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_")
+          setCommand({ ...command, password })
+          setGenerated(true)
+          setVisible(true)
+          setError("")
+        }}>Gerar senha aleatória</button>
+      </div>}
       {command.action === "rename" && <label className="field-label">Nome da tela
         <input required maxLength={60} value={command.name} onChange={e => setCommand({ ...command, name: e.target.value })} />
       </label>}
@@ -103,7 +127,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
       {page === "Equipe" ? <>
         <div className="management-row">
           <h2>Contas da equipe</h2>
-          <button className="primary" onClick={() => ask({ title: "Adicionar funcionário", description: "Escolha a função para gerar uma senha individual.",
+          <button className="primary" onClick={() => ask({ title: "Adicionar funcionário", description: "Defina o usuário, a função e a senha individual.",
             command: { action: "add", login: "", role: "attendant" } })}>Adicionar funcionário</button>
         </div>
         {filter}
@@ -114,7 +138,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
           {account.login !== login && <div className="stations">
             <button onClick={() => ask({ title: "Alterar função de " + account.login, description: "As sessões atuais serão encerradas.",
               command: { action: "role", login: account.login, role: account.role } })}>Alterar função</button>
-            <button onClick={() => ask({ title: "Gerar nova senha para " + account.login,
+            <button onClick={() => ask({ title: "Definir nova senha para " + account.login,
               description: "A conta ficará ativa com uma nova senha. As sessões anteriores serão encerradas.",
               command: { action: "reset", login: account.login } })}>{account.enabled ? "Redefinir senha" : "Reativar"}</button>
             {account.enabled && <button className="caution" onClick={() => ask({ title: "Desativar " + account.login + "?", description: "O acesso será interrompido em todas as telas. O histórico será mantido.",
