@@ -257,11 +257,15 @@ Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS 
 
 Upgrade with the API stopped after backing up PostgreSQL. From `app`, run `npm run db:deploy`, `npm run db:generate`, then `npm run build`. Restart the API and reload paired screens.
 
-On a general board, open **Pedidos → Detalhes → Corrigir itens** for a new unpaid order. Managers can also correct orders in preparation and paid orders. Check the current menu prices and options, especially for older items without saved selections. The original delivery fee stays fixed. Review the total and enter a reason. An increased paid total requires reversing the receipt first in its open shift. A decrease requires a manual refund. Kitchen stations with changed work must check the revised ticket again. Ready tickets cannot be edited.
+Tap **Editar pedido** on the order in **Pedidos** or **Entregas**, or select the order in **Caixa**. Paid orders and deliveries outside the payment queue appear under **Outros pedidos em andamento**. Dedicated Caixa and Delivery screens use the same cart as the general board. Change items, quantities, customizations and kitchen notes. **Ver original** shows the saved items. Check current menu prices and options, review the new total and enter a reason. Customer details, channel and delivery terms stay fixed.
+
+Cashiers and attendants can edit new unpaid orders. Managers can also edit paid, preparing and ready orders before handoff or departure, including after a recorded return. Editing a ready order sends it back to **Em preparo**. Changed stations and packing must confirm again before handoff or dispatch. Check the revised ticket against the food already prepared. Stock reservations cover only requirements above prior consumption. Record any extra ingredients discarded during a remake separately in Estoque.
+
+Increasing a paid total requires reversing the receipt first in its open shift. A decrease requires a manual refund. Use Caixa or the general board for changes requiring refunds. Dedicated Delivery devices can edit deliveries only and have no drawer access.
 
 Managers can **Cancelar pedido** before handoff or departure, including after a recorded return. Record the reason and confirm any full refund. For partial or full refunds after handoff, use **Pedidos → Histórico → Detalhes → Reembolsar**. Confirm the actual return of funds separately before recording it. No bank transaction runs. Refunds use the original tender, reduce sales on the refund date and appear in the current open drawer. They cannot exceed the remaining receipt or cash balance. Review the original payment and any manual refunds under **Caixa**. A refunded receipt cannot also be reversed.
 
-Feature integration tests require a separate empty migrated local database named `verify_*` with `PRIMOS_TEST=1` and its own DATABASE_URL. Use a fresh database per scenario. Run `node --test tests/corrections.integration.ts` or `node tests/corrections.browser.ts` from `app`. Browser scripts use Chrome and Playwright available to Node. Never point these at the restaurant database.
+Feature integration tests require a separate empty migrated local database named `verify_*` with `PRIMOS_TEST=1` and its own DATABASE_URL. Use a fresh database per scenario. Run `node --test tests/corrections.integration.ts`, `node tests/corrections.browser.ts` or `node tests/editing.browser.ts` from `app`. Browser scripts use Chrome and Playwright available to Node. Never point these at the restaurant database.
 
 ## Delivery areas (Milestone 25)
 

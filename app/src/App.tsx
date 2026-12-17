@@ -1,4 +1,5 @@
 import CustomerBook from "./CustomerBook"
+import { OrderCorrection, type CorrectionAction, type Correct } from "./OrderCorrection"
 import type { Customer, Address } from "./customers"
 import { reviewOrder } from "./review"
 import { openDialog } from "./dialog"
@@ -136,6 +137,14 @@ function App() {
   const [assigned, setAssigned] = useState<Station | null | undefined>(undefined)
   const [lowStock,setLowStock] = useState(0)
   const [notices, setNotices] = useState<QueueNotice[]>([])
+  const [change, setChange] = useState<{ order: RestaurantOrder; action: CorrectionAction }>()
+  const [changedNumber, setChangedNumber] = useState("")
+  const correct: Correct = (order, action) => { setChangedNumber(""); setChange({ order, action }) }
+  useEffect(() => {
+    if (!changedNumber) return
+    const timer = window.setTimeout(() => setChangedNumber(""), 4500)
+    return () => window.clearTimeout(timer)
+  }, [changedNumber])
   const [orders, setOrders] = useState<RestaurantOrder[]>([])
   const [demo, setDemo] = useState(false)
   const [isPaired, setIsPaired] = useState(hasDeviceToken)
@@ -210,6 +219,8 @@ function App() {
         setTerminal(null)
         setActiveView("orders")
         setLastCreated("")
+        setChange(undefined)
+        setChangedNumber("")
         setSelectedOrder("")
         setProfile(undefined)
         setProposal(undefined)
@@ -439,10 +450,11 @@ function App() {
             {draft.length || customer || delivery.phone || delivery.address ? "Continuar pedido" : dispatch ? "Nova entrega" : "Novo pedido"}
           </button>
         </div>}
+        {changedNumber && <p role="status">Alteração registrada · #{changedNumber}</p>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
         {dispatch || activeView === "delivery"
-          ? <DeliveryBoard plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
+          ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
               receive={!dispatch && access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
           : !terminal && access.manage && activeView === "stock"
           ? <StockBoard menu={menu} online={apiState === "online"}/>
@@ -450,16 +462,19 @@ function App() {
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} clock={clock}
               open={view => setActiveView(view)} />
           : counter || (access.cash && activeView === "cash")
-          ? <CashBoard key={counter ? lastCreated : "general"} dedicated={counter} couriers={couriers} orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={counter ? lastCreated : selectedOrder} />
+          ? <CashBoard correct={correct} key={counter ? lastCreated : "general"} dedicated={counter} couriers={couriers} orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={counter ? lastCreated : selectedOrder} />
           : access.prepare && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />
-          : <OrdersBoard reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} menu={menu} newId={createLocalId} manage={access.manage}
-              history={orders.filter(o => o.canceled || o.status === "completed")} shiftId={cash && !cash.closedAt ? cash.id : undefined} orders={activeOrders} clock={clock} online={apiState === "online"}
+          : <OrdersBoard correct={correct} reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} manage={access.manage}
+              history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders} clock={clock} online={apiState === "online"}
               receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
               create={() => { if (plan.version && delivery.areaVersion === undefined) setDelivery(locate(plan,delivery)); setShowNewOrder(true) }} finish={advanceOrder} />}
         <footer>Protótipo local {!terminal && access.manage && !cash && !menu.stockVersion && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
       </main>}
 
+      {change && <OrderCorrection {...change} menu={menu} newId={createLocalId} online={apiState === "online"}
+        deliveryOnly={dispatch} shiftId={cash && !cash.closedAt ? cash.id : undefined}
+        close={done => { if (done) setChangedNumber(change.order.number); setChange(undefined) }} />}
       {showNewOrder && <dialog className="order-workspace" ref={openDialog} aria-labelledby="new-title" onCancel={event => {
         if (savingOrder) event.preventDefault()
         else setShowNewOrder(false)

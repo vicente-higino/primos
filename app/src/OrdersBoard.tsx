@@ -1,5 +1,5 @@
-import { OrderCorrection, type CorrectionAction } from "./OrderCorrection"
-import type { Menu } from "./catalog"
+import type { Correct } from "./OrderCorrection"
+import { canEditOrder } from "./review"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
@@ -22,7 +22,7 @@ function identification(order: RestaurantOrder) {
   return order.customer === "Walk-in" ? "Balcão" : order.customer.replace(/^Table /, "Mesa ")
 }
 
-type Actions = { reorder: (order: RestaurantOrder) => void; manage: boolean; correct: (order: RestaurantOrder, action: CorrectionAction) => void; receive?: (id: string) => void; online: boolean; clock: number; finish: (id: string) => Promise<void> }
+type Actions = { reorder: (order: RestaurantOrder) => void; manage: boolean; correct: Correct; receive?: (id: string) => void; online: boolean; clock: number; finish: (id: string) => Promise<void> }
 
 function OrderRow({ order, online, clock, finish, receive, manage, correct, reorder }: Actions & { order: RestaurantOrder }) {
   const [saving, setSaving] = useState(false)
@@ -50,11 +50,14 @@ function OrderRow({ order, online, clock, finish, receive, manage, correct, reor
       </div>)}
     </div>
     <div className="order-total"><strong>{money(order.total)}</strong><small className={order.paid ? "paid" : ""}>{order.canceled ? "Cancelado" : order.receipt && order.receipt.remaining < order.total ? "Reembolsado " + money(order.total - order.receipt.remaining) : order.paid ? "Pago" : closed ? "Sem recebimento" : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}</small></div>
-    {!closed && !order.paid && canCollect(order.delivery) && receive && <button disabled={!online} onClick={() => receive(order.id)}>Receber</button>}
-    {!closed && !order.delivery && ready && order.paid && <button className="primary" disabled={!online || saving} onClick={async () => {
-      setSaving(true)
-      try { await finish(order.id) } finally { setSaving(false) }
-    }}>{saving ? "Finalizando…" : "Finalizar pedido"}</button>}
+    <div className="order-actions">
+      {!closed && !order.paid && canCollect(order.delivery) && receive && <button disabled={!online} onClick={() => receive(order.id)}>Receber</button>}
+      {!closed && !order.delivery && ready && order.paid && <button className="primary" disabled={!online || saving} onClick={async () => {
+        setSaving(true)
+        try { await finish(order.id) } finally { setSaving(false) }
+      }}>{saving ? "Finalizando…" : "Finalizar pedido"}</button>}
+      {canEditOrder(order, manage) && <button disabled={!online || saving} onClick={() => correct(order, "edit")}>Editar pedido</button>}
+    </div>
     <details>
       <summary>{count} {count === 1 ? "item" : "itens"} · Detalhes</summary>
       {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas. Confira a entrega manualmente.</p>}
@@ -63,8 +66,6 @@ function OrderRow({ order, online, clock, finish, receive, manage, correct, reor
       {order.corrections?.map(c => <p key={c.at}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
         {c.refund > 0 && " · Devolvido " + money(c.refund)}</p>)}
       <div className="action-line">
-        {!closed && local && !ready && (manage || (!order.paid && order.status === "new")) &&
-          <button disabled={!online} onClick={() => correct(order, "edit")}>Corrigir itens</button>}
         {manage && local && !closed && <button disabled={!online} className="caution" onClick={() => correct(order, "cancel")}>Cancelar pedido</button>}
         {closed && !order.customerId && <button disabled={!online} onClick={() => reorder(order)}>Repetir pedido</button>}
         {manage && order.status === "completed" && !!order.receipt?.remaining &&
@@ -74,10 +75,8 @@ function OrderRow({ order, online, clock, finish, receive, manage, correct, reor
   </article>
 }
 
-export default function OrdersBoard({ customers, orders, history, menu, shiftId, newId, create, ...actions }: Omit<Actions, "correct"> & { customers: () => void; history: RestaurantOrder[]; menu: Menu; shiftId?: number; newId: () => string; orders: RestaurantOrder[]; create: () => void }) {
+export default function OrdersBoard({ customers, orders, history, create, ...actions }: Actions & { customers: () => void; history: RestaurantOrder[]; orders: RestaurantOrder[]; create: () => void }) {
   const [closed, setClosed] = useState(false)
-  const [change, setChange] = useState<{ order: RestaurantOrder; action: CorrectionAction }>()
-  const [notice, setNotice] = useState("")
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<OrderStatus | "">("")
   const search = normalize(query)
@@ -100,17 +99,14 @@ export default function OrdersBoard({ customers, orders, history, menu, shiftId,
           </button>)}
       </div>}
     </div>
-    {notice && <p role="status">{notice}</p>}
     {(search || status) && <div className="filter-result">
       <span role="status">{visible.length} de {closed ? history.length : orders.length} pedidos</span>
       <button onClick={() => { setStatus(""); setQuery("") }}>Ver todos</button>
     </div>}
     <section aria-label="Pedidos da fila">
-      {visible.map(order => <OrderRow key={order.id} order={order} correct={(order, action) => { setNotice(""); setChange({ order, action }) }} {...actions} />)}
+      {visible.map(order => <OrderRow key={order.id} order={order} {...actions} />)}
       {!visible.length && <p className="empty" role="status">{!actions.online ? "Fila indisponível" :
         orders.length ? "Nenhum pedido encontrado." : "Nenhum pedido pendente."}</p>}
     </section>
-    {change && <OrderCorrection {...change} menu={menu} newId={newId} online={actions.online} shiftId={shiftId}
-      close={done => { if (done) setNotice("Alteração registrada · #" + change.order.number); setChange(undefined) }} />}
   </>
 }

@@ -23,7 +23,7 @@
 - Keep Prisma connections in UTC. Daily sales use America/Sao_Paulo payment dates and exclude reversed receipts. Run the PostgreSQL day-boundary check when verifying reporting changes.
 - PostgreSQL menu revisions are authoritative for new orders. Keep `app/src/catalog.ts` as a one-time seed and original demo fixture reference. Preserve published revisions, product and option identities, and previously accepted order snapshots. Check the submitted menu version in the order transaction.
 - Publish order changes through `app/server/live.ts` only after a successful commit. Keep the paired SSE stream free of customer data and credentials. Reload snapshots on reconnect.
-- Order statuses currently move forward as `new → preparing → ready → completed`. Keep those transitions explicit and auditable.
+- Normal order progress is `new → preparing → ready → completed`. An audited manager edit before handoff can reopen `ready → preparing`. Recheck affected stations and packing, and account for ingredients already consumed.
 - Kitchen work is stored as per-order station tickets with `pending → preparing → ready` states. Packing cannot start before other assigned prep stations are ready; preserve that server-side check and audit station transitions.
 - Node.js 26 is the current documented runtime requirement. PostgreSQL with Prisma ORM is the durable data layer. Use Prisma Migrate for schema changes and check current official documentation before implementing the migration or changing the database layer.
 

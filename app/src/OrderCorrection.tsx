@@ -10,10 +10,12 @@ import { money } from "./ticketLabels"
 import { reviewOrder } from "./review"
 import { TicketLine } from "./Ingredients"
 
-const labels = { edit: "Corrigir itens", cancel: "Cancelar pedido", refund: "Reembolsar" }
+const labels = { edit: "Editar pedido", cancel: "Cancelar pedido", refund: "Reembolsar" }
 export type CorrectionAction = keyof typeof labels
+export type Correct = (order: RestaurantOrder, action: CorrectionAction) => void
 
-export function OrderCorrection({ action, order, menu, newId, shiftId, online, close }: {
+export function OrderCorrection({ action, order, menu, newId, shiftId, online, close, deliveryOnly }: {
+  deliveryOnly: boolean
   action: CorrectionAction; order: RestaurantOrder; menu: Menu; newId: () => string; shiftId?: number
   online: boolean; close: (done?: boolean) => void
 }) {
@@ -33,6 +35,7 @@ export function OrderCorrection({ action, order, menu, newId, shiftId, online, c
   const issue = !online ? "Aguarde a conexão." : action === "edit" && menu.version !== initial.version
     ? "O cardápio mudou. Feche e abra novamente."
     : refund < 0 ? "Estorne o pagamento no caixa antes de aumentar o total."
+    : refund > 0 && deliveryOnly ? "Faça esta alteração no Caixa para registrar a devolução."
     : refund > 0 && !shiftId ? "Abra o caixa antes de reembolsar."
     : refund > (order.receipt?.remaining ?? 0) ? "Valor acima do saldo." : ""
 
@@ -51,14 +54,17 @@ export function OrderCorrection({ action, order, menu, newId, shiftId, online, c
     } catch (e) { setError(e instanceof Error ? e.message : "Falha ao registrar.") }
     finally { setSaving(false) }
   }
-  const history = <><p>Original · {money(order.total)}</p>
+  const history = <><p>Original · #{order.number} · {order.customer} · {money(order.total)}</p>
+    {order.delivery && <p>{order.delivery.address} · Taxa de entrega {money(fee)}</p>}
     <ul>{order.lines.map(l => <TicketLine demo={order.id.startsWith("demo-")} key={l.id} line={l} />)}</ul>
     {initial.warnings.map((w,i) => <p className="late" key={i}>{w}</p>)}</>
   return <dialog ref={openDialog} aria-labelledby={review ? "review-title" : "new-title"}
     className={review ? "review" : "order-workspace"} onCancel={e => saving ? e.preventDefault() : close()}>
-    {!review ? <form className="new-order-modal" onSubmit={e => { e.preventDefault(); setReview(true); setConfirmed(false) }}>
-      <MenuPicker title={"Corrigir #" + order.number} submitLabel="Revisar correção" lines={lines} menuItems={initial.items}
-        summary={"#" + order.number + " · Original " + money(order.total)} fee={order.delivery ? fee : null}
+    {!review ? <form className="new-order-modal" onKeyDown={e => {
+      if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault()
+    }} onSubmit={e => { e.preventDefault(); setReview(true); setConfirmed(false); setError("") }}>
+      <MenuPicker title={"Editar pedido #" + order.number} submitLabel="Revisar correção" lines={lines} menuItems={initial.items}
+        summary={"#" + order.number + " · " + order.customer + " · " + money(order.total)} summaryAction="Ver original" fee={order.delivery ? fee : null}
         notice={initial.warnings.length ? <p className="late">Confira itens e opções em Dados antes de salvar.</p> : null}
         newId={newId} update={setLines} total={total} issue="" saving={false} blocked={!online} close={() => close()}>
         {history}
@@ -70,6 +76,7 @@ export function OrderCorrection({ action, order, menu, newId, shiftId, online, c
         <ul>{lines.map(l => <TicketLine demo={false} key={l.id} line={{ ...l, ...previewLine(l, initial.items) }} />)}</ul>
         {initial.warnings.length > 0 && history}
         {order.status === "preparing" && <p role="alert">As estações afetadas vão conferir o preparo novamente.</p>}
+        {order.status === "ready" && <p role="alert">O pedido voltará ao preparo. Confira as alterações com a cozinha antes de embalar novamente.</p>}
       </> : action === "cancel" ? <>
         <strong>{money(order.total)} → {money(0)}</strong>
         <p>O pedido sairá das filas de preparo e entrega. Avise a equipe.</p>

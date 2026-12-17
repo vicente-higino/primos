@@ -1,4 +1,6 @@
 import SearchField from "./SearchField"
+import type { Correct } from "./OrderCorrection"
+import { canEditOrder } from "./review"
 import { normalize } from "./search"
 import { canCollect, type Courier } from "./delivery"
 import { Statement, History } from "./ShiftStatement"
@@ -78,7 +80,8 @@ function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
   </form>
 }
 
-export default function CashBoard({ dedicated, couriers, orders, drawer, online, staff, initialOrder }: {
+export default function CashBoard({ dedicated, couriers, orders, drawer, online, staff, initialOrder, correct }: {
+  correct: Correct
   dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; online: boolean; staff: Employee; initialOrder: string
 }) {
   const [history, setHistory] = useState(false)
@@ -94,6 +97,10 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
   const current = unpaid.find(order => order.id === selected)
   const active = drawer && !drawer.closedAt ? drawer : null
   const canOperate = active && canOperateShift(staff, active.openedBy)
+  const otherOrders = orders.filter(order => canEditOrder(order, staff.role === "manager")
+    && (!canOperate || order.paid || !canCollect(order.delivery)))
+  const [otherId, setOtherId] = useState("")
+  const other = otherOrders.find(order => order.id === otherId)
   async function submit(command: CashCommand) {
     if (busy || !online) return false
     setError("")
@@ -149,26 +156,37 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
                   {dedicated ? <>
                     <div className="unpaid-orders">
                       {matches.map(order => <button type="button" key={order.id} aria-pressed={order.id === selected}
-                        onClick={() => { setSelected(order.id); setNotice(""); setError("") }}>
+                        onClick={() => { setSelected(order.id); setOtherId(""); setNotice(""); setError("") }}>
                         <span>#{order.number} · {order.customer}</span><strong>{money(order.total)}</strong>
                       </button>)}
                       {!matches.length && <p>Nenhum pedido encontrado.</p>}
                     </div>
                   </> : <label className="field-label">Pedido em aberto
-                    <select value={current?.id ?? ""} onChange={e => { setSelected(e.target.value); setNotice(""); setError("") }}>
+                    <select value={current?.id ?? ""} onChange={e => { setSelected(e.target.value); setOtherId(""); setNotice(""); setError("") }}>
                       <option value="">{matches.length ? "Selecione um pedido" : "Nenhum pedido encontrado"}</option>
                       {matches.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}</option>)}
                     </select>
                   </label>}
-                  {current && <Payment couriers={couriers} key={active.id + ":" + current.id} order={current} shiftId={active.id} submit={submit} />}
+                  {current && canEditOrder(current, staff.role === "manager") &&
+                    <button onClick={() => correct(current, "edit")}>Editar pedido</button>}
+                  {current && <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit} />}
                 </>}
               </> : <p>Peça a {active.openedBy} ou a um gerente para registrar o pagamento.</p>}
-            {canOperate && <button className={closing === active.id ? "" : "close-shift caution"} onClick={() => {
+          </>}
+          {(!active || closing !== active.id) && otherOrders.length > 0 && <>
+            <label className="field-label">{canOperate ? "Outros pedidos em andamento" : "Pedidos em andamento"}
+              <select value={other?.id ?? ""} onChange={e => { setOtherId(e.target.value); setSelected(""); setNotice(""); setError("") }}>
+                <option value="">Selecione para editar</option>
+                {otherOrders.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}{o.paid ? " · Pago" : ""}</option>)}
+              </select>
+            </label>
+            {other && <button onClick={() => correct(other, "edit")}>Editar pedido #{other.number}</button>}
+          </>}
+          {active && canOperate && <button className={closing === active.id ? "" : "close-shift caution"} onClick={() => {
               setClosing(closing === active.id ? undefined : active.id)
               setError("")
               setNotice("")
             }}>{closing === active.id ? "Cancelar" : "Fechar caixa"}</button>}
-          </>}
         </fieldset>
         {notice && <p className="ready" role="status">{notice}</p>}
         {error && <p className="late" role="alert">{error}</p>}

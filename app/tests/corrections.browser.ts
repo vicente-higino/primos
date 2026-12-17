@@ -13,7 +13,7 @@ await browserTest(async ({screen, button, fit}) => {
   await ticket.waitFor()
   const row = page.locator(".order-row").filter({ hasText: "#" + order.number })
   await row.locator("summary").tap()
-  await row.getByText("Corrigir itens").tap()
+  await row.getByText("Editar pedido").tap()
   await button(page, "Aumentar " + input.lines[0].name).tap()
   await button(page, "Revisar correção").tap()
   await page.getByLabel("Motivo").fill("Mais um")

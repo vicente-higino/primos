@@ -156,7 +156,8 @@ dialog { scroll-padding-block: 12px; }
 .kitchen-filters button { flex: auto; }
 .demand .search-field { max-width: 480px; margin-block: 4px 14px; }
 .demand dt { overflow-wrap: anywhere; }
-.order-row > button { min-height: 52px; }
+.order-actions { display: grid; gap: 8px; }
+.order-actions button { min-height: 52px; }
 .order-row {
   background: white;
   border-top: 1px solid var(--rule);

@@ -95,7 +95,7 @@ await browserTest(async ({ screen, button, fit }) => {
   await button(page, "Fechar").click()
   const order = page.locator(".order-row").filter({ hasText: "#" + saved.number })
   await order.locator("summary").click()
-  await order.getByText("Corrigir itens").click()
+  await order.getByText("Editar pedido").click()
   await page.locator(".draft-line .edit-line").first().click()
   await exercise(page, "correction")
   await button(page, "Fechar").click()

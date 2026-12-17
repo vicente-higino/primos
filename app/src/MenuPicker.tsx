@@ -124,7 +124,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
 
 type Page = "menu" | "cart" | "details"
 
-export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, total, issue, fee, saving, blocked, notice }: {
+export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, summaryAction, total, issue, fee, saving, blocked, notice }: {
   menuItems: MenuItem[]
   lines: Draft[]
   update: (lines: Draft[]) => void
@@ -136,6 +136,7 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
   title?: string
   submitLabel?: string
   summary: string
+  summaryAction?: string
   total: number
   issue: string
   fee: number | null
@@ -216,7 +217,7 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
         {issue && <p className="late">{issue}</p>}
       </section>
       <section className="entry-cart" aria-label="Itens do pedido">
-        <button type="button" className="customer-summary" onClick={() => setPage("details")}>{summary} <small>{kiosk ? "Alterar" : "Editar dados"}</small></button>
+        <button type="button" className="customer-summary" onClick={() => setPage("details")}>{summary} <small>{summaryAction ?? (kiosk ? "Alterar" : "Editar dados")}</small></button>
         {!lines.length && <p>Escolha um produto no cardápio para começar.</p>}
         {lines.map(line => {
           const { price, parts, missing } = previewLine(line, menuItems)

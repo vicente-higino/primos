@@ -2,6 +2,12 @@ import type { RestaurantOrder } from "./domain.ts"
 import type { Menu } from "./catalog.ts"
 import { available, previewLine, type Draft } from "./recipes.ts"
 
+export function canEditOrder(order: RestaurantOrder, manager: boolean) {
+  return !order.canceled && order.status !== "completed"
+    && (!order.delivery || ["waiting", "assigned", "returned"].includes(order.delivery.state))
+    && (manager || (order.status === "new" && !order.paid))
+}
+
 // Never invent selections for a historical line. Show anything that needs rebuilding.
 export function reviewOrder(order: RestaurantOrder, menu: Menu, newId?: () => string, editing = false) {
   // Existing tickets may own the last available stock. The transaction checks only the delta.

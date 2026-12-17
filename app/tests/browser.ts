@@ -33,11 +33,12 @@ export async function browserTest(scenario: (helpers: {
       page.setDefaultTimeout(5000)
       page.on("pageerror", (e: Error) => errors.push(e.message))
       await page.goto(base)
-      const assignment = station === "Kiosk" ? { terminal: station } : { station }
+      const terminal = station === "Kiosk" || station === "Cashier" || station === "Delivery"
+      const assignment = terminal ? { terminal: station } : { station }
       const response = await page.request.post(base + "/api/pair", { data: { pairingCode, deviceName: "Chrome", ...assignment } })
       assert.ok(response.ok())
       const { token } = await response.json()
-      const login = !station && await page.request.post(base + "/api/session", {
+      const login = (!station || (terminal && station !== "Kiosk")) && await page.request.post(base + "/api/session", {
         headers: { authorization: "Bearer " + token }, data: { login: manager.login, secret } })
       await page.evaluate(([device, session]: string[]) => {
         localStorage.setItem("primos-device-token-v1", device)

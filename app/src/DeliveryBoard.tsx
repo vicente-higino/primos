@@ -1,4 +1,6 @@
 import type { DeliveryPlan } from "./areas"
+import type { Correct } from "./OrderCorrection"
+import { canEditOrder } from "./review"
 import AreaManager from "./AreaManager"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
@@ -12,6 +14,7 @@ import "./DeliveryBoard.css"
 
 type Job = RestaurantOrder & { delivery: Delivery }
 type Props = {
+  correct: Correct
   plan: DeliveryPlan; newId: () => string
   orders: RestaurantOrder[]; couriers: Courier[]; manage: boolean; online: boolean; clock: number
   receive?: (id: string) => void
@@ -77,7 +80,9 @@ function Roster({ couriers, online, manage, jobs }: Pick<Props, "couriers" | "on
   </section>
 }
 
-function DispatchControls({ order, couriers, online, receive }: Pick<Props, "couriers" | "online" | "receive"> & { order: Job }) {
+type RowProps = Pick<Props, "couriers" | "online" | "receive" | "manage" | "correct"> & { order: Job }
+
+function DispatchControls({ order, couriers, online, receive, manage, correct }: RowProps) {
   const job = order.delivery
   const { busy, error, save } = useDispatch()
   const [selected, setSelected] = useState("")
@@ -127,11 +132,13 @@ function DispatchControls({ order, couriers, online, receive }: Pick<Props, "cou
     </form>}
     {receive && !order.paid && (prepaid || job.state === "delivered") &&
       <button onClick={() => receive(order.id)}>{prepaid ? "Receber no caixa" : "Acertar no caixa"}</button>}
+    {canEditOrder(order, manage) && <button onClick={() => correct(order, "edit")}>Editar pedido</button>}
     {error && <p role="alert" className="late">{error}</p>}
   </fieldset>
 }
 
-function DeliveryRow({ order, clock, couriers, receive, online }: Pick<Props, "clock" | "couriers" | "receive" | "online"> & { order: Job }) {
+function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
+  const { order, couriers } = props
   const job = order.delivery
   const name = (id: number | null) => couriers.find(c => c.id === id)?.name
   const remaining = timeUntil(job.arrival, clock)
@@ -157,11 +164,11 @@ function DeliveryRow({ order, clock, couriers, receive, online }: Pick<Props, "c
           {event.reason && <strong> · {event.reason}</strong>}</p>)}
       </details>
     </div>
-    {order.status !== "completed" && <DispatchControls key={job.version} order={order} couriers={couriers} receive={receive} online={online} />}
+    {order.status !== "completed" && <DispatchControls key={job.version} {...props} />}
   </article>
 }
 
-export default function DeliveryBoard({ plan, newId, orders, couriers, manage, clock, online, receive }: Props) {
+export default function DeliveryBoard({ plan, newId, orders, couriers, manage, clock, online, receive, correct }: Props) {
   const [search, setSearch] = useState("")
   const [tab, setTab] = useState("Em aberto")
   const [filter, setFilter] = useState("")
@@ -193,7 +200,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, manage, c
         <button onClick={() => { setSearch(""); setFilter("") }}>Limpar filtros</button>
       </div>}
       {tab === "Em aberto" && !couriers.some(c => c.active) && <p className="alert">Nenhum motoboy disponível. Confira a aba Motoboys.</p>}
-      {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} />)}
+      {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} correct={correct} manage={manage} />)}
       {!visible.length && <p className="empty">Nenhuma entrega nesta lista.</p>}
     </>}
   </>
