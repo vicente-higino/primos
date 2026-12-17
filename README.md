@@ -107,9 +107,19 @@ When upgrading, stop the old API and run `npm run db:generate`, `npm run db:depl
 1. Open the loopback URL on the server PC using a paired general board. Select **Cardápio**. Only general boards connecting from loopback can publish. This temporary restriction does not provide staff authentication. Keep the API and Vite proxy private.
 2. Search for a product or choose **Novo produto**. Edit the category, availability, base price, prep time, main station and recipe. Use **Preços por canal** to override the base. Option charges are added to that base. Expand existing groups to edit option prices. Prep times are informational.
 3. Check the price preview and choose **Publicar alterações**. Each publication writes a complete PostgreSQL revision with its timestamp and publishing device. Connected screens refresh through SSE. Open carts require review before submission. Archived and sold-out products stay in the editor and disappear from order entry. Accepted orders retain their prices, portions and routing.
-4. Create and edit simple products now. Creating combos, defining new choice groups and editing the composition of individual options remain future work.
+### Choices and station routing
 
-Run `node --test tests/catalog.test.ts` in `app/` to check the original listing snapshot and recipe calculations.
+- **Grupo de opções** creates a named group. Set minimum zero for an optional group. Set maximum one for a single choice with an optional default. Higher maximums allow multiple distinct selections. Use **Adicionais por quantidade** for repeated extras, a shared limit or half-pizza placement.
+- Expand **Receita e destino** to assign an option to a station and enter its ingredient quantities and units. Ingredients can have their own destinations. Removing a routed ingredient removes that work unless the station is still needed elsewhere.
+- **Estações adicionais fixas** always receive a ticket. Selected options, extras and components add destinations as needed. Each station gets one ticket per order. Stations prepare in parallel and Embalagem waits for every other assigned station.
+
+### Combos
+
+Choose **Novo combo**, set a selling price and select individual products in **Itens do combo**. Adjust quantities and publish. The default assembly station is Embalagem. Components keep their own preparation routes. A sold-out or archived component hides the combo from new orders until it becomes available again.
+
+The combo price includes each component’s least expensive required choices. Upgrades and extras are charged per included unit. Two identical units share the same choices. Use separate order lines for different versions of a combo. Combos cannot contain other combos. Changes never rewrite an accepted order.
+
+Run `node --test tests/*.test.ts` in `app/` to check the original listing, choice limits, routing, combo pricing and recipe calculations.
 
 ## Prototype features
 
@@ -131,11 +141,11 @@ Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Role-based staff permissions, a device-management screen, channel/payment/fiscal integrations, stock ledger, and full modifier administration are not implemented. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Role-based staff permissions, a device-management screen, channel/payment/fiscal integrations, and stock ledger are not implemented. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 is in progress with a PostgreSQL-backed editor. Staff roles and cashier workflows follow. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Staff roles and cashier workflows are next. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.

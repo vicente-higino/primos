@@ -44,3 +44,28 @@ test("combo price includes standard choices, multiplies upgrades and counts ingr
     assert.throws(() => prepare(combo, choices, false, [child]))
   }
 })
+
+test("conditional routes disappear on removal and extra quantities multiply portions", () => {
+  const item: MenuItem = {
+    ...lunch, groups: [], limit: 3, routes: ["Pizza"], removable: ["Tomate"],
+    parts: [...lunch.parts, { name: "Tomate", amount: 20, unit: "g", station: "Fryer" }],
+    extras: [{ label: "Refresco", price: 5.5, parts: [{ name: "Refresco", amount: 200, unit: "ml", station: "Drinks" }] }],
+  }
+  assert.deepEqual(new Set(prepare(item).stations), new Set(["Grill", "Pizza", "Fryer", "Packing"]))
+  const selected = prepare(item, { "-Tomate": "remove", "+Refresco": "3" })
+  assert.deepEqual(new Set(selected.stations), new Set(["Grill", "Pizza", "Drinks", "Packing"]))
+  assert.equal(selected.parts.find(p => p.name === "Refresco")?.amount, 600)
+  assert.equal(selected.price, 28.5)
+  assert.throws(() => prepare(item, { "+Refresco": "4" }))
+})
+
+test("a default single choice can be replaced and combo instructions stay scoped", () => {
+  const child = { ...lunch, groups: [{ ...lunch.groups[0], max: 1, defaultLabel: "Batata" }] }
+  const standard = prepare(combo, {}, false, [child])
+  assert.equal(standard.price, 25)
+  const upgraded = prepare(combo, { "@lunch:Acompanhamentos": "Água" }, false, [child])
+  assert.equal(upgraded.price, 27)
+  assert.ok(!upgraded.stations.includes("Fryer"))
+  assert.equal(upgraded.parts.find(p => p.instruction?.includes("Água"))?.station, "Drinks")
+  assert.throws(() => prepare(combo, { "@unknown:Acompanhamentos": "Água" }, false, [child]))
+})

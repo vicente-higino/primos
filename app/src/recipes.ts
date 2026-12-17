@@ -51,7 +51,7 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
   const missing: string[] = []
   const instruction = (text: string, station = item.station) =>
     parts.push({ station, name: text, amount: 0, unit: "un", instruction: text })
-  const route = new Set<Station>([item.station, ...item.routes ?? []])
+  const route = new Set<Station>([item.station, ...(item.routes ?? [])])
   for (const component of item.components ?? []) {
     const child = items.find(i => "id" in i && i.id === component.productId)
     if (!child || !("availability" in child) || child.availability !== "active" || child.components?.length)
@@ -75,8 +75,7 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
     if (!pending.has(key)) {
       parts.push(part)
       if (part.station !== item.station) instruction(part.amount + " " + part.unit + " · " + part.name, part.station)
-    }
-    else {
+    } else {
       if (!item.removable.includes(part.name) || changes[key] !== "remove") throw new Error("Remoção inválida")
       pending.delete(key)
       instruction("Sem " + part.name.toLowerCase())
@@ -197,5 +196,5 @@ export function demand(orders: RestaurantOrder[], station?: Station) {
       }
     }
   }
-  return [...totals]
+  return [...totals].map(([name, amount]): [string, number] => [name, Math.round(amount * 1000) / 1000])
 }

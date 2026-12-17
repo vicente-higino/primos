@@ -58,3 +58,10 @@
   .ingredient-edit > select:last-of-type, .ingredient-edit > label { grid-column: 1 / -1; }
   .choice-editor .late { margin: 4px 0; }
 }
+.option-price { display: flex; gap: 4px; align-items: center; font-size: .85rem; }
+.option-price input { padding: 5px; }
+.option-row { grid-template-columns: minmax(0, 1fr) minmax(100px, 28%) 46px; }
+@media (max-width: 420px) {
+  .option-row { grid-template-columns: 1fr 46px; }
+  .option-row > input { grid-column: 1/-1; }
+}

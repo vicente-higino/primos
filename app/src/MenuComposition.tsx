@@ -95,7 +95,7 @@ function OptionList({ options, update, primary }: {
       return <div key={option.id ?? i} className="option-block">
         <div className="option-row">
           <input required maxLength={100} aria-label={`Opção ${i+1}`} placeholder="Nome da opção" value={option.label} onChange={e => change({ label: e.target.value })} />
-          <input required type="number" aria-label={`Preço da opção ${i+1}`} min={0} max={99999} step="0.01" value={option.price} onChange={e => change({ price: Number(e.target.value) })} />
+          <label className="option-price">R$<input required type="number" aria-label={`Preço da opção ${i+1}`} min={0} max={99999} step="0.01" value={option.price} onChange={e => change({ price: Number(e.target.value) })} /></label>
           <button type="button" aria-label={`Excluir opção ${i+1}`} onClick={() => update(options.filter((_, n) => n !== i))}>×</button>
         </div>
         <details>

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type { MenuItem, Product } from "./catalog"
-import { componentChoices, extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
+import { componentChoices, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
 import { stationNames } from "./ticketLabels"
 
 const money = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
@@ -27,6 +27,7 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
       const childLine = { ...line, name: product.name, productId: product.id, changes: componentChoices(line.changes, product.id) }
       return <fieldset key={product.id} className="component-choices">
         <legend>{component.quantity}× {product.name}</legend>
+        <small>Escolhas por unidade · +{money((prepare({ ...product, base: 0 }, childLine.changes, true).price - product.groups.reduce((sum, group) => sum + minimumCharge(group), 0)) * component.quantity)} no combo</small>
         <Options child line={childLine} menuItems={menuItems} update={edited => {
           const changes = Object.fromEntries(Object.entries(line.changes).filter(([key]) => !key.startsWith(prefix)))
           for (const [key, value] of Object.entries(edited.changes)) changes[prefix + key] = value
@@ -37,17 +38,19 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
     {item.groups.map(group => {
       const min = group.min ?? 1
       const max = group.max ?? 1
+      const included = child ? minimumCharge(group) : 0
       if (max > 1) {
         const count = group.options.filter(option => line.changes["#" + option.id]).length
         return <fieldset key={group.label} className="multiple">
           <legend>{group.label} · {count}/{max} {min > 0 ? "(mín. " + min + ")" : "(opcional)"}</legend>
+          {included > 0 && <small>Inclui {money(included)} por unidade neste grupo. Só o excedente é cobrado.</small>}
           {group.options.map(option => {
             const key = "#" + option.id
             const checked = line.changes[key] === "1"
             return <label key={key}>
               <input type="checkbox" checked={checked} disabled={!checked && count >= max}
                 onChange={event => choose(key, event.target.checked ? "1" : "")} />
-              {option.label} {option.price > 0 && <small>+{money(option.price)}</small>}
+              {option.label} {option.price > 0 && <small>{included > 0 ? "" : "+"}{money(option.price)}</small>}
             </label>
           })}
         </fieldset>
@@ -60,7 +63,7 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
           <select required={min > 0} disabled={fixed} value={value} onChange={event => choose(group.label, event.target.value)}>
             <option value="">{min === 0 ? "Nenhuma" : "Escolha uma opção"}</option>
             {group.options.map(option => <option key={option.label} value={option.label}>
-              {option.label}{option.price ? " · " + (item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price) : ""}
+              {option.label}{child && option.price === included ? " · incluso" : option.price ? " · " + (child || item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price - included) : ""}
             </option>)}
           </select>
         </label>
