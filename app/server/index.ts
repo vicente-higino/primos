@@ -158,7 +158,7 @@ function validateOrder(order: unknown): string | null {
 }
 
 function kitchenView(order: RestaurantOrder) {
-  return { ...order, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined }
+  return { ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined }
 }
 
 const serverHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -353,7 +353,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     const lowStock = access?.sell && !terminal
       ? (await db.ingredient.findMany({select:{onHand:true,reserved:true,minimum:true}}))
         .filter(i => i.onHand.minus(i.reserved).lte(i.minimum)).length : 0
-    const plan = access?.sell && terminal !== "Cashier" ? await deliveryPlan() : undefined
+    const plan = access?.sell ? await deliveryPlan() : undefined
     return send(response, 200, { station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock })
   }
   const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
@@ -441,7 +441,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     if (!staff || !access?.sell || kiosk) return forbidden()
     try {
       const body = await readJson(request)
-      if (!isRecord(body) || (body.action === "edit" && validateOrder(body.order)))
+      if (!isRecord(body) || (body.action === "edit" && body.order !== undefined && validateOrder(body.order)))
         return send(response, 400, { error: "Confira os itens do pedido." })
       if (body.action !== "edit" && (terminal || !access.manage)) return forbidden()
       if (terminal === "Delivery" && body.shiftId !== undefined) return forbidden()

@@ -1,0 +1,42 @@
+import { areaIssue, quote, type DeliveryPlan } from "./areas.ts"
+import type { Method } from "./cash.ts"
+import { deliveryIssue, type DeliveryInput } from "./delivery.ts"
+import type { RestaurantOrder } from "./domain.ts"
+
+export type OrderDetails = {
+  customer: string
+  phone: string
+  method: Method | null
+  delivery?: DeliveryInput
+}
+
+export function orderDetails(order: RestaurantOrder): OrderDetails {
+  const job = order.delivery
+  return {
+    customer: order.customer, phone: order.contactPhone ?? "",
+    method: order.receipt?.method ?? order.preferredMethod ?? null,
+    delivery: job && {
+      phone: job.phone, address: job.address, reference: job.reference,
+      fee: job.fee.toFixed(2).replace(".", ","), minutes: job.estimatedMinutes ?? 45,
+      collection: job.collection, tendered: job.tendered === null || job.tendered === order.total
+        ? "" : job.tendered.toFixed(2).replace(".", ","),
+      areaVersion: job.areaVersion ?? 0, areaId: job.areaId ?? "default",
+      point: job.latitude != null && job.longitude != null ? { lat: job.latitude, lng: job.longitude } : undefined,
+    },
+  }
+}
+
+export function detailsIssue(details: OrderDetails, address: string | undefined, subtotal: number, plan: DeliveryPlan) {
+  const { customer, phone, method, delivery } = details
+  if (typeof customer !== "string" || !customer.trim() || customer.length > 160) return "Confira o nome ou identificação."
+  if (typeof phone !== "string" || (phone && (!/^[+()\d -]{8,24}$/.test(phone) || phone.replace(/\D/g,"").length < 8)))
+    return "Confira o telefone."
+  if (method !== null && method !== "cash" && method !== "pix" && method !== "card") return "Confira a forma de pagamento."
+  if (address === undefined) return delivery === undefined ? "" : "Pedido sem entrega."
+  if (!delivery) return "Preencha os dados da entrega."
+  const issue = deliveryIssue(delivery, subtotal)
+  if (issue || delivery.address.trim() === address) return issue
+  // A new address needs a current area. A manual fee applies only to this order.
+  const suggested = quote(plan, delivery.point, delivery.areaId)
+  return areaIssue(plan, { ...delivery, fee: (suggested.feeCents / 100).toFixed(2) })
+}

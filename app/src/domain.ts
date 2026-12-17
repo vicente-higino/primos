@@ -35,6 +35,8 @@ export interface Correction {
 }
 
 export interface RestaurantOrder {
+  contactPhone?: string
+  preferredMethod?: import("./cash.ts").Method
   customerId?: number
   customerVersion?: number
   revision?: number

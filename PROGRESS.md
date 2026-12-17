@@ -208,6 +208,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-17 — Applied the additive order contact and preferred payment migration. Details-only corrections preserve kitchen, inventory and original food prices. A confirmed manager payment method correction reverses and replaces an unrefunded receipt in its open shift, preserving the payment date. Build and six isolated PostgreSQL scenarios passed, including reporting day boundaries. Next, connect the shared editor and check browser workflows.
+
 - 2026-12-17 — Editar pedido opens the shared new-order cart directly from Pedidos, Caixa and Entregas, including dedicated terminals. Paid orders remain accessible to managers and revised totals clear stale cash tender. Customer and delivery details stay fixed. Build, lint, 26 unit tests, isolated inventory and corrections integration checks and all seven Chrome suites passed. Verified ready edits, blocked handoff until repacking, live kitchen updates, cash amount reset, ingredient removal, delivery fee and tender, and paid increase protection. Browser viewports covered 320–1366 px. Physical devices remain untested.
 
 - 2026-12-17 — Managers can reopen ready orders for preparation. Packing and affected stations reset, and prior consumption offsets new reservations. Cashier and Delivery terminals accept item edits only, with delivery-only scope and no drawer adjustments on Delivery. Build, 26 unit checks and isolated PostgreSQL inventory and correction scenarios passed. Next, expose the shared editor and exercise it in Chrome.

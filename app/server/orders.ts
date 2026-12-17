@@ -3,6 +3,8 @@ import { isDeepStrictEqual } from "node:util"
 import { balance } from "./balance.ts"
 import { cents } from "../src/cash.ts"
 import { deliveryPlan } from "./areas.ts"
+import { quote } from "../src/areas.ts"
+import { detailsIssue, type OrderDetails } from "../src/orderDetails.ts"
 import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
@@ -50,6 +52,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
   if (orderType !== "Dine in" && orderType !== "Pickup" && orderType !== "Delivery") throw new Error("Invalid order type")
   return {
     id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
+    contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined,
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
     lines: row.lines.map(({ id, name, quantity, notes, stations, parts, productId, choices }) =>
       ({ id, name, quantity, stations, changes: choices as Record<string, string> | undefined ?? undefined, productId: productId ?? undefined, ...(Array.isArray(parts) ? { parts: parts.filter(isPart) } : {}), ...(notes === null ? {} : { notes }) })),
@@ -78,7 +81,7 @@ export async function listOrders(deliveryOnly = false) {
 
 export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
   return {
-    ...order, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined,
+    ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined,
     lines: order.lines.filter(line => line.stations.includes(station)),
     stationTasks: order.stationTasks.filter(task => station === "Packing" || task.station === station),
   }
@@ -101,7 +104,7 @@ async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?:
   const routed = new Set(order.lines.flatMap(line => line.stations))
   return present(await tx.order.create({
     data: {
-      id, customer, customerId: order.customerId, orderType, source, status, total, number, menuVersion: order.menuVersion,
+      id, customer, customerId: order.customerId, contactPhone: order.contactPhone, orderType, source, status, total, number, menuVersion: order.menuVersion,
       createdAt: new Date(order.createdAt), promisedAt: new Date(order.promisedAt),
       lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts, productId, changes }, position) =>
         ({ id, name, notes, quantity, stations, position, productId, choices: changes, ...(parts ? { parts } : {}) })) },
@@ -126,20 +129,22 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       })
       if (existing) return present(existing)
     }
+    let contactPhone: string | undefined
     if (order.customerId !== undefined) {
       if (kiosk || !Number.isSafeInteger(order.customerId) || !Number.isSafeInteger(order.customerVersion))
         throw new MenuInvalid("Confira o cadastro do cliente.")
-      const [profile] = await tx.$queryRaw<{name:string; version:number}[]>
-        `SELECT name, version FROM "Customer" WHERE id = ${order.customerId} FOR SHARE`
+      const [profile] = await tx.$queryRaw<{name:string; version:number; phone:string}[]>
+        `SELECT name, version, phone FROM "Customer" WHERE id = ${order.customerId} FOR SHARE`
       if (!profile || profile.version !== order.customerVersion || profile.name !== order.customer)
         throw new MenuInvalid("Cadastro alterado. Selecione o cliente novamente.")
+      if (!order.delivery) contactPhone = profile.phone
     }
     const state = await tx.serviceState.update({ where: { id: 1 }, data: { lastNumber: { increment: 1 } } })
     const menu = await currentMenu(tx)
     if (menu.version !== order.menuVersion) throw new MenuConflict()
     let priced
     try {
-      priced = priceOrder(order, menu.items)
+      priced = priceOrder({ ...order, contactPhone }, menu.items)
     } catch {
       throw new MenuInvalid("Produto indisponível ou personalização inválida.")
     }
@@ -255,9 +260,10 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
 
 export function correctOrder(body: Record<string, unknown>, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false) {
   const { orderId, action, shiftId } = body
+  const details = action === "edit" ? body.details as OrderDetails | undefined : undefined
   const reason = typeof body.reason === "string" ? body.reason.trim() : ""
   if (!reason || reason.length > 240 || typeof orderId !== "string" ||
-      !(action === "cancel" || action === "refund" || (action === "edit" && edit)))
+      !(action === "cancel" || action === "refund" || (action === "edit" && (edit || details))))
     throw new CorrectionError("Confira o pedido e informe o motivo em até 240 caracteres.")
   return db.$transaction(async tx => {
     // Same lock order as Caixa, including for refunds of receipts from an earlier shift.
@@ -278,15 +284,46 @@ export function correctOrder(body: Record<string, unknown>, audit: Operator, man
     const before = present(row, !!payment)
     let afterTotal = row.total
     let priced
+    let deliveryChanges: Prisma.DeliveryUncheckedUpdateInput | undefined
     if (action === "edit" && edit) {
       const menu = await currentMenu(tx)
       if (menu.version !== edit.menuVersion) throw new MenuConflict()
       try {
         priced = priceOrder({ ...edit, source: row.source }, menu.items)
       } catch { throw new MenuInvalid("Confira os produtos e as opções disponíveis.") }
-      afterTotal = new Prisma.Decimal(priced.total).plus(row.delivery?.fee ?? 0)
-      if (!afterTotal.equals(edit.total)) throw new CorrectionError("Confira o novo valor do pedido.")
-      if (row.delivery?.tendered && row.delivery.tendered.lt(afterTotal) && !row.delivery.tendered.equals(row.total))
+    }
+    if (action === "edit") {
+      const subtotal = priced ? new Prisma.Decimal(priced.total) : row.total.minus(row.delivery?.fee ?? 0)
+      afterTotal = subtotal.plus(row.delivery?.fee ?? 0)
+      if (details) {
+        const plan = await deliveryPlan(tx)
+        const issue = detailsIssue(details, row.delivery?.address, subtotal.toNumber(), plan)
+        if (issue) throw new CorrectionError(issue)
+        const input = details.delivery
+        if (input && row.delivery) {
+          if (payment && input.collection !== "prepaid")
+            throw new CorrectionError("Estorne o pagamento no caixa antes de cobrar na entrega.")
+          const fee = new Prisma.Decimal(cents(input.fee)!).div(100)
+          afterTotal = subtotal.plus(fee)
+          deliveryChanges = {
+            address: input.address.trim(), reference: input.reference.trim(), phone: input.phone.trim(),
+            fee, collection: input.collection,
+            tendered: input.collection !== "cash" ? null : input.tendered ? new Prisma.Decimal(cents(input.tendered)!).div(100) : afterTotal,
+          }
+          if (row.delivery.address !== input.address.trim()) {
+            const { area } = quote(plan, input.point, input.areaId)
+            Object.assign(deliveryChanges, {
+              areaVersion: plan.version, areaId: area?.id ?? null, areaName: area?.name ?? (plan.version ? "Padrão" : null),
+              latitude: input.point?.lat ?? null, longitude: input.point?.lng ?? null,
+              estimatedMinutes: plan.version ? input.minutes : row.delivery.estimatedMinutes,
+            })
+          }
+        }
+      }
+      const total = edit?.total ?? body.total
+      if (typeof total !== "number" || !Number.isFinite(total) || !afterTotal.equals(total))
+        throw new CorrectionError("Confira o novo valor do pedido.")
+      if (!deliveryChanges && row.delivery?.tendered && row.delivery.tendered.lt(afterTotal) && !row.delivery.tendered.equals(row.total))
         throw new CorrectionError("O total ultrapassa o valor combinado para troco.")
     }
     if (action === "cancel") afterTotal = new Prisma.Decimal(0)
@@ -296,24 +333,35 @@ export function correctOrder(body: Record<string, unknown>, audit: Operator, man
     if (refund.lt(0)) throw new CorrectionError("Estorne o pagamento no caixa antes de aumentar o total.")
     if ((action === "refund" && refund.isZero()) || (refund.gt(0) && (!remaining || refund.gt(remaining))))
       throw new CorrectionError("Confira o saldo para reembolso.")
-    if (refund.gt(0)) {
+    const replaceMethod = payment && details && details.method !== payment.method
+    if (replaceMethod && (!details.method || deliveryOnly || payment.shiftId !== shiftId || payment.refunds.length || !refund.isZero()))
+      throw new CorrectionError("Altere a forma de pagamento no turno original, sem reembolso ou mudança de total.")
+    if (refund.gt(0) || replaceMethod) {
       if (typeof shiftId !== "number" || !Number.isSafeInteger(shiftId) || body.confirmed !== true || !payment)
-        throw new CorrectionError("Abra o caixa e confirme a devolução manual.")
+        throw new CorrectionError("Abra o caixa e confirme a operação manual.")
       const shift = await tx.cashShift.findUnique({ where: { id: shiftId } })
       if (!shift || shift.closedAt) throw new CorrectionError("Confira o turno aberto.")
       if (payment.method === "cash") {
         const payments = await tx.payment.findMany({ where: { shiftId } })
         const movements = await tx.cashMovement.findMany({ where: { shiftId } })
         const refunds = await tx.orderCorrection.findMany({ where: { shiftId }, select: { method: true, refund: true } })
-        if (balance(shift.opening, payments, movements, refunds).expected.lt(refund))
+        if (balance(shift.opening, payments, movements, refunds).expected.lt(replaceMethod ? payment.amount : refund))
           throw new CorrectionError("Dinheiro insuficiente no caixa.")
+      }
+      if (replaceMethod && details.method) {
+        await tx.payment.update({ where: { id: payment.id }, data: {
+          reversedAt: new Date(), reversedBy: audit.actor, reversalDevice: audit.deviceId, reversalReason: reason,
+        } })
+        await tx.payment.create({ data: { orderId, shiftId, method: details.method, recordedBy: audit.actor,
+          deviceId: audit.deviceId, amount: payment.amount, tendered: payment.amount, paidAt: payment.paidAt } })
       }
     }
     const revision = row.revision + 1
     await tx.orderCorrection.create({ data: { ...audit, reason, revision, action, orderId,
-      before: JSON.parse(JSON.stringify(before)), beforeTotal: row.total, afterTotal, refund,
+      before: JSON.parse(JSON.stringify({ ...before, delivery: row.delivery,
+        receipt: payment && { id: payment.id, method: payment.method } })), beforeTotal: row.total, afterTotal, refund,
       ...(refund.gt(0) && typeof shiftId === "number" ? { shiftId, paymentId: payment?.id, method: payment?.method } : {}) } })
-    if (action !== "refund") await reserve(tx,audit,orderId,priced?.lines ?? [],true)
+    if (priced || action === "cancel") await reserve(tx,audit,orderId,priced?.lines ?? [],true)
     if (priced) {
       await reroute(tx, orderId, before, priced.lines, audit)
       await tx.orderLine.deleteMany({ where: { orderId } })
@@ -324,13 +372,16 @@ export function correctOrder(body: Record<string, unknown>, audit: Operator, man
       const job = row.delivery
       await tx.delivery.update({ where: { orderId }, data: { version: { increment: 1 },
         tendered: priced && job.tendered?.equals(row.total) ? afterTotal : job.tendered,
+        ...deliveryChanges,
         ...(action === "cancel" ? { courierId: null, state: "waiting" } : {}),
         events: { create: { ...audit, state: job.state, courierId: job.courierId,
           reason: (action === "cancel" ? "Cancelado · " : "Corrigido · ") + reason } } } })
     }
     await tx.order.update({ where: { id: orderId }, data: {
       revision, canceledAt: action === "cancel" ? new Date() : undefined,
-      ...(priced ? { total: afterTotal, menuVersion: priced.menuVersion } : {}),
+      ...(details ? { customer: details.customer.trim(), contactPhone: row.delivery ? null : details.phone.trim() || null,
+        preferredMethod: details.delivery && details.delivery.collection !== "prepaid" ? null : details.method } : {}),
+      ...(action === "edit" ? { total: afterTotal, menuVersion: priced?.menuVersion } : {}),
       ...(priced && row.status === "ready" ? {
         status: "preparing",
         events: { create: { ...audit, fromStatus: "ready", toStatus: "preparing" } },

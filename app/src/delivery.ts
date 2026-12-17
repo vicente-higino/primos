@@ -12,7 +12,7 @@ export type DeliveryInput = {
   collection: "prepaid" | Method; tendered: string
 }
 export type Delivery = Pick<DeliveryInput, "phone" | "address" | "reference" | "collection"> & {
-  areaId?: string | null; areaName?: string | null; latitude?: number | null; longitude?: number | null; estimatedMinutes?: number | null
+  areaVersion?: number | null; areaId?: string | null; areaName?: string | null; latitude?: number | null; longitude?: number | null; estimatedMinutes?: number | null
   fee: number; arrival: string; state: DispatchState; version: number
   courierId: number | null; tendered: number | null
   events: { id: number; state: DispatchState; courierId: number | null; actor: string; reason: string | null; createdAt: string }[]
@@ -32,7 +32,7 @@ export function deliveryIssue(input: DeliveryInput, subtotal: number) {
   const fee = cents(input.fee)
   if (fee === null || fee > 999999) return "Confira a taxa de entrega."
   if (!["prepaid", "cash", "pix", "card"].includes(input.collection)) return "Escolha a forma de recebimento."
-  if (input.collection === "cash" && input.tendered !== "" && (cents(input.tendered) ?? -1) < Math.round(subtotal * 100) + fee)
+  if (input.collection === "cash" && (typeof input.tendered !== "string" || (input.tendered !== "" && (cents(input.tendered) ?? -1) < Math.round(subtotal * 100) + fee)))
     return "O valor para troco deve cobrir o pedido e a taxa."
   return ""
 }
