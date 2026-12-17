@@ -33,7 +33,7 @@
 .return-to-shifts { display: none; }
 .cash-layout .statement .search-field { margin-bottom: 12px; }
 @media (max-width: 760px) {
-  .return-to-shifts { display: block; width: 100%; margin-bottom: 14px; }
+  .return-to-shifts { display: flex; align-items: center; min-height: 48px; color: var(--green); font-weight: 600; margin-bottom: 14px; }
   .cash-layout .cash-line .caution { margin-left: auto; }
   .cash-layout .cash-correction { padding: 10px; }
   .cash-layout .cash-correction .stations button { flex-basis: 100%; }

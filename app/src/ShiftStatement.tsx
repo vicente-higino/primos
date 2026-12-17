@@ -67,9 +67,7 @@ export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?:
     collected.set(key, (collected.get(key) ?? 0) + Math.round(row.amount * 100))
   }
   return <section className="statement" tabIndex={-1}>
-    {historical && <button className="return-to-shifts" onClick={() => {
-      document.querySelector<HTMLButtonElement>(".shift-row[aria-pressed=true]")?.focus()
-    }}>Voltar à lista de turnos</button>}
+    {historical && <a className="return-to-shifts" href={"#turno-" + drawer.id}>Voltar à lista de turnos</a>}
     <h2>{historical ? "Turno" : drawer.closedAt ? "Último fechamento" : "Resumo do turno"} #{drawer.id}</h2>
     <p>Aberto por {drawer.openedBy} · {time(drawer.openedAt)}</p>
     <dl>
@@ -150,7 +148,7 @@ export function History({ manager, online }: { manager: boolean; online: boolean
       {failed && <p role="alert" className="late">Não foi possível carregar o histórico. Tente novamente.</p>}
       {busy && <p role="status">Carregando…</p>}
       {!failed && !busy && !shifts.length && <p>Nenhum turno fechado.</p>}
-      {shifts.map(row => <button key={row.id} className="shift-row" aria-pressed={row.id === selected}
+      {shifts.map(row => <button key={row.id} className="shift-row" id={"turno-" + row.id} aria-pressed={row.id === selected}
         onClick={() => {
           setSelected(row.id)
           if (window.matchMedia("(max-width: 760px)").matches) requestAnimationFrame(() => {

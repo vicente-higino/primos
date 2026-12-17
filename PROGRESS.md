@@ -293,3 +293,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Reworked Pedidos search and filter reset, kitchen station targets, ingredient lookup, and KDS layout on short screens. A brief action lock prevents a second tap from instantly completing a started task. Build passed. Browser checks pending.
 
 - 2026-12-17 — Added cash amount shortcuts with explicit payment confirmation, searchable payments and a return control for shift history. Delivery staff can search by number, customer, address or phone and reset filters. Separated high-impact controls. Build passed, running cashier and dispatch browser checks.
+
+- 2026-12-17 — Replaced sticky product editor actions with a scrollable form between the heading and publish bar. Enlarged recipe and routing labels, added appropriate numeric keyboards, confirmed group deletion, and added search to staff, device and audit lists. Changed the shift-history return control to a navigation link. Build, lint, 19 unit checks and the PostgreSQL reporting test passed. Browser verification continues.

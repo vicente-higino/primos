@@ -28,3 +28,19 @@
   .management h2 { font-size: 1.23rem; }
   .session-row { margin-left: 0; }
 }
+.management-list .search-field { margin-block: 16px; max-width: 530px; }
+.management-list .management-row > div { min-width: 0; }
+.management-list .stations, .access-prompt .stations { gap: 12px; }
+.management-list .caution { margin-inline-start: 8px; }
+.access-prompt { overflow-wrap: anywhere; }
+.access-prompt code { min-width: 0; }
+@media (max-width: 760px) {
+  .management > .stations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .management > .stations button:first-child { grid-column: 1/-1; }
+  .manager-grid section > button, .management .heading button { width: 100%; }
+  .management .heading { flex-wrap: wrap; }
+  .management-list .stations { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .management-list .caution { margin: 6px 0 0; }
+  .management-row > button { width: 100%; }
+  .access-prompt .stations button { flex: 1; }
+}

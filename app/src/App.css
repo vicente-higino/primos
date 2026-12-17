@@ -98,7 +98,7 @@ footer button { text-decoration: underline; }
 .field-label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-weight: 600; font-size: .94rem; min-width: 0; }
 input, select { width: 100%; min-width: 0; font-size: 1rem; font-weight: 400; border-color: #939c93; }
 .pairing-code-input { font-size: 1.5rem; letter-spacing: .22em; }
-dialog { color: inherit; border: none; border-radius: 10px; padding: 22px; width: min(520px, 95vw); max-height: 94dvh; }
+dialog { color: inherit; border: none; border-radius: 10px; padding: 22px; width: min(520px, 95vw); max-height: min(94dvh, var(--visible-height, 100dvh)); }
 dialog::backdrop { background: #17221988; }
 .modal-close { font-size: 1.4rem; line-height: 1; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -108,7 +108,7 @@ dialog::backdrop { background: #17221988; }
 .modal-total { font-size: 1.15rem; }
 .modal-actions { position: sticky; bottom: -22px; background: white; padding: 10px 0; border-top: 1px solid var(--rule); }
 
-dialog { scroll-padding-bottom: 88px; }
+dialog { scroll-padding-block: 12px; }
 @media (max-width: 660px) {
   .modal-actions { bottom: -16px; }
   .bar { flex-wrap: wrap; gap: 6px; padding-top: 12px; }

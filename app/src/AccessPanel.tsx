@@ -1,3 +1,6 @@
+import { openDialog } from "./dialog"
+import SearchField from "./SearchField"
+import { normalize } from "./search"
 import { terminalLabels } from "./terminals"
 import { useState, type FormEvent } from "react"
 import { changeAccess } from "./api"
@@ -15,10 +18,6 @@ type Props = {
   refresh: () => void
 }
 
-function show(dialog: HTMLDialogElement | null) {
-  dialog?.showModal()
-  return () => dialog?.close()
-}
 
 function Confirmation({ prompt, online, refresh, close }: Pick<Props, "online" | "refresh"> & { prompt: Prompt; close: () => void }) {
   const [command, setCommand] = useState(prompt.command)
@@ -40,7 +39,7 @@ function Confirmation({ prompt, online, refresh, close }: Pick<Props, "online" |
     } finally { setBusy(false) }
   }
   const sameRole = command.action === "role" && "role" in prompt.command && command.role === prompt.command.role
-  return <dialog ref={show} aria-labelledby="access-title" onCancel={e => busy ? e.preventDefault() : close()}>
+  return <dialog ref={openDialog} aria-labelledby="access-title" onCancel={e => busy ? e.preventDefault() : close()}>
     {secret ? <div className="access-prompt">
       <h2 id="access-title">Senha de {"login" in command && command.login}</h2>
       <p>Entregue a senha em particular. Ela só aparece agora.</p>
@@ -76,10 +75,24 @@ function Confirmation({ prompt, online, refresh, close }: Pick<Props, "online" |
 
 export default function AccessPanel({ page, data, login, online, refresh }: Props) {
   const [prompt, ask] = useState<Prompt>()
+  const [search, setSearch] = useState("")
+  const matches = (value: string) => normalize(value).includes(normalize(search))
+  const accounts = data.accounts.filter(account => matches(account.login + " " + roles[account.role]))
+  const devices = data.devices.filter(device => matches([device.name, device.id,
+    device.station ? stationNames[device.station] : device.terminal ? terminalLabels[device.terminal] : "Painel geral",
+    ...device.logins.map(session => session.login)].join(" ")))
+  const events = data.events.filter(event => matches([event.action, event.target, event.detail, event.actor].join(" ")))
+  const labels = { Equipe: "Buscar funcionário ou função", Dispositivos: "Buscar tela ou usuário", Registro: "Buscar alteração" }
+  const count = { Equipe: accounts.length, Dispositivos: devices.length, Registro: events.length }[page]
+  const filter = <>
+    <SearchField label={labels[page]} value={search} update={setSearch} />
+    {search && !count && <p role="status">Nenhum resultado encontrado.</p>}
+  </>
   if (page === "Registro") return <section className="management-list">
     <h2>Últimas alterações de acesso</h2>
+    {filter}
     <p>Até 50 registros recentes.</p>
-    {data.events.map(event => <div key={event.id} className="management-row">
+    {events.map(event => <div key={event.id} className="management-row">
       <div><b>{event.action} · {event.target}</b><small>{event.detail}</small></div>
       <div>{event.actor}<small>{when(event.createdAt)}</small></div>
     </div>)}
@@ -93,7 +106,8 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
           <button className="primary" onClick={() => ask({ title: "Adicionar funcionário", description: "Escolha a função para gerar uma senha individual.",
             command: { action: "add", login: "", role: "attendant" } })}>Adicionar funcionário</button>
         </div>
-        {data.accounts.map(account => <div className="management-row" key={account.login}>
+        {filter}
+        {accounts.map(account => <div className="management-row" key={account.login}>
           <div><b>{account.login}{login === account.login && " · Você"}</b>
             <small>{roles[account.role]} · {account.enabled ? "Ativa" : "Desativada"}</small>
           </div>
@@ -103,14 +117,15 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
             <button onClick={() => ask({ title: "Gerar nova senha para " + account.login,
               description: "A conta ficará ativa com uma nova senha. As sessões anteriores serão encerradas.",
               command: { action: "reset", login: account.login } })}>{account.enabled ? "Redefinir senha" : "Reativar"}</button>
-            {account.enabled && <button onClick={() => ask({ title: "Desativar " + account.login + "?", description: "O acesso será interrompido em todas as telas. O histórico será mantido.",
+            {account.enabled && <button className="caution" onClick={() => ask({ title: "Desativar " + account.login + "?", description: "O acesso será interrompido em todas as telas. O histórico será mantido.",
               command: { action: "disable", login: account.login } })}>Desativar</button>}
           </div>}
         </div>)}
       </> : <>
         <h2>Telas pareadas</h2>
         <p>Para trocar de estação, revogue a tela e faça o pareamento novamente.</p>
-        {data.devices.map(device => <div key={device.id} className="device-entry">
+        {filter}
+        {devices.map(device => <div key={device.id} className="device-entry">
           <div className="management-row">
             <div><b>{device.name}{device.current && " · Esta tela"}</b>
               <small>{device.station ? "KDS · " + stationNames[device.station] : device.terminal ? terminalLabels[device.terminal] : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
@@ -118,13 +133,13 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
             <div className="stations">
               <button onClick={() => ask({ title: "Renomear dispositivo", description: "Use um nome que identifique a tela no restaurante.",
                 command: { action: "rename", id: device.id, name: device.name } })}>Renomear</button>
-              {!device.current && <button onClick={() => ask({ title: "Revogar " + device.name + "?", description: "O dispositivo perderá o acesso até um novo pareamento.",
+              {!device.current && <button className="caution" onClick={() => ask({ title: "Revogar " + device.name + "?", description: "O dispositivo perderá o acesso até um novo pareamento.",
                 command: { action: "revokeDevice", id: device.id } })}>Revogar tela</button>}
             </div>
           </div>
           {device.logins.map(session => <div key={session.id} className="management-row session-row">
             <span>{session.login} · #{session.id}<small>Expira em {when(session.expiresAt)}</small></span>
-            {session.current ? <b>Sessão atual</b> : <button onClick={() => ask({ title: "Encerrar sessão de " + session.login + "?",
+            {session.current ? <b>Sessão atual</b> : <button className="caution" onClick={() => ask({ title: "Encerrar sessão de " + session.login + "?",
               description: device.name + " continuará pareada. Será preciso entrar novamente.",
               command: { action: "revokeSession", id: session.id } })}>Encerrar sessão</button>}
           </div>)}

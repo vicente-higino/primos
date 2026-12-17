@@ -1,3 +1,4 @@
+import { openDialog } from "./dialog"
 import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
 import { terminals, terminalLabels, type Terminal } from "./terminals"
@@ -111,25 +112,6 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
       </section>
     </main>
   )
-}
-
-function openDialog(dialog: HTMLDialogElement | null) {
-  if (!dialog) return
-  dialog.showModal()
-  const viewport = window.visualViewport
-  function resize() {
-    if (!dialog || !viewport) return
-    dialog.style.height = viewport.height + "px"
-    dialog.style.top = viewport.offsetTop + "px"
-  }
-  resize()
-  viewport?.addEventListener("resize", resize)
-  viewport?.addEventListener("scroll", resize)
-  return () => {
-    viewport?.removeEventListener("resize", resize)
-    viewport?.removeEventListener("scroll", resize)
-    dialog.close()
-  }
 }
 
 const blankDelivery: DeliveryInput = {

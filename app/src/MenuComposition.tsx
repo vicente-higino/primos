@@ -31,11 +31,11 @@ export function RecipeEditor({ parts, update, station, removals }: {
   return <>
     {parts.map((p, i) => <div className="ingredient-edit" key={i}>
       <input required maxLength={100} aria-label={`Ingrediente ${i+1}`} placeholder="Ingrediente" value={p.name} onChange={e => change(i, { name: e.target.value })} />
-      <input required aria-label={`Quantidade ${i+1}`} type="number" step="0.001" min="0.001" max="100000" value={p.amount || ""} onChange={e => change(i, { amount: Number(e.target.value) })} />
+      <input required aria-label={`Quantidade ${i+1}`} type="number" inputMode="decimal" step="0.001" min="0.001" max="100000" value={p.amount || ""} onChange={e => change(i, { amount: Number(e.target.value) })} />
       <select aria-label={`Unidade ${i+1}`} value={p.unit} onChange={e => change(i, { unit: e.target.value as Portion["unit"] })}>
         {["un","g","ml","porção"].map(unit => <option key={unit}>{unit}</option>)}
       </select>
-      <button type="button" aria-label={`Excluir ingrediente ${i+1}`} onClick={() => update(parts.filter((_, index) => i !== index))}>×</button>
+      <button type="button" className="caution remove-part" aria-label={`Excluir ingrediente ${i+1}`} onClick={() => update(parts.filter((_, index) => i !== index))}>×</button>
       <StationPicker label={`Estação do ingrediente ${i+1}`} value={p.station} onChange={s => change(i, { station: s })} />
       {removals && <label><input type="checkbox" checked={!!p.removable} onChange={e => change(i, { removable: e.target.checked })} /> Permitir retirada</label>}
     </div>)}
@@ -69,9 +69,9 @@ export function Components({ item, patch, items }: Props & { items: MenuItem[] }
       const child = choices.find(p => p.id === c.productId)
       return <div className="combo-row" key={c.productId}>
         <span>{child?.name}<small>{child && stationNames[child.station]}{child?.availability !== "active" && " · Indisponível"}</small></span>
-        <input type="number" min={1} max={50} required value={c.quantity || ""} aria-label={"Quantidade de " + child?.name}
+        <input type="number" inputMode="numeric" min={1} max={50} required value={c.quantity || ""} aria-label={"Quantidade de " + child?.name}
           onChange={e => patch({ components: replace(components, index, { ...c, quantity: Number(e.target.value) }) })} />
-        <button type="button" aria-label={"Remover " + child?.name} onClick={() => patch({ components: components.filter(entry => entry !== c) })}>×</button>
+        <button type="button" className="caution remove-part" aria-label={"Remover " + child?.name} onClick={() => patch({ components: components.filter(entry => entry !== c) })}>×</button>
       </div>
     })}
     <select required={!item.id && !!item.components && !components.length} aria-label="Adicionar produto ao combo" value="" onChange={e =>
@@ -95,8 +95,8 @@ function OptionList({ options, update, primary }: {
       return <div key={option.id ?? i} className="option-block">
         <div className="option-row">
           <input required maxLength={100} aria-label={`Opção ${i+1}`} placeholder="Nome da opção" value={option.label} onChange={e => change({ label: e.target.value })} />
-          <label className="option-price">R$<input required type="number" aria-label={`Preço da opção ${i+1}`} min={0} max={99999} step="0.01" value={option.price} onChange={e => change({ price: Number(e.target.value) })} /></label>
-          <button type="button" aria-label={`Excluir opção ${i+1}`} onClick={() => update(options.filter((_, n) => n !== i))}>×</button>
+          <label className="option-price">R$<input required type="number" inputMode="decimal" aria-label={`Preço da opção ${i+1}`} min={0} max={99999} step="0.01" value={option.price} onChange={e => change({ price: Number(e.target.value) })} /></label>
+          <button type="button" className="caution remove-part" aria-label={`Excluir opção ${i+1}`} onClick={() => update(options.filter((_, n) => n !== i))}>×</button>
         </div>
         <details>
           <summary>{stationNames[target]} · Receita e destino ({option.parts.length})</summary>
@@ -123,8 +123,8 @@ export function ChoiceEditor({ item, patch }: Props) {
           <input required maxLength={100} value={group.label} onChange={e => edit({ label: e.target.value })} />
         </label>
         <div className="form-row">
-          <label className="field-label">Mínimo<input required type="number" min={0} max={80} value={group.min ?? 1} onChange={e => edit({ min: Number(e.target.value) })} /></label>
-          <label className="field-label">Máximo<input required type="number" min={1} max={80} value={group.max ?? 1} onChange={e => edit({ max: Number(e.target.value), defaultLabel: undefined })} /></label>
+          <label className="field-label">Mínimo<input required type="number" inputMode="numeric" min={0} max={80} value={group.min ?? 1} onChange={e => edit({ min: Number(e.target.value) })} /></label>
+          <label className="field-label">Máximo<input required type="number" inputMode="numeric" min={1} max={80} value={group.max ?? 1} onChange={e => edit({ max: Number(e.target.value), defaultLabel: undefined })} /></label>
         </div>
         {(group.max ?? 1) === 1 && <label className="field-label">Opção padrão
           <select value={group.defaultLabel ?? ""} onChange={e => edit({ defaultLabel: e.target.value || undefined })}>
@@ -134,14 +134,18 @@ export function ChoiceEditor({ item, patch }: Props) {
         </label>}
         <OptionList primary={item.station} options={group.options} update={options =>
           edit({ options, defaultLabel: options.some(o => o.label === group.defaultLabel) ? group.defaultLabel : undefined })} />
-        <button type="button" className="late" onClick={() => patch({ groups: groups.filter(g => g !== group) })}>Excluir grupo</button>
+        <button type="button" className="caution delete-group" onClick={() => {
+          if (window.confirm("Excluir o grupo “" + (group.label || "Novo grupo") + "” e suas opções?")) {
+            patch({ groups: groups.filter(g => g !== group) })
+          }
+        }}>Excluir grupo</button>
       </details>
     })}
     <button type="button" onClick={() => patch({ groups: [...groups, { label: "", min: 1, max: 1, options: [blankOption()] }] })}>+ Grupo de opções</button>
     <details>
       <summary>Adicionais por quantidade · {item.extras.length}</summary>
       <label className="field-label">Limite de adicionais
-        <input type="number" required={!!item.extras.length} min={1} max={30} value={item.limit || ""} onChange={e => patch({ limit: Number(e.target.value) })} />
+        <input type="number" inputMode="numeric" required={!!item.extras.length} min={1} max={30} value={item.limit || ""} onChange={e => patch({ limit: Number(e.target.value) })} />
       </label>
       <label className="check"><input type="checkbox" checked={usesHalves(item)} onChange={e => patch({ halfExtras: e.target.checked })} /> Cobrar por metade de pizza</label>
       <OptionList primary={item.station} options={item.extras} update={extras => patch({ extras, limit: item.limit || 1 })} />

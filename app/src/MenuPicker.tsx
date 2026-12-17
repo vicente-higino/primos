@@ -1,3 +1,4 @@
+import { normalize } from "./search"
 import SearchField from "./SearchField"
 import { useState, type ReactNode } from "react"
 import type { MenuItem, Product } from "./catalog"
@@ -7,7 +8,6 @@ import "./OrderEntry.css"
 import { stationNames } from "./ticketLabels"
 
 const money = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
-const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 const description = (item: Product) => item.parts.map(p =>
   (p.amount > 1 && p.unit === "un" ? p.amount + "× " : "") + p.name).join(", ")
 

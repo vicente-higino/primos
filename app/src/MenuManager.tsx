@@ -1,3 +1,6 @@
+import SearchField from "./SearchField"
+import { normalize } from "./search"
+import { openDialog } from "./dialog"
 import { ChoiceEditor, Components, RecipeEditor, Routing } from "./MenuComposition"
 import { useState, type FormEvent } from "react"
 import { publishProduct } from "./api"
@@ -12,16 +15,11 @@ const availability = { active: "Disponível", soldOut: "Esgotado", archived: "Ar
 const channels: Record<OrderSource, string> = {
   Counter: "Balcão", Kiosk: "Totem", iFood: "iFood", WhatsApp: "WhatsApp", Phone: "Telefone",
 }
-const normalize = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 const blank = (): MenuItem => ({
   id: "", name: "", category: "", station: "Grill", base: 0, minutes: null,
   prices: {}, availability: "active", parts: [{ name: "", amount: 1, unit: "un", station: "Grill" }], groups: [], extras: [], limit: 0, removable: [],
 })
 
-function show(dialog: HTMLDialogElement | null) {
-  dialog?.showModal()
-  return () => dialog?.close()
-}
 
 type Edit = { item: MenuItem; version: number }
 
@@ -62,52 +60,56 @@ function ProductEditor({ edit, menu, close, online }: {
     }
   }
 
-  return <dialog className="product-editor" ref={show} aria-labelledby="editor-title" onCancel={event => {
+  return <dialog className="product-editor" ref={openDialog} aria-labelledby="editor-title" onCancel={event => {
     if (saving) event.preventDefault()
     else close()
   }}>
-    <form onSubmit={save}>
+    <form onSubmit={save} onKeyDown={event => {
+      if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
+    }}>
       <div className="modal-heading">
         <h2 id="editor-title">{item.id ? "Editar produto" : item.components ? "Novo combo" : "Novo produto"}</h2>
         <button className="modal-close" type="button" aria-label="Fechar" disabled={saving} onClick={close}>×</button>
       </div>
-      <label className="field-label">Nome do produto
-        <input required maxLength={100} value={item.name} onChange={event => patch({ name: event.target.value })} />
-      </label>
-      <div className="form-row">
-        <label className="field-label">Categoria
-          <input required list="menu-categories" maxLength={100} value={item.category} onChange={event => patch({ category: event.target.value })} />
-          <datalist id="menu-categories">{categories.map(name => <option key={name} value={name} />)}</datalist>
+      <div className="editor-body">
+        <label className="field-label">Nome do produto
+          <input required maxLength={100} value={item.name} onChange={event => patch({ name: event.target.value })} />
         </label>
-        <label className="field-label">Disponibilidade
-          <select value={item.availability} onChange={event => patch({ availability: event.target.value as MenuItem["availability"] })}>
-            {Object.entries(availability).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-        <label className="field-label">Preço base (R$)
-          <input type="number" min="0" max="99999" step="0.01" required defaultValue={item.base} onChange={event => patch({ base: Number(event.target.value) })} />
-        </label>
-        <label className="field-label">Preparo (min)
-          <input type="number" min="0" max="1440" placeholder="Não definido" defaultValue={item.minutes ?? ""} onChange={event => patch({ minutes: event.target.value ? Number(event.target.value) : null })} />
-        </label>
+        <div className="form-row">
+          <label className="field-label">Categoria
+            <input required list="menu-categories" maxLength={100} value={item.category} onChange={event => patch({ category: event.target.value })} />
+            <datalist id="menu-categories">{categories.map(name => <option key={name} value={name} />)}</datalist>
+          </label>
+          <label className="field-label">Disponibilidade
+            <select value={item.availability} onChange={event => patch({ availability: event.target.value as MenuItem["availability"] })}>
+              {Object.entries(availability).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+          <label className="field-label">Preço base (R$)
+            <input type="number" inputMode="decimal" min="0" max="99999" step="0.01" required defaultValue={item.base} onChange={event => patch({ base: Number(event.target.value) })} />
+          </label>
+          <label className="field-label">Preparo (min)
+            <input type="number" inputMode="numeric" min="0" max="1440" placeholder="Não definido" defaultValue={item.minutes ?? ""} onChange={event => patch({ minutes: event.target.value ? Number(event.target.value) : null })} />
+          </label>
+        </div>
+        <Routing item={item} patch={patch} move={move} />
+        <Components item={item} items={menu.items} patch={patch} />
+        <details>
+          <summary>Preços por canal</summary>
+          <small>Em branco usa o preço base. Os valores das opções são somados à base.</small>
+          {Object.entries(channels).map(([source, label]) => <label className="price-row" key={source}>{label}
+            <input type="number" inputMode="decimal" min="0" max="99999" step="0.01" placeholder={money(item.base)}
+              defaultValue={item.prices[source as OrderSource] ?? ""} onChange={event => patch({ prices: {
+                ...item.prices, [source]: event.target.value ? Number(event.target.value) : undefined,
+              } })} />
+          </label>)}
+        </details>
+        <details open={!item.id && !item.components}>
+          <summary>Receita base · {parts.length}</summary>
+          <RecipeEditor station={item.station} parts={parts} update={setParts} removals />
+        </details>
+        <ChoiceEditor item={item} patch={patch} />
       </div>
-      <Routing item={item} patch={patch} move={move} />
-      <Components item={item} items={menu.items} patch={patch} />
-      <details>
-        <summary>Preços por canal</summary>
-        <small>Em branco usa o preço base. Os valores das opções são somados à base.</small>
-        {Object.entries(channels).map(([source, label]) => <label className="price-row" key={source}>{label}
-          <input type="number" min="0" max="99999" step="0.01" placeholder={money(item.base)}
-            defaultValue={item.prices[source as OrderSource] ?? ""} onChange={event => patch({ prices: {
-              ...item.prices, [source]: event.target.value ? Number(event.target.value) : undefined,
-            } })} />
-        </label>)}
-      </details>
-      <details open={!item.id && !item.components}>
-        <summary>Receita base · {parts.length}</summary>
-        <RecipeEditor station={item.station} parts={parts} update={setParts} removals />
-      </details>
-      <ChoiceEditor item={item} patch={patch} />
       <div className="editor-actions">
         {(error || stale || !online) && <p className="late" role="alert">{!online ? "Servidor indisponível" : stale ? "O cardápio mudou. Feche e reabra o produto." : error}</p>}
         <div className="modal-actions">
@@ -133,7 +135,7 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
       <button className="primary" disabled={!online} onClick={() => setEdit({ item: blank(), version: menu.version })}>Novo produto</button>
     </div>
     <div className="menu-search">
-      <input type="search" placeholder="Buscar produto" aria-label="Buscar produto" value={search} onChange={event => setSearch(event.target.value)} />
+      <SearchField label="Buscar produto" value={search} update={setSearch} />
       <select value={category} aria-label="Filtrar categoria" onChange={event => setCategory(event.target.value)}>
         <option value="">Todas as categorias</option>
         {categories.map(name => <option key={name}>{name}</option>)}
