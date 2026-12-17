@@ -253,7 +253,7 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
   }
 }
 
-export function correctOrder(body: Record<string, unknown>, audit: Operator, manager: boolean, edit?: NewRestaurantOrder) {
+export function correctOrder(body: Record<string, unknown>, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false) {
   const { orderId, action, shiftId } = body
   const reason = typeof body.reason === "string" ? body.reason.trim() : ""
   if (!reason || reason.length > 240 || typeof orderId !== "string" ||
@@ -267,13 +267,12 @@ export function correctOrder(body: Record<string, unknown>, audit: Operator, man
     const saved = await tx.order.findUnique({ where: { id: orderId }, include })
     const row = saved && { ...saved, delivery: await tx.delivery.findUnique({ where: { orderId } }) }
     const payment = await tx.payment.findFirst({ where: { orderId, reversedAt: null }, include: { refunds: { select: { refund: true } } } })
-    if (!row || row.canceledAt || row.revision !== body.revision || (payment?.id ?? null) !== body.paymentId ||
+    if (!row || (deliveryOnly && !row.delivery) || row.canceledAt || row.revision !== body.revision || (payment?.id ?? null) !== body.paymentId ||
         row.status !== body.status || (row.delivery?.version ?? null) !== body.deliveryVersion)
       throw new CorrectionError("O pedido mudou. Feche e confira a fila.")
     if (!manager && (payment || action !== "edit" || row.status !== "new"))
       throw new CorrectionError("Solicite a correção ao gerente.")
     if ((row.status === "completed") !== (action === "refund") ||
-        (action === "edit" && row.status === "ready") ||
         (row.delivery && action !== "refund" && !["assigned","waiting","returned"].includes(row.delivery.state)))
       throw new CorrectionError("Esta etapa não permite a alteração. Verifique o preparo e a entrega.")
     const before = present(row, !!payment)
@@ -314,7 +313,7 @@ export function correctOrder(body: Record<string, unknown>, audit: Operator, man
     await tx.orderCorrection.create({ data: { ...audit, reason, revision, action, orderId,
       before: JSON.parse(JSON.stringify(before)), beforeTotal: row.total, afterTotal, refund,
       ...(refund.gt(0) && typeof shiftId === "number" ? { shiftId, paymentId: payment?.id, method: payment?.method } : {}) } })
-    if (action !== "refund") await reserve(tx,audit,orderId,priced?.lines ?? [])
+    if (action !== "refund") await reserve(tx,audit,orderId,priced?.lines ?? [],true)
     if (priced) {
       await reroute(tx, orderId, before, priced.lines, audit)
       await tx.orderLine.deleteMany({ where: { orderId } })
@@ -332,6 +331,10 @@ export function correctOrder(body: Record<string, unknown>, audit: Operator, man
     await tx.order.update({ where: { id: orderId }, data: {
       revision, canceledAt: action === "cancel" ? new Date() : undefined,
       ...(priced ? { total: afterTotal, menuVersion: priced.menuVersion } : {}),
+      ...(priced && row.status === "ready" ? {
+        status: "preparing",
+        events: { create: { ...audit, fromStatus: "ready", toStatus: "preparing" } },
+      } : {}),
     } })
   })
 }

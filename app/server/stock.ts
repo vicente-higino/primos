@@ -41,16 +41,22 @@ export async function move(tx: Tx, audit: Audit, item: Ingredient, change: Delta
   return updated
 }
 
-export async function reserve(tx: Tx, audit: Audit, orderId: string, lines: OrderLine[]) {
+export async function reserve(tx: Tx, audit: Audit, orderId: string, lines: OrderLine[], revising = false) {
   const need = requirements(lines)
   const existing = await tx.stockReservation.findMany({where:{orderId}})
+  // A reopened ticket may have been packed more than once. Never return prepared
+  // food to stock or reserve ingredients already consumed by this order.
+  const consumed = revising && lines.length ? await tx.stockMovement.groupBy({
+    by: ["ingredientId"], where: { orderId, kind: "consume" }, _sum: { delta: true },
+  }) : []
   const items = await tx.ingredient.findMany({where:{OR:[
     {key:{in:[...need.keys()]}},{id:{in:existing.map(r => r.ingredientId)}},
   ]}})
   let changed = false
   for (const item of items) {
     const previous = existing.find(r => r.ingredientId === item.id)
-    const quantity = new Prisma.Decimal(need.get(item.key) ?? 0).div(1000)
+    const used = consumed.find(row => row.ingredientId === item.id)?._sum.delta ?? 0
+    const quantity = Prisma.Decimal.max(0, new Prisma.Decimal(need.get(item.key) ?? 0).div(1000).plus(used))
     const delta = quantity.minus(previous?.quantity ?? 0)
     if (delta.isZero()) continue
     if (delta.gt(0) && item.onHand.minus(item.reserved).lt(delta))

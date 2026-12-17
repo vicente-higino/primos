@@ -438,14 +438,15 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     }
   }
   if (request.method === "POST" && path === "/api/corrections") {
-    if (!staff || !access?.sell || terminal) return forbidden()
+    if (!staff || !access?.sell || kiosk) return forbidden()
     try {
       const body = await readJson(request)
       if (!isRecord(body) || (body.action === "edit" && validateOrder(body.order)))
         return send(response, 400, { error: "Confira os itens do pedido." })
-      if (body.action !== "edit" && !access.manage) return forbidden()
+      if (body.action !== "edit" && (terminal || !access.manage)) return forbidden()
+      if (terminal === "Delivery" && body.shiftId !== undefined) return forbidden()
       await correctOrder(body, { actor: staff.login, deviceId: device.id }, access.manage,
-        body.action === "edit" ? body.order as NewRestaurantOrder : undefined)
+        body.action === "edit" ? body.order as NewRestaurantOrder : undefined, terminal === "Delivery")
       ordersChanged()
       return send(response, 200, { ok: true })
     } catch (error) {

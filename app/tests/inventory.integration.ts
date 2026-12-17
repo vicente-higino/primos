@@ -39,7 +39,19 @@ test("reservations, last unit race, corrections, consumption, receipts and count
     }
     assert.equal((await item()).onHand,initial+1)
     assert.equal((await item()).reserved,initial-1)
-    await correctOrder({...correction,orderId:prev.id,status:"ready",action:"cancel"},audit,true)
+    const ready = {...correction,orderId:prev.id,status:"ready"}
+    await assert.rejects(correctOrder(ready,audit,false,await sale(2)))
+    await assert.rejects(correctOrder(ready,audit,true,await sale(2),true))
+    await correctOrder(ready,audit,true,await sale(2))
+    assert.equal((await item()).reserved,initial)
+    assert.equal((await db.order.findUniqueOrThrow({where:{id:prev.id}})).status,"preparing")
+    await correctOrder({...ready,status:"preparing",revision:1},audit,true,await sale())
+    assert.equal((await item()).reserved,initial-1)
+    for (const {station} of prev.stationTasks) {
+      for (const status of ["preparing","ready"] as const)
+        assert.ok("order" in await changeOrder(prev.id,{station,status},audit,2))
+    }
+    await correctOrder({...ready,revision:2,action:"cancel"},audit,true)
     assert.equal((await item()).onHand,initial+1)
     await command({action:"supplier",name:"Fornecedor",contact:"Teste",active:true})
     await command({action:"purchase",id:1,supplierId:1,quantity:"10",total:"50,00",reference:"Teste"})
