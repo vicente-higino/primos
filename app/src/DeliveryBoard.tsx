@@ -1,0 +1,182 @@
+import { useState } from "react"
+import { cents, methods } from "./cash"
+import { deliveryCommand } from "./api"
+import { states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
+import type { RestaurantOrder } from "./domain"
+import { money, stationNames, timeUntil } from "./ticketLabels"
+import "./DeliveryBoard.css"
+
+type Job = RestaurantOrder & { delivery: Delivery }
+type Props = {
+  orders: RestaurantOrder[]; couriers: Courier[]; manage: boolean; online: boolean; clock: number
+  receive?: (id: string) => void
+}
+
+function dateTime(value: string) {
+  return new Date(value).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+}
+
+function useDispatch() {
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  async function save(command: DeliveryCommand) {
+    setError("")
+    setBusy(true)
+    try {
+      await deliveryCommand(command)
+      return true
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Confira a fila e tente novamente.")
+      return false
+    } finally { setBusy(false) }
+  }
+  return { busy, error, save }
+}
+
+function Roster({ couriers, online, manage, jobs }: Pick<Props, "couriers" | "online" | "manage"> & { jobs: Job[] }) {
+  const [name, setName] = useState("")
+  const { busy, error, save } = useDispatch()
+  return <section className="couriers">
+    <h2>Motoboys</h2>
+    {manage && <form onSubmit={async e => {
+      e.preventDefault()
+      if (await save({ action: "add", name })) setName("")
+    }}>
+      <label className="field-label">Nome do motoboy<input value={name} onChange={e => setName(e.target.value)} maxLength={60} required /></label>
+      <button disabled={!online || busy || !name.trim()} className="primary">Cadastrar motoboy</button>
+    </form>}
+    {error && <p className="alert" role="alert">{error}</p>}
+    {!couriers.length && <p>Nenhum motoboy cadastrado. O gerente pode adicionar a equipe aqui.</p>}
+    {couriers.map(courier => {
+      const assigned = jobs.filter(o => o.delivery.courierId === courier.id && o.status !== "completed")
+      const pending = assigned.filter(o => o.delivery.state === "delivered" && !o.paid)
+      const onRoad = assigned.filter(o => ["dispatched", "failed"].includes(o.delivery.state))
+      return <div key={courier.id} className="courier-row">
+        <div><b>{courier.name}</b> · {courier.active ? "Disponível" : "Indisponível"}
+          <p>{onRoad.length} em rota · {pending.length} para acerto</p>
+        </div>
+        <div>{(["cash", "pix", "card"] as const).map(method => {
+          const total = pending.filter(o => o.delivery.collection === method).reduce((sum, o) => sum + Math.round(o.total * 100), 0)
+          return total > 0 && <p key={method}>{methods[method]} · <b>{money(total / 100)}</b></p>
+        })}</div>
+        {manage && <button disabled={!online || busy} onClick={() => void save({
+          action: "availability", courierId: courier.id, active: !courier.active,
+        })}>{courier.active ? "Marcar indisponível" : "Marcar disponível"}</button>}
+      </div>
+    })}
+  </section>
+}
+
+function DispatchControls({ order, couriers, online, receive }: Pick<Props, "couriers" | "online" | "receive"> & { order: Job }) {
+  const job = order.delivery
+  const { busy, error, save } = useDispatch()
+  const [selected, setSelected] = useState("")
+  const [mode, setMode] = useState<"fail" | "deliver" | "return">()
+  const [reason, setReason] = useState("")
+  const [amount, setAmount] = useState(job.tendered?.toFixed(2).replace(".", ",") ?? "")
+  const change = (cents(amount) ?? -1) - Math.round(order.total * 100)
+  const base = { orderId: order.id, version: job.version }
+  const prepaid = job.collection === "prepaid"
+  const packed = order.status === "ready"
+  const available = couriers.filter(c => c.active && (job.state !== "assigned" || job.courierId !== c.id))
+  return <fieldset disabled={!online || busy} className="dispatch-controls">
+    {["waiting", "assigned", "returned"].includes(job.state) && available.length > 0 &&
+      <form onSubmit={e => {
+        e.preventDefault()
+        void save({ ...base, action: "assign", courierId: Number(selected) })
+      }}>
+        <select required aria-label="Escolher motoboy" value={selected} onChange={e => setSelected(e.target.value)}>
+          <option value="">Escolher motoboy</option>
+          {available.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <button disabled={!available.some(c => c.id === Number(selected))}>{job.state === "assigned" ? "Reatribuir" : "Atribuir"}</button>
+      </form>}
+    {job.state === "assigned" && <button className="primary" disabled={!packed || (prepaid && !order.paid)}
+      onClick={() => void save({ ...base, action: "depart" })}>
+      {!packed ? "Aguarda embalagem" : prepaid && !order.paid ? "Aguarda pagamento" : "Registrar saída"}
+    </button>}
+    {job.state === "dispatched" && !mode && <>
+      <button className="primary" onClick={() => setMode("deliver")}>Registrar entrega</button>
+      <button onClick={() => setMode("fail")}>Tentativa falhou</button>
+    </>}
+    {job.state === "failed" && !mode && <button onClick={() => setMode("return")}>Registrar retorno</button>}
+    {mode && <form className="dispatch-confirm" onSubmit={e => {
+      e.preventDefault()
+      void save({ ...base, action: mode, tendered: amount, reason: mode === "deliver" ? undefined : reason })
+    }}>
+      {mode !== "deliver" ? <label className="field-label">Motivo {mode === "fail" ? "da falha" : "do retorno"}
+        <input required maxLength={240} value={reason} onChange={e => setReason(e.target.value)} /></label>
+        : job.collection === "cash" ? <label className="field-label">Dinheiro recebido (R$)
+          <input inputMode="decimal" required value={amount} onChange={e => setAmount(e.target.value)} />
+          <span>{change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."}</span></label>
+        : <p>{job.collection === "prepaid" ? "Confirmar entrega e finalizar pedido?" : "Confira o pagamento em " + methods[job.collection] + " com o motoboy."}</p>}
+      <button onClick={() => setMode(undefined)} type="button">Cancelar</button>
+      <button className="primary" disabled={mode === "deliver" ? job.collection === "cash" && change < 0 : !reason.trim()}>
+        {mode === "deliver" ? "Confirmar entrega" : mode === "fail" ? "Confirmar falha" : "Confirmar retorno"}
+      </button>
+    </form>}
+    {receive && !order.paid && (prepaid || job.state === "delivered") &&
+      <button onClick={() => receive(order.id)}>{prepaid ? "Receber no caixa" : "Acertar no caixa"}</button>}
+    {error && <p role="alert" className="late">{error}</p>}
+  </fieldset>
+}
+
+function DeliveryRow({ order, clock, couriers, receive, online }: Pick<Props, "clock" | "couriers" | "receive" | "online"> & { order: Job }) {
+  const job = order.delivery
+  const name = (id: number | null) => couriers.find(c => c.id === id)?.name
+  const remaining = timeUntil(job.arrival, clock)
+  const late = job.state !== "delivered" && remaining < 0
+  const waiting = order.stationTasks.filter(t => t.status !== "ready").map(t => stationNames[t.station])
+  return <article className="delivery-row">
+    <div>
+      <h2>#{order.number} · {order.customer}</h2>
+      <b className={late ? "late" : ""}>Até {dateTime(job.arrival)}{late && " · " + -remaining + " min de atraso"}</b>
+      <p>{job.address}</p>
+      {job.reference && <p>{job.reference}</p>}
+      <p>{job.phone}</p>
+    </div>
+    <div>
+      <b>{states[job.state]}{job.courierId && " · " + name(job.courierId)}</b>
+      <p>{waiting.length ? "Aguarda " + waiting.join(", ") : "Embalagem pronta"}</p>
+      <p><strong>{money(order.total)}</strong> · {order.paid ? "Pago" : order.status === "completed" ? "Estornado"
+        : job.collection === "prepaid" ? "Pagar antes da saída" : methods[job.collection] + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>
+      {job.tendered !== null && <p>{job.state === "delivered" ? "Recebido" : "Receber"} {money(job.tendered)} · Troco {money(job.tendered - order.total)}</p>}
+      <details><summary>Histórico da entrega</summary>
+        <p>Taxa incluída · {money(job.fee)}</p>
+        {job.events.map(event => <p key={event.id}>{dateTime(event.createdAt)} · {states[event.state]} · {name(event.courierId)} · {event.actor}
+          {event.reason && <strong> · {event.reason}</strong>}</p>)}
+      </details>
+    </div>
+    {order.status !== "completed" && <DispatchControls key={job.version} order={order} couriers={couriers} receive={receive} online={online} />}
+  </article>
+}
+
+export default function DeliveryBoard({ orders, couriers, manage, clock, online, receive }: Props) {
+  const [tab, setTab] = useState("Em aberto")
+  const [filter, setFilter] = useState("")
+  const jobs = orders.filter((order): order is Job => Boolean(order.delivery))
+  const active = jobs.filter(o => o.status !== "completed")
+  const visible = jobs.filter(o => (tab === "Concluídas" ? o.status === "completed"
+    : tab === "Para acerto" ? o.status !== "completed" && o.delivery.state === "delivered"
+    : o.status !== "completed") && (!filter || o.delivery.courierId === Number(filter)))
+  if (tab !== "Concluídas") visible.sort((a, b) => Date.parse(a.delivery.arrival) - Date.parse(b.delivery.arrival))
+  const late = active.filter(o => o.delivery.state !== "delivered" && timeUntil(o.delivery.arrival, clock) < 0)
+  return <>
+    <div className="heading"><h1>Entregas</h1>
+      <b className={late.length ? "late" : ""}>{active.length} em aberto · {late.length} fora do prazo</b>
+    </div>
+    <div className="stations delivery-tabs">
+      {["Em aberto", "Para acerto", "Concluídas", "Motoboys"].map(label =>
+        <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>)}
+      {tab !== "Motoboys" && <select aria-label="Filtrar por motoboy" value={filter} onChange={e => setFilter(e.target.value)}>
+        <option value="">Todos os motoboys</option>
+        {couriers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>}
+    </div>
+    {tab === "Motoboys" ? <Roster couriers={couriers} online={online} manage={manage} jobs={jobs} /> : <>
+      {tab === "Em aberto" && !couriers.some(c => c.active) && <p className="alert">Nenhum motoboy disponível. Confira a aba Motoboys.</p>}
+      {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} />)}
+      {!visible.length && <p className="empty">Nenhuma entrega nesta lista.</p>}
+    </>}
+  </>
+}

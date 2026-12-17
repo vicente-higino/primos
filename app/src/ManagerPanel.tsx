@@ -24,7 +24,9 @@ const pages = ["Hoje", "Turnos", "Equipe", "Dispositivos", "Registro"] as const
 function Overview({ data, orders, drawer, clock, open }: Props & { data: ManagerData }) {
   const queue = kitchenQueue(orders)
   const overdue = queue.filter(item => timeUntil(item.order.promisedAt, clock) < 0)
-  const ready = orders.filter(order => order.status === "ready").length
+  const ready = orders.filter(order => order.status === "ready" && (!order.delivery || ["waiting", "assigned"].includes(order.delivery.state))).length
+  const dispatched = orders.filter(order => order.delivery?.state === "dispatched").length
+  const pending = orders.filter(order => order.delivery?.state === "delivered" && !order.paid).length
   const active = drawer && !drawer.closedAt ? drawer : null
   return <div className="manager-grid">
     <section>
@@ -47,6 +49,8 @@ function Overview({ data, orders, drawer, clock, open }: Props & { data: Manager
     <section>
       <div className="management-row"><h2>Pedidos em aberto</h2><strong>{orders.length}</strong></div>
       <div className="management-row">Prontos para entrega <b>{ready}</b></div>
+      {dispatched > 0 && <div className="management-row">Em rota <b>{dispatched}</b></div>}
+      {pending > 0 && <div className="management-row">Acertos pendentes <b>{pending}</b></div>}
       <div className="management-row">A receber <b>{orders.filter(o => !o.paid).length}</b></div>
       <button onClick={() => open("orders")}>Ver pedidos</button>
     </section>

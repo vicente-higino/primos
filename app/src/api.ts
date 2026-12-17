@@ -1,3 +1,4 @@
+import type { Courier, DeliveryCommand } from "./delivery"
 import type { ManagerData, ManagementCommand } from "./manager"
 import type { CashCommand, Drawer } from "./cash"
 import type { Employee } from "./staff"
@@ -93,7 +94,7 @@ export async function pairDevice(pairingCode: string, deviceName: string, statio
 
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
 export function watchOrders(
-  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null, cash: Drawer | null) => void,
+  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null, cash: Drawer | null, couriers: Courier[]) => void,
   onOffline: () => void,
   onLocked: () => void,
   onUnauthorized: () => void,
@@ -134,12 +135,12 @@ export function watchOrders(
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ couriers: Courier[]; cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
-          onSnapshot(queue.orders, queue.station, menu, queue.staff, queue.cash)
+          onSnapshot(queue.orders, queue.station, menu, queue.staff, queue.cash, queue.couriers)
         }
       }
     } catch (error) {
@@ -208,4 +209,8 @@ export function getManagement(signal: AbortSignal) {
 
 export function changeAccess(command: ManagementCommand) {
   return request<{ secret?: string }>("/api/manager", { method: "POST", body: JSON.stringify(command) })
+}
+
+export function deliveryCommand(command: DeliveryCommand) {
+  return request("/api/delivery", { method: "POST", body: JSON.stringify(command) })
 }

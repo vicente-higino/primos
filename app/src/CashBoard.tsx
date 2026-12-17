@@ -1,3 +1,4 @@
+import { canCollect, type Courier } from "./delivery"
 import { Statement, History } from "./ShiftStatement"
 import { useState, type FormEvent } from "react"
 import { recordCash } from "./api"
@@ -16,7 +17,25 @@ function Amount({ label, value, update }: { label: string; value: string; update
   </label>
 }
 
-function Payment({ order, shiftId, submit }: { order: RestaurantOrder; shiftId: number; submit: Submit }) {
+function Payment({ order, shiftId, submit, couriers }: { couriers: Courier[]; order: RestaurantOrder; shiftId: number; submit: Submit }) {
+  const job = order.delivery
+  if (job && job.collection !== "prepaid" && job.state === "delivered" && job.courierId) {
+    const { collection, courierId, tendered } = job
+    return <form onSubmit={e => {
+      e.preventDefault()
+      void submit({ action: "pay", orderId: order.id, method: collection, courierId, shiftId, tendered: tendered?.toFixed(2) })
+    }}>
+      <h3>Acerto · {couriers.find(c => c.id === courierId)?.name}</h3>
+      <div className="cash-line"><b>{methods[collection]}</b><strong>{money(order.total)}</strong></div>
+      {tendered !== null && <p>Recebido {money(tendered)} · Troco {money(tendered - order.total)}</p>}
+      <p>{collection === "cash" ? "Confira o valor líquido repassado pelo motoboy." : "Confira o comprovante antes de registrar."}</p>
+      <button className="primary">Confirmar acerto · {money(order.total)}</button>
+    </form>
+  }
+  return <CounterPayment order={order} shiftId={shiftId} submit={submit} />
+}
+
+function CounterPayment({ order, shiftId, submit }: { order: RestaurantOrder; shiftId: number; submit: Submit }) {
   const [method, setMethod] = useState<Method>("cash")
   const [received, setReceived] = useState("")
   const tendered = cents(received)
@@ -52,8 +71,8 @@ function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
   </form>
 }
 
-export default function CashBoard({ orders, drawer, online, staff, initialOrder }: {
-  orders: RestaurantOrder[]; drawer: Drawer | null; online: boolean; staff: Employee; initialOrder: string
+export default function CashBoard({ couriers, orders, drawer, online, staff, initialOrder }: {
+  couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; online: boolean; staff: Employee; initialOrder: string
 }) {
   const [history, setHistory] = useState(false)
   const [selected, setSelected] = useState(initialOrder)
@@ -62,7 +81,7 @@ export default function CashBoard({ orders, drawer, online, staff, initialOrder 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
-  const unpaid = orders.filter(order => !order.paid)
+  const unpaid = orders.filter(order => !order.paid && canCollect(order.delivery))
   const current = unpaid.find(order => order.id === selected)
   const active = drawer && !drawer.closedAt ? drawer : null
   const owner = active?.openedBy === staff.login
@@ -111,14 +130,14 @@ export default function CashBoard({ orders, drawer, online, staff, initialOrder 
             {closing === active.id ? <CloseShift key={active.receipts.length + ":" + active.correctionCount} drawer={active} submit={submit} />
               : owner ? <>
                 <h2>Receber pedido</h2>
-                {!unpaid.length ? <p>Todos os pedidos estão pagos.</p> : <>
+                {!unpaid.length ? <p>Nenhum recebimento disponível no caixa.</p> : <>
                   <label className="field-label">Pedido em aberto
                     <select value={current?.id ?? ""} onChange={e => { setSelected(e.target.value); setNotice(""); setError("") }}>
                       <option value="">Selecione um pedido</option>
                       {unpaid.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}</option>)}
                     </select>
                   </label>
-                  {current && <Payment key={active.id + ":" + current.id} order={current} shiftId={active.id} submit={submit} />}
+                  {current && <Payment couriers={couriers} key={active.id + ":" + current.id} order={current} shiftId={active.id} submit={submit} />}
                 </>}
               </> : <p>Somente {active.openedBy} pode registrar pagamentos neste turno.</p>}
             {(owner || staff.role === "manager") && <button onClick={() => {

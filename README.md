@@ -36,9 +36,9 @@ The CLI prints a generated password once. Give it privately to its owner. Use `n
 
 | Role | Access |
 | --- | --- |
-| attendant | Pedidos, order entry and handoff |
+| attendant | Pedidos, handoff and Entregas dispatch |
 | kitchen | Cozinha across stations, without customer names or prices |
-| cashier | Pedidos and cashier operations |
+| cashier | Pedidos, Entregas and cashier operations |
 | manager | All general screens, demo reset and menu publishing on the server PC |
 
 ### Daily startup
@@ -164,6 +164,18 @@ Stop old API processes, back up PostgreSQL, then run `npm run db:generate`, `npm
 
 To verify the cutoff with PostgreSQL running, run `node --test tests/manager.integration.ts`. The test uses an isolated temporary payment table.
 
+## Delivery and motoboys (Milestone 20)
+
+Upgrade with the API stopped. Back up PostgreSQL, then run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/`. Migration 010 adds the local courier roster, delivery details and dispatch events. Older delivery orders without dispatch details retain their previous manual handoff workflow.
+
+1. A manager opens **Entregas → Motoboys** to register couriers and mark them available or unavailable. A courier with an assignment or outstanding attempt must finish, return or transfer the assignment first.
+2. In **Pedidos → Novo pedido**, choose **Entrega**. Enter the phone, address, optional landmark, fee, minutes to arrival and payment arrangement. The default is 45 minutes. The server adds the fee to the priced items. Preparation and arrival deadlines are separate. For cash at the door, leave **Troco para** blank for exact cash.
+3. An attendant, cashier or manager assigns a courier in **Entregas**. Reassignment is allowed before departure. **Registrar saída** requires completed packing and, for prepayment, a receipt in **Caixa**. Kitchen and KDS screens do not receive the delivery contact fields.
+4. Confirm delivery on site from the courier's report. A prepaid order closes immediately. For a failed attempt enter the reason, then record the physical return and reason. Returned orders remain available for another assignment. There is no automatic cancellation or refund.
+5. For cash on delivery confirm the actual tender and change. **Motoboys** groups outstanding amounts by courier and method. Under **Para acerto**, use **Acertar no caixa**. The drawer owner verifies net cash or external payment evidence, then confirms once. This posts the receipt and completes the order together. The shift statement groups settlements by courier. Sales use the settlement date. Until settlement, the collection stays outside the recorded drawer balance and can carry into another shift.
+
+Change is assumed to come from the courier's own float. If cash leaves the drawer to fund change, record and reconcile that movement separately. Dispatch is manual on restaurant devices. No remote driver app, GPS tracking, payment processing or third-party delivery connection is included. Use fictional contact details in HTTP tests.
+
 ## Menu management (Milestone 15)
 
 When upgrading, stop the old API and run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/`. The API imports the initial catalog once on startup. You can also run `npm run db:menu` before startup. Rerunning the importer preserves published revisions. The demo reset uses the original sample orders and does not reset the menu.
@@ -212,4 +224,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 19 adds live sales reporting and manager controls for staff and devices. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 19 adds live sales reporting and manager controls for staff and devices. Milestone 20 adds on-site courier dispatch, delivery events and collection settlement. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.

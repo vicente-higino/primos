@@ -121,10 +121,10 @@ Scope for the restaurant's own delivery team
 
 - [x] Add dispatch and courier tables, role checks, order locking, delivery events and cashier settlement guards.
 
-- [ ] Capture the customer's phone, delivery address, reference point, delivery fee and promised arrival time in Pedidos. Include the fee in the order total.
-- [ ] Show preparation progress and late deliveries in Entregas. Assign or reassign a motoboy and record departure only after Embalagem finishes.
-- [ ] Track dispatch, delivery, failed attempts and returns separately from kitchen status. Record the operator, courier, time and reason for exceptions.
-- [ ] Distinguish prepaid orders from payment on delivery. Track change and money collected by each courier, reconcile with Caixa and prevent duplicate payments.
+- [x] Capture the customer's phone, delivery address, reference point, delivery fee and promised arrival time in Pedidos. Include the fee in the order total.
+- [x] Show preparation progress and late deliveries in Entregas. Assign or reassign a motoboy and record departure only after Embalagem finishes.
+- [x] Track dispatch, delivery, failed attempts and returns separately from kitchen status. Record the operator, courier, time and reason for exceptions.
+- [x] Distinguish prepaid orders from payment on delivery. Track change and money collected by each courier, reconcile with Caixa and prevent duplicate payments.
 - [ ] Verify prepaid, cash-on-delivery and failed deliveries across Pedidos, Cozinha, Entregas and Caixa, including reconnects and restart recovery. Keep dispatch usable on-site without external provider integrations.
 
 **Milestone 21 — Inventory management (Estoque)**
@@ -226,3 +226,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Completed Milestone 19 software verification. Restored a private test copy first, backed up the idle shared PostgreSQL database, deployed migrations 008 and 009, and confirmed all pre-existing app-visible values across 13 models matched, including timestamps. Reconciled the three shared test receipts against daily totals by method. Physical restaurant Wi-Fi verification remains open.
 
 - 2026-12-17 — Milestone 20 API checkpoint. Build, lint, 15 Node tests and isolated PostgreSQL/API checks passed for fee validation, courier availability, kitchen privacy, packing, prepaid dispatch, failed attempts, returns, retry, settlement and concurrent collection. UI and shared deployment pending.
+
+- 2026-12-17 — Added Entregas, order entry, courier management, shift breakdown and dashboard counts. Walked a cash delivery through independent Chrome profiles, including failed attempt, return, reassignment, missed update, restart, settlement and audit history. Verified 320–1280 px layouts. A restored copy retained the same app-visible checksums across all 14 existing models. Shared database upgrade pending.

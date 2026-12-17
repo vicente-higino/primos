@@ -55,7 +55,14 @@ function Correction({ drawer, edit, receipt, cancel }: {
 export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?: Edit; historical?: boolean }) {
   const [target, setTarget] = useState<number | "move">()
   const cancel = () => setTarget(undefined)
-  const count = drawer.receipts.filter(r => !r.reversal).length
+  const effective = drawer.receipts.filter(r => !r.reversal)
+  const count = effective.length
+  const collected = new Map<string, number>()
+  for (const row of effective) {
+    if (!row.courier) continue
+    const key = row.courier + " · " + methods[row.method]
+    collected.set(key, (collected.get(key) ?? 0) + Math.round(row.amount * 100))
+  }
   return <section className="statement">
     <h2>{historical ? "Turno" : drawer.closedAt ? "Último fechamento" : "Resumo do turno"} #{drawer.id}</h2>
     <p>Aberto por {drawer.openedBy} · {time(drawer.openedAt)}</p>
@@ -79,11 +86,17 @@ export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?:
       <div>{labels[row.kind]} · {row.reason}<small>{row.actor} · {time(row.createdAt)}</small></div>
       <b>{row.kind === "withdrawal" ? "−" : "+"} {money(row.amount)}</b>
     </div>)}
+    {collected.size > 0 && <>
+      <h3>Acertos por motoboy</h3>
+      {[...collected].map(([label, amount]) => <div className="cash-line" key={label}>
+        <span>{label}</span><b>{money(amount / 100)}</b>
+      </div>)}
+    </>}
     <h3>Recebimentos ({count})</h3>
     {!drawer.receipts.length && <p>Nenhum recebimento registrado.</p>}
     {drawer.receipts.map(row => <div key={row.id}>
       <div className="cash-line">
-        <div>#{row.number} · {methods[row.method]}<small>{drawer.openedBy} · {time(row.paidAt)}</small>
+        <div>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}<small>{drawer.openedBy} · {time(row.paidAt)}</small>
           {row.method === "cash" && <small>Recebido {money(row.tendered)} · Troco {money(row.tendered - row.amount)}</small>}
         </div>
         {row.reversal ? <s>{money(row.amount)}</s> : <b>{money(row.amount)}</b>}

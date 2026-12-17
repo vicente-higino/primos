@@ -1,3 +1,4 @@
+import { canCollect, states } from "./delivery"
 import { useState } from "react"
 import type { OrderSource, OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
 import { TicketLine } from "./Ingredients"
@@ -39,9 +40,10 @@ function OrderRow({ order, online, clock, finish, receive }: Actions & { order: 
       <small>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</small>
     </div>
     <div>
-      <strong className={order.status}>{statusLabels[order.status]}</strong>
+      <strong className={order.status}>{order.delivery && ready ? states[order.delivery.state] : statusLabels[order.status]}</strong>
+      {order.delivery && <small>Entrega até {new Date(order.delivery.arrival).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}
       <small>Há {elapsedMinutes(order.createdAt, clock)} min · <span className={!ready && remaining < 0 ? "late" : ""}>
-        {!ready && remaining < 0 ? `${-remaining} min de atraso` : `Prazo ${due}`}
+        {!ready && remaining < 0 ? `${-remaining} min de atraso` : `${order.delivery ? "Preparo" : "Prazo"} ${due}`}
       </span></small>
     </div>
     <div className="tasks">
@@ -49,14 +51,16 @@ function OrderRow({ order, online, clock, finish, receive }: Actions & { order: 
         {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
       </div>)}
     </div>
-    <div className="order-total"><strong>{money(order.total)}</strong><small className={order.paid ? "paid" : ""}>{order.paid ? "Pago" : "A receber"}</small></div>
-    {!order.paid && receive && <button disabled={!online} onClick={() => receive(order.id)}>Receber</button>}
-    {ready && order.paid && <button className="primary" disabled={!online || saving} onClick={async () => {
+    <div className="order-total"><strong>{money(order.total)}</strong><small className={order.paid ? "paid" : ""}>{order.paid ? "Pago" : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}</small></div>
+    {!order.paid && canCollect(order.delivery) && receive && <button disabled={!online} onClick={() => receive(order.id)}>Receber</button>}
+    {!order.delivery && ready && order.paid && <button className="primary" disabled={!online || saving} onClick={async () => {
       setSaving(true)
       try { await finish(order.id) } finally { setSaving(false) }
     }}>{saving ? "Finalizando…" : "Finalizar pedido"}</button>}
     <details>
       <summary>{count} {count === 1 ? "item" : "itens"} · Detalhes</summary>
+      {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas. Confira a entrega manualmente.</p>}
+      {order.delivery && <p>{order.delivery.address} · {order.delivery.phone} · Taxa {money(order.delivery.fee)}</p>}
       <ul>{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
     </details>
   </article>

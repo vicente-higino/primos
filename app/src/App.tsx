@@ -1,3 +1,7 @@
+import DeliveryBoard from "./DeliveryBoard"
+import DeliveryFields from "./DeliveryFields"
+import { deliveryIssue, type DeliveryInput, type Courier } from "./delivery"
+import { cents } from "./cash"
 import ManagerPanel from "./ManagerPanel"
 import CashBoard from "./CashBoard"
 import type { Drawer } from "./cash"
@@ -106,7 +110,13 @@ function openDialog(dialog: HTMLDialogElement | null) {
   return () => dialog?.close()
 }
 
+const blankDelivery: DeliveryInput = {
+  address: "", reference: "", phone: "", minutes: 45, fee: "0", collection: "prepaid", tendered: "",
+}
+
 function App() {
+  const [delivery, setDelivery] = useState(blankDelivery)
+  const [couriers, setCouriers] = useState<Courier[]>([])
   const [cash, setCash] = useState<Drawer | null>(null)
   const [selectedOrder, setSelectedOrder] = useState("")
   const [locked, setLocked] = useState(false)
@@ -120,7 +130,7 @@ function App() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
-  const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu" | "manager">("orders")
+  const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu" | "manager" | "delivery">("orders")
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [customer, setCustomer] = useState("")
   const [source, setSource] = useState<OrderSource>("Counter")
@@ -136,7 +146,8 @@ function App() {
       if (!stopped) setDemo(false)
     })
     const unsubscribe = watchOrders(
-      (latest, station, published, employee, drawer) => {
+      (latest, station, published, employee, drawer, drivers) => {
+        setCouriers(drivers)
         setCash(drawer)
         setStaff(employee)
         setMenu(published)
@@ -217,6 +228,10 @@ function App() {
   const catalog = (cartMenu ?? menu).items
   const items = catalog.filter(item => available(item, catalog))
     .map(item => ({ ...item, base: item.prices[source] ?? item.base }))
+  const subtotal = draftTotal(draft, items)
+  const shipping = orderType === "Delivery"
+  const total = (Math.round(subtotal * 100) + (shipping ? cents(delivery.fee) ?? 0 : 0)) / 100
+  const issue = shipping ? deliveryIssue(delivery, subtotal) : ""
   const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
 
   function reviewCart(latest: Menu) {
@@ -246,6 +261,7 @@ function App() {
     const lines = draft.map(line => ({
       ...line, stations: previewLine(line, items).stations,
     }))
+    if (issue) { setApiError(issue); return }
     if (incomplete || savingOrder || apiState !== "online" || !lines.length) return
 
     const now = new Date()
@@ -259,7 +275,7 @@ function App() {
       status: "new",
       createdAt: now.toISOString(),
       promisedAt: new Date(now.getTime() + 20 * 60_000).toISOString(),
-      total: draftTotal(draft, items),
+      total, delivery: shipping ? delivery : undefined,
     }
     setSavingOrder(true)
     try {
@@ -267,6 +283,7 @@ function App() {
       setLastCreated(order.id)
       setShowNewOrder(false)
       setCustomer("")
+      setDelivery(blankDelivery)
       setDraft([])
       setCartMenu(null)
       setActiveView("orders")
@@ -295,6 +312,7 @@ function App() {
         <nav aria-label="Visualização">
           <button aria-pressed={activeView === "orders"} onClick={() => setActiveView("orders")}>Pedidos</button>
           {access.prepare && <button aria-pressed={activeView === "kitchen"} onClick={() => setActiveView("kitchen")}>Cozinha</button>}
+          <button aria-pressed={activeView === "delivery"} onClick={() => setActiveView("delivery")}>Entregas</button>
           {access.cash && <button aria-pressed={activeView === "cash"} onClick={() => { setSelectedOrder(""); setActiveView("cash") }}>Caixa</button>}
           {menu.canEdit && <button aria-pressed={activeView === "menu"} onClick={() => setActiveView("menu")}>Cardápio</button>}
           {access.manage && <button aria-pressed={activeView === "manager"} onClick={() => setActiveView("manager")}>Gestão</button>}
@@ -306,11 +324,14 @@ function App() {
         {apiError && (activeView !== "kitchen" || apiState === "offline") && <div className="alert" role="alert">{apiError}
           <button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</button>
         </div>}
-        {access.manage && activeView === "manager"
+        {activeView === "delivery"
+          ? <DeliveryBoard orders={orders} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
+              receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
+          : access.manage && activeView === "manager"
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} clock={clock}
               open={view => setActiveView(view)} />
           : access.cash && activeView === "cash"
-          ? <CashBoard orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={selectedOrder} />
+          ? <CashBoard couriers={couriers} orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={selectedOrder} />
           : access.prepare && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />
           : <OrdersBoard key={lastCreated} orders={activeOrders} clock={clock} online={apiState === "online"}
@@ -326,6 +347,7 @@ function App() {
         <div className="modal-heading"><h2 id="new-title">Novo pedido</h2><button disabled={savingOrder} type="button" className="modal-close" aria-label="Fechar" onClick={() => setShowNewOrder(false)}>×</button></div>
         <label className="field-label">Nome ou identificação<input autoFocus value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
         <div className="form-row"><label className="field-label">Canal<select value={source} onChange={(event) => setSource(event.target.value as OrderSource)}><option value="Counter">Balcão</option><option value="Kiosk">Totem</option><option value="WhatsApp">WhatsApp</option><option value="iFood">iFood</option><option value="Phone">Telefone</option></select></label><label className="field-label">Tipo<select value={orderType} onChange={(event) => setOrderType(event.target.value as RestaurantOrder["orderType"])}><option value="Dine in">Consumo no local</option><option value="Pickup">Retirada</option><option value="Delivery">Entrega</option></select></label></div>
+        {shipping && <DeliveryFields value={delivery} update={setDelivery} total={total} />}
         {stale && <div className="alert" role="alert">O cardápio mudou. Atualize e confira o total antes de enviar.
           <button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</button>
         </div>}
@@ -334,7 +356,7 @@ function App() {
           setCartMenu(lines.length ? cartMenu ?? menu : null)
         }} newId={createLocalId} />
         {apiError && <p className="modal-error" role="alert">{apiError}</p>}
-        <div className="modal-total"><span>{incomplete ? "A partir de" : "Total"}</span><strong>{money(draftTotal(draft, items))}</strong></div>
+        <div className="modal-total"><span>{incomplete ? "A partir de" : "Total"}</span><strong>{money(total)}</strong></div>
         <div className="modal-actions"><button type="button" className="cancel-button" disabled={savingOrder} onClick={() => setShowNewOrder(false)}>Cancelar</button><button type="submit" className="primary" disabled={apiState !== "online" || savingOrder || stale || incomplete || !draft.length}>{savingOrder ? "Salvando…" : "Adicionar à fila"} </button></div>
       </form></dialog>}
     </div>
