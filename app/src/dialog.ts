@@ -1,6 +1,37 @@
+function dismissOnBackdrop(dialog: HTMLDialogElement) {
+  if ("closedBy" in HTMLDialogElement.prototype) {
+    dialog.closedBy = "any"
+    return
+  }
+
+  // Older browsers report the backdrop and the dialog padding as the same target.
+  function outside(event: MouseEvent) {
+    if (event.target !== dialog) return false
+    const box = dialog.getBoundingClientRect()
+    return event.clientX < box.left || event.clientX >= box.right ||
+      event.clientY < box.top || event.clientY >= box.bottom
+  }
+  let startedOutside = false
+  function start(event: PointerEvent) {
+    startedOutside = event.isPrimary && event.button === 0 && outside(event)
+  }
+  function finish(event: MouseEvent) {
+    const dismiss = startedOutside && outside(event)
+    startedOutside = false
+    if (dismiss) dialog.dispatchEvent(new Event("cancel", { cancelable: true }))
+  }
+  dialog.addEventListener("pointerdown", start)
+  dialog.addEventListener("click", finish)
+  return () => {
+    dialog.removeEventListener("pointerdown", start)
+    dialog.removeEventListener("click", finish)
+  }
+}
+
 // Keep the scroll area between the heading and actions when a mobile keyboard opens.
 export function openDialog(dialog: HTMLDialogElement | null) {
   if (!dialog) return
+  const cleanup = dismissOnBackdrop(dialog)
   dialog.showModal()
   const viewport = window.visualViewport
   function resize() {
@@ -19,6 +50,7 @@ export function openDialog(dialog: HTMLDialogElement | null) {
   viewport?.addEventListener("resize", resize)
   viewport?.addEventListener("scroll", resize)
   return () => {
+    cleanup?.()
     viewport?.removeEventListener("resize", resize)
     viewport?.removeEventListener("scroll", resize)
     dialog.close()

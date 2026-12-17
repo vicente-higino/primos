@@ -102,7 +102,10 @@ function KioskSale({ menu, online, newId, initial, finish, cancel }: Props & {
         <ServiceChoices choose={setService} disabled={saving} selected={service} />
       </MenuPicker>
     </div>
-    {blocked && <div className="kiosk-center" role="alertdialog" aria-modal="true" aria-labelledby="kiosk-prompt">
+    {blocked && <div className="kiosk-center" role="alertdialog" aria-modal="true" aria-labelledby="kiosk-prompt"
+      onClick={event => {
+        if (prompt && event.target === event.currentTarget) setPrompt(null)
+      }}>
       <div>
         <h1 id="kiosk-prompt">{prompt === "idle" ? "Ainda está aí?" : prompt ? "Cancelar pedido?" :
           retry ? "Confirmação pendente" : "O cardápio mudou"}</h1>

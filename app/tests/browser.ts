@@ -13,7 +13,8 @@ export async function browserTest(scenario: (helpers: {
   fit: (page: import("playwright").Page, name: string) => Promise<void>
 }) => Promise<void>) {
   const secret = await setup()
-  const { chromium } = createRequire(import.meta.url)("playwright")
+  const require = createRequire(import.meta.url)
+  const { chromium } = require(process.env.PRIMOS_PLAYWRIGHT_CORE === "1" ? "playwright-core" : "playwright")
   const browser = await chromium.launch({ channel: "chrome", headless: true })
   const port = process.env.API_PORT || "35626"
   const base = "http://127.0.0.1:" + port
@@ -32,7 +33,8 @@ export async function browserTest(scenario: (helpers: {
       page.setDefaultTimeout(5000)
       page.on("pageerror", (e: Error) => errors.push(e.message))
       await page.goto(base)
-      const response = await page.request.post(base + "/api/pair", { data: { pairingCode, deviceName: "Chrome", station } })
+      const assignment = station === "Kiosk" ? { terminal: station } : { station }
+      const response = await page.request.post(base + "/api/pair", { data: { pairingCode, deviceName: "Chrome", ...assignment } })
       assert.ok(response.ok())
       const { token } = await response.json()
       const login = !station && await page.request.post(base + "/api/session", {
@@ -42,7 +44,8 @@ export async function browserTest(scenario: (helpers: {
         if (session) sessionStorage.setItem("primos-staff", session)
       }, [token, login && (await login.json()).token])
       await page.reload()
-      await page.getByText("Servidor conectado", { exact: true }).first().waitFor()
+      if (station === "Kiosk") await page.locator(".kiosk").waitFor()
+      else await page.getByText("Servidor conectado", { exact: true }).first().waitFor()
       return page
     }
     await scenario({ screen, button: (p, name) => p.getByRole("button", { name, exact: true }),

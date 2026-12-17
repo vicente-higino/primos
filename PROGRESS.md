@@ -208,6 +208,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-17 — Shared dialogs now dismiss on outside clicks and taps with a fallback for older browsers. Kiosk cancellation and inactivity prompts return to the order. Required recovery prompts and in-progress saves remain protected. Chrome checks passed for mouse, touch, inside clicks, dragging out, Escape, the fallback and a delayed save.
+
 - 2026-12-17 — Stabilized ingredient removal across order entry, corrections, combos, kiosk and stock costing. Buttons keep their names and use a strike-through for removed ingredients. The editor shows a removal count and the collapsed line retains the kitchen summary. Unified pressed and hover feedback across selection controls. Source review and Git whitespace check only. Browser behavior remains unverified.
 
 - 2026-12-17 — Final upgrade check for 26 → 25 → 27 → 24. Captured a private backup under ignored app/data, restored it to an isolated PostgreSQL 17 cluster and verified original column checksums and row counts before and after migrations 012–015. Applied the same migrations to the idle local database and repeated the comparison. All 17 original tables matched. Prisma reports all 15 migrations current. Application reads returned 19 orders and 29 products. Removed the temporary cluster. No test orders or accounts were added to the shared database. No development remains in the authorized milestones. Next is owner review of correction policy, delivery boundaries, recipe units and real starting balances before physical device testing. Deferred work remains on hold.
