@@ -2,9 +2,9 @@
 
 ## Current roadmap
 
-**Milestone 20 — Delivery and motoboy dispatch (software complete)**
+**Milestone 21 — Touch-friendly order entry (in progress)**
 
-Next is Milestone 21 — Touch-friendly order entry (Novo pedido). Inventory follows in Milestone 22 and delivery areas in Milestone 23. Physical restaurant Wi-Fi testing remains open.
+Inventory follows in Milestone 22 and delivery areas in Milestone 23. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -247,3 +247,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Added Entregas, order entry, courier management, shift breakdown and dashboard counts. Walked a cash delivery through independent Chrome profiles, including failed attempt, return, reassignment, missed update, restart, settlement and audit history. Verified 320–1280 px layouts. A restored copy retained the same app-visible checksums across all 14 existing models. Shared database upgrade pending.
 
 - 2026-12-17 — Completed Milestone 20 software verification. Build, lint, 15 Node tests, the PostgreSQL reporting check, both delivery suites and six existing browser suites passed. Prepaid, cash, Pix and card deliveries reconciled with no closing difference. Backed up the shared test database, deployed 202612170001_delivery and verified checksums across all 14 original models. Earlier deliveries retain manual handoff. Physical phone and restaurant Wi-Fi verification remain pending.
+
+- 2026-12-17 — Started Milestone 21. Guarded rapid submissions, reused the order ID on retry and accepted stream confirmation after response loss. Prevented Enter in text fields from sending an order. Layout and verification pending.

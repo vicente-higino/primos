@@ -17,7 +17,7 @@ export default function DeliveryFields({ value, update, total }: {
     <div className="form-row">
       <label className="field-label">Taxa de entrega (R$)<input required inputMode="decimal" value={value.fee}
         onChange={e => update({ ...value, fee: e.target.value })} /></label>
-      <label className="field-label">Chegada em (min)<input required type="number" min={1} max={1440} value={value.minutes || ""}
+      <label className="field-label">Chegada em (min)<input required type="number" inputMode="numeric" min={1} max={1440} value={value.minutes || ""}
         onChange={e => update({ ...value, minutes: Number(e.target.value) })} /></label>
     </div>
     <label className="field-label">Recebimento<select value={value.collection}

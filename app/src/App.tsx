@@ -12,7 +12,7 @@ import type { Menu } from "./catalog"
 import OrdersBoard from "./OrdersBoard"
 import { stationNames, money } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { logout, advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
@@ -138,6 +138,22 @@ function App() {
   const [menu, setMenu] = useState<Menu | null>(null)
   const [cartMenu, setCartMenu] = useState<Menu | null>(null)
   const [draft, setDraft] = useState<Draft[]>([])
+  const submitting = useRef(false)
+  const pendingId = useRef("")
+
+  function confirmOrder(id: string) {
+    if (pendingId.current !== id) return
+    pendingId.current = ""
+    setLastCreated(id)
+    setShowNewOrder(false)
+    setCustomer("")
+    setDelivery(blankDelivery)
+    setDraft([])
+    setCartMenu(null)
+    setActiveView("orders")
+    setApiError("")
+  }
+
   const [clock, setClock] = useState(Date.now)
   useEffect(() => {
     if (!isPaired) return
@@ -153,6 +169,10 @@ function App() {
         setMenu(published)
         setAssigned(station)
         setOrders(latest)
+        // The stream can confirm a committed sale even if its POST response was lost.
+        if (pendingId.current && latest.some(order => order.id === pendingId.current)) {
+          confirmOrder(pendingId.current)
+        }
         setApiState("online")
         setApiError("")
       },
@@ -162,6 +182,7 @@ function App() {
       },
       () => setLocked(true),
       () => {
+        pendingId.current = ""
         setStaff(null)
         clearDeviceToken()
         setMenu(null)
@@ -262,11 +283,11 @@ function App() {
       ...line, stations: previewLine(line, items).stations,
     }))
     if (issue) { setApiError(issue); return }
-    if (incomplete || savingOrder || apiState !== "online" || !lines.length) return
+    if (incomplete || submitting.current || savingOrder || apiState !== "online" || !lines.length) return
 
     const now = new Date()
     const order: NewRestaurantOrder = {
-      id: createLocalId(),
+      id: pendingId.current || createLocalId(),
       menuVersion: menu.version,
       source,
       customer: customer.trim() || (orderType === "Dine in" ? "Mesa sem identificação" : "Cliente"),
@@ -277,20 +298,17 @@ function App() {
       promisedAt: new Date(now.getTime() + 20 * 60_000).toISOString(),
       total, delivery: shipping ? delivery : undefined,
     }
+    submitting.current = true
+    pendingId.current = order.id
     setSavingOrder(true)
     try {
       await createOrderRequest(order)
-      setLastCreated(order.id)
-      setShowNewOrder(false)
-      setCustomer("")
-      setDelivery(blankDelivery)
-      setDraft([])
-      setCartMenu(null)
-      setActiveView("orders")
-      setApiError("")
+      confirmOrder(order.id)
     } catch (error) {
+      if (pendingId.current !== order.id) return
       setApiError(error instanceof Error ? error.message : "Não foi possível salvar o pedido.")
     } finally {
+      submitting.current = false
       setSavingOrder(false)
     }
   }
@@ -343,7 +361,9 @@ function App() {
       {showNewOrder && <dialog ref={openDialog} aria-labelledby="new-title" onCancel={event => {
         if (savingOrder) event.preventDefault()
         else setShowNewOrder(false)
-      }}><form className="new-order-modal" onSubmit={createOrder}>
+      }}><form className="new-order-modal" onKeyDown={event => {
+        if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
+      }} onSubmit={createOrder}>
         <div className="modal-heading"><h2 id="new-title">Novo pedido</h2><button disabled={savingOrder} type="button" className="modal-close" aria-label="Fechar" onClick={() => setShowNewOrder(false)}>×</button></div>
         <label className="field-label">Nome ou identificação<input autoFocus value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
         <div className="form-row"><label className="field-label">Canal<select value={source} onChange={(event) => setSource(event.target.value as OrderSource)}><option value="Counter">Balcão</option><option value="Kiosk">Totem</option><option value="WhatsApp">WhatsApp</option><option value="iFood">iFood</option><option value="Phone">Telefone</option></select></label><label className="field-label">Tipo<select value={orderType} onChange={(event) => setOrderType(event.target.value as RestaurantOrder["orderType"])}><option value="Dine in">Consumo no local</option><option value="Pickup">Retirada</option><option value="Delivery">Entrega</option></select></label></div>
