@@ -233,3 +233,18 @@ dialog { scroll-padding-block: 12px; }
 .review-content { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 .review-content li { display: flex; gap: 10px; }
 .heading { flex-wrap: wrap; }
+
+button, summary { -webkit-tap-highlight-color: rgba(22, 81, 53, .12); }
+@media (max-width:540px) {
+  .bar nav:has(:last-child:nth-child(7)) { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .bar nav:has(:last-child:nth-child(7)) button:last-child { grid-column:span 2; }
+}
+@media (max-width:364px) {
+  .bar nav:has(:last-child:nth-child(7)) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .bar nav:has(:last-child:nth-child(7)) button:last-child { grid-column:1/-1; }
+}
+
+.stations button[aria-pressed=true]:enabled:hover, .entry-heading button[aria-pressed=true]:enabled:hover {
+  background:#273129;
+  color:white;
+}

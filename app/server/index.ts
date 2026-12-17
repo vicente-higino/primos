@@ -350,7 +350,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     })
     const notices = changes.map(c => ({ delivery: c.order.orderType === "Delivery",
       message: "#" + c.order.number + (c.action === "cancel" ? " cancelado" : " revisado") }))
-    const lowStock = access?.manage && !terminal
+    const lowStock = access?.sell && !terminal
       ? (await db.ingredient.findMany({select:{onHand:true,reserved:true,minimum:true}}))
         .filter(i => i.onHand.minus(i.reserved).lte(i.minimum)).length : 0
     const plan = access?.sell && terminal !== "Cashier" ? await deliveryPlan() : undefined

@@ -3,8 +3,10 @@ import type { Menu } from "./catalog.ts"
 import { available, previewLine, type Draft } from "./recipes.ts"
 
 // Never invent selections for a historical line. Show anything that needs rebuilding.
-export function reviewOrder(order: RestaurantOrder, menu: Menu, newId?: () => string) {
-  const items = menu.items.filter(i => available(i, menu.items)).map(i => ({ ...i, base: i.prices[order.source] ?? i.base }))
+export function reviewOrder(order: RestaurantOrder, menu: Menu, newId?: () => string, editing = false) {
+  // Existing tickets may own the last available stock. The transaction checks only the delta.
+  const catalog = editing ? menu.items.map(i => ({ ...i, stockOut: false })) : menu.items
+  const items = catalog.filter(i => available(i, catalog)).map(i => ({ ...i, base: i.prices[order.source] ?? i.base }))
   const lines: Draft[] = []
   const warnings: string[] = []
   for (const line of order.lines) {

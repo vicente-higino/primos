@@ -18,7 +18,7 @@ The helper creates a dedicated cluster in `app/data/pg17` on 127.0.0.1 port 5543
 ### Initialize once
 
 - **Upgrading from SQLite** — Stop the old API, back up the SQLite database including its WAL, and run `npm run db:import`. It reads schema version 4 from `app/data/restaurant.sqlite`, checks all six row counts and only commits to an empty database. Keep the source file for recovery. If reverting after new orders have arrived, reconcile those writes first.
-- **Fresh demonstration** — Run `npm run db:demo` instead. Only demo databases without cashier history allow the reset command. Imported databases retain their paired devices and history.
+- **Fresh demonstration** — Run `npm run db:demo` instead. Only demo databases without cashier or tracked ingredient history allow the reset command. Imported databases retain their paired devices and history.
 
 ### Staff accounts
 
@@ -146,7 +146,7 @@ The API validates selections, computes the total and saves portions and instruct
 
 All prepared products finish at Embalagem. Routing is inferred from the restaurant's existing stations. Confirm who handles packaged sweets and fry toppings. H2OH uses the displayed R$ 18 total with Limoneto. Large fries include bacon. Free ingredient removals are local conveniences. Confirm in-store prices and repeated extra limits before operational use.
 
-Open **Ingredientes da fila** to see units, grams and portions. A portion is one serving or application when no weight was listed. Pizza portions refer to half of a specific size. Cozinha counts unfinished preparation once per order line across stations. A station filter or KDS limits demand to that station. Embalagem keeps the full contents for checking until packing finishes. Chapa shows individual and total patty counts. Legacy lines without snapshots use estimates when recognized. Free-text notes do not change totals. These calculations never deduct inventory.
+Open **Ingredientes da fila** to see units, grams and portions. A portion is one serving or application when no weight was listed. Pizza portions refer to half of a specific size. Cozinha counts unfinished preparation once per order line across stations. A station filter or KDS limits demand to that station. Embalagem keeps the full contents for checking until packing finishes. Chapa shows individual and total patty counts. Legacy lines without snapshots use estimates when recognized. Free-text notes do not change totals. The live demand display never deducts inventory. Tracked ingredients are posted separately at packing completion.
 
 ## Pedidos and Cozinha (Milestone 16)
 
@@ -196,7 +196,7 @@ To verify the cutoff with PostgreSQL running, run `node --test tests/manager.int
 Upgrade with the API stopped. Back up PostgreSQL, then run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/`. Migration 010 adds the local courier roster, delivery details and dispatch events. Older delivery orders without dispatch details retain their previous manual handoff workflow.
 
 1. A manager opens **Entregas → Motoboys** to register couriers and mark them available or unavailable. A courier with an assignment or outstanding attempt must finish, return or transfer the assignment first.
-2. In **Pedidos → Novo pedido → Dados**, choose **Entrega** under **Tipo**. Enter the phone, address, optional landmark, fee, minutes to arrival and payment arrangement. The default is 45 minutes. The server adds the fee to the priced items. Preparation and arrival deadlines are separate. For cash at the door, leave **Troco para** blank for exact cash.
+2. In **Pedidos → Novo pedido → Dados**, choose **Entrega** under **Tipo**. Enter the phone, address, optional landmark, fee, minutes to arrival and payment arrangement. The initial default is 45 minutes. Published area settings replace the manual fee and time controls. The server adds the fee to the priced items. Preparation and arrival deadlines are separate. For cash at the door, leave **Troco para** blank for exact cash.
 3. An attendant, cashier or manager assigns a courier in **Entregas**. Reassignment is allowed before departure. **Registrar saída** requires completed packing and, for prepayment, a receipt in **Caixa**. Kitchen and KDS screens do not receive the delivery contact fields.
 4. Confirm delivery on site from the courier's report. A prepaid order closes immediately. For a failed attempt enter the reason, then record the physical return and reason. Returned orders remain available for another assignment. There is no automatic cancellation or refund.
 5. For cash on delivery confirm the actual tender and change. **Motoboys** groups outstanding amounts by courier and method. Under **Para acerto**, use **Acertar no caixa**. The drawer owner verifies net cash or external payment evidence, then confirms once. This posts the receipt and completes the order together. The shift statement groups settlements by courier. Sales use the settlement date. Until settlement, the collection stays outside the recorded drawer balance and can carry into another shift.
@@ -244,14 +244,14 @@ Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Channel, payment and fiscal integrations and the stock ledger remain future work. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Channel, payment and fiscal integrations remain future work. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 19 adds live sales reporting and manager controls for staff and devices. Milestone 20 adds on-site courier dispatch, delivery events and collection settlement. Milestone 21 adds full-screen touch order entry. Milestone 22 adds dedicated cashier, delivery and kiosk screens. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 19 adds live sales reporting and manager controls for staff and devices. Milestone 20 adds on-site courier dispatch, delivery events and collection settlement. Milestone 21 adds full-screen touch order entry. Milestone 22 adds dedicated cashier, delivery and kiosk screens. Milestones 26, 25, 27 and 24 add audited corrections, delivery areas, customer profiles and inventory. Milestone 14, local HTTPS with Caddy, remains deferred until final rollout.
 
 ## Corrections and refunds (Milestone 26)
 
@@ -276,3 +276,16 @@ The offline map in `app/public/jardim-america.json` contains a limited [OpenStre
 On general boards, use **Pedidos → Clientes** or **Novo pedido → Dados → Buscar cliente**. Search by name or phone, create a profile, and add up to twelve named addresses. One normalized phone number identifies one profile. Choose the appropriate address and tap **Usar no pedido**. Staff can still enter an unlinked sale. KDS, kitchen roles and dedicated terminals cannot open the customer directory.
 
 Use **Pedidos anteriores → Repetir pedido** to review a previous selection at current channel prices. Check missing or changed options, address and delivery terms, then submit as a new order. The previous payment, deadlines and courier are never copied. Existing orders keep their original name and address after profile edits. Earlier unlinked sales remain under **Pedidos → Histórico**, where staff can repeat them and choose a profile in Dados. Names alone never link records.
+
+## Inventory (Milestone 24)
+
+Managers on general boards open **Estoque**. Upgrade as described under Corrections and refunds. The migrations do not invent opening balances, profiles, areas or supplier records.
+
+- **Saldos → Novo ingrediente** starts tracking an ingredient. Choose a recipe entry or match its name and unit exactly. Accents, case and repeated spaces are normalized. Grams, milliliters, units and portions are distinct. Enter the physical amount including any committed units, minimum and cost in reais per unit (up to six decimal places). Unregistered ingredients do not block sales. Check the restaurant's portions before enabling control.
+- Existing new and preparing orders with saved recipe quantities are reserved on registration. Orders without recipe snapshots are not estimated for stock. Acceptance reserves the actual selected recipe, including extras, removals and combo quantities. Corrections apply only the difference. Cancellation before packing releases reservations. Confirm any ingredients already discarded under **Movimentar → Desperdício**.
+- Completing the last kitchen ticket converts reservations to consumption once. Cancellation after packing and refunds leave that consumption intact. Record a separate adjustment for anything actually returned to stock. Count shortfalls can leave negative availability. Replenish or resolve outstanding orders. The server blocks reservations that exceed free stock. Selling screens update automatically without changing published menu availability.
+- **Fornecedores → Novo fornecedor**, then **Compras → Nova compra** records a purchase by ingredient. Use **Receber compra** for partial or complete deliveries. The received quantity increases physical stock and updates weighted average unit cost. Canceling an open balance preserves earlier receipts. This does not post payments in Caixa.
+- Use **Movimentar** for waste, spoilage and manual adjustments. **Contar** shows the discrepancy before confirmation. **Movimentos** filters the ledger by ingredient and event, including expected and actual counts, reasons and order or purchase references. Low stock means free quantity at or below the configured minimum.
+- **Custos** estimates cost and margin at menu base prices using the chosen options. Missing ingredient costs are listed and suppress margin. Labor, taxes, fees and overhead are excluded.
+
+From `app`, run `npm run build`, `npm run lint` and `node --test tests/*.test.ts`. For PostgreSQL and Chrome scenarios use the disposable database instructions above. The four scenario names are `corrections`, `areas`, `customers` and `inventory`. Run each integration and browser script against its own empty migrated test database. Run the day-boundary check separately with `node --test tests/manager.integration.ts`.

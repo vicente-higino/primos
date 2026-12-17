@@ -11,7 +11,7 @@ const money = (price: number) => price.toLocaleString("pt-BR", { style: "currenc
 const description = (item: Product) => item.parts.map(p =>
   (p.amount > 1 && p.unit === "un" ? p.amount + "× " : "") + p.name).join(", ")
 
-function Options({ line, update, menuItems, child = false }: { menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void; child?: boolean }) {
+export function Options({ line, update, menuItems, child = false, hideNotes = false }: { hideNotes?: boolean; menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void; child?: boolean }) {
   const item = productFor(menuItems, line.productId)
   const { extraTotal } = previewLine(line, menuItems)
   const pizza = usesHalves(item)
@@ -116,7 +116,7 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
         </label>
       })}
     </details>}
-    {!child && <label>Observação para a cozinha<input placeholder="Observação para a cozinha" aria-label={"Observação · " + line.name} maxLength={140}
+    {!child && !hideNotes && <label>Observação para a cozinha<input placeholder="Observação para a cozinha" aria-label={"Observação · " + line.name} maxLength={140}
       value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} /></label>}
   </div>
 }

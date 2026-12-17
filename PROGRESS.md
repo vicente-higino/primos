@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-Milestones 26, 25 and 27 are software verified. Next is Milestone 24. Pause after inventory. Physical restaurant Wi-Fi testing remains open.
+Milestones 26, 25, 27 and 24 are software verified. Pause for owner review. Do not start deferred milestones 28–34 or 14. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -24,7 +24,7 @@ Milestones 26, 25 and 27 are software verified. Next is Milestone 24. Pause afte
 - [x] Move an order to ready only after all station tickets are ready.
 - [x] Convert the API, dev runner, and device CLI to TypeScript with strict server type-checking.
 - [x] Replace unsupported SQLite transaction calls with explicit atomic transactions.
-- [ ] Add integrations and inventory in separate milestones.
+- [x] Add inventory in a separate milestone. Provider integrations remain deferred.
 
 ### Milestone 10 — PostgreSQL cutover (complete)
 
@@ -172,15 +172,13 @@ Scope for the restaurant's own delivery team
 - [x] Find returning customers by name or phone, maintain delivery addresses and review previous orders.
 - [x] Let staff start a new order from a previous one and review current prices, customizations and availability before submitting.
 
-## Upcoming milestones
+### Milestone 24 — Inventory management (Estoque) (software verified)
 
-**Milestone 24 — Inventory management (Estoque)**
-
-- [ ] Register ingredients, units, costs, minimum stock, suppliers, purchases and receipts.
-- [ ] Track available and reserved stock. Calculate consumption from recipes and customizations, accounting for edits and cancellations.
-- [ ] Alert staff to low stock and automatically mark products unavailable when ingredients run out.
-- [ ] Record waste, spoilage and manual adjustments. Reconcile physical counts and report discrepancies.
-- [ ] Calculate product costs and estimated profit margins.
+- [x] Register ingredients, units, costs, minimum stock, suppliers, purchases and receipts.
+- [x] Track available and reserved stock. Calculate consumption from recipes and customizations, accounting for edits and cancellations.
+- [x] Alert staff to low stock and automatically mark products unavailable when ingredients run out.
+- [x] Record waste, spoilage and manual adjustments. Reconcile physical counts and report discrepancies.
+- [x] Calculate product costs and estimated profit margins.
 
 ## Deferred until the owner is satisfied with core functionality
 
@@ -206,9 +204,11 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 
 ## Prototype boundary
 
-The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance, inventory and remote driver tracking remain future work.
+The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-17 — Milestone 24 software verified. Managers can register and count stock, buy and receive partial quantities, review movements and estimate product margins including chosen options. Fixed a mobile filter overflow and kept the receiving field visible on rotation. Corrected a browser assertion to await each screen’s independent refresh. Final build, lint, 26 unit tests, all four isolated integration and Chrome scenarios and the São Paulo reporting cutoff passed. Touch emulation covered 320–1280 px including reduced height. Physical hardware remains unverified. Upgrade preservation check pending.
 
 - 2026-12-17 — Milestone 24 inventory checkpoint. Migration 015, stock movements, reservations through packing, receipt costing, low-stock manager alerts, menu availability, suppliers, purchasing and counts are implemented. Build, lint, 26 unit checks, PostgreSQL day cutoff and isolated last-unit race, customization, edit, cancellation, receipt and discrepancy checks passed. Next implement the Estoque workspace, verify in Chrome and rerun regression checks. The shared database is untouched.
 

@@ -54,7 +54,7 @@ export async function browserTest(scenario: (helpers: {
     assert.deepEqual(errors, [])
   } catch (error) {
     for (const context of browser.contexts()) for (const p of context.pages())
-      console.error((await p.locator("body").innerText()).slice(-950))
+      console.error((await p.locator("body").innerText()).slice(-240))
     throw error
   } finally {
     if (server.exitCode === null) {

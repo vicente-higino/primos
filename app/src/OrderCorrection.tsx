@@ -17,7 +17,7 @@ export function OrderCorrection({ action, order, menu, newId, shiftId, online, c
   action: CorrectionAction; order: RestaurantOrder; menu: Menu; newId: () => string; shiftId?: number
   online: boolean; close: (done?: boolean) => void
 }) {
-  const [initial] = useState(() => ({ ...reviewOrder(order, menu, newId), version: menu.version }))
+  const [initial] = useState(() => ({ ...reviewOrder(order, menu, newId, true), version: menu.version }))
   const [lines, setLines] = useState(initial.lines)
   const [review, setReview] = useState(action !== "edit")
   const [reason, setReason] = useState("")

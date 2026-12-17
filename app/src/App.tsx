@@ -11,6 +11,7 @@ import { locate } from "./areas"
 import DeliveryFields from "./DeliveryFields"
 import { deliveryIssue, type DeliveryInput, type Courier } from "./delivery"
 import { cents } from "./cash"
+import StockBoard from "./StockBoard"
 import ManagerPanel from "./ManagerPanel"
 import CashBoard from "./CashBoard"
 import type { Drawer } from "./cash"
@@ -143,7 +144,7 @@ function App() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
-  const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu" | "manager" | "delivery">("orders")
+  const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu" | "manager" | "delivery" | "stock">("orders")
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [book, setBook] = useState(false)
   const [profile, setProfile] = useState<Customer>()
@@ -418,6 +419,7 @@ function App() {
           <button aria-pressed={activeView === "delivery"} onClick={() => setActiveView("delivery")}>Entregas</button>
           {access.cash && <button aria-pressed={activeView === "cash"} onClick={() => { setSelectedOrder(""); setActiveView("cash") }}>Caixa</button>}
           {menu.canEdit && <button aria-pressed={activeView === "menu"} onClick={() => setActiveView("menu")}>Cardápio</button>}
+          {access.manage && <button aria-pressed={activeView === "stock"} onClick={() => setActiveView("stock")}>Estoque</button>}
           {access.manage && <button aria-pressed={activeView === "manager"} onClick={() => setActiveView("manager")}>Gestão</button>}
         </nav>}
         {terminal && <FullscreenButton />}
@@ -428,7 +430,10 @@ function App() {
         {apiError && (activeView !== "kitchen" || apiState === "offline") && <div className="alert" role="alert">{apiError}
           <button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</button>
         </div>}
-        {access.manage && lowStock > 0 && <p role="status" className="alert">Estoque baixo · {lowStock} ingrediente(s) no mínimo ou abaixo.</p>}
+        {!terminal && lowStock > 0 && activeView !== "stock" && <div role="status" className="alert">
+          Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
+          {access.manage && <button onClick={() => setActiveView("stock")}>Ver estoque</button>}
+        </div>}
         {terminal && <div className="sale-actions">
           <button className="primary" onClick={startSale}>
             {draft.length || customer || delivery.phone || delivery.address ? "Continuar pedido" : dispatch ? "Nova entrega" : "Novo pedido"}
@@ -439,6 +444,8 @@ function App() {
         {dispatch || activeView === "delivery"
           ? <DeliveryBoard plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
               receive={!dispatch && access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
+          : !terminal && access.manage && activeView === "stock"
+          ? <StockBoard menu={menu} online={apiState === "online"}/>
           : access.manage && activeView === "manager"
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} clock={clock}
               open={view => setActiveView(view)} />
@@ -450,7 +457,7 @@ function App() {
               history={orders.filter(o => o.canceled || o.status === "completed")} shiftId={cash && !cash.closedAt ? cash.id : undefined} orders={activeOrders} clock={clock} online={apiState === "online"}
               receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
               create={() => { if (plan.version && delivery.areaVersion === undefined) setDelivery(locate(plan,delivery)); setShowNewOrder(true) }} finish={advanceOrder} />}
-        <footer>Protótipo local {!terminal && access.manage && !cash && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
+        <footer>Protótipo local {!terminal && access.manage && !cash && !menu.stockVersion && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
       </main>}
 
       {showNewOrder && <dialog className="order-workspace" ref={openDialog} aria-labelledby="new-title" onCancel={event => {
