@@ -195,3 +195,8 @@ export function publishProduct(version: number, product: unknown) {
 export function recordCash(command: CashCommand) {
   return request("/api/cash", { method: "POST", body: JSON.stringify(command) })
 }
+
+export function shiftHistory(before?: number) {
+  const query = before === undefined ? "" : "?before=" + before
+  return request<{ shifts: Drawer[]; more: boolean }>("/api/cash/history" + query)
+}

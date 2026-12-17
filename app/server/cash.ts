@@ -1,3 +1,4 @@
+import { balance } from "./balance.ts"
 import { Prisma } from "../generated/prisma/client.ts"
 import { cents, type Drawer } from "../src/cash.ts"
 import type { Employee } from "../src/staff.ts"
@@ -12,27 +13,11 @@ function amount(value: unknown) {
 }
 
 const details = {
-  payments: { orderBy: { id: "desc" }, include: { order: { select: { number: true, status: true } } } },
+  payments: { orderBy: [{ paidAt: "desc" }, { id: "desc" }], include: { order: { select: { number: true, status: true } } } },
   movements: { orderBy: { id: "desc" } },
 } satisfies Prisma.CashShiftInclude
 
 type Statement = Prisma.CashShiftGetPayload<{ include: typeof details }>
-
-function balance(opening: Prisma.Decimal, payments: Pick<Statement["payments"][number], "method" | "amount" | "reversedAt">[], movements: Statement["movements"]) {
-  const totals = { cash: new Prisma.Decimal(0), pix: new Prisma.Decimal(0), card: new Prisma.Decimal(0) }
-  let deposits = new Prisma.Decimal(0)
-  let withdrawals = new Prisma.Decimal(0)
-  let correctionCount = movements.length
-  for (const row of payments) {
-    if (row.reversedAt) correctionCount++
-    else totals[row.method] = totals[row.method].plus(row.amount)
-  }
-  for (const row of movements) {
-    if (row.kind === "deposit") deposits = deposits.plus(row.amount)
-    else withdrawals = withdrawals.plus(row.amount)
-  }
-  return { totals, deposits, withdrawals, correctionCount, expected: opening.plus(totals.cash).plus(deposits).minus(withdrawals) }
-}
 
 function statement(shift: Statement): Drawer {
   const summary = balance(shift.opening, shift.payments, shift.movements)
@@ -116,7 +101,10 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       const receipt = payments.find(row => row.id === body.paymentId && !row.reversedAt)
       if (!receipt) throw new CashError("Pagamento indisponível ou já estornado.")
       if (receipt.method === "cash" && receipt.amount.gt(expected)) throw new CashError("Dinheiro insuficiente para o estorno.")
-      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${receipt.orderId} FOR UPDATE`
+      const [order] = await tx.$queryRaw<{ completed: boolean }[]>
+        `SELECT status = 'completed' AS completed FROM "Order" WHERE id = ${receipt.orderId} FOR UPDATE`
+      if (!order || order.completed !== body.completed)
+        throw new CashError("A situação do pedido mudou. Confira a entrega antes de estornar.")
       await tx.payment.update({ where: { id: receipt.id }, data: {
         reversedAt: new Date(), reversedBy: staff.login, reversalReason: reason, reversalDevice: deviceId,
       } })

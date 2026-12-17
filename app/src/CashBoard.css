@@ -13,3 +13,14 @@
 @media (max-width: 760px) {
   .cash-layout { grid-template-columns: minmax(0, 1fr); }
 }
+.cash-layout .cash-correction { background: #f4f6f1; padding: 14px; gap: 12px; }
+.cash-correction p { margin: 0; }
+.cash-layout input, .cash-layout select { min-width: 0; width: 100%; }
+.cash-line .reversed { flex-basis: 100%; color: var(--accent); }
+.cash-layout .shift-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; width: 100%; text-align: left; border: none; border-radius: 0; border-top: 1px solid var(--rule); padding: 14px 10px; }
+.shift-row span:last-child { margin-left: auto; text-align: right; }
+.shift-row[aria-pressed=true] { background: #eef3ec; box-shadow: inset 4px 0 var(--green); }
+.shift-row small { font-weight: 400; }
+.shift-row .late { color: var(--accent); }
+.cash-layout h2 + button, .shift-row + button:not(.shift-row) { margin: 12px 0; }
+.cash-layout .statement { scroll-margin-top: 12px; }

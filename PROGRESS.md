@@ -103,7 +103,7 @@ Milestone 18 is in progress and covers cashier corrections and shift history. Mi
 **Milestone 18 — Cashier corrections and history**
 
 - [x] Preserve original payments and order events. Add manager reversal, withdrawal and deposit APIs, net drawer totals and scoped history.
-- [ ] Add correction forms and a read-only shift history browser.
+- [x] Add correction forms and a read-only shift history browser.
 - [ ] Verify permissions, balancing, re-payment, races, restart and existing workflows. Deploy the verified migration.
 
 **Milestone 19 — Manager panel (Painel do gerente)**
@@ -200,3 +200,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Completed Milestone 17 software verification. Separated the payment lookup in transactional order updates and confirmed the pg driver warning no longer appears. Restart retained the employee session, drawer, payment and handoff audit. Shared PostgreSQL migration 006 preserved 15 orders, 48 order events, 104 station events, 8 devices and 3 menu revisions. No test accounts or payments were seeded on the shared database. Create personal accounts with the server CLI. Physical phone and restaurant Wi-Fi verification is still pending.
 
 - 2026-12-16 — Milestone 18 API checkpoint. Build, lint and 11 Node tests passed. Upgraded an isolated pre-007 database with an existing cash receipt and checked exact preservation and active payment uniqueness. Shared upgrade and browser verification pending.
+
+- 2026-12-16 — Added Portuguese correction controls and paginated shift history. The order lock checks the handoff state again before reversal. Build, lint, 13 Node tests and isolated Chrome/PostgreSQL checks passed for audited reversals, cash-to-Pix re-payment, completed orders, balance differences, withdrawals, simultaneous writes, staff access, 11 closed shifts, mobile layouts and restart persistence. Shared upgrade pending.

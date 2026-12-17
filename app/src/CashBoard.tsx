@@ -1,3 +1,4 @@
+import { Statement, History } from "./ShiftStatement"
 import { useState, type FormEvent } from "react"
 import { recordCash } from "./api"
 import { cents, methods, type CashCommand, type Drawer, type Method } from "./cash"
@@ -6,7 +7,6 @@ import type { Employee } from "./staff"
 import { money } from "./ticketLabels"
 import "./CashBoard.css"
 
-const time = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 type Submit = (command: CashCommand) => Promise<boolean>
 
 function Amount({ label, value, update }: { label: string; value: string; update: (next: string) => void }) {
@@ -38,29 +38,6 @@ function Payment({ order, shiftId, submit }: { order: RestaurantOrder; shiftId: 
   </form>
 }
 
-function Statement({ drawer }: { drawer: Drawer }) {
-  return <section className="statement">
-    <h2>{drawer.closedAt ? "Último fechamento" : "Resumo do turno"} #{drawer.id}</h2>
-    <p>Aberto por {drawer.openedBy} · {time(drawer.openedAt)}</p>
-    <dl>
-      <div><dt>Fundo inicial</dt><dd>{money(drawer.opening)}</dd></div>
-      {(["cash", "pix", "card"] as const).map(key => <div key={key}><dt>{methods[key]}</dt><dd>{money(drawer.totals[key])}</dd></div>)}
-      <div className="cash-balance"><dt>Dinheiro esperado</dt><dd>{money(drawer.expected)}</dd></div>
-      {drawer.counted !== null && <div><dt>Dinheiro contado</dt><dd>{money(drawer.counted)}</dd></div>}
-      {drawer.difference !== null && <div className={drawer.difference ? "late" : "ready"}><dt>Diferença</dt><dd>{money(drawer.difference)}</dd></div>}
-    </dl>
-    {drawer.closedAt && <p>Fechado por {drawer.closedBy} · {time(drawer.closedAt)}</p>}
-    <h3>Recebimentos ({drawer.receipts.length})</h3>
-    {!drawer.receipts.length && <p>Nenhum recebimento registrado.</p>}
-    {drawer.receipts.map(row => <div key={row.id} className="cash-line">
-      <div>#{row.number} · {methods[row.method]}<small>{time(row.paidAt)}</small>
-        {row.method === "cash" && <small>Recebido {money(row.tendered)} · Troco {money(row.tendered - row.amount)}</small>}
-      </div>
-      <b>{money(row.amount)}</b>
-    </div>)}
-  </section>
-}
-
 function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
   const [counted, setCounted] = useState("")
   const value = cents(counted)
@@ -78,6 +55,7 @@ function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
 export default function CashBoard({ orders, drawer, online, staff, initialOrder }: {
   orders: RestaurantOrder[]; drawer: Drawer | null; online: boolean; staff: Employee; initialOrder: string
 }) {
+  const [history, setHistory] = useState(false)
   const [selected, setSelected] = useState(initialOrder)
   const [opening, setOpening] = useState("")
   const [closing, setClosing] = useState<number>()
@@ -98,6 +76,8 @@ export default function CashBoard({ orders, drawer, online, staff, initialOrder 
       if (command.action === "pay") {
         setNotice("Pagamento registrado · #" + current?.number)
         setSelected("")
+      } else if (command.action === "reverse" || command.action === "move") {
+        setNotice(command.action === "reverse" ? "Estorno registrado." : "Movimentação registrada.")
       } else {
         setOpening("")
         setNotice(command.action === "open" ? "Caixa aberto." : "Caixa fechado.")
@@ -112,8 +92,14 @@ export default function CashBoard({ orders, drawer, online, staff, initialOrder 
     event.preventDefault()
     void submit({ action: "open", opening })
   }
+  if (history) return <>
+    <div className="heading"><h1>Histórico de turnos</h1><button onClick={() => setHistory(false)}>Voltar ao caixa</button></div>
+    <History manager={staff.role === "manager"} online={online} />
+  </>
   return <>
-    <div className="heading"><h1>Caixa</h1><strong>{active ? "Aberto · " + active.openedBy : "Fechado"}</strong></div>
+    <div className="heading"><h1>Caixa</h1><strong>{active ? "Aberto · " + active.openedBy : "Fechado"}</strong>
+      <button disabled={busy || !online} onClick={() => { setHistory(true); setClosing(undefined) }}>Histórico de turnos</button>
+    </div>
     <div className="cash-layout">
       <section>
         <fieldset disabled={!online || busy}>
@@ -146,7 +132,8 @@ export default function CashBoard({ orders, drawer, online, staff, initialOrder 
         {error && <p className="late" role="alert">{error}</p>}
         <small>Registro manual. Sem cobrança automática ou emissão fiscal.</small>
       </section>
-      {drawer && <Statement drawer={drawer} />}
+      {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount} drawer={drawer}
+        edit={active && staff.role === "manager" && closing !== active.id ? { submit, disabled: busy || !online } : undefined} />}
     </div>
   </>
 }

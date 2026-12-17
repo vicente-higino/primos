@@ -1,3 +1,5 @@
+import { balance } from "../server/balance.ts"
+import { Prisma } from "../generated/prisma/client.ts"
 import assert from "node:assert/strict"
 import test from "node:test"
 import { cents } from "../src/cash.ts"
@@ -20,4 +22,31 @@ test("staff permissions distinguish preparation, order entry, collection and man
   assert.deepEqual(access("cashier"), { manage: false, sell: true, prepare: false, cash: true })
   assert.deepEqual(access("attendant"), { manage: false, sell: true, prepare: false, cash: false })
   assert.deepEqual(access("kitchen"), { manage: false, sell: false, prepare: true, cash: false })
+})
+
+test("a reversal retains its receipt but removes the original tender from sales and cash", () => {
+  const opening = new Prisma.Decimal("40.20")
+  const amount = new Prisma.Decimal("19.95")
+  const result = balance(opening, [
+    { method: "cash", amount, reversedAt: new Date() },
+    { method: "pix", amount, reversedAt: null },
+    { method: "card", amount, reversedAt: new Date() },
+  ], [
+    { kind: "deposit", amount: new Prisma.Decimal("20.15") },
+    { kind: "withdrawal", amount: new Prisma.Decimal("10.35") },
+  ])
+  assert.equal(result.correctionCount, 4)
+  assert.equal(result.expected.toFixed(2), "50.00")
+  assert.equal(result.totals.cash.toNumber(), 0)
+  assert.equal(result.totals.card.toNumber(), 0)
+  assert.equal(result.totals.pix.toFixed(2), "19.95")
+})
+
+test("offsetting movements still invalidate an earlier count", () => {
+  const amount = new Prisma.Decimal("0.01")
+  const result = balance(amount, [{ method: "cash", amount, reversedAt: null }], [
+    { kind: "withdrawal", amount }, { kind: "deposit", amount },
+  ])
+  assert.equal(result.correctionCount, 2)
+  assert.equal(result.expected.toFixed(2), "0.02")
 })
