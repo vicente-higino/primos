@@ -56,6 +56,7 @@ model Device {
 }
 
 model ServiceState {
+  stockVersion Int @default(0)
   id         Int    @id
   lastNumber Int
   origin     String
@@ -70,6 +71,8 @@ model MenuRevision {
 }
 
 model Order {
+  reservations StockReservation[]
+  stockMovements StockMovement[]
   customerId Int?
   profile Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
   @@index([customerId])
@@ -378,4 +381,82 @@ model Customer {
   actor String
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   orders Order[]
+}
+
+model Ingredient {
+  id Int @id @default(autoincrement())
+  name String
+  key String @unique
+  unit String
+  onHand Decimal @db.Decimal(18,3)
+  reserved Decimal @default(0) @db.Decimal(18,3)
+  minimum Decimal @db.Decimal(18,3)
+  unitCost Decimal @db.Decimal(18,6)
+  version Int @default(1)
+  reservations StockReservation[]
+  movements StockMovement[]
+  purchases Purchase[]
+}
+
+model StockReservation {
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  ingredientId Int
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+  quantity Decimal @db.Decimal(18,3)
+
+  @@id([orderId,ingredientId])
+  @@index([ingredientId])
+}
+
+model Supplier {
+  id Int @id @default(autoincrement())
+  name String @unique
+  contact String
+  active Boolean @default(true)
+  version Int @default(1)
+  purchases Purchase[]
+}
+
+model Purchase {
+  id Int @id @default(autoincrement())
+  ingredientId Int
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+  supplierId Int
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+  quantity Decimal @db.Decimal(18,3)
+  received Decimal @default(0) @db.Decimal(18,3)
+  total Decimal @db.Decimal(16,2)
+  reference String
+  actor String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  version Int @default(1)
+  closed Boolean @default(false)
+  movements StockMovement[]
+
+  @@index([ingredientId])
+  @@index([supplierId])
+}
+
+model StockMovement {
+  id Int @id @default(autoincrement())
+  ingredientId Int
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+  orderId String?
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  purchaseId Int?
+  purchase Purchase? @relation(fields: [purchaseId], references: [id])
+  kind String
+  delta Decimal @db.Decimal(18,3)
+  reservedDelta Decimal @db.Decimal(18,3)
+  before Decimal @db.Decimal(18,3)
+  unitCost Decimal @db.Decimal(18,6)
+  reason String
+  actor String?
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([ingredientId,id])
+  @@index([purchaseId])
 }

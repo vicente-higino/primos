@@ -133,6 +133,7 @@ function App() {
   const [staff, setStaff] = useState<Employee | null>(null)
   const [terminal, setTerminal] = useState<Terminal | null>(null)
   const [assigned, setAssigned] = useState<Station | null | undefined>(undefined)
+  const [lowStock,setLowStock] = useState(0)
   const [notices, setNotices] = useState<QueueNotice[]>([])
   const [orders, setOrders] = useState<RestaurantOrder[]>([])
   const [demo, setDemo] = useState(false)
@@ -180,7 +181,8 @@ function App() {
       if (!stopped) setDemo(false)
     })
     const unsubscribe = watchOrders(
-      (latest, station, published, employee, drawer, drivers, mode, changes, latestPlan) => {
+      (latest, station, published, employee, drawer, drivers, mode, changes, low, latestPlan) => {
+        setLowStock(low)
         setPlan(latestPlan ?? initialPlan)
         setNotices(changes)
         setTerminal(mode)
@@ -322,8 +324,10 @@ function App() {
     setShowNewOrder(true)
   }
   const repeating = repeat ? reviewOrder(repeat, menu) : null
-  const stale = cartMenu !== null && cartMenu.version !== menu.version
-  const catalog = (cartMenu ?? menu).items
+  const stale = cartMenu !== null && (cartMenu.version !== menu.version ||
+    (cartMenu.stockVersion !== menu.stockVersion && draft.some(line =>
+      !menu.items.some(item => item.id === line.productId && available(item, menu.items)))))
+  const catalog = (stale && cartMenu ? cartMenu : menu).items
   const items = catalog.filter(item => available(item, catalog))
     .map(item => ({ ...item, base: item.prices[source] ?? item.base }))
   const subtotal = draftTotal(draft, items)
@@ -424,6 +428,7 @@ function App() {
         {apiError && (activeView !== "kitchen" || apiState === "offline") && <div className="alert" role="alert">{apiError}
           <button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</button>
         </div>}
+        {access.manage && lowStock > 0 && <p role="status" className="alert">Estoque baixo · {lowStock} ingrediente(s) no mínimo ou abaixo.</p>}
         {terminal && <div className="sale-actions">
           <button className="primary" onClick={startSale}>
             {draft.length || customer || delivery.phone || delivery.address ? "Continuar pedido" : dispatch ? "Nova entrega" : "Novo pedido"}

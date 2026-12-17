@@ -102,7 +102,7 @@ export async function pairDevice(pairingCode: string, deviceName: string, assign
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
 export type QueueNotice = { delivery: boolean; message: string }
 export function watchOrders(
-  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null, cash: Drawer | null, couriers: Courier[], terminal: Terminal | null, notices: QueueNotice[], plan?: DeliveryPlan) => void,
+  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null, cash: Drawer | null, couriers: Courier[], terminal: Terminal | null, notices: QueueNotice[], lowStock: number, plan?: DeliveryPlan) => void,
   onOffline: () => void,
   onLocked: () => void,
   onUnauthorized: () => void,
@@ -143,13 +143,13 @@ export function watchOrders(
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ terminal: "Kiosk"; version: number } | { terminal: Exclude<Terminal, "Kiosk"> | null; plan?: DeliveryPlan; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
-        else if (queue.version !== menu?.version) menu = await request<Menu>("/api/menu", { signal })
+        else if (queue.version !== menu?.version || queue.stockVersion !== menu.stockVersion) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
-          if (queue.terminal === "Kiosk") onSnapshot([], null, menu, null, null, [], "Kiosk", [])
-          else onSnapshot(queue.orders, queue.station, menu, queue.staff, queue.cash, queue.couriers, queue.terminal ?? null, queue.notices, queue.plan)
+          if (queue.terminal === "Kiosk") onSnapshot([], null, menu, null, null, [], "Kiosk", [], 0)
+          else onSnapshot(queue.orders, queue.station, menu, queue.staff, queue.cash, queue.couriers, queue.terminal ?? null, queue.notices, queue.lowStock, queue.plan)
         }
       }
     } catch (error) {

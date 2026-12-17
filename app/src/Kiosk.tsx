@@ -33,7 +33,8 @@ function KioskSale({ menu, online, newId, initial, finish, cancel }: Props & {
   const [prompt, setPrompt] = useState<"cancel" | "idle" | null>(null)
   const pending = useRef<NewRestaurantOrder | null>(null)
   const busy = useRef(false)
-  const stale = menu.version !== catalog.version
+  const stale = menu.version !== catalog.version ||
+    lines.some(l => !menu.items.some(i => i.id === l.productId))
   const total = draftTotal(lines, catalog.items)
 
   useEffect(() => {
@@ -93,7 +94,7 @@ function KioskSale({ menu, online, newId, initial, finish, cancel }: Props & {
     if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
   }}>
     <div className="new-order-modal" inert={blocked || saving}>
-      <MenuPicker kiosk newId={newId} menuItems={catalog.items} lines={lines} update={update}
+      <MenuPicker kiosk newId={newId} menuItems={stale ? catalog.items : menu.items} lines={lines} update={update}
         summary={service === "Pickup" ? "Para levar" : "Comer aqui"} saving={saving} total={total}
         blocked={!online || blocked} close={() => setPrompt("cancel")} fee={null} issue=""
         notice={(!online || error) && <p role="alert" className="late">{online ? error : "Sem conexão. Aguarde para confirmar."}</p>}>

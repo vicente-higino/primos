@@ -16,7 +16,7 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
 // internal routes, preparation times or other channels' prices.
 export function kioskMenu(items: MenuItem[]): MenuItem[] {
   const ingredient = ({ name }: Portion): Portion => ({ name, amount: 1, unit: "un", station: "Packing" })
-  const option = ({ id, label, price, parts }: Option): Option => ({ id, label, price, parts: parts.map(ingredient) })
+  const option = ({ id, label, price, parts, stockOut }: Option): Option => ({ id, label, price, ...(stockOut ? { stockOut } : {}), parts: parts.map(ingredient) })
   return items.filter(item => available(item, items)).map(item => ({
     id: item.id, name: item.name, category: item.category, availability: "active",
     base: item.prices.Kiosk ?? item.base, prices: {}, minutes: null, station: "Packing",

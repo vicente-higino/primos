@@ -1,0 +1,125 @@
+import { Prisma } from "../generated/prisma/client.ts"
+import { ingredientKey, units, type Inventory, type MovementKind, type Unit } from "../src/stock.ts"
+import { db } from "./db.ts"
+import { bumpStock, lockStock, move, openingReservations } from "./stock.ts"
+
+export class InventoryError extends Error {}
+
+function check(ok: unknown, message: string): asserts ok {
+  if (!ok) throw new InventoryError(message)
+}
+function decimal(input: unknown, digits = 3) {
+  check(typeof input === "string" && /^\d{1,9}([.,]\d+)?$/.test(input) &&
+    (input.split(/[.,]/)[1]?.length ?? 0) <= digits, "Confira os valores e as casas decimais.")
+  return new Prisma.Decimal(input.replace(",","."))
+}
+function text(input: unknown, max = 160, optional = false) {
+  check(typeof input === "string" && (optional || input.trim()) && input.length <= max, "Confira os campos obrigatórios.")
+  return input.trim()
+}
+
+function id(input: unknown) {
+  check(typeof input === "number" && Number.isInteger(input) && input > 0 && input <= 2147483647, "Selecione um registro.")
+  return input
+}
+
+export function inventory(before?: number, kind?: string, ingredientId?: number): Promise<Inventory> {
+  return db.$transaction(async tx => {
+    const {stockVersion} = await tx.serviceState.findUniqueOrThrow({where:{id:1}})
+    const ingredients = await tx.ingredient.findMany({orderBy:{name:"asc"}})
+    const suppliers = await tx.supplier.findMany({orderBy:{name:"asc"}})
+    const purchases = await tx.purchase.findMany({orderBy:{id:"desc"}})
+    const movements = await tx.stockMovement.findMany({
+      where:{
+        id:before === undefined ? undefined : {lt:id(before)},
+        ingredientId:ingredientId === undefined ? undefined : id(ingredientId),
+        kind:kind || undefined,
+      }, include:{order:{select:{number:true}}}, orderBy:{id:"desc"},take:51,
+    })
+    return {
+      version:stockVersion, suppliers,
+      items:ingredients.map(i => ({...i,unit:i.unit as Unit, minimum:i.minimum.toNumber(), unitCost:i.unitCost.toNumber(),
+        onHand:i.onHand.toNumber(), reserved:i.reserved.toNumber()})),
+      purchases:purchases.map(p => ({...p,total:p.total.toNumber(),quantity:p.quantity.toNumber(),
+        received:p.received.toNumber(),createdAt:p.createdAt.toISOString()})),
+      more:movements.length > 50,
+      movements:movements.slice(0,50).map(m => ({
+        id:m.id, ingredientId:m.ingredientId, kind:m.kind as MovementKind,
+        before:m.before.toNumber(), delta:m.delta.toNumber(), reservedDelta:m.reservedDelta.toNumber(),
+        unitCost:m.unitCost.toNumber(), reason:m.reason, actor:m.actor, orderNumber:m.order?.number,
+        purchaseId:m.purchaseId, createdAt:m.createdAt.toISOString(),
+      })),
+    }
+  }, {isolationLevel:"RepeatableRead"})
+}
+
+export function changeInventory(body: Record<string,unknown>, audit: {actor:string; deviceId:string}) {
+  return db.$transaction(async tx => {
+    await lockStock(tx)
+    const { action } = body
+    const state = await tx.serviceState.findUniqueOrThrow({where:{id:1}})
+    check(body.version === state.stockVersion, "O estoque mudou. Reabra a operação e confira os saldos.")
+    await bumpStock(tx)
+    if (action === "supplier") {
+      const name = text(body.name,100)
+      const contact = text(body.contact,120,true)
+      check(typeof body.active === "boolean","Disponibilidade inválida.")
+      const data = { name, contact, active:body.active }
+      if (body.id === undefined) await tx.supplier.create({data})
+      else await tx.supplier.update({where:{id:id(body.id)},data:{...data,version:{increment:1}}})
+      await tx.managementEvent.create({data:{...audit,action:"Fornecedor",target:name,detail:data.active ? "Ativo" : "Inativo"}})
+      return
+    }
+    if (action === "opening") {
+      const name = text(body.name,160)
+      const unit = units.find(u => u === body.unit)
+      check(unit,"Unidade inválida.")
+      const item = await tx.ingredient.create({data:{name,unit,key:ingredientKey(name,unit),onHand:0,
+        minimum:decimal(body.minimum),unitCost:decimal(body.cost,6)}})
+      const opened = await move(tx,audit,item,{kind:"opening",delta:decimal(body.quantity)})
+      await openingReservations(tx,audit,opened)
+      return
+    }
+    if (action === "receipt" || action === "closePurchase") {
+      const purchase = await tx.purchase.findUnique({where:{id:id(body.id)},include:{ingredient:true}})
+      check(purchase && !purchase.closed,"Compra encerrada ou inexistente.")
+      const item = purchase.ingredient
+      if (action === "closePurchase") {
+        await tx.purchase.update({where:{id:purchase.id},data:{closed:true,version:{increment:1}}})
+        await tx.managementEvent.create({data:{...audit,action:"Saldo da compra cancelado",target:"#"+purchase.id,detail:text(body.reason)}})
+        return
+      }
+      const delta = decimal(body.quantity)
+      const received = purchase.received.plus(delta)
+      check(delta.gt(0) && received.lte(purchase.quantity),"Quantidade acima do saldo ou igual a zero.")
+      await tx.purchase.update({where:{id:purchase.id},data:{received,closed:received.eq(purchase.quantity),version:{increment:1}}})
+      const price = purchase.total.div(purchase.quantity)
+      const cost = item.onHand.lte(0) ? price : item.onHand.mul(item.unitCost).plus(delta.mul(price)).div(item.onHand.plus(delta))
+      check(cost.lt(1e9),"Custo unitário acima do limite.")
+      await move(tx,audit,item,{kind:"receipt",purchaseId:purchase.id,delta,cost:cost.toDecimalPlaces(6),reason:text(body.reference,160,true)})
+      return
+    }
+    const item = await tx.ingredient.findUnique({where:{id:id(body.id)}})
+    check(item,"Ingrediente não encontrado.")
+    if (action === "configure") {
+      await move(tx,audit,item,{kind:action,cost:decimal(body.cost,6),minimum:decimal(body.minimum),reason:text(body.reason)})
+      return
+    }
+    const quantity = decimal(body.quantity)
+    check(action === "count" || quantity.gt(0),"Informe uma quantidade maior que zero.")
+    if (action === "purchase") {
+      const supplier = await tx.supplier.findUnique({where:{id:id(body.supplierId)}})
+      check(supplier?.active,"Escolha um fornecedor ativo.")
+      const total = decimal(body.total,2)
+      check(total.gt(0) && total.div(quantity).lt(1e9),"Confira o valor da compra.")
+      await tx.purchase.create({data:{ingredientId:item.id,supplierId:supplier.id,quantity,total,
+        reference:text(body.reference,160,true),actor:audit.actor}})
+      return
+    }
+    check(action === "count" || action === "waste" || action === "spoilage" || action === "add" || action === "remove",
+      "Operação inválida.")
+    const delta = action === "count" ? quantity.minus(item.onHand) : action === "add" ? quantity : quantity.negated()
+    check(action === "count" || action === "add" || quantity.lte(item.onHand),"Quantidade maior que o saldo físico.")
+    await move(tx,audit,item,{kind:action,delta,reason:text(body.reason)})
+  },{timeout:15000})
+}

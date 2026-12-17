@@ -8,7 +8,7 @@ export type Portion = {
   unit: "un" | "g" | "ml" | "porção"
   station: Station
 }
-export type Option = { id?: string; station?: Station; label: string; price: number; parts: Portion[] }
+export type Option = { stockOut?: boolean; id?: string; station?: Station; label: string; price: number; parts: Portion[] }
 export type Group = { min?: number; max?: number; label: string; options: Option[]; defaultLabel?: string }
 export type Component = { productId: string; quantity: number }
 export type Product = {
@@ -27,12 +27,13 @@ export type Product = {
 }
 
 export type MenuItem = Product & {
+  stockOut?: boolean
   id: string
   availability: "active" | "soldOut" | "archived"
   minutes: number | null
   prices: Partial<Record<OrderSource, number>>
 }
-export type Menu = { version: number; items: MenuItem[]; canEdit: boolean }
+export type Menu = { stockVersion?: number; version: number; items: MenuItem[]; canEdit: boolean }
 
 function part(station: Station, name: string, amount = 1, unit: Portion["unit"] = "un"): Portion {
   return { station, name, amount, unit }

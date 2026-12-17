@@ -51,9 +51,9 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
             const key = "#" + option.id
             const checked = line.changes[key] === "1"
             return <label key={key}>
-              <input type="checkbox" checked={checked} disabled={!checked && count >= max}
+              <input type="checkbox" checked={checked} disabled={!checked && (count >= max || option.stockOut)}
                 onChange={event => choose(key, event.target.checked ? "1" : "")} />
-              {option.label} {option.price > 0 && <small>{included > 0 ? "" : "+"}{money(option.price)}</small>}
+              {option.label}{option.stockOut && " · esgotado"} {option.price > 0 && <small>{included > 0 ? "" : "+"}{money(option.price)}</small>}
             </label>
           })}
         </fieldset>
@@ -65,8 +65,8 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
         <label>{group.label}
           <select required={min > 0} disabled={fixed} value={value} onChange={event => choose(group.label, event.target.value)}>
             <option value="">{min === 0 ? "Nenhuma" : "Escolha uma opção"}</option>
-            {group.options.map(option => <option key={option.label} value={option.label}>
-              {option.label}{child && option.price === included ? " · incluso" : option.price ? " · " + (child || item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price - included) : ""}
+            {group.options.map(option => <option key={option.label} value={option.label} disabled={option.stockOut}>
+              {option.label}{option.stockOut && " · esgotado"}{child && option.price === included ? " · incluso" : option.price ? " · " + (child || item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price - included) : ""}
             </option>)}
           </select>
         </label>
@@ -93,12 +93,12 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
         if (!pizza) {
           const count = Number(value)
           return <div className="extra-row" key={key}>
-            <span>{extra.label}<small>+{money(extra.price)} cada</small></span>
+            <span>{extra.label}{extra.stockOut && " · esgotado"}<small>+{money(extra.price)} cada</small></span>
             <div className="quantity-control">
               <button type="button" disabled={!count} aria-label={"Diminuir " + extra.label}
                 onClick={() => choose(key, count > 1 ? String(count - 1) : "")}>−</button>
               <span>{count}</span>
-              <button type="button" disabled={count >= available} aria-label={"Acrescentar " + extra.label}
+              <button type="button" disabled={extra.stockOut || count >= available} aria-label={"Acrescentar " + extra.label}
                 onClick={() => choose(key, String(count + 1))}>+</button>
             </div>
           </div>
@@ -108,7 +108,7 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
             <option value="">Nenhum</option>
             {["1ª metade", "2ª metade", "inteira"].map(choice => {
               const count = extraCount(item, choice)
-              return <option key={choice} value={choice} disabled={count > available}>
+              return <option key={choice} value={choice} disabled={extra.stockOut || count > available}>
                 {choice} +{money(count * extra.price)}
               </option>
             })}

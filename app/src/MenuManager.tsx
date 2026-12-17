@@ -145,7 +145,7 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
     {results.map(item => <button className="product-row" type="button" key={item.id} disabled={!online}
       onClick={() => setEdit({ item, version: menu.version })}>
       <span>{item.name}<small>{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small></span>
-      <span className={item.availability === "active" ? "online" : "late"}>{item.availability === "active" && !available(item, menu.items) ? "Falta componente" : availability[item.availability]}</span>
+      <span className={item.availability === "active" ? "online" : "late"}>{item.stockOut && item.availability === "active" ? "Sem estoque" : item.availability === "active" && !available(item, menu.items) ? "Falta componente" : availability[item.availability]}</span>
       <span>{money(item.base + item.groups.reduce((sum,g) => sum + minimumCharge(g), 0))}</span>
       <span>Editar</span>
     </button>)}

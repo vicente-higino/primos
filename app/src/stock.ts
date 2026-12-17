@@ -1,0 +1,122 @@
+import type { MenuItem, Portion, Option } from "./catalog.ts"
+import type { OrderLine } from "./domain.ts"
+import { prepare, type Choices } from "./recipes.ts"
+import { normalize } from "./search.ts"
+
+export const units = ["un", "g", "ml", "porção"] as const
+export type Unit = typeof units[number]
+export type StockItem = {
+  id: number; name: string; key: string; unit: Unit; version: number
+  onHand: number; reserved: number; minimum: number; unitCost: number
+}
+export type Supplier = { id: number; version: number; name: string; contact: string; active: boolean }
+export type Purchase = {
+  id: number; ingredientId: number; supplierId: number; total: number; reference: string
+  quantity: number; received: number; closed: boolean; version: number; actor: string; createdAt: string
+}
+export const movementLabels = {
+  opening:"Cadastro", configure:"Custo e mínimo", reserve:"Reserva", release:"Liberação",
+  consume:"Consumo", receipt:"Recebimento", waste:"Desperdício", spoilage:"Validade / perda",
+  add:"Ajuste de entrada", remove:"Ajuste de saída", count:"Contagem física",
+}
+export type MovementKind = keyof typeof movementLabels
+export type StockMovement = {
+  id: number; ingredientId: number; kind: MovementKind; before: number; delta: number; reservedDelta: number
+  unitCost: number; actor: string | null; createdAt: string; reason: string; orderNumber?: string; purchaseId: number | null
+}
+export type Inventory = {
+  version: number; items: StockItem[]; suppliers: Supplier[]; purchases: Purchase[]
+  movements: StockMovement[]; more: boolean
+}
+
+export const ingredientKey = (name: string, unit: string) => unit + ":" + normalize(name).replace(/\s+/g," ")
+export const availableQuantity = (i: Pick<StockItem,"onHand"|"reserved">) => Math.round((i.onHand-i.reserved)*1000)/1000
+
+// Aggregate in thousandths so repeated portions have exact reservation quantities.
+export function requirements(lines: Pick<OrderLine,"quantity"|"parts">[]) {
+  const result = new Map<string, number>()
+  for (const line of lines) for (const p of line.parts ?? []) {
+    if (!p.amount || p.change === "remove") continue
+    const key = ingredientKey(p.name,p.unit)
+    const amount = (result.get(key) ?? 0) + Math.round(p.amount*1000)*line.quantity
+    if (!Number.isSafeInteger(amount)) throw new Error("Quantidade fora do limite.")
+    result.set(key,amount)
+  }
+  return result
+}
+
+export function recipeList(items: MenuItem[]) {
+  const parts = new Map<string,Portion>()
+  for (const i of items) for (const p of [...i.parts,...i.extras.flatMap(e => e.parts),
+    ...i.groups.flatMap(g => g.options.flatMap(o => o.parts))]) {
+    if (p.amount) parts.set(ingredientKey(p.name,p.unit),p)
+  }
+  return [...parts.values()].sort((a,b) => a.name.localeCompare(b.name,"pt-BR"))
+}
+
+// Derive stock badges on the response only. Never overwrite published availability.
+export function withAvailability(items: MenuItem[], balances: Map<string,number>) {
+  if (!balances.size) return items
+  function shortage(parts: Portion[], quantity = 1) {
+    for (const [key,required] of requirements([{quantity,parts}])) {
+      const available = balances.get(key)
+      if (available !== undefined && Math.round(available*1000) < required) return true
+    }
+    return false
+  }
+  const flag = (o: Option) => ({...o,stockOut:shortage(o.parts)})
+  return items.map(item => {
+    const base = [...item.parts]
+    const groups = [...item.groups]
+    for (const c of item.components ?? []) {
+      const child = items.find(i => i.id === c.productId)
+      if (!child) continue
+      base.push(...child.parts.map(p => ({ ...p, amount:p.amount*c.quantity })))
+      groups.push(...child.groups.map(g => ({ ...g,options:g.options.map(o => ({ ...o,
+        parts:o.parts.map(p => ({...p,amount:p.amount*c.quantity})) })) })))
+    }
+    // Include compulsory choices and common ingredients in the product minimum.
+    let stockOut = shortage(base)
+    for (const group of groups) {
+      const min = group.min ?? 1
+      if (!min) continue
+      const usable = group.options.filter(o => !shortage([...base,...o.parts]))
+      if (usable.length < min) { stockOut = true; break }
+      if (usable.length === min) base.push(...usable.flatMap(o => o.parts))
+    }
+    return { ...item, stockOut:stockOut || shortage(base), extras:item.extras.map(flag),
+      groups:item.groups.map(g => ({...g,options:g.options.map(flag)})) }
+  })
+}
+
+// Price the standard variant, choosing the lowest priced required options without defaults.
+export function standardChoices(item: MenuItem, items: MenuItem[]): Choices {
+  const choices: Choices = {}
+  for (const group of item.groups) {
+    if (group.defaultLabel) continue
+    const options = [...group.options].sort((a,b) => a.price-b.price).slice(0,group.min ?? 1)
+    for (const o of options) {
+      if ((group.max ?? 1) > 1) choices["#"+o.id]="1"
+      else choices[group.label]=o.label
+    }
+  }
+  for (const component of item.components ?? []) {
+    const child = items.find(i => i.id === component.productId)
+    if (child) for (const [k,v] of Object.entries(standardChoices(child,items))) choices["@"+child.id+":"+k]=v
+  }
+  return choices
+}
+
+export function estimateCost(item: MenuItem, items: MenuItem[], stock: StockItem[], choices = standardChoices(item,items)) {
+  const {parts,price} = prepare(item,choices,false,items)
+  const missing = new Set<string>()
+  let cost = 0
+  for (const p of parts) {
+    if (!p.amount) continue
+    const entry = stock.find(i => i.key === ingredientKey(p.name,p.unit))
+    if (!entry) missing.add(p.name+" ("+p.unit+")")
+    else cost += entry.unitCost*p.amount
+  }
+  const profit = price-cost
+  return { missing:[...missing], price, cost, profit, margin: price ? profit*100/price : null, parts }
+}

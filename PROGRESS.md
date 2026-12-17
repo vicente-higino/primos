@@ -210,6 +210,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-17 — Milestone 24 inventory checkpoint. Migration 015, stock movements, reservations through packing, receipt costing, low-stock manager alerts, menu availability, suppliers, purchasing and counts are implemented. Build, lint, 26 unit checks, PostgreSQL day cutoff and isolated last-unit race, customization, edit, cancellation, receipt and discrepancy checks passed. Next implement the Estoque workspace, verify in Chrome and rerun regression checks. The shared database is untouched.
+
 - 2026-12-17 — Milestone 27 verified. Added opt-in profile linking, normalized phone and name search, multiple addresses and immutable order contact snapshots. Repeat orders use current channel prices and flag changed or unavailable choices. No automatic merging of historical orders. Build, lint, 24 unit tests, two isolated PostgreSQL checks and Chrome profile, history, repeat, price and address changes and KDS exclusion passed. Migration 014 tested in isolation. Next is inventory.
 
 - 2026-12-17 — Milestone 25 verified. Added immutable delivery plans, local street search, tap and coordinate polygons, explicit coverage review and authoritative quotes. The bundled ODbL extract covers Jardim América and surroundings only. House numbers require a pin or manual choice. Manual pricing remains until first publication. Build, lint, 22 unit tests, isolated PostgreSQL day cutoff, plan race and cashier reconciliation checks passed. Chrome verified 1130 px drawing, 375 px pin matching and manual selection with the map blocked, disable and retained order details. Migration 013 tested in isolation. Next is Milestone 27.

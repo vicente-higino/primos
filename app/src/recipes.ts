@@ -29,8 +29,8 @@ export function extraCount(item: Product, value: string) {
 }
 
 export function available(item: MenuItem, items: MenuItem[]) {
-  return item.availability === "active" && (item.components ?? []).every(c =>
-    items.some(i => i.id === c.productId && i.availability === "active" && !i.components?.length))
+  return !item.stockOut && item.availability === "active" && (item.components ?? []).every(c =>
+    items.some(i => i.id === c.productId && !i.stockOut && i.availability === "active" && !i.components?.length))
 }
 
 export function minimumCharge(group: Group) {

@@ -8,7 +8,9 @@ import { manage, ManagementError, managerData } from "./manager.ts"
 import { CashError, drawer, history, recordCash } from "./cash.ts"
 import { employee, signIn, signOut } from "./access.ts"
 import { permissions } from "../src/staff.ts"
-import { currentMenu, ensureMenu, MenuConflict, MenuInvalid, publish } from "./menu.ts"
+import { inventory, changeInventory, InventoryError } from "./inventory.ts"
+import { stockMenu } from "./stock.ts"
+import { ensureMenu, MenuConflict, MenuInvalid, publish } from "./menu.ts"
 import { BlockList } from "node:net"
 import { networkInterfaces } from "node:os"
 import { closeStreams, ordersChanged, subscribe } from "./live.ts"
@@ -256,6 +258,27 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     subscribe(response, device.id, staff ? hashToken(token).toString("hex") : undefined)
     return
   }
+  if (path === "/api/inventory") {
+    if (!staff || !access?.manage || terminal) return forbidden()
+    try {
+      if (request.method === "GET") {
+        const number = (key:string) => url.searchParams.has(key) ? Number(url.searchParams.get(key)) : undefined
+        return send(response, 200, await inventory(number("before"),url.searchParams.get("kind") ?? "",number("item")))
+      }
+      if (request.method === "POST") {
+        const body = await readJson(request)
+        if (!isRecord(body)) return send(response, 400, { error: "Dados inválidos." })
+        await changeInventory(body,{ actor:staff.login, deviceId:device.id })
+        ordersChanged()
+        return send(response, 200, { ok:true })
+      }
+    } catch (error) {
+      if (error instanceof InventoryError) return send(response, 409, { error:error.message })
+      if (isRecord(error) && error.code === "P2002") return send(response,409,{ error:"Cadastro já existente." })
+      if (error instanceof SyntaxError) return send(response,400,{ error:"Dados inválidos." })
+      throw error
+    }
+  }
   if (request.method === "POST" && path === "/api/customers") {
     if (!staff || !access?.sell || terminal) return forbidden()
     try {
@@ -306,9 +329,10 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   }
   const canEdit = !terminal && access?.manage && loopbackHosts.has(request.socket.remoteAddress ?? "")
   if (request.method === "GET" && (path === "/api/orders" || path === "/api/queue")) {
+    const stockVersion = (await db.serviceState.findUniqueOrThrow({where:{id:1}})).stockVersion
     if (kiosk) {
       const { version } = await db.menuRevision.findFirstOrThrow({ orderBy: { version: "desc" }, select: { version: true } })
-      return send(response, 200, { terminal, version })
+      return send(response, 200, { terminal, version, stockVersion })
     }
     const rows = assigned ? await stationQueue(assigned) : await listOrders(terminal === "Delivery")
     const orders = staff?.role === "kitchen" ? rows.filter(o => !o.canceled && (o.status === "new" || o.status === "preparing")).map(kitchenView) : rows
@@ -326,8 +350,11 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     })
     const notices = changes.map(c => ({ delivery: c.order.orderType === "Delivery",
       message: "#" + c.order.number + (c.action === "cancel" ? " cancelado" : " revisado") }))
+    const lowStock = access?.manage && !terminal
+      ? (await db.ingredient.findMany({select:{onHand:true,reserved:true,minimum:true}}))
+        .filter(i => i.onHand.minus(i.reserved).lte(i.minimum)).length : 0
     const plan = access?.sell && terminal !== "Cashier" ? await deliveryPlan() : undefined
-    return send(response, 200, { station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan })
+    return send(response, 200, { station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock })
   }
   const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
   if (assigned && (request.method !== "PATCH" || stationMatch?.[2] !== assigned)) {
@@ -378,8 +405,8 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   if (path === "/api/menu" && device) {
     if (!kiosk && !access?.sell) return forbidden()
     if (request.method === "GET") {
-      const menu = await currentMenu()
-      if (kiosk) return send(response, 200, { version: menu.version, items: kioskMenu(menu.items), canEdit: false })
+      const menu = await stockMenu()
+      if (kiosk) return send(response, 200, { version: menu.version, stockVersion: menu.stockVersion, items: kioskMenu(menu.items), canEdit: false })
       return send(response, 200, { ...menu, canEdit })
     }
     if (request.method === "POST") {
@@ -398,6 +425,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   }
   if (request.method === "POST" && path === "/api/demo/reset") {
     if (!access?.manage) return forbidden()
+    if (await db.ingredient.count()) return send(response, 409, { error: "O controle de estoque impede a restauração." })
     if (await db.cashShift.count()) return send(response, 409, { error: "O histórico do caixa impede a restauração." })
     if (!demo) return send(response, 403, { error: "A restauração só está disponível na base de demonstração." })
     try {

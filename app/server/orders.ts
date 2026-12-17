@@ -1,3 +1,4 @@
+import { consume, reserve, lockStock } from "./stock.ts"
 import { isDeepStrictEqual } from "node:util"
 import { balance } from "./balance.ts"
 import { cents } from "../src/cash.ts"
@@ -145,6 +146,7 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
     const delivery = deliveryData(priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
     if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
     const saved = await insert(tx, priced, String(state.lastNumber), audit)
+    await reserve(tx,audit,saved.id,saved.lines)
     if (delivery) {
       const row = await tx.delivery.create({ data: { ...delivery, orderId: saved.id }, ...deliveryDetails })
       saved.delivery = presentDelivery(row)
@@ -168,6 +170,7 @@ export function restoreDemoOrders() {
       where: { id: 1 }, create: { id: 1, origin: "demo", lastNumber }, update: { lastNumber },
     })
     if (state.origin !== "demo") throw new Error("Protected database")
+    if (await tx.ingredient.count() || await tx.cashShift.count()) throw new Error("Protected ledger")
     await tx.order.deleteMany()
     const now = Date.now()
     for (const order of fixture) {
@@ -185,6 +188,7 @@ type Change = { status: OrderStatus } | { station: Station, status: "preparing" 
 
 export function changeOrder(id: string, change: Change, audit: Audit, revision: unknown = 0): Promise<Result> {
   return db.$transaction(async tx => {
+    if ("station" in change && change.status === "ready") await lockStock(tx)
     // Lock the parent before reading tickets so parallel stations cannot miss the final ready transition.
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`
     if (!locked.length) return { error: "Order not found", statusCode: 404 }
@@ -217,6 +221,7 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
       status = "completed"
     }
     if (status !== order.status) {
+      if (status === "ready") await consume(tx,audit,id)
       await tx.order.update({ where: { id }, data: {
         status, events: { create: { ...audit, fromStatus: order.status, toStatus: status } },
       } })
@@ -256,7 +261,7 @@ export function correctOrder(body: Record<string, unknown>, audit: Operator, man
     throw new CorrectionError("Confira o pedido e informe o motivo em até 240 caracteres.")
   return db.$transaction(async tx => {
     // Same lock order as Caixa, including for refunds of receipts from an earlier shift.
-    if (action === "edit") await tx.$queryRaw`SELECT id FROM "ServiceState" WHERE id = 1 FOR UPDATE`
+    if (action !== "refund") await lockStock(tx)
     if (typeof shiftId === "number") await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${shiftId} FOR UPDATE`
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const saved = await tx.order.findUnique({ where: { id: orderId }, include })
@@ -309,6 +314,7 @@ export function correctOrder(body: Record<string, unknown>, audit: Operator, man
     await tx.orderCorrection.create({ data: { ...audit, reason, revision, action, orderId,
       before: JSON.parse(JSON.stringify(before)), beforeTotal: row.total, afterTotal, refund,
       ...(refund.gt(0) && typeof shiftId === "number" ? { shiftId, paymentId: payment?.id, method: payment?.method } : {}) } })
+    if (action !== "refund") await reserve(tx,audit,orderId,priced?.lines ?? [])
     if (priced) {
       await reroute(tx, orderId, before, priced.lines, audit)
       await tx.orderLine.deleteMany({ where: { orderId } })
