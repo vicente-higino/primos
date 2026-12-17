@@ -27,3 +27,5 @@
   .kiosk .pay-hint { display: none; }
   .kiosk .modal-total::after { content: "Pague no caixa"; font-size: .85rem; }
 }
+.kiosk-info { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; }
+.kiosk-info button { min-height: 48px; font-size: .94rem; }

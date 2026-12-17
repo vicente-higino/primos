@@ -1,3 +1,4 @@
+import FullscreenButton from "./FullscreenButton"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { Menu } from "./catalog"
 import type { NewRestaurantOrder } from "./domain"
@@ -148,7 +149,10 @@ export default function Kiosk(props: Props) {
           <p role="status">{!props.online ? "Aguardando conexão com o restaurante…" :
             !props.menu.items.length ? "Cardápio indisponível. Procure o caixa." : "Escolha seus itens e pague no caixa."}</p>
         </>}
-        <small>Autoatendimento · Protótipo local</small>
+        <div className="kiosk-info">
+          <small>Autoatendimento · Protótipo local</small>
+          {!receipt && <FullscreenButton enterOnly />}
+        </div>
       </div>
     </div>}
   </main>

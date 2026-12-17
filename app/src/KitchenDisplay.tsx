@@ -1,6 +1,7 @@
+import FullscreenButton from "./FullscreenButton"
 import { dependencies } from "./kitchen"
 import { Demand, TicketLine } from "./Ingredients"
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { updateStationTask } from "./api"
 import type { RestaurantOrder, Station } from "./domain"
 import { elapsedMinutes, stationNames, timeUntil } from "./ticketLabels"
@@ -10,30 +11,6 @@ type Screen = {
   station: Station
   clock: number
   online: boolean
-}
-
-function FullscreenButton() {
-  const [full, setFull] = useState(Boolean(document.fullscreenElement))
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    const sync = () => setFull(Boolean(document.fullscreenElement))
-    document.addEventListener("fullscreenchange", sync)
-    return () => document.removeEventListener("fullscreenchange", sync)
-  }, [])
-  if (!document.fullscreenEnabled) return null
-  async function toggle() {
-    try {
-      if (full) await document.exitFullscreen()
-      else await document.documentElement.requestFullscreen()
-      setFailed(false)
-    } catch {
-      setFailed(true)
-    }
-  }
-  return <>
-    <button onClick={toggle}>{full ? "Sair da tela cheia" : "Tela cheia"}</button>
-    {failed && <span role="alert">Tela cheia indisponível neste navegador.</span>}
-  </>
 }
 
 export function Ticket({ order, station, clock, online, supervisor }: Screen & { order: RestaurantOrder; supervisor?: boolean }) {

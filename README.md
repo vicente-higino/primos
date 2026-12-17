@@ -100,6 +100,20 @@ After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run bui
 
 The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke it under **Gestão → Dispositivos** or from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system. Anyone with the server pairing code can register a new general board.
 
+## Dedicated order screens (Milestone 22)
+
+After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/`, then restart the API. Use one browser profile per assignment. Under **Função desta tela**, choose the station, give the device a recognizable name and enter the server pairing code. Keep that code with the manager.
+
+| Screen | Access | Workflow |
+| --- | --- | --- |
+| **Caixa** | Cashier or manager | Open the shift, use **Novo pedido** for counter sales, or find an unpaid order by name or number. New counter sales are selected for payment. Only the drawer owner can take payment. |
+| **Delivery** | Attendant, cashier or manager | Use **Nova entrega** to enter contact details, address, fee, timing and payment arrangement. Choose products and submit. Track preparation and dispatch through the courier queue. Settle payments at Caixa. |
+| **Totem de autoatendimento** | Paired device only | Choose **Comer aqui** or **Para levar**, customize items and tap **Confirmar pedido**. The order goes to the kitchen unpaid. Give the displayed number to Caixa for manual payment. |
+
+The kiosk uses published Totem prices with the menu base price as fallback. **Cancelar** allows clearing the current cart. After 75 seconds of inactivity a prompt appears for 15 seconds before clearing the cart. A successful submission clears the cart immediately and shows a receipt for 20 seconds. If confirmation is interrupted, use **Tentar novamente** to recover the same order number. After a reload or timeout, check with Caixa before entering a replacement order.
+
+Reloading preserves the station assignment. On another general screen, a manager can use **Gestão → Dispositivos → Revogar tela** before pairing a different function. Use **Tela cheia** on supported browsers. A customer-facing device still needs browser or operating system kiosk controls for physical lockdown.
+
 ## Recipes and demand (Milestone 13)
 
 The initial seed in `app/src/catalog.ts` reflects the 29 products visible on the [Primos Lanches iFood listing](https://www.ifood.com.br/delivery/rio-de-janeiro-rj/primos-lanches-jardim-america/f604a833-2ba6-40d9-addf-8fe9f2cb5c1d) on 2026-12-16. This is a manual snapshot. It has no automatic price sync or iFood order intake. Each channel starts with the same base prices. Published overrides apply locally.
@@ -230,4 +244,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 19 adds live sales reporting and manager controls for staff and devices. Milestone 20 adds on-site courier dispatch, delivery events and collection settlement. Milestone 21 adds full-screen touch order entry. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 19 adds live sales reporting and manager controls for staff and devices. Milestone 20 adds on-site courier dispatch, delivery events and collection settlement. Milestone 21 adds full-screen touch order entry. Milestone 22 adds dedicated cashier, delivery and kiosk screens. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.

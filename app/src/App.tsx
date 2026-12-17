@@ -1,3 +1,4 @@
+import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
 import { terminals, terminalLabels, type Terminal } from "./terminals"
 import DeliveryBoard from "./DeliveryBoard"
@@ -372,6 +373,7 @@ function App() {
           {menu.canEdit && <button aria-pressed={activeView === "menu"} onClick={() => setActiveView("menu")}>Cardápio</button>}
           {access.manage && <button aria-pressed={activeView === "manager"} onClick={() => setActiveView("manager")}>Gestão</button>}
         </nav>}
+        {terminal && <FullscreenButton />}
         <Connection state={apiState} />
         {operator}
       </header>

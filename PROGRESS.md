@@ -2,9 +2,9 @@
 
 ## Current roadmap
 
-**Milestone 22 — Dedicated order stations (in progress)**
+**Milestone 22 — Dedicated order stations (software complete)**
 
-Inventory follows in Milestone 23 and delivery areas in Milestone 24. Physical restaurant Wi-Fi testing remains open.
+Next is Milestone 23 — Inventory management (Estoque), followed by delivery areas in Milestone 24. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -136,16 +136,16 @@ Scope for the restaurant's own delivery team
 
 - [ ] Follow up on site with physical touchscreens, native mobile keyboards and restaurant Wi-Fi.
 
+### Milestone 22 — Dedicated order stations (Caixa, Delivery and Totem)
+
+- [x] Extend device pairing with three dedicated full-screen modes. Like a KDS, each device opens directly into its assigned workflow after reload or restart, without general dashboard tabs. Keep general staff screens and existing kitchen assignments available. Require manager authorization to change modes.
+- [x] **Caixa** — Let staff take counter orders, customize items, choose dine-in or pickup, find unpaid orders, record payments and change, and manage the current shift. Return to the counter screen after each sale.
+- [x] **Delivery** — Open directly into delivery order entry with phone, address, reference, fee, arrival estimate and payment or change details. Show the delivery queue, kitchen progress, courier assignment, dispatch and collection status on the same station.
+- [x] **Totem de autoatendimento** — Let customers choose dine-in or pickup, browse and customize items, review the total and confirm once. Use kiosk pricing and show an order number with instructions to pay at Caixa. Keep the order unpaid until staff record payment. Clear customer data after completion, cancellation or inactivity.
+- [x] Enforce device permissions on the server. Require staff login for Caixa and Delivery, and restrict Totem to the public menu and its own order submission and confirmation. Block access to other orders, staff controls and private data.
+- [x] Use the same local orders, menu, pricing rules, kitchen routing and live updates across all devices. Verify concurrent orders, KDS instructions, payment reconciliation, reconnects, duplicate prevention, kiosk privacy and station reassignment with emulated touch displays.
+
 ## Upcoming milestones
-
-**Milestone 22 — Dedicated order stations (Caixa, Delivery and Totem)**
-
-- [ ] Extend device pairing with three dedicated full-screen modes. Like a KDS, each device opens directly into its assigned workflow after reload or restart, without general dashboard tabs. Keep general staff screens and existing kitchen assignments available. Require manager authorization to change modes.
-- [ ] **Caixa** — Let staff take counter orders, customize items, choose dine-in or pickup, find unpaid orders, record payments and change, and manage the current shift. Return to the counter screen after each sale.
-- [ ] **Delivery** — Open directly into delivery order entry with phone, address, reference, fee, arrival estimate and payment or change details. Show the delivery queue, kitchen progress, courier assignment, dispatch and collection status on the same station.
-- [ ] **Totem de autoatendimento** — Let customers choose dine-in or pickup, browse and customize items, review the total and confirm once. Use kiosk pricing and show an order number with instructions to pay at Caixa. Keep the order unpaid until staff record payment. Clear customer data after completion, cancellation or inactivity.
-- [ ] Enforce device permissions on the server. Require staff login for Caixa and Delivery, and restrict Totem to the public menu and its own order submission and confirmation. Block access to other orders, staff controls and private data.
-- [ ] Use the same local orders, menu, pricing rules, kitchen routing and live updates across all devices. Verify concurrent orders, KDS instructions, payment reconciliation, reconnects, duplicate prevention, kiosk privacy and station reassignment on touch displays.
 
 **Milestone 23 — Inventory management (Estoque)**
 
@@ -171,7 +171,7 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 
 ## Prototype boundary
 
-The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General screens require staff accounts. Paired station devices use device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance, inventory and remote driver tracking remain future work.
+The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance, inventory and remote driver tracking remain future work.
 
 ## Change log
 
@@ -274,3 +274,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Added Caixa and Delivery pairing and dedicated staff views without dashboard navigation. Caixa filters unpaid orders and selects the new sale for payment. Delivery opens a delivery-only form and dispatch queue. Build passed. Kiosk UI and end-to-end tests pending.
 
 - 2026-12-17 — Added the customer kiosk flow for dine-in or pickup, public menu customization, cash-desk payment instructions, receipt and inactivity resets. Added tests for device permissions, pricing and kiosk data isolation. Build, lint and unit checks passed. Browser checks running.
+
+- 2026-12-17 — Completed Milestone 22 with a shared full-screen control and documented pairing, access and reset behavior. Local schema is current. Build, lint, 19 unit tests, PostgreSQL reporting and ten isolated Chrome scenarios passed. Tested simultaneous counter, delivery and kiosk submissions, a dropped kiosk response and retry, payment, kitchen notes, device permissions, cancellation, inactivity, 320–1280 px layouts, restart, revocation and reassignment to Delivery. Physical hardware, Wi-Fi and OS kiosk lockdown remain unverified. The pre-existing dev API on port 3301 needs a restart to serve the new pairing functions.
