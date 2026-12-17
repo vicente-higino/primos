@@ -4,7 +4,7 @@
 
 **Milestone 16 — Pedidos and Cozinha (software complete)**
 
-Next is Milestone 17 — Staff roles and cashier workflows. General boards can currently switch between both views.
+Milestone 17 is in progress. Staff roles and cashier workflows.
 
 ### Earlier milestones
 
@@ -95,6 +95,11 @@ Next is Milestone 17 — Staff roles and cashier workflows. General boards can c
 
 **Milestone 17 — Staff roles and cashier workflows**
 
+- [x] Add account tooling and an additive Prisma migration for staff, audit fields, shifts and payments.
+- [ ] Require staff sign-in on general devices and restrict actions by role. Preserve separate KDS pairing.
+- [ ] Open, reconcile and close a drawer. Record manual payments against accepted totals and require payment for handoff.
+- [ ] Verify permissions, concurrency, financial totals, restart persistence and UI workflows.
+
 Complete receiving, waste, counts and stock reconciliation in the full inventory milestone.
 
 ## Pre-launch milestones
@@ -168,3 +173,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Scheduled the Pedidos and Cozinha split as Milestone 16, ahead of staff roles and cashier work. Dedicated KDS screens remain station-specific.
 
 - 2026-12-16 — Completed Milestone 16. Build, lint, 9 Node tests and Chrome checks against disposable PostgreSQL databases passed. Verified entry, search, filters, read-only progress, station-specific lines, packing restrictions, KDS authorization, reconnection after a missed update and ready handoff. Checked 320–1280 px layouts, all 29 products, six routes, combos, menu conflicts and restart persistence. A physical restaurant Wi-Fi check remains open.
+
+- 2026-12-16 — Milestone 17 database and CLI checkpoint. Applied migrations on disposable PostgreSQL, initialized demo orders, created and listed all four roles. Server type check passed. Shared database deployment pending.

@@ -21,6 +21,7 @@
     "start": "node server/index.ts",
     "phone:http": "pwsh -NoProfile -File scripts/phone.ps1 -HttpTest",
     "phone": "pwsh -NoProfile -File scripts/phone.ps1",
+    "staff": "node server/staff.ts",
     "devices": "node server/devices.ts",
     "build": "tsc -b && vite build",
     "lint": "oxlint",

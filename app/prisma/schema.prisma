@@ -40,6 +40,7 @@ enum TaskStatus {
 }
 
 model Device {
+  logins StaffSession[]
   station   Station?
   id        String   @id
   name      String
@@ -62,6 +63,7 @@ model MenuRevision {
 }
 
 model Order {
+  payment Payment?
   menuVersion  Int?
   menu         MenuRevision? @relation(fields: [menuVersion], references: [version])
   id           String        @id
@@ -98,6 +100,8 @@ model OrderLine {
 }
 
 model OrderEvent {
+  actor String?
+  deviceId String?
   id         Int          @id @default(autoincrement())
   orderId    String
   order      Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -121,6 +125,8 @@ model StationTask {
 }
 
 model StationTaskEvent {
+  actor String?
+  deviceId String?
   id         Int         @id @default(autoincrement())
   orderId    String
   station    Station
@@ -130,4 +136,71 @@ model StationTaskEvent {
   changedAt  DateTime    @default(now()) @db.Timestamptz(3)
 
   @@index([orderId, station, id])
+}
+
+enum StaffRole {
+  manager
+  cashier
+  attendant
+  kitchen
+}
+
+enum Method {
+  cash
+  pix
+  card
+}
+
+model Staff {
+  login String @id
+  role StaffRole
+  secretHash String
+  enabled Boolean @default(true)
+  sessions StaffSession[]
+  opened CashShift[] @relation("opened")
+  closed CashShift[] @relation("closed")
+}
+
+model StaffSession {
+  hash String @id
+  deviceId String
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  login String
+  staff Staff @relation(fields: [login], references: [login])
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([deviceId])
+  @@index([login])
+  @@index([expiresAt])
+}
+
+model CashShift {
+  id Int @id @default(autoincrement())
+  openedAt DateTime @default(now()) @db.Timestamptz(3)
+  openedBy String
+  owner Staff @relation("opened", fields: [openedBy], references: [login])
+  opening Decimal @db.Decimal(14, 2)
+  closedAt DateTime? @db.Timestamptz(3)
+  closedBy String?
+  closer Staff? @relation("closed", fields: [closedBy], references: [login])
+  counted Decimal? @db.Decimal(14, 2)
+  expected Decimal? @db.Decimal(16, 2)
+  payments Payment[]
+
+  @@index([openedBy])
+  @@index([closedBy])
+}
+
+model Payment {
+  orderId String @id
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  shiftId Int
+  shift CashShift @relation(fields: [shiftId], references: [id])
+  method Method
+  amount Decimal @db.Decimal(14, 2)
+  tendered Decimal @db.Decimal(14, 2)
+  paidAt DateTime @default(now()) @db.Timestamptz(3)
+  deviceId String
+
+  @@index([shiftId])
 }
