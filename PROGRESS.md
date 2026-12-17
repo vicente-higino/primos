@@ -4,7 +4,7 @@
 
 **Milestone 19 — Manager panel (software complete)**
 
-Proposed next work is inventory receiving, waste, counts and reconciliation. Physical restaurant Wi-Fi testing remains open.
+Next is Milestone 20 — Delivery and motoboy dispatch. Inventory management follows in Milestone 21. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -115,9 +115,19 @@ Proposed next work is inventory receiving, waste, counts and reconciliation. Phy
 
 ## Upcoming milestones
 
-**Future inventory work**
+**Milestone 20 — Delivery and motoboy dispatch (Entregas)**
 
-Complete receiving, waste, counts and stock reconciliation in the full inventory milestone.
+Proposed scope for the restaurant's own delivery team
+
+- [ ] Capture the customer's phone, delivery address, reference point, delivery fee and promised arrival time in Pedidos. Include the fee in the order total.
+- [ ] Show preparation progress and late deliveries in Entregas. Assign or reassign a motoboy and record departure only after Embalagem finishes.
+- [ ] Track dispatch, delivery, failed attempts and returns separately from kitchen status. Record the operator, courier, time and reason for exceptions.
+- [ ] Distinguish prepaid orders from payment on delivery. Track change and money collected by each courier, reconcile with Caixa and prevent duplicate payments.
+- [ ] Verify prepaid, cash-on-delivery and failed deliveries across Pedidos, Cozinha, Entregas and Caixa, including reconnects and restart recovery. Keep dispatch usable on-site without external provider integrations.
+
+**Milestone 21 — Inventory management (Estoque)**
+
+- [ ] Track receiving, recipe-based consumption, waste, physical counts and stock reconciliation.
 
 ## Pre-launch milestones
 
