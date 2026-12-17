@@ -2,9 +2,9 @@
 
 ## Current roadmap
 
-**Milestone 17 — Staff roles and cashier workflows (software complete)**
+**Milestone 18 — Cashier corrections and history (software complete)**
 
-Milestone 18 is in progress and covers cashier corrections and shift history. Milestone 19 follows with a manager panel. Physical restaurant Wi-Fi testing remains open.
+Next is Milestone 19 — Manager panel (Painel do gerente). Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -98,13 +98,13 @@ Milestone 18 is in progress and covers cashier corrections and shift history. Mi
 - [x] Open, reconcile and close a drawer. Record manual payments against accepted totals and require payment for handoff.
 - [x] Verify permissions, concurrency, financial totals, restart persistence and UI workflows.
 
-## Upcoming milestones
-
-**Milestone 18 — Cashier corrections and history**
+### Milestone 18 — Cashier corrections and history
 
 - [x] Preserve original payments and order events. Add manager reversal, withdrawal and deposit APIs, net drawer totals and scoped history.
 - [x] Add correction forms and a read-only shift history browser.
-- [ ] Verify permissions, balancing, re-payment, races, restart and existing workflows. Deploy the verified migration.
+- [x] Verify permissions, balancing, re-payment, races, restart and existing workflows. Deploy the verified migration.
+
+## Upcoming milestones
 
 **Milestone 19 — Manager panel (Painel do gerente)**
 
@@ -202,3 +202,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Milestone 18 API checkpoint. Build, lint and 11 Node tests passed. Upgraded an isolated pre-007 database with an existing cash receipt and checked exact preservation and active payment uniqueness. Shared upgrade and browser verification pending.
 
 - 2026-12-16 — Added Portuguese correction controls and paginated shift history. The order lock checks the handoff state again before reversal. Build, lint, 13 Node tests and isolated Chrome/PostgreSQL checks passed for audited reversals, cash-to-Pix re-payment, completed orders, balance differences, withdrawals, simultaneous writes, staff access, 11 closed shifts, mobile layouts and restart persistence. Shared upgrade pending.
+
+- 2026-12-16 — Completed Milestone 18 verification. Backed up the shared local database under ignored app/data, checked the backup catalog, deployed migration 007 and compared row counts and checksums for all original payment fields, shifts, orders, order and station events, devices, menu revisions and staff. All matched, including the three existing receipts. Existing browser checks passed for accounts, checkout, 29 menu products, combos, six stations, KDS and SSE recovery. No physical restaurant Wi-Fi or payment-provider test was performed.

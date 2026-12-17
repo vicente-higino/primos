@@ -132,12 +132,21 @@ Both tabs share the same device permissions. Pair a separate KDS for server-enfo
 ## Caixa (Milestone 17)
 
 1. Sign in as a cashier or manager. In **Caixa**, enter the actual opening float under **Fundo inicial** and choose **Abrir caixa**. There is one shared drawer. Only the employee who opened it can register receipts. Logging out leaves the drawer open.
-2. In **Pedidos**, tap **Receber** or select an unpaid order in **Caixa**. The server uses the saved order total. Enter the cash tendered for **Dinheiro** and check **Troco**. For **Pix** or **Cartão**, confirm the external payment yourself first. Registration is manual and final. There is no payment processor, bank verification, fiscal receipt, split payment, reversal or refund flow.
+2. In **Pedidos**, tap **Receber** or select an unpaid order in **Caixa**. The server uses the saved order total. Enter the cash tendered for **Dinheiro** and check **Troco**. For **Pix** or **Cartão**, confirm the external payment yourself first. Registration is manual. There is no payment processing, bank verification, fiscal receipt, split payment or automatic refund.
 3. Record the full amount once, before or after prep. Hand off the order in **Pedidos** when it is ready and paid. Existing completed orders retain their original history. No payments are inferred from old orders.
-4. At shift end, choose **Fechar caixa**, enter the physical count, check **Diferença** and confirm. Expected cash equals the opening float plus cash sales after change. Pix and card receipts appear separately. A manager can close another employee’s drawer. Unpaid orders remain available for the next shift.
+4. At shift end, choose **Fechar caixa**, enter the physical count, check **Diferença** and confirm. Expected cash equals the opening float plus net cash sales after change and deposits, less withdrawals. Pix and card receipts appear separately. A manager can close another employee’s drawer. Unpaid orders remain available for the next shift.
 5. The screen shows the current or most recent applicable shift. Previous shifts and payments stay in PostgreSQL. Demo reset is unavailable after the first drawer opens. Use a disposable database for repeatable checkout exercises.
 
 Use fictional accounts, credentials and orders for HTTP tests. When offline, sign out to clear the local tab. A failed logout request can leave the server session valid until expiry or account revocation.
+
+## Cashier corrections and history (Milestone 18)
+
+Back up PostgreSQL and stop the old app before upgrading. Run `npm run db:deploy`, `npm run db:generate` and `npm run build` from `app/`. Migration 007 assigns IDs to prior receipts and enforces one active payment per order.
+
+- In **Caixa**, managers can choose **Sangria ou suprimento** during an open shift. **Sangria** removes physical cash and **Suprimento** adds float. Enter a positive amount and reason, check the projected balance and confirm. Neither changes sales.
+- Choose **Estornar** beside an active receipt to reverse its full amount. Check the order number, payment method and reason. The original remains visible alongside the manager and reversal time. Any actual refund must be handled separately. The system rejects a withdrawal or cash reversal that would leave a negative expected balance.
+- Before handoff, reversal returns the order to **A receber**. The drawer owner can record the correct payment. A reversal after handoff leaves the completed order final and prevents another payment. Corrections cannot change closed shifts.
+- **Histórico de turnos** shows closed shifts newest first. Cashiers see shifts they opened and managers see all shifts. Select a shift to inspect the opening float, net totals by method, cash adjustments, counted amount, difference and receipts. Use **Carregar anteriores** for older shifts.
 
 ## Menu management (Milestone 15)
 
@@ -187,4 +196,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
