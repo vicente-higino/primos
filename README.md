@@ -113,7 +113,7 @@ After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run bui
 
 | Screen | Access | Workflow |
 | --- | --- | --- |
-| **Caixa** | Cashier or manager | Open the shift, use **Novo pedido** for counter sales, or find an unpaid order by name or number. New counter sales are selected for payment. Only the drawer owner can take payment. |
+| **Caixa** | Cashier or manager | Open the shift, use **Novo pedido** for counter sales, or find an unpaid order by name or number. New counter sales are selected for payment. The drawer owner or any manager can take payment. |
 | **Delivery** | Attendant, cashier or manager | Use **Nova entrega** to enter contact details, address, fee, timing and payment arrangement. Choose products and submit. Track preparation and dispatch through the courier queue. Settle payments at Caixa. |
 | **Totem de autoatendimento** | Paired device only | Choose **Comer aqui** or **Para levar**, customize items and tap **Confirmar pedido**. The order goes to the kitchen unpaid. Give the displayed number to Caixa for manual payment. |
 
@@ -158,7 +158,7 @@ Both tabs share the same device permissions. Pair a separate KDS for server-enfo
 
 ## Caixa (Milestone 17)
 
-1. Sign in as a cashier or manager. In **Caixa**, enter the actual opening float under **Fundo inicial** and choose **Abrir caixa**. There is one shared drawer. Only the employee who opened it can register receipts. Logging out leaves the drawer open.
+1. Sign in as a cashier or manager. In **Caixa**, enter the actual opening float under **Fundo inicial** and choose **Abrir caixa**. There is one shared drawer. The employee who opened it and any manager can register receipts. Each receipt shows who registered the payment. Logging out leaves the drawer open.
 2. In **Pedidos**, tap **Receber** or select an unpaid order in **Caixa**. The server uses the saved order total. Enter the cash tendered for **Dinheiro** and check **Troco**. For **Pix** or **Cartão**, confirm the external payment yourself first. Registration is manual. There is no payment processing, bank verification, fiscal receipt, split payment or automatic refund.
 3. Record the full amount once, before or after prep. Hand off the order in **Pedidos** when it is ready and paid. Existing completed orders retain their original history. No payments are inferred from old orders.
 4. At shift end, choose **Fechar caixa**, enter the physical count, check **Diferença** and confirm. Expected cash equals the opening float plus net cash sales after change and deposits, less withdrawals. Pix and card receipts appear separately. A manager can close another employee’s drawer. Unpaid orders remain available for the next shift.
@@ -172,7 +172,7 @@ Back up PostgreSQL and stop the old app before upgrading. Run `npm run db:deploy
 
 - In **Caixa**, managers can choose **Sangria ou suprimento** during an open shift. **Sangria** removes physical cash and **Suprimento** adds float. Enter a positive amount and reason, check the projected balance and confirm. Neither changes sales.
 - Choose **Estornar** beside an active receipt to reverse its full amount. Check the order number, payment method and reason. The original remains visible alongside the manager and reversal time. Any actual refund must be handled separately. The system rejects a withdrawal or cash reversal that would leave a negative expected balance.
-- Before handoff, reversal returns the order to **A receber**. The drawer owner can record the correct payment. A reversal after handoff leaves the completed order final and prevents another payment. Corrections cannot change closed shifts.
+- Before handoff, reversal returns the order to **A receber**. The drawer owner or any manager can record the correct payment. A reversal after handoff leaves the completed order final and prevents another payment. Corrections cannot change closed shifts.
 - **Histórico de turnos** shows closed shifts newest first. Cashiers see shifts they opened and managers see all shifts. Select a shift to inspect the opening float, net totals by method, cash adjustments, counted amount, difference and receipts. Use **Carregar anteriores** for older shifts.
 
 ## Manager panel (Milestone 19)
@@ -199,7 +199,7 @@ Upgrade with the API stopped. Back up PostgreSQL, then run `npm run db:generate`
 2. In **Pedidos → Novo pedido → Dados**, choose **Entrega** under **Tipo**. Enter the phone, address, optional landmark, fee, minutes to arrival and payment arrangement. The initial default is 45 minutes. Published area settings replace the manual fee and time controls. The server adds the fee to the priced items. Preparation and arrival deadlines are separate. For cash at the door, leave **Troco para** blank for exact cash.
 3. An attendant, cashier or manager assigns a courier in **Entregas**. Reassignment is allowed before departure. **Registrar saída** requires completed packing and, for prepayment, a receipt in **Caixa**. Kitchen and KDS screens do not receive the delivery contact fields.
 4. Confirm delivery on site from the courier's report. A prepaid order closes immediately. For a failed attempt enter the reason, then record the physical return and reason. Returned orders remain available for another assignment. There is no automatic cancellation or refund.
-5. For cash on delivery confirm the actual tender and change. **Motoboys** groups outstanding amounts by courier and method. Under **Para acerto**, use **Acertar no caixa**. The drawer owner verifies net cash or external payment evidence, then confirms once. This posts the receipt and completes the order together. The shift statement groups settlements by courier. Sales use the settlement date. Until settlement, the collection stays outside the recorded drawer balance and can carry into another shift.
+5. For cash on delivery confirm the actual tender and change. **Motoboys** groups outstanding amounts by courier and method. Under **Para acerto**, use **Acertar no caixa**. The drawer owner or a manager verifies net cash or external payment evidence, then confirms once. This posts the receipt and completes the order together. The shift statement groups settlements by courier. Sales use the settlement date. Until settlement, the collection stays outside the recorded drawer balance and can carry into another shift.
 
 Change is assumed to come from the courier's own float. If cash leaves the drawer to fund change, record and reconcile that movement separately. Dispatch is manual on restaurant devices. No remote driver app, GPS tracking, payment processing or third-party delivery connection is included. Use fictional contact details in HTTP tests.
 

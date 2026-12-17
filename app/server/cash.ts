@@ -2,7 +2,7 @@ import { completeDelivery } from "./delivery.ts"
 import { balance } from "./balance.ts"
 import { Prisma } from "../generated/prisma/client.ts"
 import { cents, type Drawer } from "../src/cash.ts"
-import type { Employee } from "../src/staff.ts"
+import { canOperateShift, type Employee } from "../src/staff.ts"
 import { db } from "./db.ts"
 
 export class CashError extends Error {}
@@ -25,6 +25,7 @@ function statement(shift: Statement): Drawer {
   const summary = balance(shift.opening, shift.payments, shift.movements, shift.refunds)
   const { totals, correctionCount } = summary
   const receipts = shift.payments.map(row => ({
+    recordedBy: row.recordedBy ?? shift.openedBy,
     refunded: row._count.refunds > 0, courier: row.order.delivery?.collection !== "prepaid" ? row.order.delivery?.courier?.name : undefined,
     id: row.id, number: row.order.number, completed: row.order.status === "completed",
     reversal: row.reversedAt && row.reversedBy && row.reversalReason
@@ -77,6 +78,7 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
     await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${id} FOR UPDATE`
     const shift = await tx.cashShift.findUnique({ where: { id } })
     if (!shift || shift.closedAt) throw new CashError("Caixa fechado. Confira o turno atual.")
+    if (!canOperateShift(staff, shift.openedBy)) throw new CashError("Caixa aberto por outro operador.")
     if (body.action === "close" || body.action === "move" || body.action === "reverse") {
       const payments = await tx.payment.findMany({ where: { shiftId: id } })
       const movements = await tx.cashMovement.findMany({ where: { shiftId: id } })
@@ -85,7 +87,6 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       if ((body.correctionCount ?? 0) !== correctionCount)
         throw new CashError("O caixa mudou. Confira as movimentações novamente.")
       if (body.action === "close") {
-        if (staff.login !== shift.openedBy && staff.role !== "manager") throw new CashError("Caixa de outro operador.")
         if (payments.length !== body.paymentCount) throw new CashError("Os recebimentos mudaram. Confira o caixa novamente.")
         await tx.cashShift.update({ where: { id }, data: {
           closedAt: new Date(), closedBy: staff.login, counted: amount(body.counted), expected,
@@ -120,7 +121,6 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       } })
       return
     }
-    if (staff.login !== shift.openedBy) throw new CashError("Caixa aberto por outro operador.")
     const { method, orderId } = body
     if (body.action !== "pay" || typeof orderId !== "string"
       || (method !== "cash" && method !== "pix" && method !== "card")) throw new CashError("Pagamento inválido.")
@@ -134,7 +134,7 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
     const tendered = method === "cash" ? amount(body.tendered) : order.total
     if (collection && job.tendered && !tendered.equals(job.tendered)) throw new CashError("Valor diferente do registrado pelo motoboy.")
     if (tendered.lt(order.total)) throw new CashError("Valor recebido menor que o total.")
-    await tx.payment.create({ data: { orderId, shiftId: id, amount: order.total, tendered, method, deviceId } })
+    await tx.payment.create({ data: { orderId, shiftId: id, amount: order.total, tendered, method, deviceId, recordedBy: staff.login } })
     if (collection) await completeDelivery(tx, orderId, { actor: staff.login, deviceId })
   })
 }

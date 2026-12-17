@@ -107,7 +107,7 @@ export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?:
     {search && !receipts.length && <p role="status">Nenhum recebimento encontrado.</p>}
     {receipts.map(row => <div key={row.id}>
       <div className="cash-line">
-        <div>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}<small>{drawer.openedBy} · {time(row.paidAt)}</small>
+        <div>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}<small>{row.recordedBy} · {time(row.paidAt)}</small>
           {row.method === "cash" && <small>Recebido {money(row.tendered)} · Troco {money(row.tendered - row.amount)}</small>}
         </div>
         {row.reversal ? <s>{money(row.amount)}</s> : <b>{money(row.amount)}</b>}

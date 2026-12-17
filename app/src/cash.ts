@@ -13,6 +13,7 @@ export type CashCommand =
   | { action: "close"; shiftId: number; counted: string; paymentCount: number; correctionCount: number }
 
 export type Receipt = {
+  recordedBy: string
   refunded: boolean
   courier?: string
   id: number

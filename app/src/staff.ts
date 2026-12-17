@@ -3,6 +3,10 @@ export const roles = {
 }
 export type Employee = { login: string; role: keyof typeof roles }
 
+export function canOperateShift(staff: Employee, openedBy: string) {
+  return staff.role === "manager" || (staff.role === "cashier" && staff.login === openedBy)
+}
+
 export function permissions({ role }: Employee) {
   return {
     manage: role === "manager",

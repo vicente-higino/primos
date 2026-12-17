@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react"
 import { recordCash } from "./api"
 import { cents, methods, type CashCommand, type Drawer, type Method } from "./cash"
 import type { RestaurantOrder } from "./domain"
-import type { Employee } from "./staff"
+import { canOperateShift, type Employee } from "./staff"
 import { money } from "./ticketLabels"
 import "./CashBoard.css"
 
@@ -93,7 +93,7 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
   const matches = unpaid.filter(order => normalize("#" + order.number + " " + order.customer).includes(normalize(search)))
   const current = unpaid.find(order => order.id === selected)
   const active = drawer && !drawer.closedAt ? drawer : null
-  const owner = active?.openedBy === staff.login
+  const canOperate = active && canOperateShift(staff, active.openedBy)
   async function submit(command: CashCommand) {
     if (busy || !online) return false
     setError("")
@@ -141,7 +141,7 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
             <button disabled={cents(opening) === null} className="primary">Abrir caixa</button>
           </form> : <>
             {closing === active.id ? <CloseShift key={active.receipts.length + ":" + active.correctionCount} drawer={active} submit={submit} />
-              : owner ? <>
+              : canOperate ? <>
                 <h2>Receber pedido</h2>
                 {!unpaid.length ? <p>Nenhum recebimento disponível no caixa.</p> : <>
                   {(dedicated || search || unpaid.length > 5) && <SearchField label="Buscar por número ou nome" value={search}
@@ -162,8 +162,8 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
                   </label>}
                   {current && <Payment couriers={couriers} key={active.id + ":" + current.id} order={current} shiftId={active.id} submit={submit} />}
                 </>}
-              </> : <p>Somente {active.openedBy} pode registrar pagamentos neste turno.</p>}
-            {(owner || staff.role === "manager") && <button className={closing === active.id ? "" : "close-shift caution"} onClick={() => {
+              </> : <p>Peça a {active.openedBy} ou a um gerente para registrar o pagamento.</p>}
+            {canOperate && <button className={closing === active.id ? "" : "close-shift caution"} onClick={() => {
               setClosing(closing === active.id ? undefined : active.id)
               setError("")
               setNotice("")
