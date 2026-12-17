@@ -128,7 +128,7 @@ dialog { scroll-padding-bottom: 88px; }
 .demand summary b { display: inline-block; margin-left: 12px; color: #222722; }
 .demand dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 0 28px; }
 .demand dl div { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--rule); padding: 7px 0; }
-.demand dd { margin: 0; font-weight: bold; }
+.demand dd { font-size: 1.1rem; margin: 0; font-weight: bold; }
 .demand small { display: block; color: var(--muted); padding: 10px 0; }
 
 .patty-count { display: block; color: var(--green); }
@@ -149,7 +149,13 @@ dialog { scroll-padding-bottom: 88px; }
 .multiple input { width: 22px; min-height: 22px; accent-color: var(--green); }
 .multiple small { margin-left: auto; }
 .order-search { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
-.order-search input { flex: 1; min-width: min(100%, 240px); max-width: 420px; }
+.order-search .search-field { flex: 1 1 280px; max-width: 460px; }
+.filter-result { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.order-search .stations button, .kitchen-filters button { min-height: 52px; }
+.kitchen-filters button { flex: auto; }
+.demand .search-field { max-width: 480px; margin-block: 4px 14px; }
+.demand dt { overflow-wrap: anywhere; }
+.order-row > button { min-height: 52px; }
 .order-row {
   background: white;
   border-top: 1px solid var(--rule);
@@ -164,7 +170,7 @@ dialog { scroll-padding-bottom: 88px; }
 .order-total { text-align: right; }
 .order-row small { display: block; color: var(--muted); font-size: .92rem; }
 .order-row details { grid-column: 1/-1; }
-.order-row summary { cursor: pointer; color: var(--green); font-weight: 600; width: fit-content; padding: 12px 0; }
+.order-row summary { cursor: pointer; color: var(--green); font-weight: 600; padding: 14px 0; }
 .order-row ul { padding: 0; margin: 0 0 18px; }
 .kitchen .ticket h2 { font-size: 1.28rem; }
 .kitchen .ticket { font-size: 1.07rem; }
@@ -177,7 +183,10 @@ dialog { scroll-padding-bottom: 88px; }
 }
 @media (max-width: 540px) {
   .order-search .stations { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-  .order-search input { max-width: none; }
+  .order-search .search-field { max-width: none; }
+  .kitchen-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kitchen-filters button:first-child { grid-column: 1/-1; }
+  .kitchen-filters button { padding: 8px 4px; overflow-wrap: anywhere; }
 }
 .operator { display: flex; align-items: center; gap: 12px; font-size: .9rem; margin-left: auto; overflow-wrap: anywhere; }
 .bar { flex-wrap: wrap; gap: 6px 2vw; }

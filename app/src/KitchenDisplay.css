@@ -33,3 +33,10 @@
   .kds-bar .connection { order: 3; width: 100%; }
   .kds .summary { gap: 6px 12px; font-size: .93rem; }
 }
+.kds-ticket button { font-weight: 700; font-size: 1.1rem; }
+.kds .demand summary { min-height: 56px; font-size: 1.12rem; }
+@media (max-height: 520px), (max-width: 540px) {
+  .kds-bar { position: static; }
+  .kds-ticket { padding: 14px; }
+  .kds-ticket.overdue header { margin: -13px -13px 10px; }
+}

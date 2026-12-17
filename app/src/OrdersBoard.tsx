@@ -1,3 +1,5 @@
+import SearchField from "./SearchField"
+import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
 import { useState } from "react"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
@@ -61,9 +63,9 @@ function OrderRow({ order, online, clock, finish, receive }: Actions & { order: 
 export default function OrdersBoard({ orders, create, ...actions }: Actions & { orders: RestaurantOrder[]; create: () => void }) {
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<OrderStatus | "">("")
-  const search = query.trim().toLowerCase()
+  const search = normalize(query)
   const visible = orders.filter(order => (!status || order.status === status)
-    && ("#" + order.number + " " + identification(order)).toLowerCase().includes(search))
+    && normalize("#" + order.number + " " + identification(order)).includes(search))
     .sort((a, b) => Number(b.status === "ready") - Number(a.status === "ready") || Date.parse(a.createdAt) - Date.parse(b.createdAt))
   return <>
     <div className="heading">
@@ -71,7 +73,7 @@ export default function OrdersBoard({ orders, create, ...actions }: Actions & { 
       <button className="primary" disabled={!actions.online} onClick={create}>Novo pedido</button>
     </div>
     <div className="order-search">
-      <input type="search" aria-label="Buscar pedido" placeholder="Número, nome ou mesa" value={query} onChange={event => setQuery(event.target.value)} />
+      <SearchField label="Buscar pedido" placeholder="Número, nome ou mesa" value={query} update={setQuery} />
       <div className="stations" role="group" aria-label="Situação do pedido">
         {(["", "new", "preparing", "ready"] as const).map(value =>
           <button key={value} aria-pressed={status === value} onClick={() => setStatus(value)}>
@@ -79,6 +81,10 @@ export default function OrdersBoard({ orders, create, ...actions }: Actions & { 
           </button>)}
       </div>
     </div>
+    {(search || status) && <div className="filter-result">
+      <span role="status">{visible.length} de {orders.length} pedidos</span>
+      <button onClick={() => { setStatus(""); setQuery("") }}>Ver todos</button>
+    </div>}
     <section aria-label="Pedidos da fila">
       {visible.map(order => <OrderRow key={order.id} order={order} {...actions} />)}
       {!visible.length && <p className="empty" role="status">{!actions.online ? "Fila indisponível" :

@@ -1,3 +1,6 @@
+import { useState } from "react"
+import SearchField from "./SearchField"
+import { normalize } from "./search"
 import { demand, partsFor } from "./recipes"
 import type { OrderLine, RestaurantOrder, Station } from "./domain"
 import { menuLabel } from "./ticketLabels"
@@ -36,13 +39,17 @@ export function TicketLine({ line, station, demo }: { line: OrderLine; station?:
 }
 
 export function Demand({ orders, station }: { orders: RestaurantOrder[]; station?: Station }) {
+  const [search, setSearch] = useState("")
   const totals = demand(orders, station)
+  const filtered = totals.filter(([name]) => normalize(name).includes(normalize(search)))
   const patties = totals.find(([name]) => name === "Hambúrguer (un)")?.[1]
   const estimated = orders.some(order => order.lines.some(line => !line.parts))
   if (!totals.length) return null
   return <details className="demand">
     <summary>Ingredientes da fila {patties && <b>{patties} {patties === 1 ? "hambúrguer" : "hambúrgueres"}</b>}</summary>
-    <dl>{totals.map(([name, amount]) => <div key={name}><dt>{name}</dt><dd>{amount}</dd></div>)}</dl>
+    {(totals.length > 6 || search) && <SearchField label="Buscar ingrediente" value={search} update={setSearch} />}
+    {!filtered.length && <p role="status">Nenhum ingrediente encontrado.</p>}
+    <dl>{filtered.map(([name, amount]) => <div key={name}><dt>{name}</dt><dd>{amount}</dd></div>)}</dl>
     <small>Quantidades da fila atual. Sem baixa no estoque.{estimated && " Itens antigos usam estimativas do cardápio."}</small>
   </details>
 }

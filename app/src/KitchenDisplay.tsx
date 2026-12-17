@@ -24,18 +24,23 @@ export function Ticket({ order, station, clock, online, supervisor }: Screen & {
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 
   async function advance() {
+    if (saving || !online || waiting.length) return
     setSaving(true)
+    const tapped = performance.now()
     setError(false)
     try {
       await updateStationTask(order.id, station, started ? "ready" : "preparing")
     } catch {
       setError(true)
     } finally {
+      // A quick double tap must not also complete a just-started ticket.
+      const remaining = 500 - (performance.now() - tapped)
+      if (!started && remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining))
       setSaving(false)
     }
   }
 
-  return <article className={`ticket kds-ticket ${remaining < 0 ? "overdue" : ""}`}>
+  return <article aria-busy={saving} className={`ticket kds-ticket ${remaining < 0 ? "overdue" : ""}`}>
     <header>
       <h2>{supervisor && stationNames[station] + " "}#{order.number}</h2>
       <strong className={remaining < 0 ? "late" : ""}>

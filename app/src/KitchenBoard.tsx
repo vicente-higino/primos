@@ -26,7 +26,7 @@ export default function KitchenBoard({ orders, online, clock }: {
       <h1>Cozinha</h1>
       {peak > 1 && busiest.length < stations.length && <strong>Maior carga disponível · {busiest.map(item => stationNames[item.name]).join(", ")} ({peak})</strong>}
     </div>
-    <div className="stations" role="group" aria-label="Filtrar por estação">
+    <div className="stations kitchen-filters" role="group" aria-label="Filtrar por estação">
       <button aria-pressed={!station} onClick={() => setStation(undefined)}>Todas <b>{queue.length}</b></button>
       {workload.map(({ name, total }) => <button key={name} aria-pressed={station === name} onClick={() => setStation(name)}>
         {stationNames[name]} <b>{total}</b>
@@ -38,7 +38,7 @@ export default function KitchenBoard({ orders, online, clock }: {
       {blocked > 0 && <span>{blocked} aguardando outras estações</span>}
       {late > 0 && <strong className="late">{late} fora do prazo</strong>}
     </div>
-    <Demand orders={selected} station={station} />
+    <Demand key={station ?? "all"} orders={selected} station={station} />
     <section className="tickets kitchen" aria-label="Tarefas por prazo">
       {visible.map(({ order, station }) => <Ticket key={order.id + ":" + station} order={order}
         station={station} clock={clock} online={online} supervisor />)}
