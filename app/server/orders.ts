@@ -6,6 +6,7 @@ import { Prisma } from "../generated/prisma/client.ts"
 import { stations, type NewRestaurantOrder, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
 import { db } from "./db.ts"
 
+type Audit = { actor?: string; deviceId: string }
 type Tx = Prisma.TransactionClient
 const include = {
   lines: { orderBy: { position: "asc" } },
@@ -73,7 +74,7 @@ export async function stationQueue(station: Station) {
   return rows.map(row => stationView(present(row), station))
 }
 
-async function insert(tx: Tx, order: NewRestaurantOrder, number: string) {
+async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?: Audit) {
   const { id, customer, orderType, source, status, total } = order
   const routed = new Set(order.lines.flatMap(line => line.stations))
   return present(await tx.order.create({
@@ -82,17 +83,17 @@ async function insert(tx: Tx, order: NewRestaurantOrder, number: string) {
       createdAt: new Date(order.createdAt), promisedAt: new Date(order.promisedAt),
       lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts, productId }, position) =>
         ({ id, name, notes, quantity, stations, position, productId, ...(parts ? { parts } : {}) })) },
-      events: { create: { toStatus: status } },
+      events: { create: { ...audit, toStatus: status } },
       stationTasks: { create: stations.filter(s => routed.has(s)).map(station => {
         const initial: StationTaskStatus = status === "ready" || status === "completed" ? "ready"
           : status === "preparing" && station !== "Packing" ? "preparing" : "pending"
-        return { station, status: initial, events: { create: { toStatus: initial } } }
+        return { station, status: initial, events: { create: { ...audit, toStatus: initial } } }
       }) },
     }, include,
   }))
 }
 
-export function saveOrder(order: NewRestaurantOrder) {
+export function saveOrder(order: NewRestaurantOrder, audit: Audit) {
   return db.$transaction(async tx => {
     const state = await tx.serviceState.update({ where: { id: 1 }, data: { lastNumber: { increment: 1 } } })
     const menu = await currentMenu(tx)
@@ -103,7 +104,7 @@ export function saveOrder(order: NewRestaurantOrder) {
     } catch {
       throw new MenuInvalid("Produto indisponível ou personalização inválida.")
     }
-    return insert(tx, priced, String(state.lastNumber))
+    return insert(tx, priced, String(state.lastNumber), audit)
   })
 }
 
@@ -137,7 +138,7 @@ export function restoreDemoOrders() {
 type Result = { order: RestaurantOrder } | { error: string, statusCode: number }
 type Change = { status: OrderStatus } | { station: Station, status: "preparing" | "ready" }
 
-export function changeOrder(id: string, change: Change): Promise<Result> {
+export function changeOrder(id: string, change: Change, audit: Audit): Promise<Result> {
   return db.$transaction(async tx => {
     // Lock the parent before reading tickets so parallel stations cannot miss the final ready transition.
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`
@@ -156,7 +157,7 @@ export function changeOrder(id: string, change: Change): Promise<Result> {
         return { error: "Packing waits for the other stations", statusCode: 409 }
       await tx.stationTask.update({
         where: { orderId_station: { orderId: id, station } },
-        data: { status: next, events: { create: { fromStatus: task.status, toStatus: next } } },
+        data: { status: next, events: { create: { ...audit, fromStatus: task.status, toStatus: next } } },
       })
       if (next === "ready" && othersReady) status = "ready"
       else if (status === "new" && next === "preparing") status = "preparing"
@@ -167,7 +168,7 @@ export function changeOrder(id: string, change: Change): Promise<Result> {
     }
     if (status !== order.status) {
       await tx.order.update({ where: { id }, data: {
-        status, events: { create: { fromStatus: order.status, toStatus: status } },
+        status, events: { create: { ...audit, fromStatus: order.status, toStatus: status } },
       } })
     }
     return { order: present(await tx.order.findUniqueOrThrow({ where: { id }, include })) }

@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http"
 import { db } from "./db.ts"
 
-const screens = new Map<ServerResponse, string>()
+const screens = new Map<ServerResponse, { deviceId: string; session?: string }>()
 let closing = false
 
 function write(response: ServerResponse, message: string) {
@@ -9,14 +9,14 @@ function write(response: ServerResponse, message: string) {
   if (!response.write(message)) response.destroy()
 }
 
-export function subscribe(response: ServerResponse, deviceId: string) {
+export function subscribe(response: ServerResponse, deviceId: string, session?: string) {
   if (closing || response.destroyed) return response.destroy()
   response.writeHead(200, {
     "content-type": "text/event-stream; charset=utf-8",
     "cache-control": "no-store, no-transform",
     "x-accel-buffering": "no",
   })
-  screens.set(response, deviceId)
+  screens.set(response, { deviceId, session })
   response.once("close", () => screens.delete(response))
   write(response, "data: connected\n\n")
 }
@@ -30,13 +30,19 @@ async function heartbeat() {
   if (!current.length) return
   try {
     const devices = await db.device.findMany({
-      where: { id: { in: [...new Set(screens.values())] } },
+      where: { id: { in: [...new Set(current.map(([, screen]) => screen.deviceId))] } },
       select: { id: true },
     })
     const active = new Set(devices.map(device => device.id))
-    for (const [response, id] of current) {
+    const hashes = current.flatMap(([, screen]) => screen.session ? [screen.session] : [])
+    const sessions = await db.staffSession.findMany({
+      where: { hash: { in: hashes }, expiresAt: { gt: new Date() }, staff: { enabled: true } },
+      select: { hash: true },
+    })
+    const valid = new Set(sessions.map(row => row.hash))
+    for (const [response, { deviceId, session }] of current) {
       if (!screens.has(response) || response.writableEnded) continue
-      if (active.has(id)) write(response, ": heartbeat\n\n")
+      if (active.has(deviceId) && (!session || valid.has(session))) write(response, ": heartbeat\n\n")
       else response.end()
     }
   } catch {

@@ -1,3 +1,5 @@
+import { employee, signIn, signOut } from "./access.ts"
+import { permissions } from "../src/staff.ts"
 import { currentMenu, ensureMenu, MenuConflict, MenuInvalid, publish } from "./menu.ts"
 import { BlockList } from "node:net"
 import { networkInterfaces } from "node:os"
@@ -145,6 +147,10 @@ function validateOrder(order: unknown): string | null {
   return null
 }
 
+function kitchenView(order: RestaurantOrder) {
+  return { ...order, customer: "", total: 0 }
+}
+
 const serverHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
   if (testHost && request.socket.localAddress === testHost && !allowedPeers.check(request.socket.remoteAddress ?? "")) {
     return send(response, 403, { error: "Acesso restrito à rede local" })
@@ -199,25 +205,55 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   if (path.startsWith("/api/") && !device) {
     return send(response, 401, { error: "Dispositivo não pareado" })
   }
-  if (request.method === "GET" && path === "/api/events" && device) {
-    subscribe(response, device.id)
+  if (!device) return send(response, 404, { error: "Not found" })
+  const assigned = device.station
+  const token = String(request.headers["x-staff-session"] ?? "")
+  if (!assigned && path === "/api/session") {
+    if (request.method === "DELETE") {
+      await signOut(device.id, token)
+      return send(response, 200, { ok: true })
+    }
+    if (request.method === "POST") {
+      const bucket = "staff:" + device.id
+      if (pairingRateLimit(bucket)) return send(response, 429, { error: "Aguarde 10 minutos antes de tentar novamente." })
+      let body
+      try { body = await readJson(request) } catch { return send(response, 400, { error: "Dados inválidos." }) }
+      if (!isRecord(body) || typeof body.login !== "string" || !/^[a-z0-9._-]{2,32}$/.test(body.login)
+        || typeof body.secret !== "string" || body.secret.length > 128) {
+        return send(response, 400, { error: "Confira o usuário e a senha." })
+      }
+      recordPairingFailure(bucket)
+      const session = await signIn(device.id, body.login, body.secret)
+      if (!session) return send(response, 403, { error: "Usuário ou senha inválidos." })
+      pairingAttempts.delete(bucket)
+      return send(response, 200, session)
+    }
+  }
+  const staff = assigned ? null : await employee(device.id, token)
+  if (!assigned && !staff) return send(response, 428, { error: "Entre com sua conta de funcionário." })
+  const access = staff && permissions(staff)
+  const audit = { actor: staff?.login, deviceId: device.id }
+  const forbidden = () => send(response, 403, { error: "Sua função não permite esta operação." })
+  if (request.method === "GET" && path === "/api/events") {
+    subscribe(response, device.id, staff ? hashToken(token).toString("hex") : undefined)
     return
   }
-  const assigned = device?.station ?? null
-  const canEdit = !assigned && loopbackHosts.has(request.socket.remoteAddress ?? "")
+  const canEdit = access?.manage && loopbackHosts.has(request.socket.remoteAddress ?? "")
   if (request.method === "GET" && (path === "/api/orders" || path === "/api/queue")) {
-    const orders = assigned ? await stationQueue(assigned) : await listOrders()
+    const rows = assigned ? await stationQueue(assigned) : await listOrders()
+    const orders = staff?.role === "kitchen" ? rows.filter(o => o.status === "new" || o.status === "preparing").map(kitchenView) : rows
     if (path === "/api/orders") return send(response, 200, orders)
-    const version = assigned ? null : (await db.menuRevision.findFirstOrThrow({
+    const version = assigned || !access?.sell ? null : (await db.menuRevision.findFirstOrThrow({
       orderBy: { version: "desc" }, select: { version: true },
     })).version
-    return send(response, 200, { station: assigned, orders, version })
+    return send(response, 200, { station: assigned, orders, version, staff })
   }
   const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
   if (assigned && (request.method !== "PATCH" || stationMatch?.[2] !== assigned)) {
     return send(response, 403, { error: "Esta tela só pode atualizar a própria estação." })
   }
   if (path === "/api/menu" && device) {
+    if (!access?.sell) return forbidden()
     if (request.method === "GET") {
       const menu = await currentMenu()
       return send(response, 200, { ...menu, canEdit })
@@ -237,6 +273,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     }
   }
   if (request.method === "POST" && path === "/api/demo/reset") {
+    if (!access?.manage) return forbidden()
     if (!demo) return send(response, 403, { error: "A restauração só está disponível na base de demonstração." })
     try {
       const orders = await restoreDemoOrders()
@@ -248,11 +285,12 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     }
   }
   if (request.method === "POST" && path === "/api/orders") {
+    if (!access?.sell) return forbidden()
     try {
       const order = await readJson(request)
       const problem = validateOrder(order)
       if (problem) return send(response, 400, { error: problem })
-      const saved = await saveOrder(order as NewRestaurantOrder)
+      const saved = await saveOrder(order as NewRestaurantOrder, audit)
       ordersChanged()
       return send(response, 201, saved)
     } catch (error) {
@@ -270,13 +308,14 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   }
   const statusMatch = path.match(/^\/api\/orders\/([^/]+)\/status$/)
   if (request.method === "PATCH" && statusMatch) {
+    if (!access?.sell) return forbidden()
     try {
       const body = await readJson(request)
       const nextStatus = isRecord(body) && isOrderStatus(body.status) ? body.status : null
       if (!nextStatus) return send(response, 400, { error: "Unknown order status" })
       const orderId = statusMatch[1]
       if (!orderId) return send(response, 400, { error: "Invalid order id" })
-      const result = await changeOrder(decodeURIComponent(orderId), { status: nextStatus })
+      const result = await changeOrder(decodeURIComponent(orderId), { status: nextStatus }, audit)
       if ("error" in result) return send(response, result.statusCode, { error: result.error })
       ordersChanged()
       return send(response, 200, result.order)
@@ -289,6 +328,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     }
   }
   if (request.method === "PATCH" && stationMatch) {
+    if (!assigned && !access?.prepare) return forbidden()
     try {
       const body = await readJson(request)
       const stationValue = decodeURIComponent(stationMatch[2] ?? "")
@@ -298,10 +338,10 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       if (!taskStatus) return send(response, 400, { error: "Unknown station ticket status" })
       const stationOrderId = stationMatch[1]
       if (!stationOrderId) return send(response, 400, { error: "Invalid order id" })
-      const result = await changeOrder(decodeURIComponent(stationOrderId), { station, status: taskStatus })
+      const result = await changeOrder(decodeURIComponent(stationOrderId), { station, status: taskStatus }, audit)
       if ("error" in result) return send(response, result.statusCode, { error: result.error })
       ordersChanged()
-      return send(response, 200, assigned ? stationView(result.order, assigned) : result.order)
+      return send(response, 200, assigned ? stationView(result.order, assigned) : staff?.role === "kitchen" ? kitchenView(result.order) : result.order)
     } catch (error) {
       if (error instanceof SyntaxError || errorMessage(error) === "Request body is too large") {
         return send(response, 400, { error: errorMessage(error) })

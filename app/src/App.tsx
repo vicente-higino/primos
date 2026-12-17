@@ -1,3 +1,5 @@
+import StaffLogin from "./StaffLogin"
+import { permissions, roles, type Employee } from "./staff"
 import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
 import OrdersBoard from "./OrdersBoard"
@@ -5,7 +7,7 @@ import { stationNames, money } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
 import { useEffect, useMemo, useState } from "react"
 import type { FormEvent } from "react"
-import { advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
+import { logout, advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
 import { available, draftTotal, previewLine, type Draft } from "./recipes"
 import { stations } from "./domain"
@@ -102,6 +104,8 @@ function openDialog(dialog: HTMLDialogElement | null) {
 }
 
 function App() {
+  const [locked, setLocked] = useState(false)
+  const [staff, setStaff] = useState<Employee | null>(null)
   const [assigned, setAssigned] = useState<Station | null | undefined>(undefined)
   const [orders, setOrders] = useState<RestaurantOrder[]>([])
   const [demo, setDemo] = useState(false)
@@ -127,7 +131,8 @@ function App() {
       if (!stopped) setDemo(false)
     })
     const unsubscribe = watchOrders(
-      (latest, station, published) => {
+      (latest, station, published, employee) => {
+        setStaff(employee)
         setMenu(published)
         setAssigned(station)
         setOrders(latest)
@@ -138,7 +143,9 @@ function App() {
         setApiState("offline")
         setApiError("Conexão interrompida. Tentando reconectar ao servidor local…")
       },
+      () => setLocked(true),
       () => {
+        setStaff(null)
         clearDeviceToken()
         setMenu(null)
         setDraft([])
@@ -163,6 +170,7 @@ function App() {
   const activeOrders = useMemo(() => orders.filter((order) => order.status !== "completed"), [orders])
   if (!isPaired) return <DevicePairing onPaired={() => { setIsPaired(true); setRefreshKey((current) => current + 1) }} />
 
+  if (locked) return <StaffLogin />
   if (assigned === undefined) return <main className="pairing-screen">
     <div role="status">{apiState === "offline" ? apiError : "Carregando a fila…"}
       {apiState === "offline" && <button onClick={() => setRefreshKey(key => key + 1)}>Reconectar</button>}
@@ -184,6 +192,20 @@ function App() {
     }
   }
 
+  if (!staff) return <main role="status">Carregando acesso…</main>
+  const access = permissions(staff)
+  const operator = <div className="operator">
+    <span>{staff.login} · {roles[staff.role]}</span>
+    <button onClick={logout}>Sair</button>
+  </div>
+  if (!access.sell) return <div className="app-shell">
+    <header className="bar"><Brand /><Connection state={apiState} />{operator}</header>
+    <main className="queue">
+      {apiState !== "online" && <div role="alert" className="alert">{apiError}</div>}
+      <KitchenBoard orders={activeOrders} online={apiState === "online"} clock={clock} />
+      <footer>Protótipo local</footer>
+    </main>
+  </div>
   if (!menu) return <main role="status">Carregando cardápio…</main>
   const stale = cartMenu !== null && cartMenu.version !== menu.version
   const catalog = (cartMenu ?? menu).items
@@ -266,20 +288,21 @@ function App() {
         <Brand />
         <nav aria-label="Visualização">
           <button aria-pressed={activeView === "orders"} onClick={() => setActiveView("orders")}>Pedidos</button>
-          <button aria-pressed={activeView === "kitchen"} onClick={() => setActiveView("kitchen")}>Cozinha</button>
+          {access.prepare && <button aria-pressed={activeView === "kitchen"} onClick={() => setActiveView("kitchen")}>Cozinha</button>}
           {menu.canEdit && <button aria-pressed={activeView === "menu"} onClick={() => setActiveView("menu")}>Cardápio</button>}
         </nav>
         <Connection state={apiState} />
+        {operator}
       </header>
       {activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} online={apiState === "online"} /> : <main className="queue">
         {apiError && (activeView !== "kitchen" || apiState === "offline") && <div className="alert" role="alert">{apiError}
           <button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</button>
         </div>}
-        {activeView === "kitchen"
+        {access.prepare && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />
           : <OrdersBoard key={lastCreated} orders={activeOrders} clock={clock} online={apiState === "online"}
               create={() => setShowNewOrder(true)} finish={advanceOrder} />}
-        <footer>Protótipo local {activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
+        <footer>Protótipo local {access.manage && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
       </main>}
 
       {showNewOrder && <dialog ref={openDialog} aria-labelledby="new-title" onCancel={event => {

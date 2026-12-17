@@ -20,6 +20,27 @@ The helper creates a dedicated cluster in `app/data/pg17` on 127.0.0.1 port 5543
 - **Upgrading from SQLite** — Stop the old API, back up the SQLite database including its WAL, and run `npm run db:import`. It reads schema version 4 from `app/data/restaurant.sqlite`, checks all six row counts and only commits to an empty database. Keep the source file for recovery. If reverting after new orders have arrived, reconcile those writes first.
 - **Fresh demonstration** — Run `npm run db:demo` instead. Only demo databases allow the reset command. Imported databases retain their paired devices and history.
 
+### Staff accounts
+
+After initialization, run these commands on the server in `app/`. For an existing installation run `npm run db:deploy` and `npm run db:generate` before upgrading the API. Create one account per operator. Replace the example usernames.
+
+```powershell
+npm run staff -- add ana manager
+npm run staff -- add bia cashier
+npm run staff -- add leo attendant
+npm run staff -- add rui kitchen
+npm run staff -- list
+```
+
+The CLI prints a generated password once. Give it privately to its owner. Use `npm run staff -- disable leo` to deactivate an account or `npm run staff -- reset leo` to issue a replacement password and re-enable it. Both invalidate existing sessions. General boards require staff login after pairing. Sessions last up to 12 hours and are stored per browser tab. Select **Sair** before changing operators. KDS pairing remains device-based.
+
+| Role | Access |
+| --- | --- |
+| attendant | Pedidos, order entry and handoff |
+| kitchen | Cozinha across stations, without customer names or prices |
+| cashier | Pedidos and cashier operations |
+| manager | All general screens, demo reset and menu publishing on the server PC |
+
 ### Daily startup
 
 ```powershell
@@ -77,7 +98,7 @@ After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run bui
 2. On the kitchen device choose **Função desta tela** and select **KDS · Chapa**, **Fritura**, **Bebidas**, **Cachorro-quente**, **Pizza** or **Embalagem**. Enter the terminal pairing code. Use **Tela cheia** where supported. Browser fullscreen may require another tap after reload.
 3. Work from the earliest deadline. Tap **Iniciar preparo**, then **Marcar como pronto**. Packing shows which stations must finish first. Offline screens pause actions and reload the queue after reconnecting.
 
-The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke its token from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system or provide staff roles. Anyone with the server pairing code can register a new general board.
+The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke its token from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system. Anyone with the server pairing code can register a new general board.
 
 ## Recipes and demand (Milestone 13)
 
@@ -112,7 +133,7 @@ Both tabs share the same device permissions. Pair a separate KDS for server-enfo
 
 When upgrading, stop the old API and run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/`. The API imports the initial catalog once on startup. You can also run `npm run db:menu` before startup. Rerunning the importer preserves published revisions. The demo reset uses the original sample orders and does not reset the menu.
 
-1. Open the loopback URL on the server PC using a paired general board. Select **Cardápio**. Only general boards connecting from loopback can publish. This temporary restriction does not provide staff authentication. Keep the API and Vite proxy private.
+1. Open the loopback URL on the server PC using a paired general board. Select **Cardápio**. Only managers on general boards connecting from loopback can publish. Keep the API and Vite proxy private.
 2. Search for a product or choose **Novo produto**. Edit the category, availability, base price, prep time, main station and recipe. Use **Preços por canal** to override the base. Option charges are added to that base. Expand existing groups to edit option prices. Prep times are informational.
 3. Check the price preview and choose **Publicar alterações**. Each publication writes a complete PostgreSQL revision with its timestamp and publishing device. Connected screens refresh through SSE. Open carts require review before submission. Archived and sold-out products stay in the editor and disappear from order entry. Accepted orders retain their prices, portions and routing.
 ### Choices and station routing
@@ -149,7 +170,7 @@ Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Role-based staff permissions, a device-management screen, channel/payment/fiscal integrations, and stock ledger are not implemented. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. A device-management screen, channel/payment/fiscal integrations, and stock ledger are not implemented. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 

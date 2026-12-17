@@ -164,3 +164,15 @@ dialog { scroll-padding-bottom: 88px; }
   .order-search .stations { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .order-search input { max-width: none; }
 }
+.operator { display: flex; align-items: center; gap: 12px; font-size: .9rem; margin-left: auto; overflow-wrap: anywhere; }
+.bar { flex-wrap: wrap; gap: 6px 2vw; }
+.bar nav { flex-wrap: wrap; }
+@media (max-width: 940px) {
+  .bar { padding-top: 8px; }
+  .bar nav { order: 3; width: 100%; gap: 0; }
+  .bar nav button { flex: auto; padding: 10px 8px; }
+}
+@media (max-width: 540px) {
+  .operator { width: 100%; justify-content: space-between; }
+  .bar nav button { font-size: .89rem; padding-inline: 5px; }
+}

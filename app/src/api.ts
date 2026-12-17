@@ -1,3 +1,23 @@
+import type { Employee } from "./staff"
+const sessionKey = "primos-staff"
+function staffHeaders(): Record<string, string> {
+  const session = sessionStorage.getItem(sessionKey)
+  return session ? { "x-staff-session": session } : {}
+}
+
+export async function login(login: string, secret: string) {
+  const { token } = await request<{ token: string }>("/api/session", {
+    method: "POST", body: JSON.stringify({ login, secret }),
+  })
+  sessionStorage.setItem(sessionKey, token)
+}
+
+export function logout() {
+  void request("/api/session", { method: "DELETE", keepalive: true }).catch(() => {})
+  sessionStorage.removeItem(sessionKey)
+  window.location.reload()
+}
+
 import type { Menu } from "./catalog"
 import type { NewRestaurantOrder, RestaurantOrder, OrderStatus, Station, StationTaskStatus } from "./domain"
 
@@ -37,6 +57,7 @@ async function request<T>(path: string, init?: RequestInit, authenticated = true
   const headers = new Headers(init?.headers)
   headers.set("content-type", "application/json")
   const token = authenticated ? storedDeviceToken() : null
+  if (token) for (const [name, value] of Object.entries(staffHeaders())) headers.set(name, value)
   if (token) headers.set("authorization", `Bearer ${token}`)
   const response = await fetch(path, {
     ...init,
@@ -70,8 +91,9 @@ export async function pairDevice(pairingCode: string, deviceName: string, statio
 
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
 export function watchOrders(
-  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null) => void,
+  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null) => void,
   onOffline: () => void,
+  onLocked: () => void,
   onUnauthorized: () => void,
 ): () => void {
   let menu: Menu | null = null
@@ -88,10 +110,11 @@ export function watchOrders(
     let watchdog = timeout()
     try {
       const response = await fetch("/api/events", {
-        headers: { Authorization: `Bearer ${storedDeviceToken() ?? ""}`, Accept: "text/event-stream" },
+        headers: { ...staffHeaders(), Authorization: `Bearer ${storedDeviceToken() ?? ""}`, Accept: "text/event-stream" },
         signal,
       })
       if (stopped) return
+      if (response.status === 428) return onLocked()
       if (response.status === 401) return onUnauthorized()
       if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
         throw new Error("Fluxo de pedidos indisponível")
@@ -109,15 +132,16 @@ export function watchOrders(
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
-        if (queue.station) menu = null
+        const queue = await request<{ staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
+        if (queue.version === null) menu = null
         else if (queue.version !== menu?.version) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
-          onSnapshot(queue.orders, queue.station, menu)
+          onSnapshot(queue.orders, queue.station, menu, queue.staff)
         }
       }
     } catch (error) {
+      if (!stopped && error instanceof ApiError && error.status === 428) return onLocked()
       if (!stopped && error instanceof ApiError && error.status === 401) return onUnauthorized()
     } finally {
       window.clearTimeout(watchdog)
