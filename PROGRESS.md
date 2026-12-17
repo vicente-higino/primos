@@ -2,9 +2,9 @@
 
 ## Current roadmap
 
-**Milestone 19 — Manager panel (software complete)**
+**Milestone 20 — Delivery and motoboy dispatch (software complete)**
 
-In progress is Milestone 20 — Delivery and motoboy dispatch. Inventory management follows in Milestone 21. Physical restaurant Wi-Fi testing remains open.
+Next is Milestone 21 — Inventory management (Estoque). Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -26,7 +26,7 @@ In progress is Milestone 20 — Delivery and motoboy dispatch. Inventory managem
 - [x] Move an order to ready only after all station tickets are ready.
 - [x] Convert the API, dev runner, and device CLI to TypeScript with strict server type-checking.
 - [x] Replace unsupported SQLite transaction calls with explicit atomic transactions.
-- [ ] Add integrations, delivery dispatch, and inventory in separate milestones.
+- [ ] Add integrations and inventory in separate milestones.
 
 ### Milestone 10 — PostgreSQL cutover (complete)
 
@@ -113,9 +113,7 @@ In progress is Milestone 20 — Delivery and motoboy dispatch. Inventory managem
 - [x] Manage staff accounts, roles and paired devices, including session and device revocation. Record who made each change.
 - [x] Enforce manager access on the server. Verify that other roles and KDS devices cannot access the panel or its API, and reconcile displayed totals against the cashier history.
 
-## Upcoming milestones
-
-**Milestone 20 — Delivery and motoboy dispatch (Entregas)**
+### Milestone 20 — Delivery and motoboy dispatch (Entregas)
 
 Scope for the restaurant's own delivery team
 
@@ -125,7 +123,9 @@ Scope for the restaurant's own delivery team
 - [x] Show preparation progress and late deliveries in Entregas. Assign or reassign a motoboy and record departure only after Embalagem finishes.
 - [x] Track dispatch, delivery, failed attempts and returns separately from kitchen status. Record the operator, courier, time and reason for exceptions.
 - [x] Distinguish prepaid orders from payment on delivery. Track change and money collected by each courier, reconcile with Caixa and prevent duplicate payments.
-- [ ] Verify prepaid, cash-on-delivery and failed deliveries across Pedidos, Cozinha, Entregas and Caixa, including reconnects and restart recovery. Keep dispatch usable on-site without external provider integrations.
+- [x] Verify prepaid, cash-on-delivery and failed deliveries across Pedidos, Cozinha, Entregas and Caixa, including reconnects and restart recovery. Keep dispatch usable on-site without external provider integrations.
+
+## Upcoming milestones
 
 **Milestone 21 — Inventory management (Estoque)**
 
@@ -143,7 +143,7 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 
 ## Prototype boundary
 
-The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General screens require staff accounts. Paired station devices use device access. One shared drawer records manual payments only. External ordering, payment processing, fiscal issuance, inventory and delivery remain future work.
+The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General screens require staff accounts. Paired station devices use device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance, inventory and remote driver tracking remain future work.
 
 ## Change log
 
@@ -228,3 +228,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Milestone 20 API checkpoint. Build, lint, 15 Node tests and isolated PostgreSQL/API checks passed for fee validation, courier availability, kitchen privacy, packing, prepaid dispatch, failed attempts, returns, retry, settlement and concurrent collection. UI and shared deployment pending.
 
 - 2026-12-17 — Added Entregas, order entry, courier management, shift breakdown and dashboard counts. Walked a cash delivery through independent Chrome profiles, including failed attempt, return, reassignment, missed update, restart, settlement and audit history. Verified 320–1280 px layouts. A restored copy retained the same app-visible checksums across all 14 existing models. Shared database upgrade pending.
+
+- 2026-12-17 — Completed Milestone 20 software verification. Build, lint, 15 Node tests, the PostgreSQL reporting check, both delivery suites and six existing browser suites passed. Prepaid, cash, Pix and card deliveries reconciled with no closing difference. Backed up the shared test database, deployed 202612170001_delivery and verified checksums across all 14 original models. Earlier deliveries retain manual handoff. Physical phone and restaurant Wi-Fi verification remain pending.
