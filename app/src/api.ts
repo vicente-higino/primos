@@ -1,3 +1,4 @@
+import { terminals, type Terminal } from "./terminals"
 import type { Courier, DeliveryCommand } from "./delivery"
 import type { ManagerData, ManagementCommand } from "./manager"
 import type { CashCommand, Drawer } from "./cash"
@@ -76,14 +77,19 @@ async function request<T>(path: string, init?: RequestInit, authenticated = true
   return value as T
 }
 
-export function getServerHealth(): Promise<{ ok: boolean; database: string; demo: boolean }> {
+export function getServerHealth(): Promise<{ ok: boolean; database: string; demo: boolean; terminals?: Terminal[] }> {
   return request<{ ok: boolean; database: string; demo: boolean }>("/api/health", undefined, false)
 }
 
-export async function pairDevice(pairingCode: string, deviceName: string, station: Station | null): Promise<void> {
+export async function pairDevice(pairingCode: string, deviceName: string, assignment: Station | Terminal | null): Promise<void> {
+  const terminal = terminals.find(value => value === assignment)
+  if (terminal && !(await getServerHealth()).terminals?.includes(terminal)) {
+    throw new Error("Reinicie o servidor local para habilitar as novas telas.")
+  }
+  const station = terminal ? null : assignment
   const result = await request<{ token: string }>("/api/pair", {
     method: "POST",
-    body: JSON.stringify({ pairingCode, deviceName, station }),
+    body: JSON.stringify({ pairingCode, deviceName, station, terminal }),
   }, false)
   try {
     localStorage.setItem(deviceTokenKey, result.token)
@@ -94,7 +100,7 @@ export async function pairDevice(pairingCode: string, deviceName: string, statio
 
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
 export function watchOrders(
-  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null, cash: Drawer | null, couriers: Courier[]) => void,
+  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null, cash: Drawer | null, couriers: Courier[], terminal: Terminal | null) => void,
   onOffline: () => void,
   onLocked: () => void,
   onUnauthorized: () => void,
@@ -135,12 +141,13 @@ export function watchOrders(
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ couriers: Courier[]; cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ terminal: "Kiosk"; version: number } | { terminal: Exclude<Terminal, "Kiosk"> | null; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
-          onSnapshot(queue.orders, queue.station, menu, queue.staff, queue.cash, queue.couriers)
+          if (queue.terminal === "Kiosk") onSnapshot([], null, menu, null, null, [], "Kiosk")
+          else onSnapshot(queue.orders, queue.station, menu, queue.staff, queue.cash, queue.couriers, queue.terminal ?? null)
         }
       }
     } catch (error) {

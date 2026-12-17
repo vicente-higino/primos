@@ -122,11 +122,12 @@ function Options({ line, update, menuItems, child = false }: { menuItems: MenuIt
 
 type Page = "menu" | "cart" | "details"
 
-export function MenuPicker({ lines, update, newId, menuItems, children, close, summary, total, issue, fee, saving, blocked, notice }: {
+export function MenuPicker({ lines, update, newId, menuItems, startDetails, children, close, summary, total, issue, fee, saving, blocked, notice }: {
   menuItems: MenuItem[]
   lines: Draft[]
   update: (lines: Draft[]) => void
   newId: () => string
+  startDetails?: boolean
   children: ReactNode
   close: () => void
   summary: string
@@ -137,7 +138,7 @@ export function MenuPicker({ lines, update, newId, menuItems, children, close, s
   blocked: boolean
   notice: ReactNode
 }) {
-  const [page, setPage] = useState<Page>(lines.length ? "cart" : "menu")
+  const [page, setPage] = useState<Page>(lines.length ? "cart" : startDetails ? "details" : "menu")
   const [removed, setRemoved] = useState<RemovedLine>()
   const count = lines.reduce((sum, line) => sum + line.quantity, 0)
   const missingLine = lines.find(line => previewLine(line, menuItems).missing.length)

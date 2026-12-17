@@ -170,7 +170,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
 
   if (request.method === "GET" && path === "/api/health") {
     await db.serviceState.findUniqueOrThrow({ where: { id: 1 } })
-    return send(response, 200, { ok: true, database: "connected", demo })
+    return send(response, 200, { ok: true, database: "connected", demo, terminals })
   }
   if (request.method === "POST" && path === "/api/pair") {
     const ip = request.socket.remoteAddress ?? "unknown"

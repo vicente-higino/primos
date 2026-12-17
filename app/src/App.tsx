@@ -1,3 +1,4 @@
+import { terminals, terminalLabels, type Terminal } from "./terminals"
 import DeliveryBoard from "./DeliveryBoard"
 import DeliveryFields from "./DeliveryFields"
 import { deliveryIssue, type DeliveryInput, type Courier } from "./delivery"
@@ -41,8 +42,8 @@ function Connection({ state }: { state: ConnectionState }) {
 }
 
 function DevicePairing({ onPaired }: { onPaired: () => void }) {
-  const [station, setStation] = useState<Station | null>(null)
-  const [deviceName, setDeviceName] = useState("Cozinha 1")
+  const [station, setStation] = useState<Station | Terminal | null>(null)
+  const [deviceName, setDeviceName] = useState("Tela 1")
   const [pairingCode, setPairingCode] = useState("")
   const [connection, setConnection] = useState<ConnectionState>("connecting")
   const [saving, setSaving] = useState(false)
@@ -89,12 +90,13 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
         <form onSubmit={submitPairing}>
           <label className="field-label">Identificação desta tela<input value={deviceName} maxLength={60} onChange={(event) => setDeviceName(event.target.value)} placeholder="Ex.: Caixa, Cozinha 1" /></label>
           <label className="field-label">Função desta tela
-            <select value={station ?? ""} onChange={event => setStation(stations.find(item => item === event.target.value) ?? null)}>
+            <select value={station ?? ""} onChange={event => setStation([...stations, ...terminals].find(item => item === event.target.value) ?? null)}>
               <option value="">Painel geral de pedidos</option>
+              {terminals.filter(item => item !== "Kiosk").map(item => <option key={item} value={item}>{terminalLabels[item]}</option>)}
               {stations.map(item => <option key={item} value={item}>KDS · {stationNames[item]}</option>)}
             </select>
           </label>
-          {station && <small>Esta tela ficará vinculada à estação {stationNames[station]} até um novo pareamento.</small>}
+          {station && <small>Esta tela ficará vinculada à função selecionada até um novo pareamento.</small>}
           <label className="field-label">Código de pareamento<input className="pairing-code-input" value={pairingCode} onChange={(event) => setPairingCode(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" required minLength={8} /></label>
           {error && <p className="pairing-error" role="alert">{error}</p>}
           <button className="primary pairing-submit" type="submit" disabled={connection !== "online" || pairingCode.length !== 8 || !deviceName.trim() || saving}>{saving ? "Conectando…" : "Conectar dispositivo"}</button>
@@ -135,6 +137,7 @@ function App() {
   const [selectedOrder, setSelectedOrder] = useState("")
   const [locked, setLocked] = useState(false)
   const [staff, setStaff] = useState<Employee | null>(null)
+  const [terminal, setTerminal] = useState<Terminal | null>(null)
   const [assigned, setAssigned] = useState<Station | null | undefined>(undefined)
   const [orders, setOrders] = useState<RestaurantOrder[]>([])
   const [demo, setDemo] = useState(false)
@@ -176,7 +179,8 @@ function App() {
       if (!stopped) setDemo(false)
     })
     const unsubscribe = watchOrders(
-      (latest, station, published, employee, drawer, drivers) => {
+      (latest, station, published, employee, drawer, drivers, mode) => {
+        setTerminal(mode)
         setCouriers(drivers)
         setCash(drawer)
         setStaff(employee)
@@ -197,6 +201,14 @@ function App() {
       () => setLocked(true),
       () => {
         pendingId.current = ""
+        setTerminal(null)
+        setActiveView("orders")
+        setLastCreated("")
+        setSelectedOrder("")
+        setCustomer("")
+        setDelivery(blankDelivery)
+        setSource("Counter")
+        setOrderType("Dine in")
         setStaff(null)
         clearDeviceToken()
         setMenu(null)
@@ -259,6 +271,15 @@ function App() {
     </main>
   </div>
   if (!menu) return <main role="status">Carregando cardápio…</main>
+  const counter = terminal === "Cashier"
+  const dispatch = terminal === "Delivery"
+  function startSale() {
+    if (!draft.length && !customer && !delivery.phone && !delivery.address) {
+      setSource(dispatch ? "Phone" : "Counter")
+      setOrderType(dispatch ? "Delivery" : "Dine in")
+    }
+    setShowNewOrder(true)
+  }
   const stale = cartMenu !== null && cartMenu.version !== menu.version
   const catalog = (cartMenu ?? menu).items
   const items = catalog.filter(item => available(item, catalog))
@@ -338,38 +359,43 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={terminal ? "app-shell terminal" : "app-shell"}>
       <header className="bar">
         <Brand />
-        <nav aria-label="Visualização">
+        {terminal ? <strong className="terminal-title">{terminalLabels[terminal]}</strong> : <nav aria-label="Visualização">
           <button aria-pressed={activeView === "orders"} onClick={() => setActiveView("orders")}>Pedidos</button>
           {access.prepare && <button aria-pressed={activeView === "kitchen"} onClick={() => setActiveView("kitchen")}>Cozinha</button>}
           <button aria-pressed={activeView === "delivery"} onClick={() => setActiveView("delivery")}>Entregas</button>
           {access.cash && <button aria-pressed={activeView === "cash"} onClick={() => { setSelectedOrder(""); setActiveView("cash") }}>Caixa</button>}
           {menu.canEdit && <button aria-pressed={activeView === "menu"} onClick={() => setActiveView("menu")}>Cardápio</button>}
           {access.manage && <button aria-pressed={activeView === "manager"} onClick={() => setActiveView("manager")}>Gestão</button>}
-        </nav>
+        </nav>}
         <Connection state={apiState} />
         {operator}
       </header>
-      {activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} online={apiState === "online"} /> : <main className="queue">
+      {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} online={apiState === "online"} /> : <main className="queue">
         {apiError && (activeView !== "kitchen" || apiState === "offline") && <div className="alert" role="alert">{apiError}
           <button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</button>
         </div>}
-        {activeView === "delivery"
+        {terminal && <div className="sale-actions">
+          <button className="primary" onClick={startSale}>
+            {draft.length || customer || delivery.phone || delivery.address ? "Continuar pedido" : dispatch ? "Nova entrega" : "Novo pedido"}
+          </button>
+        </div>}
+        {dispatch || activeView === "delivery"
           ? <DeliveryBoard orders={orders} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
-              receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
+              receive={!dispatch && access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
           : access.manage && activeView === "manager"
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} clock={clock}
               open={view => setActiveView(view)} />
-          : access.cash && activeView === "cash"
-          ? <CashBoard couriers={couriers} orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={selectedOrder} />
+          : counter || (access.cash && activeView === "cash")
+          ? <CashBoard key={counter ? lastCreated : "general"} dedicated={counter} couriers={couriers} orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={counter ? lastCreated : selectedOrder} />
           : access.prepare && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />
           : <OrdersBoard key={lastCreated} orders={activeOrders} clock={clock} online={apiState === "online"}
               receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
               create={() => setShowNewOrder(true)} finish={advanceOrder} />}
-        <footer>Protótipo local {access.manage && !cash && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
+        <footer>Protótipo local {!terminal && access.manage && !cash && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
       </main>}
 
       {showNewOrder && <dialog className="order-workspace" ref={openDialog} aria-labelledby="new-title" onCancel={event => {
@@ -378,7 +404,7 @@ function App() {
       }}><form noValidate className="new-order-modal" onKeyDown={event => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
       }} onSubmit={createOrder}>
-        <MenuPicker key={(cartMenu ?? menu).version} menuItems={items} lines={draft} update={lines => {
+        <MenuPicker startDetails={dispatch} key={(cartMenu ?? menu).version} menuItems={items} lines={draft} update={lines => {
           setDraft(lines)
           setCartMenu(lines.length ? cartMenu ?? menu : null)
         }} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
@@ -393,16 +419,16 @@ function App() {
           </>}>
           <label className="field-label">Nome ou identificação<input value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
           <div className="form-row">
-            <label className="field-label">Canal
+            {!counter && <label className="field-label">Canal
               <select value={source} onChange={event => setSource(event.target.value as OrderSource)}>
-                {Object.entries(sourceLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                {Object.entries(sourceLabels).filter(([id]) => !dispatch || id !== "Kiosk").map(([id, label]) => <option key={id} value={id}>{label}</option>)}
               </select>
-            </label>
-            <label className="field-label">Tipo
+            </label>}
+            {!dispatch && <label className="field-label">Tipo
               <select value={orderType} onChange={event => setOrderType(event.target.value as RestaurantOrder["orderType"])}>
-                {Object.entries(typeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                {Object.entries(typeLabels).filter(([id]) => !counter || id !== "Delivery").map(([id, label]) => <option key={id} value={id}>{label}</option>)}
               </select>
-            </label>
+            </label>}
           </div>
           {shipping && <DeliveryFields value={delivery} update={setDelivery} total={total} />}
         </MenuPicker>
