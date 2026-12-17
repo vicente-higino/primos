@@ -1,3 +1,4 @@
+import SearchField from "./SearchField"
 import { useState, type ReactNode } from "react"
 import type { MenuItem, Product } from "./catalog"
 import { componentChoices, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
@@ -189,9 +190,7 @@ export function MenuPicker({ lines, update, newId, menuItems, kiosk, startDetail
     <div className="entry-body" data-page={page} inert={saving}>
       <section className="entry-catalog" aria-label="Cardápio">
         <div className="catalog-tools">
-          <input type="search" aria-label="Buscar produto" value={search} placeholder="Buscar no cardápio"
-            onChange={event => setSearch(event.target.value)} />
-          {search && <button type="button" onClick={() => setSearch("")}>Limpar</button>}
+          <SearchField label="Buscar produto" placeholder="Buscar no cardápio" value={search} update={setSearch} />
         </div>
         {!query && <div className="categories">{categories.map(name =>
           <button type="button" key={name} aria-pressed={name === (categories.includes(category) ? category : categories[0])}

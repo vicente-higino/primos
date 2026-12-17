@@ -94,12 +94,16 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
           <label className="field-label">Função desta tela
             <select value={station ?? ""} onChange={event => setStation([...stations, ...terminals].find(item => item === event.target.value) ?? null)}>
               <option value="">Painel geral de pedidos</option>
-              {terminals.map(item => <option key={item} value={item}>{terminalLabels[item]}</option>)}
-              {stations.map(item => <option key={item} value={item}>KDS · {stationNames[item]}</option>)}
+              <optgroup label="Atendimento">
+                {terminals.map(item => <option key={item} value={item}>{terminalLabels[item]}</option>)}
+              </optgroup>
+              <optgroup label="Cozinha">
+                {stations.map(item => <option key={item} value={item}>KDS · {stationNames[item]}</option>)}
+              </optgroup>
             </select>
           </label>
           {station && <small>Esta tela ficará vinculada à função selecionada até um novo pareamento.</small>}
-          <label className="field-label">Código de pareamento<input className="pairing-code-input" value={pairingCode} onChange={(event) => setPairingCode(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" required minLength={8} /></label>
+          <label className="field-label">Código de pareamento<input className="pairing-code-input" autoComplete="one-time-code" enterKeyHint="go" value={pairingCode} onChange={(event) => setPairingCode(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" required minLength={8} /></label>
           {error && <p className="pairing-error" role="alert">{error}</p>}
           <button className="primary pairing-submit" type="submit" disabled={connection !== "online" || pairingCode.length !== 8 || !deviceName.trim() || saving}>{saving ? "Conectando…" : "Conectar dispositivo"}</button>
         </form>
