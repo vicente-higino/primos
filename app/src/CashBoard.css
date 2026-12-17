@@ -1,0 +1,15 @@
+.cash-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 24px; max-width: 1080px; }
+.cash-layout section { background: white; border-top: 2px solid currentColor; padding: clamp(14px, 2vw, 26px); overflow-wrap: anywhere; }
+.cash-layout fieldset, .cash-layout form { border: 0; padding: 0; margin: 0; display: grid; gap: 18px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.cash-layout .stations button { flex: auto; }
+.cash-layout p { margin-top: 10px; }
+.cash-layout small { display: block; color: var(--muted); margin-top: 4px; }
+.cash-layout section > small { margin-top: 20px; }
+.cash-layout dd { margin: 0; font-weight: bold; }
+.cash-line, .cash-layout dl div { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 9px 0; border-top: 1px solid var(--rule); }
+.cash-line strong, .cash-balance { font-size: 1.25rem; }
+.cash-layout .cash-balance { border-color: currentColor; }
+.order-row .paid { color: var(--green); }
+@media (max-width: 760px) {
+  .cash-layout { grid-template-columns: minmax(0, 1fr); }
+}

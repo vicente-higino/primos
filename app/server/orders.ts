@@ -9,6 +9,7 @@ import { db } from "./db.ts"
 type Audit = { actor?: string; deviceId: string }
 type Tx = Prisma.TransactionClient
 const include = {
+  payment: { select: { orderId: true } },
   lines: { orderBy: { position: "asc" } },
   stationTasks: { select: { station: true, status: true }, orderBy: { station: "asc" } },
 } satisfies Prisma.OrderInclude
@@ -43,7 +44,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>): Rest
   const { id, number, source, orderType, customer, status, stationTasks } = row
   if (orderType !== "Dine in" && orderType !== "Pickup" && orderType !== "Delivery") throw new Error("Invalid order type")
   return {
-    id, number, source, orderType, customer, status, stationTasks, menuVersion: row.menuVersion ?? undefined,
+    id, number, source, orderType, customer, status, stationTasks, paid: Boolean(row.payment), menuVersion: row.menuVersion ?? undefined,
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
     lines: row.lines.map(({ id, name, quantity, notes, stations, parts, productId }) =>
       ({ id, name, quantity, stations, productId: productId ?? undefined, ...(Array.isArray(parts) ? { parts: parts.filter(isPart) } : {}), ...(notes === null ? {} : { notes }) })),
@@ -56,7 +57,7 @@ export async function listOrders(tx: Tx = db) {
 
 export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
   return {
-    ...order, customer: "", total: 0,
+    ...order, customer: "", total: 0, paid: undefined,
     lines: order.lines.filter(line => line.stations.includes(station)),
     stationTasks: order.stationTasks.filter(task => station === "Packing" || task.station === station),
   }
@@ -143,7 +144,7 @@ export function changeOrder(id: string, change: Change, audit: Audit): Promise<R
     // Lock the parent before reading tickets so parallel stations cannot miss the final ready transition.
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`
     if (!locked.length) return { error: "Order not found", statusCode: 404 }
-    const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { stationTasks: true } })
+    const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { stationTasks: true, payment: true } })
     let status = order.status
     if ("station" in change) {
       const { station, status: next } = change
@@ -164,6 +165,7 @@ export function changeOrder(id: string, change: Change, audit: Audit): Promise<R
     } else {
       if (status !== "ready" || change.status !== "completed")
         return { error: "Order status transition is not allowed", statusCode: 409 }
+      if (!order.payment) return { error: "Registre o pagamento antes de finalizar.", statusCode: 409 }
       status = "completed"
     }
     if (status !== order.status) {

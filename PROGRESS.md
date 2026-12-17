@@ -97,7 +97,7 @@ Milestone 17 is in progress. Staff roles and cashier workflows.
 
 - [x] Add account tooling and an additive Prisma migration for staff, audit fields, shifts and payments.
 - [x] Require staff sign-in on general devices and restrict actions by role. Preserve separate KDS pairing.
-- [ ] Open, reconcile and close a drawer. Record manual payments against accepted totals and require payment for handoff.
+- [x] Open, reconcile and close a drawer. Record manual payments against accepted totals and require payment for handoff.
 - [ ] Verify permissions, concurrency, financial totals, restart persistence and UI workflows.
 
 Complete receiving, waste, counts and stock reconciliation in the full inventory milestone.
@@ -177,3 +177,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Milestone 17 database and CLI checkpoint. Applied migrations on disposable PostgreSQL, initialized demo orders, created and listed all four roles. Server type check passed. Shared database deployment pending.
 
 - 2026-12-16 — Enabled device-bound employee sessions, server-side role checks and order event attribution. Build, lint and disposable Chrome/API tests passed for all roles, restricted KDS, session binding and kitchen data isolation. Drawer and payments pending.
+
+- 2026-12-16 — Implemented a single drawer with one owner, manager close, one full manual payment per order, tendered cash, change and closing differences. Eleven Node tests and browser checks passed, including concurrent openings, duplicate collection, stale closes, paid handoff, role revocation and menu/KDS regressions. Pending shared upgrade, restart check and investigation of a pg deprecation warning.

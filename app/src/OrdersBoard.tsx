@@ -25,9 +25,9 @@ function identification(order: RestaurantOrder) {
   return order.customer === "Walk-in" ? "Balcão" : order.customer.replace(/^Table /, "Mesa ")
 }
 
-type Actions = { online: boolean; clock: number; finish: (id: string) => Promise<void> }
+type Actions = { receive?: (id: string) => void; online: boolean; clock: number; finish: (id: string) => Promise<void> }
 
-function OrderRow({ order, online, clock, finish }: Actions & { order: RestaurantOrder }) {
+function OrderRow({ order, online, clock, finish, receive }: Actions & { order: RestaurantOrder }) {
   const [saving, setSaving] = useState(false)
   const ready = order.status === "ready"
   const remaining = timeUntil(order.promisedAt, clock)
@@ -49,8 +49,9 @@ function OrderRow({ order, online, clock, finish }: Actions & { order: Restauran
         {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
       </div>)}
     </div>
-    <strong className="order-total">{money(order.total)}</strong>
-    {ready && <button className="primary" disabled={!online || saving} onClick={async () => {
+    <div className="order-total"><strong>{money(order.total)}</strong><small className={order.paid ? "paid" : ""}>{order.paid ? "Pago" : "A receber"}</small></div>
+    {!order.paid && receive && <button disabled={!online} onClick={() => receive(order.id)}>Receber</button>}
+    {ready && order.paid && <button className="primary" disabled={!online || saving} onClick={async () => {
       setSaving(true)
       try { await finish(order.id) } finally { setSaving(false) }
     }}>{saving ? "Finalizando…" : "Finalizar pedido"}</button>}

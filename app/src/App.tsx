@@ -1,3 +1,5 @@
+import CashBoard from "./CashBoard"
+import type { Drawer } from "./cash"
 import StaffLogin from "./StaffLogin"
 import { permissions, roles, type Employee } from "./staff"
 import MenuManager from "./MenuManager"
@@ -104,6 +106,8 @@ function openDialog(dialog: HTMLDialogElement | null) {
 }
 
 function App() {
+  const [cash, setCash] = useState<Drawer | null>(null)
+  const [selectedOrder, setSelectedOrder] = useState("")
   const [locked, setLocked] = useState(false)
   const [staff, setStaff] = useState<Employee | null>(null)
   const [assigned, setAssigned] = useState<Station | null | undefined>(undefined)
@@ -115,7 +119,7 @@ function App() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
-  const [activeView, setActiveView] = useState<"orders" | "kitchen" | "menu">("orders")
+  const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu">("orders")
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [customer, setCustomer] = useState("")
   const [source, setSource] = useState<OrderSource>("Counter")
@@ -131,7 +135,8 @@ function App() {
       if (!stopped) setDemo(false)
     })
     const unsubscribe = watchOrders(
-      (latest, station, published, employee) => {
+      (latest, station, published, employee, drawer) => {
+        setCash(drawer)
         setStaff(employee)
         setMenu(published)
         setAssigned(station)
@@ -289,6 +294,7 @@ function App() {
         <nav aria-label="Visualização">
           <button aria-pressed={activeView === "orders"} onClick={() => setActiveView("orders")}>Pedidos</button>
           {access.prepare && <button aria-pressed={activeView === "kitchen"} onClick={() => setActiveView("kitchen")}>Cozinha</button>}
+          {access.cash && <button aria-pressed={activeView === "cash"} onClick={() => { setSelectedOrder(""); setActiveView("cash") }}>Caixa</button>}
           {menu.canEdit && <button aria-pressed={activeView === "menu"} onClick={() => setActiveView("menu")}>Cardápio</button>}
         </nav>
         <Connection state={apiState} />
@@ -298,11 +304,14 @@ function App() {
         {apiError && (activeView !== "kitchen" || apiState === "offline") && <div className="alert" role="alert">{apiError}
           <button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</button>
         </div>}
-        {access.prepare && activeView === "kitchen"
+        {access.cash && activeView === "cash"
+          ? <CashBoard orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={selectedOrder} />
+          : access.prepare && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />
           : <OrdersBoard key={lastCreated} orders={activeOrders} clock={clock} online={apiState === "online"}
+              receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
               create={() => setShowNewOrder(true)} finish={advanceOrder} />}
-        <footer>Protótipo local {access.manage && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
+        <footer>Protótipo local {access.manage && !cash && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
       </main>}
 
       {showNewOrder && <dialog ref={openDialog} aria-labelledby="new-title" onCancel={event => {

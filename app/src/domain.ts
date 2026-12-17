@@ -24,6 +24,7 @@ export interface OrderLine {
 }
 
 export interface RestaurantOrder {
+  paid?: boolean
   menuVersion?: number
   id: string
   number: string
@@ -38,7 +39,7 @@ export interface RestaurantOrder {
   stationTasks: StationTask[]
 }
 
-export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks">
+export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid">
 
 
 export function stationsForOrder(order: RestaurantOrder): Station[] {

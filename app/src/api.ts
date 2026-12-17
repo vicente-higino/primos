@@ -1,3 +1,4 @@
+import type { CashCommand, Drawer } from "./cash"
 import type { Employee } from "./staff"
 const sessionKey = "primos-staff"
 function staffHeaders(): Record<string, string> {
@@ -91,7 +92,7 @@ export async function pairDevice(pairingCode: string, deviceName: string, statio
 
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
 export function watchOrders(
-  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null) => void,
+  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null, cash: Drawer | null) => void,
   onOffline: () => void,
   onLocked: () => void,
   onUnauthorized: () => void,
@@ -132,12 +133,12 @@ export function watchOrders(
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
-          onSnapshot(queue.orders, queue.station, menu, queue.staff)
+          onSnapshot(queue.orders, queue.station, menu, queue.staff, queue.cash)
         }
       }
     } catch (error) {
@@ -189,4 +190,8 @@ export function resetDemoOrders(): Promise<RestaurantOrder[]> {
 
 export function publishProduct(version: number, product: unknown) {
   return request<Menu>("/api/menu", { method: "POST", body: JSON.stringify({ version, product }) })
+}
+
+export function recordCash(command: CashCommand) {
+  return request("/api/cash", { method: "POST", body: JSON.stringify(command) })
 }

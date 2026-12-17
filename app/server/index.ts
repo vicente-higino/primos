@@ -1,3 +1,4 @@
+import { CashError, drawer, recordCash } from "./cash.ts"
 import { employee, signIn, signOut } from "./access.ts"
 import { permissions } from "../src/staff.ts"
 import { currentMenu, ensureMenu, MenuConflict, MenuInvalid, publish } from "./menu.ts"
@@ -148,7 +149,7 @@ function validateOrder(order: unknown): string | null {
 }
 
 function kitchenView(order: RestaurantOrder) {
-  return { ...order, customer: "", total: 0 }
+  return { ...order, customer: "", total: 0, paid: undefined }
 }
 
 const serverHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -246,11 +247,27 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     const version = assigned || !access?.sell ? null : (await db.menuRevision.findFirstOrThrow({
       orderBy: { version: "desc" }, select: { version: true },
     })).version
-    return send(response, 200, { station: assigned, orders, version, staff })
+    const cash = access?.cash && staff ? await drawer(staff) : null
+    return send(response, 200, { station: assigned, orders, version, staff, cash })
   }
   const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
   if (assigned && (request.method !== "PATCH" || stationMatch?.[2] !== assigned)) {
     return send(response, 403, { error: "Esta tela só pode atualizar a própria estação." })
+  }
+  if (request.method === "POST" && path === "/api/cash") {
+    if (!staff || !access?.cash) return forbidden()
+    try {
+      const body = await readJson(request)
+      if (!isRecord(body)) return send(response, 400, { error: "Dados inválidos." })
+      await recordCash(body, staff, device.id)
+      ordersChanged()
+      return send(response, 200, { ok: true })
+    } catch (error) {
+      if (error instanceof CashError) return send(response, 409, { error: error.message })
+      if (isRecord(error) && error.code === "P2002") return send(response, 409, { error: "Caixa já aberto ou pagamento já registrado." })
+      if (error instanceof SyntaxError) return send(response, 400, { error: "Dados inválidos." })
+      throw error
+    }
   }
   if (path === "/api/menu" && device) {
     if (!access?.sell) return forbidden()
@@ -274,6 +291,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   }
   if (request.method === "POST" && path === "/api/demo/reset") {
     if (!access?.manage) return forbidden()
+    if (await db.cashShift.count()) return send(response, 409, { error: "O histórico do caixa impede a restauração." })
     if (!demo) return send(response, 403, { error: "A restauração só está disponível na base de demonstração." })
     try {
       const orders = await restoreDemoOrders()
