@@ -2,9 +2,9 @@
 
 ## Current roadmap
 
-**Milestone 21 — Touch-friendly order entry (in progress)**
+**Milestone 21 — Touch-friendly order entry (software complete)**
 
-Inventory follows in Milestone 22 and delivery areas in Milestone 23. Physical restaurant Wi-Fi testing remains open.
+Next is Milestone 22 — Inventory management (Estoque), followed by delivery areas in Milestone 23. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -125,16 +125,18 @@ Scope for the restaurant's own delivery team
 - [x] Distinguish prepaid orders from payment on delivery. Track change and money collected by each courier, reconcile with Caixa and prevent duplicate payments.
 - [x] Verify prepaid, cash-on-delivery and failed deliveries across Pedidos, Cozinha, Entregas and Caixa, including reconnects and restart recovery. Keep dispatch usable on-site without external provider integrations.
 
+### Milestone 21 — Touch-friendly order entry (Novo pedido)
+
+- [x] Rework the entire order flow for dine-in, pickup and delivery across all order channels. Use a full-screen workspace with the menu and cart side by side on wide displays and an easily reachable cart on phones.
+- [x] Make frequent actions easy to tap. Target at least 48 × 48 CSS pixels, separate neighboring controls, show selected and disabled states clearly and preserve keyboard navigation and visible focus.
+- [x] Make it easy to choose a channel and order type, enter customer details, browse categories, search products and adjust quantities. Use appropriate mobile keyboards for phone numbers, fees, arrival time and change.
+- [x] Provide large, labeled controls for required choices, combos, pizza halves, ingredient removals, extras and kitchen notes. Show price changes, selection limits and missing choices next to the relevant item.
+- [x] Keep the total and submit action reachable without covering fields or the last cart item. Support reviewing and editing separate versions of the same product, recovering from accidental removal and preventing duplicate submissions.
+- [x] Verify complete orders with phone, tablet and cashier touch emulation, including portrait and landscape, reduced viewport height for the on-screen keyboard, rapid taps, unavailable products and reconnects. Check totals, delivery fees and KDS instructions against the submitted order.
+
+- [ ] Follow up on site with physical touchscreens, native mobile keyboards and restaurant Wi-Fi.
+
 ## Upcoming milestones
-
-**Milestone 21 — Touch-friendly order entry (Novo pedido)**
-
-- [ ] Rework the entire order flow for dine-in, pickup and delivery across all order channels. Use a full-screen workspace with the menu and cart side by side on wide displays and an easily reachable cart on phones.
-- [ ] Make frequent actions easy to tap. Target at least 48 × 48 CSS pixels, separate neighboring controls, show selected and disabled states clearly and preserve keyboard navigation and visible focus.
-- [ ] Make it easy to choose a channel and order type, enter customer details, browse categories, search products and adjust quantities. Use appropriate mobile keyboards for phone numbers, fees, arrival time and change.
-- [ ] Provide large, labeled controls for required choices, combos, pizza halves, ingredient removals, extras and kitchen notes. Show price changes, selection limits and missing choices next to the relevant item.
-- [ ] Keep the total and submit action reachable without covering fields or the last cart item. Support reviewing and editing separate versions of the same product, recovering from accidental removal and preventing duplicate submissions.
-- [ ] Verify complete orders on phone, tablet and cashier touchscreens, including portrait and landscape, the on-screen keyboard, rapid taps, unavailable products and reconnects. Check totals, delivery fees and KDS instructions against the submitted order.
 
 **Milestone 22 — Inventory management (Estoque)**
 
@@ -253,3 +255,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Replaced the small order dialog with a full-screen catalog and cart, compact phone navigation, customer and delivery details, touch quantity and extra controls, and undo for the last removed line. Build, lint and 15 unit tests passed. Browser verification is in progress.
 
 - 2026-12-17 — Touch checks exposed an undo bug that restored zero units. Fixed it by retaining the original cart line and added tests for independent versions, quantity, position and capacity. Shared channel labels with Pedidos and fixed search sizing. Build, lint and 17 tests passed. Final browser rerun pending.
+
+- 2026-12-17 — Verified Milestone 21. Build, lint, 17 unit tests and the PostgreSQL reporting check passed. Nine Chrome scenarios used disposable databases across 320–1280 px. Confirmed a R$75 pickup with two customized and one plain burger after undo, reconnect and a lost response, R$88.50 pizza, R$98 combo and R$26.75 delivery. Checked KDS instructions, stale and unavailable products, permission boundaries, manager reports, cashier shifts, dispatch, restarts and handoff. Physical devices and native keyboards remain unverified. Drafts are in memory only.
