@@ -22,9 +22,9 @@ function identification(order: RestaurantOrder) {
   return order.customer === "Walk-in" ? "Balcão" : order.customer.replace(/^Table /, "Mesa ")
 }
 
-type Actions = { manage: boolean; correct: (order: RestaurantOrder, action: CorrectionAction) => void; receive?: (id: string) => void; online: boolean; clock: number; finish: (id: string) => Promise<void> }
+type Actions = { reorder: (order: RestaurantOrder) => void; manage: boolean; correct: (order: RestaurantOrder, action: CorrectionAction) => void; receive?: (id: string) => void; online: boolean; clock: number; finish: (id: string) => Promise<void> }
 
-function OrderRow({ order, online, clock, finish, receive, manage, correct }: Actions & { order: RestaurantOrder }) {
+function OrderRow({ order, online, clock, finish, receive, manage, correct, reorder }: Actions & { order: RestaurantOrder }) {
   const [saving, setSaving] = useState(false)
   const closed = order.canceled || order.status === "completed"
   const local = !order.delivery || ["waiting","assigned","returned"].includes(order.delivery.state)
@@ -66,6 +66,7 @@ function OrderRow({ order, online, clock, finish, receive, manage, correct }: Ac
         {!closed && local && !ready && (manage || (!order.paid && order.status === "new")) &&
           <button disabled={!online} onClick={() => correct(order, "edit")}>Corrigir itens</button>}
         {manage && local && !closed && <button disabled={!online} className="caution" onClick={() => correct(order, "cancel")}>Cancelar pedido</button>}
+        {closed && !order.customerId && <button disabled={!online} onClick={() => reorder(order)}>Repetir pedido</button>}
         {manage && order.status === "completed" && !!order.receipt?.remaining &&
           <button disabled={!online} className="caution" onClick={() => correct(order, "refund")}>Reembolsar</button>}
       </div>
@@ -73,7 +74,7 @@ function OrderRow({ order, online, clock, finish, receive, manage, correct }: Ac
   </article>
 }
 
-export default function OrdersBoard({ orders, history, menu, shiftId, newId, create, ...actions }: Omit<Actions, "correct"> & { history: RestaurantOrder[]; menu: Menu; shiftId?: number; newId: () => string; orders: RestaurantOrder[]; create: () => void }) {
+export default function OrdersBoard({ customers, orders, history, menu, shiftId, newId, create, ...actions }: Omit<Actions, "correct"> & { customers: () => void; history: RestaurantOrder[]; menu: Menu; shiftId?: number; newId: () => string; orders: RestaurantOrder[]; create: () => void }) {
   const [closed, setClosed] = useState(false)
   const [change, setChange] = useState<{ order: RestaurantOrder; action: CorrectionAction }>()
   const [notice, setNotice] = useState("")
@@ -81,16 +82,17 @@ export default function OrdersBoard({ orders, history, menu, shiftId, newId, cre
   const [status, setStatus] = useState<OrderStatus | "">("")
   const search = normalize(query)
   const visible = (closed ? history : orders).filter(order => (!status || order.status === status)
-    && normalize("#" + order.number + " " + identification(order)).includes(search))
+    && normalize("#" + order.number + " " + identification(order) + " " + (order.delivery?.phone ?? "")).includes(search))
     .sort((a, b) => Number(b.status === "ready") - Number(a.status === "ready") || Date.parse(a.createdAt) - Date.parse(b.createdAt))
   return <>
     <div className="heading">
       <h1>{closed ? "Histórico de pedidos" : "Pedidos"}</h1>
+      <button disabled={!actions.online} onClick={customers}>Clientes</button>
       <button aria-pressed={closed} onClick={() => { setClosed(!closed); setStatus(""); setQuery("") }}>{closed ? "Voltar à fila" : "Histórico"}</button>
       <button className="primary" disabled={!actions.online} onClick={create}>Novo pedido</button>
     </div>
     <div className="order-search">
-      <SearchField label="Buscar pedido" placeholder="Número, nome ou mesa" value={query} update={setQuery} />
+      <SearchField label="Buscar pedido" placeholder="Número, nome, mesa ou telefone" value={query} update={setQuery} />
       {!closed && <div className="stations" role="group" aria-label="Situação do pedido">
         {(["", "new", "preparing", "ready"] as const).map(value =>
           <button key={value} aria-pressed={status === value} onClick={() => setStatus(value)}>

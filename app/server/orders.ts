@@ -48,7 +48,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
   const { id, number, source, orderType, customer, status, stationTasks } = row
   if (orderType !== "Dine in" && orderType !== "Pickup" && orderType !== "Delivery") throw new Error("Invalid order type")
   return {
-    id, number, source, orderType, customer, status, stationTasks, paid, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
+    id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
     lines: row.lines.map(({ id, name, quantity, notes, stations, parts, productId, choices }) =>
       ({ id, name, quantity, stations, changes: choices as Record<string, string> | undefined ?? undefined, productId: productId ?? undefined, ...(Array.isArray(parts) ? { parts: parts.filter(isPart) } : {}), ...(notes === null ? {} : { notes }) })),
@@ -77,7 +77,7 @@ export async function listOrders(deliveryOnly = false) {
 
 export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
   return {
-    ...order, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined,
+    ...order, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined,
     lines: order.lines.filter(line => line.stations.includes(station)),
     stationTasks: order.stationTasks.filter(task => station === "Packing" || task.station === station),
   }
@@ -100,7 +100,7 @@ async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?:
   const routed = new Set(order.lines.flatMap(line => line.stations))
   return present(await tx.order.create({
     data: {
-      id, customer, orderType, source, status, total, number, menuVersion: order.menuVersion,
+      id, customer, customerId: order.customerId, orderType, source, status, total, number, menuVersion: order.menuVersion,
       createdAt: new Date(order.createdAt), promisedAt: new Date(order.promisedAt),
       lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts, productId, changes }, position) =>
         ({ id, name, notes, quantity, stations, position, productId, choices: changes, ...(parts ? { parts } : {}) })) },
@@ -124,6 +124,14 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
         include,
       })
       if (existing) return present(existing)
+    }
+    if (order.customerId !== undefined) {
+      if (kiosk || !Number.isSafeInteger(order.customerId) || !Number.isSafeInteger(order.customerVersion))
+        throw new MenuInvalid("Confira o cadastro do cliente.")
+      const [profile] = await tx.$queryRaw<{name:string; version:number}[]>
+        `SELECT name, version FROM "Customer" WHERE id = ${order.customerId} FOR SHARE`
+      if (!profile || profile.version !== order.customerVersion || profile.name !== order.customer)
+        throw new MenuInvalid("Cadastro alterado. Selecione o cliente novamente.")
     }
     const state = await tx.serviceState.update({ where: { id: 1 }, data: { lastNumber: { increment: 1 } } })
     const menu = await currentMenu(tx)

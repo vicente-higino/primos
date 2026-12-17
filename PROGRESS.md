@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-Milestones 26 and 25 are software verified. Next is Milestone 27 followed by 24. Pause after inventory. Physical restaurant Wi-Fi testing remains open.
+Milestones 26, 25 and 27 are software verified. Next is Milestone 24. Pause after inventory. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -167,12 +167,12 @@ Scope for the restaurant's own delivery team
 - [x] Keep saved areas and defaults available on-site for manual selection when maps or address lookup are offline. Preserve the accepted fee and promised arrival on existing orders when settings change.
 - [x] Verify default and area-specific pricing, boundary addresses, offline selection and reconciliation with Caixa.
 
+### Milestone 27 — Customer database and order history (software verified)
+
+- [x] Find returning customers by name or phone, maintain delivery addresses and review previous orders.
+- [x] Let staff start a new order from a previous one and review current prices, customizations and availability before submitting.
+
 ## Upcoming milestones
-
-**Milestone 27 — Customer database and order history**
-
-- [ ] Find returning customers by name or phone, maintain delivery addresses and review previous orders.
-- [ ] Let staff start a new order from a previous one and review current prices, customizations and availability before submitting.
 
 **Milestone 24 — Inventory management (Estoque)**
 
@@ -209,6 +209,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance, inventory and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-17 — Milestone 27 verified. Added opt-in profile linking, normalized phone and name search, multiple addresses and immutable order contact snapshots. Repeat orders use current channel prices and flag changed or unavailable choices. No automatic merging of historical orders. Build, lint, 24 unit tests, two isolated PostgreSQL checks and Chrome profile, history, repeat, price and address changes and KDS exclusion passed. Migration 014 tested in isolation. Next is inventory.
 
 - 2026-12-17 — Milestone 25 verified. Added immutable delivery plans, local street search, tap and coordinate polygons, explicit coverage review and authoritative quotes. The bundled ODbL extract covers Jardim América and surroundings only. House numbers require a pin or manual choice. Manual pricing remains until first publication. Build, lint, 22 unit tests, isolated PostgreSQL day cutoff, plan race and cashier reconciliation checks passed. Chrome verified 1130 px drawing, 375 px pin matching and manual selection with the map blocked, disable and retained order details. Migration 013 tested in isolation. Next is Milestone 27.
 

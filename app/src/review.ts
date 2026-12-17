@@ -3,7 +3,7 @@ import type { Menu } from "./catalog.ts"
 import { available, previewLine, type Draft } from "./recipes.ts"
 
 // Never invent selections for a historical line. Show anything that needs rebuilding.
-export function reviewOrder(order: RestaurantOrder, menu: Menu, newId: () => string) {
+export function reviewOrder(order: RestaurantOrder, menu: Menu, newId?: () => string) {
   const items = menu.items.filter(i => available(i, menu.items)).map(i => ({ ...i, base: i.prices[order.source] ?? i.base }))
   const lines: Draft[] = []
   const warnings: string[] = []
@@ -14,7 +14,7 @@ export function reviewOrder(order: RestaurantOrder, menu: Menu, newId: () => str
       warnings.push(label + " indisponível. Escolha um substituto.")
       continue
     }
-    const draft = { id: newId(), productId: item.id, name: item.name, quantity: line.quantity,
+    const draft = { id: newId?.() ?? line.id, productId: item.id, name: item.name, quantity: line.quantity,
       changes: line.changes ?? {}, notes: line.notes }
     try {
       previewLine(draft, items)

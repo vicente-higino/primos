@@ -70,6 +70,9 @@ model MenuRevision {
 }
 
 model Order {
+  customerId Int?
+  profile Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  @@index([customerId])
   revision Int @default(0)
   canceledAt DateTime? @db.Timestamptz(3)
   corrections OrderCorrection[]
@@ -363,4 +366,16 @@ model DeliveryPlan {
   actor String
   deviceId String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model Customer {
+  id Int @id @default(autoincrement())
+  version Int @default(1)
+  name String
+  searchName String
+  phone String @unique
+  addresses Json
+  actor String
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  orders Order[]
 }

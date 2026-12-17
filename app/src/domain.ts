@@ -35,6 +35,8 @@ export interface Correction {
 }
 
 export interface RestaurantOrder {
+  customerId?: number
+  customerVersion?: number
   revision?: number
   canceled?: boolean
   corrections?: Correction[]

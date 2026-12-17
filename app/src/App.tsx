@@ -1,3 +1,6 @@
+import CustomerBook from "./CustomerBook"
+import type { Customer, Address } from "./customers"
+import { reviewOrder } from "./review"
 import { openDialog } from "./dialog"
 import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
@@ -16,11 +19,11 @@ import { permissions, roles, type Employee } from "./staff"
 import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
 import OrdersBoard from "./OrdersBoard"
-import { stationNames, sourceLabels, typeLabels } from "./ticketLabels"
+import { money, stationNames, sourceLabels, typeLabels } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
-import { type QueueNotice, logout, advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
+import { ApiError, type QueueNotice, logout, advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
 import { available, draftTotal, previewLine, type Draft } from "./recipes"
 import { stations } from "./domain"
@@ -141,6 +144,10 @@ function App() {
   const [lastCreated, setLastCreated] = useState("")
   const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu" | "manager" | "delivery">("orders")
   const [showNewOrder, setShowNewOrder] = useState(false)
+  const [book, setBook] = useState(false)
+  const [profile, setProfile] = useState<Customer>()
+  const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
+  const repeat = proposal?.previous
   const [customer, setCustomer] = useState("")
   const [source, setSource] = useState<OrderSource>("Counter")
   const [orderType, setOrderType] = useState<RestaurantOrder["orderType"]>("Dine in")
@@ -155,6 +162,8 @@ function App() {
     pendingId.current = ""
     setLastCreated(id)
     setShowNewOrder(false)
+    setProfile(undefined)
+    setProposal(undefined)
     setCustomer("")
     setDelivery(blankDelivery)
     setDraft([])
@@ -199,6 +208,9 @@ function App() {
         setActiveView("orders")
         setLastCreated("")
         setSelectedOrder("")
+        setProfile(undefined)
+        setProposal(undefined)
+        setBook(false)
         setCustomer("")
         setDelivery(blankDelivery)
         setSource("Counter")
@@ -281,6 +293,35 @@ function App() {
     }
     setShowNewOrder(true)
   }
+  function selectCustomer(c: Customer, address?: Address, previous?: RestaurantOrder) {
+    if (!menu || pendingId.current) return
+    if (previous) { setProposal({ previous, customer:c, address }); return }
+    const input = { ...blankDelivery, phone:c.phone, address:address?.address ?? "", reference:address?.reference ?? "" }
+    setDelivery(plan.version ? locate(plan,input) : input)
+    setCustomer(c.name)
+    setProfile(c)
+    if (address) setOrderType("Delivery")
+    setBook(false)
+    setShowNewOrder(true)
+  }
+  function acceptRepeat() {
+    if (!proposal || !menu || !repeating || pendingId.current) return
+    const { previous, customer:c, address } = proposal
+    const info = { ...blankDelivery, phone:c?.phone ?? previous.delivery?.phone ?? "",
+      address:c ? address?.address ?? "" : previous.delivery?.address ?? "",
+      reference:c ? address?.reference ?? "" : previous.delivery?.reference ?? "" }
+    setDelivery(plan.version ? locate(plan,info) : info)
+    setCustomer(c?.name ?? previous.customer)
+    setProfile(c)
+    setSource(previous.source)
+    setOrderType(previous.orderType)
+    setDraft(repeating.lines.map(line => ({ ...line, id:createLocalId() })))
+    setCartMenu(menu)
+    setProposal(undefined)
+    setBook(false)
+    setShowNewOrder(true)
+  }
+  const repeating = repeat ? reviewOrder(repeat, menu) : null
   const stale = cartMenu !== null && cartMenu.version !== menu.version
   const catalog = (cartMenu ?? menu).items
   const items = catalog.filter(item => available(item, catalog))
@@ -328,6 +369,7 @@ function App() {
       id: pendingId.current || createLocalId(),
       menuVersion: menu.version,
       source,
+      customerId: profile?.id, customerVersion: profile?.version,
       customer: customer.trim() || (orderType === "Dine in" ? "Mesa sem identificação" : "Cliente"),
       orderType,
       lines,
@@ -344,6 +386,7 @@ function App() {
       confirmOrder(order.id)
     } catch (error) {
       if (pendingId.current !== order.id) return
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) pendingId.current = ""
       setApiError(error instanceof Error ? error.message : "Não foi possível salvar o pedido.")
     } finally {
       submitting.current = false
@@ -398,7 +441,7 @@ function App() {
           ? <CashBoard key={counter ? lastCreated : "general"} dedicated={counter} couriers={couriers} orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={counter ? lastCreated : selectedOrder} />
           : access.prepare && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />
-          : <OrdersBoard key={lastCreated} menu={menu} newId={createLocalId} manage={access.manage}
+          : <OrdersBoard reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} menu={menu} newId={createLocalId} manage={access.manage}
               history={orders.filter(o => o.canceled || o.status === "completed")} shiftId={cash && !cash.closedAt ? cash.id : undefined} orders={activeOrders} clock={clock} online={apiState === "online"}
               receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
               create={() => { if (plan.version && delivery.areaVersion === undefined) setDelivery(locate(plan,delivery)); setShowNewOrder(true) }} finish={advanceOrder} />}
@@ -411,7 +454,7 @@ function App() {
       }}><form noValidate className="new-order-modal" onKeyDown={event => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
       }} onSubmit={createOrder}>
-        <MenuPicker startDetails={dispatch} key={(cartMenu ?? menu).version} menuItems={items} lines={draft} update={lines => {
+        <MenuPicker startDetails={dispatch || !!profile} key={(cartMenu ?? menu).version} menuItems={items} lines={draft} update={lines => {
           setDraft(lines)
           setCartMenu(lines.length ? cartMenu ?? menu : null)
         }} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
@@ -424,7 +467,13 @@ function App() {
             </div>}
             {apiError && <p className="modal-error" role="alert">{apiError}</p>}
           </>}>
-          <label className="field-label">Nome ou identificação<input value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
+          {!terminal && <div className="action-line">
+            <button type="button" onClick={() => setBook(true)} disabled={savingOrder}>{profile ? "Trocar cliente" : "Buscar cliente"}</button>
+            {profile && <button type="button" onClick={() => {
+              setProfile(undefined); setCustomer(""); setDelivery(plan.version ? locate(plan,blankDelivery) : blankDelivery)
+            }}>Desvincular</button>}
+          </div>}
+          <label className="field-label">Nome ou identificação<input readOnly={!!profile} value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
           <div className="form-row">
             {!counter && <label className="field-label">Canal
               <select value={source} onChange={event => setSource(event.target.value as OrderSource)}>
@@ -440,6 +489,25 @@ function App() {
           {shipping && <DeliveryFields plan={plan} value={delivery} update={setDelivery} total={total} />}
         </MenuPicker>
       </form></dialog>}
+      {book && !terminal && <CustomerBook orders={orders} online={apiState === "online"} close={() => setBook(false)}
+        initial={profile} select={selectCustomer} seed={{ name:customer, phone:delivery.phone, addresses:delivery.address
+          ? [{ label:"Casa", address:delivery.address, reference:delivery.reference }] : [] }} />}
+      {repeat && repeating && <dialog ref={openDialog} aria-labelledby="repeat-title" onCancel={() => setProposal(undefined)}>
+        <div className="review-content">
+          <h2 id="repeat-title">Repetir #{repeat.number}</h2>
+          {!!draft.length && <strong className="late">Ao continuar, o rascunho atual será substituído.</strong>}
+          <p>Pedido anterior · {money(repeat.total)}. Confira os preços de hoje e as opções antes de enviar.</p>
+          {repeating.lines.map(line => <p key={line.id}>{line.quantity}× {line.name} · {money(previewLine(line,repeating.items).price*line.quantity)}
+            {line.notes && " · " + line.notes}</p>)}
+          {repeating.warnings.map((w,i) => <strong key={i} className="late">{w}</strong>)}
+          <strong>Itens disponíveis · {money(draftTotal(repeating.lines,repeating.items))}</strong>
+          {repeat.orderType === "Delivery" && <p>Confirme endereço, taxa e recebimento em Dados.</p>}
+          <div className="action-line">
+            <button onClick={() => setProposal(undefined)}>Voltar</button>
+            <button className="primary" disabled={savingOrder || apiState !== "online"} onClick={acceptRepeat}>Revisar no pedido</button>
+          </div>
+        </div>
+      </dialog>}
     </div>
   )
 }

@@ -1,5 +1,7 @@
 import { acceptsOrder, canSignIn, terminals } from "../src/terminals.ts"
 import { kioskMenu, terminalAllows } from "./terminals.ts"
+import { CustomerError, findCustomers, saveCustomer } from "./customers.ts"
+import type { ProfileInput } from "../src/customers.ts"
 import { deliveryPlan, publishAreas } from "./areas.ts"
 import { DeliveryError, dispatch, manageCourier } from "./delivery.ts"
 import { manage, ManagementError, managerData } from "./manager.ts"
@@ -154,7 +156,7 @@ function validateOrder(order: unknown): string | null {
 }
 
 function kitchenView(order: RestaurantOrder) {
-  return { ...order, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined }
+  return { ...order, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined }
 }
 
 const serverHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -253,6 +255,22 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   if (request.method === "GET" && path === "/api/events") {
     subscribe(response, device.id, staff ? hashToken(token).toString("hex") : undefined)
     return
+  }
+  if (request.method === "POST" && path === "/api/customers") {
+    if (!staff || !access?.sell || terminal) return forbidden()
+    try {
+      const body = await readJson(request)
+      if (!isRecord(body)) return send(response, 400, { error: "Dados inválidos." })
+      if (body.action === "search") return send(response, 200, await findCustomers(body.query, body.offset))
+      if (body.action !== "save" || !isRecord(body.profile)) return send(response, 400, { error: "Cadastro inválido." })
+      const saved = await saveCustomer(body.profile as ProfileInput, staff.login)
+      ordersChanged()
+      return send(response, 200, saved)
+    } catch (error) {
+      if (error instanceof CustomerError) return send(response, 409, { error: error.message })
+      if (error instanceof SyntaxError) return send(response, 400, { error: "Dados inválidos." })
+      throw error
+    }
   }
   if (request.method === "POST" && path === "/api/areas") {
     if (!staff || !access?.manage || terminal) return forbidden()
@@ -417,7 +435,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       const problem = validateOrder(order)
       if (problem) return send(response, 400, { error: problem })
       const sale = order as NewRestaurantOrder
-      if (terminal && !acceptsOrder(terminal, sale)) return forbidden()
+      if (terminal && (sale.customerId !== undefined || !acceptsOrder(terminal, sale))) return forbidden()
       if (kiosk) {
         sale.customer = "Totem"
         sale.createdAt = new Date().toISOString()
