@@ -2,9 +2,9 @@
 
 ## Current roadmap
 
-**Milestone 16 — Pedidos and Cozinha (software complete)**
+**Milestone 17 — Staff roles and cashier workflows (software complete)**
 
-Milestone 17 is in progress. Staff roles and cashier workflows.
+Proposed next milestone is cashier corrections and shift history. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -26,7 +26,7 @@ Milestone 17 is in progress. Staff roles and cashier workflows.
 - [x] Move an order to ready only after all station tickets are ready.
 - [x] Convert the API, dev runner, and device CLI to TypeScript with strict server type-checking.
 - [x] Replace unsupported SQLite transaction calls with explicit atomic transactions.
-- [ ] Add integrations, cashier, delivery dispatch, and inventory in separate milestones.
+- [ ] Add integrations, delivery dispatch, and inventory in separate milestones.
 
 ### Milestone 10 — PostgreSQL cutover (complete)
 
@@ -91,14 +91,18 @@ Milestone 17 is in progress. Staff roles and cashier workflows.
 - [x] Keep **KDS** locked to one station with its own queue and local demand. Preserve server-side station restrictions and Packing dependencies.
 - [x] Verify the same order across three screens from entry through preparation to handoff. Check live updates, reconnects and the controls visible on each screen.
 
-## Upcoming milestones
-
-**Milestone 17 — Staff roles and cashier workflows**
+### Milestone 17 — Staff roles and cashier workflows
 
 - [x] Add account tooling and an additive Prisma migration for staff, audit fields, shifts and payments.
 - [x] Require staff sign-in on general devices and restrict actions by role. Preserve separate KDS pairing.
 - [x] Open, reconcile and close a drawer. Record manual payments against accepted totals and require payment for handoff.
-- [ ] Verify permissions, concurrency, financial totals, restart persistence and UI workflows.
+- [x] Verify permissions, concurrency, financial totals, restart persistence and UI workflows.
+
+## Upcoming milestones
+
+**Proposed Milestone 18 — Cashier corrections and history**
+
+- [ ] Add a shift history browser, audited manager reversals, withdrawals and float adjustments. Preserve original payments and order events.
 
 Complete receiving, waste, counts and stock reconciliation in the full inventory milestone.
 
@@ -114,7 +118,7 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 
 ## Prototype boundary
 
-The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. Role-based access and external ordering, cashier, inventory, and delivery features remain future milestones.
+The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General screens require staff accounts. Paired station devices use device access. One shared drawer records manual payments only. External ordering, payment processing, fiscal issuance, inventory and delivery remain future work.
 
 ## Change log
 
@@ -179,3 +183,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Enabled device-bound employee sessions, server-side role checks and order event attribution. Build, lint and disposable Chrome/API tests passed for all roles, restricted KDS, session binding and kitchen data isolation. Drawer and payments pending.
 
 - 2026-12-16 — Implemented a single drawer with one owner, manager close, one full manual payment per order, tendered cash, change and closing differences. Eleven Node tests and browser checks passed, including concurrent openings, duplicate collection, stale closes, paid handoff, role revocation and menu/KDS regressions. Pending shared upgrade, restart check and investigation of a pg deprecation warning.
+
+- 2026-12-16 — Completed Milestone 17 software verification. Separated the payment lookup in transactional order updates and confirmed the pg driver warning no longer appears. Restart retained the employee session, drawer, payment and handoff audit. Shared PostgreSQL migration 006 preserved 15 orders, 48 order events, 104 station events, 8 devices and 3 menu revisions. No test accounts or payments were seeded on the shared database. Create personal accounts with the server CLI. Physical phone and restaurant Wi-Fi verification is still pending.

@@ -18,7 +18,7 @@ The helper creates a dedicated cluster in `app/data/pg17` on 127.0.0.1 port 5543
 ### Initialize once
 
 - **Upgrading from SQLite** — Stop the old API, back up the SQLite database including its WAL, and run `npm run db:import`. It reads schema version 4 from `app/data/restaurant.sqlite`, checks all six row counts and only commits to an empty database. Keep the source file for recovery. If reverting after new orders have arrived, reconcile those writes first.
-- **Fresh demonstration** — Run `npm run db:demo` instead. Only demo databases allow the reset command. Imported databases retain their paired devices and history.
+- **Fresh demonstration** — Run `npm run db:demo` instead. Only demo databases without cashier history allow the reset command. Imported databases retain their paired devices and history.
 
 ### Staff accounts
 
@@ -123,11 +123,21 @@ Open **Ingredientes da fila** to see units, grams and portions. A portion is one
 
 ## Pedidos and Cozinha (Milestone 16)
 
-On a paired general board, use **Pedidos** to create orders, search by number, name or table, and filter by status. Ready orders appear first. Expand **Detalhes** to check items and notes. Station progress is read-only here. Use **Finalizar pedido** at handoff once the order is ready.
+On a paired general board, use **Pedidos** to create orders, search by number, name or table, and filter by status. Ready orders appear first. Expand **Detalhes** to check items and notes. Station progress is read-only here. Use **Finalizar pedido** at handoff once the order is ready and paid.
 
 Use **Cozinha** to start and finish individual station tickets. Station counts include blocked packing tickets. The workload indicator compares unblocked tasks, including work in progress. Available tickets appear by earliest deadline, followed by blocked packing. A single order may have several tickets. The displayed age starts at order entry.
 
 Both tabs share the same device permissions. Pair a separate KDS for server-enforced station restrictions.
+
+## Caixa (Milestone 17)
+
+1. Sign in as a cashier or manager. In **Caixa**, enter the actual opening float under **Fundo inicial** and choose **Abrir caixa**. There is one shared drawer. Only the employee who opened it can register receipts. Logging out leaves the drawer open.
+2. In **Pedidos**, tap **Receber** or select an unpaid order in **Caixa**. The server uses the saved order total. Enter the cash tendered for **Dinheiro** and check **Troco**. For **Pix** or **Cartão**, confirm the external payment yourself first. Registration is manual and final. There is no payment processor, bank verification, fiscal receipt, split payment, reversal or refund flow.
+3. Record the full amount once, before or after prep. Hand off the order in **Pedidos** when it is ready and paid. Existing completed orders retain their original history. No payments are inferred from old orders.
+4. At shift end, choose **Fechar caixa**, enter the physical count, check **Diferença** and confirm. Expected cash equals the opening float plus cash sales after change. Pix and card receipts appear separately. A manager can close another employee’s drawer. Unpaid orders remain available for the next shift.
+5. The screen shows the current or most recent applicable shift. Previous shifts and payments stay in PostgreSQL. Demo reset is unavailable after the first drawer opens. Use a disposable database for repeatable checkout exercises.
+
+Use fictional accounts, credentials and orders for HTTP tests. When offline, sign out to clear the local tab. A failed logout request can leave the server session valid until expiry or account revocation.
 
 ## Menu management (Milestone 15)
 
@@ -177,4 +187,4 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
 
-Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Staff roles and cashier workflows follow. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.
+Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 14, local HTTPS with Caddy, is scheduled for final preparation before launch.

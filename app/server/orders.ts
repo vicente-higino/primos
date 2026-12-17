@@ -9,7 +9,6 @@ import { db } from "./db.ts"
 type Audit = { actor?: string; deviceId: string }
 type Tx = Prisma.TransactionClient
 const include = {
-  payment: { select: { orderId: true } },
   lines: { orderBy: { position: "asc" } },
   stationTasks: { select: { station: true, status: true }, orderBy: { station: "asc" } },
 } satisfies Prisma.OrderInclude
@@ -40,19 +39,24 @@ function priceOrder(order: NewRestaurantOrder, items: (Product | MenuItem)[], fi
   return { ...order, lines, total: total / 100 }
 }
 
-function present(row: Prisma.OrderGetPayload<{ include: typeof include }>): RestaurantOrder {
+function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid = false): RestaurantOrder {
   const { id, number, source, orderType, customer, status, stationTasks } = row
   if (orderType !== "Dine in" && orderType !== "Pickup" && orderType !== "Delivery") throw new Error("Invalid order type")
   return {
-    id, number, source, orderType, customer, status, stationTasks, paid: Boolean(row.payment), menuVersion: row.menuVersion ?? undefined,
+    id, number, source, orderType, customer, status, stationTasks, paid, menuVersion: row.menuVersion ?? undefined,
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
     lines: row.lines.map(({ id, name, quantity, notes, stations, parts, productId }) =>
       ({ id, name, quantity, stations, productId: productId ?? undefined, ...(Array.isArray(parts) ? { parts: parts.filter(isPart) } : {}), ...(notes === null ? {} : { notes }) })),
   }
 }
 
-export async function listOrders(tx: Tx = db) {
-  return (await tx.order.findMany({ include, orderBy: [{ createdAt: "desc" }, { number: "desc" }] })).map(present)
+const newest = [{ createdAt: "desc" }, { number: "desc" }] satisfies Prisma.OrderOrderByWithRelationInput[]
+
+export async function listOrders() {
+  const rows = await db.order.findMany({
+    include: { ...include, payment: { select: { orderId: true } } }, orderBy: newest,
+  })
+  return rows.map(row => present(row, Boolean(row.payment)))
 }
 
 export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
@@ -132,7 +136,7 @@ export function restoreDemoOrders() {
         promisedAt: new Date(now + order.promiseInMinutes * 60000).toISOString(),
       }, menuItems, true), order.number)
     }
-    return listOrders(tx)
+    return (await tx.order.findMany({ include, orderBy: newest })).map(row => present(row))
   })
 }
 
@@ -144,7 +148,8 @@ export function changeOrder(id: string, change: Change, audit: Audit): Promise<R
     // Lock the parent before reading tickets so parallel stations cannot miss the final ready transition.
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`
     if (!locked.length) return { error: "Order not found", statusCode: 404 }
-    const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { stationTasks: true, payment: true } })
+    const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { stationTasks: true } })
+    const payment = await tx.payment.findUnique({ where: { orderId: id }, select: { orderId: true } })
     let status = order.status
     if ("station" in change) {
       const { station, status: next } = change
@@ -165,7 +170,7 @@ export function changeOrder(id: string, change: Change, audit: Audit): Promise<R
     } else {
       if (status !== "ready" || change.status !== "completed")
         return { error: "Order status transition is not allowed", statusCode: 409 }
-      if (!order.payment) return { error: "Registre o pagamento antes de finalizar.", statusCode: 409 }
+      if (!payment) return { error: "Registre o pagamento antes de finalizar.", statusCode: 409 }
       status = "completed"
     }
     if (status !== order.status) {
@@ -173,6 +178,6 @@ export function changeOrder(id: string, change: Change, audit: Audit): Promise<R
         status, events: { create: { ...audit, fromStatus: order.status, toStatus: status } },
       } })
     }
-    return { order: present(await tx.order.findUniqueOrThrow({ where: { id }, include })) }
+    return { order: present(await tx.order.findUniqueOrThrow({ where: { id }, include }), Boolean(payment)) }
   })
 }
