@@ -70,6 +70,9 @@ model MenuRevision {
 }
 
 model Order {
+  revision Int @default(0)
+  canceledAt DateTime? @db.Timestamptz(3)
+  corrections OrderCorrection[]
   delivery Delivery?
   payments Payment[]
   menuVersion  Int?
@@ -93,6 +96,7 @@ model Order {
 }
 
 model OrderLine {
+  choices Json?
   productId String?
   id       String    @id
   orderId  String
@@ -121,6 +125,7 @@ model OrderEvent {
 }
 
 model StationTask {
+  active Boolean @default(true)
   orderId   String
   order     Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
   station   Station
@@ -186,6 +191,7 @@ model StaffSession {
 }
 
 model CashShift {
+  refunds OrderCorrection[]
   id Int @id @default(autoincrement())
   openedAt DateTime @default(now()) @db.Timestamptz(3)
   openedBy String
@@ -204,6 +210,7 @@ model CashShift {
 }
 
 model Payment {
+  refunds OrderCorrection[]
   id Int @id @default(autoincrement())
   orderId String
   reversedAt DateTime? @db.Timestamptz(3)
@@ -314,4 +321,30 @@ model DeliveryEvent {
 
   @@index([orderId, id])
   @@index([courierId])
+}
+
+model OrderCorrection {
+  id Int @id @default(autoincrement())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  revision Int
+  action String
+  reason String
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  before Json
+  beforeTotal Decimal @db.Decimal(14,2)
+  afterTotal Decimal @db.Decimal(14,2)
+  refund Decimal @db.Decimal(14,2)
+  method Method?
+  paymentId Int?
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  shiftId Int?
+  shift CashShift? @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, revision])
+  @@index([paymentId])
+  @@index([shiftId])
+  @@index([createdAt])
 }

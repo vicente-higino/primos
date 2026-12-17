@@ -11,10 +11,14 @@ type Operator = { login: string; deviceId: string; hash: string }
 
 export async function dailySales(tx: Prisma.TransactionClient = db) {
   const rows = await tx.$queryRaw<{ day: string; method: Method | null; total: Prisma.Decimal; count: number }[]>`
-    WITH local_day AS (SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date AS day)
+    WITH local_day AS (SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date AS day),
+    ledger AS (
+      SELECT id, method, amount, "paidAt" FROM "Payment" WHERE "reversedAt" IS NULL
+      UNION ALL
+      SELECT NULL, method, -refund, "createdAt" FROM "OrderCorrection" WHERE "paymentId" IS NOT NULL
+    )
     SELECT to_char(day, 'YYYY-MM-DD') AS day, method, COALESCE(sum(amount), 0) AS total, count(p.id)::int AS count
-    FROM local_day LEFT JOIN "Payment" p ON p."reversedAt" IS NULL
-      AND p."paidAt" >= (day::timestamp AT TIME ZONE 'America/Sao_Paulo')
+    FROM local_day LEFT JOIN ledger p ON p."paidAt" >= (day::timestamp AT TIME ZONE 'America/Sao_Paulo')
       AND p."paidAt" < ((day + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
     GROUP BY day, method`
   const sales = { cash: { amount: 0, count: 0 }, pix: { amount: 0, count: 0 }, card: { amount: 0, count: 0 } }

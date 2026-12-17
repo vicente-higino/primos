@@ -212,6 +212,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-17 — Milestone 26 API checkpoint. Added correction snapshots, version guards, transactionally rerouted tickets, cancellation and manager refunds in the current shift. Build, lint, 20 unit checks, an isolated PostgreSQL corrections test and the São Paulo cutoff check passed. Migration 012 applied only in isolation. Next implement Pedidos controls and verify in Chrome.
+
 - 2026-12-17 — Preserved milestone numbers and reordered the next work to 26, 25, 27, then 24. Saved the remaining roadmap for owner review after inventory. Milestone 14 stays at final rollout.
 
 - 2026-12-17 — Made touch-first design a repository guideline and scheduled the remaining interface work for Milestone 23. Moved inventory to Milestone 24 and delivery areas to Milestone 25.

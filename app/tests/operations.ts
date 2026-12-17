@@ -1,0 +1,41 @@
+import { db } from "../server/db.ts"
+import { manage } from "../server/manager.ts"
+import { ensureMenu, currentMenu } from "../server/menu.ts"
+import { restoreDemoOrders, saveOrder, changeOrder } from "../server/orders.ts"
+import { recordCash } from "../server/cash.ts"
+import { randomUUID } from "node:crypto"
+import assert from "node:assert/strict"
+
+export const isolated = process.env.PRIMOS_TEST === "1" && /^\/verify_\w+$/.test(new URL(process.env.DATABASE_URL!).pathname)
+export const audit = { actor: "gerente", deviceId: "test" }
+export const manager = { login: audit.actor, role: "manager" as const }
+
+export async function setup() {
+  assert.ok(isolated, "Use a disposable verify_ database")
+  assert.equal(await db.serviceState.count(), 0, "Use an empty migrated database")
+  await ensureMenu()
+  await restoreDemoOrders()
+  const { secret } = await manage({ action: "add", ...manager }, "terminal")
+  await recordCash({ action: "open", opening: "100" }, manager, audit.deviceId)
+  return secret!
+}
+
+export async function sale(quantity = 1) {
+  const menu = await currentMenu()
+  const item = menu.items.find(p => p.station === "Grill" && !p.groups.length)!
+  const now = new Date().toISOString()
+  return { id: randomUUID(), menuVersion: menu.version, customer: "Teste", orderType: "Pickup" as const,
+    createdAt: now, promisedAt: now, status: "new" as const, source: "Counter" as const, total: item.base * quantity,
+    lines: [{ productId: item.id, name: item.name, id: randomUUID(), quantity, stations: [item.station], changes: {} }] }
+}
+
+export async function checkout() {
+  const order = await saveOrder(await sale(), audit, false)
+  await recordCash({ action: "pay", shiftId: 1, method: "pix", orderId: order.id }, manager, audit.deviceId)
+  for (const { station } of order.stationTasks) {
+    for (const status of ["preparing", "ready"] as const)
+      assert.ok("order" in await changeOrder(order.id, { station, status }, audit))
+  }
+  assert.ok("order" in await changeOrder(order.id, { status: "completed" }, audit))
+  return order
+}

@@ -16,7 +16,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, extname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { db } from "./db.ts"
-import { changeOrder, listOrders, restoreDemoOrders, saveOrder, stationQueue, stationView } from "./orders.ts"
+import { correctOrder, CorrectionError, changeOrder, listOrders, restoreDemoOrders, saveOrder, stationQueue, stationView } from "./orders.ts"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { stations, type NewRestaurantOrder, type OrderSource, type OrderStatus, type RestaurantOrder, type Station } from "../src/domain.ts"
 
@@ -153,7 +153,7 @@ function validateOrder(order: unknown): string | null {
 }
 
 function kitchenView(order: RestaurantOrder) {
-  return { ...order, customer: "", total: 0, paid: undefined, delivery: undefined }
+  return { ...order, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined }
 }
 
 const serverHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -278,7 +278,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       return send(response, 200, { terminal, version })
     }
     const rows = assigned ? await stationQueue(assigned) : await listOrders(terminal === "Delivery")
-    const orders = staff?.role === "kitchen" ? rows.filter(o => o.status === "new" || o.status === "preparing").map(kitchenView) : rows
+    const orders = staff?.role === "kitchen" ? rows.filter(o => !o.canceled && (o.status === "new" || o.status === "preparing")).map(kitchenView) : rows
     if (path === "/api/orders") return send(response, 200, orders)
     const version = assigned || !access?.sell ? null : (await db.menuRevision.findFirstOrThrow({
       orderBy: { version: "desc" }, select: { version: true },
@@ -367,6 +367,25 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       return send(response, 500, { error: "Could not restore demo orders" })
     }
   }
+  if (request.method === "POST" && path === "/api/corrections") {
+    if (!staff || !access?.sell || terminal) return forbidden()
+    try {
+      const body = await readJson(request)
+      if (!isRecord(body) || (body.action === "edit" && validateOrder(body.order)))
+        return send(response, 400, { error: "Confira os itens do pedido." })
+      if (body.action !== "edit" && !access.manage) return forbidden()
+      await correctOrder(body, { actor: staff.login, deviceId: device.id }, access.manage,
+        body.action === "edit" ? body.order as NewRestaurantOrder : undefined)
+      ordersChanged()
+      return send(response, 200, { ok: true })
+    } catch (error) {
+      if (error instanceof MenuConflict) return send(response, 409, { error: "O cardápio mudou. Reabra o pedido." })
+      if (error instanceof CorrectionError || error instanceof MenuInvalid) return send(response, 409, { error: error.message })
+      if (error instanceof SyntaxError) return send(response, 400, { error: "Dados inválidos." })
+      throw error
+    }
+  }
+
   if (request.method === "POST" && path === "/api/orders") {
     if (!kiosk && !access?.sell) return forbidden()
     try {
@@ -406,7 +425,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       if (!nextStatus) return send(response, 400, { error: "Unknown order status" })
       const orderId = statusMatch[1]
       if (!orderId) return send(response, 400, { error: "Invalid order id" })
-      const result = await changeOrder(decodeURIComponent(orderId), { status: nextStatus }, audit)
+      const result = await changeOrder(decodeURIComponent(orderId), { status: nextStatus }, audit, isRecord(body) ? body.revision : undefined)
       if ("error" in result) return send(response, result.statusCode, { error: result.error })
       ordersChanged()
       return send(response, 200, result.order)
@@ -429,7 +448,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       if (!taskStatus) return send(response, 400, { error: "Unknown station ticket status" })
       const stationOrderId = stationMatch[1]
       if (!stationOrderId) return send(response, 400, { error: "Invalid order id" })
-      const result = await changeOrder(decodeURIComponent(stationOrderId), { station, status: taskStatus }, audit)
+      const result = await changeOrder(decodeURIComponent(stationOrderId), { station, status: taskStatus }, audit, isRecord(body) ? body.revision : undefined)
       if ("error" in result) return send(response, result.statusCode, { error: result.error })
       ordersChanged()
       return send(response, 200, assigned ? stationView(result.order, assigned) : staff?.role === "kitchen" ? kitchenView(result.order) : result.order)

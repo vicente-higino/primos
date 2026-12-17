@@ -24,7 +24,21 @@ export interface OrderLine {
   stations: Station[]
 }
 
+export interface Correction {
+  action: string
+  reason: string
+  actor: string
+  at: string
+  beforeTotal: number
+  afterTotal: number
+  refund: number
+}
+
 export interface RestaurantOrder {
+  revision?: number
+  canceled?: boolean
+  corrections?: Correction[]
+  receipt?: { id: number; method: import("./cash.ts").Method; remaining: number }
   delivery?: Delivery
   paid?: boolean
   menuVersion?: number

@@ -25,7 +25,7 @@ function Payment({ order, shiftId, submit, couriers }: { couriers: Courier[]; or
     const { collection, courierId, tendered } = job
     return <form onSubmit={e => {
       e.preventDefault()
-      void submit({ action: "pay", orderId: order.id, method: collection, courierId, shiftId, tendered: tendered?.toFixed(2) })
+      void submit({ action: "pay", revision: order.revision, orderId: order.id, method: collection, courierId, shiftId, tendered: tendered?.toFixed(2) })
     }}>
       <h3>Acerto · {couriers.find(c => c.id === courierId)?.name}</h3>
       <div className="cash-line"><b>{methods[collection]}</b><strong>{money(order.total)}</strong></div>
@@ -44,7 +44,7 @@ function CounterPayment({ order, shiftId, submit }: { order: RestaurantOrder; sh
   const change = (tendered ?? 0) - Math.round(order.total * 100)
   return <form onSubmit={e => {
     e.preventDefault()
-    void submit({ action: "pay", shiftId, orderId: order.id, method, tendered: method === "cash" ? received : undefined })
+    void submit({ action: "pay", revision: order.revision, shiftId, orderId: order.id, method, tendered: method === "cash" ? received : undefined })
   }}>
     <div className="cash-line"><b>Total do pedido</b><strong>{money(order.total)}</strong></div>
     <div className="stations" role="group" aria-label="Forma de pagamento">

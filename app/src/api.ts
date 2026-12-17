@@ -57,7 +57,7 @@ export function clearDeviceToken(): void {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit, authenticated = true): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit, authenticated = true): Promise<T> {
   const headers = new Headers(init?.headers)
   headers.set("content-type", "application/json")
   const token = authenticated ? storedDeviceToken() : null
@@ -179,17 +179,17 @@ export function createOrder(order: NewRestaurantOrder): Promise<RestaurantOrder>
   return request<RestaurantOrder>("/api/orders", { method: "POST", body: JSON.stringify(order) })
 }
 
-export function updateStationTask(id: string, station: Station, status: StationTaskStatus): Promise<RestaurantOrder> {
+export function updateStationTask(id: string, station: Station, status: StationTaskStatus, revision = 0): Promise<RestaurantOrder> {
   return request<RestaurantOrder>(`/api/orders/${encodeURIComponent(id)}/stations/${encodeURIComponent(station)}`, {
     method: "PATCH",
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, revision }),
   })
 }
 
-export function advanceOrder(id: string, status: OrderStatus): Promise<RestaurantOrder> {
+export function advanceOrder(id: string, status: OrderStatus, revision = 0): Promise<RestaurantOrder> {
   return request<RestaurantOrder>(`/api/orders/${encodeURIComponent(id)}/status`, {
     method: "PATCH",
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, revision }),
   })
 }
 

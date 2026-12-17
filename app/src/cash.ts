@@ -9,10 +9,11 @@ export type CashCommand =
   | { action: "move"; shiftId: number; kind: MovementKind; amount: string; reason: string; correctionCount: number }
   | { action: "reverse"; shiftId: number; paymentId: number; completed: boolean; reason: string; correctionCount: number }
   | { action: "open"; opening: string }
-  | { action: "pay"; shiftId: number; orderId: string; method: Method; tendered?: string; courierId?: number }
+  | { action: "pay"; revision?: number; shiftId: number; orderId: string; method: Method; tendered?: string; courierId?: number }
   | { action: "close"; shiftId: number; counted: string; paymentCount: number; correctionCount: number }
 
 export type Receipt = {
+  refunded: boolean
   courier?: string
   id: number
   completed: boolean
@@ -31,6 +32,7 @@ export type Drawer = {
   opening: number
   totals: Record<Method, number>
   expected: number
+  refunds: { number: string; method: Method; amount: number; reason: string; actor: string; at: string }[]
   receipts: Receipt[]
   correctionCount: number
   movements: Movement[]

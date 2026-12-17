@@ -14,17 +14,18 @@ function amount(value: unknown) {
 }
 
 const details = {
-  payments: { orderBy: [{ paidAt: "desc" }, { id: "desc" }], include: { order: { select: { number: true, status: true, delivery: { select: { collection: true, courier: { select: { name: true } } } } } } } },
+  refunds: { orderBy: { id: "desc" }, select: { method: true, refund: true, actor: true, reason: true, createdAt: true, order: { select: { number: true } } } },
+  payments: { orderBy: [{ paidAt: "desc" }, { id: "desc" }], include: { _count: { select: { refunds: true } }, order: { select: { number: true, status: true, delivery: { select: { collection: true, courier: { select: { name: true } } } } } } } },
   movements: { orderBy: { id: "desc" } },
 } satisfies Prisma.CashShiftInclude
 
 type Statement = Prisma.CashShiftGetPayload<{ include: typeof details }>
 
 function statement(shift: Statement): Drawer {
-  const summary = balance(shift.opening, shift.payments, shift.movements)
+  const summary = balance(shift.opening, shift.payments, shift.movements, shift.refunds)
   const { totals, correctionCount } = summary
   const receipts = shift.payments.map(row => ({
-    courier: row.order.delivery?.collection !== "prepaid" ? row.order.delivery?.courier?.name : undefined,
+    refunded: row._count.refunds > 0, courier: row.order.delivery?.collection !== "prepaid" ? row.order.delivery?.courier?.name : undefined,
     id: row.id, number: row.order.number, completed: row.order.status === "completed",
     reversal: row.reversedAt && row.reversedBy && row.reversalReason
       ? { actor: row.reversedBy, reason: row.reversalReason, at: row.reversedAt.toISOString() } : null,
@@ -32,6 +33,8 @@ function statement(shift: Statement): Drawer {
   }))
   const expected = shift.expected ?? summary.expected
   return {
+    refunds: shift.refunds.flatMap(row => row.method ? [{ number: row.order.number, method: row.method, amount: row.refund.toNumber(),
+      reason: row.reason, actor: row.actor, at: row.createdAt.toISOString() }] : []),
     movements: shift.movements.map(({ id, amount, reason, actor, createdAt, kind }) =>
       ({ id, amount: amount.toNumber(), reason, actor, createdAt: createdAt.toISOString(), kind })),
     correctionCount, deposits: summary.deposits.toNumber(), withdrawals: summary.withdrawals.toNumber(),
@@ -77,7 +80,8 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
     if (body.action === "close" || body.action === "move" || body.action === "reverse") {
       const payments = await tx.payment.findMany({ where: { shiftId: id } })
       const movements = await tx.cashMovement.findMany({ where: { shiftId: id } })
-      const { expected, correctionCount } = balance(shift.opening, payments, movements)
+      const refunds = await tx.orderCorrection.findMany({ where: { shiftId: id }, select: { method: true, refund: true } })
+      const { expected, correctionCount } = balance(shift.opening, payments, movements, refunds)
       if ((body.correctionCount ?? 0) !== correctionCount)
         throw new CashError("O caixa mudou. Confira as movimentações novamente.")
       if (body.action === "close") {
@@ -107,6 +111,7 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
         `SELECT status = 'completed' AS completed FROM "Order" WHERE id = ${receipt.orderId} FOR UPDATE`
       if (!order || order.completed !== body.completed)
         throw new CashError("A situação do pedido mudou. Confira a entrega antes de estornar.")
+      if (await tx.orderCorrection.count({ where: { paymentId: receipt.id } })) throw new CashError("Pagamento com reembolso registrado.")
       const delivery = await tx.delivery.findUnique({ where: { orderId: receipt.orderId } })
       if (delivery && ["dispatched", "failed"].includes(delivery.state))
         throw new CashError("Aguarde a entrega ou o retorno antes de estornar.")
@@ -121,7 +126,7 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       || (method !== "cash" && method !== "pix" && method !== "card")) throw new CashError("Pagamento inválido.")
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { payments: { where: { reversedAt: null } } } })
-    if (!order || order.status === "completed" || order.payments.length) throw new CashError("Pedido já pago ou indisponível.")
+    if (!order || order.canceledAt || order.revision !== (body.revision ?? 0) || order.status === "completed" || order.payments.length) throw new CashError("Pedido já pago ou indisponível.")
     const job = await tx.delivery.findUnique({ where: { orderId } })
     const collection = job && job.collection !== "prepaid"
     if (collection && (job.state !== "delivered" || method !== job.collection || body.courierId !== job.courierId))

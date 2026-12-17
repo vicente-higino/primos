@@ -78,7 +78,7 @@ export function dispatch(body: Record<string, unknown>, audit: Actor) {
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const order = await tx.order.findUnique({ where: { id: orderId } })
     const job = await tx.delivery.findUnique({ where: { orderId } })
-    if (!order || !job || order.status === "completed" || job.version !== body.version)
+    if (!order || order.canceledAt || !job || order.status === "completed" || job.version !== body.version)
       throw new DeliveryError("Entrega alterada ou indisponível. Confira a fila.")
     let state: DispatchState
     let courierId = job.courierId

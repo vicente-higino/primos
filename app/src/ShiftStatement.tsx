@@ -90,6 +90,10 @@ export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?:
       <div>{labels[row.kind]} · {row.reason}<small>{row.actor} · {time(row.createdAt)}</small></div>
       <b>{row.kind === "withdrawal" ? "−" : "+"} {money(row.amount)}</b>
     </div>)}
+    {drawer.refunds.length > 0 && <h3>Reembolsos manuais</h3>}
+    {drawer.refunds.map((r, index) => <div key={index} className="cash-line">
+      <div>#{r.number} · {methods[r.method]} · {r.reason}<small>{r.actor} · {time(r.at)}</small></div><b>− {money(r.amount)}</b>
+    </div>)}
     {collected.size > 0 && <>
       <h3>Acertos por motoboy</h3>
       {[...collected].map(([label, amount]) => <div className="cash-line" key={label}>
@@ -108,7 +112,7 @@ export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?:
         </div>
         {row.reversal ? <s>{money(row.amount)}</s> : <b>{money(row.amount)}</b>}
         {row.reversal ? <div className="reversed">Estornado · {row.reversal.reason}<small>{row.reversal.actor} · {time(row.reversal.at)}</small></div>
-          : edit && target !== row.id && <button className="caution" disabled={edit.disabled || target !== undefined}
+          : row.refunded ? <small>Com reembolso</small> : edit && target !== row.id && <button className="caution" disabled={edit.disabled || target !== undefined}
             aria-label={"Estornar pedido " + row.number} onClick={() => setTarget(row.id)}>Estornar</button>}
       </div>
       {edit && target === row.id && !row.reversal && <Correction key={String(row.completed)} drawer={drawer} receipt={row} edit={edit} cancel={cancel} />}

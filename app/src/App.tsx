@@ -219,7 +219,7 @@ function App() {
     return () => window.clearInterval(interval)
   }, [])
 
-  const activeOrders = useMemo(() => orders.filter((order) => order.status !== "completed"), [orders])
+  const activeOrders = useMemo(() => orders.filter((order) => !order.canceled && order.status !== "completed"), [orders])
   if (!isPaired) return <DevicePairing onPaired={() => { setIsPaired(true); setRefreshKey((current) => current + 1) }} />
 
   if (locked) return <StaffLogin />
@@ -237,7 +237,7 @@ function App() {
     const current = orders.find((order) => order.id === id)
     if (current?.status !== "ready") return
     try {
-      await advanceOrderRequest(id, "completed")
+      await advanceOrderRequest(id, "completed", current.revision)
       setApiError("")
     } catch (error) {
       setApiError(error instanceof Error ? error.message : "Não foi possível atualizar o pedido.")
@@ -373,7 +373,7 @@ function App() {
           </button>
         </div>}
         {dispatch || activeView === "delivery"
-          ? <DeliveryBoard orders={orders} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
+          ? <DeliveryBoard orders={orders.filter(o => !o.canceled)} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
               receive={!dispatch && access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
           : access.manage && activeView === "manager"
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} clock={clock}

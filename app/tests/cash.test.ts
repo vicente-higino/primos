@@ -50,3 +50,13 @@ test("offsetting movements still invalidate an earlier count", () => {
   assert.equal(result.correctionCount, 2)
   assert.equal(result.expected.toFixed(2), "0.02")
 })
+
+test("refunds affect only their original tender and increment the close guard", () => {
+  const result = balance(new Prisma.Decimal(100), [], [], [
+    { method: "pix", refund: new Prisma.Decimal("10.95") },
+    { method: "cash", refund: new Prisma.Decimal("9.05") },
+  ])
+  assert.equal(result.expected.toString(), "90.95")
+  assert.equal(result.totals.pix.toString(), "-10.95")
+  assert.equal(result.correctionCount, 2)
+})

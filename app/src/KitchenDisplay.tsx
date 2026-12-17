@@ -29,7 +29,7 @@ export function Ticket({ order, station, clock, online, supervisor }: Screen & {
     const tapped = performance.now()
     setError(false)
     try {
-      await updateStationTask(order.id, station, started ? "ready" : "preparing")
+      await updateStationTask(order.id, station, started ? "ready" : "preparing", order.revision)
     } catch {
       setError(true)
     } finally {
@@ -42,7 +42,7 @@ export function Ticket({ order, station, clock, online, supervisor }: Screen & {
 
   return <article aria-busy={saving} className={`ticket kds-ticket ${remaining < 0 ? "overdue" : ""}`}>
     <header>
-      <h2>{supervisor && stationNames[station] + " "}#{order.number}</h2>
+      <h2>{supervisor && stationNames[station] + " "}#{order.number}{!!order.revision && " · Revisado " + order.revision}</h2>
       <strong className={remaining < 0 ? "late" : ""}>
         {remaining < 0 ? `${-remaining} min de atraso` : remaining === 0 ? "Prazo agora" : `Prazo ${due}`}
       </strong>
