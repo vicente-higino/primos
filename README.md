@@ -90,6 +90,13 @@ With PostgreSQL running, run `npm run build` and then `npm run phone` in `app/`.
 3. Open the printed HTTPS address and pair with the terminal code. Stop if the browser shows a certificate warning. If the address changes or the 30-day certificate expires, remove the old test CA and install the new one.
 4. Press Ctrl+C to stop serving and remove the test CA from the phone when finished. This command leaves the default localhost configuration unchanged.
 
+## Touch controls (Milestone 23)
+
+- In **Pedidos**, search by order number, name or table. **Ver todos** resets both the search and status filter. In **Entregas**, search by number, customer, phone or address and use **Limpar filtros** to reset the search and courier filter.
+- In **Cozinha** or a KDS, expand **Ingredientes da fila** to see totals. A search field appears for more than six ingredients. Starting a ticket briefly disables the action to prevent a double tap from marking it ready.
+- In **Caixa**, **Valor exato** and the banknote buttons fill the amount received. Check the change and tap **Registrar** to record payment. Long receipt lists support search by order number. On phones, **Voltar à lista de turnos** returns to the selected shift.
+- In **Cardápio**, scroll through the product form while the price and publish action stay visible. Use **Publicar alterações** to save. In **Gestão**, search staff, devices and access history within each section.
+
 ## Dedicated kitchen displays (Milestone 12)
 
 After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/` before restarting the server.

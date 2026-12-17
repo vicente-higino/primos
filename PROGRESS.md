@@ -2,9 +2,9 @@
 
 ## Current roadmap
 
-**Milestone 23 — Touch-friendly controls across the remaining screens (in progress)**
+**Milestone 23 — Touch-friendly controls across the remaining screens (software complete)**
 
-Inventory follows in Milestone 24 and delivery areas in Milestone 25. Physical restaurant Wi-Fi testing remains open.
+Next is Milestone 24 — Inventory management (Estoque), followed by delivery areas in Milestone 25. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -145,16 +145,18 @@ Scope for the restaurant's own delivery team
 - [x] Enforce device permissions on the server. Require staff login for Caixa and Delivery, and restrict Totem to the public menu and its own order submission and confirmation. Block access to other orders, staff controls and private data.
 - [x] Use the same local orders, menu, pricing rules, kitchen routing and live updates across all devices. Verify concurrent orders, KDS instructions, payment reconciliation, reconnects, duplicate prevention, kiosk privacy and station reassignment with emulated touch displays.
 
+### Milestone 23 — Touch-friendly controls across the remaining screens
+
+- [x] Rework device pairing, staff login, navigation, filters, dialogs and error recovery for touch.
+- [x] Make order lookup and handoff in Pedidos, station filters in Cozinha, KDS ticket actions and ingredient demand easy to use during a rush.
+- [x] Improve payment, shift history, corrections and closing in Caixa, plus dispatch, courier management and settlement in Entregas. Separate frequent actions from reversals and other high-impact controls.
+- [x] Adapt Cardápio and Gestão for smaller screens, including recipes, option groups, combos, routing, reports, staff accounts and paired devices.
+- [x] Review Novo pedido and the dedicated stations from Milestones 21 and 22 for remaining gaps. Apply the same touch standards to shared components without disrupting working flows.
+- [x] Verify representative tasks in portrait and landscape on phone, tablet and cashier layouts. Check 48 × 48 CSS pixel targets, spacing, keyboard focus, on-screen keyboard clearance, long lists, rapid taps and visible feedback. Record physical-device results separately from emulation.
+
+- [ ] Check tap comfort, native keyboards and Wi-Fi on the restaurant’s physical devices.
+
 ## Upcoming milestones
-
-**Milestone 23 — Touch-friendly controls across the remaining screens**
-
-- [ ] Rework device pairing, staff login, navigation, filters, dialogs and error recovery for touch.
-- [ ] Make order lookup and handoff in Pedidos, station filters in Cozinha, KDS ticket actions and ingredient demand easy to use during a rush.
-- [ ] Improve payment, shift history, corrections and closing in Caixa, plus dispatch, courier management and settlement in Entregas. Separate frequent actions from reversals and other high-impact controls.
-- [ ] Adapt Cardápio and Gestão for smaller screens, including recipes, option groups, combos, routing, reports, staff accounts and paired devices.
-- [ ] Review Novo pedido and the dedicated stations from Milestones 21 and 22 for remaining gaps. Apply the same touch standards to shared components without disrupting working flows.
-- [ ] Verify representative tasks in portrait and landscape on phone, tablet and cashier layouts. Check 48 × 48 CSS pixel targets, spacing, keyboard focus, on-screen keyboard clearance, long lists, rapid taps and visible feedback. Record physical-device results separately from emulation.
 
 **Milestone 24 — Inventory management (Estoque)**
 
@@ -295,3 +297,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Added cash amount shortcuts with explicit payment confirmation, searchable payments and a return control for shift history. Delivery staff can search by number, customer, address or phone and reset filters. Separated high-impact controls. Build passed, running cashier and dispatch browser checks.
 
 - 2026-12-17 — Replaced sticky product editor actions with a scrollable form between the heading and publish bar. Enlarged recipe and routing labels, added appropriate numeric keyboards, confirmed group deletion, and added search to staff, device and audit lists. Changed the shift-history return control to a navigation link. Build, lint, 19 unit checks and the PostgreSQL reporting test passed. Browser verification continues.
+
+- 2026-12-17 — Milestone 23 verified. Build, lint, 19 unit tests, PostgreSQL reporting and ten Chrome regression scenarios passed using disposable browser test databases. Extra touch checks measured visible controls and checkbox labels from 320 to 1280 px, tested keyboard focus and reduced-height recipe editing, and exercised searches, cash shortcuts and navigation. The shift-history return link passed the read-only check. A second click 100 ms after starting prep left the ticket in preparing. No physical touchscreen or native software keyboard was available.
