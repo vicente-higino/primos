@@ -1,4 +1,4 @@
-import type { Station } from "./domain"
+import type { Station, OrderSource, RestaurantOrder } from "./domain"
 
 export function elapsedMinutes(date: string, clock: number): number {
   return Math.max(0, Math.floor((clock - new Date(date).getTime()) / 60_000))
@@ -30,4 +30,12 @@ const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "
 
 export function money(value: number) {
   return currency.format(value)
+}
+
+export const sourceLabels: Record<OrderSource, string> = {
+  Counter: "Balcão", Kiosk: "Totem", WhatsApp: "WhatsApp", iFood: "iFood", Phone: "Telefone",
+}
+
+export const typeLabels: Record<RestaurantOrder["orderType"], string> = {
+  "Dine in": "Consumo no local", Pickup: "Retirada", Delivery: "Entrega",
 }

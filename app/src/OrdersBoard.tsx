@@ -1,22 +1,14 @@
 import { canCollect, states } from "./delivery"
 import { useState } from "react"
-import type { OrderSource, OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
+import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
 import { TicketLine } from "./Ingredients"
-import { elapsedMinutes, money, stationNames, timeUntil } from "./ticketLabels"
+import { elapsedMinutes, money, sourceLabels, stationNames, timeUntil } from "./ticketLabels"
 
 const statusLabels: Record<OrderStatus, string> = {
   new: "Novo",
   preparing: "Em preparo",
   ready: "Pronto",
   completed: "Concluído",
-}
-
-const sourceLabels: Record<OrderSource, string> = {
-  Counter: "Balcão",
-  WhatsApp: "WhatsApp",
-  iFood: "iFood",
-  Kiosk: "Totem",
-  Phone: "Telefone",
 }
 
 const taskStatusLabels: Record<StationTaskStatus, string> = { pending: "Aguardando", preparing: "Em preparo", ready: "Concluída" }

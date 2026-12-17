@@ -10,7 +10,7 @@ import { permissions, roles, type Employee } from "./staff"
 import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
 import OrdersBoard from "./OrdersBoard"
-import { stationNames } from "./ticketLabels"
+import { stationNames, sourceLabels, typeLabels } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
@@ -382,8 +382,7 @@ function App() {
           setDraft(lines)
           setCartMenu(lines.length ? cartMenu ?? menu : null)
         }} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
-          summary={[customer.trim(), {Counter: "Balcão", Kiosk: "Totem", Phone: "Telefone", WhatsApp: "WhatsApp", iFood: "iFood"}[source],
-            {"Dine in": "Consumo no local", Delivery: "Entrega", Pickup: "Retirada"}[orderType]].filter(Boolean).join(" · ")}
+          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType]].filter(Boolean).join(" · ")}
           issue={issue} saving={savingOrder} blocked={apiState !== "online" || stale}
           close={() => setShowNewOrder(false)}
           notice={<>
@@ -393,7 +392,18 @@ function App() {
             {apiError && <p className="modal-error" role="alert">{apiError}</p>}
           </>}>
           <label className="field-label">Nome ou identificação<input value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
-          <div className="form-row"><label className="field-label">Canal<select value={source} onChange={(event) => setSource(event.target.value as OrderSource)}><option value="Counter">Balcão</option><option value="Kiosk">Totem</option><option value="WhatsApp">WhatsApp</option><option value="iFood">iFood</option><option value="Phone">Telefone</option></select></label><label className="field-label">Tipo<select value={orderType} onChange={(event) => setOrderType(event.target.value as RestaurantOrder["orderType"])}><option value="Dine in">Consumo no local</option><option value="Pickup">Retirada</option><option value="Delivery">Entrega</option></select></label></div>
+          <div className="form-row">
+            <label className="field-label">Canal
+              <select value={source} onChange={event => setSource(event.target.value as OrderSource)}>
+                {Object.entries(sourceLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+            <label className="field-label">Tipo
+              <select value={orderType} onChange={event => setOrderType(event.target.value as RestaurantOrder["orderType"])}>
+                {Object.entries(typeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+          </div>
           {shipping && <DeliveryFields value={delivery} update={setDelivery} total={total} />}
         </MenuPicker>
       </form></dialog>}

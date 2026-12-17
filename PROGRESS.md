@@ -251,3 +251,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Started Milestone 21. Guarded rapid submissions, reused the order ID on retry and accepted stream confirmation after response loss. Prevented Enter in text fields from sending an order. Layout and verification pending.
 
 - 2026-12-17 — Replaced the small order dialog with a full-screen catalog and cart, compact phone navigation, customer and delivery details, touch quantity and extra controls, and undo for the last removed line. Build, lint and 15 unit tests passed. Browser verification is in progress.
+
+- 2026-12-17 — Touch checks exposed an undo bug that restored zero units. Fixed it by retaining the original cart line and added tests for independent versions, quantity, position and capacity. Shared channel labels with Pedidos and fixed search sizing. Build, lint and 17 tests passed. Final browser rerun pending.

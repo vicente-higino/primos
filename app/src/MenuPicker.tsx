@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import type { MenuItem, Product } from "./catalog"
 import { componentChoices, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
+import { lineLimit, replaceLine, restoreLine, type RemovedLine } from "./cart"
 import "./OrderEntry.css"
 import { stationNames } from "./ticketLabels"
 
@@ -137,7 +138,7 @@ export function MenuPicker({ lines, update, newId, menuItems, children, close, s
   notice: ReactNode
 }) {
   const [page, setPage] = useState<Page>(lines.length ? "cart" : "menu")
-  const [removed, setRemoved] = useState<{ line: Draft; index: number }>()
+  const [removed, setRemoved] = useState<RemovedLine>()
   const count = lines.reduce((sum, line) => sum + line.quantity, 0)
   const missingLine = lines.find(line => previewLine(line, menuItems).missing.length)
   const categories = [...new Set(menuItems.map(item => item.category))]
@@ -158,8 +159,9 @@ export function MenuPicker({ lines, update, newId, menuItems, children, close, s
   }
 
   function replace(line: Draft) {
-    if (!line.quantity) setRemoved({ line, index: lines.findIndex(current => current.id === line.id) })
-    update(lines.map(current => current.id === line.id ? line : current).filter(current => current.quantity > 0))
+    const result = replaceLine(lines, line)
+    if (result.removed) setRemoved(result.removed)
+    update(result.lines)
   }
   function add(item: MenuItem) {
     const id = newId()
@@ -168,10 +170,8 @@ export function MenuPicker({ lines, update, newId, menuItems, children, close, s
   }
 
   function restore() {
-    if (!removed || lines.length >= 100) return
-    const next = lines.slice()
-    next.splice(removed.index, 0, removed.line)
-    update(next)
+    if (!removed) return
+    update(restoreLine(lines, removed))
     setRemoved(undefined)
     edit(removed.line.id)
   }
@@ -195,10 +195,10 @@ export function MenuPicker({ lines, update, newId, menuItems, children, close, s
           <button type="button" key={name} aria-pressed={name === (categories.includes(category) ? category : categories[0])}
             onClick={() => setCategory(name)}>{name}</button>)}</div>}
         {!products.length && <p role="status">Nenhum produto encontrado.</p>}
-        {lines.length >= 100 && <p role="status">Limite de 100 itens diferentes por pedido.</p>}
+        {lines.length >= lineLimit && <p role="status">Limite de {lineLimit} itens diferentes por pedido.</p>}
         <div className="product-grid">{products.map(item => {
           const { price, stations } = prepare(item, {}, true, menuItems)
-          return <button type="button" key={item.id} aria-label={"Adicionar " + item.name} disabled={lines.length >= 100} onClick={() => add(item)}>
+          return <button type="button" key={item.id} aria-label={"Adicionar " + item.name} disabled={lines.length >= lineLimit} onClick={() => add(item)}>
             <strong>{item.name}</strong>
             <small>{stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationNames[s]).join(" + ")}</small>
             <span>{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) && "A partir de "}
@@ -242,7 +242,7 @@ export function MenuPicker({ lines, update, newId, menuItems, children, close, s
       {notice}
       {removed && <div className="undo-line" role="status">
         <span>{removed.line.name} removido</span>
-        <button type="button" disabled={saving || lines.length >= 100} onClick={restore}>Desfazer</button>
+        <button type="button" disabled={saving || lines.length >= lineLimit} onClick={restore}>Desfazer</button>
       </div>}
       <div className="entry-checkout">
         <div className="modal-total" aria-live="polite">
