@@ -4,7 +4,7 @@
 
 **Milestone 22 — Dedicated order stations (software complete)**
 
-Next is Milestone 23 — Inventory management (Estoque), followed by delivery areas in Milestone 24. Physical restaurant Wi-Fi testing remains open.
+Next is Milestone 23 — Touch-friendly controls across the remaining screens. Inventory follows in Milestone 24 and delivery areas in Milestone 25. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -147,11 +147,20 @@ Scope for the restaurant's own delivery team
 
 ## Upcoming milestones
 
-**Milestone 23 — Inventory management (Estoque)**
+**Milestone 23 — Touch-friendly controls across the remaining screens**
+
+- [ ] Rework device pairing, staff login, navigation, filters, dialogs and error recovery for touch.
+- [ ] Make order lookup and handoff in Pedidos, station filters in Cozinha, KDS ticket actions and ingredient demand easy to use during a rush.
+- [ ] Improve payment, shift history, corrections and closing in Caixa, plus dispatch, courier management and settlement in Entregas. Separate frequent actions from reversals and other high-impact controls.
+- [ ] Adapt Cardápio and Gestão for smaller screens, including recipes, option groups, combos, routing, reports, staff accounts and paired devices.
+- [ ] Review Novo pedido and the dedicated stations from Milestones 21 and 22 for remaining gaps. Apply the same touch standards to shared components without disrupting working flows.
+- [ ] Verify representative tasks in portrait and landscape on phone, tablet and cashier layouts. Check 48 × 48 CSS pixel targets, spacing, keyboard focus, on-screen keyboard clearance, long lists, rapid taps and visible feedback. Record physical-device results separately from emulation.
+
+**Milestone 24 — Inventory management (Estoque)**
 
 - [ ] Track receiving, recipe-based consumption, waste, physical counts and stock reconciliation.
 
-**Milestone 24 — Delivery areas, fees and time estimates (Áreas de entrega)**
+**Milestone 25 — Delivery areas, fees and time estimates (Áreas de entrega)**
 
 - [ ] Let managers set the restaurant's default delivery fee in reais and default time to arrival in minutes.
 - [ ] Let managers draw, name, edit and disable delivery areas on a map. Each area can override the fee and time independently or use the restaurant defaults.
@@ -174,6 +183,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance, inventory and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-17 — Made touch-first design a repository guideline and scheduled the remaining interface work for Milestone 23. Moved inventory to Milestone 24 and delivery areas to Milestone 25.
 
 - 2026-12-17 — Scheduled dedicated Caixa, Delivery and self-service Totem screens for Milestone 22. Moved inventory and delivery areas to Milestones 23 and 24. Planning only.
 

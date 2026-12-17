@@ -3,6 +3,8 @@
 ## Product direction
 
 - Use [anti-ui-slop](https://github.com/github/awesome-copilot/blob/main/skills/anti-ui-slop/SKILL.md) for frontend components. Prioritize the operator's next action, readable tickets and accessible touch controls.
+- Design every new or changed interface for touch first, including staff and management tools. Aim for tap targets of at least 48 × 48 CSS pixels with space between actions. Keep destructive actions apart from frequent controls.
+- Keep primary actions and focused fields reachable on phones, tablets and cashier screens in both orientations, including when the on-screen keyboard opens. Use appropriate input modes, clear labels and visible feedback. Preserve keyboard navigation and focus indicators. Never require hovering or dragging to complete a task.
 
 - Build a local-first restaurant operations system. The on-site service is the source of truth for orders created or handled in the restaurant.
 - Keep provider-specific integrations behind adapters. Do not present iFood, WhatsApp, payment, phone, fiscal, or delivery integrations as working until they are actually connected and approved.
