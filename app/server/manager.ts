@@ -32,7 +32,7 @@ export async function managerData(operator: Operator): Promise<ManagerData> {
     db.staff.findMany({ orderBy: { login: "asc" }, select: { login: true, role: true, enabled: true } }),
     db.device.findMany({
       orderBy: { createdAt: "desc" },
-      select: { id: true, name: true, station: true, createdAt: true,
+      select: { id: true, name: true, station: true, terminal: true, createdAt: true,
         logins: { where: { expiresAt: { gt: new Date() } }, orderBy: { id: "desc" },
           select: { id: true, login: true, expiresAt: true, hash: true } } },
     }),

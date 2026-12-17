@@ -1,3 +1,4 @@
+import type { Terminal } from "./terminals.ts"
 import type { Employee } from "./staff.ts"
 import type { Station } from "./domain.ts"
 import type { Method } from "./cash.ts"
@@ -15,7 +16,7 @@ export type ManagerData = {
   sales: Record<Method, { amount: number; count: number }>
   accounts: (Employee & { enabled: boolean })[]
   devices: {
-    id: string; name: string; station: Station | null; createdAt: string; current: boolean
+    id: string; name: string; station: Station | null; terminal: Terminal | null; createdAt: string; current: boolean
     logins: { id: number; login: string; expiresAt: string; current: boolean }[]
   }[]
   events: {

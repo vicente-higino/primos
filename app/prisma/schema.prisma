@@ -39,7 +39,14 @@ enum TaskStatus {
   ready
 }
 
+enum Terminal {
+  Cashier
+  Delivery
+  Kiosk
+}
+
 model Device {
+  terminal  Terminal?
   logins StaffSession[]
   station   Station?
   id        String   @id

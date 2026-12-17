@@ -1,0 +1,27 @@
+import type { MenuItem, Option, Portion } from "../src/catalog.ts"
+import { available } from "../src/recipes.ts"
+import type { Terminal } from "../src/terminals.ts"
+
+// Dedicated devices can only narrow the signed-in employee's permissions.
+export function terminalAllows(terminal: Terminal, method: string | undefined, path: string) {
+  if (method === "GET" && ["/api/events", "/api/queue", "/api/menu"].includes(path)) return true
+  if (method === "POST" && path === "/api/orders") return true
+  if (terminal === "Kiosk") return false
+  if (method === "GET" && path === "/api/orders") return true
+  if (terminal === "Delivery") return method === "POST" && path === "/api/delivery"
+  return (method === "GET" && path === "/api/cash/history") || (method === "POST" && path === "/api/cash")
+}
+
+// Provide ingredient names for customization without publishing stock quantities,
+// internal routes, preparation times or other channels' prices.
+export function kioskMenu(items: MenuItem[]): MenuItem[] {
+  const ingredient = ({ name }: Portion): Portion => ({ name, amount: 1, unit: "un", station: "Packing" })
+  const option = ({ id, label, price, parts }: Option): Option => ({ id, label, price, parts: parts.map(ingredient) })
+  return items.filter(item => available(item, items)).map(item => ({
+    id: item.id, name: item.name, category: item.category, availability: "active",
+    base: item.prices.Kiosk ?? item.base, prices: {}, minutes: null, station: "Packing",
+    parts: item.parts.map(ingredient), removable: item.removable, limit: item.limit,
+    extras: item.extras.map(option), components: item.components, halfExtras: item.halfExtras,
+    groups: item.groups.map(group => ({ ...group, options: group.options.map(option) })),
+  }))
+}

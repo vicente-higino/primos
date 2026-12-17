@@ -1,3 +1,5 @@
+import { acceptsOrder, canSignIn, terminals } from "../src/terminals.ts"
+import { kioskMenu, terminalAllows } from "./terminals.ts"
 import { DeliveryError, dispatch, manageCourier } from "./delivery.ts"
 import { manage, ManagementError, managerData } from "./manager.ts"
 import { CashError, drawer, history, recordCash } from "./cash.ts"
@@ -94,7 +96,7 @@ async function pairedDevice(request: IncomingMessage) {
   if (!token) return null
 
   return db.device.findUnique({
-    where: { tokenHash: hashToken(token).toString("hex") }, select: { id: true, station: true },
+    where: { tokenHash: hashToken(token).toString("hex") }, select: { id: true, station: true, terminal: true },
   })
 }
 
@@ -185,7 +187,8 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       }
 
       const station = [...kitchenStations].find(item => item === pairingBody.station)
-      if (pairingBody.station != null && !station) {
+      const terminal = terminals.find(item => item === pairingBody.terminal)
+      if ((pairingBody.station != null && !station) || (pairingBody.terminal != null && !terminal) || (station && terminal)) {
         return send(response, 400, { error: "Estação inválida" })
       }
       const token = randomBytes(32).toString("base64url")
@@ -194,7 +197,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
         ? pairingBody.deviceName.trim().slice(0, 60)
         : "Dispositivo"
       await db.$transaction([
-        db.device.create({ data: { id: deviceId, name: deviceName, station: station ?? null, tokenHash: hashToken(token).toString("hex") } }),
+        db.device.create({ data: { id: deviceId, name: deviceName, terminal, station: station ?? null, tokenHash: hashToken(token).toString("hex") } }),
         db.managementEvent.create({ data: { actor: "Código de pareamento", deviceId, action: "Tela pareada", target: deviceName, detail: deviceId } }),
       ])
       ordersChanged()
@@ -214,8 +217,11 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   }
   if (!device) return send(response, 404, { error: "Not found" })
   const assigned = device.station
+  const terminal = device.terminal
+  const kiosk = terminal === "Kiosk"
+  const forbidden = () => send(response, 403, { error: "Esta tela ou função não permite esta operação." })
   const token = String(request.headers["x-staff-session"] ?? "")
-  if (!assigned && path === "/api/session") {
+  if (!assigned && !kiosk && path === "/api/session") {
     if (request.method === "DELETE") {
       await signOut(device.id, token)
       ordersChanged()
@@ -231,18 +237,18 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
         return send(response, 400, { error: "Confira o usuário e a senha." })
       }
       recordPairingFailure(bucket)
-      const session = await signIn(device.id, body.login, body.secret)
+      const session = await signIn(device.id, body.login, body.secret, terminal)
       if (!session) return send(response, 403, { error: "Usuário ou senha inválidos." })
       pairingAttempts.delete(bucket)
       ordersChanged()
       return send(response, 200, session)
     }
   }
-  const staff = assigned ? null : await employee(device.id, token)
-  if (!assigned && !staff) return send(response, 428, { error: "Entre com sua conta de funcionário." })
+  const staff = assigned || kiosk ? null : await employee(device.id, token)
+  if (!assigned && !kiosk && (!staff || !canSignIn(terminal, staff.role))) return send(response, 428, { error: "Entre com sua conta de funcionário." })
   const access = staff && permissions(staff)
   const audit = { actor: staff?.login, deviceId: device.id }
-  const forbidden = () => send(response, 403, { error: "Sua função não permite esta operação." })
+  if (terminal && !terminalAllows(terminal, request.method, path)) return forbidden()
   if (request.method === "GET" && path === "/api/events") {
     subscribe(response, device.id, staff ? hashToken(token).toString("hex") : undefined)
     return
@@ -265,17 +271,21 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       }
     }
   }
-  const canEdit = access?.manage && loopbackHosts.has(request.socket.remoteAddress ?? "")
+  const canEdit = !terminal && access?.manage && loopbackHosts.has(request.socket.remoteAddress ?? "")
   if (request.method === "GET" && (path === "/api/orders" || path === "/api/queue")) {
-    const rows = assigned ? await stationQueue(assigned) : await listOrders()
+    if (kiosk) {
+      const { version } = await db.menuRevision.findFirstOrThrow({ orderBy: { version: "desc" }, select: { version: true } })
+      return send(response, 200, { terminal, version })
+    }
+    const rows = assigned ? await stationQueue(assigned) : await listOrders(terminal === "Delivery")
     const orders = staff?.role === "kitchen" ? rows.filter(o => o.status === "new" || o.status === "preparing").map(kitchenView) : rows
     if (path === "/api/orders") return send(response, 200, orders)
     const version = assigned || !access?.sell ? null : (await db.menuRevision.findFirstOrThrow({
       orderBy: { version: "desc" }, select: { version: true },
     })).version
-    const cash = access?.cash && staff ? await drawer(staff) : null
+    const cash = terminal !== "Delivery" && access?.cash && staff ? await drawer(staff) : null
     const couriers = access?.sell ? await db.courier.findMany({ orderBy: { name: "asc" } }) : []
-    return send(response, 200, { station: assigned, orders, version, staff, cash, couriers })
+    return send(response, 200, { station: assigned, terminal, orders, version, staff, cash, couriers })
   }
   const stationMatch = path.match(/^\/api\/orders\/([^/]+)\/stations\/([^/]+)$/)
   if (assigned && (request.method !== "PATCH" || stationMatch?.[2] !== assigned)) {
@@ -324,9 +334,10 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     }
   }
   if (path === "/api/menu" && device) {
-    if (!access?.sell) return forbidden()
+    if (!kiosk && !access?.sell) return forbidden()
     if (request.method === "GET") {
       const menu = await currentMenu()
+      if (kiosk) return send(response, 200, { version: menu.version, items: kioskMenu(menu.items), canEdit: false })
       return send(response, 200, { ...menu, canEdit })
     }
     if (request.method === "POST") {
@@ -357,14 +368,21 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     }
   }
   if (request.method === "POST" && path === "/api/orders") {
-    if (!access?.sell) return forbidden()
+    if (!kiosk && !access?.sell) return forbidden()
     try {
       const order = await readJson(request)
       const problem = validateOrder(order)
       if (problem) return send(response, 400, { error: problem })
-      const saved = await saveOrder(order as NewRestaurantOrder, audit)
+      const sale = order as NewRestaurantOrder
+      if (terminal && !acceptsOrder(terminal, sale)) return forbidden()
+      if (kiosk) {
+        sale.customer = "Totem"
+        sale.createdAt = new Date().toISOString()
+        sale.promisedAt = new Date(Date.now() + 20 * 60_000).toISOString()
+      }
+      const saved = await saveOrder(sale, audit, kiosk)
       ordersChanged()
-      return send(response, 201, saved)
+      return send(response, 201, kiosk ? { number: saved.number, total: saved.total } : saved)
     } catch (error) {
       if (error instanceof DeliveryError) return send(response, 400, { error: error.message })
       if (error instanceof MenuConflict) return send(response, 409, { error: "O cardápio mudou. Revise o pedido." })

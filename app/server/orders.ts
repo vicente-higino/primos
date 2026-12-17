@@ -53,8 +53,9 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
 
 const newest = [{ createdAt: "desc" }, { number: "desc" }] satisfies Prisma.OrderOrderByWithRelationInput[]
 
-export async function listOrders() {
+export async function listOrders(deliveryOnly = false) {
   const rows = await db.order.findMany({
+    where: deliveryOnly ? { delivery: { isNot: null } } : {},
     include: { ...include, delivery: deliveryDetails, payments: { where: { reversedAt: null }, select: { id: true } } }, orderBy: newest,
   })
   return rows.map(row => ({ ...present(row, row.payments.length > 0), delivery: row.delivery ? presentDelivery(row.delivery) : undefined }))
@@ -99,8 +100,17 @@ async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?:
   }))
 }
 
-export function saveOrder(order: NewRestaurantOrder, audit: Audit) {
+export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean) {
   return db.$transaction(async tx => {
+    if (kiosk) {
+      // Concurrent retries of the same kiosk order share a single confirmation.
+      await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${audit.deviceId} FOR UPDATE`
+      const existing = await tx.order.findFirst({
+        where: { id: order.id, source: "Kiosk", events: { some: { deviceId: audit.deviceId, fromStatus: null } } },
+        include,
+      })
+      if (existing) return present(existing)
+    }
     const state = await tx.serviceState.update({ where: { id: 1 }, data: { lastNumber: { increment: 1 } } })
     const menu = await currentMenu(tx)
     if (menu.version !== order.menuVersion) throw new MenuConflict()

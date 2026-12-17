@@ -1,3 +1,4 @@
+import { canSignIn, type Terminal } from "../src/terminals.ts"
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto"
 import { db } from "./db.ts"
 
@@ -17,11 +18,11 @@ function digest(token: string) {
   return createHash("sha256").update(token).digest("hex")
 }
 
-export async function signIn(deviceId: string, login: string, secret: string) {
+export async function signIn(deviceId: string, login: string, secret: string, terminal: Terminal | null) {
   const user = await db.staff.findUnique({ where: { login } })
   const [salt, stored] = user?.secretHash.split(".") ?? ["unknown", ""]
   const key = await derive(secret, salt)
-  if (!user?.enabled || !timingSafeEqual(key, Buffer.from(stored, "hex"))) return null
+  if (!user?.enabled || !canSignIn(terminal, user.role) || !timingSafeEqual(key, Buffer.from(stored, "hex"))) return null
   const token = randomBytes(32).toString("base64url")
   const expiresAt = new Date(Date.now() + 12 * 3600_000)
   await db.$transaction(async tx => {

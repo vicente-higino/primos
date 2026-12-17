@@ -1,3 +1,4 @@
+import { terminalLabels } from "./terminals"
 import { useState, type FormEvent } from "react"
 import { changeAccess } from "./api"
 import type { ManagementCommand, ManagerData } from "./manager"
@@ -112,7 +113,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         {data.devices.map(device => <div key={device.id} className="device-entry">
           <div className="management-row">
             <div><b>{device.name}{device.current && " · Esta tela"}</b>
-              <small>{device.station ? "KDS · " + stationNames[device.station] : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
+              <small>{device.station ? "KDS · " + stationNames[device.station] : device.terminal ? terminalLabels[device.terminal] : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
             </div>
             <div className="stations">
               <button onClick={() => ask({ title: "Renomear dispositivo", description: "Use um nome que identifique a tela no restaurante.",

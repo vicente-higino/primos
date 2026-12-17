@@ -2,9 +2,9 @@
 
 ## Current roadmap
 
-**Milestone 21 — Touch-friendly order entry (software complete)**
+**Milestone 22 — Dedicated order stations (in progress)**
 
-Next is Milestone 22 — Dedicated order stations (Caixa, Delivery and Totem). Inventory follows in Milestone 23 and delivery areas in Milestone 24. Physical restaurant Wi-Fi testing remains open.
+Inventory follows in Milestone 23 and delivery areas in Milestone 24. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -268,3 +268,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-17 — Touch checks exposed an undo bug that restored zero units. Fixed it by retaining the original cart line and added tests for independent versions, quantity, position and capacity. Shared channel labels with Pedidos and fixed search sizing. Build, lint and 17 tests passed. Final browser rerun pending.
 
 - 2026-12-17 — Verified Milestone 21. Build, lint, 17 unit tests and the PostgreSQL reporting check passed. Nine Chrome scenarios used disposable databases across 320–1280 px. Confirmed a R$75 pickup with two customized and one plain burger after undo, reconnect and a lost response, R$88.50 pizza, R$98 combo and R$26.75 delivery. Checked KDS instructions, stale and unavailable products, permission boundaries, manager reports, cashier shifts, dispatch, restarts and handoff. Physical devices and native keyboards remain unverified. Drafts are in memory only.
+
+- 2026-12-17 — Migrated local PostgreSQL with an optional order terminal assignment independent of KDS routing. Restricted terminal API operations, isolated kiosk menu and receipt data, and added mode labels to device management. Build passed. Pairing UI, dedicated screens and browser verification follow.
