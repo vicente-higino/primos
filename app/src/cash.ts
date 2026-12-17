@@ -1,12 +1,21 @@
 export const methods = { cash: "Dinheiro", pix: "Pix", card: "Cartão" }
 export type Method = keyof typeof methods
 
+export type MovementKind = "deposit" | "withdrawal"
+export type Movement = {
+  id: number; kind: MovementKind; amount: number; reason: string; actor: string; createdAt: string
+}
 export type CashCommand =
+  | { action: "move"; shiftId: number; kind: MovementKind; amount: string; reason: string; correctionCount: number }
+  | { action: "reverse"; shiftId: number; paymentId: number; reason: string; correctionCount: number }
   | { action: "open"; opening: string }
   | { action: "pay"; shiftId: number; orderId: string; method: Method; tendered?: string }
-  | { action: "close"; shiftId: number; counted: string; paymentCount: number }
+  | { action: "close"; shiftId: number; counted: string; paymentCount: number; correctionCount: number }
 
 export type Receipt = {
+  id: number
+  completed: boolean
+  reversal: { actor: string; reason: string; at: string } | null
   number: string
   method: Method
   amount: number
@@ -22,6 +31,10 @@ export type Drawer = {
   totals: Record<Method, number>
   expected: number
   receipts: Receipt[]
+  correctionCount: number
+  movements: Movement[]
+  deposits: number
+  withdrawals: number
   closedBy: string | null
   closedAt: string | null
   counted: number | null

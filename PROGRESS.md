@@ -4,7 +4,7 @@
 
 **Milestone 17 — Staff roles and cashier workflows (software complete)**
 
-Milestone 18 covers cashier corrections and shift history. Milestone 19 follows with a manager panel. Physical restaurant Wi-Fi testing remains open.
+Milestone 18 is in progress and covers cashier corrections and shift history. Milestone 19 follows with a manager panel. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -102,7 +102,9 @@ Milestone 18 covers cashier corrections and shift history. Milestone 19 follows 
 
 **Milestone 18 — Cashier corrections and history**
 
-- [ ] Add a shift history browser, audited manager reversals, withdrawals and float adjustments. Preserve original payments and order events.
+- [x] Preserve original payments and order events. Add manager reversal, withdrawal and deposit APIs, net drawer totals and scoped history.
+- [ ] Add correction forms and a read-only shift history browser.
+- [ ] Verify permissions, balancing, re-payment, races, restart and existing workflows. Deploy the verified migration.
 
 **Milestone 19 — Manager panel (Painel do gerente)**
 
@@ -196,3 +198,5 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-16 — Implemented a single drawer with one owner, manager close, one full manual payment per order, tendered cash, change and closing differences. Eleven Node tests and browser checks passed, including concurrent openings, duplicate collection, stale closes, paid handoff, role revocation and menu/KDS regressions. Pending shared upgrade, restart check and investigation of a pg deprecation warning.
 
 - 2026-12-16 — Completed Milestone 17 software verification. Separated the payment lookup in transactional order updates and confirmed the pg driver warning no longer appears. Restart retained the employee session, drawer, payment and handoff audit. Shared PostgreSQL migration 006 preserved 15 orders, 48 order events, 104 station events, 8 devices and 3 menu revisions. No test accounts or payments were seeded on the shared database. Create personal accounts with the server CLI. Physical phone and restaurant Wi-Fi verification is still pending.
+
+- 2026-12-16 — Milestone 18 API checkpoint. Build, lint and 11 Node tests passed. Upgraded an isolated pre-007 database with an existing cash receipt and checked exact preservation and active payment uniqueness. Shared upgrade and browser verification pending.

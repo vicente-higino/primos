@@ -52,7 +52,7 @@ function Statement({ drawer }: { drawer: Drawer }) {
     {drawer.closedAt && <p>Fechado por {drawer.closedBy} · {time(drawer.closedAt)}</p>}
     <h3>Recebimentos ({drawer.receipts.length})</h3>
     {!drawer.receipts.length && <p>Nenhum recebimento registrado.</p>}
-    {drawer.receipts.map(row => <div key={row.number} className="cash-line">
+    {drawer.receipts.map(row => <div key={row.id} className="cash-line">
       <div>#{row.number} · {methods[row.method]}<small>{time(row.paidAt)}</small>
         {row.method === "cash" && <small>Recebido {money(row.tendered)} · Troco {money(row.tendered - row.amount)}</small>}
       </div>
@@ -66,7 +66,7 @@ function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
   const value = cents(counted)
   return <form onSubmit={e => {
     e.preventDefault()
-    void submit({ action: "close", counted, shiftId: drawer.id, paymentCount: drawer.receipts.length })
+    void submit({ action: "close", counted, shiftId: drawer.id, paymentCount: drawer.receipts.length, correctionCount: drawer.correctionCount })
   }}>
     <h2>Fechar caixa #{drawer.id}</h2>
     <Amount label="Dinheiro contado (R$)" value={counted} update={setCounted} />
@@ -122,7 +122,7 @@ export default function CashBoard({ orders, drawer, online, staff, initialOrder 
             <Amount label="Fundo inicial (R$)" value={opening} update={setOpening} />
             <button disabled={cents(opening) === null} className="primary">Abrir caixa</button>
           </form> : <>
-            {closing === active.id ? <CloseShift key={active.receipts.length} drawer={active} submit={submit} />
+            {closing === active.id ? <CloseShift key={active.receipts.length + ":" + active.correctionCount} drawer={active} submit={submit} />
               : owner ? <>
                 <h2>Receber pedido</h2>
                 {!unpaid.length ? <p>Todos os pedidos estão pagos.</p> : <>

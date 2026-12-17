@@ -63,7 +63,7 @@ model MenuRevision {
 }
 
 model Order {
-  payment Payment?
+  payments Payment[]
   menuVersion  Int?
   menu         MenuRevision? @relation(fields: [menuVersion], references: [version])
   id           String        @id
@@ -158,6 +158,8 @@ model Staff {
   enabled Boolean @default(true)
   sessions StaffSession[]
   opened CashShift[] @relation("opened")
+  reversals Payment[]
+  movements CashMovement[]
   closed CashShift[] @relation("closed")
 }
 
@@ -186,13 +188,20 @@ model CashShift {
   counted Decimal? @db.Decimal(14, 2)
   expected Decimal? @db.Decimal(16, 2)
   payments Payment[]
+  movements CashMovement[]
 
   @@index([openedBy])
   @@index([closedBy])
 }
 
 model Payment {
-  orderId String @id
+  id Int @id @default(autoincrement())
+  orderId String
+  reversedAt DateTime? @db.Timestamptz(3)
+  reversedBy String?
+  manager Staff? @relation(fields: [reversedBy], references: [login], onDelete: Restrict)
+  reversalReason String?
+  reversalDevice String?
   order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
   shiftId Int
   shift CashShift @relation(fields: [shiftId], references: [id])
@@ -202,5 +211,28 @@ model Payment {
   paidAt DateTime @default(now()) @db.Timestamptz(3)
   deviceId String
 
+  @@index([reversedBy])
+  @@index([orderId])
+  @@index([shiftId])
+}
+
+enum MovementKind {
+  withdrawal
+  deposit
+}
+
+model CashMovement {
+  id Int @id @default(autoincrement())
+  shiftId Int
+  shift CashShift @relation(fields: [shiftId], references: [id])
+  kind MovementKind
+  amount Decimal @db.Decimal(14, 2)
+  reason String
+  actor String
+  operator Staff @relation(fields: [actor], references: [login])
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([actor])
   @@index([shiftId])
 }

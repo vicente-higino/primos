@@ -11,27 +11,66 @@ function amount(value: unknown) {
   return new Prisma.Decimal(units).div(100)
 }
 
-export async function drawer(staff: Employee): Promise<Drawer | null> {
-  const shift = await db.cashShift.findFirst({
-    where: staff.role === "manager" ? {} : { OR: [{ closedAt: null }, { openedBy: staff.login }] },
-    orderBy: { id: "desc" },
-    include: { payments: { orderBy: { paidAt: "desc" }, include: { order: { select: { number: true } } } } },
-  })
-  if (!shift) return null
+const details = {
+  payments: { orderBy: { id: "desc" }, include: { order: { select: { number: true, status: true } } } },
+  movements: { orderBy: { id: "desc" } },
+} satisfies Prisma.CashShiftInclude
+
+type Statement = Prisma.CashShiftGetPayload<{ include: typeof details }>
+
+function balance(opening: Prisma.Decimal, payments: Pick<Statement["payments"][number], "method" | "amount" | "reversedAt">[], movements: Statement["movements"]) {
   const totals = { cash: new Prisma.Decimal(0), pix: new Prisma.Decimal(0), card: new Prisma.Decimal(0) }
-  const receipts = shift.payments.map(row => {
-    totals[row.method] = totals[row.method].plus(row.amount)
-    return { number: row.order.number, method: row.method, amount: row.amount.toNumber(),
-      tendered: row.tendered.toNumber(), paidAt: row.paidAt.toISOString() }
-  })
-  const expected = shift.expected ?? shift.opening.plus(totals.cash)
+  let deposits = new Prisma.Decimal(0)
+  let withdrawals = new Prisma.Decimal(0)
+  let correctionCount = movements.length
+  for (const row of payments) {
+    if (row.reversedAt) correctionCount++
+    else totals[row.method] = totals[row.method].plus(row.amount)
+  }
+  for (const row of movements) {
+    if (row.kind === "deposit") deposits = deposits.plus(row.amount)
+    else withdrawals = withdrawals.plus(row.amount)
+  }
+  return { totals, deposits, withdrawals, correctionCount, expected: opening.plus(totals.cash).plus(deposits).minus(withdrawals) }
+}
+
+function statement(shift: Statement): Drawer {
+  const summary = balance(shift.opening, shift.payments, shift.movements)
+  const { totals, correctionCount } = summary
+  const receipts = shift.payments.map(row => ({
+    id: row.id, number: row.order.number, completed: row.order.status === "completed",
+    reversal: row.reversedAt && row.reversedBy && row.reversalReason
+      ? { actor: row.reversedBy, reason: row.reversalReason, at: row.reversedAt.toISOString() } : null,
+    method: row.method, amount: row.amount.toNumber(), tendered: row.tendered.toNumber(), paidAt: row.paidAt.toISOString(),
+  }))
+  const expected = shift.expected ?? summary.expected
   return {
+    movements: shift.movements.map(({ id, amount, reason, actor, createdAt, kind }) =>
+      ({ id, amount: amount.toNumber(), reason, actor, createdAt: createdAt.toISOString(), kind })),
+    correctionCount, deposits: summary.deposits.toNumber(), withdrawals: summary.withdrawals.toNumber(),
     id: shift.id, openedBy: shift.openedBy, openedAt: shift.openedAt.toISOString(), opening: shift.opening.toNumber(),
     closedAt: shift.closedAt?.toISOString() ?? null, closedBy: shift.closedBy,
     receipts, totals: { cash: totals.cash.toNumber(), pix: totals.pix.toNumber(), card: totals.card.toNumber() },
     expected: expected.toNumber(), counted: shift.counted?.toNumber() ?? null,
     difference: shift.counted?.minus(expected).toNumber() ?? null,
   }
+}
+
+export async function drawer(staff: Employee) {
+  const shift = await db.cashShift.findFirst({
+    where: staff.role === "manager" ? {} : { OR: [{ closedAt: null }, { openedBy: staff.login }] },
+    orderBy: { id: "desc" }, include: details,
+  })
+  return shift ? statement(shift) : null
+}
+
+export async function history(staff: Employee, before?: number) {
+  const rows = await db.cashShift.findMany({
+    where: { closedAt: { not: null }, openedBy: staff.role === "manager" ? undefined : staff.login,
+      id: before ? { lt: before } : undefined },
+    orderBy: { id: "desc" }, take: 11, include: details,
+  })
+  return { shifts: rows.slice(0, 10).map(statement), more: rows.length > 10 }
 }
 
 export async function recordCash(body: Record<string, unknown>, staff: Employee, deviceId: string) {
@@ -48,13 +87,38 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
     await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${id} FOR UPDATE`
     const shift = await tx.cashShift.findUnique({ where: { id } })
     if (!shift || shift.closedAt) throw new CashError("Caixa fechado. Confira o turno atual.")
-    if (body.action === "close" && (staff.login === shift.openedBy || staff.role === "manager")) {
-      const rows = await tx.payment.aggregate({ where: { shiftId: id, method: "cash" }, _sum: { amount: true } })
-      if (await tx.payment.count({ where: { shiftId: id } }) !== body.paymentCount)
-        throw new CashError("Os recebimentos mudaram. Confira o caixa novamente.")
-      await tx.cashShift.update({ where: { id }, data: {
-        closedAt: new Date(), closedBy: staff.login, counted: amount(body.counted),
-        expected: shift.opening.plus(rows._sum.amount ?? 0),
+    if (body.action === "close" || body.action === "move" || body.action === "reverse") {
+      const payments = await tx.payment.findMany({ where: { shiftId: id } })
+      const movements = await tx.cashMovement.findMany({ where: { shiftId: id } })
+      const { expected, correctionCount } = balance(shift.opening, payments, movements)
+      if ((body.correctionCount ?? 0) !== correctionCount)
+        throw new CashError("O caixa mudou. Confira as movimentações novamente.")
+      if (body.action === "close") {
+        if (staff.login !== shift.openedBy && staff.role !== "manager") throw new CashError("Caixa de outro operador.")
+        if (payments.length !== body.paymentCount) throw new CashError("Os recebimentos mudaram. Confira o caixa novamente.")
+        await tx.cashShift.update({ where: { id }, data: {
+          closedAt: new Date(), closedBy: staff.login, counted: amount(body.counted), expected,
+        } })
+        return
+      }
+      if (staff.role !== "manager") throw new CashError("Apenas gerentes podem corrigir o caixa.")
+      const reason = typeof body.reason === "string" ? body.reason.trim() : ""
+      if (!reason || reason.length > 240) throw new CashError("Informe o motivo em até 240 caracteres.")
+      if (body.action === "move") {
+        const { kind } = body
+        if (kind !== "withdrawal" && kind !== "deposit") throw new CashError("Movimentação inválida.")
+        const value = amount(body.amount)
+        if (value.lte(0)) throw new CashError("Informe um valor maior que zero.")
+        if (kind === "withdrawal" && value.gt(expected)) throw new CashError("Dinheiro insuficiente no caixa.")
+        await tx.cashMovement.create({ data: { shiftId: id, actor: staff.login, deviceId, reason, amount: value, kind } })
+        return
+      }
+      const receipt = payments.find(row => row.id === body.paymentId && !row.reversedAt)
+      if (!receipt) throw new CashError("Pagamento indisponível ou já estornado.")
+      if (receipt.method === "cash" && receipt.amount.gt(expected)) throw new CashError("Dinheiro insuficiente para o estorno.")
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${receipt.orderId} FOR UPDATE`
+      await tx.payment.update({ where: { id: receipt.id }, data: {
+        reversedAt: new Date(), reversedBy: staff.login, reversalReason: reason, reversalDevice: deviceId,
       } })
       return
     }
@@ -63,8 +127,8 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
     if (body.action !== "pay" || typeof orderId !== "string"
       || (method !== "cash" && method !== "pix" && method !== "card")) throw new CashError("Pagamento inválido.")
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
-    const order = await tx.order.findUnique({ where: { id: orderId }, include: { payment: true } })
-    if (!order || order.status === "completed" || order.payment) throw new CashError("Pedido já pago ou indisponível.")
+    const order = await tx.order.findUnique({ where: { id: orderId }, include: { payments: { where: { reversedAt: null } } } })
+    if (!order || order.status === "completed" || order.payments.length) throw new CashError("Pedido já pago ou indisponível.")
     const tendered = method === "cash" ? amount(body.tendered) : order.total
     if (tendered.lt(order.total)) throw new CashError("Valor recebido menor que o total.")
     await tx.payment.create({ data: { orderId, shiftId: id, amount: order.total, tendered, method, deviceId } })

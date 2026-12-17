@@ -54,9 +54,9 @@ const newest = [{ createdAt: "desc" }, { number: "desc" }] satisfies Prisma.Orde
 
 export async function listOrders() {
   const rows = await db.order.findMany({
-    include: { ...include, payment: { select: { orderId: true } } }, orderBy: newest,
+    include: { ...include, payments: { where: { reversedAt: null }, select: { id: true } } }, orderBy: newest,
   })
-  return rows.map(row => present(row, Boolean(row.payment)))
+  return rows.map(row => present(row, row.payments.length > 0))
 }
 
 export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
@@ -149,7 +149,7 @@ export function changeOrder(id: string, change: Change, audit: Audit): Promise<R
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`
     if (!locked.length) return { error: "Order not found", statusCode: 404 }
     const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { stationTasks: true } })
-    const payment = await tx.payment.findUnique({ where: { orderId: id }, select: { orderId: true } })
+    const payment = await tx.payment.findFirst({ where: { orderId: id, reversedAt: null }, select: { orderId: true } })
     let status = order.status
     if ("station" in change) {
       const { station, status: next } = change

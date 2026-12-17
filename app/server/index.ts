@@ -1,4 +1,4 @@
-import { CashError, drawer, recordCash } from "./cash.ts"
+import { CashError, drawer, history, recordCash } from "./cash.ts"
 import { employee, signIn, signOut } from "./access.ts"
 import { permissions } from "../src/staff.ts"
 import { currentMenu, ensureMenu, MenuConflict, MenuInvalid, publish } from "./menu.ts"
@@ -254,11 +254,19 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   if (assigned && (request.method !== "PATCH" || stationMatch?.[2] !== assigned)) {
     return send(response, 403, { error: "Esta tela só pode atualizar a própria estação." })
   }
+  if (request.method === "GET" && path === "/api/cash/history") {
+    if (!staff || !access?.cash) return forbidden()
+    const before = url.searchParams.has("before") ? Number(url.searchParams.get("before")) : undefined
+    if (before !== undefined && (!Number.isInteger(before) || before < 1 || before > 2147483647))
+      return send(response, 400, { error: "Turno inválido." })
+    return send(response, 200, await history(staff, before))
+  }
   if (request.method === "POST" && path === "/api/cash") {
     if (!staff || !access?.cash) return forbidden()
     try {
       const body = await readJson(request)
       if (!isRecord(body)) return send(response, 400, { error: "Dados inválidos." })
+      if ((body.action === "move" || body.action === "reverse") && !access.manage) return forbidden()
       await recordCash(body, staff, device.id)
       ordersChanged()
       return send(response, 200, { ok: true })
