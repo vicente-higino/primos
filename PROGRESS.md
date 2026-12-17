@@ -4,7 +4,7 @@
 
 **Milestone 21 — Touch-friendly order entry (software complete)**
 
-Next is Milestone 22 — Inventory management (Estoque), followed by delivery areas in Milestone 23. Physical restaurant Wi-Fi testing remains open.
+Next is Milestone 22 — Dedicated order stations (Caixa, Delivery and Totem). Inventory follows in Milestone 23 and delivery areas in Milestone 24. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -138,11 +138,20 @@ Scope for the restaurant's own delivery team
 
 ## Upcoming milestones
 
-**Milestone 22 — Inventory management (Estoque)**
+**Milestone 22 — Dedicated order stations (Caixa, Delivery and Totem)**
+
+- [ ] Extend device pairing with three dedicated full-screen modes. Like a KDS, each device opens directly into its assigned workflow after reload or restart, without general dashboard tabs. Keep general staff screens and existing kitchen assignments available. Require manager authorization to change modes.
+- [ ] **Caixa** — Let staff take counter orders, customize items, choose dine-in or pickup, find unpaid orders, record payments and change, and manage the current shift. Return to the counter screen after each sale.
+- [ ] **Delivery** — Open directly into delivery order entry with phone, address, reference, fee, arrival estimate and payment or change details. Show the delivery queue, kitchen progress, courier assignment, dispatch and collection status on the same station.
+- [ ] **Totem de autoatendimento** — Let customers choose dine-in or pickup, browse and customize items, review the total and confirm once. Use kiosk pricing and show an order number with instructions to pay at Caixa. Keep the order unpaid until staff record payment. Clear customer data after completion, cancellation or inactivity.
+- [ ] Enforce device permissions on the server. Require staff login for Caixa and Delivery, and restrict Totem to the public menu and its own order submission and confirmation. Block access to other orders, staff controls and private data.
+- [ ] Use the same local orders, menu, pricing rules, kitchen routing and live updates across all devices. Verify concurrent orders, KDS instructions, payment reconciliation, reconnects, duplicate prevention, kiosk privacy and station reassignment on touch displays.
+
+**Milestone 23 — Inventory management (Estoque)**
 
 - [ ] Track receiving, recipe-based consumption, waste, physical counts and stock reconciliation.
 
-**Milestone 23 — Delivery areas, fees and time estimates (Áreas de entrega)**
+**Milestone 24 — Delivery areas, fees and time estimates (Áreas de entrega)**
 
 - [ ] Let managers set the restaurant's default delivery fee in reais and default time to arrival in minutes.
 - [ ] Let managers draw, name, edit and disable delivery areas on a map. Each area can override the fee and time independently or use the restaurant defaults.
@@ -165,6 +174,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General screens require staff accounts. Paired station devices use device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance, inventory and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-17 — Scheduled dedicated Caixa, Delivery and self-service Totem screens for Milestone 22. Moved inventory and delivery areas to Milestones 23 and 24. Planning only.
 
 - 2026-12-16 — Started Milestone 10. Generated the Prisma 7 client and deployed the initial schema on an isolated PostgreSQL 17 cluster. Import and API cutover follow.
 - 2026-12-16 — Imported a read-only SQLite snapshot into empty PostgreSQL tables in one transaction. Matched 5 orders, 9 lines, 5 devices, 17 tickets, 13 order events and 34 station events. Original file retained.
