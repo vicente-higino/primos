@@ -3,6 +3,9 @@ import { useEffect, useState } from "react"
 import { shiftHistory } from "./api"
 import { cents, methods, type CashCommand, type Drawer, type MovementKind, type Receipt } from "./cash"
 import { money } from "./ticketLabels"
+import { TicketLine } from "./Ingredients"
+import type { RestaurantOrder } from "./domain"
+import { summaryClass } from "./styles"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Field, FilterButton, FilterGroup } from "./ui"
@@ -58,7 +61,7 @@ function Correction({ drawer, edit, receipt, cancel }: {
   </form>
 }
 
-export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?: Edit; historical?: boolean }) {
+export function Statement({ drawer, edit, historical, orders = [] }: { drawer: Drawer; edit?: Edit; historical?: boolean; orders?: RestaurantOrder[] }) {
   const [target, setTarget] = useState<number | "move">()
   const [search, setSearch] = useState("")
   const receipts = drawer.receipts.filter(row => ("#" + row.number).includes(search.trim()))
@@ -111,7 +114,7 @@ export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?:
     {(drawer.receipts.length > 5 || search) && target === undefined &&
       <SearchField className="mb-3" label="Buscar recebimento por pedido" value={search} update={setSearch} />}
     {search && !receipts.length && <p role="status">Nenhum recebimento encontrado.</p>}
-    {receipts.map(row => <div key={row.id}>
+    {receipts.map(row => { const paid = orders.find(o => o.number === row.number); return <div key={row.id}>
       <div className={ledgerLine}>
         <div>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}<small className={note}>{row.recordedBy} · {time(row.paidAt)}</small>
           {row.method === "cash" && <small className={note}>Recebido {money(row.tendered)} · Troco {money(row.tendered - row.amount)}</small>}
@@ -122,7 +125,10 @@ export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?:
             aria-label={"Estornar pedido " + row.number} onClick={() => setTarget(row.id)}>Estornar</Button>}
       </div>
       {edit && target === row.id && !row.reversal && <Correction key={String(row.completed)} drawer={drawer} receipt={row} edit={edit} cancel={cancel} />}
-    </div>)}
+      {paid && <details><summary className={summaryClass}>Itens do pedido #{row.number}</summary>
+        <ul className="m-0 p-0 pb-2">{paid.lines.map(l => <TicketLine key={l.id} line={l} demo={paid.id.startsWith("demo-")} />)}</ul>
+      </details>}
+    </div> })}
   </section>
 }
 

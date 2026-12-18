@@ -135,7 +135,11 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
           <Button onClick={() => { setCashReceived(total.toFixed(2).replace(".", ",")); setConfirmed(false) }}>Valor exato</Button>
           {cashChange >= 0 && <strong role="status">Troco {money(cashChange / 100)}</strong>}
         </div>}
-      </> : action === "cancel" ? <>
+      </> : null}
+      {action !== "edit" && <ul className="m-0 max-h-[30dvh] overflow-auto overscroll-contain border-0 border-y border-solid border-rule p-0 py-2">
+        {order.lines.map(l => <TicketLine demo={order.id.startsWith("demo-")} key={l.id} line={l} />)}
+      </ul>}
+      {action === "edit" ? null : action === "cancel" ? <>
         <strong>{money(order.total)} → {money(0)}</strong>
         <p>O pedido sairá das filas de preparo e entrega. Avise a equipe.</p>
       </> : <Field label={"Valor a devolver · até " + money(order.receipt?.remaining ?? 0)} value={amount} input={{ inputMode: "decimal" }}

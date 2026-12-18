@@ -336,6 +336,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Order items now appear in the cancel and refund reviews and under each receipt in **Recebimentos** (Resumo do turno). Receipts show items when the order is in the current snapshot. Type check, lint and build passed. No browser check.
+
 - 2026-12-18 — Caixa dialogs list the order's items with choices and kitchen notes, scrolling when long (owner request). Type check, lint and build passed. No browser check.
 
 - 2026-12-18 — Caixa lists now open dialogs (owner request). Tapping an order to receive opens its payment form with Editar and Cancelar. Tapping another open order opens Editar and Cancelar, with Cancelar set apart. Tapping a completed order opens the refund review directly. A successful payment closes the dialog and shows the confirmation on the panel. Type check, lint and build passed. No browser check.

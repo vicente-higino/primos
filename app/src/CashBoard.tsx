@@ -250,7 +250,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
         {error && <p className="mt-2.5 text-danger" role="alert">{error}</p>}
         <small className="mt-5 block text-muted">Registro manual. Sem cobrança automática ou emissão fiscal.</small>
       </section>
-      {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount} drawer={drawer}
+      {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount} drawer={drawer} orders={[...orders, ...finished]}
         edit={active && access["cash.correct"] && closing !== active.id ? { submit, disabled: busy || !online } : undefined} />}
     </div>
   </>
