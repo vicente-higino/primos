@@ -65,6 +65,8 @@ export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks"
   delivery?: DeliveryInput
   /** Save the delivery customer with the order: a new profile, a new address or a refreshed saved one. */
   remember?: { label: string }
+  /** Already paid (Pix online, or at the counter): recorded as a receipt in the open Caixa shift with the order. */
+  payment?: { method: import("./cash.ts").Method; tendered: string }
 }
 
 

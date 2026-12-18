@@ -27,6 +27,7 @@ const order = z.object({
   orderType: z.enum(["Dine in", "Pickup", "Delivery"]), status: z.literal("new"),
   createdAt: timestamp, promisedAt: timestamp, total: z.number().nonnegative(), delivery: delivery.optional(),
   remember: z.object({ label: z.string().max(40) }).optional(),
+  payment: z.object({ method, tendered: z.union([money, z.literal("")]) }).optional(),
   lines: z.array(z.object({
     id: z.string().min(1), name: z.string().min(1), productId: z.string().optional(),
     quantity: z.int().min(1).max(1000), stations: z.array(station).min(1), notes: z.string().max(140).optional(),
@@ -63,13 +64,15 @@ export function registerOrders(app: Api) {
     if (!kiosk && !access?.["orders.create"]) forbidden()
     const sale = parse(order, await readJson(c), "Confira os itens do pedido.")
     if (terminal && !acceptsOrder(terminal, sale)) forbidden()
-    if (kiosk && (sale.customerId !== undefined || sale.remember)) forbidden()
+    if (kiosk && (sale.customerId !== undefined || sale.remember || sale.payment)) forbidden()
+    // Pix and card can be recorded by anyone who takes orders. Cash puts money in the drawer, so it needs drawer access.
+    if (sale.payment?.method === "cash" && !access?.["cash.operate"] && !access?.["cash.allShifts"]) forbidden()
     if (kiosk) {
       sale.customer = "Totem"
       sale.createdAt = new Date().toISOString()
       sale.promisedAt = new Date(Date.now() + 20 * 60_000).toISOString()
     }
-    const saved = await saveOrder(sale, audit, kiosk)
+    const saved = await saveOrder(sale, audit, kiosk, access ?? undefined)
     ordersChanged()
     return c.json(kiosk ? { number: saved.number, total: saved.total } : saved, 201)
   })

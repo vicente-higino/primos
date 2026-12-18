@@ -5,7 +5,7 @@ import { AddressEditor } from "./AddressEditor"
 import { moved } from "./orderDetails"
 import { quote } from "./areas"
 import type { Delivery, DeliveryInput } from "./delivery"
-import { cents } from "./cash"
+import { cents, type Method } from "./cash"
 import { money } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
@@ -13,15 +13,20 @@ import { useId } from "react"
 import { Field } from "./ui"
 import { formRow } from "./styles"
 
+const choice = "flex min-h-14 flex-col items-start justify-center gap-0.5 text-left normal-case [overflow-wrap:anywhere] aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white disabled:opacity-60 disabled:aria-pressed:opacity-100"
+const paidWith: [Method, string][] = [["pix", "Pix"], ["card", "Cartão"], ["cash", "Dinheiro"]]
 const collections: [DeliveryInput["collection"], string, string][] = [
-  ["prepaid", "No caixa", "Pago antes da saída"],
+  // Kept for editing orders placed before Já pago existed. New orders choose Já pago or payment on delivery.
+  ["prepaid", "No caixa", "Pagar antes da saída"],
   ["cash", "Dinheiro", "Na entrega, com troco"],
   ["pix", "Pix", "Na entrega"],
   ["card", "Cartão", "Na entrega"],
 ]
 
-export default function DeliveryFields({ value, update, total, plan, original, paid, customer, save }: {
+export default function DeliveryFields({ value, update, total, plan, original, paid, customer, save, takesCash }: {
   plan: DeliveryPlan
+  /** New orders: the operator may record cash already received into the open drawer. */
+  takesCash?: boolean
   /** Profile match and saved addresses, shown under the phone. */
   customer?: ReactNode
   /** Option to save the customer, shown after the address. */
@@ -64,16 +69,33 @@ export default function DeliveryFields({ value, update, total, plan, original, p
     </div>}
     <div role="group" aria-labelledby={`${id}-collection`} aria-describedby={paid ? `${id}-paid` : undefined} className="grid gap-2">
       <span id={`${id}-collection`} className="font-semibold">Recebimento</span>
+      {!original && value.collection === "prepaid" && !value.paid && <small className="text-muted">Escolha como o cliente paga.</small>}
       <div className="grid grid-cols-2 gap-2 max-[340px]:grid-cols-1">
-        {collections.map(([option, title, detail]) => <Button type="button" key={option} disabled={paid}
-          aria-pressed={value.collection === option}
-          className="flex min-h-14 flex-col items-start justify-center gap-0.5 text-left normal-case [overflow-wrap:anywhere] aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white disabled:opacity-60 disabled:aria-pressed:opacity-100"
-          onClick={() => { if (value.collection !== option) update({ ...value, collection: option, tendered: "" }) }}>
+        {collections.filter(([option]) => original || option !== "prepaid").map(([option, title, detail]) => <Button type="button" key={option} disabled={paid}
+          aria-pressed={value.collection === option && !value.paid} className={choice}
+          onClick={() => { if (value.collection !== option || value.paid) update({ ...value, collection: option, paid: undefined, tendered: "" }) }}>
           <strong>{title}</strong><small>{detail}</small>
         </Button>)}
+        {!original && <Button type="button" aria-pressed={!!value.paid} className={`${choice} col-span-full`}
+          onClick={() => { if (!value.paid) update({ ...value, collection: "prepaid", paid: "pix", tendered: "" }) }}>
+          <strong>Já pago</strong><small>Pix online ou pago no balcão. Fica registrado no caixa aberto.</small>
+        </Button>}
       </div>
+      {value.paid && <div role="group" aria-labelledby={`${id}-paid-with`} className="grid gap-2">
+        <span id={`${id}-paid-with`} className="font-semibold">Pago com</span>
+        <div className="grid grid-cols-3 gap-2 max-[340px]:grid-cols-1">
+          {paidWith.filter(([method]) => method !== "cash" || takesCash).map(([method, title]) => <Button type="button" key={method}
+            aria-pressed={value.paid === method} className={`${choice} items-center`}
+            onClick={() => { if (value.paid !== method) update({ ...value, paid: method, tendered: "" }) }}>{title}</Button>)}
+        </div>
+        {!takesCash && <small className="text-muted">Dinheiro recebido no balcão é registrado no Caixa.</small>}
+        {value.paid !== "cash" && <small className="text-muted">Confira o comprovante antes de enviar o pedido.</small>}
+      </div>}
       {paid && <small id={`${id}-paid`} className="text-muted">Para cobrar na entrega, estorne primeiro o pagamento no Caixa.</small>}
     </div>
+    {value.paid === "cash" && <Field label="Valor recebido (R$)" placeholder="Em branco para valor exato" value={value.tendered}
+      input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}
+      hint={change >= 0 && value.tendered && `Troco: ${money(change / 100)}`} />}
     {value.collection === "cash" && <Field label="Troco para (R$)" placeholder="Em branco para valor exato" value={value.tendered}
       input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}
       hint={change >= 0 && value.tendered && `Levar ${money(change / 100)} de troco`} />}

@@ -328,8 +328,8 @@ function App() {
   }
   function unlinkCustomer() {
     setProfile(undefined); setCustomer(""); setRemember(blankRemember)
-    setDelivery(plan.version ? locate(plan,{ ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered })
-      : { ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered })
+    setDelivery(plan.version ? locate(plan,{ ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered, paid: delivery.paid })
+      : { ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered, paid: delivery.paid })
   }
   function selectCustomer(c: Customer, address?: Address, previous?: RestaurantOrder) {
     if (!menu || pendingId.current) return
@@ -379,7 +379,9 @@ function App() {
     : saveMode === "new" && !customer.trim() ? "Informe o nome do cliente para salvar o cadastro."
     : saveMode !== "update" && usedLabels.includes(addressLabel.toLowerCase()) ? "Já existe um endereço com este nome no cadastro. Escolha outro nome."
     : ""
-  const issue = shipping ? deliveryIssue(delivery, subtotal) || areaIssue(plan,delivery) || rememberIssue : ""
+  // New deliveries start with no payment choice: "prepaid" without Já pago means none was made.
+  const unpaidChoice = shipping && delivery.collection === "prepaid" && !delivery.paid ? "Escolha o recebimento: já pago ou na entrega." : ""
+  const issue = shipping ? deliveryIssue(delivery, subtotal) || areaIssue(plan,delivery) || rememberIssue || unpaidChoice : ""
   const arrival = new Date(clock + delivery.minutes * 60000).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
   const area = plan.areas.find(a => a.id === delivery.areaId)?.name ?? "Padrão da loja"
   const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
@@ -428,6 +430,7 @@ function App() {
       promisedAt: new Date(now.getTime() + 20 * 60_000).toISOString(),
       total, delivery: shipping ? delivery : undefined,
       remember: saveMode && remember.on ? { label: addressLabel } : undefined,
+      payment: shipping && delivery.paid ? { method: delivery.paid, tendered: delivery.paid === "cash" ? delivery.tendered : "" } : undefined,
     }
     submitting.current = true
     pendingId.current = order.id
@@ -525,7 +528,7 @@ function App() {
           setDraft(lines)
           setCartMenu(lines.length ? cartMenu ?? menu : null)
         }} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
-          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
+          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
           issue={issue} saving={savingOrder} blocked={apiState !== "online" || stale}
           close={() => setShowNewOrder(false)}
           notice={<>
@@ -546,7 +549,7 @@ function App() {
               {Object.entries(typeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </SelectField>}
           </div>
-          {shipping && <DeliveryFields plan={plan} value={delivery} update={setDelivery} total={total}
+          {shipping && <DeliveryFields plan={plan} value={delivery} update={setDelivery} total={total} takesCash={cashier}
             customer={profile ? <SavedAddresses title={`Endereços de ${profile.name}`} addresses={profile.addresses} disabled={savingOrder}
                 selected={a => sameAddress(a.address, delivery.address)} choose={a => linkCustomer(profile, a)}
                 other={{ pressed: !!delivery.address.trim() && !savedAddress(profile, delivery.address), choose: otherAddress }} />

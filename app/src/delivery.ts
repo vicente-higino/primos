@@ -13,6 +13,8 @@ export type DeliveryInput = {
   areaId?: string; areaVersion?: number; point?: import("./areas.ts").Point
   phone: string; address: string; reference: string; fee: string; minutes: number
   collection: "prepaid" | Method; tendered: string
+  /** New orders only: already paid with this method. Collection stays prepaid; cash uses tendered as the amount received. */
+  paid?: Method
 }
 export type Delivery = Pick<DeliveryInput, "phone" | "address" | "reference" | "collection" | "draft"> & {
   areaVersion?: number | null; areaId?: string | null; areaName?: string | null; latitude?: number | null; longitude?: number | null; estimatedMinutes?: number | null
@@ -34,11 +36,13 @@ export function deliveryIssue(input: DeliveryInput, subtotal: number) {
   if (typeof input.address !== "string" || input.address.trim().length < 4 || input.address.length > 240
     || typeof input.reference !== "string" || input.reference.length > 160) return "Confira o endereço e a referência."
   if (!Number.isInteger(input.minutes) || input.minutes < 1 || input.minutes > 1440) return "Informe um prazo de 1 a 1440 minutos."
+  if (input.paid !== undefined && (input.collection !== "prepaid" || !["cash", "pix", "card"].includes(input.paid)))
+    return "Escolha como o pedido foi pago."
   const fee = cents(input.fee)
   if (fee === null || fee > 999999) return "Confira a taxa de entrega."
   if (!["prepaid", "cash", "pix", "card"].includes(input.collection)) return "Escolha a forma de recebimento."
-  if (input.collection === "cash" && (typeof input.tendered !== "string" || (input.tendered !== "" && (cents(input.tendered) ?? -1) < Math.round(subtotal * 100) + fee)))
-    return "O valor para troco deve cobrir o pedido e a taxa."
+  if ((input.collection === "cash" || input.paid === "cash") && (typeof input.tendered !== "string" || (input.tendered !== "" && (cents(input.tendered) ?? -1) < Math.round(subtotal * 100) + fee)))
+    return input.paid ? "O valor recebido deve cobrir o pedido e a taxa." : "O valor para troco deve cobrir o pedido e a taxa."
   return ""
 }
 
