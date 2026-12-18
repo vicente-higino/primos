@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestones 35 and 36 are software verified. Next is operator review on the restaurant network.** Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestones 35 and 36 are software verified. Milestone 37 is next for expanded house-number support.** Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -206,6 +206,17 @@ References for implementation include the [Hono Node adapter](https://hono.dev/d
 - [x] Preserve existing area boundaries, rates, saved profiles and historical orders. Save the confirmed address and coordinates together. Reopening or repeating an order must show the correct location without silently changing the original.
 - [x] Verify both directions in Chrome phone, tablet and PC layouts with external network requests blocked. Pan beyond the old map, check ambiguous and missing addresses, cross a fee boundary, save and reopen on another device, and confirm delivery details stay off kitchen screens.
 
+### Milestone 37 — House numbers and delivery entrances (next)
+
+Milestone 35 can already locate exact house numbers present in the local OpenStreetMap index. Expand coverage and improve number entry, confirmation and reuse across Pedidos, Caixa and Delivery, including dedicated terminals.
+
+- [ ] Extend the local import and lookup to retain available numbered buildings, entrances and address ranges. Assess coverage around the restaurant and document source limitations. Keep customer addresses and searches on the restaurant network.
+- [ ] Locate a selected street and house number within its neighborhood and municipality. Where explicit source ranges support interpolation, offer an estimated position with a clear label and confirmation. Keep manual placement available when a number is missing or ambiguous.
+- [ ] Support numbers with suffixes, such as 12A, and addresses marked sem número. Keep number, complement and reference separate when editing, reopening and repeating an order. Preserve existing free-text addresses during any structured-data migration.
+- [ ] Let authorized staff save and correct a confirmed delivery entrance for reuse by street, number and locality. Store these confirmations locally, audit changes and preserve them across map imports. Keep private locations out of public base tiles and kitchen screens.
+- [ ] Display available house numbers at close zoom with touch-friendly selection of an entrance. Show whether a location comes from a mapped number, an estimate or a staff confirmation. Changing the street or number must invalidate stale lookup results and require review where needed. Recalculate the area, fee, ETA and cash change while preserving explicit fee overrides and the original promised time until staff choose otherwise.
+- [ ] Verify exact and missing numbers, suffixes, sem número, duplicate streets, ambiguous entrances, supported ranges, rapid typing, manual corrections and map refreshes. Cover offline phone, tablet and PC layouts, saving and reopening on another device, repeated orders and historical snapshots.
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
@@ -233,6 +244,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Scheduled Milestone 37 next for expanded house-number coverage, number and entrance confirmation, local corrections and reuse. Planning only. No application changes or tests run.
 
 - 2026-12-18 — Milestone 35 software verification complete. Build and lint passed, with a Vite size warning for the lazy-loaded map and worker. All 29 unit tests, nine isolated PostgreSQL integration scenarios and nine Chrome workflows passed. Simulated offline clients at 390×844, 768×1024 and 1366×768 used real local tiles and address data. Rehearsed a staged rebuild with identical street index checksum. Installed map data stays under app/data/maps outside Git. Device hardware and restaurant Wi-Fi remain unverified. Deferred milestones remain on hold.
 
