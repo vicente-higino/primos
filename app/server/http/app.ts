@@ -7,6 +7,7 @@ import { DeliveryError } from "../delivery.ts"
 import { InventoryError } from "../inventory.ts"
 import { subscribe } from "../live.ts"
 import { ManagementError } from "../manager.ts"
+import { ApprovalError } from "../approval.ts"
 import { MenuConflict, MenuInvalid } from "../menu.ts"
 import { CorrectionError } from "../orders.ts"
 import { registerAccess } from "./auth.ts"
@@ -45,6 +46,7 @@ export function createApp(options: {
   app.onError((error, c) => {
     const path = c.req.path
     if (error instanceof InputError) return c.json({ error: error.message }, error.status)
+    if (error instanceof ApprovalError) return c.json({ error: error.message }, error.status)
     if (error instanceof MenuConflict) {
       const message = path === "/api/menu" ? "Reabra o produto antes de publicar."
         : path === "/api/corrections" ? "Reabra o pedido." : "Revise o pedido."

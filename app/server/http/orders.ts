@@ -6,6 +6,8 @@ import { changeOrder, correctOrder, saveOrder, stationView } from "../orders.ts"
 import { key, method, money, point, source, station, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
+import { approve } from "../approval.ts"
+import { db } from "../db.ts"
 
 const orderId = z.string().min(1).max(100)
 const timestamp = z.string().refine(value => Number.isFinite(Date.parse(value)))
@@ -34,9 +36,11 @@ const snapshot = {
   orderId, status, revision: version, paymentId: key.nullable(), deliveryVersion: version.nullable(),
   reason: z.string(), shiftId: key.optional(), confirmed: z.boolean().optional(),
 }
+// A second employee's login and PIN, when the requester lacks the cancel or refund permission.
+const approval = z.object({ login: z.string().max(32), pin: z.string().regex(/^\d{4,8}$/) }).optional()
 const correction = z.discriminatedUnion("action", [
-  z.object({ ...snapshot, action: z.literal("cancel") }),
-  z.object({ ...snapshot, action: z.literal("refund"), amount: money }),
+  z.object({ ...snapshot, action: z.literal("cancel"), approval }),
+  z.object({ ...snapshot, action: z.literal("refund"), amount: money, approval }),
   z.object({
     ...snapshot, action: z.literal("edit"), order: order.optional(), total: z.number().optional(),
     cashReceived: money.optional(), details: z.object({
@@ -92,12 +96,23 @@ export function registerOrders(app: Api) {
     const { access, actor, deviceId } = operator(c, ["orders.editOpen", "orders.editAny", "orders.cancel", "orders.refund"])
     const { terminal } = c.var.device
     const body = parse(correction, await readJson(c), "Confira os itens do pedido.")
-    const needed = body.action === "edit" ? (["orders.editOpen", "orders.editAny"] as const)
-      : body.action === "cancel" ? (["orders.cancel"] as const) : (["orders.refund"] as const)
-    if (!needed.some(p => access[p]) || (body.action !== "edit" && terminal)) forbidden()
+    if (body.action !== "edit" && terminal) forbidden()
+    let approvedBy: string | undefined
+    if (body.action === "edit") {
+      if (!access["orders.editOpen"] && !access["orders.editAny"]) forbidden()
+    } else {
+      const needed = body.action === "cancel" ? "orders.cancel" : "orders.refund"
+      if (!access[needed]) {
+        if (!body.approval) forbidden()
+        approvedBy = await approve(body.approval, needed, actor, deviceId)
+      }
+    }
     if (terminal === "Delivery" && body.shiftId !== undefined) forbidden()
-    await correctOrder(body, { actor, deviceId }, access["orders.editAny"],
-      body.action === "edit" ? body.order : undefined, terminal === "Delivery")
+    // Cancel and refund were authorized above, by permission or approval; edits beyond new unpaid orders need editAny.
+    await correctOrder(body, { actor, deviceId }, body.action === "edit" ? access["orders.editAny"] : true,
+      body.action === "edit" ? body.order : undefined, terminal === "Delivery", approvedBy)
+    if (approvedBy) await db.managementEvent.create({ data: { action: "Aprovação no balcão", target: body.orderId, actor, deviceId,
+      detail: (body.action === "refund" ? "Reembolso de R$ " + body.amount : "Cancelamento") + " · aprovado por " + approvedBy } })
     ordersChanged()
     return c.json({ ok: true })
   })

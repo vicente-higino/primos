@@ -16,6 +16,14 @@ export async function encode(secret: string) {
   return salt + "." + (await derive(secret, salt)).toString("hex")
 }
 
+/** Constant-work comparison of a secret with a stored salt.hash value. A missing hash never matches. */
+export async function matchesSecret(secret: string, stored: string | null | undefined) {
+  const [salt, hash] = stored?.split(".") ?? ["unknown", ""]
+  const key = await derive(secret, salt)
+  const expected = Buffer.from(hash ?? "", "hex")
+  return !!stored && expected.length === key.length && timingSafeEqual(key, expected)
+}
+
 function digest(token: string) {
   return createHash("sha256").update(token).digest("hex")
 }

@@ -28,6 +28,8 @@ export interface Correction {
   action: string
   reason: string
   actor: string
+  /** Employee who approved with their PIN when the actor lacked the permission. */
+  approvedBy?: string
   at: string
   beforeTotal: number
   afterTotal: number

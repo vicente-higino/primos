@@ -73,7 +73,7 @@ export async function listOrders(deliveryOnly = false) {
     return {
       ...present(row, !!payment), delivery: row.delivery ? presentDelivery(row.delivery) : undefined,
       receipt: payment && { id: payment.id, method: payment.method, remaining: remaining.toNumber() },
-      corrections: row.corrections.map(c => ({ action: c.action, actor: c.actor, reason: c.reason, at: c.createdAt.toISOString(),
+      corrections: row.corrections.map(c => ({ action: c.action, actor: c.actor, approvedBy: c.approvedBy ?? undefined, reason: c.reason, at: c.createdAt.toISOString(),
         beforeTotal: c.beforeTotal.toNumber(), afterTotal: c.afterTotal.toNumber(), refund: c.refund.toNumber() })),
     }
   })
@@ -258,7 +258,7 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
   }
 }
 
-export function correctOrder(body: Record<string, unknown> & { details?: OrderDetails }, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false) {
+export function correctOrder(body: Record<string, unknown> & { details?: OrderDetails }, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false, approvedBy?: string) {
   const { orderId, action, shiftId } = body
   const details = action === "edit" ? body.details : undefined
   const reason = typeof body.reason === "string" ? body.reason.trim() : ""
@@ -362,7 +362,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       }
     }
     const revision = row.revision + 1
-    await tx.orderCorrection.create({ data: { ...audit, reason, revision, action, orderId,
+    await tx.orderCorrection.create({ data: { ...audit, approvedBy, reason, revision, action, orderId,
       before: JSON.parse(JSON.stringify({ ...before, delivery: row.delivery,
         receipt: payment && { id: payment.id, method: payment.method } })), beforeTotal: row.total, afterTotal, refund,
       ...(refund.gt(0) && typeof shiftId === "number" ? { shiftId, paymentId: payment?.id, method: payment?.method } : {}) } })

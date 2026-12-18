@@ -9,6 +9,7 @@ export type ManagementCommand =
   | { action: "reset"; login: string; password?: string }
   | { action: "role"; login: string; roleId: number }
   | { action: "disable"; login: string }
+  | { action: "clearPin"; login: string }
   | { action: "revokeSession"; id: number }
   | { action: "revokeDevice"; id: string }
   | { action: "rename"; id: string; name: string }
@@ -24,7 +25,7 @@ export type RoleSummary = {
 /** Each section is null when the employee's role does not include it. */
 export type ManagerData = {
   report: { day: string; total: number; sales: Record<Method, { amount: number; count: number }> } | null
-  accounts: (Pick<Employee, "login" | "role"> & { enabled: boolean })[] | null
+  accounts: (Pick<Employee, "login" | "role"> & { enabled: boolean; pin: boolean; pinLocked: boolean })[] | null
   roles: RoleSummary[] | null
   devices: {
     id: string; name: string; station: Station | null; terminal: Terminal | null; createdAt: string; current: boolean

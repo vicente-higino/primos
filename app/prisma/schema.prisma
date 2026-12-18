@@ -194,6 +194,10 @@ model Staff {
   role Role @relation(fields: [roleId], references: [id])
   secretHash String
   enabled Boolean @default(true)
+  // Personal counter-approval PIN (Milestone 40), separate from the password.
+  approvalPinHash String?
+  pinFailures Int @default(0)
+  pinLockedUntil DateTime? @db.Timestamptz(3)
   sessions StaffSession[]
   opened CashShift[] @relation("opened")
   reversals Payment[] @relation("reversals")
@@ -382,6 +386,8 @@ model OrderCorrection {
   action String
   reason String
   actor String
+  // Login of the employee who approved this action with their PIN, when the actor lacked the permission.
+  approvedBy String?
   deviceId String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   before Json

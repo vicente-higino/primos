@@ -37,7 +37,7 @@ export async function managerData(operator: Operator, access: Access): Promise<M
   const [report, accounts, roles, devices, events] = await Promise.all([
     access["reports.view"] ? dailySales() : null,
     access["staff.manage"] ? db.staff.findMany({ orderBy: { login: "asc" },
-      select: { login: true, enabled: true, role: { select: { id: true, name: true } } } }) : null,
+      select: { login: true, enabled: true, approvalPinHash: true, pinLockedUntil: true, role: { select: { id: true, name: true } } } }) : null,
     access["staff.manage"] ? db.role.findMany({ orderBy: [{ system: "desc" }, { nameKey: "asc" }],
       select: { id: true, name: true, permissions: true, system: true, archivedAt: true, version: true, _count: { select: { staff: true } } } }) : null,
     access["devices.manage"] ? db.device.findMany({
@@ -50,7 +50,9 @@ export async function managerData(operator: Operator, access: Access): Promise<M
       select: { id: true, actor: true, action: true, target: true, detail: true, createdAt: true } }) : null,
   ])
   return {
-    report, accounts,
+    report,
+    accounts: accounts?.map(({ approvalPinHash, pinLockedUntil, ...account }) => ({
+      ...account, pin: !!approvalPinHash, pinLocked: !!pinLockedUntil && pinLockedUntil > new Date() })) ?? null,
     roles: roles?.map(({ permissions, system, archivedAt, _count, ...role }) => ({
       ...role, system, archived: !!archivedAt, accounts: _count.staff, permissions: resolvePermissions(permissions, system),
     })) ?? null,
@@ -76,7 +78,7 @@ function grants(value: unknown): Permission[] {
   return permissionList.filter(p => value.includes(p))
 }
 
-const accountActions = new Set(["add", "reset", "disable", "role"])
+const accountActions = new Set(["add", "reset", "disable", "role", "clearPin"])
 const deviceActions = new Set(["revokeSession", "revokeDevice", "rename"])
 const roleActions = new Set(["createRole", "updateRole", "archiveRole", "deleteRole"])
 
@@ -206,6 +208,10 @@ export async function manage(body: Record<string, unknown>, operator: Operator |
     if (action === "reset" && secretHash) {
       await tx.staff.update({ where: { login }, data: { secretHash, enabled: true, sessions: { deleteMany: {} } } })
       return log(existing.enabled ? "Senha redefinida" : "Conta reativada", login)
+    }
+    if (action === "clearPin") {
+      await tx.staff.update({ where: { login }, data: { approvalPinHash: null, pinFailures: 0, pinLockedUntil: null } })
+      return log("PIN de aprovação removido", login)
     }
     if (action === "role") {
       const role = await assignable(body.roleId)

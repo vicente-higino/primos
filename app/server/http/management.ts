@@ -5,6 +5,7 @@ import { db } from "../db.ts"
 import { changeInventory, inventory } from "../inventory.ts"
 import { ordersChanged } from "../live.ts"
 import { manage, managerData } from "../manager.ts"
+import { setPin } from "../approval.ts"
 import { restoreDemoOrders } from "../orders.ts"
 import { cursor, key, version } from "./common.ts"
 import { operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
@@ -19,6 +20,7 @@ const management = z.discriminatedUnion("action", [
   z.object({ action: z.literal("add"), login, roleId, password }),
   z.object({ action: z.literal("reset"), login, password }),
   z.object({ action: z.literal("disable"), login }),
+  z.object({ action: z.literal("clearPin"), login }),
   z.object({ action: z.literal("role"), login, roleId }),
   z.object({ action: z.literal("createRole"), name: roleName, permissions }),
   z.object({ action: z.literal("updateRole"), id: key, version: roleVersion, name: roleName, permissions }),
@@ -28,6 +30,7 @@ const management = z.discriminatedUnion("action", [
   z.object({ action: z.literal("revokeDevice"), id: z.string() }),
   z.object({ action: z.literal("rename"), id: z.string(), name: z.string() }),
 ])
+const pinInput = z.object({ secret: z.string().max(128), pin: z.string().regex(/^\d{4,8}$/) })
 const query = z.object({
   item: cursor, before: cursor,
   kind: z.string().refine(k => !k || Object.hasOwn(movementLabels, k)).optional(),
@@ -63,6 +66,13 @@ export function registerManagement(app: Api, demo: boolean) {
     const result = await manage(parse(management, await readJson(c)), identity)
     ordersChanged()
     return c.json(result)
+  })
+  // Employees who can cancel or refund set their own counter-approval PIN after re-entering their password.
+  app.post("/api/pin", async c => {
+    const { actor, deviceId } = operator(c, ["orders.cancel", "orders.refund"], true)
+    const body = parse(pinInput, await readJson(c), "Use um PIN de 4 a 8 números.")
+    await setPin(actor, body.secret, body.pin, deviceId)
+    return c.json({ ok: true })
   })
   app.get("/api/inventory", async c => {
     operator(c, "stock.manage", true)
