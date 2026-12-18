@@ -12,8 +12,10 @@ import { canOperateShift, permissions, type Employee } from "./staff"
 import { money, typeLabels } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Field, FilterButton, FilterGroup, PageHeading } from "./ui"
-import { cashLayout, ledgerLine, panel, stack } from "./styles"
+import { CloseButton, Field, FilterButton, FilterGroup, Modal, PageHeading } from "./ui"
+import type { Access } from "./permissions"
+import type { CorrectionAction } from "./OrderCorrection"
+import { cashLayout, ledgerLine, modalHeading, panel, stack } from "./styles"
 
 type Submit = (command: CashCommand) => Promise<boolean>
 
@@ -82,6 +84,19 @@ function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
   </form>
 }
 
+/** Edit and cancel for one order; cancel is kept apart as a destructive action. */
+function OrderActions({ order, access, open, disabled = false }: {
+  order: RestaurantOrder; access: Access; open: (action: CorrectionAction) => void; disabled?: boolean
+}) {
+  const edit = canEditOrder(order, access)
+  const cancel = mayRequestCancel(access) && canCancelOrder(order)
+  if (!edit && !cancel) return null
+  return <div className="flex flex-wrap justify-between gap-3 border-0 border-t border-solid border-rule pt-3">
+    {edit && <Button disabled={disabled} onClick={() => open("edit")}>Editar pedido</Button>}
+    {cancel && <Button color="error" className="ml-auto" disabled={disabled} onClick={() => open("cancel")}>Cancelar pedido</Button>}
+  </div>
+}
+
 /** Tappable order list for Caixa. Tap again to clear the selection. Scrolls when long. */
 function OrderList({ label, orders, selected, choose, detail, amount = o => o.total }: {
   label: string; orders: RestaurantOrder[]; selected?: string; choose: (id: string) => void
@@ -125,9 +140,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
   const otherOrders = orders.filter(order => canEditOrder(order, access)
     && (!canOperate || order.paid || !canCollect(order.delivery)))
   const [otherId, setOtherId] = useState("")
-  const [refundId, setRefundId] = useState("")
   const refundable = mayRequestRefund(access) ? finished.filter(canRefundOrder) : []
-  const toRefund = refundable.find(order => order.id === refundId)
   const other = otherOrders.find(order => order.id === otherId)
   async function submit(command: CashCommand) {
     if (busy || !online) return false
@@ -183,28 +196,39 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                     update={value => { setSearch(value); setSelected(""); setNotice(""); setError("") }} />}
                   <OrderList label="Pedidos a receber" orders={matches} selected={current?.id}
                     choose={id => { setSelected(id); setOtherId(""); setNotice(""); setError("") }} />
-                  {current && canEditOrder(current, access) &&
-                    <Button onClick={() => correct(current, "edit")}>Editar pedido</Button>}
-                  {current && mayRequestCancel(access) && canCancelOrder(current) &&
-                    <Button color="error" className="mt-2 justify-self-start" onClick={() => correct(current, "cancel")}>Cancelar pedido</Button>}
-                  {current && <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit} />}
+                  {current && <Modal aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>
+                    <div className="grid gap-4">
+                      <div className={modalHeading}>
+                        <Typography variant="h2" id="receive-title">Receber #{current.number} · {current.customer}</Typography>
+                        <CloseButton disabled={busy} onClick={() => setSelected("")} />
+                      </div>
+                      <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit} />
+                      {error && <p className="text-danger" role="alert">{error}</p>}
+                      <OrderActions order={current} access={access} disabled={busy} open={action => { setSelected(""); correct(current, action) }} />
+                    </div>
+                  </Modal>}
                 </>}
               </> : <p>Peça a {active.openedBy} ou a um gerente para registrar o pagamento.</p>}
           </>}
           {(!active || closing !== active.id) && otherOrders.length > 0 && <>
             <OrderList label={canOperate ? "Outros pedidos em andamento" : "Pedidos em andamento"} orders={otherOrders} selected={other?.id}
               detail={o => o.paid ? "Pago" : "A receber"} choose={id => { setOtherId(id); setSelected(""); setNotice(""); setError("") }} />
-            {other && <Button onClick={() => correct(other, "edit")}>Editar pedido #{other.number}</Button>}
-            {other && mayRequestCancel(access) && canCancelOrder(other) &&
-              <Button color="error" className="mt-2 justify-self-start" onClick={() => correct(other, "cancel")}>Cancelar pedido #{other.number}</Button>}
+            {other && <Modal aria-labelledby="other-title" onCancel={() => setOtherId("")}>
+              <div className="grid gap-4">
+                <div className={modalHeading}>
+                  <Typography variant="h2" id="other-title">Pedido #{other.number} · {other.customer}</Typography>
+                  <CloseButton onClick={() => setOtherId("")} />
+                </div>
+                <p>{typeLabels[other.orderType]} · {money(other.total)} · {other.paid ? "Pago" : "A receber"}</p>
+                <OrderActions order={other} access={access} open={action => { setOtherId(""); correct(other, action) }} />
+              </div>
+            </Modal>}
           </>}
           {(!active || closing !== active.id) && refundable.length > 0 && <div className="grid gap-2 border-0 border-t border-solid border-rule pt-3">
-            <OrderList label="Reembolsar pedido concluído" orders={refundable} selected={toRefund?.id}
+            <OrderList label="Reembolsar pedido concluído" orders={refundable}
               amount={o => o.receipt?.remaining ?? 0} detail={() => "Até este valor, na forma original"}
-              choose={id => { setRefundId(id); setNotice(""); setError("") }} />
-            {toRefund && <Button color="error" className="justify-self-start" disabled={!active}
-              onClick={() => correct(toRefund, "refund")}>Reembolsar #{toRefund.number}</Button>}
-            {toRefund && !active && <small className="text-muted">Abra o caixa para registrar o reembolso.</small>}
+              choose={id => { const order = refundable.find(o => o.id === id); if (order) correct(order, "refund") }} />
+            {!active && <small className="text-muted">Abra o caixa para registrar reembolsos.</small>}
           </div>}
           {active && canOperate && <Button color={closing === active.id ? "inherit" : "error"} className="mt-2.5 justify-self-start" onClick={() => {
               setClosing(closing === active.id ? undefined : active.id)
