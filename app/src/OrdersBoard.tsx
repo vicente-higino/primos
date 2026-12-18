@@ -1,5 +1,5 @@
 import type { Correct } from "./OrderCorrection"
-import { canCancelOrder, canEditOrder, mayRequestCancel } from "./review"
+import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
 import type { Access } from "./permissions"
 import { methods } from "./cash"
 import SearchField from "./SearchField"
@@ -79,7 +79,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
       <div className={actionLine}>
         {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => correct(order, "cancel")}>Cancelar pedido</Button>}
         {closed && !order.customerId && <Button disabled={!online} onClick={() => reorder(order)}>Repetir pedido</Button>}
-        {(access["orders.refund"] || access["orders.editOpen"]) && order.status === "completed" && !!order.receipt?.remaining &&
+        {mayRequestRefund(access) && canRefundOrder(order) &&
           <Button disabled={!online} color="error" onClick={() => correct(order, "refund")}>Reembolsar</Button>}
       </div>
     </details>

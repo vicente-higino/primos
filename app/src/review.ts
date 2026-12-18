@@ -9,6 +9,16 @@ export function canCancelOrder(order: RestaurantOrder) {
     && (!order.delivery || ["waiting", "assigned", "returned"].includes(order.delivery.state))
 }
 
+/** Completed orders with part of the payment still refundable. */
+export function canRefundOrder(order: RestaurantOrder) {
+  return !order.canceled && order.status === "completed" && !!order.receipt?.remaining
+}
+
+/** Anyone who can refund, or edit open orders and ask for counter approval. */
+export function mayRequestRefund(access: Access) {
+  return access["orders.refund"] || access["orders.editOpen"]
+}
+
 /** Anyone who can cancel, or edit open orders and ask for counter approval. */
 export function mayRequestCancel(access: Access) {
   return access["orders.cancel"] || access["orders.editOpen"]

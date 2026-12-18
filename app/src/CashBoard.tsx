@@ -1,6 +1,6 @@
 import SearchField from "./SearchField"
 import type { Correct } from "./OrderCorrection"
-import { canCancelOrder, canEditOrder, mayRequestCancel } from "./review"
+import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
 import { normalize } from "./search"
 import { canCollect, type Courier } from "./delivery"
 import { Statement, History } from "./ShiftStatement"
@@ -82,8 +82,10 @@ function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
   </form>
 }
 
-export default function CashBoard({ dedicated, couriers, orders, drawer, online, staff, initialOrder, correct }: {
+export default function CashBoard({ dedicated, couriers, orders, finished, drawer, online, staff, initialOrder, correct }: {
   correct: Correct
+  /** Completed orders, for refunds. */
+  finished: RestaurantOrder[]
   dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; online: boolean; staff: Employee; initialOrder: string
 }) {
   const [history, setHistory] = useState(false)
@@ -103,6 +105,9 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
   const otherOrders = orders.filter(order => canEditOrder(order, access)
     && (!canOperate || order.paid || !canCollect(order.delivery)))
   const [otherId, setOtherId] = useState("")
+  const [refundId, setRefundId] = useState("")
+  const refundable = mayRequestRefund(access) ? finished.filter(canRefundOrder) : []
+  const toRefund = refundable.find(order => order.id === refundId)
   const other = otherOrders.find(order => order.id === otherId)
   async function submit(command: CashCommand) {
     if (busy || !online) return false
@@ -187,6 +192,16 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
             {other && mayRequestCancel(access) && canCancelOrder(other) &&
               <Button color="error" className="mt-2 justify-self-start" onClick={() => correct(other, "cancel")}>Cancelar pedido #{other.number}</Button>}
           </>}
+          {(!active || closing !== active.id) && refundable.length > 0 && <div className="grid gap-2 border-0 border-t border-solid border-rule pt-3">
+            <SelectField label="Reembolsar pedido concluído" value={toRefund?.id ?? ""} hint="A devolução sai do caixa aberto, na forma de pagamento original."
+              onChange={e => { setRefundId(e.target.value as string); setNotice(""); setError("") }}>
+              <option value="">Selecione o pedido</option>
+              {refundable.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · até {money(o.receipt?.remaining ?? 0)}</option>)}
+            </SelectField>
+            {toRefund && <Button color="error" className="justify-self-start" disabled={!active}
+              onClick={() => correct(toRefund, "refund")}>Reembolsar #{toRefund.number}</Button>}
+            {toRefund && !active && <small className="text-muted">Abra o caixa para registrar o reembolso.</small>}
+          </div>}
           {active && canOperate && <Button color={closing === active.id ? "inherit" : "error"} className="mt-2.5 justify-self-start" onClick={() => {
               setClosing(closing === active.id ? undefined : active.id)
               setError("")
