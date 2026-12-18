@@ -35,6 +35,7 @@ import Alert from "@mui/material/Alert"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Brand, Field, ScreenCard, SelectField } from "./ui"
+import { Connection, Notice, Operator, Page, PageFooter, TerminalTitle, TopBar, ViewNav, type ConnectionState, type NavItem } from "./Shell"
 import KitchenDisplay from "./KitchenDisplay"
 
 function createLocalId(): string {
@@ -43,13 +44,6 @@ function createLocalId(): string {
     : `order-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
-type ConnectionState = "connecting" | "online" | "offline"
-
-function Connection({ state }: { state: ConnectionState }) {
-  return <span className={`connection ${state}`} role="status">
-    {state === "online" ? "Servidor conectado" : state === "connecting" ? "Conectando…" : "Servidor indisponível"}
-  </span>
-}
 
 function DevicePairing({ onPaired }: { onPaired: () => void }) {
   const [station, setStation] = useState<Station | Terminal | null>(null)
@@ -264,7 +258,7 @@ function App() {
 
   const updates = (deliveryOnly = false) => {
     const messages = notices.filter(n => !deliveryOnly || n.delivery).map(n => n.message)
-    return messages.length > 0 && <p className="alert" role="status">Alterações recentes · {messages.join(" · ")}</p>
+    return messages.length > 0 && <Notice severity="info">Alterações recentes · {messages.join(" · ")}</Notice>
   }
   if (assigned) return <KitchenDisplay notices={updates()} station={assigned} orders={orders} clock={clock}
     demo={demo} online={apiState === "online"} connection={<Connection state={apiState} />}
@@ -282,22 +276,19 @@ function App() {
   }
 
   if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} online={apiState === "online"} newId={createLocalId} />
-  if (!staff) return <main role="status">Carregando acesso…</main>
+  if (!staff) return <ScreenCard><p role="status">Carregando acesso…</p></ScreenCard>
   const access = permissions(staff)
-  const operator = <div className="operator">
-    <span>{staff.login} · {roles[staff.role]}</span>
-    <button onClick={logout}>Sair</button>
-  </div>
+  const operator = <Operator name={staff.login} role={roles[staff.role]} logout={logout} />
   if (!access.sell) return <div className="app-shell">
-    <header className="bar"><Brand /><Connection state={apiState} />{operator}</header>
-    <main className="queue">
-      {apiState !== "online" && <div role="alert" className="alert">{apiError}</div>}
+    <TopBar><Brand /><Connection state={apiState} />{operator}</TopBar>
+    <Page>
+      {apiState !== "online" && <Notice severity="error">{apiError}</Notice>}
       {updates()}
       <KitchenBoard orders={activeOrders} online={apiState === "online"} clock={clock} />
-      <footer>Protótipo local</footer>
-    </main>
+      <PageFooter />
+    </Page>
   </div>
-  if (!menu) return <main role="status">Carregando cardápio…</main>
+  if (!menu) return <ScreenCard><p role="status">Carregando cardápio…</p></ScreenCard>
   const counter = terminal === "Cashier"
   const dispatch = terminal === "Delivery"
   function startSale() {
@@ -425,37 +416,39 @@ function App() {
     }
   }
 
+  const views = ([
+    { view: "orders", label: "Pedidos" },
+    access.prepare && { view: "kitchen", label: "Cozinha" },
+    { view: "delivery", label: "Entregas" },
+    access.cash && { view: "cash", label: "Caixa", open: () => setSelectedOrder("") },
+    menu.canEdit && { view: "menu", label: "Cardápio" },
+    access.manage && { view: "stock", label: "Estoque" },
+    access.manage && { view: "manager", label: "Gestão" },
+  ] satisfies (NavItem<typeof activeView> | false)[]).filter(item => item !== false)
+
   return (
     <div className={terminal ? "app-shell terminal" : "app-shell"}>
-      <header className="bar">
+      <TopBar terminal={!!terminal}>
         <Brand />
-        {terminal ? <strong className="terminal-title">{terminalLabels[terminal]}</strong> : <nav aria-label="Visualização">
-          <button aria-pressed={activeView === "orders"} onClick={() => setActiveView("orders")}>Pedidos</button>
-          {access.prepare && <button aria-pressed={activeView === "kitchen"} onClick={() => setActiveView("kitchen")}>Cozinha</button>}
-          <button aria-pressed={activeView === "delivery"} onClick={() => setActiveView("delivery")}>Entregas</button>
-          {access.cash && <button aria-pressed={activeView === "cash"} onClick={() => { setSelectedOrder(""); setActiveView("cash") }}>Caixa</button>}
-          {menu.canEdit && <button aria-pressed={activeView === "menu"} onClick={() => setActiveView("menu")}>Cardápio</button>}
-          {access.manage && <button aria-pressed={activeView === "stock"} onClick={() => setActiveView("stock")}>Estoque</button>}
-          {access.manage && <button aria-pressed={activeView === "manager"} onClick={() => setActiveView("manager")}>Gestão</button>}
-        </nav>}
+        {terminal ? <TerminalTitle>{terminalLabels[terminal]}</TerminalTitle>
+          : <ViewNav items={views} active={activeView} select={setActiveView} />}
         {terminal && <FullscreenButton />}
         <Connection state={apiState} />
         {operator}
-      </header>
-      {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} online={apiState === "online"} /> : <main className="queue">
-        {apiError && (activeView !== "kitchen" || apiState === "offline") && <div className="alert" role="alert">{apiError}
-          <button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</button>
-        </div>}
-        {!terminal && lowStock > 0 && activeView !== "stock" && <div role="status" className="alert">
+      </TopBar>
+      {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} online={apiState === "online"} /> : <Page>
+        {apiError && (activeView !== "kitchen" || apiState === "offline") && <Notice severity="error"
+          action={<Button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</Button>}>{apiError}</Notice>}
+        {!terminal && lowStock > 0 && activeView !== "stock" && <Notice severity="warning"
+          action={access.manage && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>
           Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
-          {access.manage && <button onClick={() => setActiveView("stock")}>Ver estoque</button>}
-        </div>}
-        {(terminal || (activeView === "cash" && access.cash)) && <div className="sale-actions">
-          <button className="primary" onClick={startSale}>
+        </Notice>}
+        {(terminal || (activeView === "cash" && access.cash)) && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
+          <Button variant="contained" color="primary" className="min-w-[170px] max-[760px]:w-full" onClick={startSale}>
             {draft.length || customer || delivery.phone || delivery.address ? "Continuar pedido" : dispatch ? "Nova entrega" : "Novo pedido"}
-          </button>
+          </Button>
         </div>}
-        {changedNumber && <p role="status">Alteração registrada · #{changedNumber}</p>}
+        {changedNumber && <Notice severity="success">Alteração registrada · #{changedNumber}</Notice>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
         {dispatch || activeView === "delivery"
@@ -474,8 +467,9 @@ function App() {
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders} clock={clock} online={apiState === "online"}
               receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
               create={() => { if (plan.version && delivery.areaVersion === undefined) setDelivery(locate(plan,delivery)); setShowNewOrder(true) }} finish={advanceOrder} />}
-        <footer>Protótipo local {!terminal && access.manage && !cash && !menu.stockVersion && activeView === "orders" && demo && <button disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</button>}</footer>
-      </main>}
+        <PageFooter>{!terminal && access.manage && !cash && !menu.stockVersion && activeView === "orders" && demo
+          && <Button variant="text" className="underline" disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
+      </Page>}
 
       {change && <OrderCorrection {...change} plan={plan} menu={menu} newId={createLocalId} online={apiState === "online"}
         deliveryOnly={dispatch} shiftId={cash && !cash.closedAt ? cash.id : undefined}

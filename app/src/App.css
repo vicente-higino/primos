@@ -37,7 +37,7 @@ button:disabled:where(:not([class*="Mui"])) { cursor: default; color: #596059; b
 :focus-visible:where(:not([class*="Mui"])) { outline: 3px solid #1476d1; outline-offset: 2px; }
 .primary { background: var(--accent); color: white; border-color: transparent; }
 .primary:hover:enabled { background: #922811; }
-.bar, nav, .heading, .stations, .summary, footer, .alert, .ticket header,
+.heading, .stations, .summary, .alert, .ticket header,
 .tasks > div, .modal-heading, .menu-picker-item,
 .quantity-control, .modal-total, .modal-actions {
   display: flex;
@@ -45,17 +45,11 @@ button:disabled:where(:not([class*="Mui"])) { cursor: default; color: #596059; b
   justify-content: space-between;
   gap: 12px;
 }
-.bar { background: white; border-bottom: 1px solid var(--rule); padding: 0 4%; gap: 4vw; }
+/* Kiosk only until the Totem is migrated. */
 .brand { font: 900 1.4rem 'Arial Black', Arial, sans-serif; letter-spacing: -.06em; }
 .brand span { color: var(--accent); }
-nav { margin-right: auto; }
-nav button, footer button { border: none; background: transparent; border-radius: 0; }
-nav button { padding-block: 18px; color: var(--muted); }
-nav [aria-pressed=true] { box-shadow: inset 0 -3px var(--accent); color: var(--accent); }
-.connection { font-size: .875rem; color: var(--muted); }
 .online, .ready { color: var(--green); }
-.connection::before { content: ""; display: inline-block; background: currentColor; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; }
-.offline, .late, .alert, .modal-error { color: #a32913; }
+.late, .alert, .modal-error { color: #a32913; }
 .queue { width: min(92%, 1600px); margin: 28px auto; }
 .heading { margin-bottom: 22px; }
 .stations, .summary { justify-content: flex-start; flex-wrap: wrap; }
@@ -64,7 +58,7 @@ nav [aria-pressed=true] { box-shadow: inset 0 -3px var(--accent); color: var(--a
 :where(.stations, .stock-filter, .entry-heading, .categories) button[aria-pressed=true]:enabled {
   background: #273129; color: white; border-color: #273129;
 }
-.summary, footer { color: var(--muted); font-size: .9rem; padding: 16px 0; }
+.summary { color: var(--muted); font-size: .9rem; padding: 16px 0; }
 .summary { gap: 6px 20px; }
 .tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 276px), 1fr)); gap: 16px; }
 .kitchen { font-size: 1.16rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 335px), 1fr)); }
@@ -82,8 +76,6 @@ nav [aria-pressed=true] { box-shadow: inset 0 -3px var(--accent); color: var(--a
 .preparing { color: #135d84; }
 .ticket button { margin-top: 14px; }
 .empty { grid-column: 1/-1; padding: 48px 0; text-align: center; }
-footer { margin-top: 28px; border-top: 1px solid var(--rule); flex-wrap: wrap; }
-footer button { text-decoration: underline; }
 .alert { background: #fff0ea; padding: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 
 .password-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
@@ -104,9 +96,6 @@ dialog::backdrop { background: #17221988; }
 dialog { scroll-padding-block: 12px; }
 @media (max-width: 660px) {
   .modal-actions { bottom: -16px; }
-  .bar { flex-wrap: wrap; gap: 6px; padding-top: 12px; }
-  nav { order: 3; width: 100%; gap: 0; }
-  nav button { flex: 1; padding-block: 12px; }
   .queue { margin-top: 18px; }
   .stations button { padding-inline: 10px; font-size: .9rem; flex: auto; }
   .heading { flex-wrap: wrap; margin-bottom: 14px; }
@@ -181,37 +170,12 @@ dialog { scroll-padding-block: 12px; }
   .kitchen-filters button:first-child { grid-column: 1/-1; }
   .kitchen-filters button { padding: 8px 4px; overflow-wrap: anywhere; }
 }
-.operator { display: flex; align-items: center; gap: 12px; font-size: .9rem; margin-left: auto; overflow-wrap: anywhere; }
-.bar { flex-wrap: wrap; gap: 6px 2vw; }
-.bar nav { flex-wrap: wrap; }
-@media (max-width: 940px) {
-  .bar { padding-top: 8px; }
-  .bar nav { order: 3; width: 100%; gap: 8px; }
-  .bar nav button { flex: auto; padding: 10px 8px; }
-}
-@media (max-width: 540px) {
-  .operator { width: 100%; justify-content: space-between; }
-  .bar nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-bottom: 8px; }
-  .bar nav:has(:last-child:nth-child(2)), .bar nav:has(:last-child:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .bar nav button { font-size: .92rem; padding-inline: 2px; background: #f1f3ef; border-radius: 5px; }
-  .bar nav button[aria-pressed=true] { color: white; background: #273129; box-shadow: none; }
-}
-
-.terminal .bar { padding-block: 10px; flex-wrap: wrap; gap: 16px; }
-.terminal-title { margin-right: auto; border-left: 1px solid var(--rule); padding-left: 16px; }
-.sale-actions { float: right; margin: 0 0 12px 16px; }
-.sale-actions button { min-width: 170px; }
 .terminal .heading { flex-wrap: wrap; min-height: 48px; }
 .terminal .delivery-tabs, .cash-layout { clear: both; }
 .unpaid-orders { display: grid; gap: 6px; max-height: 32dvh; overflow: auto; }
 .unpaid-orders button { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; overflow-wrap: anywhere; }
 .unpaid-orders [aria-pressed=true] { background: var(--green); color: white; }
 .unpaid-orders strong { white-space: nowrap; }
-@media (max-width: 760px) {
-  .sale-actions { float: none; margin: 0 0 14px; }
-  .sale-actions button { width: 100%; }
-  .terminal .bar { gap: 8px; }
-}
 
 .action-line, .check-action { display: flex; gap: 12px; align-items: center; min-height: 48px; }
 .action-line { justify-content: space-between; flex-wrap: wrap; margin-block: 12px; }
@@ -222,12 +186,4 @@ dialog { scroll-padding-block: 12px; }
 .heading { flex-wrap: wrap; }
 
 button, summary { -webkit-tap-highlight-color: rgba(22, 81, 53, .12); }
-@media (max-width:540px) {
-  .bar nav:has(:last-child:nth-child(7)) { grid-template-columns: repeat(4,minmax(0,1fr)); }
-  .bar nav:has(:last-child:nth-child(7)) button:last-child { grid-column:span 2; }
-}
-@media (max-width:364px) {
-  .bar nav:has(:last-child:nth-child(7)) { grid-template-columns:repeat(3,minmax(0,1fr)); }
-  .bar nav:has(:last-child:nth-child(7)) button:last-child { grid-column:1/-1; }
-}
 }

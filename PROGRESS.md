@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 38 (Tailwind CSS 4 and MUI interface) is in progress: the foundation and sign-in screens are done; next is the app shell and navigation.** Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 38 (Tailwind CSS 4 and MUI interface) is in progress: the foundation, sign-in screens and app shell are done; next are the order and kitchen boards.** Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -226,12 +226,12 @@ Conventions:
 - Theme tokens live in `app/src/theme.ts` (MUI, CSS variables on). Tailwind reads the same colors through `@theme inline` in `app/src/index.css`: `accent`, `ink`, `muted`, `rule`, `ok`, `danger`, `canvas`, plus `font-brand` and a `short:` variant for screens up to 480 px tall.
 - Layer order is `theme, base, legacy, mui, components, utilities`. Unmigrated screen CSS sits in `legacy`, MUI overrides it, and Tailwind utilities override both. Tailwind preflight and MUI CssBaseline stay off until the legacy layer is gone. Global legacy control rules skip elements with MUI classes.
 - MUI buttons default to the outlined neutral style; use `variant="contained" color="primary"` for the main action. Buttons and fields are at least 48 px tall and focus shows a 3 px blue ring.
-- Use `Field`, `SelectField`, `Brand` and `ScreenCard` from `app/src/ui.tsx`. Labels sit above fields; selects stay native for phone pickers. Pass native input attributes such as `inputMode` and `enterKeyHint` through `input`.
+- Use `Field`, `SelectField`, `Brand` and `ScreenCard` from `app/src/ui.tsx`, and `TopBar`, `ViewNav`, `Page`, `Notice` and `PageFooter` from `app/src/Shell.tsx`. Use `Notice` for page-level errors, warnings and updates; it keeps its action beside the message and wraps it below on phones. Labels sit above fields; selects stay native for phone pickers. Pass native input attributes such as `inputMode` and `enterKeyHint` through `input`.
 - Delete each area's legacy CSS in the same commit that migrates it. Keep class names that unmigrated layouts still target, such as `search-field`.
 
 - [x] Install Tailwind CSS 4.3.5 with the Vite plugin, MUI 9.6.0 and Emotion 11. No remote fonts or assets.
 - [x] Shared theme, CSS layers and legacy scoping. Migrate SearchField, FullscreenButton, device pairing, staff sign-in and the queue loading screen.
-- [ ] App shell: header bar, navigation, connection status, operator menu, alerts and footer.
+- [x] App shell: header bar, navigation, connection status, operator area, page notices, sale action and footer. The phone navigation grid now takes its column count from the visible views instead of `:has()` selectors.
 - [ ] Order and kitchen boards: OrdersBoard, KitchenBoard and the KDS station screen.
 - [ ] Order entry: new order dialog, MenuPicker, customization, DeliveryFields, AddressEditor, CustomerBook and OrderCorrection. Decide whether native dialogs move to MUI Dialog, keeping the on-screen keyboard height handling.
 - [ ] Caixa (CashBoard, ShiftStatement) and Entregas (DeliveryBoard).
@@ -267,6 +267,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Milestone 38 app shell migrated: top bar, view navigation, terminal title, connection status, operator area, page notices, sale action and footer. Removed their legacy CSS; `.queue`, `.online` and `.brand` remain for the menu editor and Totem. Build and lint passed. Checked the shell components on a temporary page with fictional data at 1366×768, 820×1180, 375×812 and 340×700. Covered 2, 4 and 7 navigation items and 48 px touch targets. The live app was not checked with a staff session. No tests were run. Next are the order and kitchen boards.
 
 - 2026-12-18 — Started Milestone 38 with Tailwind CSS 4 and MUI after gluestack-ui proved unsupported on Vite web. Added the shared theme, CSS layer order and field components. Migrated search, fullscreen, pairing, sign-in and loading screens; other screens keep their CSS in the legacy layer. Build and lint passed. The main chunk is now 549 kB and triggers Vite's size warning alongside the map chunk. The pairing screen was checked in the browser pane at desktop and 812×375 for field heights, label association and the focus ring. Staff sign-in was not viewed. No tests were run. Next is the app shell.
 

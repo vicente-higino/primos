@@ -60,7 +60,6 @@ dialog.product-editor {
   .product-editor .modal-actions button { padding: 6px 10px; }
   .product-editor .modal-actions strong { font-size: .94rem; }
   .product-editor .form-row { grid-template-columns: minmax(0, 1fr); }
-  .bar nav { flex-wrap: wrap; }
 }
 .manager .heading h1 { margin-right: auto; }
 .ingredient-edit > select:last-of-type { grid-column: 1 / 2; }

@@ -17,6 +17,8 @@
   --color-ok: var(--mui-palette-success-main);
   --color-danger: var(--mui-palette-error-main);
   --color-canvas: var(--mui-palette-background-default);
+  --color-chip: #f1f3ef;
+  --color-pressed: #273129;
   --font-brand: "Arial Black", Arial, sans-serif;
 }
 
