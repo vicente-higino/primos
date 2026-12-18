@@ -18,7 +18,7 @@
   position: absolute;
   top: calc(100% + 4px);
   width: 100%;
-  z-index: 1;
+  z-index: 5;
   background: white;
   border: 1px solid var(--rule);
   border-radius: 6px;
@@ -36,9 +36,8 @@
   border-radius: 0;
 }
 .map-results button:last-child { color: var(--green); }
-.street-match { color: #164d87; background: #eef6ff; }
 .map-frame { position: relative; border-radius: 8px; overflow: hidden; background: #e7ece9; }
-.local-map svg {
+.map-surface {
   display: block;
   width: 100%;
   height: clamp(270px, 48dvh, 410px);
@@ -46,9 +45,9 @@
   touch-action: none;
   user-select: none;
 }
-.area-settings .local-map svg { height: clamp(360px, 54dvh, 620px); }
-.local-map svg:active { cursor: grabbing; }
-.local-map text {
+.area-settings .map-surface { height: clamp(360px, 54dvh, 620px); }
+.map-surface:active { cursor: grabbing; }
+.map-overlay text {
   font: 500 12px "Segoe UI", Arial, sans-serif;
   fill: #47565a;
   text-anchor: middle;
@@ -59,12 +58,8 @@
   stroke-linejoin: round;
   pointer-events: none;
 }
-.local-map .avenue { font-weight: 600; fill: #594725; stroke: #fffcf2; }
-.local-map .matched { fill: #083d78; font-weight: 700; stroke-width: 5px; }
-.local-map .district { font-size: 16px; font-weight: 700; letter-spacing: .6px; fill: #344750; stroke-width: 5px; }
-.local-map .area-name { font-size: 14px; font-weight: 700; stroke-width: 6px; }
 .local-map .vertex { font-size: 12px; font-weight: 700; fill: white; stroke: none; }
-.map-scale, .map-frame small {
+.map-frame small {
   position: absolute;
   bottom: 0;
   font-size: 11px;
@@ -72,8 +67,6 @@
   padding: 3px 6px;
   color: #30454b;
 }
-.map-scale { left: 0; pointer-events: none; text-align: center; }
-.map-scale span { display: block; height: 5px; border: 1.5px solid currentColor; border-top: none; }
 .map-frame small { right: 0; }
 .map-frame a { color: inherit; }
 .map-frame .map-status {
@@ -119,5 +112,16 @@
   .area-list { display: contents; }
   .area-choice { order: 1; }
   .area-editor { padding: 14px; }
-  .area-settings .local-map svg { height: clamp(270px, 48dvh, 440px); }
+  .area-settings .map-surface { height: clamp(270px, 48dvh, 440px); }
 }
+
+.map-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.map-toolbar .map-center { font-size:1rem; }
+.map-results span { display:block; font-weight:400; color:var(--muted); }
+.map-frame .maplibregl-marker { z-index:1; }
+.map-frame .maplibregl-ctrl-scale { margin:0; }
+.map-frame .map-status { z-index:2; }
+.map-frame small { z-index:2; }
+.map-surface .maplibregl-canvas { cursor:crosshair; }
+.map-frame .maplibregl-marker:active { cursor:grabbing; }
+.map-frame .maplibregl-marker svg { width:auto; height:auto; }

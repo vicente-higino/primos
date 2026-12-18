@@ -1,3 +1,4 @@
+import type { AddressMatch, AddressRequest } from "./addresses"
 import type { DeliveryPlan } from "./areas"
 import { terminals, type Terminal } from "./terminals"
 import type { Courier, DeliveryCommand } from "./delivery"
@@ -228,4 +229,8 @@ export function submitKioskOrder(order: NewRestaurantOrder) {
   return request<{ number: string; total: number }>("/api/orders", {
     method: "POST", body: JSON.stringify(order), signal: AbortSignal.timeout(15_000),
   })
+}
+
+export function findAddress(input: AddressRequest, signal: AbortSignal) {
+  return request<AddressMatch[] | null>("/api/addresses", { method: "POST", signal, body: JSON.stringify(input) })
 }
