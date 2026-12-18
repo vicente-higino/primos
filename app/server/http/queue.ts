@@ -1,0 +1,42 @@
+import type { RestaurantOrder } from "../../src/domain.ts"
+import { deliveryPlan } from "../areas.ts"
+import { drawer } from "../cash.ts"
+import { db } from "../db.ts"
+import { listOrders, stationQueue } from "../orders.ts"
+import type { Api } from "./context.ts"
+
+export function kitchenView(order: RestaurantOrder) {
+  return { ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined }
+}
+
+export function registerQueue(app: Api) {
+  app.on("GET", ["/api/orders", "/api/queue"], async c => {
+    const { device: { station: assigned, terminal }, staff, access } = c.var
+    const stockVersion = (await db.serviceState.findUniqueOrThrow({where:{id:1}})).stockVersion
+    if (terminal === "Kiosk") {
+      const { version } = await db.menuRevision.findFirstOrThrow({ orderBy: { version: "desc" }, select: { version: true } })
+      return c.json({ terminal, version, stockVersion })
+    }
+    const rows = assigned ? await stationQueue(assigned) : await listOrders(terminal === "Delivery")
+    const orders = staff?.role === "kitchen" ? rows.filter(o => !o.canceled && (o.status === "new" || o.status === "preparing")).map(kitchenView) : rows
+    if (c.req.path === "/api/orders") return c.json(orders)
+    const version = assigned || !access?.sell ? null : (await db.menuRevision.findFirstOrThrow({
+      orderBy: { version: "desc" }, select: { version: true },
+    })).version
+    const cash = terminal !== "Delivery" && access?.cash && staff ? await drawer(staff) : null
+    const couriers = access?.sell ? await db.courier.findMany({ orderBy: { name: "asc" } }) : []
+    const changes = await db.orderCorrection.findMany({
+      where: { action: { in: ["cancel", "edit"] }, createdAt: { gt: new Date(Date.now() - 300000) },
+        order: assigned ? { stationTasks: { some: { station: assigned } } } : terminal === "Delivery" ? { delivery: { isNot: null } } : {} },
+      select: { action: true, order: { select: { number: true, orderType: true } } },
+      orderBy: { id: "desc" }, take: 12,
+    })
+    const notices = changes.map(c => ({ delivery: c.order.orderType === "Delivery",
+      message: "#" + c.order.number + (c.action === "cancel" ? " cancelado" : " revisado") }))
+    const lowStock = access?.sell && !terminal
+      ? (await db.ingredient.findMany({select:{onHand:true,reserved:true,minimum:true}}))
+        .filter(i => i.onHand.minus(i.reserved).lte(i.minimum)).length : 0
+    const plan = access?.sell ? await deliveryPlan() : undefined
+    return c.json({ station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock })
+  })
+}

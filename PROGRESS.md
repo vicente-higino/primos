@@ -234,6 +234,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Added queue projections, loopback-only publishing, customer and area schemas. Server type checking passed before cutover.
+
 - 2026-12-18 — Prepared typed device and staff context, throttled access routes and a streamed input limit. Server type checking passed. Listener cutover remains pending.
 
 - 2026-12-18 — GET /api/health runs through the Hono factory and Node adapter. Pairing and staff login use Zod 4 input schemas in the existing Node dispatcher. Build and lint passed. Runtime parity and automated tests remain unverified. Next, extract shared authentication and body handling and move pairing and session routes to Hono.

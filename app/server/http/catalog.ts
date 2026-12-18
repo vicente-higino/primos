@@ -1,0 +1,81 @@
+import { z } from "zod"
+import { units } from "../../src/stock.ts"
+import { publishAreas } from "../areas.ts"
+import { findCustomers, saveCustomer } from "../customers.ts"
+import { ordersChanged } from "../live.ts"
+import { publish } from "../menu.ts"
+import { stockMenu } from "../stock.ts"
+import { kioskMenu } from "../terminals.ts"
+import { key, point, source, station, version } from "./common.ts"
+import { forbidden, loopbackHosts, operator, parse, peer, readJson, type Api } from "./context.ts"
+
+const parts = z.array(z.object({
+  name: z.string(), unit: z.enum(units), amount: z.number(), station: station.optional(),
+})).max(80)
+const options = z.array(z.object({
+  id: z.string().optional(), label: z.string(), price: z.number(), station: station.optional(), parts,
+})).max(80)
+const publication = z.object({
+  version,
+  product: z.object({
+    id: z.string().optional(), name: z.string(), category: z.string(), station,
+    availability: z.enum(["active", "soldOut", "archived"]), minutes: z.int().nullable(),
+    base: z.number(), prices: z.partialRecord(source, z.number()), parts,
+    removable: z.array(z.string()).optional(), routes: z.array(station).optional(),
+    extras: options.optional(), halfExtras: z.boolean().optional(), limit: z.int().optional(),
+    optionPrices: z.record(z.string(), z.number()).optional(),
+    groups: z.array(z.object({
+      label: z.string(), options, min: z.int().optional(), max: z.int().optional(), defaultLabel: z.string().optional(),
+    })).optional(),
+    components: z.array(z.object({ productId: z.string(), quantity: z.int() })).optional(),
+  }),
+})
+const customer = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("search"), query: z.string(), offset: version.optional() }),
+  z.object({ action: z.literal("save"), profile: z.object({
+    id: key.optional(), version: version.optional(), name: z.string(), phone: z.string(),
+    addresses: z.array(z.object({ label: z.string(), address: z.string(), reference: z.string() })),
+  }) }),
+])
+const plan = z.object({
+  version, feeCents: version, minutes: z.int(),
+  areas: z.array(z.object({
+    id: z.string(), name: z.string(), active: z.boolean(), points: z.array(point),
+    feeCents: version.nullable(), minutes: z.int().nullable(),
+  })).max(100),
+})
+
+export function registerCatalog(app: Api) {
+  app.get("/api/menu", async c => {
+    const { device, access } = c.var
+    const kiosk = device.terminal === "Kiosk"
+    if (!kiosk && !access?.sell) forbidden()
+    const menu = await stockMenu()
+    if (kiosk) return c.json({ version: menu.version, stockVersion: menu.stockVersion, items: kioskMenu(menu.items), canEdit: false })
+    const canEdit = !device.terminal && access?.manage && loopbackHosts.has(peer(c))
+    return c.json({ ...menu, canEdit })
+  })
+  app.post("/api/menu", async c => {
+    const { access, deviceId } = operator(c, "sell", true)
+    if (!access.manage || !loopbackHosts.has(peer(c)))
+      return c.json({ error: "Use o painel geral no computador do servidor." }, 403)
+    const body = parse(publication, await readJson(c), "Produto inválido.")
+    const menu = await publish(body, deviceId)
+    ordersChanged()
+    return c.json({ ...menu, canEdit: true })
+  })
+  app.post("/api/customers", async c => {
+    const { actor } = operator(c, "sell", true)
+    const body = parse(customer, await readJson(c), "Cadastro inválido.")
+    if (body.action === "search") return c.json(await findCustomers(body.query, body.offset))
+    const saved = await saveCustomer(body.profile, actor)
+    ordersChanged()
+    return c.json(saved)
+  })
+  app.post("/api/areas", async c => {
+    const { actor, deviceId } = operator(c, "manage", true)
+    await publishAreas(parse(plan, await readJson(c)), { actor, deviceId })
+    ordersChanged()
+    return c.json({ ok: true })
+  })
+}
