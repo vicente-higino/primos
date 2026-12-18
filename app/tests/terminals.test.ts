@@ -19,6 +19,7 @@ test("dedicated devices narrow staff permissions even for managers", () => {
   for (const terminal of ["Cashier", "Delivery", "Kiosk"] as const) {
     assert.equal(terminalAllows(terminal, "POST", "/api/orders"), true)
     assert.equal(terminalAllows(terminal, "POST", "/api/corrections"), terminal !== "Kiosk")
+    assert.equal(terminalAllows(terminal, "POST", "/api/customers"), terminal !== "Kiosk")
     assert.equal(terminalAllows(terminal, "POST", "/api/cash"), terminal === "Cashier")
     assert.equal(terminalAllows(terminal, "POST", "/api/delivery"), terminal === "Delivery")
     assert.equal(terminalAllows(terminal, "GET", "/api/orders"), terminal !== "Kiosk")
