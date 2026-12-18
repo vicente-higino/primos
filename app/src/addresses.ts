@@ -1,14 +1,21 @@
 import type { Point } from "./areas.ts"
 
 export type AddressMatch = {
+  source?: "estimate" | "entrance" | "staff" | "ambiguous"
+  label?: string
   id: number; street: string; district: string; city: string; number: string; point: Point
 }
 // Transient form state survives tab switches. Only the formatted address and
 // reviewed coordinates are accepted by the server.
-type Street = Pick<AddressMatch, "street" | "city" | "district">
+export type Street = Pick<AddressMatch, "street" | "city" | "district">
+export function numberKey(value: string) {
+  return value.trim().toUpperCase().replace(/\s+/g,"").replace(/^(SN|S\/N|SEMN[ÚU]MERO)$/, "S/N")
+}
 export type AddressDraft = {
   text: string; number: string; extra: string; match?: Street
   pending?: "reverse" | "number"; review?: string
+  entrances?: AddressMatch[]
+  label?: string
 }
 export type AddressRequest =
   | { action: "search"; query: string; number?: string }
@@ -27,7 +34,7 @@ export function savedDraft(address: string, point?: Point): AddressDraft {
   const [district, city] = parts.pop()?.split(" · ") ?? []
   const street = parts.shift()
   if (!street || !district || !city) return raw
-  const number = /^\d+[\w-]*$/.test(parts[0] ?? "") ? parts.shift()! : ""
+  const number = /^(\d+[\w-]*|S\/N)$/i.test(parts[0] ?? "") ? parts.shift()! : ""
   const extra = parts.join(", ")
   const match = { street, district, city }
   return addressText(match, number, extra) === address ? { text: street, number, extra, match } : raw

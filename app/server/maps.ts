@@ -4,9 +4,14 @@ import { fileURLToPath } from "node:url"
 import type { AddressMatch, AddressRequest } from "../src/addresses.ts"
 import type { Point } from "../src/areas.ts"
 import { normalize } from "../src/search.ts"
+import { numberKey } from "../src/addresses.ts"
 
 const root = fileURLToPath(new URL("../data/maps/", import.meta.url))
-type Street = Omit<AddressMatch, "number"> & { numbers: [string, number, number][] }
+type Range = [number, number, "odd" | "even" | "all", [number,number][]]
+type Street = Omit<AddressMatch, "number"> & {
+  numbers: [string, number, number, ("entrance" | null)?][]
+  ranges?: Range[]
+}
 type Cell = [number, string, [number, number][]][]
 
 export async function mapFile(name: string) {
@@ -22,9 +27,37 @@ function match(row: Street, number = "", point = row.point): AddressMatch {
   return { id, street, district, city, number, point }
 }
 
-function refine(row: Street, number = "") {
-  const found = number && row.numbers.find(([n]) => normalize(n) === normalize(number))
-  return found ? match(row, found[0], { lng: found[1], lat: found[2] }) : match(row)
+function interpolate([start,end,mode,path]: Range, number: number) {
+  if (start === end || number <= Math.min(start,end) || number >= Math.max(start,end)) return
+  if (mode !== "all" && [start,end,number].some(n => n%2 !== (mode === "odd" ? 1 : 0))) return
+  const lengths = path.slice(1).map(([x,y],i) =>
+    Math.hypot((x-path[i][0])*Math.cos(y*Math.PI/180),y-path[i][1]))
+  let remaining = lengths.reduce((sum,n) => sum+n,0) * (number-start)/(end-start)
+  for (const [i,length] of lengths.entries()) {
+    if (length && remaining <= length) {
+      const [x,y] = path[i], [u,v] = path[i+1]
+      return { lng:x+(u-x)*remaining/length, lat:y+(v-y)*remaining/length }
+    }
+    remaining -= length
+  }
+}
+
+function refine(row: Street, number = ""): AddressMatch {
+  const key = numberKey(number)
+  if (!key || key === "S/N") return match(row)
+  const hits = row.numbers.filter(([n]) => numberKey(n) === key)
+  const doors = hits.filter(hit => hit[3] === "entrance")
+  const choices = doors.length ? doors : hits
+  if (choices.length > 1) return { ...match(row), source:"ambiguous" }
+  if (choices.length) {
+    const [n,lng,lat,source] = choices[0]
+    return { ...match(row,n,{lng,lat}), source:source ?? undefined }
+  }
+  if (/^\d+$/.test(key)) {
+    const estimates = row.ranges?.map(range => interpolate(range, Number(key))).filter(p => !!p)
+    if (estimates?.length === 1) return { ...match(row,number,estimates[0]), source:"estimate" }
+  }
+  return match(row)
 }
 
 // Project the tap onto each nearby segment in metres. A tagged house within

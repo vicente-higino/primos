@@ -27,6 +27,9 @@ export function mapStyle(info: Coverage | null): StyleSpecification {
       paint: { "text-color": kind === "landmark" ? "#24664e" : "#384957", "text-halo-width": 1.8, "text-halo-color": "#ffffff" },
     })
   }
+  layers.push({ ...base, id:"house-numbers", type:"symbol", minzoom:17,
+    filter:["==","kind","number"], layout:{ "text-field":["get","label"], "text-font":["Noto Sans"],
+      "text-size":13, "text-padding":3 }, paint:{ "text-color":"#513726", "text-halo-color":"#fff", "text-halo-width":2 } })
   return {
     version: 8, "font-faces": { "Noto Sans": new URL(font, location.href).href },
     sources: info ? { metro: { type: "vector", minzoom: 9, maxzoom: 15, bounds: info.bounds,

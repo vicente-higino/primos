@@ -10,7 +10,7 @@ const streets = new Map()
 const cells = new Map()
 const input = createInterface({ input: createReadStream(join(root, "addresses.jsonl")) })
 for await (const line of input) {
-  const [street, district, city, number, points] = JSON.parse(line)
+  const [street, district, city, number, points, source] = JSON.parse(line)
   const key = normalize([street, district, city].join("|"))
   if (!streets.has(key)) {
     const [lng, lat] = points[Math.floor(points.length / 2)]
@@ -18,7 +18,11 @@ for await (const line of input) {
   }
   const row = streets.get(key)
   const [lng, lat] = points[0]
-  if (number) row.numbers.push([number, lng, lat])
+  if (Array.isArray(source)) {
+    (row.ranges ??= []).push([...source, points])
+    continue
+  }
+  if (number) row.numbers.push([number, lng, lat, source])
   // Store paths once per intersected search cell, with a margin for near-edge taps.
   const xs = points.map(p => p[0]), ys = points.map(p => p[1])
   for (let x = Math.floor((Math.min(...xs) - .002) * 50); x <= Math.floor((Math.max(...xs) + .002) * 50); x++)

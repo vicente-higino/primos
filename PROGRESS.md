@@ -245,6 +245,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Started Milestone 37. Baseline Jardim América coverage was one number on 75 indexed street entries. Extended the importer, number refinement and close-zoom labels. Type checking passed. A staged rebuild is running.
+
 - 2026-12-18 — Scheduled Milestone 37 next for expanded house-number coverage, number and entrance confirmation, local corrections and reuse. Planning only. No application changes or tests run.
 
 - 2026-12-18 — Milestone 35 software verification complete. Build and lint passed, with a Vite size warning for the lazy-loaded map and worker. All 29 unit tests, nine isolated PostgreSQL integration scenarios and nine Chrome workflows passed. Simulated offline clients at 390×844, 768×1024 and 1366×768 used real local tiles and address data. Rehearsed a staged rebuild with identical street index checksum. Installed map data stays under app/data/maps outside Git. Device hardware and restaurant Wi-Fi remain unverified. Deferred milestones remain on hold.

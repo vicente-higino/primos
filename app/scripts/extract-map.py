@@ -71,8 +71,10 @@ def add(kind, name, coords, geometry):
 
 addresses = (output / "addresses.jsonl").open("w", encoding="utf-8")
 count = 0
+numbered = {}
+entrances = {}
 keys = ["highway", "building", "natural", "waterway", "landuse", "leisure",
-        "place", "addr:housenumber", "amenity", "tourism", "shop"]
+        "place", "addr:housenumber", "amenity", "tourism", "shop", "entrance", "addr:interpolation"]
 for obj in reader().with_filter(osmium.filter.KeyFilter(*keys)):
     if obj.is_relation():
         continue
@@ -92,13 +94,31 @@ for obj in reader().with_filter(osmium.filter.KeyFilter(*keys)):
     name = t.get("name", "")
     road = t.get("highway") if not node else None
     number = t.get("addr:housenumber", "")
+    if node and t.get("entrance") in ("yes", "main", "home"):
+        entrances[obj.id] = coords[0]
+    if number:
+        add("number", number, [(center.x, center.y)], "Point")
+    interpolation = t.get("addr:interpolation")
+    if not node and interpolation in ("even", "odd", "all"):
+        anchors = [(i, numbered[n.ref]) for i, n in enumerate(obj.nodes) if n.ref in numbered]
+        for (i, a), (j, b) in zip(anchors, anchors[1:]):
+            if a[:3] == b[:3] and a[3].isdigit() and b[3].isdigit():
+                addresses.write(line([*a[:3], "", coords[i:j+1], [int(a[3]), int(b[3]), interpolation]]))
     street = t.get("addr:street") if number else name if road else ""
     if street:
         covering = sorted(tree.query(center, predicate="within"), key=lambda i: levels[i])
         city = t.get("addr:city") or next((names[i] for i in covering if levels[i] == 8), "")
         district = t.get("addr:suburb") or next((names[i] for i in reversed(covering) if levels[i] > 8), "")
         points = [(center.x, center.y)] if number else coords
-        addresses.write(line([street, district, city, number, points]))
+        if node and number:
+            numbered[obj.id] = (street, district, city, number)
+        entry = node and obj.id in entrances
+        if number and closed and t.get("building"):
+            doors = {entrances[n.ref] for n in obj.nodes if n.ref in entrances and n.ref not in numbered}
+            if len(doors) == 1:
+                points = list(doors)
+                entry = True
+        addresses.write(line([street, district, city, number, points, "entrance" if entry else None]))
         count += 1
     if road:
         major = road in ("motorway", "trunk", "primary", "secondary", "tertiary")

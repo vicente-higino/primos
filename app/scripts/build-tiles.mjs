@@ -27,6 +27,7 @@ for (const name of readdirSync(blocks)) {
     if (z >= 9) {
       const visible = data.features.filter(f => {
         switch (f.tags.kind) {
+          case "number": return z >= 15
           case "building": return z >= 14
           case "landmark": return z >= 14
           case "river": return z >= 11
