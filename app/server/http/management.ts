@@ -40,7 +40,8 @@ const cost = z.string().regex(/^\d{1,9}([.,]\d{1,6})?$/)
 const total = z.string().regex(/^\d{1,9}([.,]\d{1,2})?$/)
 const stock = z.discriminatedUnion("action", [
   z.object({ action: z.literal("supplier"), version, id: key.optional(), name: z.string(), contact: z.string(), active: z.boolean() }),
-  z.object({ action: z.literal("opening"), version, name: z.string(), unit: z.enum(units), minimum: quantity, cost, quantity }),
+  // Open a catalog ingredient by id, or register a new one by name and unit.
+  z.object({ action: z.literal("opening"), version, id: key.optional(), name: z.string().optional(), unit: z.enum(units).optional(), minimum: quantity, cost, quantity }),
   z.object({ action: z.literal("configure"), version, id: key, minimum: quantity, cost, reason: z.string() }),
   z.object({ action: z.literal("receipt"), version, id: key, quantity, reference: z.string() }),
   z.object({ action: z.literal("purchase"), version, id: key, quantity, supplierId: key, total, reference: z.string() }),

@@ -26,6 +26,7 @@ const include = {
 function isPart(value: Prisma.JsonValue): value is Part {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false
   return typeof value.name === "string" && typeof value.amount === "number"
+    && (value.ingredientId === undefined || Number.isInteger(value.ingredientId))
     && (value.unit === "g" || value.unit === "ml" || value.unit === "un" || value.unit === "porção")
     && (value.component === undefined || typeof value.component === "string")
     && (value.instruction === undefined || typeof value.instruction === "string")

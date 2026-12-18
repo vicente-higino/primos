@@ -437,6 +437,8 @@ model Ingredient {
   reserved Decimal @default(0) @db.Decimal(18,3)
   minimum Decimal @db.Decimal(18,3)
   unitCost Decimal @db.Decimal(18,6)
+  // False for catalog entries named in recipes but never opened in Estoque.
+  tracked Boolean @default(false)
   version Int @default(1)
   reservations StockReservation[]
   movements StockMovement[]

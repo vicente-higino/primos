@@ -1,4 +1,4 @@
-import type { MenuItem, Portion, Option } from "./catalog.ts"
+import type { CatalogIngredient, MenuItem, Portion, Option } from "./catalog.ts"
 import type { OrderLine } from "./domain.ts"
 import { prepare, type Choices } from "./recipes.ts"
 import { normalize } from "./search.ts"
@@ -25,11 +25,22 @@ export type StockMovement = {
   unitCost: number; actor: string | null; createdAt: string; reason: string; orderNumber?: string; purchaseId: number | null
 }
 export type Inventory = {
-  version: number; items: StockItem[]; suppliers: Supplier[]; purchases: Purchase[]
+  version: number; items: StockItem[]; catalog: CatalogIngredient[]; suppliers: Supplier[]; purchases: Purchase[]
   movements: StockMovement[]; more: boolean
 }
 
 export const ingredientKey = (name: string, unit: string) => unit + ":" + normalize(name).replace(/\s+/g," ")
+/** Stock reference of a portion: its catalog ID, or name and unit for order snapshots older than the catalog. */
+export const stockRef = (p: Pick<Portion,"ingredientId"|"name"|"unit">) =>
+  p.ingredientId === undefined ? ingredientKey(p.name,p.unit) : "#"+p.ingredientId
+export const stockRefs = (i: Pick<StockItem,"id"|"key">) => ["#"+i.id, i.key]
+/** Thousandths of one stock row needed, whichever reference the lines used. */
+export const neededOf = (need: Map<string,number>, i: Pick<StockItem,"id"|"key">) =>
+  stockRefs(i).reduce((sum,ref) => sum+(need.get(ref) ?? 0), 0)
+export function refTargets(need: Map<string,number>) {
+  const refs = [...need.keys()]
+  return { ids:refs.filter(r => r.startsWith("#")).map(r => Number(r.slice(1))), keys:refs.filter(r => !r.startsWith("#")) }
+}
 export const availableQuantity = (i: Pick<StockItem,"onHand"|"reserved">) => Math.round((i.onHand-i.reserved)*1000)/1000
 
 // Aggregate in thousandths so repeated portions have exact reservation quantities.
@@ -37,7 +48,7 @@ export function requirements(lines: Pick<OrderLine,"quantity"|"parts">[]) {
   const result = new Map<string, number>()
   for (const line of lines) for (const p of line.parts ?? []) {
     if (!p.amount || p.change === "remove") continue
-    const key = ingredientKey(p.name,p.unit)
+    const key = stockRef(p)
     const amount = (result.get(key) ?? 0) + Math.round(p.amount*1000)*line.quantity
     if (!Number.isSafeInteger(amount)) throw new Error("Quantidade fora do limite.")
     result.set(key,amount)
@@ -113,7 +124,7 @@ export function estimateCost(item: MenuItem, items: MenuItem[], stock: StockItem
   let cost = 0
   for (const p of parts) {
     if (!p.amount) continue
-    const entry = stock.find(i => i.key === ingredientKey(p.name,p.unit))
+    const entry = stock.find(i => stockRefs(i).includes(stockRef(p)))
     if (!entry) missing.add(p.name+" ("+p.unit+")")
     else cost += entry.unitCost*p.amount
   }

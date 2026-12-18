@@ -1,6 +1,6 @@
 import { Prisma, type Ingredient } from "../generated/prisma/client.ts"
 import type { OrderLine } from "../src/domain.ts"
-import { requirements, withAvailability, type MovementKind } from "../src/stock.ts"
+import { neededOf, refTargets, requirements, stockRefs, withAvailability, type MovementKind, type Unit } from "../src/stock.ts"
 import { currentMenu, MenuInvalid } from "./menu.ts"
 import { db } from "./db.ts"
 
@@ -15,10 +15,16 @@ export async function stockMenu() {
   return db.$transaction(async tx => {
     const state = await tx.serviceState.findUniqueOrThrow({ where: {id:1} })
     const menu = await currentMenu(tx)
-    const rows = await tx.ingredient.findMany({select:{key:true,onHand:true,reserved:true}})
-    const balances = new Map(rows.map(i => [i.key,i.onHand.minus(i.reserved).toNumber()]))
+    const rows = await tx.ingredient.findMany({where:{tracked:true},select:{id:true,key:true,onHand:true,reserved:true}})
+    const balances = new Map(rows.flatMap(i => stockRefs(i).map(ref => [ref,i.onHand.minus(i.reserved).toNumber()] as const)))
     return { version:menu.version, stockVersion:state.stockVersion, items:withAvailability(menu.items,balances) }
   }, { isolationLevel:"RepeatableRead" })
+}
+
+/** Names and units for the recipe editor. No balances or costs. */
+export async function ingredientCatalog() {
+  const rows = await db.ingredient.findMany({select:{id:true,name:true,unit:true},orderBy:{name:"asc"}})
+  return rows.map(r => ({...r,unit:r.unit as Unit}))
 }
 
 // All stock writers take the service row first. Cash and order locks must follow it.
@@ -28,6 +34,12 @@ export async function lockStock(tx: Tx) {
 
 export async function bumpStock(tx: Tx) {
   await tx.serviceState.update({where:{id:1},data:{stockVersion:{increment:1}}})
+}
+
+// Untracked catalog rows never reserve or block a sale until Estoque opens them.
+function tracked(need: Map<string,number>): Prisma.IngredientWhereInput {
+  const {ids,keys} = refTargets(need)
+  return {tracked:true,OR:[{id:{in:ids}},{key:{in:keys}}]}
 }
 
 export async function move(tx: Tx, audit: Audit, item: Ingredient, change: Delta) {
@@ -49,14 +61,12 @@ export async function reserve(tx: Tx, audit: Audit, orderId: string, lines: Orde
   const consumed = revising && lines.length ? await tx.stockMovement.groupBy({
     by: ["ingredientId"], where: { orderId, kind: "consume" }, _sum: { delta: true },
   }) : []
-  const items = await tx.ingredient.findMany({where:{OR:[
-    {key:{in:[...need.keys()]}},{id:{in:existing.map(r => r.ingredientId)}},
-  ]}})
+  const items = await tx.ingredient.findMany({where:{OR:[tracked(need),{id:{in:existing.map(r => r.ingredientId)}}]}})
   let changed = false
   for (const item of items) {
     const previous = existing.find(r => r.ingredientId === item.id)
     const used = consumed.find(row => row.ingredientId === item.id)?._sum.delta ?? 0
-    const quantity = Prisma.Decimal.max(0, new Prisma.Decimal(need.get(item.key) ?? 0).div(1000).plus(used))
+    const quantity = Prisma.Decimal.max(0, new Prisma.Decimal(neededOf(need,item)).div(1000).plus(used))
     const delta = quantity.minus(previous?.quantity ?? 0)
     if (delta.isZero()) continue
     if (delta.gt(0) && item.onHand.minus(item.reserved).lt(delta))
@@ -89,11 +99,11 @@ export async function returnConsumed(tx: Tx, audit: Audit, orderId: string, line
   const need = requirements(lines)
   if (!need.size) return 0
   const net = await tx.stockMovement.groupBy({ by:["ingredientId"], where:{ orderId, kind:{ in:["consume","return"] } }, _sum:{ delta:true } })
-  const items = await tx.ingredient.findMany({ where:{ key:{ in:[...need.keys()] } } })
+  const items = await tx.ingredient.findMany({ where:tracked(need) })
   let returned = 0
   for (const item of items) {
     const consumed = (net.find(row => row.ingredientId === item.id)?._sum.delta ?? new Prisma.Decimal(0)).negated()
-    const delta = Prisma.Decimal.min(new Prisma.Decimal(need.get(item.key)!).div(1000), consumed)
+    const delta = Prisma.Decimal.min(new Prisma.Decimal(neededOf(need,item)).div(1000), consumed)
     if (delta.lte(0)) continue
     await move(tx,audit,item,{ kind:"return", orderId, delta, reason })
     returned++
@@ -107,9 +117,9 @@ export async function openingReservations(tx: Tx, audit: Audit, item: Ingredient
   const orders = await tx.order.findMany({where:{canceledAt:null,status:{in:["new","preparing"]}},
     select:{id:true,lines:{select:{parts:true,quantity:true}}}})
   for (const order of orders) {
-    const needed = requirements(order.lines.map(l => ({
+    const needed = neededOf(requirements(order.lines.map(l => ({
       quantity:l.quantity,parts:Array.isArray(l.parts) ? l.parts as OrderLine["parts"] : [],
-    }))).get(item.key)
+    }))),item)
     if (!needed) continue
     const quantity = new Prisma.Decimal(needed).div(1000)
     await tx.stockReservation.create({data:{orderId:order.id,ingredientId:item.id,quantity}})

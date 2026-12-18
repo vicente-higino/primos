@@ -4,13 +4,13 @@ import { publishAreas } from "../areas.ts"
 import { findByPhone, findCustomers, saveCustomer } from "../customers.ts"
 import { ordersChanged } from "../live.ts"
 import { publish } from "../menu.ts"
-import { stockMenu } from "../stock.ts"
+import { ingredientCatalog, stockMenu } from "../stock.ts"
 import { kioskMenu } from "../terminals.ts"
 import { key, point, source, station, version } from "./common.ts"
 import { forbidden, loopbackHosts, operator, parse, peer, readJson, type Api } from "./context.ts"
 
 const parts = z.array(z.object({
-  name: z.string(), unit: z.enum(units), amount: z.number(), station: station.optional(),
+  ingredientId: z.int().positive().optional(), name: z.string(), unit: z.enum(units), amount: z.number(), station: station.optional(),
 })).max(80)
 const options = z.array(z.object({
   id: z.string().optional(), label: z.string(), price: z.number(), station: station.optional(), parts,
@@ -54,7 +54,7 @@ export function registerCatalog(app: Api) {
     const menu = await stockMenu()
     if (kiosk) return c.json({ version: menu.version, stockVersion: menu.stockVersion, items: kioskMenu(menu.items), canEdit: false })
     const canEdit = !device.terminal && !!access?.["menu.edit"] && loopbackHosts.has(peer(c))
-    return c.json({ ...menu, canEdit })
+    return c.json({ ...menu, canEdit, ...(canEdit ? { ingredients: await ingredientCatalog() } : {}) })
   })
   app.post("/api/menu", async c => {
     const { deviceId } = operator(c, "menu.edit", true)

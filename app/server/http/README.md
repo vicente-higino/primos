@@ -15,13 +15,13 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | POST / DELETE session | Paired staff device, throttled login and secret / session header | Session / logout acknowledgment |
 | GET events | Authorized device, staff session where required | SSE heartbeat and invalidations |
 | GET queue / orders | Authorized device, scope by terminal and station | Snapshot / order list with kitchen privacy filtering. Kiosk receives only menu versions on queue |
-| GET / POST inventory | General screen, stock.manage, before, kind, item / stock action | Inventory page / mutation result |
+| GET / POST inventory | General screen, stock.manage, before, kind, item / stock action. Opening takes an untracked catalog `id` or a new name and unit | Inventory page with tracked `items` and untracked `catalog` names / mutation result |
 | POST customers | orders.create, including Cashier and Delivery terminals. Search by name or phone, exact phone lookup, or save a profile with up to 12 named addresses and optional points | Matches, `{ customer }` or null, or saved profile |
 | POST areas | General screen, delivery.areas, versioned plan | Save acknowledgment |
 | GET / POST manager | General screen with reports.view, staff.manage, devices.manage or audit.view. Account and role actions re-check staff.manage, device actions devices.manage, inside the transaction | Sections allowed by the role / action result |
 | POST delivery | delivery.dispatch; courier administration requires delivery.couriers | Dispatch acknowledgment |
 | GET cash/history, POST cash | cash.operate, cash.allShifts or (history only) reports.view, before cursor / drawer action; move and reverse require cash.correct | Shift history / acknowledgment |
-| GET / POST menu | orders.view, orders.create or kiosk read, menu.edit on loopback general screen to publish | Scoped catalog / published revision |
+| GET / POST menu | orders.view, orders.create or kiosk read, menu.edit on loopback general screen to publish. Portions may carry `ingredientId`; the server resolves every portion to a catalog ingredient and creates untracked rows for new names | Scoped catalog, plus ingredient names and units when `canEdit` / published revision |
 | POST demo/reset | General screen, staff.manage, demo and history guards | Demo orders |
 | POST corrections | orders.editOpen or orders.editAny for edits. orders.cancel or orders.refund otherwise, or an approval (another employee's login and PIN with that permission, throttled). Delivery terminals: delivery orders only, no shift. A cancel may list units per line returned to stock unused, capped by the order's consumption. Revision and correction action | Acknowledgment |
 | POST pin | General screen, orders.cancel or orders.refund, current password and 4–8 digit PIN, throttled | Acknowledgment |

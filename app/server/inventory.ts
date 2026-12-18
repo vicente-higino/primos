@@ -26,7 +26,8 @@ function id(input: unknown) {
 export function inventory(before?: number, kind?: string, ingredientId?: number): Promise<Inventory> {
   return db.$transaction(async tx => {
     const {stockVersion} = await tx.serviceState.findUniqueOrThrow({where:{id:1}})
-    const ingredients = await tx.ingredient.findMany({orderBy:{name:"asc"}})
+    const all = await tx.ingredient.findMany({orderBy:{name:"asc"}})
+    const ingredients = all.filter(i => i.tracked)
     const suppliers = await tx.supplier.findMany({orderBy:{name:"asc"}})
     const purchases = await tx.purchase.findMany({orderBy:{id:"desc"}})
     const movements = await tx.stockMovement.findMany({
@@ -38,7 +39,8 @@ export function inventory(before?: number, kind?: string, ingredientId?: number)
     })
     return {
       version:stockVersion, suppliers,
-      items:ingredients.map(i => ({...i,unit:i.unit as Unit, minimum:i.minimum.toNumber(), unitCost:i.unitCost.toNumber(),
+      catalog:all.filter(i => !i.tracked).map(i => ({id:i.id,name:i.name,unit:i.unit as Unit})),
+      items:ingredients.map(i => ({id:i.id,name:i.name,key:i.key,version:i.version,unit:i.unit as Unit, minimum:i.minimum.toNumber(), unitCost:i.unitCost.toNumber(),
         onHand:i.onHand.toNumber(), reserved:i.reserved.toNumber()})),
       purchases:purchases.map(p => ({...p,total:p.total.toNumber(),quantity:p.quantity.toNumber(),
         received:p.received.toNumber(),createdAt:p.createdAt.toISOString()})),
@@ -71,11 +73,19 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
       return
     }
     if (action === "opening") {
-      const name = text(body.name,160)
-      const unit = units.find(u => u === body.unit)
-      check(unit,"Unidade inválida.")
-      const item = await tx.ingredient.create({data:{name,unit,key:ingredientKey(name,unit),onHand:0,
-        minimum:decimal(body.minimum),unitCost:decimal(body.cost,6)}})
+      const costs = {minimum:decimal(body.minimum),unitCost:decimal(body.cost,6),tracked:true}
+      let item
+      if (body.id !== undefined) {
+        // Recipes created this catalog row. Opening it starts reservations for its stock.
+        const entry = await tx.ingredient.findUnique({where:{id:id(body.id)}})
+        check(entry && !entry.tracked,"Ingrediente já cadastrado no estoque ou inexistente.")
+        item = await tx.ingredient.update({where:{id:entry.id},data:{...costs,version:{increment:1}}})
+      } else {
+        const name = text(body.name,160)
+        const unit = units.find(u => u === body.unit)
+        check(unit,"Unidade inválida.")
+        item = await tx.ingredient.create({data:{...costs,name,unit,key:ingredientKey(name,unit),onHand:0}})
+      }
       const opened = await move(tx,audit,item,{kind:"opening",delta:decimal(body.quantity)})
       await openingReservations(tx,audit,opened)
       return
@@ -100,7 +110,7 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
       return
     }
     const item = await tx.ingredient.findUnique({where:{id:id(body.id)}})
-    check(item,"Ingrediente não encontrado.")
+    check(item?.tracked,"Ingrediente não encontrado.")
     if (action === "configure") {
       await move(tx,audit,item,{kind:action,cost:decimal(body.cost,6),minimum:decimal(body.minimum),reason:text(body.reason)})
       return

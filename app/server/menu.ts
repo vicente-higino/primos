@@ -2,6 +2,7 @@ import { minimumCharge, usesHalves } from "../src/recipes.ts"
 import { randomUUID } from "node:crypto"
 import type { Prisma } from "../generated/prisma/client.ts"
 import type { MenuItem, Option, Portion, Product, Group } from "../src/catalog.ts"
+import { ingredientKey } from "../src/stock.ts"
 import { stations, type OrderSource, type Station } from "../src/domain.ts"
 import { db } from "./db.ts"
 
@@ -18,9 +19,58 @@ function identify(product: Product): MenuItem {
 }
 
 export async function ensureMenu() {
-  if (await db.menuRevision.findUnique({ where: { version: 1 }, select: { version: true } })) return
-  const { menuItems } = await import("../src/catalog.ts")
-  await db.menuRevision.createMany({ data: [{ version: 1, items: menuItems.map(identify) }], skipDuplicates: true })
+  if (!await db.menuRevision.findUnique({ where: { version: 1 }, select: { version: true } })) {
+    const { menuItems } = await import("../src/catalog.ts")
+    await db.$transaction(async tx => {
+      const items = await resolveIngredients(tx, menuItems.map(identify))
+      await tx.menuRevision.createMany({ data: [{ version: 1, items }], skipDuplicates: true })
+    })
+  }
+  await ensureIngredientCatalog()
+}
+
+const lists = (item: Product) =>
+  [item.parts, ...item.groups.map(g => g.options.map(o => o.parts)).flat(), ...item.extras.map(e => e.parts)]
+
+/**
+ * Point every portion at a catalog ingredient. A known ID wins and its name and unit replace the
+ * portion's. Otherwise the portion matches by name and unit, and a new name becomes an untracked
+ * catalog row, which never reserves stock until a manager opens it in Estoque.
+ * Callers hold the ServiceState row lock, like Estoque writers, so keys are created once.
+ */
+export async function resolveIngredients(tx: Prisma.TransactionClient, items: MenuItem[]) {
+  const all = items.flatMap(lists).flat()
+  const ids = [...new Set(all.flatMap(p => p.ingredientId ?? []))]
+  const fresh = new Map<string, Portion>()
+  for (const p of all) if (p.ingredientId === undefined) fresh.set(ingredientKey(p.name, p.unit), p)
+  if (fresh.size) await tx.ingredient.createMany({ skipDuplicates: true, data: [...fresh].map(([key, p]) => ({
+    key, name: p.name.trim(), unit: p.unit, onHand: 0, minimum: 0, unitCost: 0, tracked: false,
+  })) })
+  const rows = await tx.ingredient.findMany({ select: { id: true, key: true, name: true, unit: true },
+    where: { OR: [{ id: { in: ids } }, { key: { in: [...fresh.keys()] } }] } })
+  function resolve(p: Portion): Portion {
+    const row = p.ingredientId === undefined ? rows.find(r => r.key === ingredientKey(p.name, p.unit))
+      : rows.find(r => r.id === p.ingredientId)
+    check(row, "Ingrediente não encontrado. Atualize o cardápio e tente de novo.")
+    return { ...p, ingredientId: row.id, name: row.name, unit: row.unit as Portion["unit"] }
+  }
+  return items.map(item => {
+    const parts = item.parts.map(resolve)
+    const option = (o: Option) => ({ ...o, parts: o.parts.map(resolve) })
+    return { ...item, parts, groups: item.groups.map(g => ({ ...g, options: g.options.map(option) })),
+      extras: item.extras.map(option),
+      removable: item.removable.map(label => parts[item.parts.findIndex(p => p.name === label)]?.name ?? label) }
+  })
+}
+
+/** Stamp catalog IDs on a menu published before the catalog existed, as one new revision. */
+export async function ensureIngredientCatalog() {
+  await db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "ServiceState" WHERE id = 1 FOR UPDATE`
+    const { version, items } = await currentMenu(tx)
+    if (items.every(item => lists(item).every(list => list.every(p => p.ingredientId !== undefined)))) return
+    await tx.menuRevision.create({ data: { version: version + 1, items: await resolveIngredients(tx, items) } })
+  })
 }
 
 export async function currentMenu(tx: Prisma.TransactionClient = db) {
@@ -73,7 +123,10 @@ function recipe(input: unknown, primary: Station) {
     const { unit, amount } = raw
     check(unit === "porção" || unit === "un" || unit === "g" || unit === "ml", "Unidade inválida.")
     check(typeof amount === "number" && amount > 0 && amount <= 100000 && Number(amount.toFixed(3)) === amount, "Quantidade inválida.")
-    return { name: text(raw.name), station: destination(raw.station ?? primary), amount, unit }
+    const { ingredientId } = raw
+    check(ingredientId === undefined || (typeof ingredientId === "number" && Number.isInteger(ingredientId) && ingredientId > 0),
+      "Ingrediente inválido.")
+    return { ...(ingredientId === undefined ? {} : { ingredientId }), name: text(raw.name), station: destination(raw.station ?? primary), amount, unit }
   })
   unique(parts.map(part => part.name))
   return parts
@@ -152,7 +205,9 @@ export async function publish(input: unknown, deviceId: string) {
     if (input.version !== version) throw new MenuConflict()
     const previous = items.find(item => item.id === product.id)
     check(product.id === undefined || previous, "Produto não encontrado.")
-    const next = updateProduct(product, previous)
+    const next = (await resolveIngredients(tx, [updateProduct(product, previous)]))[0]
+    // Names that differ only in case or accents resolve to the same catalog ingredient.
+    for (const list of lists(next)) unique(list.map(p => String(p.ingredientId)))
     check(!items.some(item => item !== previous && item.name.toLowerCase() === next.name.toLowerCase()), "Nome de produto já utilizado.")
     const updated = previous ? items.map(item => item === previous ? next : item) : [...items, next]
     for (const parent of updated) {
