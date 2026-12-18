@@ -7,6 +7,8 @@ export const states = {
 export type DispatchState = keyof typeof states
 export type Courier = { id: number; name: string; active: boolean }
 export type DeliveryInput = {
+  draft?: import("./addresses.ts").AddressDraft
+  reschedule?: boolean
   areaId?: string; areaVersion?: number; point?: import("./areas.ts").Point
   phone: string; address: string; reference: string; fee: string; minutes: number
   collection: "prepaid" | Method; tendered: string
@@ -24,6 +26,8 @@ export type DeliveryCommand =
       courierId?: number; reason?: string; tendered?: string }
 
 export function deliveryIssue(input: DeliveryInput, subtotal: number) {
+  if (input.draft?.pending) return "Aguarde a localização do endereço."
+  if (input.draft?.review) return "Confira o endereço e confirme o ponto de entrega."
   if (typeof input.phone !== "string" || !/^[+()\d -]{8,24}$/.test(input.phone) || input.phone.replace(/\D/g, "").length < 8)
     return "Confira o telefone da entrega."
   if (typeof input.address !== "string" || input.address.trim().length < 4 || input.address.length > 240

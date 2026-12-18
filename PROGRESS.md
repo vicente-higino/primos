@@ -234,6 +234,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Shared address form supports local suggestions, reverse and number lookup, confirmation, manual fallback and preserving the original promised time unless changed. Point-only corrections now update coordinates and zone. Build, lint, 26 unit and eight integration tests passed. The area browser check passed after updating the map selector. Dedicated map browser checks are in progress.
+
 - 2026-12-18 — The shared map now uses dynamic vector tiles with bundled Noto Sans, styles and worker. Built and inspected the area editor in Chrome. Fixed worker loading and confirmed local tile requests and street labels. Next, synchronize order fields and persist point-only edits.
 
 - 2026-12-18 — Imported the OSM France Rio state extract into ignored app/data/maps. Generated 16,048 tiles, 69,548 street/locality entries and 2,846 reverse lookup cells. Four incomplete administrative boundaries were skipped. Checked server types, duplicate streets, accent-insensitive matches and a mapped number. UI integration is next.

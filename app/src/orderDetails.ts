@@ -26,16 +26,23 @@ export function orderDetails(order: RestaurantOrder): OrderDetails {
   }
 }
 
-export function detailsIssue(details: OrderDetails, address: string | undefined, subtotal: number, plan: DeliveryPlan) {
+type Destination = { address: string; latitude?: number | null; longitude?: number | null; areaId?: string | null }
+
+export function moved(input: DeliveryInput, original: Destination) {
+  return input.address.trim() !== original.address || (original.latitude ?? undefined) !== input.point?.lat
+    || (original.longitude ?? undefined) !== input.point?.lng || (original.areaId ?? "default") !== (input.areaId ?? "default")
+}
+
+export function detailsIssue(details: OrderDetails, original: Destination | null | undefined, subtotal: number, plan: DeliveryPlan) {
   const { customer, phone, method, delivery } = details
   if (typeof customer !== "string" || !customer.trim() || customer.length > 160) return "Confira o nome ou identificação."
   if (typeof phone !== "string" || (phone && (!/^[+()\d -]{8,24}$/.test(phone) || phone.replace(/\D/g,"").length < 8)))
     return "Confira o telefone."
   if (method !== null && method !== "cash" && method !== "pix" && method !== "card") return "Confira a forma de pagamento."
-  if (address === undefined) return delivery === undefined ? "" : "Pedido sem entrega."
+  if (!original) return delivery === undefined ? "" : "Pedido sem entrega."
   if (!delivery) return "Preencha os dados da entrega."
   const issue = deliveryIssue(delivery, subtotal)
-  if (issue || delivery.address.trim() === address) return issue
+  if (issue || !moved(delivery, original)) return issue
   // A new address needs a current area. A manual fee applies only to this order.
   const suggested = quote(plan, delivery.point, delivery.areaId)
   return areaIssue(plan, { ...delivery, fee: (suggested.feeCents / 100).toFixed(2) })

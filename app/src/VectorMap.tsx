@@ -123,6 +123,7 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
     <details>
       <summary>Usar coordenadas</summary>
       <p>Centro {round(center.lat)}, {round(center.lng)} · Norte ↑</p>
+      {mode !== "overview" && <button type="button" onClick={() => mark(center)}>Marcar centro do mapa</button>}
       <button type="button" onClick={() => map && frame(map,[])}>Voltar a Jardim América</button>
       <div className="form-row">
         <label className="field-label">Latitude<input value={lat} onChange={e => setLat(e.target.value)} /></label>

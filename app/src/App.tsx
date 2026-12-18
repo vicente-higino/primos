@@ -325,7 +325,10 @@ function App() {
     const info = { ...blankDelivery, phone:c?.phone ?? previous.delivery?.phone ?? "",
       address:c ? address?.address ?? "" : previous.delivery?.address ?? "",
       reference:c ? address?.reference ?? "" : previous.delivery?.reference ?? "" }
-    setDelivery(plan.version ? locate(plan,info) : info)
+    const job = previous.delivery
+    const point = job?.address === info.address && job?.latitude != null && job.longitude != null
+      ? { lat: job.latitude, lng: job.longitude } : undefined
+    setDelivery(plan.version ? locate(plan,info,point) : { ...info, point })
     setCustomer(c?.name ?? previous.customer)
     setProfile(c)
     setSource(previous.source)

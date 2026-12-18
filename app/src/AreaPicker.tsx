@@ -1,4 +1,3 @@
-import { LocalMap } from "./LocalMap"
 import { locate, quote, type DeliveryPlan } from "./areas"
 import type { DeliveryInput } from "./delivery"
 import { money } from "./ticketLabels"
@@ -11,12 +10,6 @@ export function AreaPicker({ plan, value, update, editing }: {
   const result = quote(plan, point, areaId)
   const stale = plan.version !== value.areaVersion
   return <>
-    <details>
-      <summary>Marcar no mapa {point && "· ponto marcado"}</summary>
-      <LocalMap areas={plan.areas} points={point ? [point] : []}
-        mark={p => update(locate(plan,value,p))} />
-    </details>
-    {point && <button type="button" onClick={() => update(locate(plan,value))}>Remover ponto e escolher manualmente</button>}
     {stale && <button type="button" onClick={() => update(locate(plan,value,point))}>Atualizar áreas e taxa</button>}
     {result.review && !result.resolved && <p className="late">{result.review}</p>}
     {result.matches.length !== 1 && <label className="field-label">Área de entrega

@@ -4,7 +4,7 @@ import { balance } from "./balance.ts"
 import { cents } from "../src/cash.ts"
 import { deliveryPlan } from "./areas.ts"
 import { quote } from "../src/areas.ts"
-import { detailsIssue, type OrderDetails } from "../src/orderDetails.ts"
+import { detailsIssue, moved, type OrderDetails } from "../src/orderDetails.ts"
 import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
@@ -297,7 +297,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       afterTotal = subtotal.plus(row.delivery?.fee ?? 0)
       if (details) {
         const plan = await deliveryPlan(tx)
-        const issue = detailsIssue(details, row.delivery?.address, subtotal.toNumber(), plan)
+        const issue = detailsIssue(details, row.delivery, subtotal.toNumber(), plan)
         if (issue) throw new CorrectionError(issue)
         const input = details.delivery
         if (input && row.delivery) {
@@ -310,12 +310,13 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
             fee, collection: input.collection,
             tendered: input.collection !== "cash" ? null : input.tendered ? new Prisma.Decimal(cents(input.tendered)!).div(100) : afterTotal,
           }
-          if (row.delivery.address !== input.address.trim()) {
+          if (moved(input, row.delivery)) {
             const { area } = quote(plan, input.point, input.areaId)
             Object.assign(deliveryChanges, {
               areaVersion: plan.version, areaId: area?.id ?? null, areaName: area?.name ?? (plan.version ? "Padrão" : null),
               latitude: input.point?.lat ?? null, longitude: input.point?.lng ?? null,
-              estimatedMinutes: plan.version ? input.minutes : row.delivery.estimatedMinutes,
+              estimatedMinutes: input.minutes,
+              ...(input.reschedule ? { arrival: new Date(Date.now() + input.minutes * 60000) } : {}),
             })
           }
         }

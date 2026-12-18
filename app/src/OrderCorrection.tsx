@@ -40,7 +40,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
   const fee = delivery ? (cents(delivery.fee) ?? 0) / 100 : 0
   const total = action === "cancel" ? 0 : action === "refund" ? order.total
     : Math.round((subtotal + fee) * 100) / 100
-  const invalid = action === "edit" ? detailsIssue(details, order.delivery?.address, subtotal, plan) : ""
+  const invalid = action === "edit" ? detailsIssue(details, order.delivery, subtotal, plan) : ""
   const refund = action === "refund" ? (cents(amount) ?? 0) / 100
     : order.receipt ? Math.round((order.total - total) * 100) / 100 : 0
   const cashChange = replacesPayment && method === "cash" ? (cents(cashReceived) ?? -1) - Math.round(total * 100) : null

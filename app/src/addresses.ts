@@ -3,6 +3,12 @@ import type { Point } from "./areas.ts"
 export type AddressMatch = {
   id: number; street: string; district: string; city: string; number: string; point: Point
 }
+// Transient form state survives tab switches. Only the formatted address and
+// reviewed coordinates are accepted by the server.
+export type AddressDraft = {
+  text: string; number: string; extra: string; match?: AddressMatch
+  pending?: "reverse" | "number"; review?: string
+}
 export type AddressRequest =
   | { action: "search"; query: string; number?: string }
   | { action: "reverse"; point: Point }
