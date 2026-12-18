@@ -1,4 +1,7 @@
-import { acceptsOrder, canSignIn, terminals } from "../src/terminals.ts"
+import { getRequestListener } from "@hono/node-server"
+import { createApp, jsonHeaders } from "./http/app.ts"
+import { assignmentInput, loginInput, pairingCodeInput } from "./http/access.ts"
+import { acceptsOrder, canSignIn } from "../src/terminals.ts"
 import { kioskMenu, terminalAllows } from "./terminals.ts"
 import { CustomerError, findCustomers, saveCustomer } from "./customers.ts"
 import type { ProfileInput } from "../src/customers.ts"
@@ -60,6 +63,12 @@ if (!state) throw new Error("Run npm run db:import or npm run db:demo before sta
 const demo = state.origin === "demo"
 await ensureMenu()
 
+const app = createApp({
+  demo, tls: Boolean(tlsCertPath),
+  checkDatabase: () => db.serviceState.findUniqueOrThrow({ where: { id: 1 } }),
+})
+const handleHono = getRequestListener(app.fetch, { overrideGlobalObjects: false })
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
@@ -80,13 +89,8 @@ const kitchenStations = new Set<Station>(stations)
 function send(response: ServerResponse, statusCode: number, value: unknown): void {
   const body = JSON.stringify(value)
   response.writeHead(statusCode, {
-    "content-type": "application/json; charset=utf-8",
+    ...jsonHeaders(Boolean(tlsCertPath)),
     "content-length": Buffer.byteLength(body),
-    "cache-control": "no-store",
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
-    "x-frame-options": "SAMEORIGIN",
-    ...(tlsCertPath ? { "strict-transport-security": "max-age=31536000" } : {}),
   })
   response.end(body)
 }
@@ -174,8 +178,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   }
 
   if (request.method === "GET" && path === "/api/health") {
-    await db.serviceState.findUniqueOrThrow({ where: { id: 1 } })
-    return send(response, 200, { ok: true, database: "connected", demo, terminals })
+    return handleHono(request, response)
   }
   if (request.method === "POST" && path === "/api/pair") {
     const ip = request.socket.remoteAddress ?? "unknown"
@@ -183,24 +186,20 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
     if (waitMs) return send(response, 429, { error: "Muitas tentativas. Aguarde alguns minutos antes de tentar novamente." })
     try {
       const body = await readJson(request)
-      const pairingBody = isRecord(body) ? body : {}
-      const submittedCode = typeof pairingBody.pairingCode === "string" ? pairingBody.pairingCode : ""
-      const submittedHash = hashToken(submittedCode)
+      const code = pairingCodeInput.safeParse(body)
+      const submittedHash = hashToken(code.success ? code.data.pairingCode : "")
       if (!timingSafeEqual(submittedHash, pairingCodeHash)) {
         recordPairingFailure(ip)
         return send(response, 401, { error: "Código de pareamento inválido" })
       }
 
-      const station = [...kitchenStations].find(item => item === pairingBody.station)
-      const terminal = terminals.find(item => item === pairingBody.terminal)
-      if ((pairingBody.station != null && !station) || (pairingBody.terminal != null && !terminal) || (station && terminal)) {
+      const assignment = assignmentInput.safeParse(body)
+      if (!assignment.success) {
         return send(response, 400, { error: "Estação inválida" })
       }
+      const { station, terminal, deviceName } = assignment.data
       const token = randomBytes(32).toString("base64url")
       const deviceId = randomUUID()
-      const deviceName = typeof pairingBody.deviceName === "string" && pairingBody.deviceName.trim()
-        ? pairingBody.deviceName.trim().slice(0, 60)
-        : "Dispositivo"
       await db.$transaction([
         db.device.create({ data: { id: deviceId, name: deviceName, terminal, station: station ?? null, tokenHash: hashToken(token).toString("hex") } }),
         db.managementEvent.create({ data: { actor: "Código de pareamento", deviceId, action: "Tela pareada", target: deviceName, detail: deviceId } }),
@@ -237,12 +236,12 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
       if (pairingRateLimit(bucket)) return send(response, 429, { error: "Aguarde 10 minutos antes de tentar novamente." })
       let body
       try { body = await readJson(request) } catch { return send(response, 400, { error: "Dados inválidos." }) }
-      if (!isRecord(body) || typeof body.login !== "string" || !/^[a-z0-9._-]{2,32}$/.test(body.login)
-        || typeof body.secret !== "string" || body.secret.length > 128) {
+      const credentials = loginInput.safeParse(body)
+      if (!credentials.success) {
         return send(response, 400, { error: "Confira o usuário e a senha." })
       }
       recordPairingFailure(bucket)
-      const session = await signIn(device.id, body.login, body.secret, terminal)
+      const session = await signIn(device.id, credentials.data.login, credentials.data.secret, terminal)
       if (!session) return send(response, 403, { error: "Usuário ou senha inválidos." })
       pairingAttempts.delete(bucket)
       ordersChanged()
