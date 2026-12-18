@@ -172,9 +172,26 @@ enum Method {
   card
 }
 
+// Manager-defined roles. Permission names come from app/src/permissions.ts; unknown names grant nothing.
+// The system role always holds every permission and cannot be changed.
+model Role {
+  id Int @id @default(autoincrement())
+  name String
+  nameKey String @unique
+  permissions String[] @default([])
+  system Boolean @default(false)
+  archivedAt DateTime? @db.Timestamptz(3)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  staff Staff[]
+}
+
 model Staff {
   login String @id
-  role StaffRole
+  // Pre-Milestone 39 role, kept unread for rollback. Drop after on-site review.
+  legacyRole StaffRole? @map("role")
+  roleId Int
+  role Role @relation(fields: [roleId], references: [id])
   secretHash String
   enabled Boolean @default(true)
   sessions StaffSession[]
@@ -183,6 +200,8 @@ model Staff {
   recordedPayments Payment[] @relation("recordedPayments")
   movements CashMovement[]
   closed CashShift[] @relation("closed")
+
+  @@index([roleId])
 }
 
 model StaffSession {

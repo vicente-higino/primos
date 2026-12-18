@@ -7,10 +7,13 @@ export const terminalLabels: Record<Terminal, string> = {
   Cashier: "Caixa", Delivery: "Delivery", Kiosk: "Totem de autoatendimento",
 }
 
-export function canSignIn(terminal: Terminal | null, role: Employee["role"]) {
+// Dedicated terminals admit only employees who can do that terminal's work.
+export function canSignIn(terminal: Terminal | null, staff: Pick<Employee, "permissions">) {
   if (!terminal) return true
   if (terminal === "Kiosk") return false
-  return role === "manager" || role === "cashier" || (terminal === "Delivery" && role === "attendant")
+  const has = (permission: Employee["permissions"][number]) => staff.permissions.includes(permission)
+  if (terminal === "Cashier") return has("cash.operate")
+  return has("orders.create") && has("delivery.dispatch")
 }
 
 export function acceptsOrder(terminal: Terminal, order: NewRestaurantOrder) {

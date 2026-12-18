@@ -3,8 +3,7 @@ import { normalize } from "./search"
 import { terminalLabels } from "./terminals"
 import { useState, type FormEvent } from "react"
 import { changeAccess } from "./api"
-import type { ManagementCommand, ManagerData } from "./manager"
-import { roles } from "./staff"
+import type { ManagementCommand, ManagerData, RoleSummary } from "./manager"
 import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -25,7 +24,7 @@ type Props = {
 }
 
 
-function Confirmation({ prompt, online, refresh, close }: Pick<Props, "online" | "refresh"> & { prompt: Prompt; close: () => void }) {
+function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "online" | "refresh"> & { prompt: Prompt; close: () => void; roles: RoleSummary[] }) {
   const [command, setCommand] = useState(prompt.command)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -48,7 +47,7 @@ function Confirmation({ prompt, online, refresh, close }: Pick<Props, "online" |
       setError(reason instanceof Error ? reason.message : "Não foi possível salvar a alteração.")
     } finally { setBusy(false) }
   }
-  const sameRole = command.action === "role" && "role" in prompt.command && command.role === prompt.command.role
+  const sameRole = command.action === "role" && "roleId" in prompt.command && command.roleId === prompt.command.roleId
   return <Modal aria-labelledby="access-title" onCancel={e => busy ? e.preventDefault() : close()}>
     {secret ? <div className={promptLayout}>
       <Typography variant="h2" id="access-title">Senha de {"login" in command && command.login}</Typography>
@@ -61,11 +60,11 @@ function Confirmation({ prompt, online, refresh, close }: Pick<Props, "online" |
       {command.action === "add" && <Field label="Usuário" autoComplete="off" value={command.login} required
         input={{ autoCapitalize: "none", minLength: 2, maxLength: 32 }}
         onChange={e => setCommand({ ...command, login: e.target.value.trim().toLowerCase() })} />}
-      {(command.action === "add" || command.action === "role") && <SelectField label="Função" value={command.role} onChange={e => {
-          const role = Object.keys(roles).find((key): key is keyof typeof roles => key === e.target.value)
-          if (role) setCommand({ ...command, role })
-        }}>
-        {Object.entries(roles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      {(command.action === "add" || command.action === "role") && <SelectField label="Função" value={command.roleId}
+        hint="As permissões de cada função ficam em Gestão · Funções."
+        onChange={e => setCommand({ ...command, roleId: Number(e.target.value) })}>
+        {roles.filter(role => !role.archived || role.id === command.roleId).map(role =>
+          <option key={role.id} value={role.id} disabled={role.archived}>{role.name}{role.system ? " · todas as permissões" : ""}</option>)}
       </SelectField>}
       {(command.action === "add" || command.action === "reset") && <div className="grid gap-2">
         <Field label="Nova senha" id="new-password" type={visible ? "text" : "password"} autoComplete="new-password" disabled={busy}
@@ -102,11 +101,13 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
   const [prompt, ask] = useState<Prompt>()
   const [search, setSearch] = useState("")
   const matches = (value: string) => normalize(value).includes(normalize(search))
-  const accounts = data.accounts.filter(account => matches(account.login + " " + roles[account.role]))
-  const devices = data.devices.filter(device => matches([device.name, device.id,
+  const accounts = (data.accounts ?? []).filter(account => matches(account.login + " " + account.role.name))
+  const roles = data.roles ?? []
+  const defaultRole = roles.find(role => !role.archived && !role.system)?.id ?? roles[0]?.id ?? 0
+  const devices = (data.devices ?? []).filter(device => matches([device.name, device.id,
     device.station ? stationNames[device.station] : device.terminal ? terminalLabels[device.terminal] : "Painel geral",
     ...device.logins.map(session => session.login)].join(" ")))
-  const events = data.events.filter(event => matches([event.action, event.target, event.detail, event.actor].join(" ")))
+  const events = (data.events ?? []).filter(event => matches([event.action, event.target, event.detail, event.actor].join(" ")))
   const labels = { Equipe: "Buscar funcionário ou função", Dispositivos: "Buscar tela ou usuário", Registro: "Buscar alteração" }
   const count = { Equipe: accounts.length, Dispositivos: devices.length, Registro: events.length }[page]
   const filter = <>
@@ -121,7 +122,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
       <div><b>{event.action} · {event.target}</b><small>{event.detail}</small></div>
       <div>{event.actor}<small>{when(event.createdAt)}</small></div>
     </div>)}
-    {!data.events.length && <p>Nenhuma alteração registrada.</p>}
+    {!data.events?.length && <p>Nenhuma alteração registrada.</p>}
   </section>
   return <>
     <fieldset className={managementPanel} disabled={!online}>
@@ -129,16 +130,16 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         <div className={managementRow}>
           <Typography variant="h2">Contas da equipe</Typography>
           <Button variant="contained" color="primary" onClick={() => ask({ title: "Adicionar funcionário", description: "Defina o usuário, a função e a senha individual.",
-            command: { action: "add", login: "", role: "attendant" } })}>Adicionar funcionário</Button>
+            command: { action: "add", login: "", roleId: defaultRole } })}>Adicionar funcionário</Button>
         </div>
         {filter}
         {accounts.map(account => <div className={`${managementRow} border-t`} key={account.login}>
           <div><b>{account.login}{login === account.login && " · Você"}</b>
-            <small>{roles[account.role]} · {account.enabled ? "Ativa" : "Desativada"}</small>
+            <small>{account.role.name} · {account.enabled ? "Ativa" : "Desativada"}</small>
           </div>
           {account.login !== login && <div className={rowActions}>
             <Button onClick={() => ask({ title: "Alterar função de " + account.login, description: "As sessões atuais serão encerradas.",
-              command: { action: "role", login: account.login, role: account.role } })}>Alterar função</Button>
+              command: { action: "role", login: account.login, roleId: account.role.id } })}>Alterar função</Button>
             <Button onClick={() => ask({ title: "Definir nova senha para " + account.login,
               description: "A conta ficará ativa com uma nova senha. As sessões anteriores serão encerradas.",
               command: { action: "reset", login: account.login } })}>{account.enabled ? "Redefinir senha" : "Reativar"}</Button>
@@ -171,6 +172,6 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         </div>)}
       </>}
     </fieldset>
-    {prompt && <Confirmation prompt={prompt} online={online} refresh={refresh} close={() => ask(undefined)} />}
+    {prompt && <Confirmation roles={roles} prompt={prompt} online={online} refresh={refresh} close={() => ask(undefined)} />}
   </>
 }

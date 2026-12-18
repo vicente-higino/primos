@@ -17,7 +17,7 @@ type Screen = {
   online: boolean
 }
 
-export function Ticket({ order, station, clock, online, supervisor }: Screen & { order: RestaurantOrder; supervisor?: boolean }) {
+export function Ticket({ order, station, clock, online, supervisor, readOnly = false }: Screen & { order: RestaurantOrder; supervisor?: boolean; readOnly?: boolean }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const task = order.stationTasks.find(item => item.station === station)
@@ -60,10 +60,10 @@ export function Ticket({ order, station, clock, online, supervisor }: Screen & {
       {order.lines.filter(line => line.stations.includes(station)).map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} kitchen />)}
     </ul>
     {error && <p className="text-danger" role="alert">Não foi possível atualizar. Confira a fila e tente novamente.</p>}
-    <Button variant="contained" color={started ? "success" : "primary"} disabled={!online || saving || waiting.length > 0}
+    {!readOnly && <Button variant="contained" color={started ? "success" : "primary"} disabled={!online || saving || waiting.length > 0}
       className="mt-3.5 min-h-[60px] text-[1.1rem] font-bold" onClick={advance}>
       {waiting.length ? `Aguarda ${waiting.join(", ")}` : saving ? "Salvando…" : started ? "Marcar como pronto" : "Iniciar preparo"}
-    </Button>
+    </Button>}
   </article>
 }
 

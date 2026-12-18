@@ -53,7 +53,7 @@ export function registerOrders(app: Api) {
   app.post("/api/orders", async c => {
     const { device: { terminal }, audit, access } = c.var
     const kiosk = terminal === "Kiosk"
-    if (!kiosk && !access?.sell) forbidden()
+    if (!kiosk && !access?.["orders.create"]) forbidden()
     const sale = parse(order, await readJson(c), "Confira os itens do pedido.")
     if (terminal && (sale.customerId !== undefined || !acceptsOrder(terminal, sale))) forbidden()
     if (kiosk) {
@@ -67,7 +67,7 @@ export function registerOrders(app: Api) {
   })
 
   app.patch("/api/orders/:id/status", async c => {
-    if (!c.var.access?.sell) forbidden()
+    if (!c.var.access?.["orders.create"]) forbidden()
     const { id } = parse(orderPath, c.req.param(), "Invalid order id")
     const { status, revision } = parse(orderUpdate, await readJson(c), "Unknown order status")
     const result = await changeOrder(id, { status }, c.var.audit, revision)
@@ -77,24 +77,26 @@ export function registerOrders(app: Api) {
   })
 
   app.patch("/api/orders/:id/stations/:station", async c => {
-    const { device: { station: assigned }, access, staff, audit } = c.var
-    if (!assigned && !access?.prepare) forbidden()
+    const { device: { station: assigned }, access, audit } = c.var
+    if (!assigned && !access?.["kitchen.advance"]) forbidden()
     const { id, station } = parse(stationPath, c.req.param(), "Unknown kitchen station")
     if (assigned && assigned !== station) forbidden()
     const { status, revision } = parse(ticketUpdate, await readJson(c), "Unknown station ticket status")
     const result = await changeOrder(id, { station, status }, audit, revision)
     if ("error" in result) return c.json({ error: result.error }, result.statusCode)
     ordersChanged()
-    return c.json(assigned ? stationView(result.order, assigned) : staff?.role === "kitchen" ? kitchenView(result.order) : result.order)
+    return c.json(assigned ? stationView(result.order, assigned) : !access?.["orders.view"] ? kitchenView(result.order) : result.order)
   })
 
   app.post("/api/corrections", async c => {
-    const { access, actor, deviceId } = operator(c, "sell")
+    const { access, actor, deviceId } = operator(c, ["orders.editOpen", "orders.editAny", "orders.cancel", "orders.refund"])
     const { terminal } = c.var.device
     const body = parse(correction, await readJson(c), "Confira os itens do pedido.")
-    if (body.action !== "edit" && (terminal || !access.manage)) forbidden()
+    const needed = body.action === "edit" ? (["orders.editOpen", "orders.editAny"] as const)
+      : body.action === "cancel" ? (["orders.cancel"] as const) : (["orders.refund"] as const)
+    if (!needed.some(p => access[p]) || (body.action !== "edit" && terminal)) forbidden()
     if (terminal === "Delivery" && body.shiftId !== undefined) forbidden()
-    await correctOrder(body, { actor, deviceId }, access.manage,
+    await correctOrder(body, { actor, deviceId }, access["orders.editAny"],
       body.action === "edit" ? body.order : undefined, terminal === "Delivery")
     ordersChanged()
     return c.json({ ok: true })

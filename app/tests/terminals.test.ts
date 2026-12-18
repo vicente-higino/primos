@@ -1,16 +1,21 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { canSignIn } from "../src/terminals.ts"
+import { permissionList } from "../src/permissions.ts"
 import { terminalAllows, kioskMenu } from "../server/terminals.ts"
 import type { MenuItem } from "../src/catalog.ts"
 import { prepare } from "../src/recipes.ts"
 
 test("dedicated devices narrow staff permissions even for managers", () => {
-  assert.equal(canSignIn("Cashier", "attendant"), false)
-  assert.equal(canSignIn("Cashier", "cashier"), true)
-  assert.equal(canSignIn("Delivery", "attendant"), true)
-  assert.equal(canSignIn("Delivery", "kitchen"), false)
-  assert.equal(canSignIn("Kiosk", "manager"), false)
+  const attendant = { permissions: ["orders.view", "orders.create", "orders.editOpen", "delivery.dispatch"] as const }
+  const cashier = { permissions: [...attendant.permissions, "cash.operate"] as const }
+  const kitchen = { permissions: ["kitchen.view", "kitchen.advance"] as const }
+  const all = { permissions: permissionList }
+  assert.equal(canSignIn("Cashier", { permissions: [...attendant.permissions] }), false)
+  assert.equal(canSignIn("Cashier", { permissions: [...cashier.permissions] }), true)
+  assert.equal(canSignIn("Delivery", { permissions: [...attendant.permissions] }), true)
+  assert.equal(canSignIn("Delivery", { permissions: [...kitchen.permissions] }), false)
+  assert.equal(canSignIn("Kiosk", all), false)
   for (const terminal of ["Cashier", "Delivery", "Kiosk"] as const) {
     assert.equal(terminalAllows(terminal, "POST", "/api/orders"), true)
     assert.equal(terminalAllows(terminal, "POST", "/api/corrections"), terminal !== "Kiosk")

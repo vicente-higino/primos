@@ -35,7 +35,7 @@ export function registerBaseMap(app: Api) {
 
 export function registerAddresses(app: Api) {
   app.post("/api/addresses", async c => {
-    const { actor, deviceId } = operator(c, "sell")
+    const { actor, deviceId } = operator(c, "orders.create")
     const body = parse(address, await readJson(c))
     if (body.action === "save") {
       if (!body.match.city.trim() || !body.match.district.trim() || numberKey(body.number) === "S/N")

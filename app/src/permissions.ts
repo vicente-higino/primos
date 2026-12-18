@@ -1,0 +1,59 @@
+// Fixed permission catalog. Roles are data; every permission here has a server-side check.
+// Add a permission only together with the code that enforces it.
+
+export const areas = {
+  orders: "Pedidos",
+  kitchen: "Cozinha",
+  delivery: "Entregas",
+  cash: "Caixa",
+  catalog: "Cardápio e estoque",
+  management: "Gestão",
+} as const
+
+type Entry = { area: keyof typeof areas; label: string; description: string; sensitive?: boolean }
+
+export const catalog = {
+  "orders.view": { area: "orders", label: "Ver pedidos e clientes", description: "Fila completa com nomes, telefones e endereços." },
+  "orders.create": { area: "orders", label: "Registrar pedidos", description: "Criar pedidos, buscar clientes e finalizar pedidos prontos." },
+  "orders.editOpen": { area: "orders", label: "Editar pedidos novos", description: "Alterar pedidos ainda não iniciados e não pagos." },
+  "orders.editAny": { area: "orders", label: "Editar qualquer pedido aberto", description: "Alterar pedidos em preparo, prontos ou já pagos." },
+  "orders.cancel": { area: "orders", label: "Cancelar pedidos", description: "Retirar pedidos das filas de preparo e entrega.", sensitive: true },
+  "orders.refund": { area: "orders", label: "Registrar reembolsos", description: "Registrar devoluções de pedidos pagos.", sensitive: true },
+  "kitchen.view": { area: "kitchen", label: "Ver a cozinha", description: "Painel de todas as estações, sem dados de clientes." },
+  "kitchen.advance": { area: "kitchen", label: "Avançar tarefas da cozinha", description: "Iniciar e concluir tarefas pelo painel geral." },
+  "delivery.dispatch": { area: "delivery", label: "Despachar entregas", description: "Atribuir motoboy e registrar saída, entrega, falha e retorno." },
+  "delivery.couriers": { area: "delivery", label: "Gerenciar motoboys", description: "Cadastrar motoboys e alterar a disponibilidade." },
+  "delivery.areas": { area: "delivery", label: "Gerenciar áreas de entrega", description: "Alterar limites, taxas e prazos de entrega." },
+  "cash.operate": { area: "cash", label: "Operar o próprio caixa", description: "Abrir, receber e fechar o próprio turno." },
+  "cash.allShifts": { area: "cash", label: "Operar todos os caixas", description: "Receber e fechar turnos de outros e ver todo o histórico." },
+  "cash.correct": { area: "cash", label: "Corrigir o caixa", description: "Estornar recebimentos e registrar sangrias e suprimentos.", sensitive: true },
+  "menu.edit": { area: "catalog", label: "Editar o cardápio", description: "Publicar produtos e preços no computador do servidor." },
+  "stock.manage": { area: "catalog", label: "Gerenciar o estoque", description: "Saldos, compras, fornecedores, contagens e custos." },
+  "reports.view": { area: "management", label: "Ver o painel do gerente", description: "Vendas do dia, situação da operação e turnos fechados." },
+  "staff.manage": { area: "management", label: "Gerenciar equipe e funções", description: "Criar contas, redefinir senhas e definir o que cada função pode fazer.", sensitive: true },
+  "devices.manage": { area: "management", label: "Gerenciar telas pareadas", description: "Renomear e revogar telas e encerrar sessões.", sensitive: true },
+  "audit.view": { area: "management", label: "Ver o registro de alterações", description: "Histórico de alterações de acesso." },
+} as const satisfies Record<string, Entry>
+
+export type Permission = keyof typeof catalog
+export const permissionList = Object.keys(catalog) as Permission[]
+export type Access = Record<Permission, boolean>
+
+export function isPermission(value: unknown): value is Permission {
+  return typeof value === "string" && Object.hasOwn(catalog, value)
+}
+
+/** Unknown stored names grant nothing. The system role always holds the whole catalog. */
+export function resolvePermissions(stored: readonly string[] | null | undefined, system = false): Permission[] {
+  if (system) return [...permissionList]
+  return permissionList.filter(permission => stored?.includes(permission))
+}
+
+export function accessFrom(granted: readonly Permission[]): Access {
+  return Object.fromEntries(permissionList.map(permission => [permission, granted.includes(permission)])) as Access
+}
+
+/** Gestão opens for anyone who can use at least one of its sections. */
+export function canOpenManagement(access: Access) {
+  return access["reports.view"] || access["staff.manage"] || access["devices.manage"] || access["audit.view"]
+}

@@ -1,4 +1,6 @@
 import { canSignIn, type Terminal } from "../src/terminals.ts"
+import { resolvePermissions } from "../src/permissions.ts"
+import type { Employee } from "../src/staff.ts"
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto"
 import { db } from "./db.ts"
 
@@ -19,10 +21,10 @@ function digest(token: string) {
 }
 
 export async function signIn(deviceId: string, login: string, secret: string, terminal: Terminal | null) {
-  const user = await db.staff.findUnique({ where: { login } })
+  const user = await db.staff.findUnique({ where: { login }, include: { role: { select: { permissions: true, system: true } } } })
   const [salt, stored] = user?.secretHash.split(".") ?? ["unknown", ""]
   const key = await derive(secret, salt)
-  if (!user?.enabled || !canSignIn(terminal, user.role) || !timingSafeEqual(key, Buffer.from(stored, "hex"))) return null
+  if (!user?.enabled || !canSignIn(terminal, { permissions: resolvePermissions(user.role.permissions, user.role.system) }) || !timingSafeEqual(key, Buffer.from(stored, "hex"))) return null
   const token = randomBytes(32).toString("base64url")
   const expiresAt = new Date(Date.now() + 12 * 3600_000)
   await db.$transaction(async tx => {
@@ -39,9 +41,14 @@ export async function employee(deviceId: string, token: string) {
   if (!token) return null
   const session = await db.staffSession.findFirst({
     where: { hash: digest(token), deviceId, expiresAt: { gt: new Date() }, staff: { enabled: true } },
-    select: { staff: { select: { login: true, role: true } }, expiresAt: true },
+    select: { expiresAt: true, staff: { select: { login: true,
+      role: { select: { id: true, name: true, permissions: true, system: true } } } } },
   })
-  return session && { ...session.staff, expiresAt: session.expiresAt }
+  if (!session) return null
+  const { login, role } = session.staff
+  // Permissions come from the role as it is now, so manager edits apply to the next request.
+  const staff: Employee = { login, role: { id: role.id, name: role.name }, permissions: resolvePermissions(role.permissions, role.system) }
+  return { ...staff, expiresAt: session.expiresAt }
 }
 
 export function signOut(deviceId: string, token: string) {

@@ -1,5 +1,6 @@
 import type { Correct } from "./OrderCorrection"
 import { canEditOrder } from "./review"
+import type { Access } from "./permissions"
 import { methods } from "./cash"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
@@ -29,9 +30,9 @@ function identification(order: RestaurantOrder) {
   return order.customer === "Walk-in" ? "Balcão" : order.customer.replace(/^Table /, "Mesa ")
 }
 
-type Actions = { reorder: (order: RestaurantOrder) => void; manage: boolean; correct: Correct; receive?: (id: string) => void; online: boolean; clock: number; finish: (id: string) => Promise<void> }
+type Actions = { reorder: (order: RestaurantOrder) => void; access: Access; correct: Correct; receive?: (id: string) => void; online: boolean; clock: number; finish: (id: string) => Promise<void> }
 
-function OrderRow({ order, online, clock, finish, receive, manage, correct, reorder }: Actions & { order: RestaurantOrder }) {
+function OrderRow({ order, online, clock, finish, receive, access, correct, reorder }: Actions & { order: RestaurantOrder }) {
   const [saving, setSaving] = useState(false)
   const closed = order.canceled || order.status === "completed"
   const local = !order.delivery || ["waiting","assigned","returned"].includes(order.delivery.state)
@@ -64,7 +65,7 @@ function OrderRow({ order, online, clock, finish, receive, manage, correct, reor
         setSaving(true)
         try { await finish(order.id) } finally { setSaving(false) }
       }}>{saving ? "Finalizando…" : "Finalizar pedido"}</Button>}
-      {canEditOrder(order, manage) && <Button disabled={!online || saving} onClick={() => correct(order, "edit")}>Editar pedido</Button>}
+      {canEditOrder(order, access) && <Button disabled={!online || saving} onClick={() => correct(order, "edit")}>Editar pedido</Button>}
     </div>
     <details className="col-span-full">
       <summary className={summaryClass}>{count} {count === 1 ? "item" : "itens"} · Detalhes</summary>
@@ -77,9 +78,9 @@ function OrderRow({ order, online, clock, finish, receive, manage, correct, reor
       {order.corrections?.map(c => <p key={c.at}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
         {c.refund > 0 && " · Devolvido " + money(c.refund)}</p>)}
       <div className={actionLine}>
-        {manage && local && !closed && <Button disabled={!online} color="error" onClick={() => correct(order, "cancel")}>Cancelar pedido</Button>}
+        {access["orders.cancel"] && local && !closed && <Button disabled={!online} color="error" onClick={() => correct(order, "cancel")}>Cancelar pedido</Button>}
         {closed && !order.customerId && <Button disabled={!online} onClick={() => reorder(order)}>Repetir pedido</Button>}
-        {manage && order.status === "completed" && !!order.receipt?.remaining &&
+        {access["orders.refund"] && order.status === "completed" && !!order.receipt?.remaining &&
           <Button disabled={!online} color="error" onClick={() => correct(order, "refund")}>Reembolsar</Button>}
       </div>
     </details>
@@ -97,9 +98,9 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
   return <>
     <PageHeading title={closed ? "Histórico de pedidos" : "Pedidos"}>
       <div className="flex flex-wrap gap-3">
-        <Button disabled={!actions.online} onClick={customers}>Clientes</Button>
+        {actions.access["orders.create"] && <Button disabled={!actions.online} onClick={customers}>Clientes</Button>}
         <Button aria-pressed={closed} onClick={() => { setClosed(!closed); setStatus(""); setQuery("") }}>{closed ? "Voltar à fila" : "Histórico"}</Button>
-        <Button variant="contained" color="primary" disabled={!actions.online} onClick={create}>Novo pedido</Button>
+        {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={!actions.online} onClick={create}>Novo pedido</Button>}
       </div>
     </PageHeading>
     <div className="mb-[18px] flex flex-wrap gap-2.5">

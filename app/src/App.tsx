@@ -16,7 +16,8 @@ import ManagerPanel from "./ManagerPanel"
 import CashBoard from "./CashBoard"
 import type { Drawer } from "./cash"
 import StaffLogin from "./StaffLogin"
-import { permissions, roles, type Employee } from "./staff"
+import { permissions, type Employee } from "./staff"
+import { canOpenManagement } from "./permissions"
 import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
 import OrdersBoard from "./OrdersBoard"
@@ -277,13 +278,16 @@ function App() {
   if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} online={apiState === "online"} newId={createLocalId} />
   if (!staff) return <ScreenCard><p role="status">Carregando acesso…</p></ScreenCard>
   const access = permissions(staff)
-  const operator = <Operator name={staff.login} role={roles[staff.role]} logout={logout} />
-  if (!access.sell) return <div>
+  const cashier = access["cash.operate"] || access["cash.allShifts"]
+  const operator = <Operator name={staff.login} role={staff.role.name} logout={logout} />
+  // Roles without the order queue get the customer-free kitchen board, or nothing to do on this screen.
+  if (!access["orders.view"]) return <div>
     <TopBar><Brand /><Connection state={apiState} />{operator}</TopBar>
     <Page>
       {apiState !== "online" && <Notice severity="error">{apiError}</Notice>}
       {updates()}
-      <KitchenBoard orders={activeOrders} online={apiState === "online"} clock={clock} />
+      {access["kitchen.view"] ? <KitchenBoard orders={activeOrders} online={apiState === "online"} clock={clock} canAdvance={access["kitchen.advance"]} />
+        : <Notice severity="info">Sua função não inclui telas de operação. Peça a um gerente para revisar as permissões em Gestão · Funções.</Notice>}
       <PageFooter />
     </Page>
   </div>
@@ -417,12 +421,12 @@ function App() {
 
   const views = ([
     { view: "orders", label: "Pedidos" },
-    access.prepare && { view: "kitchen", label: "Cozinha" },
+    access["kitchen.view"] && { view: "kitchen", label: "Cozinha" },
     { view: "delivery", label: "Entregas" },
-    access.cash && { view: "cash", label: "Caixa", open: () => setSelectedOrder("") },
+    cashier && { view: "cash", label: "Caixa", open: () => setSelectedOrder("") },
     menu.canEdit && { view: "menu", label: "Cardápio" },
-    access.manage && { view: "stock", label: "Estoque" },
-    access.manage && { view: "manager", label: "Gestão" },
+    access["stock.manage"] && { view: "stock", label: "Estoque" },
+    canOpenManagement(access) && { view: "manager", label: "Gestão" },
   ] satisfies (NavItem<typeof activeView> | false)[]).filter(item => item !== false)
 
   return (
@@ -439,10 +443,10 @@ function App() {
         {apiError && (activeView !== "kitchen" || apiState === "offline") && <Notice severity="error"
           action={<Button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</Button>}>{apiError}</Notice>}
         {!terminal && lowStock > 0 && activeView !== "stock" && <Notice severity="warning"
-          action={access.manage && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>
+          action={access["stock.manage"] && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>
           Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
         </Notice>}
-        {(terminal || (activeView === "cash" && access.cash)) && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
+        {(terminal || (activeView === "cash" && cashier)) && access["orders.create"] && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
           <Button variant="contained" color="primary" className="min-w-[170px] max-[760px]:w-full" onClick={startSale}>
             {draft.length || customer || delivery.phone || delivery.address ? "Continuar pedido" : dispatch ? "Nova entrega" : "Novo pedido"}
           </Button>
@@ -451,22 +455,22 @@ function App() {
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
         {dispatch || activeView === "delivery"
-          ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} manage={access.manage} online={apiState === "online"} clock={clock}
-              receive={!dispatch && access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
-          : !terminal && access.manage && activeView === "stock"
+          ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} access={access} areas={!terminal && access["delivery.areas"]} online={apiState === "online"} clock={clock}
+              receive={!dispatch && cashier ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
+          : !terminal && access["stock.manage"] && activeView === "stock"
           ? <StockBoard menu={menu} online={apiState === "online"}/>
-          : access.manage && activeView === "manager"
+          : canOpenManagement(access) && activeView === "manager"
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} clock={clock}
               open={view => setActiveView(view)} />
-          : counter || (access.cash && activeView === "cash")
+          : counter || (cashier && activeView === "cash")
           ? <CashBoard correct={correct} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={selectedOrder} />
-          : access.prepare && activeView === "kitchen"
-          ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} />
-          : <OrdersBoard correct={correct} reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} manage={access.manage}
+          : access["kitchen.view"] && activeView === "kitchen"
+          ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} canAdvance={access["kitchen.advance"]} />
+          : <OrdersBoard correct={correct} reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} access={access}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders} clock={clock} online={apiState === "online"}
-              receive={access.cash ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
+              receive={cashier ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
               create={() => { if (plan.version && delivery.areaVersion === undefined) setDelivery(locate(plan,delivery)); setShowNewOrder(true) }} finish={advanceOrder} />}
-        <PageFooter>{!terminal && access.manage && !cash && !menu.stockVersion && activeView === "orders" && demo
+        <PageFooter>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
           && <Button variant="text" className="underline" disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
       </Page>}
 

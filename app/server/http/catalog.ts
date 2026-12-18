@@ -49,15 +49,15 @@ export function registerCatalog(app: Api) {
   app.get("/api/menu", async c => {
     const { device, access } = c.var
     const kiosk = device.terminal === "Kiosk"
-    if (!kiosk && !access?.sell) forbidden()
+    if (!kiosk && !access?.["orders.view"] && !access?.["orders.create"]) forbidden()
     const menu = await stockMenu()
     if (kiosk) return c.json({ version: menu.version, stockVersion: menu.stockVersion, items: kioskMenu(menu.items), canEdit: false })
-    const canEdit = !device.terminal && access?.manage && loopbackHosts.has(peer(c))
+    const canEdit = !device.terminal && !!access?.["menu.edit"] && loopbackHosts.has(peer(c))
     return c.json({ ...menu, canEdit })
   })
   app.post("/api/menu", async c => {
-    const { access, deviceId } = operator(c, "sell", true)
-    if (!access.manage || !loopbackHosts.has(peer(c)))
+    const { deviceId } = operator(c, "menu.edit", true)
+    if (!loopbackHosts.has(peer(c)))
       return c.json({ error: "Use o painel geral no computador do servidor." }, 403)
     const body = parse(publication, await readJson(c), "Produto inválido.")
     const menu = await publish(body, deviceId)
@@ -65,7 +65,7 @@ export function registerCatalog(app: Api) {
     return c.json({ ...menu, canEdit: true })
   })
   app.post("/api/customers", async c => {
-    const { actor } = operator(c, "sell", true)
+    const { actor } = operator(c, "orders.create", true)
     const body = parse(customer, await readJson(c), "Cadastro inválido.")
     if (body.action === "search") return c.json(await findCustomers(body.query, body.offset))
     const saved = await saveCustomer(body.profile, actor)
@@ -73,7 +73,7 @@ export function registerCatalog(app: Api) {
     return c.json(saved)
   })
   app.post("/api/areas", async c => {
-    const { actor, deviceId } = operator(c, "manage", true)
+    const { actor, deviceId } = operator(c, "delivery.areas", true)
     await publishAreas(parse(plan, await readJson(c)), { actor, deviceId })
     ordersChanged()
     return c.json({ ok: true })

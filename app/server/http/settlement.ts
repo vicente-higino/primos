@@ -29,24 +29,26 @@ const delivery = z.discriminatedUnion("action", [
 
 export function registerSettlement(app: Api) {
   app.post("/api/delivery", async c => {
-    const { actor, deviceId, access } = operator(c, "sell")
+    const { actor, deviceId, access } = operator(c, ["delivery.dispatch", "delivery.couriers"])
     const body = parse(delivery, await readJson(c))
     if (body.action === "add" || body.action === "availability") {
-      if (!access.manage) forbidden()
+      if (!access["delivery.couriers"]) forbidden()
       await manageCourier(body, { actor, deviceId })
-    } else await dispatch(body, { actor, deviceId })
+    } else if (access["delivery.dispatch"]) await dispatch(body, { actor, deviceId })
+    else forbidden()
     ordersChanged()
     return c.json({ ok: true })
   })
   app.get("/api/cash/history", async c => {
-    const { staff } = operator(c, "cash")
+    // Gestão reads closed shifts with reports.view; history() limits everyone else to their own.
+    const { staff, access } = operator(c, ["cash.operate", "reports.view"])
     const { before } = parse(historyQuery, c.req.query(), "Turno inválido.")
-    return c.json(await history(staff, before))
+    return c.json(await history(staff, before, access["reports.view"]))
   })
   app.post("/api/cash", async c => {
-    const { staff, deviceId, access } = operator(c, "cash")
+    const { staff, deviceId, access } = operator(c, ["cash.operate", "cash.allShifts"])
     const body = parse(cash, await readJson(c), "Confira a operação e os valores em reais.", 409)
-    if ((body.action === "move" || body.action === "reverse") && !access.manage) forbidden()
+    if ((body.action === "move" || body.action === "reverse") && !access["cash.correct"]) forbidden()
     await recordCash(body, staff, deviceId)
     ordersChanged()
     return c.json({ ok: true })

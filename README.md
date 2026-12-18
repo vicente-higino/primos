@@ -27,21 +27,24 @@ The helper creates a dedicated cluster in `app/data/pg17` on 127.0.0.1 port 5543
 After initialization, run these commands on the server in `app/`. For an existing installation run `npm run db:deploy` and `npm run db:generate` before upgrading the API. Create one account per operator. Replace the example usernames.
 
 ```powershell
-npm run staff -- add ana manager
-npm run staff -- add bia cashier
-npm run staff -- add leo attendant
-npm run staff -- add rui kitchen
+npm run staff -- add ana Gerente
+npm run staff -- add bia Caixa
+npm run staff -- add leo Atendente
+npm run staff -- add rui Cozinha
 npm run staff -- list
+npm run staff -- roles
 ```
 
-The CLI prints a generated password once. Give it privately to its owner. Use `npm run staff -- disable leo` to deactivate an account or `npm run staff -- reset leo` to issue a replacement password and re-enable it. Both invalidate existing sessions. General boards require staff login after pairing. Sessions last up to 12 hours and are stored per browser tab. Select **Sair** before changing operators. KDS pairing remains device-based.
+The CLI prints a generated password once. Give it privately to its owner. The last argument is a role name and defaults to Gerente. Use `npm run staff -- role leo Caixa` to move an account to another role, `npm run staff -- disable leo` to deactivate an account or `npm run staff -- reset leo` to issue a replacement password and re-enable it. Both invalidate existing sessions. General boards require staff login after pairing. Sessions last up to 12 hours and are stored per browser tab. Select **Sair** before changing operators. KDS pairing remains device-based.
+
+Managers define roles in **Gestão → Funções** (see Manager-defined roles below). The four starting roles keep the access the fixed roles had before Milestone 39:
 
 | Role | Access |
 | --- | --- |
-| attendant | Pedidos, handoff and Entregas dispatch |
-| kitchen | Cozinha across stations, without customer names or prices |
-| cashier | Pedidos, Entregas and cashier operations |
-| manager | All general screens, demo reset and menu publishing on the server PC |
+| Atendente | Pedidos, handoff and Entregas dispatch |
+| Cozinha | Cozinha across stations, without customer names or prices |
+| Caixa | Pedidos, Entregas and cashier operations |
+| Gerente | Locked role with every permission: all general screens, demo reset and menu publishing on the server PC |
 
 ### Daily startup
 
@@ -186,6 +189,20 @@ Sign in on a general board as a manager and select **Gestão**. Staff accounts, 
 - **Equipe** creates accounts, changes roles, resets passwords, disables accounts and reactivates them with a new password. For creation, reset or reactivation, enter 8–128 characters in **Nova senha** or tap **Gerar senha aleatória** to generate an editable password. Leaving the field blank generates one on confirmation. Share generated passwords privately before closing the result. A change to an existing account signs it out across devices. Another manager must edit your account. The server CLI remains available for recovery.
 - **Dispositivos** lists pairings and unexpired sessions, including tabs that may have closed. Ending a session keeps the device paired. Revoking the device ends its sessions and requires pairing again. Rename a screen to identify its location. Use another screen to revoke the current device.
 - **Registro** shows the 50 most recent access changes with actor, target and time. Terminal commands and pairing-code registrations are labeled by source because they have no signed-in operator. Earlier actions are not backfilled.
+
+### Manager-defined roles (Milestone 39)
+
+**Funções** lists every role with its permission and account counts. Accounts with **Gerenciar equipe e funções** can create, duplicate, edit, archive and delete roles. Permissions come from a fixed catalog grouped as Pedidos, Cozinha, Entregas, Caixa, Cardápio e estoque and Gestão. Each permission has a server-side check. Changes apply to every account with that role on its next action, without signing it out.
+
+- **Gerente** is fixed. It always holds every permission and is the recovery role, together with `npm run staff`.
+- At least one active account must be able to manage the team. Nobody can edit their own account or the role they use.
+- Granting a sensitive permission (cancel, refund, cash corrections, team or device management) requires an extra confirmation.
+- A role in use can be archived: no new assignments, and current holders keep access until moved. Only unused roles can be deleted.
+- A role without **Ver pedidos e clientes** opens only the customer-free kitchen board. Give it that permission to reach Caixa, Estoque or Gestão.
+- Dedicated terminals still narrow access. Caixa terminals need **Operar o próprio caixa**. Delivery terminals need **Registrar pedidos** and **Despachar entregas**.
+- **Registro** records role creation, renames, permission changes as added and removed lists, archiving, deletion and account moves.
+
+To upgrade, stop old API processes, back up PostgreSQL, then run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/` before restarting. Migration 202612180002 creates the four starting roles and assigns every account by its previous role. The old role column stays, unused, for rollback.
 
 ### Upgrading to the manager panel
 

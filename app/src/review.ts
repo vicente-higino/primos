@@ -1,11 +1,12 @@
+import type { Access } from "./permissions.ts"
 import type { RestaurantOrder } from "./domain.ts"
 import type { Menu } from "./catalog.ts"
 import { available, previewLine, type Draft } from "./recipes.ts"
 
-export function canEditOrder(order: RestaurantOrder, manager: boolean) {
+export function canEditOrder(order: RestaurantOrder, access: Access) {
   return !order.canceled && order.status !== "completed"
     && (!order.delivery || ["waiting", "assigned", "returned"].includes(order.delivery.state))
-    && (manager || (order.status === "new" && !order.paid))
+    && (access["orders.editAny"] || (access["orders.editOpen"] && order.status === "new" && !order.paid))
 }
 
 // Never invent selections for a historical line. Show anything that needs rebuilding.

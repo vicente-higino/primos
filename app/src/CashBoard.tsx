@@ -8,7 +8,7 @@ import { useState, type FormEvent } from "react"
 import { recordCash } from "./api"
 import { cents, methods, type CashCommand, type Drawer, type Method } from "./cash"
 import type { RestaurantOrder } from "./domain"
-import { canOperateShift, type Employee } from "./staff"
+import { canOperateShift, permissions, type Employee } from "./staff"
 import { money } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -98,8 +98,9 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
   const matches = unpaid.filter(order => normalize("#" + order.number + " " + order.customer).includes(normalize(search)))
   const current = unpaid.find(order => order.id === selected)
   const active = drawer && !drawer.closedAt ? drawer : null
+  const access = permissions(staff)
   const canOperate = active && canOperateShift(staff, active.openedBy)
-  const otherOrders = orders.filter(order => canEditOrder(order, staff.role === "manager")
+  const otherOrders = orders.filter(order => canEditOrder(order, access)
     && (!canOperate || order.paid || !canCollect(order.delivery)))
   const [otherId, setOtherId] = useState("")
   const other = otherOrders.find(order => order.id === otherId)
@@ -133,7 +134,7 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
   }
   if (history) return <>
     <PageHeading title="Histórico de turnos"><Button onClick={() => setHistory(false)}>Voltar ao caixa</Button></PageHeading>
-    <History manager={staff.role === "manager"} online={online} />
+    <History manager={access["cash.allShifts"]} online={online} />
   </>
   return <>
     <PageHeading title="Caixa"><strong>{active ? "Aberto · " + active.openedBy : "Fechado"}</strong>
@@ -168,7 +169,7 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
                     <option value="">{matches.length ? "Selecione um pedido" : "Nenhum pedido encontrado"}</option>
                     {matches.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}</option>)}
                   </SelectField>}
-                  {current && canEditOrder(current, staff.role === "manager") &&
+                  {current && canEditOrder(current, access) &&
                     <Button onClick={() => correct(current, "edit")}>Editar pedido</Button>}
                   {current && <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit} />}
                 </>}
@@ -193,7 +194,7 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
         <small className="mt-5 block text-muted">Registro manual. Sem cobrança automática ou emissão fiscal.</small>
       </section>
       {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount} drawer={drawer}
-        edit={active && staff.role === "manager" && closing !== active.id ? { submit, disabled: busy || !online } : undefined} />}
+        edit={active && access["cash.correct"] && closing !== active.id ? { submit, disabled: busy || !online } : undefined} />}
     </div>
   </>
 }

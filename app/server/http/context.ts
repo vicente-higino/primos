@@ -2,7 +2,7 @@ import type { Context, Hono } from "hono"
 import type { HttpBindings } from "@hono/node-server"
 import type { z } from "zod"
 import type { employee } from "../access.ts"
-import type { permissions } from "../../src/staff.ts"
+import type { Access, Permission } from "../../src/permissions.ts"
 import type { Station } from "../../src/domain.ts"
 import type { Terminal } from "../../src/terminals.ts"
 
@@ -11,7 +11,7 @@ export type Env = {
   Variables: {
     device: { id: string; station: Station | null; terminal: Terminal | null }
     staff: Awaited<ReturnType<typeof employee>>
-    access: ReturnType<typeof permissions> | null
+    access: Access | null
     sessionHash: string
     audit: { actor?: string; deviceId: string }
   }
@@ -33,9 +33,11 @@ export function forbidden(): never {
   throw new InputError("Esta tela ou função não permite esta operação.", 403)
 }
 
-export function operator(c: RequestContext, permission: "sell" | "cash" | "manage", general = false) {
+/** Signed-in employee holding any of the given permissions. general: not on a dedicated terminal. */
+export function operator(c: RequestContext, permission: Permission | Permission[], general = false) {
   const { device, staff, access } = c.var
-  if (!staff || !access?.[permission] || (general && device.terminal)) forbidden()
+  const allowed = [permission].flat().some(p => access?.[p])
+  if (!staff || !access || !allowed || (general && device.terminal)) forbidden()
   return { staff, access, actor: staff.login, deviceId: device.id }
 }
 

@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { movementLabels, units } from "../../src/stock.ts"
+import { permissionList } from "../../src/permissions.ts"
 import { db } from "../db.ts"
 import { changeInventory, inventory } from "../inventory.ts"
 import { ordersChanged } from "../live.ts"
@@ -10,12 +11,19 @@ import { operator, parse, readJson, type Api, type RequestContext } from "./cont
 
 const login = z.string()
 const password = z.string().optional()
-const role = z.enum(["manager", "cashier", "attendant", "kitchen"])
+const roleId = key
+const roleName = z.string().max(80)
+const permissions = z.array(z.enum(permissionList)).max(permissionList.length)
+const roleVersion = z.number().int().positive()
 const management = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("add"), login, role, password }),
+  z.object({ action: z.literal("add"), login, roleId, password }),
   z.object({ action: z.literal("reset"), login, password }),
   z.object({ action: z.literal("disable"), login }),
-  z.object({ action: z.literal("role"), login, role }),
+  z.object({ action: z.literal("role"), login, roleId }),
+  z.object({ action: z.literal("createRole"), name: roleName, permissions }),
+  z.object({ action: z.literal("updateRole"), id: key, version: roleVersion, name: roleName, permissions }),
+  z.object({ action: z.literal("archiveRole"), id: key, version: roleVersion, archived: z.boolean() }),
+  z.object({ action: z.literal("deleteRole"), id: key, version: roleVersion }),
   z.object({ action: z.literal("revokeSession"), id: key }),
   z.object({ action: z.literal("revokeDevice"), id: z.string() }),
   z.object({ action: z.literal("rename"), id: z.string(), name: z.string() }),
@@ -37,33 +45,39 @@ const stock = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["count", "waste", "spoilage", "add", "remove"]), version, id: key, quantity, reason: z.string() }),
 ])
 
+const sections = ["reports.view", "staff.manage", "devices.manage", "audit.view"] as const
+
 function manager(c: RequestContext) {
-  const { actor, deviceId } = operator(c, "manage", true)
-  return { login: actor, deviceId, hash: c.var.sessionHash }
+  const { actor, deviceId, access } = operator(c, [...sections], true)
+  return { identity: { login: actor, deviceId, hash: c.var.sessionHash }, access }
 }
 
 export function registerManagement(app: Api, demo: boolean) {
-  app.get("/api/manager", async c => c.json(await managerData(manager(c))))
+  app.get("/api/manager", async c => {
+    const { identity, access } = manager(c)
+    return c.json(await managerData(identity, access))
+  })
   app.post("/api/manager", async c => {
-    const identity = manager(c)
+    // manage() re-checks staff.manage or devices.manage inside its transaction.
+    const { identity } = manager(c)
     const result = await manage(parse(management, await readJson(c)), identity)
     ordersChanged()
     return c.json(result)
   })
   app.get("/api/inventory", async c => {
-    operator(c, "manage", true)
+    operator(c, "stock.manage", true)
     const { before, kind, item } = parse(query, c.req.query(), "Selecione um registro.", 409)
     return c.json(await inventory(before, kind, item))
   })
   app.post("/api/inventory", async c => {
-    const { actor, deviceId } = operator(c, "manage", true)
+    const { actor, deviceId } = operator(c, "stock.manage", true)
     const body = parse(stock, await readJson(c), "Confira os campos e as casas decimais.", 409)
     await changeInventory(body, { actor, deviceId })
     ordersChanged()
     return c.json({ ok: true })
   })
   app.post("/api/demo/reset", async c => {
-    operator(c, "manage", true)
+    operator(c, "staff.manage", true)
     if (await db.ingredient.count()) return c.json({ error: "O controle de estoque impede a restauração." }, 409)
     if (await db.cashShift.count()) return c.json({ error: "O histórico do caixa impede a restauração." }, 409)
     if (!demo) return c.json({ error: "A restauração só está disponível na base de demonstração." }, 403)

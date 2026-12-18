@@ -100,7 +100,7 @@ export function registerAccess(app: Api, pairingCodeHash: Buffer) {
     const token = c.req.header("x-staff-session") ?? ""
     const needsStaff = !station && terminal !== "Kiosk"
     const staff = needsStaff ? await employee(id, token) : null
-    if (needsStaff && (!staff || !canSignIn(terminal, staff.role)))
+    if (needsStaff && (!staff || !canSignIn(terminal, staff)))
       return c.json({ error: "Entre com sua conta de funcionário." }, 428)
     const { method, path } = c.req
     if (terminal && !terminalAllows(terminal, method, path)) forbidden()

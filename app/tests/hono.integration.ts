@@ -4,6 +4,7 @@ import test from "node:test"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { isolated, manager, sale, setup } from "./operations.ts"
+import { roleByName } from "../server/manager.ts"
 
 test("Hono auth boundaries, session expiry, streaming limit and redacted errors", { skip: !isolated }, async () => {
   const pairingCode = randomUUID()
@@ -39,7 +40,7 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     assert.equal((await app.request("/api/queue", { headers: stolen })).status, 428)
     assert.equal((await app.request("/api/events", { method: "HEAD", headers: staff })).status, 404)
     assert.equal((await post("menu", { ...staff, "x-forwarded-for": "127.0.0.1" }, {})).status, 403)
-    const account = await post("manager", staff, { action: "add", login: "cook", role: "kitchen" })
+    const account = await post("manager", staff, { action: "add", login: "cook", roleId: await roleByName("Cozinha") })
     assert.equal(account.status, 200)
     const cook = await login(other, "cook", (await account.json()).secret)
     for (const path of ["manager", "inventory", "menu", "cash/history"]) {

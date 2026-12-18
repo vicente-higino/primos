@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { cents } from "../src/cash.ts"
 import { permissions } from "../src/staff.ts"
+import { permissionList, resolvePermissions } from "../src/permissions.ts"
 
 test("manual entries accept decimal comma and dot without rounding fractional cents", () => {
   assert.equal(cents("0"), 0)
@@ -16,12 +17,13 @@ test("manual entries accept decimal comma and dot without rounding fractional ce
   }
 })
 
-test("staff permissions distinguish preparation, order entry, collection and management", () => {
-  const access = (role: Parameters<typeof permissions>[0]["role"]) => permissions({ login: "test", role })
-  assert.deepEqual(access("manager"), { manage: true, sell: true, prepare: true, cash: true })
-  assert.deepEqual(access("cashier"), { manage: false, sell: true, prepare: false, cash: true })
-  assert.deepEqual(access("attendant"), { manage: false, sell: true, prepare: false, cash: false })
-  assert.deepEqual(access("kitchen"), { manage: false, sell: false, prepare: true, cash: false })
+test("role permissions resolve from the catalog, ignore unknown names and keep the system role complete", () => {
+  assert.deepEqual(resolvePermissions([], true), permissionList)
+  assert.deepEqual(resolvePermissions(["cash.operate", "unknown.power", "orders.view"]), ["orders.view", "cash.operate"])
+  const access = permissions({ login: "test", role: { id: 2, name: "Caixa" }, permissions: ["orders.view", "cash.operate"] })
+  assert.equal(access["cash.operate"], true)
+  assert.equal(access["cash.correct"], false)
+  assert.equal(access["staff.manage"], false)
 })
 
 test("a reversal retains its receipt but removes the original tender from sales and cash", () => {

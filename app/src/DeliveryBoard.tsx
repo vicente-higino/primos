@@ -1,6 +1,7 @@
 import type { DeliveryPlan } from "./areas"
 import type { Correct } from "./OrderCorrection"
 import { canEditOrder } from "./review"
+import type { Access } from "./permissions"
 import AreaManager from "./AreaManager"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
@@ -23,7 +24,9 @@ type Job = RestaurantOrder & { delivery: Delivery }
 type Props = {
   correct: Correct
   plan: DeliveryPlan; newId: () => string
-  orders: RestaurantOrder[]; couriers: Courier[]; manage: boolean; online: boolean; clock: number
+  orders: RestaurantOrder[]; couriers: Courier[]; access: Access; online: boolean; clock: number
+  /** Show the delivery area editor (general screens only). */
+  areas: boolean
   receive?: (id: string) => void
 }
 
@@ -49,7 +52,8 @@ function useDispatch() {
   return { busy, error, save }
 }
 
-function Roster({ couriers, online, manage, jobs }: Pick<Props, "couriers" | "online" | "manage"> & { jobs: Job[] }) {
+function Roster({ couriers, online, access, jobs }: Pick<Props, "couriers" | "online" | "access"> & { jobs: Job[] }) {
+  const manage = access["delivery.couriers"]
   const [query, setQuery] = useState("")
   const visible = couriers.filter(person => normalize(person.name).includes(normalize(query)))
   const [name, setName] = useState("")
@@ -87,9 +91,10 @@ function Roster({ couriers, online, manage, jobs }: Pick<Props, "couriers" | "on
   </section>
 }
 
-type RowProps = Pick<Props, "couriers" | "online" | "receive" | "manage" | "correct"> & { order: Job }
+type RowProps = Pick<Props, "couriers" | "online" | "receive" | "access" | "correct"> & { order: Job }
 
-function DispatchControls({ order, couriers, online, receive, manage, correct }: RowProps) {
+function DispatchControls({ order, couriers, online, receive, access, correct }: RowProps) {
+  const dispatcher = access["delivery.dispatch"]
   const job = order.delivery
   const { busy, error, save } = useDispatch()
   const [selected, setSelected] = useState("")
@@ -102,7 +107,7 @@ function DispatchControls({ order, couriers, online, receive, manage, correct }:
   const packed = order.status === "ready"
   const available = couriers.filter(c => c.active && (job.state !== "assigned" || job.courierId !== c.id))
   return <fieldset disabled={!online || busy} className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-0 p-0 max-[900px]:col-span-full">
-    {["waiting", "assigned", "returned"].includes(job.state) && available.length > 0 &&
+    {dispatcher && ["waiting", "assigned", "returned"].includes(job.state) && available.length > 0 &&
       <form className="flex flex-wrap items-end gap-2" onSubmit={e => {
         e.preventDefault()
         void save({ ...base, action: "assign", courierId: Number(selected) })
@@ -113,15 +118,15 @@ function DispatchControls({ order, couriers, online, receive, manage, correct }:
         </PlainSelect>
         <Button type="submit" className="max-[560px]:basis-full" disabled={!available.some(c => c.id === Number(selected))}>{job.state === "assigned" ? "Reatribuir" : "Atribuir"}</Button>
       </form>}
-    {job.state === "assigned" && <Button variant="contained" color="primary" disabled={!packed || (prepaid && !order.paid)}
+    {dispatcher && job.state === "assigned" && <Button variant="contained" color="primary" disabled={!packed || (prepaid && !order.paid)}
       onClick={() => void save({ ...base, action: "depart" })}>
       {!packed ? "Aguarda embalagem" : prepaid && !order.paid ? "Aguarda pagamento" : "Registrar saída"}
     </Button>}
-    {job.state === "dispatched" && !mode && <>
+    {dispatcher && job.state === "dispatched" && !mode && <>
       <Button variant="contained" color="primary" onClick={() => setMode("deliver")}>Registrar entrega</Button>
       <Button color="error" className="mt-2" onClick={() => setMode("fail")}>Tentativa falhou</Button>
     </>}
-    {job.state === "failed" && !mode && <Button onClick={() => setMode("return")}>Registrar retorno</Button>}
+    {dispatcher && job.state === "failed" && !mode && <Button onClick={() => setMode("return")}>Registrar retorno</Button>}
     {mode && <form className="flex flex-wrap items-end gap-3 border-0 border-t-2 border-solid border-rule pt-3 [&_button]:flex-auto" onSubmit={e => {
       e.preventDefault()
       void save({ ...base, action: mode, tendered: amount, reason: mode === "deliver" ? undefined : reason })
@@ -138,7 +143,7 @@ function DispatchControls({ order, couriers, online, receive, manage, correct }:
     </form>}
     {receive && !order.paid && (prepaid || job.state === "delivered") &&
       <Button onClick={() => receive(order.id)}>{prepaid ? "Receber no caixa" : "Acertar no caixa"}</Button>}
-    {canEditOrder(order, manage) && <Button onClick={() => correct(order, "edit")}>Editar pedido</Button>}
+    {canEditOrder(order, access) && <Button onClick={() => correct(order, "edit")}>Editar pedido</Button>}
     {error && <p role="alert" className="text-danger">{error}</p>}
   </fieldset>
 }
@@ -175,7 +180,7 @@ function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
   </article>
 }
 
-export default function DeliveryBoard({ plan, newId, orders, couriers, manage, clock, online, receive, correct }: Props) {
+export default function DeliveryBoard({ plan, newId, orders, couriers, access, areas, clock, online, receive, correct }: Props) {
   const [search, setSearch] = useState("")
   const [tab, setTab] = useState("Em aberto")
   const [filter, setFilter] = useState("")
@@ -195,19 +200,19 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, manage, c
     <FilterGroup className="clear-both mb-5 max-[560px]:grid max-[560px]:grid-cols-2">
       {["Em aberto", "Para acerto", "Concluídas", "Motoboys"].map(label =>
         <FilterButton key={label} className="min-h-[52px]" pressed={tab === label} onClick={() => setTab(label)}>{label}</FilterButton>)}
-      {manage && receive && <FilterButton className="min-h-[52px]" pressed={tab === "Áreas"} onClick={() => setTab("Áreas")}>Áreas</FilterButton>}
+      {areas && <FilterButton className="min-h-[52px]" pressed={tab === "Áreas"} onClick={() => setTab("Áreas")}>Áreas</FilterButton>}
       {tab !== "Motoboys" && tab !== "Áreas" && <PlainSelect className="ml-auto w-[min(100%,250px)] max-[560px]:col-span-full max-[560px]:w-full" label="Filtrar por motoboy" value={filter} onChange={e => setFilter(e.target.value)}>
         <option value="">Todos os motoboys</option>
         {couriers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
       </PlainSelect>}
     </FilterGroup>
-    {tab === "Áreas" && manage && receive ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Motoboys" ? <Roster couriers={couriers} online={online} manage={manage} jobs={jobs} /> : <>
+    {tab === "Áreas" && areas ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Motoboys" ? <Roster couriers={couriers} online={online} access={access} jobs={jobs} /> : <>
       {(filter || search) && <div className="mb-3 flex items-center justify-between gap-3">
         <span role="status">{visible.length} {visible.length === 1 ? "entrega" : "entregas"}</span>
         <Button onClick={() => { setSearch(""); setFilter("") }}>Limpar filtros</Button>
       </div>}
       {tab === "Em aberto" && !couriers.some(c => c.active) && <Notice severity="warning">Nenhum motoboy disponível. Confira a aba Motoboys.</Notice>}
-      {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} correct={correct} manage={manage} />)}
+      {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} correct={correct} access={access} />)}
       {!visible.length && <Empty>Nenhuma entrega nesta lista.</Empty>}
     </>}
   </>

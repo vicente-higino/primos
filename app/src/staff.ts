@@ -1,17 +1,17 @@
-export const roles = {
-  manager: "Gerente", cashier: "Caixa", attendant: "Atendente", kitchen: "Cozinha",
+import { accessFrom, type Access, type Permission } from "./permissions.ts"
+
+export type Employee = {
+  login: string
+  role: { id: number; name: string }
+  /** Resolved by the server from the employee's current role on every request. */
+  permissions: Permission[]
 }
-export type Employee = { login: string; role: keyof typeof roles }
+
+export function permissions(staff: Employee): Access {
+  return accessFrom(staff.permissions)
+}
 
 export function canOperateShift(staff: Employee, openedBy: string) {
-  return staff.role === "manager" || (staff.role === "cashier" && staff.login === openedBy)
-}
-
-export function permissions({ role }: Employee) {
-  return {
-    manage: role === "manager",
-    sell: role !== "kitchen",
-    prepare: role === "manager" || role === "kitchen",
-    cash: role === "manager" || role === "cashier",
-  }
+  const access = permissions(staff)
+  return access["cash.allShifts"] || (access["cash.operate"] && staff.login === openedBy)
 }

@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Next is Milestone 39: manager-defined roles and permissions (planned, not started).** Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 39 (manager-defined roles and permissions) is implemented; its migration is not yet applied and verification is pending.** Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -241,7 +241,7 @@ Conventions:
 - [x] Remove the legacy layer, enable Tailwind preflight as the single base reset, and split the main bundle into app, MUI and React chunks, each under 200 kB minified.
 - [ ] Verify each migrated area at phone, tablet and cashier sizes in both orientations, with the on-screen keyboard and keyboard-only navigation. Done so far: fixture renders of Pedidos, Cozinha, KDS, order entry, Caixa, Cardápio and the Totem at desktop and phone sizes. Still open: Entregas, Estoque, Gestão, delivery address and map entry, customer book and corrections with live API data; physical devices; keyboard-only passes.
 
-### Milestone 39 — Manager-defined roles and permissions (planned)
+### Milestone 39 — Manager-defined roles and permissions (implemented, verification pending)
 
 Today four roles (Gerente, Caixa, Atendente, Cozinha) are a PostgreSQL enum. `permissions()` in `app/src/staff.ts` turns them into four flags (`sell`, `prepare`, `cash`, `manage`). About a dozen server and client checks also compare `role === "manager"` or `"kitchen"` directly: cash shift scope and corrections, the customer-free kitchen view, terminal sign-in, later order edits and the manager session check in `server/manager.ts`. Managers can assign a role but cannot change what it allows.
 
@@ -267,19 +267,19 @@ Design decisions:
 
 Data and migration (additive, Prisma Migrate):
 
-- [ ] Add `Role` (`id`, `name`, `permissions text[]`, `system`, `archivedAt`, `version`, timestamps) and a nullable `Staff.roleId`. Seed Gerente (system, all permissions), Caixa, Atendente and Cozinha with permission sets that match today's behaviour exactly. Backfill `roleId` from the enum, then make it required. Keep the old `role` column unread for one release for rollback, and drop it in a later migration after on-site review.
-- [ ] Mapping: Caixa = `orders.view`, `orders.create`, `orders.editOpen`, `delivery.dispatch`, `cash.operate`. Atendente = the same without `cash.operate`. Cozinha = `kitchen.view`, `kitchen.advance`. Gerente = all. Unknown stored permission names are ignored and reported in Registro, never granted.
+- [x] Add `Role` (`id`, `name`, `nameKey`, `permissions text[]`, `system`, `archivedAt`, `version`, `createdAt`) and a nullable `Staff.roleId`. Seed Gerente (system, all permissions), Caixa, Atendente and Cozinha with permission sets that match today's behaviour exactly. Backfill `roleId` from the enum, then make it required. Keep the old `role` column unread for one release for rollback, and drop it in a later migration after on-site review.
+- [x] Mapping: Caixa = `orders.view`, `orders.create`, `orders.editOpen`, `delivery.dispatch`, `cash.operate`. Atendente = the same without `cash.operate`. Cozinha = `kitchen.view`, `kitchen.advance`. Gerente = all. Unknown stored permission names are ignored and reported in Registro, never granted.
 
 Server:
 
-- [ ] Resolve `{ login, role: { id, name }, permissions }` in `server/access.ts` and expose a typed `can(permission)` on the Hono context. Replace `operator(c, "sell" | "cash" | "manage")` and every role comparison with catalog permissions, including `server/cash.ts`, `server/manager.ts`, queue, orders, corrections, settlement, catalog, inventory, delivery and areas routes.
-- [ ] Zod 4 schemas for `createRole`, `updateRole` (name, permissions, version), `archiveRole`, `deleteRole` and `role` assignment by `roleId`. Keep the bounded body reader and never echo raw input. Update the HTTP inventory.
-- [ ] `npm run staff` accepts a role name, lists roles and can always assign Gerente.
+- [x] Resolve `{ login, role: { id, name }, permissions }` in `server/access.ts` and expose a typed `can(permission)` on the Hono context. Replace `operator(c, "sell" | "cash" | "manage")` and every role comparison with catalog permissions, including `server/cash.ts`, `server/manager.ts`, queue, orders, corrections, settlement, catalog, inventory, delivery and areas routes.
+- [x] Zod 4 schemas for `createRole`, `updateRole` (name, permissions, version), `archiveRole`, `deleteRole` and `role` assignment by `roleId`. Keep the bounded body reader and never echo raw input. Update the HTTP inventory.
+- [x] `npm run staff` accepts a role name, lists roles and can always assign Gerente.
 
 Client:
 
-- [ ] Replace `permissions()`, `roles` and `canOperateShift` with checks against the session's permission list. Navigation, notices and buttons hide what the employee cannot do; the server still enforces.
-- [ ] New Gestão tab **Funções**: role list with account counts, and an editor with permission checkboxes grouped by area, each with a one-line Portuguese explanation. Includes duplicate-role, a before and after summary before saving, and the extra confirmation for sensitive permissions. Touch-first with 48 px targets, MUI checkboxes and keyboard support. Equipe uses the live role list.
+- [x] Replace `permissions()`, `roles` and `canOperateShift` with checks against the session's permission list. Navigation, notices and buttons hide what the employee cannot do; the server still enforces.
+- [x] New Gestão tab **Funções**: role list with account counts, and an editor with permission checkboxes grouped by area, each with a one-line Portuguese explanation. Includes duplicate-role, a before and after summary before saving, and the extra confirmation for sensitive permissions. Touch-first with 48 px targets, MUI checkboxes and keyboard support. Equipe uses the live role list.
 
 Verification:
 
@@ -287,7 +287,24 @@ Verification:
 - [ ] Isolated PostgreSQL: migration backfill on a copy of real data, the last `staff.manage` holder under concurrent edits, self-escalation and forged permission names refused, and audit entries written. Also check that a permission change applies on the next request without a restart.
 - [ ] Browser: create a custom role (for example "Caixa noturno" without `cash.correct`), assign it and confirm hidden actions and refused API calls on another device, then archive the role. Phone, tablet and cashier sizes.
 
-Open decisions for the owner: whether any job needs per-person exceptions, and whether a manager PIN approval at the counter (one-off refund or cancel by another employee) should be a later milestone.
+Implementation notes:
+
+- Migration `202612180002_custom_roles` was generated with `prisma migrate diff` from the schema change, then reordered so existing accounts are backfilled before `roleId` becomes required. It is not yet applied to any database.
+- Gestão tabs follow the role: Hoje and Turnos need `reports.view`, Equipe and Funções `staff.manage`, Dispositivos `devices.manage` and Registro `audit.view`. `/api/manager` returns only the allowed sections.
+- Known limit: a role without `orders.view` sees only the kitchen board, so stock, cash or Gestão permissions need it too. The Funções editor warns about this.
+- Existing unit and integration tests were updated to the role API but not run.
+
+Open decision for the owner: whether any job needs per-person exceptions.
+
+### Milestone 40 — Manager PIN approval at the counter (planned, after 39)
+
+Let a cashier or attendant complete a one-off cancellation or refund when a manager confirms in person, without changing anyone's role.
+
+- [ ] Each account holding the action's permission can set a personal 4–8 digit approval PIN, stored as a scrypt hash, separate from the password and resettable in Equipe.
+- [ ] When an employee lacks `orders.cancel` or `orders.refund`, the correction review offers **Pedir aprovação**. The approver enters login and PIN on the same screen for that single action only. The server re-checks the approver's current permission, the order revision and the amount in the correction transaction.
+- [ ] Throttle failed PINs per approver and device, lock after repeated failures, and never return or log the PIN.
+- [ ] Record the requester, approver, device, action, order and amount in the audit log and the order history. Show approvals in Registro.
+- [ ] Touch-first numeric entry with `inputMode="numeric"`, hidden digits and clear errors. Works on Caixa and Delivery terminals.
 
 ## Deferred until the owner is satisfied with core functionality
 
@@ -316,6 +333,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Implemented Milestone 39. Added the permission catalog, the Role table and migration seeding Gerente (locked), Caixa, Atendente and Cozinha with unchanged access. Server and client checks now use permissions, and Gestão has a Funções editor with sensitive-permission confirmation. Role and account commands are audited and validated with Zod. The CLI accepts role names. The README and HTTP inventory are updated. Client and server type checks and lint passed. The migration has not been applied, and no tests or browser checks were run. Planned Milestone 40 for manager PIN approval at the counter.
 
 - 2026-12-18 — Planned Milestone 39 for manager-defined roles: a code-defined permission catalog, roles stored in PostgreSQL with a locked Gerente role, behaviour-preserving migration of the four existing roles, server checks by permission, a Funções editor in Gestão and auditing. Planning only. No application changes or tests run.
 

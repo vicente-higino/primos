@@ -2,7 +2,7 @@ import { completeDelivery } from "./delivery.ts"
 import { balance } from "./balance.ts"
 import { Prisma } from "../generated/prisma/client.ts"
 import { cents, type Drawer } from "../src/cash.ts"
-import { canOperateShift, type Employee } from "../src/staff.ts"
+import { canOperateShift, permissions, type Employee } from "../src/staff.ts"
 import { db } from "./db.ts"
 
 export class CashError extends Error {}
@@ -49,15 +49,16 @@ function statement(shift: Statement): Drawer {
 
 export async function drawer(staff: Employee) {
   const shift = await db.cashShift.findFirst({
-    where: staff.role === "manager" ? {} : { OR: [{ closedAt: null }, { openedBy: staff.login }] },
+    where: permissions(staff)["cash.allShifts"] ? {} : { OR: [{ closedAt: null }, { openedBy: staff.login }] },
     orderBy: { id: "desc" }, include: details,
   })
   return shift ? statement(shift) : null
 }
 
-export async function history(staff: Employee, before?: number) {
+export async function history(staff: Employee, before?: number, reports = false) {
+  const all = reports || permissions(staff)["cash.allShifts"]
   const rows = await db.cashShift.findMany({
-    where: { closedAt: { not: null }, openedBy: staff.role === "manager" ? undefined : staff.login,
+    where: { closedAt: { not: null }, openedBy: all ? undefined : staff.login,
       id: before ? { lt: before } : undefined },
     orderBy: { id: "desc" }, take: 11, include: details,
   })
@@ -93,7 +94,7 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
         } })
         return
       }
-      if (staff.role !== "manager") throw new CashError("Apenas gerentes podem corrigir o caixa.")
+      if (!permissions(staff)["cash.correct"]) throw new CashError("Sua função não permite corrigir o caixa.")
       const reason = typeof body.reason === "string" ? body.reason.trim() : ""
       if (!reason || reason.length > 240) throw new CashError("Informe o motivo em até 240 caracteres.")
       if (body.action === "move") {

@@ -1,14 +1,23 @@
 import { db } from "./db.ts"
-import { manage } from "./manager.ts"
+import { manage, roleByName } from "./manager.ts"
 
+// Local recovery CLI. Gerente is the locked role that always holds every permission.
 async function run() {
-  const [action, login, role] = process.argv.slice(2)
+  const [action, login, role = "Gerente"] = process.argv.slice(2)
   if (action === "list") {
-    console.table(await db.staff.findMany({ select: { login: true, role: true, enabled: true } }))
+    const rows = await db.staff.findMany({ orderBy: { login: "asc" }, select: { login: true, enabled: true, role: { select: { name: true } } } })
+    console.table(rows.map(({ role, ...row }) => ({ ...row, role: role.name })))
     return
   }
-  if (!["add", "reset", "disable"].includes(action)) throw new Error("Use add, list, reset ou disable.")
-  const { secret } = await manage({ action, login, role }, "terminal")
+  if (action === "roles") {
+    const rows = await db.role.findMany({ orderBy: { nameKey: "asc" }, select: { name: true, system: true, archivedAt: true, _count: { select: { staff: true } } } })
+    console.table(rows.map(({ _count, archivedAt, ...row }) => ({ ...row, archived: !!archivedAt, accounts: _count.staff })))
+    return
+  }
+  if (!["add", "reset", "disable", "role"].includes(action)) throw new Error("Use add, list, roles, reset, disable ou role.")
+  const roleId = action === "add" || action === "role" ? await roleByName(role) : undefined
+  const { secret } = await manage({ action, login, roleId }, "terminal")
+  if (action === "role") return console.log("Função alterada.")
   if (!secret) return console.log("Conta desativada.")
   console.log("Senha individual (exibida uma vez): " + secret)
 }

@@ -6,8 +6,10 @@ import { Ticket } from "./KitchenDisplay"
 import { stationNames, timeUntil } from "./ticketLabels"
 import { Empty, FilterButton, FilterGroup, PageHeading, Summary } from "./ui"
 
-export default function KitchenBoard({ orders, online, clock }: {
+export default function KitchenBoard({ orders, online, clock, canAdvance }: {
   orders: RestaurantOrder[]; online: boolean; clock: number
+  /** Without kitchen.advance the board is read-only. */
+  canAdvance: boolean
 }) {
   const [station, setStation] = useState<Station>()
   const queue = kitchenQueue(orders)
@@ -42,7 +44,7 @@ export default function KitchenBoard({ orders, online, clock }: {
     <Demand key={station ?? "all"} orders={selected} station={station} />
     <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,335px),1fr))] gap-4 text-[1.16rem]" aria-label="Tarefas por prazo">
       {visible.map(({ order, station }) => <Ticket key={order.id + ":" + station} order={order}
-        station={station} clock={clock} online={online} supervisor />)}
+        station={station} clock={clock} online={online} supervisor readOnly={!canAdvance} />)}
       {!visible.length && <Empty>{online ? "Nenhuma tarefa pendente." : "Fila indisponível"}</Empty>}
     </section>
   </>

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react"
 import { getManagement } from "./api"
 import { methods, type Drawer } from "./cash"
 import { stations, type RestaurantOrder } from "./domain"
-import type { Employee } from "./staff"
+import { permissions, type Employee } from "./staff"
+import RolesPanel from "./RolesPanel"
 import type { ManagerData } from "./manager"
 import { kitchenQueue } from "./kitchen"
 import { money, stationNames, timeUntil } from "./ticketLabels"
@@ -26,9 +27,10 @@ type Props = {
   open: (view: "orders" | "kitchen" | "cash") => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Turnos", "Equipe", "Dispositivos", "Registro"] as const
+const pages = ["Hoje", "Turnos", "Equipe", "Funções", "Dispositivos", "Registro"] as const
+const needs = { Hoje: "reports.view", Turnos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Registro: "audit.view" } as const
 
-function Overview({ data, orders, drawer, clock, open }: Props & { data: ManagerData }) {
+function Overview({ data, orders, drawer, clock, open }: Props & { data: NonNullable<ManagerData["report"]> }) {
   const queue = kitchenQueue(orders)
   const overdue = queue.filter(item => timeUntil(item.order.promisedAt, clock) < 0)
   const ready = orders.filter(order => order.status === "ready" && (!order.delivery || ["waiting", "assigned"].includes(order.delivery.state))).length
@@ -78,7 +80,9 @@ function Overview({ data, orders, drawer, clock, open }: Props & { data: Manager
 }
 
 export default function ManagerPanel(props: Props) {
-  const [page, setPage] = useState<typeof pages[number]>("Hoje")
+  const access = permissions(props.staff)
+  const available = pages.filter(name => access[needs[name]])
+  const [page, setPage] = useState<typeof pages[number]>(available[0] ?? "Hoje")
   const [data, setData] = useState<ManagerData>()
   const [retry, setRetry] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -101,11 +105,11 @@ export default function ManagerPanel(props: Props) {
       <Button className="max-[760px]:w-full" disabled={!online} onClick={() => setRetry(n => n + 1)}>Atualizar painel</Button>
     </PageHeading>
     <FilterGroup label="Seções da gestão" className="mb-[22px] max-[760px]:grid max-[760px]:grid-cols-2">
-      {pages.map((name, index) => <FilterButton key={name} className={index === 0 ? "max-[760px]:col-span-full" : ""} pressed={name === page} onClick={() => setPage(name)}>{name}</FilterButton>)}
+      {available.map((name, index) => <FilterButton key={name} className={index === 0 ? "max-[760px]:col-span-full" : ""} pressed={name === page} onClick={() => setPage(name)}>{name}</FilterButton>)}
     </FilterGroup>
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && <p role="status">Carregando painel…</p>}
-    {data && page === "Hoje" && <Overview {...props} data={data} />}
+    {data?.report && page === "Hoje" && <Overview {...props} data={data.report} />}
     {page === "Turnos" && <>
       {props.drawer && !props.drawer.closedAt && <details className="mb-[18px]">
         <summary className={summaryClass}>Turno aberto #{props.drawer.id} · {props.drawer.openedBy}</summary>
@@ -113,7 +117,8 @@ export default function ManagerPanel(props: Props) {
       </details>}
       <History manager online={online} />
     </>}
-    {data && page !== "Hoje" && page !== "Turnos" && <AccessPanel key={page} page={page} data={data}
+    {data && page === "Funções" && <RolesPanel data={data} roleId={props.staff.role.id} online={online && !failed} refresh={() => setRetry(n => n + 1)} />}
+    {data && (page === "Equipe" || page === "Dispositivos" || page === "Registro") && <AccessPanel key={page} page={page} data={data}
       login={props.staff.login} online={online && !failed} refresh={() => setRetry(n => n + 1)} />}
   </div>
 }
