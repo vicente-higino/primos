@@ -23,7 +23,8 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | GET cash/history, POST cash | cash.operate, cash.allShifts or (history only) reports.view, before cursor / drawer action; move and reverse require cash.correct | Shift history / acknowledgment |
 | GET / POST menu | orders.view, orders.create or kiosk read, menu.edit on loopback general screen to publish | Scoped catalog / published revision |
 | POST demo/reset | General screen, staff.manage, demo and history guards | Demo orders |
-| POST corrections | orders.editOpen or orders.editAny for edits, orders.cancel or orders.refund otherwise, revision and correction action | Acknowledgment |
+| POST corrections | orders.editOpen or orders.editAny for edits. orders.cancel or orders.refund otherwise, or an approval (another employee's login and PIN with that permission, throttled). General screens only for cancel and refund. Revision and correction action | Acknowledgment |
+| POST pin | General screen, orders.cancel or orders.refund, current password and 4–8 digit PIN, throttled | Acknowledgment |
 | POST orders | orders.create or kiosk, order draft | 201 accepted order or kiosk summary |
 | PATCH orders/:id/status | orders.create, status and revision | Updated order |
 | PATCH orders/:id/stations/:station | kitchen.advance or assigned KDS, status and revision | Scoped order |

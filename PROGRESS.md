@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 39 (manager-defined roles and permissions) is software verified and its migration is applied to the restaurant database. Restart the API, then review the Funções screen in a browser and on site.** Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 40 (counter PIN approval) is software verified on isolated databases; its migration is not yet applied to the restaurant database.** Milestone 39 (manager-defined roles) is verified and applied. Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -296,15 +296,17 @@ Implementation notes:
 
 Open decision for the owner: whether any job needs per-person exceptions.
 
-### Milestone 40 — Manager PIN approval at the counter (planned, after 39)
+### Milestone 40 — Manager PIN approval at the counter (software verified, migration not applied)
 
 Let a cashier or attendant complete a one-off cancellation or refund when a manager confirms in person, without changing anyone's role.
 
-- [ ] Each account holding the action's permission can set a personal 4–8 digit approval PIN, stored as a scrypt hash, separate from the password and resettable in Equipe.
-- [ ] When an employee lacks `orders.cancel` or `orders.refund`, the correction review offers **Pedir aprovação**. The approver enters login and PIN on the same screen for that single action only. The server re-checks the approver's current permission, the order revision and the amount in the correction transaction.
-- [ ] Throttle failed PINs per approver and device, lock after repeated failures, and never return or log the PIN.
-- [ ] Record the requester, approver, device, action, order and amount in the audit log and the order history. Show approvals in Registro.
-- [ ] Touch-first numeric entry with `inputMode="numeric"`, hidden digits and clear errors. Works on Caixa and Delivery terminals.
+- [x] Each account holding the action's permission can set a personal 4–8 digit approval PIN, stored as a scrypt hash, separate from the password, after re-entering the password. Repeated or sequential digits are refused. Equipe shows PIN status and **Limpar PIN**, which also unlocks it.
+- [x] When an employee lacks `orders.cancel` or `orders.refund`, the correction review asks for the approver's login and PIN and confirms with **Confirmar com aprovação**, for that single action only. The server checks the approver's current permission immediately before the correction transaction, which re-checks the order revision and amount. Self-approval is refused.
+- [x] Throttle failed PINs per approver and device: five failures lock the approver for 15 minutes, and ten failures on one screen block attempts there for 10 minutes. Errors never say whether the login, PIN or permission was wrong, and PINs are never returned or logged.
+- [x] Record the requester, approver, device, action, order and amount in the audit log and the order correction (`approvedBy`). Order history shows "aprovado por" and Registro lists **Aprovação no balcão**.
+- [x] Touch-first numeric entry with `inputMode="numeric"`, hidden digits, clear errors and the PIN field cleared after a failure. PIN setup is the **PIN** button beside **Sair** on general screens.
+- Decision: cancellations and refunds stay blocked on dedicated Caixa and Delivery terminals, with or without approval, as before Milestone 40. Use a general screen. Allowing them on terminals is an owner decision.
+- [ ] Browser and on-site review of PIN setup and approval on phone, tablet and cashier screens.
 
 ## Deferred until the owner is satisfied with core functionality
 
@@ -333,6 +335,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Implemented and verified Milestone 40, counter PIN approval. Migration 202612180003 adds the PIN columns and `OrderCorrection.approvedBy`. It is additive and generated with `prisma migrate diff`. Also fixed a Milestone 39 bug where cancellations required the edit-any permission. 31 unit tests and 11 integration suites passed, each on a fresh migrated database. The new approval suite covers refusal without approval, PIN setup rules, self and unauthorized approvers, the five-failure lock and clearing, approval records and audit entries, no approval for permission holders, and the per-screen throttle. Lint and build passed. The migration is not applied to the restaurant database. Browser checks were not run.
 
 - 2026-12-18 — Applied migration 202612180002_custom_roles to the restaurant database after a backup in app/data/pre-milestone-39-*.dump. Results match the earlier test copy: manager → Gerente, attendant → Atendente, staff login, hash and status columns unchanged, and other tables' row counts unchanged. Prisma reports the schema up to date. The running API predates Milestone 39 and must be restarted.
 

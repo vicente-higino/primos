@@ -204,6 +204,16 @@ Sign in on a general board as a manager and select **Gestão**. Staff accounts, 
 
 To upgrade, stop old API processes, back up PostgreSQL, then run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/` before restarting. Migration 202612180002 creates the four starting roles and assigns every account by its previous role. The old role column stays, unused, for rollback.
 
+### Counter approval (Milestone 40)
+
+An employee whose role lacks **Cancelar pedidos** or **Registrar reembolsos** can still start the action from **Pedidos**. The review asks someone who holds that permission to type their own login and approval PIN on the same screen. Only that single action is approved. The order history shows who approved, and **Registro** lists every approval.
+
+- Set or change your PIN with **PIN** beside **Sair** on a general screen. Re-enter your password, then use 4 to 8 digits that are not repeated or sequential. Only roles that can cancel or refund can set a PIN.
+- Five wrong PINs lock that approver for 15 minutes. Ten failures on one screen pause attempts there for 10 minutes. In **Gestão → Equipe**, **Limpar PIN** removes and unlocks a PIN; the owner sets a new one.
+- As before, cancellations and refunds are not available on dedicated Caixa or Delivery terminals. Use a general screen.
+
+To upgrade, back up PostgreSQL, then run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/` and restart the API. Migration 202612180003 only adds columns.
+
 ### Upgrading to the manager panel
 
 Stop old API processes, back up PostgreSQL, then run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/` before restarting. Migration 008 adds session identifiers and the access log. Migration 009 normalizes existing timestamps for UTC Prisma connections. It assumes existing data was written by this app using the same PostgreSQL session time zone as the migration. For external imports or a changed database time zone, review a restored copy before upgrading. The app still uses São Paulo calendar days for reporting.
@@ -347,6 +357,6 @@ Managers on general boards open **Estoque**. Upgrade as described under Correcti
 
 From `app`, run `npm run build`, `npm run lint` and `node --test tests/*.test.ts`. For PostgreSQL and Chrome scenarios use the disposable database instructions above. Run each integration and browser script against its own empty migrated test database. The scenarios with both checks are `corrections`, `details`, `areas`, `customers` and `inventory`. Chrome also covers `editing`, `dialogs` and `ingredients`. Run the day-boundary check separately with `node --test tests/manager.integration.ts`.
 
-Run `node --test tests/roles.integration.ts` for manager-defined roles and permissions. Run `node --test tests/hono.integration.ts` for handler checks and `node --test tests/http.integration.ts` for the built app, listener, authorization, concurrent writes and SSE. Each requires a fresh migrated `verify_*` database and `PRIMOS_TEST=1`. The listener test defaults to loopback port 35637. To include the private HTTP test listener on port 8088, set `PRIMOS_TEST_PHONE` to the server's private IPv4 address on a trusted test subnet for that run. Use only fictional data.
+Run `node --test tests/roles.integration.ts` for manager-defined roles and `node --test tests/approval.integration.ts` for counter approval. Run `node --test tests/hono.integration.ts` for handler checks and `node --test tests/http.integration.ts` for the built app, listener, authorization, concurrent writes and SSE. Each requires a fresh migrated `verify_*` database and `PRIMOS_TEST=1`. The listener test defaults to loopback port 35637. To include the private HTTP test listener on port 8088, set `PRIMOS_TEST_PHONE` to the server's private IPv4 address on a trusted test subnet for that run. Use only fictional data.
 
 With the local map bundle installed, run `node tests/maps.browser.ts` to check offline lookup, cross-area quotes and reopening on another screen. Run `node --test tests/pins.integration.ts` separately for point-only changes. Use a fresh migrated `verify_*` database per script. The browser scenario uses sample OSM street and house data from the December 2026 extract. Recheck those fixtures after a map refresh.
