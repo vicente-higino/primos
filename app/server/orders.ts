@@ -188,7 +188,7 @@ export function restoreDemoOrders() {
   })
 }
 
-type Result = { order: RestaurantOrder } | { error: string, statusCode: number }
+type Result = { order: RestaurantOrder } | { error: string, statusCode: 404 | 409 }
 type Change = { status: OrderStatus } | { station: Station, status: "preparing" | "ready" }
 
 export function changeOrder(id: string, change: Change, audit: Audit, revision: unknown = 0): Promise<Result> {
@@ -258,9 +258,9 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
   }
 }
 
-export function correctOrder(body: Record<string, unknown>, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false) {
+export function correctOrder(body: Record<string, unknown> & { details?: OrderDetails }, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false) {
   const { orderId, action, shiftId } = body
-  const details = action === "edit" ? body.details as OrderDetails | undefined : undefined
+  const details = action === "edit" ? body.details : undefined
   const reason = typeof body.reason === "string" ? body.reason.trim() : ""
   if (!reason || reason.length > 240 || typeof orderId !== "string" ||
       !(action === "cancel" || action === "refund" || (action === "edit" && (edit || details))))

@@ -1,0 +1,54 @@
+import { z } from "zod"
+import { history, recordCash } from "../cash.ts"
+import { dispatch, manageCourier } from "../delivery.ts"
+import { ordersChanged } from "../live.ts"
+import { cursor, key, method, money, version } from "./common.ts"
+import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
+
+const historyQuery = z.object({ before: cursor })
+const shift = { shiftId: key, correctionCount: version.optional() }
+const cash = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("open"), opening: money }),
+  z.object({ action: z.literal("close"), ...shift, counted: money, paymentCount: version }),
+  z.object({ action: z.literal("move"), ...shift, kind: z.enum(["deposit", "withdrawal"]), amount: money, reason: z.string() }),
+  z.object({ action: z.literal("reverse"), ...shift, paymentId: key, completed: z.boolean(), reason: z.string() }),
+  z.object({
+    action: z.literal("pay"), shiftId: key, orderId: z.string(), method,
+    revision: version.optional(), tendered: money.optional(), courierId: key.optional(),
+  }),
+])
+const job = { orderId: z.string(), version }
+const delivery = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("add"), name: z.string() }),
+  z.object({ action: z.literal("availability"), courierId: key, active: z.boolean() }),
+  z.object({ action: z.literal("assign"), ...job, courierId: key }),
+  z.object({ action: z.literal("depart"), ...job }),
+  z.object({ action: z.literal("deliver"), ...job, tendered: z.union([money, z.literal("")]).optional() }),
+  z.object({ action: z.enum(["fail", "return"]), ...job, reason: z.string() }),
+])
+
+export function registerSettlement(app: Api) {
+  app.post("/api/delivery", async c => {
+    const { actor, deviceId, access } = operator(c, "sell")
+    const body = parse(delivery, await readJson(c))
+    if (body.action === "add" || body.action === "availability") {
+      if (!access.manage) forbidden()
+      await manageCourier(body, { actor, deviceId })
+    } else await dispatch(body, { actor, deviceId })
+    ordersChanged()
+    return c.json({ ok: true })
+  })
+  app.get("/api/cash/history", async c => {
+    const { staff } = operator(c, "cash")
+    const { before } = parse(historyQuery, c.req.query(), "Turno inválido.")
+    return c.json(await history(staff, before))
+  })
+  app.post("/api/cash", async c => {
+    const { staff, deviceId, access } = operator(c, "cash")
+    const body = parse(cash, await readJson(c), "Confira a operação e os valores em reais.", 409)
+    if ((body.action === "move" || body.action === "reverse") && !access.manage) forbidden()
+    await recordCash(body, staff, deviceId)
+    ordersChanged()
+    return c.json({ ok: true })
+  })
+}

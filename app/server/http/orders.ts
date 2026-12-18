@@ -1,0 +1,99 @@
+import { z } from "zod"
+import { acceptsOrder } from "../../src/terminals.ts"
+import { ordersChanged } from "../live.ts"
+import { changeOrder, correctOrder, saveOrder, stationView } from "../orders.ts"
+import { key, method, money, point, source, station, version } from "./common.ts"
+import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
+import { kitchenView } from "./queue.ts"
+
+const orderId = z.string().min(1).max(100)
+const timestamp = z.string().refine(value => Number.isFinite(Date.parse(value)))
+const status = z.enum(["new", "preparing", "ready", "completed"])
+const delivery = z.object({
+  areaId: z.string().optional(), areaVersion: version.optional(), point: point.optional(),
+  phone: z.string(), address: z.string(), reference: z.string(), fee: money, minutes: z.int(),
+  collection: z.union([method, z.literal("prepaid")]), tendered: z.union([money, z.literal("")]),
+})
+
+// Price, recipe parts and station tasks are computed again inside the transaction.
+const order = z.object({
+  id: orderId, number: z.string().min(1).max(30).optional(), source, customer: z.string().max(160),
+  customerId: key.optional(), customerVersion: version.optional(), menuVersion: version.optional(),
+  orderType: z.enum(["Dine in", "Pickup", "Delivery"]), status: z.literal("new"),
+  createdAt: timestamp, promisedAt: timestamp, total: z.number().nonnegative(), delivery: delivery.optional(),
+  lines: z.array(z.object({
+    id: z.string().min(1), name: z.string().min(1), productId: z.string().optional(),
+    quantity: z.int().min(1).max(1000), stations: z.array(station).min(1), notes: z.string().max(140).optional(),
+    changes: z.record(z.string(), z.string()).optional(),
+  })).min(1).max(100),
+})
+const snapshot = {
+  orderId, status, revision: version, paymentId: key.nullable(), deliveryVersion: version.nullable(),
+  reason: z.string(), shiftId: key.optional(), confirmed: z.boolean().optional(),
+}
+const correction = z.discriminatedUnion("action", [
+  z.object({ ...snapshot, action: z.literal("cancel") }),
+  z.object({ ...snapshot, action: z.literal("refund"), amount: money }),
+  z.object({
+    ...snapshot, action: z.literal("edit"), order: order.optional(), total: z.number().optional(),
+    cashReceived: money.optional(), details: z.object({
+      customer: z.string(), phone: z.string(), method: method.nullable(), delivery: delivery.optional(),
+    }).optional(),
+  }),
+])
+const orderPath = z.object({ id: orderId })
+const stationPath = orderPath.extend({ station })
+const orderUpdate = z.object({ status, revision: version.optional() })
+const ticketUpdate = orderUpdate.extend({ status: z.enum(["preparing", "ready"]) })
+
+export function registerOrders(app: Api) {
+  app.post("/api/orders", async c => {
+    const { device: { terminal }, audit, access } = c.var
+    const kiosk = terminal === "Kiosk"
+    if (!kiosk && !access?.sell) forbidden()
+    const sale = parse(order, await readJson(c), "Confira os itens do pedido.")
+    if (terminal && (sale.customerId !== undefined || !acceptsOrder(terminal, sale))) forbidden()
+    if (kiosk) {
+      sale.customer = "Totem"
+      sale.createdAt = new Date().toISOString()
+      sale.promisedAt = new Date(Date.now() + 20 * 60_000).toISOString()
+    }
+    const saved = await saveOrder(sale, audit, kiosk)
+    ordersChanged()
+    return c.json(kiosk ? { number: saved.number, total: saved.total } : saved, 201)
+  })
+
+  app.patch("/api/orders/:id/status", async c => {
+    if (!c.var.access?.sell) forbidden()
+    const { id } = parse(orderPath, c.req.param(), "Invalid order id")
+    const { status, revision } = parse(orderUpdate, await readJson(c), "Unknown order status")
+    const result = await changeOrder(id, { status }, c.var.audit, revision)
+    if ("error" in result) return c.json({ error: result.error }, result.statusCode)
+    ordersChanged()
+    return c.json(result.order)
+  })
+
+  app.patch("/api/orders/:id/stations/:station", async c => {
+    const { device: { station: assigned }, access, staff, audit } = c.var
+    if (!assigned && !access?.prepare) forbidden()
+    const { id, station } = parse(stationPath, c.req.param(), "Unknown kitchen station")
+    if (assigned && assigned !== station) forbidden()
+    const { status, revision } = parse(ticketUpdate, await readJson(c), "Unknown station ticket status")
+    const result = await changeOrder(id, { station, status }, audit, revision)
+    if ("error" in result) return c.json({ error: result.error }, result.statusCode)
+    ordersChanged()
+    return c.json(assigned ? stationView(result.order, assigned) : staff?.role === "kitchen" ? kitchenView(result.order) : result.order)
+  })
+
+  app.post("/api/corrections", async c => {
+    const { access, actor, deviceId } = operator(c, "sell")
+    const { terminal } = c.var.device
+    const body = parse(correction, await readJson(c), "Confira os itens do pedido.")
+    if (body.action !== "edit" && (terminal || !access.manage)) forbidden()
+    if (terminal === "Delivery" && body.shiftId !== undefined) forbidden()
+    await correctOrder(body, { actor, deviceId }, access.manage,
+      body.action === "edit" ? body.order : undefined, terminal === "Delivery")
+    ordersChanged()
+    return c.json({ ok: true })
+  })
+}
