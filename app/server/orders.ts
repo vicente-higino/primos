@@ -306,6 +306,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
           const fee = new Prisma.Decimal(cents(input.fee)!).div(100)
           afterTotal = subtotal.plus(fee)
           deliveryChanges = {
+            addressParts: input.draft ?? Prisma.DbNull,
             address: input.address.trim(), reference: input.reference.trim(), phone: input.phone.trim(),
             fee, collection: input.collection,
             tendered: input.collection !== "cash" ? null : input.tendered ? new Prisma.Decimal(cents(input.tendered)!).div(100) : afterTotal,

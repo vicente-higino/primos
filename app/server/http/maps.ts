@@ -1,6 +1,8 @@
 import { z } from "zod"
 import { lookup, mapFile } from "../maps.ts"
 import { point } from "./common.ts"
+import { confirmed, locality, remember } from "../entrances.ts"
+import { numberKey } from "../../src/addresses.ts"
 import { operator, parse, readJson, type Api } from "./context.ts"
 
 const component = z.string().regex(/^\d{1,5}$/).transform(Number)
@@ -9,9 +11,9 @@ const number = z.string().max(24)
 const address = z.discriminatedUnion("action", [
   z.object({ action: z.literal("search"), query: z.string().trim().min(3).max(240), number: number.optional() }),
   z.object({ action: z.literal("reverse"), point }),
-  z.object({ action: z.literal("number"), match: z.object({
-    street: z.string().max(240), district: z.string().max(240), city: z.string().max(240),
-  }), number }),
+  z.object({ action: z.literal("number"), match: locality, number }),
+  z.object({ action:z.literal("save"), match:locality, number:number.trim().min(1),
+    label:z.string().trim().min(1).max(60), point }),
 ])
 
 // Base tiles contain public OSM data only. Never mix order pins or area polygons into them.
@@ -33,7 +35,16 @@ export function registerBaseMap(app: Api) {
 
 export function registerAddresses(app: Api) {
   app.post("/api/addresses", async c => {
-    operator(c, "sell")
-    return c.json(await lookup(parse(address, await readJson(c))))
+    const { actor, deviceId } = operator(c, "sell")
+    const body = parse(address, await readJson(c))
+    if (body.action === "save") {
+      if (!body.match.city.trim() || !body.match.district.trim() || numberKey(body.number) === "S/N")
+        return c.json({ error:"Informe rua, bairro, município e número para salvar a entrada." },400)
+      await remember(body.match, body.number, body.label, body.point, actor, deviceId)
+      return c.json({ ok:true })
+    }
+    const rows = await lookup(body)
+    if (body.action === "reverse" || !body.number) return c.json(rows)
+    return c.json(rows && await confirmed(rows,body.number))
   })
 }

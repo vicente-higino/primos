@@ -16,6 +16,7 @@ export function orderDetails(order: RestaurantOrder): OrderDetails {
     customer: order.customer, phone: order.contactPhone ?? "",
     method: order.receipt?.method ?? order.preferredMethod ?? null,
     delivery: job && {
+      draft: job.draft,
       phone: job.phone, address: job.address, reference: job.reference,
       fee: job.fee.toFixed(2).replace(".", ","), minutes: job.estimatedMinutes ?? 45,
       collection: job.collection, tendered: job.tendered === null || job.tendered === order.total

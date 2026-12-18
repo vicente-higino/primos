@@ -300,7 +300,21 @@ model Courier {
   events     DeliveryEvent[]
 }
 
+model DeliveryEntrance {
+  id Int @id @default(autoincrement())
+  addressKey String
+  label String
+  latitude Float
+  longitude Float
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([addressKey, label, id])
+}
+
 model Delivery {
+  addressParts Json?
   areaName String?
   areaVersion Int?
   areaId String?

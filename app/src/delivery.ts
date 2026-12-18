@@ -13,7 +13,7 @@ export type DeliveryInput = {
   phone: string; address: string; reference: string; fee: string; minutes: number
   collection: "prepaid" | Method; tendered: string
 }
-export type Delivery = Pick<DeliveryInput, "phone" | "address" | "reference" | "collection"> & {
+export type Delivery = Pick<DeliveryInput, "phone" | "address" | "reference" | "collection" | "draft"> & {
   areaVersion?: number | null; areaId?: string | null; areaName?: string | null; latitude?: number | null; longitude?: number | null; estimatedMinutes?: number | null
   fee: number; arrival: string; state: DispatchState; version: number
   courierId: number | null; tendered: number | null

@@ -4,6 +4,7 @@ import { cents } from "../src/cash.ts"
 import { deliveryIssue, type Delivery } from "../src/delivery.ts"
 import type { NewRestaurantOrder } from "../src/domain.ts"
 import { db } from "./db.ts"
+import { addressParts } from "./entrances.ts"
 
 export class DeliveryError extends Error {}
 
@@ -12,8 +13,8 @@ export const deliveryDetails = {
 } satisfies Prisma.DeliveryDefaultArgs
 
 export function presentDelivery(row: Prisma.DeliveryGetPayload<typeof deliveryDetails>): Delivery {
-  const { orderId: _id, arrival, fee, tendered, events, ...details } = row
-  return { ...details, arrival: arrival.toISOString(), fee: fee.toNumber(), tendered: tendered?.toNumber() ?? null,
+  const { orderId: _id, arrival, fee, tendered, events, addressParts: parts, ...details } = row
+  return { ...details, draft:addressParts.safeParse(parts).data, arrival: arrival.toISOString(), fee: fee.toNumber(), tendered: tendered?.toNumber() ?? null,
     events: events.map(event => ({ ...event, createdAt: event.createdAt.toISOString() })) }
 }
 
@@ -31,7 +32,7 @@ export function deliveryData(order: NewRestaurantOrder, plan: DeliveryPlan = ini
   const area = quote(plan, input.point, input.areaId).area
   return {
     areaName: area?.name ?? (plan.version ? "Padrão" : null), areaId: area?.id, areaVersion: plan.version,
-    latitude: input.point?.lat, longitude: input.point?.lng, estimatedMinutes: input.minutes,
+    latitude: input.point?.lat, longitude: input.point?.lng, estimatedMinutes: input.minutes, addressParts: input.draft,
     phone: input.phone.trim(), address: input.address.trim(), reference: input.reference.trim(), fee,
     arrival: new Date(Date.now() + input.minutes * 60000), collection: input.collection,
     tendered: input.collection === "cash" ? (input.tendered ? new Prisma.Decimal(cents(input.tendered) ?? 0).div(100) : total) : null,

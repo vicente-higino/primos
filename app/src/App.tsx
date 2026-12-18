@@ -328,7 +328,8 @@ function App() {
     const job = previous.delivery
     const point = job?.address === info.address && job?.latitude != null && job.longitude != null
       ? { lat: job.latitude, lng: job.longitude } : undefined
-    setDelivery(plan.version ? locate(plan,info,point) : { ...info, point })
+    const repeated = { ...info, draft: job?.address === info.address ? job.draft : undefined }
+    setDelivery(plan.version ? locate(plan,repeated,point) : { ...repeated, point })
     setCustomer(c?.name ?? previous.customer)
     setProfile(c)
     setSource(previous.source)

@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { addressParts } from "../entrances.ts"
 import { acceptsOrder } from "../../src/terminals.ts"
 import { ordersChanged } from "../live.ts"
 import { changeOrder, correctOrder, saveOrder, stationView } from "../orders.ts"
@@ -10,6 +11,7 @@ const orderId = z.string().min(1).max(100)
 const timestamp = z.string().refine(value => Number.isFinite(Date.parse(value)))
 const status = z.enum(["new", "preparing", "ready", "completed"])
 const delivery = z.object({
+  draft: addressParts.optional(),
   reschedule: z.boolean().optional(),
   areaId: z.string().optional(), areaVersion: version.optional(), point: point.optional(),
   phone: z.string(), address: z.string(), reference: z.string(), fee: money, minutes: z.int(),
