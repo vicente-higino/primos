@@ -1,6 +1,10 @@
-# HTTP migration inventory
+# Hono API inventory
 
-Keep the listener's peer check ahead of routing. Preserve HTTP and HTTPS listeners, static GET/HEAD fallback outside /api/, shutdown and the shared pairing and SSE state. The client contracts live in src/api.ts and src/domain.ts.
+Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdown in [index.ts](../index.ts). Both listeners use the same [Hono app](app.ts). The client contracts live in [api.ts](../../src/api.ts) and [domain.ts](../../src/domain.ts).
+
+1. Health and pairing are public. [Access middleware](auth.ts) requires pairing before login and logout, then resolves staff and applies device restrictions before protected routes.
+2. Route modules use [context.ts](context.ts) to read at most 1,000,000 bytes and parse input through Zod 4. Objects strip unknown fields. Dynamic customization keys are preserved as string records. Reais inputs use decimal strings and menu prices remain numeric.
+3. Services enforce transactional business rules. After commit, [live.ts](../live.ts) sends invalidations. The events route hands the Node response to the existing stream and returns the adapter's already-sent marker. The client reloads its snapshot on reconnect.
 
 | Endpoint under /api | Access and inputs | Response |
 | --- | --- | --- |

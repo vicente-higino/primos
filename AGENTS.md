@@ -17,7 +17,9 @@
 - For the planned server refactor, use the [Hono server skill](https://hono.dev/docs/agents/) and [Zod skill](https://github.com/anivar/zod-skill) with Zod 4. Follow the staged migration in PROGRESS.md. Keep the existing React client and Node.js runtime.
 
 - `app/src/domain.ts` is the canonical browser-side order and station model. Keep API payloads compatible with it.
-- `app/server/index.ts` handles HTTP. Use the shared Prisma client in `app/server/db.ts` for PostgreSQL, including the device CLI. Keep order and station transitions transactional in `app/server/orders.ts`. SQLite is read only by the legacy importer.
+- `app/server/index.ts` owns Node listeners, socket peer checks, TLS, static assets and shutdown. Register API routes in `app/server/http/app.ts` after Hono access middleware unless explicitly public. Use the verified device, staff and permission context. Keep station and terminal restrictions in place.
+- Validate untrusted JSON, path parameters and queries with Zod 4 in `app/server/http/`. Use the bounded body reader and safe parsing helpers in `context.ts`. Never forward parser errors, raw bodies or credentials. Keep the [HTTP inventory](app/server/http/README.md) current.
+- Use the shared Prisma client in `app/server/db.ts` for PostgreSQL, including the device CLI. Keep order and station transitions transactional in `app/server/orders.ts`. SQLite is read only by the legacy importer.
 - Server TypeScript is checked with `app/tsconfig.server.json` and runs through Node's native TypeScript support; use type-only imports and `.ts` extensions for local runtime imports.
 - `app/shared/demo-orders.json` is the shared demo fixture. Keep seeded order examples in sync through this file rather than duplicating fixtures.
 - Keep app/data, database dumps, credentials and generated Prisma clients out of Git. Preserve imported history and restrict reset to demo databases.

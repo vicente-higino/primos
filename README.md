@@ -2,6 +2,8 @@
 
 This repository contains an incremental local-first prototype for the restaurant operations system.
 
+The on-site Node.js server runs a [Hono API](app/server/http/README.md) with Zod 4 request validation. The React client, kitchen screens and order terminals share the same local PostgreSQL database through Prisma. The server streams change notifications over SSE and clients reload authorized snapshots.
+
 ## Run locally
 
 Use Node.js 26, npm and PostgreSQL 17. The Windows helper requires PowerShell 7.4+ and the PostgreSQL bin directory on PATH. Run these commands from the repository root.
@@ -299,3 +301,5 @@ Managers on general boards open **Estoque**. Upgrade as described under Correcti
 - **Custos** estimates cost and margin at menu base prices using the chosen options. Missing ingredient costs are listed and suppress margin. Labor, taxes, fees and overhead are excluded.
 
 From `app`, run `npm run build`, `npm run lint` and `node --test tests/*.test.ts`. For PostgreSQL and Chrome scenarios use the disposable database instructions above. Run each integration and browser script against its own empty migrated test database. The scenarios with both checks are `corrections`, `details`, `areas`, `customers` and `inventory`. Chrome also covers `editing`, `dialogs` and `ingredients`. Run the day-boundary check separately with `node --test tests/manager.integration.ts`.
+
+Run `node --test tests/hono.integration.ts` for handler checks and `node --test tests/http.integration.ts` for the built app, listener, authorization, concurrent writes and SSE. Each requires a fresh migrated `verify_*` database and `PRIMOS_TEST=1`. The listener test defaults to loopback port 35637. To include the private HTTP test listener on port 8088, set `PRIMOS_TEST_PHONE` to the server's private IPv4 address on a trusted test subnet for that run. Use only fictional data.
