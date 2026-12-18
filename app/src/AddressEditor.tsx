@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { findAddress } from "./api"
-import { addressText, type AddressDraft, type AddressMatch } from "./addresses"
+import { addressText, savedDraft, type AddressDraft, type AddressMatch } from "./addresses"
 import { locate, type DeliveryPlan, type Point } from "./areas"
 import type { DeliveryInput } from "./delivery"
 import { LocalMap, Suggestions } from "./LocalMap"
@@ -17,7 +17,7 @@ export function AddressEditor({ value, update, plan }: {
   value: DeliveryInput; update: (d: DeliveryInput) => void; plan: DeliveryPlan
 }) {
   const [searching, setSearching] = useState(false)
-  const draft = value.draft ?? { text: value.address, number: "", extra: "" }
+  const draft = value.draft ?? savedDraft(value.address, value.point)
   const { text, number, extra, match, pending, review } = draft
   const point = value.point
   const typed = text.match(/^(.+?),\s*(\d+[\w-]*)\s*(?:,\s*(.*))?$/)
@@ -38,7 +38,7 @@ export function AddressEditor({ value, update, plan }: {
     const timer = setTimeout(async () => {
       const reverse = pending === "reverse"
       const input = reverse && point ? { action: "reverse" as const, point }
-        : match ? { action: "number" as const, id: match.id, number } : undefined
+        : match ? { action: "number" as const, match, number } : undefined
       if (!input) return
       const results = await findAddress(input, controller.signal).catch(() => null)
       if (controller.signal.aborted) return
@@ -50,8 +50,8 @@ export function AddressEditor({ value, update, plan }: {
         return
       }
       const exact = !!found.number
-      const next = { ...fields, text: found.street, match: found, number: reverse ? found.number || fields.number : number,
-        pending: undefined, review: exact ? mapped : approximate }
+      const next = { ...fields, text: found.street, match: found, number: reverse ? fields.number || found.number : number,
+        pending: undefined, review: exact && (!reverse || !fields.number || fields.number === found.number) ? mapped : approximate }
       current.save(next, reverse ? point : found.point, !reverse)
     }, pending === "number" ? 250 : 0)
     return () => { controller.abort(); clearTimeout(timer) }
@@ -64,7 +64,7 @@ export function AddressEditor({ value, update, plan }: {
   }
   function mark(p: Point) {
     setSearching(false)
-    save({ text, number: requested, extra: extra || typed?.[3] || "", match, pending: "reverse" }, p)
+    save({ text: typed?.[1] ?? text, number: requested, extra: extra || typed?.[3] || "", match, pending: "reverse" }, p)
   }
   return <>
     <div className="address-search" onBlur={e => {
@@ -78,7 +78,7 @@ export function AddressEditor({ value, update, plan }: {
           }}
           onChange={e => {
             setSearching(true)
-            save({ text: e.target.value, number, extra })
+            save({ text: e.target.value, number: match ? "" : number, extra })
           }} />
       </label>
       {searching && query.length >= 3 && <Suggestions key={query + "|" + requested} query={query} number={requested}

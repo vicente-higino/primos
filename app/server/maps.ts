@@ -61,7 +61,12 @@ export function addressIndex(rows: Street[]) {
     name: tokens(row.street), full: tokens([row.street, row.district, row.city].join(" ")),
   }))
   return async (input: AddressRequest) => {
-    if (input.action === "number") return rows[input.id] ? [refine(rows[input.id], input.number)] : []
+    if (input.action === "number") {
+      // Row IDs change on every import. Only refine within the selected locality.
+      const { street, district, city } = input.match
+      const row = rows.find(r => r.street === street && r.district === district && r.city === city)
+      return row ? [refine(row, input.number)] : []
+    }
     if (input.action === "reverse") {
       const { lng, lat } = input.point
       const bytes = await mapFile("cells/" + Math.floor(lng * 50) + "_" + Math.floor(lat * 50) + ".json")

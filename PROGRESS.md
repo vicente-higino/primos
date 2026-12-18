@@ -234,6 +234,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Number lookup uses the street and locality across index rebuilds. Verified 29 unit tests, all nine PostgreSQL integration scenarios, and the offline map workflow at 390, 768 and 1366 px. Confirmed a point-only edit preserves history, requires an area decision and can revise the arrival promise. Final browser rerun and import rehearsal in progress.
+
 - 2026-12-18 — Shared address form supports local suggestions, reverse and number lookup, confirmation, manual fallback and preserving the original promised time unless changed. Point-only corrections now update coordinates and zone. Build, lint, 26 unit and eight integration tests passed. The area browser check passed after updating the map selector. Dedicated map browser checks are in progress.
 
 - 2026-12-18 — The shared map now uses dynamic vector tiles with bundled Noto Sans, styles and worker. Built and inspected the area editor in Chrome. Fixed worker loading and confirmed local tile requests and street labels. Next, synchronize order fields and persist point-only edits.

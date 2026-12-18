@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { lookup, mapFile } from "../maps.ts"
-import { point, version } from "./common.ts"
+import { point } from "./common.ts"
 import { operator, parse, readJson, type Api } from "./context.ts"
 
 const component = z.string().regex(/^\d{1,5}$/).transform(Number)
@@ -9,7 +9,9 @@ const number = z.string().max(24)
 const address = z.discriminatedUnion("action", [
   z.object({ action: z.literal("search"), query: z.string().trim().min(3).max(240), number: number.optional() }),
   z.object({ action: z.literal("reverse"), point }),
-  z.object({ action: z.literal("number"), id: version, number }),
+  z.object({ action: z.literal("number"), match: z.object({
+    street: z.string().max(240), district: z.string().max(240), city: z.string().max(240),
+  }), number }),
 ])
 
 // Base tiles contain public OSM data only. Never mix order pins or area polygons into them.
