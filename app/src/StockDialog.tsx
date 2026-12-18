@@ -141,12 +141,12 @@ export default function StockDialog({data,operation,options,online,close,stale}:
   }
   const edge = "border-0 border-solid border-rule px-[18px] short:px-3 short:py-1.5"
   return <Modal variant="panel" className="w-[min(540px,100vw)] overflow-hidden" aria-labelledby="stock-title" onCancel={e=>busy ? e.preventDefault() : close()}>
-    <form className="grid max-h-[min(var(--visible-height,100dvh),94dvh)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] [overflow-wrap:anywhere]"
+    <form className="grid max-h-[min(var(--visible-height,100dvh),94dvh)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] wrap-anywhere"
       onSubmit={e=>{ e.preventDefault(); void save() }} onKeyDown={e=>{
       if (e.key==="Enter" && e.target instanceof HTMLInputElement) e.preventDefault()
     }}>
       <header className={`${edge} border-b py-3.5`}><Typography variant="h2" id="stock-title" className="short:text-[1.1rem]">{titles[action]}</Typography></header>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 overflow-auto p-[18px] scroll-p-4 [&_p]:text-muted">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 overflow-auto p-4.5 scroll-p-4 [&_p]:text-muted">
         {item && action !== "purchase" && <div>
           <strong>{item.name} · {qty(item.onHand)} {item.unit}</strong>
           <p>Reservado {qty(item.reserved)} · Livre {qty(availableQuantity(item))}</p>
