@@ -46,6 +46,26 @@ export function Field({ label, hint, action, className, id, input, error, ...pro
 
 type SelectFieldProps = Shell & Omit<NativeSelectProps, "input" | "className" | "id"> & { id?: string }
 
+/**
+ * A short set of mutually exclusive options as large tap targets, all visible at once.
+ * Use it instead of a select for about two to six options that operators change often.
+ * Keep SelectField for long or open-ended lists and settings changed rarely.
+ */
+export function ChoiceGroup<T extends string>({ label, options, value, change, disabled, className = "" }: {
+  label: string; options: readonly (readonly [T, string])[]; value: T; change: (value: T) => void
+  disabled?: boolean; className?: string
+}) {
+  const labelId = useId()
+  return <div role="group" aria-labelledby={labelId} className={`grid min-w-0 gap-1.5 ${className}`}>
+    <span id={labelId} className={labelClass}>{label}</span>
+    <div className="flex flex-wrap gap-2 [&>button]:min-h-12 [&>button]:flex-[1_1_96px]">
+      {options.map(([option, text]) => <Button type="button" key={option} disabled={disabled} aria-pressed={value === option}
+        className="normal-case aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white"
+        onClick={() => { if (value !== option) change(option) }}>{text}</Button>)}
+    </div>
+  </div>
+}
+
 /** A labelled native select: the platform picker works best on phones and cashier screens. */
 export function SelectField({ label, hint, action, className, id, children, ...props }: SelectFieldProps) {
   const fallback = useId()

@@ -36,8 +36,8 @@ import type { NewRestaurantOrder, OrderSource, RestaurantOrder, Station } from "
 import Alert from "@mui/material/Alert"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Brand, Field, Modal, ScreenCard, SelectField } from "./ui"
-import { actionLine, entryForm, formRow, reviewContent } from "./styles"
+import { Brand, ChoiceGroup, Field, Modal, ScreenCard, SelectField } from "./ui"
+import { actionLine, entryForm, reviewContent } from "./styles"
 import { Connection, Notice, Operator, Page, PageFooter, TerminalTitle, TopBar, ViewNav, type ConnectionState, type NavItem } from "./Shell"
 import KitchenDisplay from "./KitchenDisplay"
 
@@ -118,6 +118,9 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
   </ScreenCard>
 }
 
+// Most frequent first. Totem stays available on general screens for orders keyed in on behalf of the kiosk.
+const channels = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk"] as const
+const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
 const blankRemember = { on: true, label: "" }
 const blankDelivery: DeliveryInput = {
   address: "", reference: "", phone: "", minutes: 45, fee: "0", collection: "prepaid", tendered: "",
@@ -541,14 +544,10 @@ function App() {
             {profile && <Button type="button" disabled={savingOrder} onClick={unlinkCustomer}>Desvincular</Button>}
           </div>
           <Field label="Nome ou identificação" readOnly={!!profile} value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" />
-          <div className={formRow}>
-            {!counter && <SelectField label="Canal" value={source} onChange={event => setSource(event.target.value as OrderSource)}>
-              {Object.entries(sourceLabels).filter(([id]) => !dispatch || id !== "Kiosk").map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </SelectField>}
-            {!dispatch && <SelectField label="Tipo" value={orderType} onChange={event => setOrderType(event.target.value as RestaurantOrder["orderType"])}>
-              {Object.entries(typeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </SelectField>}
-          </div>
+          {!counter && <ChoiceGroup label="Canal" value={source} change={setSource} disabled={savingOrder}
+            options={channels.filter(id => !dispatch || id !== "Kiosk").map(id => [id, sourceLabels[id]] as const)} />}
+          {!dispatch && <ChoiceGroup label="Tipo" value={orderType} change={setOrderType} disabled={savingOrder}
+            options={orderTypes.map(id => [id, typeLabels[id]] as const)} />}
           {shipping && <DeliveryFields plan={plan} value={delivery} update={setDelivery} total={total} takesCash={cashier}
             customer={profile ? <SavedAddresses title={`Endereços de ${profile.name}`} addresses={profile.addresses} disabled={savingOrder}
                 selected={a => sameAddress(a.address, delivery.address)} choose={a => linkCustomer(profile, a)}
