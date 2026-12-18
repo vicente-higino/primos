@@ -127,18 +127,6 @@
 .map-surface .maplibregl-canvas { cursor:crosshair; }
 .map-frame .maplibregl-marker:active { cursor:grabbing; }
 .map-frame .maplibregl-marker svg { width:auto; height:auto; }
-.address-search { position:relative; min-width:0; }
-.address-parts { display:grid; grid-template-columns:minmax(76px, 30%) minmax(0,1fr); gap:10px; }
-.address-review { display:grid; gap:8px; overflow-wrap:anywhere; }
-.address-review button { color:white; background:var(--green); }
-.address-time { display:flex; align-items:center; gap:10px; min-height:48px; }
-.address-time input { flex:none; }
-.entrance-actions { display:flex; gap:8px; flex-wrap:wrap; }
-.entrance-actions button { flex:1 1 130px; }
-.entrance-actions [aria-pressed=true] { background:var(--green); color:white; }
-.entrance-save summary { display:flex; min-height:48px; align-items:center; color:var(--green); font-weight:600; cursor:pointer; }
-.entrance-save p { margin:10px 0; }
-.entrance-save button { width:100%; }
 .delivery-fields .map-surface { height:clamp(230px,34dvh,350px); }
 .delivery-fields .local-map details[open] { padding-bottom:6px; }
 .delivery-fields .map-results { max-height:min(36dvh,300px); overscroll-behavior:contain; }

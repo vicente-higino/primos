@@ -21,14 +21,6 @@
 .service-choices button { border: 2px solid var(--green); color: var(--green); }
 .service-choices [aria-pressed=true], .service-choices button:hover:enabled { color: white; background: var(--green); }
 .kiosk-center .service-choices button { min-height: clamp(94px, 18vh, 170px); font-size: clamp(1.3rem, 3vw, 2rem); }
-.kiosk .entry-heading .modal-close { font-size: 1rem; color: var(--accent); }
-.kiosk .pay-hint { margin-right: auto; color: var(--muted); }
-.kiosk .entry-bottom { background: white; }
-@media (max-width: 759px) {
-  .kiosk .entry-heading button { font-size: .86rem; }
-  .kiosk .pay-hint { display: none; }
-  .kiosk .modal-total::after { content: "Pague no caixa"; font-size: .85rem; }
-}
 .kiosk-info { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; }
 .kiosk-info button { min-height: 48px; font-size: .94rem; }
 }

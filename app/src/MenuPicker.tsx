@@ -4,8 +4,16 @@ import { useState, type ReactNode } from "react"
 import type { MenuItem, Product } from "./catalog"
 import { componentChoices, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
 import { lineLimit, replaceLine, restoreLine, type RemovedLine } from "./cart"
-import "./OrderEntry.css"
 import { stationNames } from "./ticketLabels"
+import Button from "@mui/material/Button"
+import Checkbox from "@mui/material/Checkbox"
+import Typography from "@mui/material/Typography"
+import { Field, FilterButton, FilterGroup, SelectField, Stepper } from "./ui"
+import { summaryClass } from "./styles"
+
+const hint = "block font-normal text-muted"
+const optionRow = "border-0 border-t border-solid border-rule py-2"
+const pressed = "aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white"
 
 const money = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 const description = (item: Product) => item.parts.map(p =>
@@ -23,15 +31,15 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
     update({ ...line, changes })
   }
 
-  return <div className="customize">
-    {item.parts.length > 0 && <small>{description(item)}</small>}
+  return <div>
+    {item.parts.length > 0 && <small className={hint}>{description(item)}</small>}
     {item.components?.map(component => {
       const product = productFor(menuItems, component.productId)
       const prefix = "@" + product.id + ":"
       const childLine = { ...line, name: product.name, productId: product.id, changes: componentChoices(line.changes, product.id) }
-      return <fieldset key={product.id} className="component-choices">
-        <legend>{component.quantity}× {product.name}</legend>
-        <small>Escolhas por unidade · +{money((prepare({ ...product, base: 0 }, childLine.changes, true).price - product.groups.reduce((sum, group) => sum + minimumCharge(group), 0)) * component.quantity)} no combo</small>
+      return <fieldset key={product.id} className="my-3 min-w-0 border border-solid border-rule px-3 py-2">
+        <legend className="px-[5px] font-bold">{component.quantity}× {product.name}</legend>
+        <small className={hint}>Escolhas por unidade · +{money((prepare({ ...product, base: 0 }, childLine.changes, true).price - product.groups.reduce((sum, group) => sum + minimumCharge(group), 0)) * component.quantity)} no combo</small>
         <Options child line={childLine} menuItems={menuItems} update={edited => {
           const changes = Object.fromEntries(Object.entries(line.changes).filter(([key]) => !key.startsWith(prefix)))
           for (const [key, value] of Object.entries(edited.changes)) changes[prefix + key] = value
@@ -45,16 +53,16 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       const included = child ? minimumCharge(group) : 0
       if (max > 1) {
         const count = group.options.filter(option => line.changes["#" + option.id]).length
-        return <fieldset key={group.label} className="multiple">
-          <legend>{group.label} · {count}/{max} {min > 0 ? "(mín. " + min + ")" : "(opcional)"}</legend>
-          {included > 0 && <small>Inclui {money(included)} por unidade neste grupo. Só o excedente é cobrado.</small>}
+        return <fieldset key={group.label} className="my-3 min-w-0 border border-solid border-rule px-3 py-2">
+          <legend className="px-[5px] font-bold">{group.label} · {count}/{max} {min > 0 ? "(mín. " + min + ")" : "(opcional)"}</legend>
+          {included > 0 && <small className={hint}>Inclui {money(included)} por unidade neste grupo. Só o excedente é cobrado.</small>}
           {group.options.map(option => {
             const key = "#" + option.id
             const checked = line.changes[key] === "1"
-            return <label key={key}>
-              <input type="checkbox" checked={checked} disabled={!checked && (count >= max || option.stockOut)}
+            return <label key={key} className={`${optionRow} flex min-h-12 cursor-pointer touch-manipulation items-center gap-1 font-semibold has-checked:bg-[#e5f4e9] has-disabled:cursor-default has-disabled:bg-[#eee] has-disabled:text-muted`}>
+              <Checkbox color="success" checked={checked} disabled={!checked && (count >= max || option.stockOut)}
                 onChange={event => choose(key, event.target.checked ? "1" : "")} />
-              {option.label}{option.stockOut && " · esgotado"} {option.price > 0 && <small>{included > 0 ? "" : "+"}{money(option.price)}</small>}
+              {option.label}{option.stockOut && " · esgotado"} {option.price > 0 && <small className="ml-auto pr-2 font-normal text-muted">{included > 0 ? "" : "+"}{money(option.price)}</small>}
             </label>
           })}
         </fieldset>
@@ -62,63 +70,55 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       const fixed = min === 1 && group.options.length === 1
       const value = fixed ? group.options[0].label : line.changes[group.label] ?? group.defaultLabel ?? ""
       const selected = group.options.find(option => option.label === value)
-      return <div key={group.label}>
-        <label>{group.label}
-          <select required={min > 0} disabled={fixed} value={value} onChange={event => choose(group.label, event.target.value)}>
-            <option value="">{min === 0 ? "Nenhuma" : "Escolha uma opção"}</option>
-            {group.options.map(option => <option key={option.label} value={option.label} disabled={option.stockOut}>
-              {option.label}{option.stockOut && " · esgotado"}{child && option.price === included ? " · incluso" : option.price ? " · " + (child || item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price - included) : ""}
-            </option>)}
-          </select>
-        </label>
-        {pizza && selected && group.label !== "Refrigerante" &&
-          <small>{selected.parts.map(part => part.name.split(" · ")[0]).join(", ")}</small>}
-      </div>
+      return <SelectField key={group.label} className={optionRow} label={group.label} required={min > 0} disabled={fixed} value={value}
+        onChange={event => choose(group.label, event.target.value)}
+        hint={pizza && selected && group.label !== "Refrigerante" && selected.parts.map(part => part.name.split(" · ")[0]).join(", ")}>
+        <option value="">{min === 0 ? "Nenhuma" : "Escolha uma opção"}</option>
+        {group.options.map(option => <option key={option.label} value={option.label} disabled={option.stockOut}>
+          {option.label}{option.stockOut && " · esgotado"}{child && option.price === included ? " · incluso" : option.price ? " · " + (child || item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price - included) : ""}
+        </option>)}
+      </SelectField>
     })}
     {item.removable.length > 0 && <details>
-      <summary>Retirar ingredientes <span className="removal-count">{removedCount}/{item.removable.length}</span></summary>
-      <div className="remove-grid">{item.removable.map(name => {
+      <summary className={`${summaryClass} ${optionRow}`}>Retirar ingredientes <span className="inline-block min-w-[5ch] text-right tabular-nums">{removedCount}/{item.removable.length}</span></summary>
+      <div className="mb-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,128px),1fr))] gap-2">{item.removable.map(name => {
         const key = "-" + name
-        return <button type="button" key={name} aria-pressed={!!line.changes[key]}
+        return <Button type="button" key={name} aria-pressed={!!line.changes[key]}
+          className="px-2 text-[.94rem] [overflow-wrap:anywhere] aria-pressed:border-current aria-pressed:bg-[#fff0e8] aria-pressed:text-[#8d2b14] aria-pressed:line-through aria-pressed:decoration-2"
           onClick={() => choose(key, line.changes[key] ? "" : "remove")}>
           {name}
-        </button>
+        </Button>
       })}</div>
     </details>}
     {item.extras.length > 0 && <details>
-      <summary>Adicionais · {extraTotal}/{item.limit}{pizza && " · por metade"}</summary>
+      <summary className={`${summaryClass} ${optionRow}`}>Adicionais · {extraTotal}/{item.limit}{pizza && " · por metade"}</summary>
       {item.extras.map(extra => {
         const key = "+" + extra.label
         const value = line.changes[key] ?? ""
         const available = item.limit - extraTotal + (value ? extraCount(item, value) : 0)
         if (!pizza) {
           const count = Number(value)
-          return <div className="extra-row" key={key}>
-            <span>{extra.label}{extra.stockOut && " · esgotado"}<small>+{money(extra.price)} cada</small></span>
-            <div className="quantity-control">
-              <button type="button" disabled={!count} aria-label={"Diminuir " + extra.label}
-                onClick={() => choose(key, count > 1 ? String(count - 1) : "")}>−</button>
-              <span>{count}</span>
-              <button type="button" disabled={extra.stockOut || count >= available} aria-label={"Acrescentar " + extra.label}
-                onClick={() => choose(key, String(count + 1))}>+</button>
-            </div>
+          return <div className={`${optionRow} flex flex-wrap items-center justify-between gap-2.5`} key={key}>
+            <span>{extra.label}{extra.stockOut && " · esgotado"}<small className={hint}>+{money(extra.price)} cada</small></span>
+            <Stepper className="ml-auto" value={count} name={extra.label} canDecrease={!!count} canIncrease={!extra.stockOut && count < available}
+              increaseLabel={"Acrescentar " + extra.label}
+              decrease={() => choose(key, count > 1 ? String(count - 1) : "")} increase={() => choose(key, String(count + 1))} />
           </div>
         }
-        return <label key={key}>{extra.label}
-          <select value={value} onChange={event => choose(key, event.target.value)}>
-            <option value="">Nenhum</option>
-            {["1ª metade", "2ª metade", "inteira"].map(choice => {
-              const count = extraCount(item, choice)
-              return <option key={choice} value={choice} disabled={extra.stockOut || count > available}>
-                {choice} +{money(count * extra.price)}
-              </option>
-            })}
-          </select>
-        </label>
+        return <SelectField key={key} className={optionRow} label={extra.label} value={value} onChange={event => choose(key, event.target.value)}>
+          <option value="">Nenhum</option>
+          {["1ª metade", "2ª metade", "inteira"].map(choice => {
+            const count = extraCount(item, choice)
+            return <option key={choice} value={choice} disabled={extra.stockOut || count > available}>
+              {choice} +{money(count * extra.price)}
+            </option>
+          })}
+        </SelectField>
       })}
     </details>}
-    {!child && !hideNotes && <label>Observação para a cozinha<input placeholder="Observação para a cozinha" aria-label={"Observação · " + line.name} maxLength={140}
-      value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} /></label>}
+    {!child && !hideNotes && <Field className={optionRow} label="Observação para a cozinha" placeholder="Observação para a cozinha"
+      input={{ "aria-label": "Observação · " + line.name, maxLength: 140 }}
+      value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} />}
   </div>
 }
 
@@ -183,86 +183,89 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
     edit(removed.line.id)
   }
 
+  const section = "min-w-0 overflow-y-auto overscroll-contain p-[var(--space)] scroll-p-[var(--space)]"
+  const heading = `${pressed} max-[759px]:flex-auto max-[759px]:px-[5px] ${kiosk ? "max-[759px]:text-[.86rem]" : "max-[759px]:text-[.92rem]"}`
   return <>
-    <header className="entry-heading">
-      <h2 id="new-title">{kiosk ? "Seu pedido" : title ?? "Novo pedido"}</h2>
-      <button type="button" className="show-menu" aria-pressed={page === "menu"} onClick={() => setPage("menu")}>Cardápio</button>
-      <button type="button" aria-pressed={page === "details"} onClick={() => setPage("details")}>{kiosk ? "Local" : "Dados"}</button>
-      <button type="button" aria-pressed={page === "cart"} onClick={() => setPage("cart")}>Pedido ({count})</button>
-      <button type="button" className="modal-close" aria-label={kiosk ? "Cancelar pedido" : "Fechar"} disabled={saving} onClick={close}>{kiosk ? "Cancelar" : "×"}</button>
+    <header className="flex items-center justify-between gap-2.5 border-0 border-b border-solid border-rule px-[var(--space)] py-2.5 max-[759px]:gap-1.5 max-[759px]:p-2 short:py-1">
+      <Typography variant="h2" id="new-title" className="mr-auto max-[759px]:sr-only">{kiosk ? "Seu pedido" : title ?? "Novo pedido"}</Typography>
+      <Button type="button" className={`${heading} hidden max-[759px]:inline-flex`} aria-pressed={page === "menu"} onClick={() => setPage("menu")}>Cardápio</Button>
+      <Button type="button" className={heading} aria-pressed={page === "details"} onClick={() => setPage("details")}>{kiosk ? "Local" : "Dados"}</Button>
+      <Button type="button" className={heading} aria-pressed={page === "cart"} onClick={() => setPage("cart")}>Pedido ({count})</Button>
+      <Button type="button" className={kiosk ? "text-base text-accent" : "text-[1.4rem] leading-none"} aria-label={kiosk ? "Cancelar pedido" : "Fechar"} disabled={saving} onClick={close}>{kiosk ? "Cancelar" : "×"}</Button>
     </header>
-    <div className="entry-body" data-page={page} inert={saving}>
-      <section className="entry-catalog" aria-label="Cardápio">
-        <div className="catalog-tools">
-          <SearchField label="Buscar produto" placeholder="Buscar no cardápio" value={search} update={setSearch} />
+    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_clamp(380px,40%,560px)] max-[759px]:grid-cols-[minmax(0,1fr)]" inert={saving}>
+      <section className={`${section} border-0 border-r border-solid border-rule bg-[#f5f6f3] ${page === "menu" ? "" : "max-[759px]:hidden"}`} aria-label="Cardápio">
+        <div className="mb-4 flex items-center gap-2.5">
+          <SearchField className="flex-1" label="Buscar produto" placeholder="Buscar no cardápio" value={search} update={setSearch} />
         </div>
-        {!query && <div className="categories">{categories.map(name =>
-          <button type="button" key={name} aria-pressed={name === (categories.includes(category) ? category : categories[0])}
-            onClick={() => setCategory(name)}>{name}</button>)}</div>}
+        {!query && <FilterGroup className="mb-4">{categories.map(name =>
+          <FilterButton type="button" key={name} className="grow px-[9px] text-[.92rem]" pressed={name === (categories.includes(category) ? category : categories[0])}
+            onClick={() => setCategory(name)}>{name}</FilterButton>)}</FilterGroup>}
         {!products.length && <p role="status">Nenhum produto encontrado.</p>}
         {lines.length >= lineLimit && <p role="status">Limite de {lineLimit} itens diferentes por pedido.</p>}
-        <div className="product-grid">{products.map(item => {
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-2.5 max-[759px]:grid-cols-[repeat(auto-fill,minmax(min(100%,138px),1fr))] max-[759px]:gap-2">{products.map(item => {
           const { price, stations } = prepare(item, {}, true, menuItems)
-          return <button type="button" key={item.id} aria-label={"Adicionar " + item.name} disabled={lines.length >= lineLimit} onClick={() => add(item)}>
+          return <Button type="button" key={item.id} aria-label={"Adicionar " + item.name} disabled={lines.length >= lineLimit} onClick={() => add(item)}
+            className="grid grid-rows-[auto_1fr_auto_auto] items-start justify-start justify-items-start gap-1 p-3.5 text-left leading-tight max-[759px]:p-2.5">
             <strong>{item.name}</strong>
-            <small>{!kiosk && stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationNames[s]).join(" + ")}</small>
-            <span>{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) && "A partir de "}
+            <small className="font-normal text-muted">{!kiosk && stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationNames[s]).join(" + ")}</small>
+            <span className="mt-2.5">{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) && "A partir de "}
               {money(price)}</span>
-            <small>{lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}</small>
-          </button>
+            <small className="font-[650] text-ok">{lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}</small>
+          </Button>
         })}</div>
       </section>
-      <section className="entry-details" aria-label="Dados do pedido">
+      <section className={`${section} ${page === "details" ? "grid content-start gap-4" : "hidden"}`} aria-label="Dados do pedido">
         {children}
-        {issue && <p className="late">{issue}</p>}
+        {issue && <p className="text-danger">{issue}</p>}
       </section>
-      <section className="entry-cart" aria-label="Itens do pedido">
-        <button type="button" className="customer-summary" onClick={() => setPage("details")}>{summary} <small>{kiosk ? "Alterar" : "Editar dados"}</small></button>
+      <section className={`${section} ${page === "details" ? "hidden" : page === "menu" ? "max-[759px]:hidden" : ""}`} aria-label="Itens do pedido">
+        <Button type="button" variant="text" className="mb-4 flex w-full items-center justify-between gap-2.5 text-left" onClick={() => setPage("details")}>
+          {summary} <small className="shrink-0 font-[650] text-ok">{kiosk ? "Alterar" : "Editar dados"}</small>
+        </Button>
         {!lines.length && <p>Escolha um produto no cardápio para começar.</p>}
         {lines.map(line => {
           const { price, parts, missing } = previewLine(line, menuItems)
           const open = editing === line.id
           const instructions = [...new Set(parts.map(p => p.instruction).filter(Boolean))].join(" · ")
-          return <section className="draft-line" key={line.id} id={line.id}>
-            <div className="menu-picker-item">
-              <button className="edit-line" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
-                {line.name}<small>{missing.length ? "A partir de " : ""}{money(price * line.quantity)} · {open ? "Recolher" : "Personalizar"}</small>
-              </button>
-              <div className="quantity-control">
-                <button type="button" aria-label={"Remover " + line.name} onClick={() => replace({ ...line, quantity: line.quantity - 1 })}>−</button>
-                <span>{line.quantity}</span>
-                <button type="button" disabled={line.quantity >= 1000} aria-label={"Aumentar " + line.name} onClick={() => replace({ ...line, quantity: line.quantity + 1 })}>＋</button>
-              </div>
+          return <section className="min-w-0 border-0 border-t-2 border-solid border-ok pb-3 [overflow-wrap:anywhere]" key={line.id} id={line.id}>
+            <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+              <Button variant="text" className="block flex-[1_1_130px] px-0 py-1 text-left" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
+                {line.name}<small className={hint}>{missing.length ? "A partir de " : ""}{money(price * line.quantity)} · {open ? "Recolher" : "Personalizar"}</small>
+              </Button>
+              <Stepper value={line.quantity} name={line.name} decreaseLabel={"Remover " + line.name} canIncrease={line.quantity < 1000}
+                decrease={() => replace({ ...line, quantity: line.quantity - 1 })} increase={() => replace({ ...line, quantity: line.quantity + 1 })} />
             </div>
-            {!open && instructions && <p className="note">{instructions}</p>}
+            {!open && instructions && <p className="text-warning">{instructions}</p>}
             {!open && line.notes && <p>{line.notes}</p>}
-            {missing.length > 0 && <button className="late edit-line" type="button" onClick={() => edit(line.id)}>Escolha: {missing.join(", ")}</button>}
+            {missing.length > 0 && <Button variant="text" color="error" className="block px-0 py-1 text-left" type="button" onClick={() => edit(line.id)}>Escolha: {missing.join(", ")}</Button>}
             {open && <Options menuItems={menuItems} line={line} update={replace} />}
           </section>
         })}
-        <button className="show-menu" type="button" onClick={() => setPage("menu")}>+ Mais itens</button>
+        <Button className="hidden max-[759px]:inline-flex" type="button" onClick={() => setPage("menu")}>+ Mais itens</Button>
       </section>
     </div>
-    <div className="entry-bottom">
+    <div className="max-h-[calc(var(--visible-height,100dvh)*.42)] overflow-y-auto bg-white border-0 border-t border-solid border-rule px-[var(--space)] pt-2 pb-[max(8px,env(safe-area-inset-bottom))] short:py-1">
       {notice}
-      {removed && <div className="undo-line" role="status">
+      {removed && <div className="mb-2 flex items-center justify-between gap-2.5" role="status">
         <span>{removed.line.name} removido</span>
-        <button type="button" disabled={saving || lines.length >= lineLimit} onClick={restore}>Desfazer</button>
+        <Button type="button" disabled={saving || lines.length >= lineLimit} onClick={restore}>Desfazer</Button>
       </div>}
-      <div className="entry-checkout">
-        {kiosk && <span className="pay-hint">Pague no caixa</span>}
-        <div className="modal-total" aria-live="polite">
-          <small>{missingLine ? "A partir de" : "Total"}{fee !== null && " · inclui " + money(fee) + " de entrega"}</small>
-          <strong>{money(total)}</strong>
+      <div className="flex items-center justify-end gap-6 max-[759px]:justify-between max-[759px]:gap-2 [&_button]:min-h-[54px] [&_button]:min-w-[200px] max-[759px]:[&_button]:max-w-[52%] max-[759px]:[&_button]:min-w-0 max-[759px]:[&_button]:px-2.5 short:[&_button]:min-h-12">
+        {kiosk && <span className="mr-auto text-muted max-[759px]:hidden">Pague no caixa</span>}
+        <div className="grid leading-tight" aria-live="polite">
+          <small className="text-sm font-normal text-muted">{missingLine ? "A partir de" : "Total"}{fee !== null && " · inclui " + money(fee) + " de entrega"}</small>
+          <strong className="text-[1.35rem] max-[759px]:text-[1.15rem]">{money(total)}</strong>
+          {kiosk && <small className="hidden text-[.85rem] max-[759px]:block">Pague no caixa</small>}
         </div>
-        {page === "details" && detailsOnly ? <button key="review-details" type="submit" className="primary" disabled={blocked || saving || !!issue}>{submitLabel}</button>
+        {page === "details" && detailsOnly ? <Button key="review-details" type="submit" variant="contained" color="primary" disabled={blocked || saving || !!issue}>{submitLabel}</Button>
           : page === "details" || (page === "menu" && lines.length > 0) ?
-          <button type="button" className="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</button>
-          : missingLine ? <button type="button" onClick={() => edit(missingLine.id)}>Completar item</button>
-          : issue && lines.length ? <button type="button" onClick={() => setPage("details")}>{detailsOnly !== undefined ? "Revisar dados" : "Revisar entrega"}</button>
-          : <button key="submit" type="submit" className="primary" disabled={blocked || saving || !lines.length}>
+          <Button type="button" variant="contained" color="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</Button>
+          : missingLine ? <Button type="button" onClick={() => edit(missingLine.id)}>Completar item</Button>
+          : issue && lines.length ? <Button type="button" onClick={() => setPage("details")}>{detailsOnly !== undefined ? "Revisar dados" : "Revisar entrega"}</Button>
+          : <Button key="submit" type="submit" variant="contained" color="primary" disabled={blocked || saving || !lines.length}>
             {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : submitLabel ?? "Adicionar à fila"}
-          </button>}
+          </Button>}
       </div>
     </div>
   </>

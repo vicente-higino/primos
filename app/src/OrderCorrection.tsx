@@ -5,13 +5,19 @@ import { cents, methods, type Method } from "./cash"
 import type { DeliveryPlan } from "./areas"
 import DeliveryFields from "./DeliveryFields"
 import { detailsIssue, orderDetails } from "./orderDetails"
-import { openDialog } from "./dialog"
 import type { RestaurantOrder } from "./domain"
 import { MenuPicker } from "./MenuPicker"
 import { draftTotal, previewLine } from "./recipes"
 import { money } from "./ticketLabels"
 import { reviewOrder } from "./review"
 import { TicketLine } from "./Ingredients"
+import Button from "@mui/material/Button"
+import Checkbox from "@mui/material/Checkbox"
+import Typography from "@mui/material/Typography"
+import { Field, Modal, SelectField } from "./ui"
+import { actionLine, entryForm, formRow, reviewContent, summaryClass } from "./styles"
+
+const checkAction = "flex min-h-12 cursor-pointer items-center gap-1"
 
 const labels = { edit: "Editar pedido", cancel: "Cancelar pedido", refund: "Reembolsar" }
 export type CorrectionAction = keyof typeof labels
@@ -71,42 +77,37 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
   }
   const history = <><p>Original · #{order.number} · {order.customer} · {money(order.total)}</p>
     {order.delivery && <p>{order.delivery.address} · Taxa de entrega {money(order.delivery.fee)}</p>}
-    <ul>{order.lines.map(l => <TicketLine demo={order.id.startsWith("demo-")} key={l.id} line={l} />)}</ul>
-    {initial.warnings.map((w,i) => <p className="late" key={i}>{w}</p>)}</>
-  return <dialog ref={openDialog} aria-labelledby={review ? "review-title" : "new-title"}
-    className={review ? "review" : "order-workspace"} onCancel={e => saving ? e.preventDefault() : close()}>
-    {!review ? <form noValidate className="new-order-modal" onKeyDown={e => {
+    <ul className="p-0">{order.lines.map(l => <TicketLine demo={order.id.startsWith("demo-")} key={l.id} line={l} />)}</ul>
+    {initial.warnings.map((w,i) => <p className="text-danger" key={i}>{w}</p>)}</>
+  return <Modal variant={review ? "card" : "workspace"} aria-labelledby={review ? "review-title" : "new-title"}
+    onCancel={e => saving ? e.preventDefault() : close()}>
+    {!review ? <form noValidate className={entryForm} onKeyDown={e => {
       if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault()
     }} onSubmit={e => { e.preventDefault(); setReview(true); setConfirmed(false); setError("") }}>
       <MenuPicker title={"Editar pedido #" + order.number} submitLabel="Revisar correção" lines={lines} menuItems={initial.items}
         summary={"#" + order.number + " · " + details.customer + " · " + money(order.total)} fee={order.delivery ? fee : null}
-        notice={initial.warnings.length ? <p className="late">Confira itens e opções em Dados antes de salvar.</p> : null}
+        notice={initial.warnings.length ? <p className="mb-2 text-danger">Confira itens e opções em Dados antes de salvar.</p> : null}
         newId={newId} update={setLines} total={total} issue={invalid} saving={false} blocked={!online} close={() => close()}
         detailsOnly={!itemsChanged}>
-        <label className="field-label">Nome ou identificação
-          <input value={details.customer} maxLength={160} onChange={e => setDetails({...details,customer:e.target.value})} />
-        </label>
-        {order.customerId && <small>As alterações valem só para este pedido. O cadastro do cliente será mantido.</small>}
+        <Field label="Nome ou identificação" value={details.customer} input={{ maxLength: 160 }}
+          onChange={e => setDetails({...details,customer:e.target.value})} />
+        {order.customerId && <small className="text-muted">As alterações valem só para este pedido. O cadastro do cliente será mantido.</small>}
         {delivery ? <DeliveryFields plan={plan} original={order.delivery} paid={order.paid} value={delivery}
           total={total} update={value => setDetails({...details, delivery:value, method:value.collection === "prepaid" ? method : null})} />
-          : <label className="field-label">Telefone (opcional)
-            <input type="tel" maxLength={24} value={details.phone} onChange={e => setDetails({...details,phone:e.target.value})} />
-          </label>}
-        {(!delivery || delivery.collection === "prepaid") && <>
-          <label className="field-label">Forma de pagamento
-            <select value={method ?? ""} disabled={!!order.receipt && deliveryOnly}
-              onChange={e => setDetails({...details, method:(e.target.value || null) as Method | null})}>
-              {!order.receipt && <option value="">Definir no caixa</option>}
-              {Object.entries(methods).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
-          </label>
-          {!order.receipt ? <small>A escolha será sugerida no Caixa. O pedido continua a receber.</small>
-            : deliveryOnly && <small>Altere um pagamento já registrado no Caixa ou em Pedidos.</small>}
-        </>}
-        <details><summary>Ver pedido original</summary>{history}</details>
+          : <Field label="Telefone (opcional)" type="tel" value={details.phone} input={{ maxLength: 24 }}
+            onChange={e => setDetails({...details,phone:e.target.value})} />}
+        {(!delivery || delivery.collection === "prepaid") && <SelectField label="Forma de pagamento" value={method ?? ""}
+          disabled={!!order.receipt && deliveryOnly}
+          hint={!order.receipt ? "A escolha será sugerida no Caixa. O pedido continua a receber."
+            : deliveryOnly && "Altere um pagamento já registrado no Caixa ou em Pedidos."}
+          onChange={e => setDetails({...details, method:(e.target.value || null) as Method | null})}>
+          {!order.receipt && <option value="">Definir no caixa</option>}
+          {Object.entries(methods).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+        </SelectField>}
+        <details><summary className={summaryClass}>Ver pedido original</summary>{history}</details>
       </MenuPicker>
-    </form> : <div className="review-content">
-      <h2 id="review-title" tabIndex={-1} autoFocus>{labels[action]} #{order.number}</h2>
+    </form> : <div className={reviewContent}>
+      <Typography variant="h2" id="review-title" tabIndex={-1} autoFocus>{labels[action]} #{order.number}</Typography>
       {action === "edit" ? <>
         <strong>{money(order.total)} → {money(total)}{itemsChanged && " · preços atuais"}</strong>
         <p>{details.customer} {(delivery?.phone || details.phone) && " · " + (delivery?.phone || details.phone)}</p>
@@ -114,42 +115,40 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
           Entrega · {money(order.delivery.fee)} → {money(fee)}{delivery.tendered && " · Troco para " + delivery.tendered}</p>}
         <p>{delivery && delivery.collection !== "prepaid" ? methods[delivery.collection] + " na entrega"
           : "No caixa · " + (method ? methods[method] : "A definir")}</p>
-        {itemsChanged && <ul>{lines.map(l => <TicketLine demo={false} key={l.id} line={{ ...l, ...previewLine(l, initial.items) }} />)}</ul>}
+        {itemsChanged && <ul className="p-0">{lines.map(l => <TicketLine demo={false} key={l.id} line={{ ...l, ...previewLine(l, initial.items) }} />)}</ul>}
         {itemsChanged && initial.warnings.length > 0 && history}
         {itemsChanged && order.status === "preparing" && <p role="alert">As estações afetadas vão conferir o preparo novamente.</p>}
         {itemsChanged && order.status === "ready" && <p role="alert">O pedido voltará ao preparo. Confira as alterações com a cozinha antes de embalar novamente.</p>}
-        {!itemsChanged && <small>Itens e preparo mantidos.</small>}
-        {cashChange !== null && <div className="form-row">
-          <label className="field-label">Valor recebido (R$)
-            <input inputMode="decimal" value={cashReceived} maxLength={15} placeholder="0,00"
-              onChange={e => { setCashReceived(e.target.value); setConfirmed(false) }} />
-          </label>
-          <button onClick={() => { setCashReceived(total.toFixed(2).replace(".", ",")); setConfirmed(false) }}>Valor exato</button>
+        {!itemsChanged && <small className="text-muted">Itens e preparo mantidos.</small>}
+        {cashChange !== null && <div className={`${formRow} items-end`}>
+          <Field label="Valor recebido (R$)" value={cashReceived} placeholder="0,00" input={{ inputMode: "decimal", maxLength: 15 }}
+            onChange={e => { setCashReceived(e.target.value); setConfirmed(false) }} />
+          <Button onClick={() => { setCashReceived(total.toFixed(2).replace(".", ",")); setConfirmed(false) }}>Valor exato</Button>
           {cashChange >= 0 && <strong role="status">Troco {money(cashChange / 100)}</strong>}
         </div>}
       </> : action === "cancel" ? <>
         <strong>{money(order.total)} → {money(0)}</strong>
         <p>O pedido sairá das filas de preparo e entrega. Avise a equipe.</p>
-      </> : <label className="field-label">Valor a devolver · até {money(order.receipt?.remaining ?? 0)}
-        <input inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setConfirmed(false) }} /></label>}
-      <label className="field-label">Motivo<input maxLength={240} value={reason} onChange={e => setReason(e.target.value)} /></label>
-      {issue && <p role="alert" className="late">{issue}</p>}
-      {replacesPayment && order.receipt && method && !issue && <label className="check-action">
-        <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
+      </> : <Field label={"Valor a devolver · até " + money(order.receipt?.remaining ?? 0)} value={amount} input={{ inputMode: "decimal" }}
+        onChange={e => { setAmount(e.target.value); setConfirmed(false) }} />}
+      <Field label="Motivo" value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+      {issue && <p role="alert" className="text-danger">{issue}</p>}
+      {replacesPayment && order.receipt && method && !issue && <label className={checkAction}>
+        <Checkbox color="success" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
         Confirmei {money(total)} em {methods[method]}. Estornar o registro em {methods[order.receipt.method]} e registrar em {methods[method]} no caixa, sem movimentar o banco.
       </label>}
-      {refund > 0 && order.receipt && !issue && <label className="check-action">
-        <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
+      {refund > 0 && order.receipt && !issue && <label className={checkAction}>
+        <Checkbox color="success" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
         Já devolvi {money(refund)} via {methods[order.receipt.method]}. Registrar no turno #{shiftId} sem movimentar o banco.
       </label>}
-      {error && <p role="alert" className="late">{error}</p>}
-      <div className="action-line">
-        <button disabled={saving} onClick={() => action === "edit" ? setReview(false) : close()}>Voltar</button>
-        <button className={action === "edit" ? "primary" : "caution"} onClick={save}
+      {error && <p role="alert" className="text-danger">{error}</p>}
+      <div className={actionLine}>
+        <Button disabled={saving} onClick={() => action === "edit" ? setReview(false) : close()}>Voltar</Button>
+        <Button variant={action === "edit" ? "contained" : "outlined"} color={action === "edit" ? "primary" : "error"} onClick={save}
           disabled={saving || !reason.trim() || !!issue || ((refund > 0 || replacesPayment) && !confirmed) || (action === "refund" && !refund)}>
           {saving ? "Registrando…" : action === "cancel" ? "Confirmar cancelamento" : action === "refund" ? "Registrar reembolso" : "Salvar correção"}
-        </button>
+        </Button>
       </div>
     </div>}
-  </dialog>
+  </Modal>
 }

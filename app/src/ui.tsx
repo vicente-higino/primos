@@ -1,4 +1,5 @@
-import { useId, type InputHTMLAttributes, type ReactNode } from "react"
+import { useId, type DialogHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react"
+import { openDialog } from "./dialog"
 import Button, { type ButtonProps } from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import NativeSelect, { type NativeSelectProps } from "@mui/material/NativeSelect"
@@ -97,4 +98,44 @@ export function Summary({ className = "", children }: { className?: string, chil
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p role="status" className="col-span-full py-12 text-center">{children}</p>
+}
+
+type ModalProps = Omit<DialogHTMLAttributes<HTMLDialogElement>, "ref" | "className" | "open"> & {
+  /** card: centred and padded. workspace: full screen. panel: no padding, for dialogs with their own header and footer. */
+  variant?: "card" | "workspace" | "panel"
+  className?: string
+}
+
+const modalBase = "overscroll-contain border-none text-inherit backdrop:bg-[#17221988]"
+const modalVariants = {
+  card: "max-h-[min(94dvh,var(--visible-height,100dvh))] w-[min(520px,95vw)] scroll-py-3 rounded-[10px] p-[22px] max-[660px]:p-4",
+  workspace: "m-0 h-[var(--visible-height,100dvh)] max-h-none w-full max-w-none overflow-hidden rounded-none p-0",
+  panel: "rounded-[10px] p-0",
+}
+
+/**
+ * Native modal dialog. openDialog keeps fields visible above the on-screen keyboard and
+ * closes on a backdrop tap; Escape fires onCancel.
+ */
+export function Modal({ variant = "card", className = "", children, ...props }: ModalProps) {
+  return <dialog ref={openDialog} {...props} className={`${modalBase} ${modalVariants[variant]} ${className}`}>
+    {children}
+  </dialog>
+}
+
+/** Close button for a dialog heading. */
+export function CloseButton({ label = "Fechar", ...props }: Omit<ButtonProps, "children"> & { label?: string }) {
+  return <Button type="button" aria-label={label} {...props} className={`text-[1.4rem] leading-none ${props.className ?? ""}`}>×</Button>
+}
+
+/** − count + stepper with 48 px buttons. */
+export function Stepper({ value, name, decrease, increase, canDecrease = true, canIncrease = true, decreaseLabel, increaseLabel, className = "" }: {
+  value: number, name: string, decrease: () => void, increase: () => void, canDecrease?: boolean, canIncrease?: boolean
+  decreaseLabel?: string, increaseLabel?: string, className?: string
+}) {
+  return <div className={`flex items-center gap-3 ${className}`}>
+    <Button type="button" className="w-12 p-0 text-[1.25rem]" disabled={!canDecrease} aria-label={decreaseLabel ?? "Diminuir " + name} onClick={decrease}>−</Button>
+    <span className="min-w-[2ch] text-center">{value}</span>
+    <Button type="button" className="w-12 p-0 text-[1.25rem]" disabled={!canIncrease} aria-label={increaseLabel ?? "Aumentar " + name} onClick={increase}>+</Button>
+  </div>
 }

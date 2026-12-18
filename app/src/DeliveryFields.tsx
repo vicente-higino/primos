@@ -6,6 +6,10 @@ import { quote } from "./areas"
 import type { Delivery, DeliveryInput } from "./delivery"
 import { cents } from "./cash"
 import { money } from "./ticketLabels"
+import Button from "@mui/material/Button"
+import Checkbox from "@mui/material/Checkbox"
+import { Field, SelectField } from "./ui"
+import { formRow } from "./styles"
 
 export default function DeliveryFields({ value, update, total, plan, original, paid }: {
   plan: DeliveryPlan
@@ -16,44 +20,43 @@ export default function DeliveryFields({ value, update, total, plan, original, p
   const change = (cents(value.tendered) ?? 0) - Math.round(total * 100)
   const newAddress = !original || moved(value, original)
   const suggested = quote(plan, value.point, value.areaId)
-  const fee = <label className="field-label">Taxa de entrega (R$)<input required inputMode="decimal" value={value.fee}
-    onChange={e => update({ ...value, fee: e.target.value, manualFee:!!original })} /></label>
-  return <fieldset className="delivery-fields">
-    <legend>Dados da entrega</legend>
-    <label className="field-label">Telefone<input required type="tel" maxLength={24} value={value.phone}
-      onChange={e => update({ ...value, phone: e.target.value })} /></label>
+  const fee = <Field label="Taxa de entrega (R$)" required value={value.fee} input={{ inputMode: "decimal" }}
+    onChange={e => update({ ...value, fee: e.target.value, manualFee:!!original })} />
+  // "delivery-fields" sizes the embedded map until the map controls are migrated.
+  return <fieldset className="delivery-fields m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-0 p-0">
+    <legend className="pb-3 text-[1.12rem] font-bold">Dados da entrega</legend>
+    <Field label="Telefone" required type="tel" value={value.phone} input={{ maxLength: 24 }}
+      onChange={e => update({ ...value, phone: e.target.value })} />
     <AddressEditor value={value} plan={plan} update={update} />
-    <label className="field-label">Referência (opcional)<input maxLength={160} value={value.reference}
-      onChange={e => update({ ...value, reference: e.target.value })} /></label>
+    <Field label="Referência (opcional)" value={value.reference} input={{ maxLength: 160 }}
+      onChange={e => update({ ...value, reference: e.target.value })} />
     {!!plan.version && newAddress && <AreaPicker plan={plan} value={value} update={update} editing={!!original} />}
     {original ? <>
       {fee}
-      {!!plan.version && value.manualFee && suggested.resolved && <button type="button"
-        onClick={()=>update({...value, manualFee:false, fee:(suggested.feeCents/100).toFixed(2)})}>Usar taxa da área</button>}
+      {!!plan.version && value.manualFee && suggested.resolved && <Button type="button"
+        onClick={()=>update({...value, manualFee:false, fee:(suggested.feeCents/100).toFixed(2)})}>Usar taxa da área</Button>}
       {!!plan.version && newAddress && suggested.resolved && cents(value.fee) !== suggested.feeCents &&
-        <p className="late">Taxa manual diferente da área. Confira antes de salvar.</p>}
-      <small>Taxa só deste pedido. Horário combinado {new Date(original.arrival).toLocaleTimeString("pt-BR", {hour:"2-digit",minute:"2-digit"})}.</small>
-      {newAddress && <label className="address-time">
-        <input type="checkbox" checked={!!value.reschedule} onChange={e => update({ ...value, reschedule: e.target.checked })} />
+        <p className="text-danger">Taxa manual diferente da área. Confira antes de salvar.</p>}
+      <small className="text-muted">Taxa só deste pedido. Horário combinado {new Date(original.arrival).toLocaleTimeString("pt-BR", {hour:"2-digit",minute:"2-digit"})}.</small>
+      {newAddress && <label className="flex min-h-12 cursor-pointer items-center gap-1">
+        <Checkbox color="success" checked={!!value.reschedule} onChange={e => update({ ...value, reschedule: e.target.checked })} />
         Atualizar previsão para {value.minutes} min a partir de agora. Desmarcado mantém o horário combinado.
       </label>}
-    </> : !plan.version && <div className="form-row">
+    </> : !plan.version && <div className={formRow}>
       {fee}
-      <label className="field-label">Chegada em (min)<input required type="number" inputMode="numeric" min={1} max={1440} value={value.minutes || ""}
-        onChange={e => update({ ...value, minutes: Number(e.target.value) })} /></label>
+      <Field label="Chegada em (min)" required type="number" value={value.minutes || ""} input={{ inputMode: "numeric", min: 1, max: 1440 }}
+        onChange={e => update({ ...value, minutes: Number(e.target.value) })} />
     </div>}
-    <label className="field-label">Recebimento<select value={value.collection} disabled={paid}
+    <SelectField label="Recebimento" value={value.collection} disabled={paid}
+      hint={paid && "Para cobrar na entrega, estorne primeiro o pagamento no Caixa."}
       onChange={e => update({ ...value, collection: e.target.value as DeliveryInput["collection"], tendered: "" })}>
       <option value="prepaid">No caixa antes da saída</option>
       <option value="cash">Dinheiro na entrega</option>
       <option value="pix">Pix na entrega</option>
       <option value="card">Cartão na entrega</option>
-    </select></label>
-    {paid && <small>Para cobrar na entrega, estorne primeiro o pagamento no Caixa.</small>}
-    {value.collection === "cash" && <label className="field-label">Troco para (R$)
-      <input inputMode="decimal" placeholder="Em branco para valor exato" value={value.tendered}
-        onChange={e => update({ ...value, tendered: e.target.value })} />
-      {change >= 0 && value.tendered && <small>Levar {money(change / 100)} de troco</small>}
-    </label>}
+    </SelectField>
+    {value.collection === "cash" && <Field label="Troco para (R$)" placeholder="Em branco para valor exato" value={value.tendered}
+      input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}
+      hint={change >= 0 && value.tendered && `Levar ${money(change / 100)} de troco`} />}
   </fieldset>
 }

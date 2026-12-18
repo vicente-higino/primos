@@ -6,6 +6,7 @@ import { draftTotal, previewLine, type Draft } from "./recipes"
 import { ApiError, submitKioskOrder } from "./api"
 import { money } from "./ticketLabels"
 import { MenuPicker } from "./MenuPicker"
+import { entryForm } from "./styles"
 import "./Kiosk.css"
 
 type Service = "Dine in" | "Pickup"
@@ -93,7 +94,7 @@ function KioskSale({ menu, online, newId, initial, finish, cancel }: Props & {
   return <form className="kiosk-sale" noValidate autoComplete="off" onSubmit={send} onKeyDown={event => {
     if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
   }}>
-    <div className="new-order-modal" inert={blocked || saving}>
+    <div className={entryForm} inert={blocked || saving}>
       <MenuPicker kiosk newId={newId} menuItems={stale ? catalog.items : menu.items} lines={lines} update={update}
         summary={service === "Pickup" ? "Para levar" : "Comer aqui"} saving={saving} total={total}
         blocked={!online || blocked} close={() => setPrompt("cancel")} fee={null} issue=""

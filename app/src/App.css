@@ -38,8 +38,8 @@ button:disabled:where(:not([class*="Mui"])) { cursor: default; color: #596059; b
 .primary { background: var(--accent); color: white; border-color: transparent; }
 .primary:hover:enabled { background: #922811; }
 .heading, .stations, .summary, .alert,
-.modal-heading, .menu-picker-item,
-.quantity-control, .modal-total, .modal-actions {
+.modal-heading,
+.modal-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -49,18 +49,17 @@ button:disabled:where(:not([class*="Mui"])) { cursor: default; color: #596059; b
 .brand { font: 900 1.4rem 'Arial Black', Arial, sans-serif; letter-spacing: -.06em; }
 .brand span { color: var(--accent); }
 .online, .ready { color: var(--green); }
-.late, .alert, .modal-error { color: #a32913; }
+.late, .alert { color: #a32913; }
 .queue { width: min(92%, 1600px); margin: 28px auto; }
 .heading { margin-bottom: 22px; }
 .stations, .summary { justify-content: flex-start; flex-wrap: wrap; }
 .stations { gap: 8px; }
 .stations b { margin-left: 6px; }
-:where(.stations, .stock-filter, .entry-heading, .categories) button[aria-pressed=true]:enabled {
+:where(.stations, .stock-filter) button[aria-pressed=true]:enabled {
   background: #273129; color: white; border-color: #273129;
 }
 .summary { color: var(--muted); font-size: .9rem; padding: 16px 0; }
 .summary { gap: 6px 20px; }
-.note { display: block; color: #8a4407; }
 .empty { grid-column: 1/-1; padding: 48px 0; text-align: center; }
 .alert { background: #fff0ea; padding: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 
@@ -73,10 +72,7 @@ dialog { color: inherit; border: none; border-radius: 10px; padding: 22px; width
 dialog::backdrop { background: #17221988; }
 .modal-close { font-size: 1.4rem; line-height: 1; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.menu-picker-item { padding: 10px 0; border-bottom: 1px solid var(--rule); }
-.menu-item-info small { display: block; color: var(--muted); }
 
-.modal-total { font-size: 1.15rem; }
 .modal-actions { position: sticky; bottom: -22px; background: white; padding: 10px 0; border-top: 1px solid var(--rule); }
 
 dialog { scroll-padding-block: 12px; }
@@ -87,26 +83,9 @@ dialog { scroll-padding-block: 12px; }
   .heading { flex-wrap: wrap; margin-bottom: 14px; }
   .form-row { grid-template-columns: 1fr; }
   dialog { padding: 16px; }
-  .menu-picker-item, .modal-actions { flex-wrap: wrap; }
-  .quantity-control { margin-left: auto; }
+  .modal-actions { flex-wrap: wrap; }
   .modal-actions button { flex: auto; }
 }
-.customize summary { cursor: pointer; padding: 13px 0; font-weight: 650; color: var(--green); }
-
-
-.draft-line { min-width: 0; overflow-wrap: anywhere; }
-.draft-line { border-block-start: 2px solid var(--green); padding-bottom: 12px; }
-.draft-line .menu-picker-item { padding: 4px 0; border: none; }
-.edit-line { text-align: left; border: 0; padding: 4px 0; }
-.edit-line small, .customize small { display: block; font-weight: 400; color: var(--muted); }
-
-.categories { display: flex; flex-wrap: wrap; gap: 8px; }
-.categories button { padding-inline: 9px; font-size: .92rem; flex-grow: 1; }
-.component-choices, .multiple { min-width: 0; padding: 8px 12px; border: 1px solid var(--rule); margin: 12px 0; }
-.component-choices legend, .multiple legend { font-weight: 700; padding: 0 5px; }
-.customize .multiple label { justify-content: flex-start; min-height: 48px; }
-.multiple input { width: 22px; min-height: 22px; accent-color: var(--green); }
-.multiple small { margin-left: auto; }
 .filter-result { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .terminal .heading { flex-wrap: wrap; min-height: 48px; }
 .terminal .delivery-tabs, .cash-layout { clear: both; }
@@ -119,8 +98,6 @@ dialog { scroll-padding-block: 12px; }
 .action-line { justify-content: space-between; flex-wrap: wrap; margin-block: 12px; }
 .action-line:empty { display: none; }
 .check-action input { width: 24px; flex: none; }
-.review-content { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
-.review-content li { display: flex; gap: 10px; }
 .heading { flex-wrap: wrap; }
 
 button, summary { -webkit-tap-highlight-color: rgba(22, 81, 53, .12); }

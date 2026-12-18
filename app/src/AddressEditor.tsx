@@ -4,6 +4,9 @@ import { addressText, numberKey, savedDraft, type AddressDraft, type AddressMatc
 import { locate, type DeliveryPlan, type Point } from "./areas"
 import type { DeliveryInput } from "./delivery"
 import { LocalMap, Suggestions } from "./LocalMap"
+import Button from "@mui/material/Button"
+import { Field } from "./ui"
+import { summaryClass } from "./styles"
 
 const approximate = "Local aproximado. Confira a rua, o número e o ponto."
 const mapped = "Número encontrado no mapa. Confira antes de confirmar."
@@ -30,12 +33,12 @@ function Entrance({ match, number, point, previous, saved }: {
     } catch { setError("Não foi possível salvar a entrada. Confira a conexão.") }
     finally { setBusy(false) }
   }
-  return <details className="entrance-save">
-    <summary>Salvar ou corrigir entrada</summary>
-    <label className="field-label">Nome da entrada<input maxLength={60} disabled={busy} value={label} onChange={e=>setLabel(e.target.value)} /></label>
-    <p>O mesmo nome atualiza o ponto para pedidos futuros. Use outro nome para um segundo portão.</p>
-    <button type="button" disabled={!label.trim() || busy} onClick={remember}>Salvar entrada para a equipe</button>
-    {error && <p role="alert">{error}</p>}
+  return <details>
+    <summary className={summaryClass}>Salvar ou corrigir entrada</summary>
+    <Field label="Nome da entrada" disabled={busy} value={label} input={{ maxLength: 60 }} onChange={e=>setLabel(e.target.value)} />
+    <p className="my-2.5">O mesmo nome atualiza o ponto para pedidos futuros. Use outro nome para um segundo portão.</p>
+    <Button type="button" className="w-full" disabled={!label.trim() || busy} onClick={remember}>Salvar entrada para a equipe</Button>
+    {error && <p role="alert" className="text-danger">{error}</p>}
   </details>
 }
 
@@ -114,12 +117,11 @@ export function AddressEditor({ value, update, plan }: {
       match && numberKey(next)!=="S/N" ? undefined : point)
   }
   return <>
-    <div className="address-search" onBlur={e => {
+    <div className="relative min-w-0" onBlur={e => {
       if (!e.currentTarget.contains(e.relatedTarget)) setSearching(false)
     }}>
-      <label className="field-label">Endereço
-        <input required maxLength={240} placeholder="Rua e bairro ou endereço completo" autoComplete="off" value={text}
-          onFocus={() => setSearching(!match)}
+      <Field label="Endereço" required placeholder="Rua e bairro ou endereço completo" autoComplete="off" value={text}
+          input={{ maxLength: 240 }} onFocus={() => setSearching(!match)}
           onKeyDown={e => {
             if (e.key === "Escape" && searching) { e.preventDefault(); setSearching(false) }
           }}
@@ -128,34 +130,33 @@ export function AddressEditor({ value, update, plan }: {
             setAdjust(false)
             save({ text: e.target.value, number: match ? "" : number, extra })
           }} />
-      </label>
       {searching && query.length >= 3 && <Suggestions key={query + "|" + requested} query={query} number={requested}
         choose={select} close={() => setSearching(false)} />}
     </div>
     {match && <strong>{[match.district, match.city].filter(Boolean).join(" · ") || "Bairro não identificado"}</strong>}
-    <div className="address-parts">
-      <label className="field-label">Número<input placeholder="12A" maxLength={24} value={number}
-        onChange={e => changeNumber(e.target.value)} /></label>
-      <label className="field-label">Complemento<input maxLength={80} placeholder="Apto, bloco…" value={extra}
-        onChange={e => save({ ...draft, extra: e.target.value }, point, false)} /></label>
+    <div className="grid grid-cols-[minmax(76px,30%)_minmax(0,1fr)] gap-2.5">
+      <Field label="Número" placeholder="12A" value={number} input={{ maxLength: 24 }}
+        onChange={e => changeNumber(e.target.value)} />
+      <Field label="Complemento" placeholder="Apto, bloco…" value={extra} input={{ maxLength: 80 }}
+        onChange={e => save({ ...draft, extra: e.target.value }, point, false)} />
     </div>
-    <div className="entrance-actions">
-      <button type="button" aria-pressed={numberKey(number)==="S/N"} onClick={()=>changeNumber(numberKey(number)==="S/N" ? "" : "S/N")}>Sem número</button>
-      {match && !pending && <button type="button" aria-pressed={adjust} onClick={()=>setAdjust(!adjust)}>{adjust ? "Cancelar ajuste" : "Ajustar entrada"}</button>}
+    <div className="flex flex-wrap gap-2 [&_button]:flex-[1_1_130px] [&_button]:aria-pressed:border-ok [&_button]:aria-pressed:bg-ok [&_button]:aria-pressed:text-white">
+      <Button type="button" aria-pressed={numberKey(number)==="S/N"} onClick={()=>changeNumber(numberKey(number)==="S/N" ? "" : "S/N")}>Sem número</Button>
+      {match && !pending && <Button type="button" aria-pressed={adjust} onClick={()=>setAdjust(!adjust)}>{adjust ? "Cancelar ajuste" : "Ajustar entrada"}</Button>}
     </div>
     {adjust && <p role="status">Toque na entrada para mover o ponto sem alterar o endereço.</p>}
-    {draft.entrances?.map(row => <button type="button" key={row.label} onClick={()=>select(row)}>Entrada · {row.label}</button>)}
+    {draft.entrances?.map(row => <Button type="button" key={row.label} onClick={()=>select(row)}>Entrada · {row.label}</Button>)}
     <LocalMap areas={plan.areas} points={point ? [point] : []} mark={mark} />
     {pending ? <p role="status">Localizando…</p> : review ?
-      <div className="address-review">
+      <div className="grid gap-2 [overflow-wrap:anywhere]">
         <p role="status">{review}</p><b>{value.address}</b>
-        {point && <button type="button" disabled={text.trim().length < 3} onClick={() => save({ ...draft, review: undefined }, point, false)}>Confirmar ponto</button>}
+        {point && <Button type="button" variant="contained" color="success" disabled={text.trim().length < 3} onClick={() => save({ ...draft, review: undefined }, point, false)}>Confirmar ponto</Button>}
       </div> : point && <strong role="status">Ponto marcado · {value.address}</strong>}
     {draft.label && !review && <strong role="status">Entrada da equipe · {draft.label}</strong>}
     {point && match?.city && match.district && !pending && !review && number.trim() && numberKey(number)!=="S/N" &&
       <Entrance key={value.address+point.lat+":"+point.lng} match={match} point={point} number={number} previous={draft.label ?? draft.correctionLabel}
         saved={label=>{if(latest.current.draft===draft) save({...draft,label},point,false)}} />}
-    {(point || draft.entrances) && <button type="button" onClick={() => { setAdjust(false); save({text,number,extra,match}) }}>
-      Remover ponto e escolher manualmente</button>}
+    {(point || draft.entrances) && <Button type="button" onClick={() => { setAdjust(false); save({text,number,extra,match}) }}>
+      Remover ponto e escolher manualmente</Button>}
   </>
 }

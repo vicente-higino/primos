@@ -2,7 +2,6 @@ import CustomerBook from "./CustomerBook"
 import { OrderCorrection, type CorrectionAction, type Correct } from "./OrderCorrection"
 import type { Customer, Address } from "./customers"
 import { reviewOrder } from "./review"
-import { openDialog } from "./dialog"
 import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
 import { terminals, terminalLabels, type Terminal } from "./terminals"
@@ -34,7 +33,8 @@ import "./App.css"
 import Alert from "@mui/material/Alert"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Brand, Field, ScreenCard, SelectField } from "./ui"
+import { Brand, Field, Modal, ScreenCard, SelectField } from "./ui"
+import { actionLine, entryForm, formRow, reviewContent } from "./styles"
 import { Connection, Notice, Operator, Page, PageFooter, TerminalTitle, TopBar, ViewNav, type ConnectionState, type NavItem } from "./Shell"
 import KitchenDisplay from "./KitchenDisplay"
 
@@ -474,10 +474,10 @@ function App() {
       {change && <OrderCorrection {...change} plan={plan} menu={menu} newId={createLocalId} online={apiState === "online"}
         deliveryOnly={dispatch} shiftId={cash && !cash.closedAt ? cash.id : undefined}
         close={done => { if (done) setChangedNumber(change.order.number); setChange(undefined) }} />}
-      {showNewOrder && <dialog className="order-workspace" ref={openDialog} aria-labelledby="new-title" onCancel={event => {
+      {showNewOrder && <Modal variant="workspace" aria-labelledby="new-title" onCancel={event => {
         if (savingOrder) event.preventDefault()
         else setShowNewOrder(false)
-      }}><form noValidate className="new-order-modal" onKeyDown={event => {
+      }}><form noValidate className={entryForm} onKeyDown={event => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
       }} onSubmit={createOrder}>
         <MenuPicker startDetails={dispatch || !!profile} key={(cartMenu ?? menu).version} menuItems={items} lines={draft} update={lines => {
@@ -488,52 +488,47 @@ function App() {
           issue={issue} saving={savingOrder} blocked={apiState !== "online" || stale}
           close={() => setShowNewOrder(false)}
           notice={<>
-            {stale && <div className="alert" role="alert">O cardápio mudou. Confira o total após atualizar.
-              <button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</button>
-            </div>}
-            {apiError && <p className="modal-error" role="alert">{apiError}</p>}
+            {stale && <Notice severity="warning" role="alert"
+              action={<Button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</Button>}>O cardápio mudou. Confira o total após atualizar.</Notice>}
+            {apiError && <p className="mb-2 text-danger" role="alert">{apiError}</p>}
           </>}>
-          {!terminal && <div className="action-line">
-            <button type="button" onClick={() => setBook(true)} disabled={savingOrder}>{profile ? "Trocar cliente" : "Buscar cliente"}</button>
-            {profile && <button type="button" onClick={() => {
+          {!terminal && <div className={actionLine}>
+            <Button type="button" onClick={() => setBook(true)} disabled={savingOrder}>{profile ? "Trocar cliente" : "Buscar cliente"}</Button>
+            {profile && <Button type="button" onClick={() => {
               setProfile(undefined); setCustomer(""); setDelivery(plan.version ? locate(plan,blankDelivery) : blankDelivery)
-            }}>Desvincular</button>}
+            }}>Desvincular</Button>}
           </div>}
-          <label className="field-label">Nome ou identificação<input readOnly={!!profile} value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" /></label>
-          <div className="form-row">
-            {!counter && <label className="field-label">Canal
-              <select value={source} onChange={event => setSource(event.target.value as OrderSource)}>
-                {Object.entries(sourceLabels).filter(([id]) => !dispatch || id !== "Kiosk").map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-              </select>
-            </label>}
-            {!dispatch && <label className="field-label">Tipo
-              <select value={orderType} onChange={event => setOrderType(event.target.value as RestaurantOrder["orderType"])}>
-                {Object.entries(typeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-              </select>
-            </label>}
+          <Field label="Nome ou identificação" readOnly={!!profile} value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" />
+          <div className={formRow}>
+            {!counter && <SelectField label="Canal" value={source} onChange={event => setSource(event.target.value as OrderSource)}>
+              {Object.entries(sourceLabels).filter(([id]) => !dispatch || id !== "Kiosk").map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </SelectField>}
+            {!dispatch && <SelectField label="Tipo" value={orderType} onChange={event => setOrderType(event.target.value as RestaurantOrder["orderType"])}>
+              {Object.entries(typeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </SelectField>}
           </div>
           {shipping && <DeliveryFields plan={plan} value={delivery} update={setDelivery} total={total} />}
         </MenuPicker>
-      </form></dialog>}
+      </form></Modal>}
       {book && !terminal && <CustomerBook orders={orders} online={apiState === "online"} close={() => setBook(false)}
         initial={profile} select={selectCustomer} seed={{ name:customer, phone:delivery.phone, addresses:delivery.address
           ? [{ label:"Casa", address:delivery.address, reference:delivery.reference }] : [] }} />}
-      {repeat && repeating && <dialog ref={openDialog} aria-labelledby="repeat-title" onCancel={() => setProposal(undefined)}>
-        <div className="review-content">
-          <h2 id="repeat-title">Repetir #{repeat.number}</h2>
-          {!!draft.length && <strong className="late">Ao continuar, o rascunho atual será substituído.</strong>}
+      {repeat && repeating && <Modal aria-labelledby="repeat-title" onCancel={() => setProposal(undefined)}>
+        <div className={reviewContent}>
+          <Typography variant="h2" id="repeat-title">Repetir #{repeat.number}</Typography>
+          {!!draft.length && <strong className="text-danger">Ao continuar, o rascunho atual será substituído.</strong>}
           <p>Pedido anterior · {money(repeat.total)}. Confira os preços de hoje e as opções antes de enviar.</p>
           {repeating.lines.map(line => <p key={line.id}>{line.quantity}× {line.name} · {money(previewLine(line,repeating.items).price*line.quantity)}
             {line.notes && " · " + line.notes}</p>)}
-          {repeating.warnings.map((w,i) => <strong key={i} className="late">{w}</strong>)}
+          {repeating.warnings.map((w,i) => <strong key={i} className="text-danger">{w}</strong>)}
           <strong>Itens disponíveis · {money(draftTotal(repeating.lines,repeating.items))}</strong>
           {repeat.orderType === "Delivery" && <p>Confirme endereço, taxa e recebimento em Dados.</p>}
-          <div className="action-line">
-            <button onClick={() => setProposal(undefined)}>Voltar</button>
-            <button className="primary" disabled={savingOrder || apiState !== "online"} onClick={acceptRepeat}>Revisar no pedido</button>
+          <div className={actionLine}>
+            <Button onClick={() => setProposal(undefined)}>Voltar</Button>
+            <Button variant="contained" color="primary" disabled={savingOrder || apiState !== "online"} onClick={acceptRepeat}>Revisar no pedido</Button>
           </div>
         </div>
-      </dialog>}
+      </Modal>}
     </div>
   )
 }
