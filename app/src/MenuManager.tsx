@@ -1,6 +1,6 @@
 import SearchField from "./SearchField"
 import { normalize } from "./search"
-import { ChoiceEditor, Components, RecipeEditor, Routing } from "./MenuComposition"
+import { ChoiceEditor, Components, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
 import { useState, type FormEvent } from "react"
 import { publishProduct } from "./api"
 import type { Menu, MenuItem, Portion, Option } from "./catalog"
@@ -100,11 +100,13 @@ function ProductEditor({ edit, menu, close, online }: {
               } })} />
           </label>)}
         </details>
-        <details open={!item.id && !item.components}>
-          <summary className={editorSummary}>Receita base · {parts.length}</summary>
-          <RecipeEditor station={item.station} parts={parts} update={setParts} removals />
-        </details>
-        <ChoiceEditor item={item} patch={patch} />
+        <IngredientCatalog ingredients={menu.ingredients ?? []}>
+          <details open={!item.id && !item.components}>
+            <summary className={editorSummary}>Receita base · {parts.length}</summary>
+            <RecipeEditor station={item.station} parts={parts} update={setParts} removals />
+          </details>
+          <ChoiceEditor item={item} patch={patch} />
+        </IngredientCatalog>
       </div>
       <div className={`${edge} max-h-[32dvh] overflow-auto border-0 border-t border-solid border-rule`}>
         {(error || stale || !online) && <p className="text-danger" role="alert">{!online ? "Servidor indisponível" : stale ? "O cardápio mudou. Feche e reabra o produto." : error}</p>}

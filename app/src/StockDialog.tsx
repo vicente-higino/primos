@@ -6,8 +6,8 @@ import { Field as TextField, Modal, SelectField } from "./ui"
 import { checkLabel, formRow } from "./styles"
 import { request } from "./api"
 import { money } from "./ticketLabels"
-import type { Portion } from "./catalog"
-import { ingredientKey, units, availableQuantity, type Inventory, type StockItem, type Purchase, type Supplier } from "./stock"
+import type { CatalogIngredient } from "./catalog"
+import { units, availableQuantity, type Inventory, type StockItem, type Purchase, type Supplier } from "./stock"
 
 export type Operation =
   | { action:"opening" }
@@ -33,7 +33,7 @@ function Field({label,value,update,numeric,optional=false,limit=160}:{
 }
 
 export default function StockDialog({data,operation,options,online,close,stale}:{
-  data:Inventory; operation:Operation; options:Portion[]; online:boolean; close:(saved?:boolean)=>void; stale:boolean
+  data:Inventory; operation:Operation; options:CatalogIngredient[]; online:boolean; close:(saved?:boolean)=>void; stale:boolean
 }) {
   const {action} = operation
   const supplier = operation.action === "supplier" ? operation.supplier : undefined
@@ -69,11 +69,11 @@ export default function StockDialog({data,operation,options,online,close,stale}:
   let body: ReactNode
   if (action === "opening") body = <>
     <SelectField label="Ingrediente da receita" value={source} onChange={e=>{
-      const s=e.target.value as string, part=options.find(o=>ingredientKey(o.name,o.unit)===s)
-      setSource(s); setName(part?.name ?? ""); setUnit(part?.unit ?? "un")
+      const s=e.target.value as string, entry=options.find(o=>String(o.id)===s)
+      setSource(s); setName(entry?.name ?? ""); setUnit(entry?.unit ?? "un")
     }}>
       <option value="">Outro ingrediente</option>
-      {options.map(p=> <option key={ingredientKey(p.name,p.unit)} value={ingredientKey(p.name,p.unit)}>{p.name} · {p.unit}</option>)}
+      {options.map(o=> <option key={o.id} value={o.id}>{o.name} · {o.unit}</option>)}
     </SelectField>
     {!source && <>
       <Field label="Nome do ingrediente" value={name} update={setName}/>
@@ -81,7 +81,7 @@ export default function StockDialog({data,operation,options,online,close,stale}:
         {units.map(u=><option key={u}>{u}</option>)}
       </SelectField>
     </>}
-    <p>Use o mesmo nome e unidade da receita. Informe o saldo físico incluindo as reservas dos pedidos em preparo.</p>
+    <p>{source ? "O ingrediente passa a ser reservado pelos pedidos." : "Ingredientes usados nas receitas aparecem na lista acima."} Informe o saldo físico incluindo as reservas dos pedidos em preparo.</p>
     {amountField}
   </>
   else if (action === "supplier") body = <>
@@ -132,7 +132,8 @@ export default function StockDialog({data,operation,options,online,close,stale}:
     try {
       await request("/api/inventory",{method:"POST",body:JSON.stringify({
         action:action === "movement" ? kind : action, version:data.version,
-        id:action === "supplier" ? supplier?.id : purchase?.id ?? id, name,contact,active,supplierId,
+        id:action === "opening" ? (source ? Number(source) : undefined) : action === "supplier" ? supplier?.id : purchase?.id ?? id,
+        name,contact,active,supplierId,
         unit,minimum,cost,quantity,reference,reason,total,
       })})
       close(true)

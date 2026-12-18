@@ -1,4 +1,6 @@
-import type { Group, MenuItem, Option, Portion } from "./catalog"
+import { createContext, useContext, type ReactNode } from "react"
+import type { CatalogIngredient, Group, MenuItem, Option, Portion } from "./catalog"
+import { normalize } from "./search"
 import { stations, type Station } from "./domain"
 import { stationNames } from "./ticketLabels"
 import { usesHalves } from "./recipes"
@@ -28,17 +30,34 @@ function StationPicker({ value, onChange, label, className }: {
   </PlainSelect>
 }
 
+const Catalog = createContext<CatalogIngredient[]>([])
+const catalogList = "ingredient-catalog"
+
+/** Shares the ingredient catalog with every recipe in the product editor and offers its names while typing. */
+export function IngredientCatalog({ ingredients, children }: { ingredients: CatalogIngredient[]; children: ReactNode }) {
+  return <Catalog.Provider value={ingredients}>
+    <datalist id={catalogList}>{ingredients.map(i => <option key={i.id} value={i.name}>{i.unit}</option>)}</datalist>
+    {children}
+  </Catalog.Provider>
+}
+
 type EditablePart = Portion & { removable?: boolean }
 export function RecipeEditor({ parts, update, station, removals }: {
   parts: EditablePart[]; update: (parts: EditablePart[]) => void; station: Station; removals?: boolean
 }) {
+  const catalog = useContext(Catalog)
   function change(index: number, fields: Partial<EditablePart>) {
-    update(replace(parts, index, { ...parts[index], ...fields }))
+    const next = { ...parts[index], ...fields }
+    const named = catalog.filter(i => normalize(i.name) === normalize(next.name))
+    // Typing a known name adopts its unit. Choosing another unit makes a new ingredient.
+    if (fields.name !== undefined && named.length && !named.some(i => i.unit === next.unit)) next.unit = named[0].unit
+    next.ingredientId = named.find(i => i.unit === next.unit)?.id
+    update(replace(parts, index, next))
   }
   return <>
     {parts.map((p, i) => <div className="grid grid-cols-[minmax(0,1fr)_95px_100px_auto] gap-2 border-0 border-t border-solid border-rule py-2 max-[660px]:grid-cols-[1fr_1fr_auto]" key={i}>
       <PlainInput className="max-[660px]:col-span-full" required label={`Ingrediente ${i+1}`} placeholder="Ingrediente" value={p.name}
-        input={{ maxLength: 100 }} onChange={e => change(i, { name: e.target.value })} />
+        input={{ maxLength: 100, list: catalogList }} onChange={e => change(i, { name: e.target.value })} />
       <PlainInput required label={`Quantidade ${i+1}`} type="number" value={p.amount || ""}
         input={{ inputMode: "decimal", step: "0.001", min: "0.001", max: "100000" }} onChange={e => change(i, { amount: Number(e.target.value) })} />
       <PlainSelect label={`Unidade ${i+1}`} value={p.unit} onChange={e => change(i, { unit: e.target.value as Portion["unit"] })}>
@@ -47,6 +66,7 @@ export function RecipeEditor({ parts, update, station, removals }: {
       <Button type="button" color="error" className={removeButton} aria-label={`Excluir ingrediente ${i+1}`} onClick={() => update(parts.filter((_, index) => i !== index))}>×</Button>
       <StationPicker className="col-[1/2] max-[660px]:col-span-full" label={`Estação do ingrediente ${i+1}`} value={p.station} onChange={s => change(i, { station: s })} />
       {removals && <label className={`${checkLabel} col-[2/-1] text-[.9rem] max-[660px]:col-span-full`}><Checkbox color="success" checked={!!p.removable} onChange={e => change(i, { removable: e.target.checked })} /> Permitir retirada</label>}
+      {p.name.trim() && p.ingredientId === undefined && <small className="col-span-full text-warning" role="status">Novo ingrediente: “{p.name.trim()}” em {p.unit} entra no cadastro ao publicar. Confira o nome se ele já existe.</small>}
     </div>)}
     <Button type="button" onClick={() => update([...parts, ingredient(station)])}>+ Ingrediente</Button>
   </>

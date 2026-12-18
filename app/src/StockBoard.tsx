@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { request } from "./api"
 import type { Menu } from "./catalog"
-import { availableQuantity, ingredientKey, movementLabels, recipeList, type Inventory } from "./stock"
+import { availableQuantity, movementLabels, recipeIngredients, type Inventory } from "./stock"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { money } from "./ticketLabels"
@@ -68,7 +68,9 @@ export default function StockBoard({menu,online}:{menu:Menu; online:boolean}) {
   const list = (low ? below : items).filter(i=>normalize(i.name).includes(search))
   const vendors = suppliers.filter(s=>normalize(s.name+" "+s.contact).includes(search))
   const purchasing = purchases.filter(p=>p.closed===closed)
-  const options = recipeList(menu.items).filter(p=>!items.some(i=>i.key===ingredientKey(p.name,p.unit)))
+  // Untracked catalog rows that the current menu uses. Old names no recipe uses stay out of the way.
+  const used = recipeIngredients(menu.items)
+  const options = data.catalog.filter(c=>used.has(c.id))
   const canBuy = !!items.length && suppliers.some(s=>s.active)
   return <section className="grid grid-cols-[minmax(0,1fr)] gap-4 [&>article+article]:-mt-4">
     <PageHeading title="Estoque" className="mb-0!">

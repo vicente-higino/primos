@@ -56,13 +56,14 @@ export function requirements(lines: Pick<OrderLine,"quantity"|"parts">[]) {
   return result
 }
 
-export function recipeList(items: MenuItem[]) {
-  const parts = new Map<string,Portion>()
+/** Catalog IDs the menu's recipes use. */
+export function recipeIngredients(items: MenuItem[]) {
+  const ids = new Set<number>()
   for (const i of items) for (const p of [...i.parts,...i.extras.flatMap(e => e.parts),
     ...i.groups.flatMap(g => g.options.flatMap(o => o.parts))]) {
-    if (p.amount) parts.set(ingredientKey(p.name,p.unit),p)
+    if (p.amount && p.ingredientId !== undefined) ids.add(p.ingredientId)
   }
-  return [...parts.values()].sort((a,b) => a.name.localeCompare(b.name,"pt-BR"))
+  return ids
 }
 
 // Derive stock badges on the response only. Never overwrite published availability.
