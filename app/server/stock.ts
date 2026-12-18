@@ -81,6 +81,27 @@ export async function consume(tx: Tx, audit: Audit, orderId: string) {
   await bumpStock(tx)
 }
 
+/**
+ * Put back the ingredients of cancelled units that returned to stock unused, such as closed drinks.
+ * Never returns more than this order's net consumption, so repeated or oversized returns cannot inflate stock.
+ */
+export async function returnConsumed(tx: Tx, audit: Audit, orderId: string, lines: Pick<OrderLine,"quantity"|"parts">[], reason: string) {
+  const need = requirements(lines)
+  if (!need.size) return 0
+  const net = await tx.stockMovement.groupBy({ by:["ingredientId"], where:{ orderId, kind:{ in:["consume","return"] } }, _sum:{ delta:true } })
+  const items = await tx.ingredient.findMany({ where:{ key:{ in:[...need.keys()] } } })
+  let returned = 0
+  for (const item of items) {
+    const consumed = (net.find(row => row.ingredientId === item.id)?._sum.delta ?? new Prisma.Decimal(0)).negated()
+    const delta = Prisma.Decimal.min(new Prisma.Decimal(need.get(item.key)!).div(1000), consumed)
+    if (delta.lte(0)) continue
+    await move(tx,audit,item,{ kind:"return", orderId, delta, reason })
+    returned++
+  }
+  if (returned) await bumpStock(tx)
+  return returned
+}
+
 // Start tracking accepted, still-unpacked tickets when the manager enters the opening count.
 export async function openingReservations(tx: Tx, audit: Audit, item: Ingredient) {
   const orders = await tx.order.findMany({where:{canceledAt:null,status:{in:["new","preparing"]}},

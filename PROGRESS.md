@@ -336,6 +336,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Added per-item stock returns when cancelling a prepared order (owner request). The cancel review shows **Devolver ao estoque** with a counter per order line. The server validates the counts against each line and returns the recipe ingredients of those units from the order's snapshot as `return` movements, capped by the order's net consumption. Prepared and discarded food stays consumed. Before preparation the choice has no effect, and the reservation is released as before. The new returns suite passed, with 31 unit tests and the inventory, corrections, details, approval, hono and http suites on fresh databases. Lint and build passed. No migration needed. No browser check.
+
 - 2026-12-18 — At the owner's request, allowed cancellations and refunds, by permission or counter approval, on dedicated Caixa and Delivery terminals. Caixa and Entregas now show **Cancelar pedido**, kept apart from frequent actions. The approval suite covers an approved cancel on a Caixa terminal and the delivery-only limit on a Delivery terminal. 31 unit tests and the approval, corrections, roles, hono and http suites passed on fresh databases. Lint and build passed. No browser check. No migration needed.
 
 - 2026-12-18 — Applied migration 202612180003_counter_approval to the restaurant database after a backup in app/data/pre-milestone-40-*.dump. Row counts, staff records and the six existing corrections are unchanged. New PIN and approver columns start empty, and Prisma reports the schema up to date. Restart the API to run Milestones 39 and 40.

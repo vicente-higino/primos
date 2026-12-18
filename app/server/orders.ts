@@ -1,4 +1,4 @@
-import { consume, reserve, lockStock } from "./stock.ts"
+import { consume, reserve, lockStock, returnConsumed } from "./stock.ts"
 import { isDeepStrictEqual } from "node:util"
 import { balance } from "./balance.ts"
 import { cents } from "../src/cash.ts"
@@ -11,7 +11,7 @@ import type { Product, MenuItem } from "../src/catalog.ts"
 import { prepare, type Part } from "../src/recipes.ts"
 import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
-import { stations, type NewRestaurantOrder, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
+import { stations, type NewRestaurantOrder, type OrderLine, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
 import { db } from "./db.ts"
 
 type Audit = { actor?: string; deviceId: string }
@@ -367,6 +367,17 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         receipt: payment && { id: payment.id, method: payment.method } })), beforeTotal: row.total, afterTotal, refund,
       ...(refund.gt(0) && typeof shiftId === "number" ? { shiftId, paymentId: payment?.id, method: payment?.method } : {}) } })
     if (priced || action === "cancel") await reserve(tx,audit,orderId,priced?.lines ?? [],true)
+    // Prepared units the staff marked as returned unused. Food made from them stays consumed.
+    if (action === "cancel" && Array.isArray(body.returns) && body.returns.length) {
+      const counts = new Map<string, number>()
+      for (const entry of body.returns as { lineId: string; quantity: number }[]) counts.set(entry.lineId, (counts.get(entry.lineId) ?? 0) + entry.quantity)
+      const units = [...counts].map(([lineId, quantity]) => {
+        const line = row.lines.find(l => l.id === lineId)
+        if (!line || quantity > line.quantity) throw new CorrectionError("Confira as quantidades devolvidas ao estoque.")
+        return { quantity, parts: Array.isArray(line.parts) ? line.parts as OrderLine["parts"] : [] }
+      })
+      await returnConsumed(tx, audit, orderId, units, "Devolvido no cancelamento · " + reason)
+    }
     if (priced) {
       await reroute(tx, orderId, before, priced.lines, audit)
       await tx.orderLine.deleteMany({ where: { orderId } })

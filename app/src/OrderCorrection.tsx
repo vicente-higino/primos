@@ -14,7 +14,7 @@ import { TicketLine } from "./Ingredients"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { Field, Modal, SelectField } from "./ui"
+import { Field, Modal, SelectField, Stepper } from "./ui"
 import { actionLine, entryForm, formRow, reviewContent, summaryClass } from "./styles"
 
 const checkAction = "flex min-h-12 cursor-pointer items-center gap-1"
@@ -41,6 +41,9 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
   const [confirmed, setConfirmed] = useState(false)
   const [approver, setApprover] = useState("")
   const [pin, setPin] = useState("")
+  // Units per line that went back to stock unused, for cancelling an order whose ingredients were already used.
+  const [returns, setReturns] = useState<Record<string, number>>({})
+  const prepared = action === "cancel" && order.status === "ready" && !!menu.stockVersion
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const { delivery, method } = details
@@ -71,6 +74,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
         orderId: order.id, revision: order.revision, deliveryVersion: order.delivery?.version ?? null,
         status: order.status, paymentId: order.receipt?.id ?? null, reason, action, shiftId, amount, confirmed,
         approval: needsApproval ? { login: approver.trim().toLowerCase(), pin } : undefined,
+        returns: prepared ? Object.entries(returns).filter(([, quantity]) => quantity > 0).map(([lineId, quantity]) => ({ lineId, quantity })) : undefined,
         details: action === "edit" ? details : undefined, total, cashReceived: cashChange !== null ? cashReceived : undefined,
         order: !itemsChanged ? undefined : { id: order.id, source: order.source, customer: details.customer,
           orderType: order.orderType, createdAt: order.createdAt, promisedAt: order.promisedAt, status: "new",
@@ -146,6 +150,20 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
         <Checkbox color="success" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
         Já devolvi {money(refund)} via {methods[order.receipt.method]}. Registrar no turno #{shiftId} sem movimentar o banco.
       </label>}
+      {prepared && <fieldset className="m-0 grid min-w-0 gap-2 border-0 border-t border-solid border-rule p-0 pt-3">
+        <legend className="float-left mb-1 w-full font-bold">Devolver ao estoque</legend>
+        <p className="text-muted">O pedido já foi preparado, então os ingredientes continuam baixados. Marque só o que voltou intacto ao estoque, como bebidas fechadas. O que foi preparado e descartado fica como consumo.</p>
+        {order.lines.map(line => {
+          const count = returns[line.id] ?? 0
+          const set = (value: number) => setReturns({ ...returns, [line.id]: value })
+          return <div key={line.id} className="flex flex-wrap items-center justify-between gap-2.5 border-0 border-t border-solid border-rule py-2 [overflow-wrap:anywhere]">
+            <span>{line.quantity}× {line.name}<small className="block text-muted">{count ? "Devolver " + count + " de " + line.quantity : "Não devolver"}</small></span>
+            <Stepper className="ml-auto" value={count} name={line.name} canDecrease={count > 0} canIncrease={count < line.quantity}
+              decreaseLabel={"Devolver menos " + line.name} increaseLabel={"Devolver mais " + line.name}
+              decrease={() => set(count - 1)} increase={() => set(count + 1)} />
+          </div>
+        })}
+      </fieldset>}
       {needsApproval && <fieldset className="m-0 grid min-w-0 gap-3 border-0 border-t border-solid border-rule p-0 pt-3">
         <legend className="float-left mb-1 w-full font-bold">Aprovação no balcão</legend>
         <p className="text-muted">Sua função não permite esta ação. Peça a quem pode aprovar para digitar o próprio usuário e PIN nesta tela.</p>

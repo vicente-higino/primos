@@ -39,7 +39,9 @@ const snapshot = {
 // A second employee's login and PIN, when the requester lacks the cancel or refund permission.
 const approval = z.object({ login: z.string().max(32), pin: z.string().regex(/^\d{4,8}$/) }).optional()
 const correction = z.discriminatedUnion("action", [
-  z.object({ ...snapshot, action: z.literal("cancel"), approval }),
+  z.object({ ...snapshot, action: z.literal("cancel"), approval,
+    // Units of each line that went back to stock unused, when the order was already prepared.
+    returns: z.array(z.object({ lineId: z.string().max(100), quantity: z.int().positive().max(1000) })).max(100).optional() }),
   z.object({ ...snapshot, action: z.literal("refund"), amount: money, approval }),
   z.object({
     ...snapshot, action: z.literal("edit"), order: order.optional(), total: z.number().optional(),
