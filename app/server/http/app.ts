@@ -13,6 +13,7 @@ import { registerAccess } from "./auth.ts"
 import { registerCatalog } from "./catalog.ts"
 import { InputError, type Env } from "./context.ts"
 import { registerManagement } from "./management.ts"
+import { registerAddresses, registerBaseMap } from "./maps.ts"
 import { registerOrders } from "./orders.ts"
 import { registerQueue } from "./queue.ts"
 import { registerSettlement } from "./settlement.ts"
@@ -66,13 +67,18 @@ export function createApp(options: {
   app.use("*", async (c, next) => {
     await next()
     if (c.res !== RESPONSE_ALREADY_SENT)
-      for (const [key, value] of Object.entries(headers)) c.res.headers.set(key, value)
+      for (const [key, value] of Object.entries(headers)) {
+        if (key === "content-type" && c.res.headers.has(key) && !c.res.headers.get(key)?.startsWith("application/json")) continue
+        if (key === "cache-control" && c.res.headers.has(key)) continue
+        c.res.headers.set(key, value)
+      }
   })
   app.get("/api/health", async (c, next) => {
     if (c.req.method === "HEAD") return next()
     await options.checkDatabase()
     return c.json({ ok: true, database: "connected", demo: options.demo, terminals })
   })
+  registerBaseMap(app)
   registerAccess(app, options.pairingCodeHash)
   // Hono otherwise maps HEAD to GET, including the long-lived stream.
   app.use("/api/*", async (c, next) => {
@@ -85,6 +91,7 @@ export function createApp(options: {
     return RESPONSE_ALREADY_SENT
   })
   registerQueue(app)
+  registerAddresses(app)
   registerCatalog(app)
   registerOrders(app)
   registerSettlement(app)

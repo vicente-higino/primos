@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 36 is software verified. Milestone 35 is next.** Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 36 is software verified. Milestone 35 is in progress.** Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -195,7 +195,7 @@ Replace manual HTTP dispatch and unchecked request casts in `app/server/index.ts
 
 References for implementation include the [Hono Node adapter](https://hono.dev/docs/getting-started/nodejs), [Hono agent guidance](https://hono.dev/docs/agents/), [Zod parsing and type inference](https://zod.dev/basics) and [Zod skill](https://github.com/anivar/zod-skill).
 
-### Milestone 35 — Offline maps and delivery order entry (next)
+### Milestone 35 — Offline maps and delivery order entry (in progress)
 
 - [ ] Replace the fixed Jardim América map with MapLibre GL JS and locally hosted vector tiles covering metropolitan Rio de Janeiro. Load tiles as users pan and zoom. Bundle styles, fonts, icons and attribution locally. Include streets, buildings, parks, waterways and landmarks where data permits. Document map data imports and updates.
 - [ ] Build a local address index for search and reverse geocoding. Keep customer addresses and coordinates on the restaurant network. Support accent-insensitive search and distinguish duplicate street names by neighborhood and municipality.
@@ -233,6 +233,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Imported the OSM France Rio state extract into ignored app/data/maps. Generated 16,048 tiles, 69,548 street/locality entries and 2,846 reverse lookup cells. Four incomplete administrative boundaries were skipped. Checked server types, duplicate streets, accent-insensitive matches and a mapped number. UI integration is next.
 
 - 2026-12-18 — Milestone 36 software verification complete. Build, lint, 26 unit tests, eight isolated PostgreSQL integration scenarios and eight Chrome scripts passed on the final code. The private listener shared snapshots and SSE over a virtual adapter. Physical phone and restaurant Wi-Fi checks remain open. Existing uncommitted development host and TLS edits are outside the migration. Next is Milestone 35 for offline maps and delivery entry.
 
