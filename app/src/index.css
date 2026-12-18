@@ -39,9 +39,12 @@
     -moz-osx-font-smoothing: grayscale;
     font-optical-sizing: auto;
   }
+  /* Reserve the scrollbar space so locking scroll under a modal, or a list growing past
+     the screen, does not shift the layout sideways. Overlay scrollbars reserve nothing. */
+  html { scrollbar-gutter: stable; }
+  html:has(dialog[open]) { overflow: hidden; }
   body { min-width: 320px; min-height: 100vh; }
   #root { min-height: 100vh; }
-  body:has(dialog[open]) { overflow: hidden; }
 
   /* Native controls that MUI does not render. MUI elements set their own focus ring in theme.ts. */
   :focus-visible { outline: 3px solid #1476d1; outline-offset: 2px; }
