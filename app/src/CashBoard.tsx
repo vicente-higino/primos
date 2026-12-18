@@ -10,6 +10,7 @@ import { cents, methods, type CashCommand, type Drawer, type Method } from "./ca
 import type { RestaurantOrder } from "./domain"
 import { canOperateShift, permissions, type Employee } from "./staff"
 import { money, typeLabels } from "./ticketLabels"
+import { TicketLine } from "./Ingredients"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { CloseButton, Field, FilterButton, FilterGroup, Modal, PageHeading } from "./ui"
@@ -82,6 +83,13 @@ function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
     {value !== null && <div className={ledgerLine}><b>Diferença</b><strong>{money(value / 100 - drawer.expected)}</strong></div>}
     <Button type="submit" variant="contained" color="primary" disabled={value === null}>Confirmar fechamento</Button>
   </form>
+}
+
+/** The order's items with choices and kitchen notes, scrolling when long. */
+function Items({ order }: { order: RestaurantOrder }) {
+  return <ul className="m-0 max-h-[30dvh] overflow-auto overscroll-contain border-0 border-y border-solid border-rule p-0 py-2">
+    {order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}
+  </ul>
 }
 
 /** Edit and cancel for one order; cancel is kept apart as a destructive action. */
@@ -202,6 +210,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                         <Typography variant="h2" id="receive-title">Receber #{current.number} · {current.customer}</Typography>
                         <CloseButton disabled={busy} onClick={() => setSelected("")} />
                       </div>
+                      <Items order={current} />
                       <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit} />
                       {error && <p className="text-danger" role="alert">{error}</p>}
                       <OrderActions order={current} access={access} disabled={busy} open={action => { setSelected(""); correct(current, action) }} />
@@ -220,6 +229,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                   <CloseButton onClick={() => setOtherId("")} />
                 </div>
                 <p>{typeLabels[other.orderType]} · {money(other.total)} · {other.paid ? "Pago" : "A receber"}</p>
+                <Items order={other} />
                 <OrderActions order={other} access={access} open={action => { setOtherId(""); correct(other, action) }} />
               </div>
             </Modal>}
