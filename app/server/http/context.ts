@@ -6,7 +6,7 @@ import type { permissions } from "../../src/staff.ts"
 import type { Station } from "../../src/domain.ts"
 import type { Terminal } from "../../src/terminals.ts"
 
-type Env = {
+export type Env = {
   Bindings: HttpBindings
   Variables: {
     device: { id: string; station: Station | null; terminal: Terminal | null }

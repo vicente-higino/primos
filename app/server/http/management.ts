@@ -1,0 +1,78 @@
+import { z } from "zod"
+import { movementLabels, units } from "../../src/stock.ts"
+import { db } from "../db.ts"
+import { changeInventory, inventory } from "../inventory.ts"
+import { ordersChanged } from "../live.ts"
+import { manage, managerData } from "../manager.ts"
+import { restoreDemoOrders } from "../orders.ts"
+import { cursor, key, version } from "./common.ts"
+import { operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
+
+const login = z.string()
+const password = z.string().optional()
+const role = z.enum(["manager", "cashier", "attendant", "kitchen"])
+const management = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("add"), login, role, password }),
+  z.object({ action: z.literal("reset"), login, password }),
+  z.object({ action: z.literal("disable"), login }),
+  z.object({ action: z.literal("role"), login, role }),
+  z.object({ action: z.literal("revokeSession"), id: key }),
+  z.object({ action: z.literal("revokeDevice"), id: z.string() }),
+  z.object({ action: z.literal("rename"), id: z.string(), name: z.string() }),
+])
+const query = z.object({
+  item: cursor, before: cursor,
+  kind: z.string().refine(k => !k || Object.hasOwn(movementLabels, k)).optional(),
+})
+const quantity = z.string().regex(/^\d{1,9}([.,]\d{1,3})?$/)
+const cost = z.string().regex(/^\d{1,9}([.,]\d{1,6})?$/)
+const total = z.string().regex(/^\d{1,9}([.,]\d{1,2})?$/)
+const stock = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("supplier"), version, id: key.optional(), name: z.string(), contact: z.string(), active: z.boolean() }),
+  z.object({ action: z.literal("opening"), version, name: z.string(), unit: z.enum(units), minimum: quantity, cost, quantity }),
+  z.object({ action: z.literal("configure"), version, id: key, minimum: quantity, cost, reason: z.string() }),
+  z.object({ action: z.literal("receipt"), version, id: key, quantity, reference: z.string() }),
+  z.object({ action: z.literal("purchase"), version, id: key, quantity, supplierId: key, total, reference: z.string() }),
+  z.object({ action: z.literal("closePurchase"), version, id: key, reason: z.string() }),
+  z.object({ action: z.enum(["count", "waste", "spoilage", "add", "remove"]), version, id: key, quantity, reason: z.string() }),
+])
+
+function manager(c: RequestContext) {
+  const { actor, deviceId } = operator(c, "manage", true)
+  return { login: actor, deviceId, hash: c.var.sessionHash }
+}
+
+export function registerManagement(app: Api, demo: boolean) {
+  app.get("/api/manager", async c => c.json(await managerData(manager(c))))
+  app.post("/api/manager", async c => {
+    const identity = manager(c)
+    const result = await manage(parse(management, await readJson(c)), identity)
+    ordersChanged()
+    return c.json(result)
+  })
+  app.get("/api/inventory", async c => {
+    operator(c, "manage", true)
+    const { before, kind, item } = parse(query, c.req.query(), "Selecione um registro.", 409)
+    return c.json(await inventory(before, kind, item))
+  })
+  app.post("/api/inventory", async c => {
+    const { actor, deviceId } = operator(c, "manage", true)
+    const body = parse(stock, await readJson(c), "Confira os campos e as casas decimais.", 409)
+    await changeInventory(body, { actor, deviceId })
+    ordersChanged()
+    return c.json({ ok: true })
+  })
+  app.post("/api/demo/reset", async c => {
+    operator(c, "manage", true)
+    if (await db.ingredient.count()) return c.json({ error: "O controle de estoque impede a restauração." }, 409)
+    if (await db.cashShift.count()) return c.json({ error: "O histórico do caixa impede a restauração." }, 409)
+    if (!demo) return c.json({ error: "A restauração só está disponível na base de demonstração." }, 403)
+    try {
+      const orders = await restoreDemoOrders()
+      ordersChanged()
+      return c.json(orders)
+    } catch {
+      return c.json({ error: "Could not restore demo orders" }, 500)
+    }
+  })
+}

@@ -1,5 +1,21 @@
 import { Hono } from "hono"
+import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response"
 import { terminals } from "../../src/terminals.ts"
+import { CashError } from "../cash.ts"
+import { CustomerError } from "../customers.ts"
+import { DeliveryError } from "../delivery.ts"
+import { InventoryError } from "../inventory.ts"
+import { subscribe } from "../live.ts"
+import { ManagementError } from "../manager.ts"
+import { MenuConflict, MenuInvalid } from "../menu.ts"
+import { CorrectionError } from "../orders.ts"
+import { registerAccess } from "./auth.ts"
+import { registerCatalog } from "./catalog.ts"
+import { InputError, type Env } from "./context.ts"
+import { registerManagement } from "./management.ts"
+import { registerOrders } from "./orders.ts"
+import { registerQueue } from "./queue.ts"
+import { registerSettlement } from "./settlement.ts"
 
 export function jsonHeaders(tls: boolean) {
   return {
@@ -12,13 +28,62 @@ export function jsonHeaders(tls: boolean) {
   }
 }
 
-export function createApp(options: { demo: boolean; tls: boolean; checkDatabase: () => Promise<unknown> }) {
-  const app = new Hono()
+const duplicates = new Map([
+  ["/api/orders", "An order with this id or number already exists"],
+  ["/api/inventory", "Cadastro já existente."],
+  ["/api/delivery", "Motoboy já cadastrado."],
+  ["/api/cash", "Caixa já aberto ou pagamento já registrado."],
+])
+
+export function createApp(options: {
+  demo: boolean; tls: boolean; pairingCodeHash: Buffer; checkDatabase: () => Promise<unknown>
+}) {
+  const app = new Hono<Env>()
   const headers = jsonHeaders(options.tls)
-  app.onError((_, c) => c.json({ error: "Serviço temporariamente indisponível" }, 503, headers))
-  app.get("/api/health", async c => {
-    await options.checkDatabase()
-    return c.json({ ok: true, database: "connected", demo: options.demo, terminals }, 200, headers)
+  app.notFound(c => c.json({ error: "Not found" }, 404))
+  app.onError((error, c) => {
+    const path = c.req.path
+    if (error instanceof InputError) return c.json({ error: error.message }, error.status)
+    if (error instanceof MenuConflict) {
+      const message = path === "/api/menu" ? "Reabra o produto antes de publicar."
+        : path === "/api/corrections" ? "Reabra o pedido." : "Revise o pedido."
+      return c.json({ error: "O cardápio mudou. " + message }, 409)
+    }
+    if (error instanceof MenuInvalid || error instanceof DeliveryError)
+      return c.json({ error: error.message }, path === "/api/orders" || path === "/api/menu" ? 400 : 409)
+    if (error instanceof CorrectionError || error instanceof CashError || error instanceof InventoryError
+      || error instanceof ManagementError || error instanceof CustomerError)
+      return c.json({ error: error.message }, 409)
+    const duplicate = duplicates.get(path)
+    if (duplicate && "code" in error && error.code === "P2002") return c.json({ error: duplicate }, 409)
+    return c.json({ error: "Serviço temporariamente indisponível" }, 503)
   })
+
+  app.use("*", async (c, next) => {
+    await next()
+    if (c.res !== RESPONSE_ALREADY_SENT)
+      for (const [key, value] of Object.entries(headers)) c.res.headers.set(key, value)
+  })
+  app.get("/api/health", async (c, next) => {
+    if (c.req.method === "HEAD") return next()
+    await options.checkDatabase()
+    return c.json({ ok: true, database: "connected", demo: options.demo, terminals })
+  })
+  registerAccess(app, options.pairingCodeHash)
+  // Hono otherwise maps HEAD to GET, including the long-lived stream.
+  app.use("/api/*", async (c, next) => {
+    if (c.req.method === "HEAD") return c.notFound()
+    await next()
+  })
+  app.get("/api/events", c => {
+    const { device, staff, sessionHash } = c.var
+    subscribe(c.env.outgoing, device.id, staff ? sessionHash : undefined)
+    return RESPONSE_ALREADY_SENT
+  })
+  registerQueue(app)
+  registerCatalog(app)
+  registerOrders(app)
+  registerSettlement(app)
+  registerManagement(app, options.demo)
   return app
 }
