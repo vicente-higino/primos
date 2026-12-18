@@ -135,7 +135,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         {filter}
         {accounts.map(account => <div className={`${managementRow} border-t`} key={account.login}>
           <div><b>{account.login}{login === account.login && " · Você"}</b>
-            <small>{account.role.name} · {account.enabled ? "Ativa" : "Desativada"}</small>
+            <small>{account.role.name} · {account.enabled ? "Ativa" : "Desativada"}{account.pin && (account.pinLocked ? " · PIN bloqueado" : " · Com PIN de aprovação")}</small>
           </div>
           {account.login !== login && <div className={rowActions}>
             <Button onClick={() => ask({ title: "Alterar função de " + account.login, description: "As sessões atuais serão encerradas.",
@@ -143,6 +143,9 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
             <Button onClick={() => ask({ title: "Definir nova senha para " + account.login,
               description: "A conta ficará ativa com uma nova senha. As sessões anteriores serão encerradas.",
               command: { action: "reset", login: account.login } })}>{account.enabled ? "Redefinir senha" : "Reativar"}</Button>
+            {account.pin && <Button onClick={() => ask({ title: "Limpar PIN de " + account.login + "?",
+              description: "A pessoa não poderá aprovar no balcão até definir um novo PIN. Isso também desbloqueia o PIN.",
+              command: { action: "clearPin", login: account.login } })}>Limpar PIN</Button>}
             {account.enabled && <Button color="error" className="ms-2 max-[760px]:ms-0 max-[760px]:mt-1.5" onClick={() => ask({ title: "Desativar " + account.login + "?", description: "O acesso será interrompido em todas as telas. O histórico será mantido.",
               command: { action: "disable", login: account.login } })}>Desativar</Button>}
           </div>}

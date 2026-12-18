@@ -18,6 +18,7 @@ import type { Drawer } from "./cash"
 import StaffLogin from "./StaffLogin"
 import { permissions, type Employee } from "./staff"
 import { canOpenManagement } from "./permissions"
+import PinButton from "./PinDialog"
 import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
 import OrdersBoard from "./OrdersBoard"
@@ -279,7 +280,9 @@ function App() {
   if (!staff) return <ScreenCard><p role="status">Carregando acesso…</p></ScreenCard>
   const access = permissions(staff)
   const cashier = access["cash.operate"] || access["cash.allShifts"]
-  const operator = <Operator name={staff.login} role={staff.role.name} logout={logout} />
+  const operator = <Operator name={staff.login} role={staff.role.name} logout={logout}>
+    {!terminal && (access["orders.cancel"] || access["orders.refund"]) && <PinButton />}
+  </Operator>
   // Roles without the order queue get the customer-free kitchen board, or nothing to do on this screen.
   if (!access["orders.view"]) return <div>
     <TopBar><Brand /><Connection state={apiState} />{operator}</TopBar>
@@ -476,6 +479,7 @@ function App() {
 
       {change && <OrderCorrection {...change} plan={plan} menu={menu} newId={createLocalId} online={apiState === "online"}
         deliveryOnly={dispatch} shiftId={cash && !cash.closedAt ? cash.id : undefined}
+        needsApproval={change.action !== "edit" && !access[change.action === "cancel" ? "orders.cancel" : "orders.refund"]}
         close={done => { if (done) setChangedNumber(change.order.number); setChange(undefined) }} />}
       {showNewOrder && <Modal variant="workspace" aria-labelledby="new-title" onCancel={event => {
         if (savingOrder) event.preventDefault()

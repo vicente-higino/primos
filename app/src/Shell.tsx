@@ -58,9 +58,10 @@ export function ViewNav<View extends string>({ items, active, select }: {
   </nav>
 }
 
-export function Operator({ name, role, logout }: { name: string, role: string, logout: () => void }) {
+export function Operator({ name, role, logout, children }: { name: string, role: string, logout: () => void, children?: ReactNode }) {
   return <div className="ml-auto flex items-center gap-3 text-[.9rem] [overflow-wrap:anywhere] max-[540px]:w-full max-[540px]:justify-between">
     <span>{name} · {role}</span>
+    {children}
     <Button onClick={logout}>Sair</Button>
   </div>
 }

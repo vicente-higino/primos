@@ -23,7 +23,9 @@ const labels = { edit: "Editar pedido", cancel: "Cancelar pedido", refund: "Reem
 export type CorrectionAction = keyof typeof labels
 export type Correct = (order: RestaurantOrder, action: CorrectionAction) => void
 
-export function OrderCorrection({ action, order, menu, plan, newId, shiftId, online, close, deliveryOnly }: {
+export function OrderCorrection({ action, order, menu, plan, newId, shiftId, online, close, deliveryOnly, needsApproval = false }: {
+  /** Cancel or refund by someone without the permission: another employee approves with login and PIN. */
+  needsApproval?: boolean
   plan: DeliveryPlan
   deliveryOnly: boolean
   action: CorrectionAction; order: RestaurantOrder; menu: Menu; newId: () => string; shiftId?: number
@@ -37,6 +39,8 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
   const [amount, setAmount] = useState("")
   const [cashReceived, setCashReceived] = useState("")
   const [confirmed, setConfirmed] = useState(false)
+  const [approver, setApprover] = useState("")
+  const [pin, setPin] = useState("")
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const { delivery, method } = details
@@ -66,13 +70,14 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
       await request("/api/corrections", { method: "POST", body: JSON.stringify({
         orderId: order.id, revision: order.revision, deliveryVersion: order.delivery?.version ?? null,
         status: order.status, paymentId: order.receipt?.id ?? null, reason, action, shiftId, amount, confirmed,
+        approval: needsApproval ? { login: approver.trim().toLowerCase(), pin } : undefined,
         details: action === "edit" ? details : undefined, total, cashReceived: cashChange !== null ? cashReceived : undefined,
         order: !itemsChanged ? undefined : { id: order.id, source: order.source, customer: details.customer,
           orderType: order.orderType, createdAt: order.createdAt, promisedAt: order.promisedAt, status: "new",
           menuVersion: initial.version, total, lines: lines.map(l => ({ ...l, stations: previewLine(l, initial.items).stations })) },
       }) })
       close(true)
-    } catch (e) { setError(e instanceof Error ? e.message : "Falha ao registrar.") }
+    } catch (e) { setError(e instanceof Error ? e.message : "Falha ao registrar."); setPin("") }
     finally { setSaving(false) }
   }
   const history = <><p>Original · #{order.number} · {order.customer} · {money(order.total)}</p>
@@ -141,12 +146,22 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
         <Checkbox color="success" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
         Já devolvi {money(refund)} via {methods[order.receipt.method]}. Registrar no turno #{shiftId} sem movimentar o banco.
       </label>}
+      {needsApproval && <fieldset className="m-0 grid min-w-0 gap-3 border-0 border-t border-solid border-rule p-0 pt-3">
+        <legend className="float-left mb-1 w-full font-bold">Aprovação no balcão</legend>
+        <p className="text-muted">Sua função não permite esta ação. Peça a quem pode aprovar para digitar o próprio usuário e PIN nesta tela.</p>
+        <Field label="Usuário de quem aprova" autoComplete="off" value={approver}
+          input={{ autoCapitalize: "none", spellCheck: false, maxLength: 32 }} onChange={e => setApprover(e.target.value)} />
+        <Field label="PIN" type="password" autoComplete="off" value={pin}
+          input={{ inputMode: "numeric", pattern: "[0-9]*", maxLength: 8, enterKeyHint: "done" }}
+          onChange={e => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))} />
+      </fieldset>}
       {error && <p role="alert" className="text-danger">{error}</p>}
       <div className={actionLine}>
         <Button disabled={saving} onClick={() => action === "edit" ? setReview(false) : close()}>Voltar</Button>
         <Button variant={action === "edit" ? "contained" : "outlined"} color={action === "edit" ? "primary" : "error"} onClick={save}
-          disabled={saving || !reason.trim() || !!issue || ((refund > 0 || replacesPayment) && !confirmed) || (action === "refund" && !refund)}>
-          {saving ? "Registrando…" : action === "cancel" ? "Confirmar cancelamento" : action === "refund" ? "Registrar reembolso" : "Salvar correção"}
+          disabled={saving || !reason.trim() || !!issue || ((refund > 0 || replacesPayment) && !confirmed) || (action === "refund" && !refund)
+            || (needsApproval && (!approver.trim() || pin.length < 4))}>
+          {saving ? "Registrando…" : needsApproval ? "Confirmar com aprovação" : action === "cancel" ? "Confirmar cancelamento" : action === "refund" ? "Registrar reembolso" : "Salvar correção"}
         </Button>
       </div>
     </div>}
