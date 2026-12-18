@@ -336,6 +336,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Caixa dialogs list the order's items with choices and kitchen notes, scrolling when long (owner request). Type check, lint and build passed. No browser check.
+
 - 2026-12-18 — Caixa lists now open dialogs (owner request). Tapping an order to receive opens its payment form with Editar and Cancelar. Tapping another open order opens Editar and Cancelar, with Cancelar set apart. Tapping a completed order opens the refund review directly. A successful payment closes the dialog and shows the confirmation on the panel. Type check, lint and build passed. No browser check.
 
 - 2026-12-18 — Caixa no longer uses drop-down lists (owner request). **Pedidos a receber**, the other open orders list and **Reembolsar pedido concluído** use one tappable list on general and dedicated Caixa screens. Each row shows the number, customer, order type and amount, with a 56 px target. Tapping again clears the selection, and long lists scroll inside the panel. Type check, lint and build passed. No browser check. Usage was near the five-hour limit.
