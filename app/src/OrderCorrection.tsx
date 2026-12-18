@@ -14,7 +14,7 @@ import { TicketLine } from "./Ingredients"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { Field, Modal, SelectField, Stepper } from "./ui"
+import { ChoiceGroup, Field, Modal, Stepper } from "./ui"
 import { actionLine, entryForm, formRow, reviewContent, summaryClass } from "./styles"
 
 const checkAction = "flex min-h-12 cursor-pointer items-center gap-1"
@@ -105,14 +105,13 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
           total={total} update={value => setDetails({...details, delivery:value, method:value.collection === "prepaid" ? method : null})} />
           : <Field label="Telefone (opcional)" type="tel" value={details.phone} input={{ maxLength: 24 }}
             onChange={e => setDetails({...details,phone:e.target.value})} />}
-        {(!delivery || delivery.collection === "prepaid") && <SelectField label="Forma de pagamento" value={method ?? ""}
+        {(!delivery || delivery.collection === "prepaid") && <ChoiceGroup<Method | ""> label="Forma de pagamento" value={method ?? ""}
           disabled={!!order.receipt && deliveryOnly}
           hint={!order.receipt ? "A escolha será sugerida no Caixa. O pedido continua a receber."
             : deliveryOnly && "Altere um pagamento já registrado no Caixa ou em Pedidos."}
-          onChange={e => setDetails({...details, method:(e.target.value || null) as Method | null})}>
-          {!order.receipt && <option value="">Definir no caixa</option>}
-          {Object.entries(methods).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-        </SelectField>}
+          change={choice => setDetails({...details, method: choice || null})}
+          options={[...(order.receipt ? [] : [["", "Definir no caixa"] as const]),
+            ...(Object.entries(methods) as [Method, string][]).map(([key, label]) => [key, label] as const)]} />}
         <details><summary className={summaryClass}>Ver pedido original</summary>{history}</details>
       </MenuPicker>
     </form> : <div className={reviewContent}>

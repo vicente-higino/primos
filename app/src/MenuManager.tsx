@@ -9,7 +9,7 @@ import { available, minimumCharge } from "./recipes"
 import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Field, Modal, PageHeading, PlainInput, PlainSelect, SelectField, Summary } from "./ui"
+import { ChoiceGroup, Field, Modal, PageHeading, PlainInput, PlainSelect, Summary } from "./ui"
 import { editorSummary, formRow, helper, modalHeading } from "./styles"
 
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
@@ -81,9 +81,8 @@ function ProductEditor({ edit, menu, close, online }: {
             <Field label="Categoria" required value={item.category} input={{ maxLength: 100, list: "menu-categories" }} onChange={event => patch({ category: event.target.value })} />
             <datalist id="menu-categories">{categories.map(name => <option key={name} value={name} />)}</datalist>
           </div>
-          <SelectField label="Disponibilidade" value={item.availability} onChange={event => patch({ availability: event.target.value as MenuItem["availability"] })}>
-            {Object.entries(availability).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </SelectField>
+          <ChoiceGroup label="Disponibilidade" value={item.availability} change={choice => patch({ availability: choice })}
+            options={(Object.entries(availability) as [MenuItem["availability"], string][]).map(([key, label]) => [key, label] as const)} />
           <Field label="Preço base (R$)" type="number" required defaultValue={item.base} input={{ inputMode: "decimal", min: "0", max: "99999", step: "0.01" }}
             onChange={event => patch({ base: Number(event.target.value) })} />
           <Field label="Preparo (min)" type="number" placeholder="Não definido" defaultValue={item.minutes ?? ""} input={{ inputMode: "numeric", min: "0", max: "1440" }}

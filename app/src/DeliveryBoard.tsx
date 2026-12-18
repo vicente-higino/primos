@@ -13,7 +13,7 @@ import type { RestaurantOrder } from "./domain"
 import { money, stationNames, timeUntil } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Empty, Field, FilterButton, FilterGroup, PageHeading, PlainSelect } from "./ui"
+import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading, PlainSelect } from "./ui"
 import { Notice } from "./Shell"
 import { summaryClass } from "./styles"
 
@@ -112,11 +112,9 @@ function DispatchControls({ order, couriers, online, receive, access, correct }:
         e.preventDefault()
         void save({ ...base, action: "assign", courierId: Number(selected) })
       }}>
-        <PlainSelect className="min-w-0 flex-1 max-[560px]:basis-full" required label="Escolher motoboy" value={selected} onChange={e => setSelected(e.target.value)}>
-          <option value="">Escolher motoboy</option>
-          {available.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </PlainSelect>
-        <Button type="submit" className="max-[560px]:basis-full" disabled={!available.some(c => c.id === Number(selected))}>{job.state === "assigned" ? "Reatribuir" : "Atribuir"}</Button>
+        <ChoiceGroup className="basis-full" label="Escolher motoboy" value={selected} change={setSelected} maxButtons={6}
+          placeholder="Escolher motoboy" options={available.map(c => [String(c.id), c.name] as const)} />
+        <Button type="submit" className="ml-auto max-[560px]:basis-full" disabled={!available.some(c => c.id === Number(selected))}>{job.state === "assigned" ? "Reatribuir" : "Atribuir"}</Button>
       </form>}
     {dispatcher && job.state === "assigned" && <Button variant="contained" color="primary" disabled={!packed || (prepaid && !order.paid)}
       onClick={() => void save({ ...base, action: "depart" })}>

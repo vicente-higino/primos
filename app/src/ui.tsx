@@ -46,23 +46,40 @@ export function Field({ label, hint, action, className, id, input, error, ...pro
 
 type SelectFieldProps = Shell & Omit<NativeSelectProps, "input" | "className" | "id"> & { id?: string }
 
+export type ChoiceOption<T extends string> = readonly [value: T, label: string, extra?: { detail?: string; disabled?: boolean }]
+
 /**
  * A short set of mutually exclusive options as large tap targets, all visible at once.
  * Use it instead of a select for about two to six options that operators change often.
+ * With maxButtons, longer lists (couriers, areas, flavours) fall back to a native select.
  * Keep SelectField for long or open-ended lists and settings changed rarely.
  */
-export function ChoiceGroup<T extends string>({ label, options, value, change, disabled, className = "" }: {
-  label: string; options: readonly (readonly [T, string])[]; value: T; change: (value: T) => void
-  disabled?: boolean; className?: string
+export function ChoiceGroup<T extends string>({ label, options, value, change, disabled, hint, placeholder, maxButtons = Infinity, compact, className = "" }: {
+  label: string; options: readonly ChoiceOption<T>[]; value: T | ""; change: (value: T) => void
+  disabled?: boolean; hint?: ReactNode; maxButtons?: number; className?: string
+  /** Narrower buttons, so four short options share one row on a phone. */
+  compact?: boolean
+  /** Select fallback only: the prompt shown while nothing is chosen. */
+  placeholder?: string
 }) {
   const labelId = useId()
+  if (options.length > maxButtons) return <SelectField label={label} value={value} disabled={disabled} hint={hint} className={className}
+    onChange={event => change(event.target.value as T)}>
+    {!options.some(([option]) => option === value) && <option value="" disabled>{placeholder ?? "Escolha uma opção"}</option>}
+    {options.map(([option, text, extra]) => <option key={option} value={option} disabled={extra?.disabled}>
+      {text}{extra?.detail ? " · " + extra.detail : ""}</option>)}
+  </SelectField>
   return <div role="group" aria-labelledby={labelId} className={`grid min-w-0 gap-1.5 ${className}`}>
     <span id={labelId} className={labelClass}>{label}</span>
-    <div className="flex flex-wrap gap-2 [&>button]:min-h-12 [&>button]:flex-[1_1_96px]">
-      {options.map(([option, text]) => <Button type="button" key={option} disabled={disabled} aria-pressed={value === option}
-        className="normal-case aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white"
-        onClick={() => { if (value !== option) change(option) }}>{text}</Button>)}
+    <div className={`flex flex-wrap gap-2 [&>button]:min-h-12 ${compact ? "[&>button]:flex-[1_1_64px] [&>button]:px-1.5" : "[&>button]:flex-[1_1_96px] [&>button]:px-3"}`}>
+      {options.map(([option, text, extra]) => <Button type="button" key={option} disabled={disabled || extra?.disabled}
+        aria-pressed={value === option}
+        className="flex-col gap-0 normal-case leading-tight [overflow-wrap:break-word] aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white disabled:aria-pressed:opacity-100"
+        onClick={() => { if (value !== option) change(option) }}>
+        <span>{text}</span>{extra?.detail && <small className="font-normal">{extra.detail}</small>}
+      </Button>)}
     </div>
+    {hint && <small className="text-muted">{hint}</small>}
   </div>
 }
 

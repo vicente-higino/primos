@@ -1,14 +1,14 @@
 import { normalize } from "./search"
 import SearchField from "./SearchField"
 import { useState, type ReactNode } from "react"
-import type { MenuItem, Product } from "./catalog"
+import type { MenuItem, Option, Product } from "./catalog"
 import { componentChoices, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
 import { lineLimit, replaceLine, restoreLine, type RemovedLine } from "./cart"
 import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { Field, FilterButton, FilterGroup, SelectField, Stepper } from "./ui"
+import { ChoiceGroup, Field, FilterButton, FilterGroup, Stepper } from "./ui"
 import { summaryClass } from "./styles"
 
 const hint = "block font-normal text-muted"
@@ -70,14 +70,14 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       const fixed = min === 1 && group.options.length === 1
       const value = fixed ? group.options[0].label : line.changes[group.label] ?? group.defaultLabel ?? ""
       const selected = group.options.find(option => option.label === value)
-      return <SelectField key={group.label} className={optionRow} label={group.label} required={min > 0} disabled={fixed} value={value}
-        onChange={event => choose(group.label, event.target.value)}
-        hint={pizza && selected && group.label !== "Refrigerante" && selected.parts.map(part => part.name.split(" · ")[0]).join(", ")}>
-        <option value="">{min === 0 ? "Nenhuma" : "Escolha uma opção"}</option>
-        {group.options.map(option => <option key={option.label} value={option.label} disabled={option.stockOut}>
-          {option.label}{option.stockOut && " · esgotado"}{child && option.price === included ? " · incluso" : option.price ? " · " + (child || item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price - included) : ""}
-        </option>)}
-      </SelectField>
+      const price = (option: Option) => child && option.price === included ? "incluso"
+        : option.price ? (child || item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price - included) : ""
+      // Buttons for short groups; long ones such as pizza flavours stay a select.
+      return <ChoiceGroup key={group.label} className={optionRow} label={group.label} disabled={fixed} value={value} maxButtons={6}
+        placeholder="Escolha uma opção" change={choice => choose(group.label, choice)}
+        hint={pizza && selected && group.label !== "Refrigerante" && selected.parts.map(part => part.name.split(" · ")[0]).join(", ")}
+        options={[...(min === 0 ? [["", "Nenhuma"] as const] : []), ...group.options.map(option => [option.label, option.label,
+          { disabled: option.stockOut, detail: [option.stockOut && "esgotado", price(option)].filter(Boolean).join(" · ") }] as const)]} />
     })}
     {item.removable.length > 0 && <details>
       <summary className={`${summaryClass} ${optionRow}`}>Retirar ingredientes <span className="inline-block min-w-[5ch] text-right tabular-nums">{removedCount}/{item.removable.length}</span></summary>
@@ -105,15 +105,11 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
               decrease={() => choose(key, count > 1 ? String(count - 1) : "")} increase={() => choose(key, String(count + 1))} />
           </div>
         }
-        return <SelectField key={key} className={optionRow} label={extra.label} value={value} onChange={event => choose(key, event.target.value)}>
-          <option value="">Nenhum</option>
-          {["1ª metade", "2ª metade", "inteira"].map(choice => {
+        return <ChoiceGroup key={key} compact className={optionRow} label={extra.label + (extra.stockOut ? " · esgotado" : "")} value={value}
+          change={choice => choose(key, choice)} options={[["", "Nenhum"] as const, ...["1ª metade", "2ª metade", "inteira"].map(choice => {
             const count = extraCount(item, choice)
-            return <option key={choice} value={choice} disabled={extra.stockOut || count > available}>
-              {choice} +{money(count * extra.price)}
-            </option>
-          })}
-        </SelectField>
+            return [choice, choice, { disabled: extra.stockOut || count > available, detail: "+" + money(count * extra.price) }] as const
+          })]} />
       })}
     </details>}
     {!child && !hideNotes && <Field className={optionRow} label="Observação para a cozinha" placeholder="Observação para a cozinha"
