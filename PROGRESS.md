@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 38 (Tailwind CSS 4 and MUI interface) is in progress: the foundation, sign-in screens, app shell, boards and order entry are done; next are Caixa and Entregas.** Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 38 (Tailwind CSS 4 and MUI interface) is in progress: the foundation, sign-in screens, app shell, boards, order entry, Caixa and Entregas are done; next are Cardápio and Estoque.** Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -235,7 +235,7 @@ Conventions:
 - [x] App shell: header bar, navigation, connection status, operator area, page notices, sale action and footer. The phone navigation grid now takes its column count from the visible views instead of `:has()` selectors.
 - [x] Order and kitchen boards: OrdersBoard, KitchenBoard, the KDS station screen and the ingredient demand panel. Shared `PageHeading`, `FilterGroup`, `FilterButton`, `Summary` and `Empty` live in `ui.tsx`; class lists such as `card` and `actionLine` live in `styles.ts`.
 - [x] Order entry: new order and repeat dialogs, MenuPicker and its options, DeliveryFields, AreaPicker, AddressEditor, CustomerBook and OrderCorrection. Native `<dialog>` stays: `Modal` in `ui.tsx` wraps it with `openDialog`, which already handles the on-screen keyboard height, backdrop taps and Escape. MUI Dialog would replace that tested behaviour without a gain. Options use MUI checkboxes and native selects.
-- [ ] Caixa (CashBoard, ShiftStatement) and Entregas (DeliveryBoard).
+- [x] Caixa (CashBoard, ShiftStatement) and Entregas (DeliveryBoard). Amount fields show input errors through `Field`'s `error` state.
 - [ ] Cardápio (MenuManager, MenuComposition) and Estoque (StockBoard, StockDialog, StockCosts, Ingredients).
 - [ ] Gestão (ManagerPanel, AccessPanel, AreaManager, AreaPicker and map controls) and the Totem (Kiosk).
 - [ ] Remove the legacy layer, enable a single base reset, and split the main bundle so it falls back under Vite's 500 kB warning.
@@ -268,6 +268,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Milestone 38 Caixa and Entregas migrated. Removed CashBoard.css, DeliveryBoard.css and the matching App.css rules. Build and lint passed. Rendered Caixa with a fictional open drawer, receipts and a reversal at 1366×900. Entregas was not rendered, because it needs delivery records from the API. No tests were run. Next are Cardápio and Estoque.
 
 - 2026-12-18 — Milestone 38 order entry migrated, including the Totem's use of the picker. Removed OrderEntry.css, CustomerBook.css and the matching App.css and Areas.css rules. Build and lint passed. The seed catalog was exercised on a temporary page at 1366×800 and 375×812: adding items, removal and extras panels, required pizza halves, page switching and the checkout bar. Delivery fields, the customer book and corrections were not rendered, because they call the running API. No tests were run. Next are Caixa and Entregas.
 

@@ -26,3 +26,15 @@ export const modalHeading = "flex items-center justify-between gap-3"
 
 /** Sticky action bar at the bottom of a scrolling dialog. */
 export const modalActions = "sticky -bottom-[22px] flex items-center justify-between gap-3 border-0 border-t border-solid border-rule bg-white py-2.5 max-[660px]:-bottom-4 max-[660px]:flex-wrap max-[660px]:[&_button]:flex-auto"
+
+/** Two-column cash and statement layout; stacks on phones. */
+export const cashLayout = "clear-both grid max-w-[1080px] grid-cols-2 items-start gap-6 max-[760px]:grid-cols-1"
+
+/** White panel with a strong top rule. */
+export const panel = "border-0 border-t-2 border-solid border-current bg-white p-[clamp(14px,2vw,26px)] [overflow-wrap:anywhere]"
+
+/** Vertical form stack. */
+export const stack = "m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[18px] border-0 p-0"
+
+/** Label and amount on one ruled line. */
+export const ledgerLine = "flex flex-wrap items-baseline justify-between gap-1.5 border-0 border-t border-solid border-rule py-[9px] [&_strong]:text-[1.25rem]"

@@ -3,6 +3,12 @@ import { useEffect, useState } from "react"
 import { shiftHistory } from "./api"
 import { cents, methods, type CashCommand, type Drawer, type MovementKind, type Receipt } from "./cash"
 import { money } from "./ticketLabels"
+import Button from "@mui/material/Button"
+import Typography from "@mui/material/Typography"
+import { Field, FilterButton, FilterGroup } from "./ui"
+import { cashLayout, ledgerLine, panel } from "./styles"
+
+const note = "block font-normal text-muted mt-1"
 
 const time = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 const labels = { deposit: "Suprimento", withdrawal: "Sangria" }
@@ -19,7 +25,7 @@ function Correction({ drawer, edit, receipt, cancel }: {
   const impact = receipt && receipt.method !== "cash" ? 0 : (units ?? 0) * (!receipt && kind === "deposit" ? 1 : -1)
   const projected = Math.round(drawer.expected * 100) + impact
   const valid = reason.trim() && (receipt || (units !== null && units > 0)) && projected >= 0
-  return <form className="cash-correction" onSubmit={async event => {
+  return <form className="my-2.5 grid gap-3 border-0 border-s-4 border-solid border-accent bg-[#f4f6f1] p-3.5 max-[760px]:p-2.5" onSubmit={async event => {
     event.preventDefault()
     if (!valid || edit.disabled) return
     const common = { shiftId: drawer.id, correctionCount: drawer.correctionCount, reason }
@@ -32,23 +38,22 @@ function Correction({ drawer, edit, receipt, cancel }: {
       <b>Estornar #{receipt.number} · {methods[receipt.method]} · {money(receipt.amount)}</b>
       <p>{receipt.completed ? "O pedido continuará finalizado e não poderá receber outro pagamento." : "O pedido voltará a ficar em aberto para pagamento."} O estorno é apenas um registro local. Confira a devolução separadamente.</p>
     </> : <>
-      <div className="stations" role="group" aria-label="Tipo de movimentação">
-        {(["withdrawal", "deposit"] as const).map(key => <button type="button" key={key}
-          aria-pressed={kind === key} onClick={() => setKind(key)}>{labels[key]}</button>)}
-      </div>
-      <label className="field-label">{kind === "deposit" ? "Entrada de dinheiro (R$)" : "Retirada de dinheiro (R$)"}
-        <input required inputMode="decimal" placeholder="0,00" value={amount} maxLength={15} onChange={e => setAmount(e.target.value)} />
-      </label>
-      {amount && (!units || units < 0) && <span className="late">Informe um valor positivo em reais.</span>}
+      <FilterGroup label="Tipo de movimentação" className="gap-3">
+        {(["withdrawal", "deposit"] as const).map(key => <FilterButton type="button" key={key} className="flex-auto max-[760px]:basis-full"
+          pressed={kind === key} onClick={() => setKind(key)}>{labels[key]}</FilterButton>)}
+      </FilterGroup>
+      <Field label={kind === "deposit" ? "Entrada de dinheiro (R$)" : "Retirada de dinheiro (R$)"} required placeholder="0,00" value={amount}
+        input={{ inputMode: "decimal", maxLength: 15 }} onChange={e => setAmount(e.target.value)}
+        error={!!amount && (!units || units < 0)} hint={!!amount && (!units || units < 0) && "Informe um valor positivo em reais."} />
     </>}
-    <label className="field-label">Motivo<input required maxLength={240} value={reason} onChange={e => setReason(e.target.value)} /></label>
-    {projected < 0 ? <strong className="late">Dinheiro insuficiente no caixa.</strong>
-      : <div className="cash-line">Dinheiro após a operação <b>{money(projected / 100)}</b></div>}
-    <div className="stations">
-      <button type="button" onClick={cancel}>Cancelar</button>
-      <button className="primary" disabled={!valid || edit.disabled}>
+    <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+    {projected < 0 ? <strong className="text-danger">Dinheiro insuficiente no caixa.</strong>
+      : <div className={ledgerLine}>Dinheiro após a operação <b>{money(projected / 100)}</b></div>}
+    <div className="flex flex-wrap gap-3 [&_button]:flex-auto max-[760px]:[&_button]:basis-full">
+      <Button type="button" onClick={cancel}>Cancelar</Button>
+      <Button type="submit" variant="contained" color="primary" disabled={!valid || edit.disabled}>
         {receipt ? "Confirmar estorno" : "Confirmar " + labels[kind].toLowerCase()}
-      </button>
+      </Button>
     </div>
   </form>
 }
@@ -66,54 +71,55 @@ export function Statement({ drawer, edit, historical }: { drawer: Drawer; edit?:
     const key = row.courier + " · " + methods[row.method]
     collected.set(key, (collected.get(key) ?? 0) + Math.round(row.amount * 100))
   }
-  return <section className="statement" tabIndex={-1}>
-    {historical && <a className="return-to-shifts" href={"#turno-" + drawer.id}>Voltar à lista de turnos</a>}
-    <h2>{historical ? "Turno" : drawer.closedAt ? "Último fechamento" : "Resumo do turno"} #{drawer.id}</h2>
-    <p>Aberto por {drawer.openedBy} · {time(drawer.openedAt)}</p>
-    <dl>
-      <div><dt>Fundo inicial</dt><dd>{money(drawer.opening)}</dd></div>
-      {(["cash", "pix", "card"] as const).map(key => <div key={key}><dt>{methods[key]}</dt><dd>{money(drawer.totals[key])}</dd></div>)}
+  const row = (tone = "") => `${ledgerLine} ${tone}`
+  return <section className={`${panel} scroll-mt-3`} id="statement" tabIndex={-1}>
+    {historical && <a className="mb-3.5 hidden min-h-12 items-center font-semibold text-ok max-[760px]:flex" href={"#turno-" + drawer.id}>Voltar à lista de turnos</a>}
+    <Typography variant="h2">{historical ? "Turno" : drawer.closedAt ? "Último fechamento" : "Resumo do turno"} #{drawer.id}</Typography>
+    <p className="mt-2.5">Aberto por {drawer.openedBy} · {time(drawer.openedAt)}</p>
+    <dl className="my-3 [&_dd]:m-0 [&_dd]:font-bold">
+      <div className={row()}><dt>Fundo inicial</dt><dd>{money(drawer.opening)}</dd></div>
+      {(["cash", "pix", "card"] as const).map(key => <div className={row()} key={key}><dt>{methods[key]}</dt><dd>{money(drawer.totals[key])}</dd></div>)}
       {drawer.movements.length > 0 && <>
-        <div><dt>Suprimentos</dt><dd>{money(drawer.deposits)}</dd></div>
-        <div><dt>Sangrias</dt><dd>− {money(drawer.withdrawals)}</dd></div>
+        <div className={row()}><dt>Suprimentos</dt><dd>{money(drawer.deposits)}</dd></div>
+        <div className={row()}><dt>Sangrias</dt><dd>− {money(drawer.withdrawals)}</dd></div>
       </>}
-      <div className="cash-balance"><dt>Dinheiro esperado</dt><dd>{money(drawer.expected)}</dd></div>
-      {drawer.counted !== null && <div><dt>Dinheiro contado</dt><dd>{money(drawer.counted)}</dd></div>}
-      {drawer.difference !== null && <div className={drawer.difference ? "late" : "ready"}><dt>Diferença</dt><dd>{money(drawer.difference)}</dd></div>}
+      <div className={row("border-current text-[1.25rem]")}><dt>Dinheiro esperado</dt><dd>{money(drawer.expected)}</dd></div>
+      {drawer.counted !== null && <div className={row()}><dt>Dinheiro contado</dt><dd>{money(drawer.counted)}</dd></div>}
+      {drawer.difference !== null && <div className={row(drawer.difference ? "text-danger" : "text-ok")}><dt>Diferença</dt><dd>{money(drawer.difference)}</dd></div>}
     </dl>
-    {drawer.closedAt && <p>Fechado por {drawer.closedBy} · {time(drawer.closedAt)}</p>}
+    {drawer.closedAt && <p className="mt-2.5">Fechado por {drawer.closedBy} · {time(drawer.closedAt)}</p>}
     {edit && (target === "move"
       ? <Correction drawer={drawer} edit={edit} cancel={cancel} />
-      : <button disabled={edit.disabled || target !== undefined} onClick={() => setTarget("move")}>Sangria ou suprimento</button>)}
+      : <Button className="my-3" disabled={edit.disabled || target !== undefined} onClick={() => setTarget("move")}>Sangria ou suprimento</Button>)}
     {drawer.movements.length > 0 && <h3>Movimentações</h3>}
-    {drawer.movements.map(row => <div key={row.id} className="cash-line">
-      <div>{labels[row.kind]} · {row.reason}<small>{row.actor} · {time(row.createdAt)}</small></div>
+    {drawer.movements.map(row => <div key={row.id} className={ledgerLine}>
+      <div>{labels[row.kind]} · {row.reason}<small className={note}>{row.actor} · {time(row.createdAt)}</small></div>
       <b>{row.kind === "withdrawal" ? "−" : "+"} {money(row.amount)}</b>
     </div>)}
     {drawer.refunds.length > 0 && <h3>Reembolsos manuais</h3>}
-    {drawer.refunds.map((r, index) => <div key={index} className="cash-line">
-      <div>#{r.number} · {methods[r.method]} · {r.reason}<small>{r.actor} · {time(r.at)}</small></div><b>− {money(r.amount)}</b>
+    {drawer.refunds.map((r, index) => <div key={index} className={ledgerLine}>
+      <div>#{r.number} · {methods[r.method]} · {r.reason}<small className={note}>{r.actor} · {time(r.at)}</small></div><b>− {money(r.amount)}</b>
     </div>)}
     {collected.size > 0 && <>
       <h3>Acertos por motoboy</h3>
-      {[...collected].map(([label, amount]) => <div className="cash-line" key={label}>
+      {[...collected].map(([label, amount]) => <div className={ledgerLine} key={label}>
         <span>{label}</span><b>{money(amount / 100)}</b>
       </div>)}
     </>}
     <h3>Recebimentos ({count})</h3>
     {!drawer.receipts.length && <p>Nenhum recebimento registrado.</p>}
     {(drawer.receipts.length > 5 || search) && target === undefined &&
-      <SearchField label="Buscar recebimento por pedido" value={search} update={setSearch} />}
+      <SearchField className="mb-3" label="Buscar recebimento por pedido" value={search} update={setSearch} />}
     {search && !receipts.length && <p role="status">Nenhum recebimento encontrado.</p>}
     {receipts.map(row => <div key={row.id}>
-      <div className="cash-line">
-        <div>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}<small>{row.recordedBy} · {time(row.paidAt)}</small>
-          {row.method === "cash" && <small>Recebido {money(row.tendered)} · Troco {money(row.tendered - row.amount)}</small>}
+      <div className={ledgerLine}>
+        <div>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}<small className={note}>{row.recordedBy} · {time(row.paidAt)}</small>
+          {row.method === "cash" && <small className={note}>Recebido {money(row.tendered)} · Troco {money(row.tendered - row.amount)}</small>}
         </div>
         {row.reversal ? <s>{money(row.amount)}</s> : <b>{money(row.amount)}</b>}
-        {row.reversal ? <div className="reversed">Estornado · {row.reversal.reason}<small>{row.reversal.actor} · {time(row.reversal.at)}</small></div>
-          : row.refunded ? <small>Com reembolso</small> : edit && target !== row.id && <button className="caution" disabled={edit.disabled || target !== undefined}
-            aria-label={"Estornar pedido " + row.number} onClick={() => setTarget(row.id)}>Estornar</button>}
+        {row.reversal ? <div className="basis-full text-accent">Estornado · {row.reversal.reason}<small className={note}>{row.reversal.actor} · {time(row.reversal.at)}</small></div>
+          : row.refunded ? <small className={note}>Com reembolso</small> : edit && target !== row.id && <Button color="error" className="max-[760px]:ml-auto" disabled={edit.disabled || target !== undefined}
+            aria-label={"Estornar pedido " + row.number} onClick={() => setTarget(row.id)}>Estornar</Button>}
       </div>
       {edit && target === row.id && !row.reversal && <Correction key={String(row.completed)} drawer={drawer} receipt={row} edit={edit} cancel={cancel} />}
     </div>)}
@@ -145,26 +151,27 @@ export function History({ manager, online }: { manager: boolean; online: boolean
     } finally { if (!stopped()) setBusy(false) }
   }
   const active = shifts.find(row => row.id === selected)
-  return <div className="cash-layout">
-    <section>
-      <h2>{manager ? "Turnos fechados" : "Meus turnos fechados"}</h2>
-      <button disabled={!online || busy} onClick={() => void load()}>Atualizar histórico</button>
-      {failed && <p role="alert" className="late">Não foi possível carregar o histórico. Tente novamente.</p>}
+  return <div className={cashLayout}>
+    <section className={panel}>
+      <Typography variant="h2">{manager ? "Turnos fechados" : "Meus turnos fechados"}</Typography>
+      <Button className="my-3" disabled={!online || busy} onClick={() => void load()}>Atualizar histórico</Button>
+      {failed && <p role="alert" className="text-danger">Não foi possível carregar o histórico. Tente novamente.</p>}
       {busy && <p role="status">Carregando…</p>}
       {!failed && !busy && !shifts.length && <p>Nenhum turno fechado.</p>}
-      {shifts.map(row => <button key={row.id} className="shift-row" id={"turno-" + row.id} aria-pressed={row.id === selected}
+      {shifts.map(row => <Button key={row.id} id={"turno-" + row.id} aria-pressed={row.id === selected}
+        className="mb-1.5 flex min-h-[68px] w-full flex-wrap justify-between gap-2 rounded-none border-0 border-t border-solid border-rule px-2.5 py-3.5 text-left aria-pressed:bg-[#eef3ec] aria-pressed:shadow-[inset_4px_0_var(--color-ok)]"
         onClick={() => {
           setSelected(row.id)
           if (window.matchMedia("(max-width: 760px)").matches) requestAnimationFrame(() => {
-            const detail = document.querySelector<HTMLElement>(".statement")
+            const detail = document.getElementById("statement")
             detail?.focus({ preventScroll: true })
             detail?.scrollIntoView()
           })
         }}>
-        <span>#{row.id} · {row.openedBy}<small>{time(row.openedAt)}</small></span>
-        <span>{money(row.counted ?? 0)}<small className={row.difference ? "late" : ""}>Diferença {money(row.difference ?? 0)}</small></span>
-      </button>)}
-      {more && <button disabled={!online || busy} onClick={() => void load(shifts.at(-1)?.id)}>Carregar anteriores</button>}
+        <span>#{row.id} · {row.openedBy}<small className={note}>{time(row.openedAt)}</small></span>
+        <span className="ml-auto text-right">{money(row.counted ?? 0)}<small className={row.difference ? "mt-1 block font-normal text-accent" : note}>Diferença {money(row.difference ?? 0)}</small></span>
+      </Button>)}
+      {more && <Button className="my-3" disabled={!online || busy} onClick={() => void load(shifts.at(-1)?.id)}>Carregar anteriores</Button>}
     </section>
     {active && <Statement key={active.id} drawer={active} historical />}
   </div>

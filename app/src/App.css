@@ -31,7 +31,7 @@ button.caution:enabled { color: #982910; border-color: #d39786; }
 button.caution:hover:enabled { background: #fff0ea; }
 body:has(dialog[open]) { overflow: hidden; }
 dialog { overscroll-behavior: contain; }
-dialog :focus-visible, .unpaid-orders :focus-visible { outline-offset: -3px; }
+dialog :focus-visible { outline-offset: -3px; }
 button:enabled:hover:where(:not([aria-pressed=true])):where(:not([class*="Mui"])) { background: #ecefe9; }
 button:disabled:where(:not([class*="Mui"])) { cursor: default; color: #596059; background: #e5e8e3; border-color: transparent; }
 :focus-visible:where(:not([class*="Mui"])) { outline: 3px solid #1476d1; outline-offset: 2px; }
@@ -86,13 +86,6 @@ dialog { scroll-padding-block: 12px; }
   .modal-actions { flex-wrap: wrap; }
   .modal-actions button { flex: auto; }
 }
-.filter-result { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.terminal .heading { flex-wrap: wrap; min-height: 48px; }
-.terminal .delivery-tabs, .cash-layout { clear: both; }
-.unpaid-orders { display: grid; gap: 6px; max-height: 32dvh; overflow: auto; }
-.unpaid-orders button { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; overflow-wrap: anywhere; }
-.unpaid-orders [aria-pressed=true] { background: var(--green); color: white; }
-.unpaid-orders strong { white-space: nowrap; }
 
 .action-line, .check-action { display: flex; gap: 12px; align-items: center; min-height: 48px; }
 .action-line { justify-content: space-between; flex-wrap: wrap; margin-block: 12px; }

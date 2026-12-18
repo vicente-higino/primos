@@ -10,30 +10,32 @@ import { cents, methods, type CashCommand, type Drawer, type Method } from "./ca
 import type { RestaurantOrder } from "./domain"
 import { canOperateShift, type Employee } from "./staff"
 import { money } from "./ticketLabels"
-import "./CashBoard.css"
+import Button from "@mui/material/Button"
+import Typography from "@mui/material/Typography"
+import { Field, FilterButton, FilterGroup, PageHeading, SelectField } from "./ui"
+import { cashLayout, ledgerLine, panel, stack } from "./styles"
 
 type Submit = (command: CashCommand) => Promise<boolean>
 
 function Amount({ label, value, update }: { label: string; value: string; update: (next: string) => void }) {
-  return <label className="field-label">{label}
-    <input required inputMode="decimal" placeholder="0,00" maxLength={15} value={value} onChange={e => update(e.target.value)} />
-    {value && cents(value) === null && <span className="late">Use reais e até duas casas decimais.</span>}
-  </label>
+  const invalid = !!value && cents(value) === null
+  return <Field label={label} required placeholder="0,00" value={value} onChange={e => update(e.target.value)}
+    input={{ inputMode: "decimal", maxLength: 15 }} error={invalid} hint={invalid && "Use reais e até duas casas decimais."} />
 }
 
 function Payment({ order, shiftId, submit, couriers }: { couriers: Courier[]; order: RestaurantOrder; shiftId: number; submit: Submit }) {
   const job = order.delivery
   if (job && job.collection !== "prepaid" && job.state === "delivered" && job.courierId) {
     const { collection, courierId, tendered } = job
-    return <form onSubmit={e => {
+    return <form className={stack} onSubmit={e => {
       e.preventDefault()
       void submit({ action: "pay", revision: order.revision, orderId: order.id, method: collection, courierId, shiftId, tendered: tendered?.toFixed(2) })
     }}>
-      <h3>Acerto · {couriers.find(c => c.id === courierId)?.name}</h3>
-      <div className="cash-line"><b>{methods[collection]}</b><strong>{money(order.total)}</strong></div>
+      <h3 className="m-0">Acerto · {couriers.find(c => c.id === courierId)?.name}</h3>
+      <div className={ledgerLine}><b>{methods[collection]}</b><strong>{money(order.total)}</strong></div>
       {tendered !== null && <p>Recebido {money(tendered)} · Troco {money(tendered - order.total)}</p>}
       <p>{collection === "cash" ? "Confira o valor líquido repassado pelo motoboy." : "Confira o comprovante antes de registrar."}</p>
-      <button className="primary">Confirmar acerto · {money(order.total)}</button>
+      <Button type="submit" variant="contained" color="primary">Confirmar acerto · {money(order.total)}</Button>
     </form>
   }
   return <CounterPayment order={order} shiftId={shiftId} submit={submit} />
@@ -44,39 +46,39 @@ function CounterPayment({ order, shiftId, submit }: { order: RestaurantOrder; sh
   const [received, setReceived] = useState("")
   const tendered = cents(received)
   const change = (tendered ?? 0) - Math.round(order.total * 100)
-  return <form onSubmit={e => {
+  return <form className={stack} onSubmit={e => {
     e.preventDefault()
     void submit({ action: "pay", revision: order.revision, shiftId, orderId: order.id, method, tendered: method === "cash" ? received : undefined })
   }}>
-    <div className="cash-line"><b>Total do pedido</b><strong>{money(order.total)}</strong></div>
-    <div className="stations" role="group" aria-label="Forma de pagamento">
-      {(["cash", "pix", "card"] as const).map(key => <button key={key} type="button" aria-pressed={method === key}
-        onClick={() => setMethod(key)}>{methods[key]}</button>)}
-    </div>
+    <div className={ledgerLine}><b>Total do pedido</b><strong>{money(order.total)}</strong></div>
+    <FilterGroup label="Forma de pagamento">
+      {(["cash", "pix", "card"] as const).map(key => <FilterButton key={key} type="button" className="flex-auto" pressed={method === key}
+        onClick={() => setMethod(key)}>{methods[key]}</FilterButton>)}
+    </FilterGroup>
     {method === "cash" ? <>
       <Amount label="Valor recebido (R$)" value={received} update={setReceived} />
-      <div className="stations cash-shortcuts" role="group" aria-label="Preencher valor recebido">
-        <button type="button" onClick={() => setReceived(order.total.toFixed(2).replace(".", ","))}>Valor exato</button>
+      <FilterGroup label="Preencher valor recebido" className="grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] max-[760px]:grid-cols-2">
+        <Button type="button" className="px-1.5 max-[760px]:only:col-span-full" onClick={() => setReceived(order.total.toFixed(2).replace(".", ","))}>Valor exato</Button>
         {[10, 20, 50, 100, 200].filter(value => value > order.total).slice(0, 3).map(value =>
-          <button type="button" key={value} onClick={() => setReceived(String(value))}>R$ {value}</button>)}
-      </div>
-      {tendered !== null && <div role="status" className="cash-line"><b>{change < 0 ? "Falta" : "Troco"}</b><strong>{money(Math.abs(change) / 100)}</strong></div>}
+          <Button type="button" className="px-1.5" key={value} onClick={() => setReceived(String(value))}>R$ {value}</Button>)}
+      </FilterGroup>
+      {tendered !== null && <div role="status" className={ledgerLine}><b>{change < 0 ? "Falta" : "Troco"}</b><strong>{money(Math.abs(change) / 100)}</strong></div>}
     </> : <p>Confirme o recebimento {method === "pix" ? "no banco" : "na maquininha"} antes de registrar.</p>}
-    <button disabled={method === "cash" && (tendered === null || change < 0)} className="primary">Registrar {methods[method]} · {money(order.total)}</button>
+    <Button type="submit" variant="contained" color="primary" disabled={method === "cash" && (tendered === null || change < 0)}>Registrar {methods[method]} · {money(order.total)}</Button>
   </form>
 }
 
 function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
   const [counted, setCounted] = useState("")
   const value = cents(counted)
-  return <form onSubmit={e => {
+  return <form className={stack} onSubmit={e => {
     e.preventDefault()
     void submit({ action: "close", counted, shiftId: drawer.id, paymentCount: drawer.receipts.length, correctionCount: drawer.correctionCount })
   }}>
-    <h2>Fechar caixa #{drawer.id}</h2>
+    <Typography variant="h2">Fechar caixa #{drawer.id}</Typography>
     <Amount label="Dinheiro contado (R$)" value={counted} update={setCounted} />
-    {value !== null && <div className="cash-line"><b>Diferença</b><strong>{money(value / 100 - drawer.expected)}</strong></div>}
-    <button className="primary" disabled={value === null}>Confirmar fechamento</button>
+    {value !== null && <div className={ledgerLine}><b>Diferença</b><strong>{money(value / 100 - drawer.expected)}</strong></div>}
+    <Button type="submit" variant="contained" color="primary" disabled={value === null}>Confirmar fechamento</Button>
   </form>
 }
 
@@ -130,67 +132,65 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
     void submit({ action: "open", opening })
   }
   if (history) return <>
-    <div className="heading"><h1>Histórico de turnos</h1><button onClick={() => setHistory(false)}>Voltar ao caixa</button></div>
+    <PageHeading title="Histórico de turnos"><Button onClick={() => setHistory(false)}>Voltar ao caixa</Button></PageHeading>
     <History manager={staff.role === "manager"} online={online} />
   </>
   return <>
-    <div className="heading"><h1>Caixa</h1><strong>{active ? "Aberto · " + active.openedBy : "Fechado"}</strong>
-      <button disabled={busy || !online} onClick={() => { setHistory(true); setClosing(undefined) }}>Histórico de turnos</button>
-    </div>
-    <div className="cash-layout" onKeyDown={event => {
+    <PageHeading title="Caixa"><strong>{active ? "Aberto · " + active.openedBy : "Fechado"}</strong>
+      <Button disabled={busy || !online} onClick={() => { setHistory(true); setClosing(undefined) }}>Histórico de turnos</Button>
+    </PageHeading>
+    <div className={cashLayout} onKeyDown={event => {
       if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
     }}>
-      <section>
-        <fieldset disabled={!online || busy}>
-          {!active ? <form onSubmit={open}>
-            <h2>Abrir caixa</h2>
+      <section className={panel}>
+        <fieldset className={stack} disabled={!online || busy}>
+          {!active ? <form className={stack} onSubmit={open}>
+            <Typography variant="h2">Abrir caixa</Typography>
             <Amount label="Fundo inicial (R$)" value={opening} update={setOpening} />
-            <button disabled={cents(opening) === null} className="primary">Abrir caixa</button>
+            <Button type="submit" variant="contained" color="primary" disabled={cents(opening) === null}>Abrir caixa</Button>
           </form> : <>
             {closing === active.id ? <CloseShift key={active.receipts.length + ":" + active.correctionCount} drawer={active} submit={submit} />
               : canOperate ? <>
-                <h2>Receber pedido</h2>
+                <Typography variant="h2">Receber pedido</Typography>
                 {!unpaid.length ? <p>Nenhum recebimento disponível no caixa.</p> : <>
                   {(dedicated || search || unpaid.length > 5) && <SearchField label="Buscar por número ou nome" value={search}
                     update={value => { setSearch(value); setSelected(""); setNotice(""); setError("") }} />}
                   {dedicated ? <>
-                    <div className="unpaid-orders">
-                      {matches.map(order => <button type="button" key={order.id} aria-pressed={order.id === selected}
+                    <div className="grid max-h-[32dvh] gap-1.5 overflow-auto [&_.Mui-focusVisible]:outline-offset-[-3px]">
+                      {matches.map(order => <Button type="button" key={order.id} aria-pressed={order.id === selected}
+                        className="flex items-center justify-between gap-3 text-left [overflow-wrap:anywhere] aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
                         onClick={() => { setSelected(order.id); setOtherId(""); setNotice(""); setError("") }}>
-                        <span>#{order.number} · {order.customer}</span><strong>{money(order.total)}</strong>
-                      </button>)}
+                        <span>#{order.number} · {order.customer}</span><strong className="whitespace-nowrap">{money(order.total)}</strong>
+                      </Button>)}
                       {!matches.length && <p>Nenhum pedido encontrado.</p>}
                     </div>
-                  </> : <label className="field-label">Pedido em aberto
-                    <select value={current?.id ?? ""} onChange={e => { setSelected(e.target.value); setOtherId(""); setNotice(""); setError("") }}>
-                      <option value="">{matches.length ? "Selecione um pedido" : "Nenhum pedido encontrado"}</option>
-                      {matches.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}</option>)}
-                    </select>
-                  </label>}
+                  </> : <SelectField label="Pedido em aberto" value={current?.id ?? ""} onChange={e => { setSelected(e.target.value); setOtherId(""); setNotice(""); setError("") }}>
+                    <option value="">{matches.length ? "Selecione um pedido" : "Nenhum pedido encontrado"}</option>
+                    {matches.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}</option>)}
+                  </SelectField>}
                   {current && canEditOrder(current, staff.role === "manager") &&
-                    <button onClick={() => correct(current, "edit")}>Editar pedido</button>}
+                    <Button onClick={() => correct(current, "edit")}>Editar pedido</Button>}
                   {current && <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit} />}
                 </>}
               </> : <p>Peça a {active.openedBy} ou a um gerente para registrar o pagamento.</p>}
           </>}
           {(!active || closing !== active.id) && otherOrders.length > 0 && <>
-            <label className="field-label">{canOperate ? "Outros pedidos em andamento" : "Pedidos em andamento"}
-              <select value={other?.id ?? ""} onChange={e => { setOtherId(e.target.value); setSelected(""); setNotice(""); setError("") }}>
-                <option value="">Selecione para editar</option>
-                {otherOrders.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}{o.paid ? " · Pago" : ""}</option>)}
-              </select>
-            </label>
-            {other && <button onClick={() => correct(other, "edit")}>Editar pedido #{other.number}</button>}
+            <SelectField label={canOperate ? "Outros pedidos em andamento" : "Pedidos em andamento"} value={other?.id ?? ""}
+              onChange={e => { setOtherId(e.target.value); setSelected(""); setNotice(""); setError("") }}>
+              <option value="">Selecione para editar</option>
+              {otherOrders.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}{o.paid ? " · Pago" : ""}</option>)}
+            </SelectField>
+            {other && <Button onClick={() => correct(other, "edit")}>Editar pedido #{other.number}</Button>}
           </>}
-          {active && canOperate && <button className={closing === active.id ? "" : "close-shift caution"} onClick={() => {
+          {active && canOperate && <Button color={closing === active.id ? "inherit" : "error"} className="mt-2.5 justify-self-start" onClick={() => {
               setClosing(closing === active.id ? undefined : active.id)
               setError("")
               setNotice("")
-            }}>{closing === active.id ? "Cancelar" : "Fechar caixa"}</button>}
+            }}>{closing === active.id ? "Cancelar" : "Fechar caixa"}</Button>}
         </fieldset>
-        {notice && <p className="ready" role="status">{notice}</p>}
-        {error && <p className="late" role="alert">{error}</p>}
-        <small>Registro manual. Sem cobrança automática ou emissão fiscal.</small>
+        {notice && <p className="mt-2.5 text-ok" role="status">{notice}</p>}
+        {error && <p className="mt-2.5 text-danger" role="alert">{error}</p>}
+        <small className="mt-5 block text-muted">Registro manual. Sem cobrança automática ou emissão fiscal.</small>
       </section>
       {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount} drawer={drawer}
         edit={active && staff.role === "manager" && closing !== active.id ? { submit, disabled: busy || !online } : undefined} />}

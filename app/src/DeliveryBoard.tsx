@@ -10,7 +10,14 @@ import { deliveryCommand } from "./api"
 import { states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
 import { money, stationNames, timeUntil } from "./ticketLabels"
-import "./DeliveryBoard.css"
+import Button from "@mui/material/Button"
+import Typography from "@mui/material/Typography"
+import { Empty, Field, FilterButton, FilterGroup, PageHeading, PlainSelect } from "./ui"
+import { Notice } from "./Shell"
+import { summaryClass } from "./styles"
+
+const row = "grid items-start gap-[18px] border-0 border-t border-solid border-rule bg-white p-5 [overflow-wrap:anywhere] max-[900px]:grid-cols-2 max-[900px]:p-3.5 max-[560px]:grid-cols-1 max-[560px]:gap-3"
+const searchClass = "clear-both my-4 max-w-[540px]"
 
 type Job = RestaurantOrder & { delivery: Delivery }
 type Props = {
@@ -47,34 +54,34 @@ function Roster({ couriers, online, manage, jobs }: Pick<Props, "couriers" | "on
   const visible = couriers.filter(person => normalize(person.name).includes(normalize(query)))
   const [name, setName] = useState("")
   const { busy, error, save } = useDispatch()
-  return <section className="couriers">
-    <h2>Motoboys</h2>
-    {manage && <form onSubmit={async e => {
+  return <section className="max-w-[960px]">
+    <Typography variant="h2">Motoboys</Typography>
+    {manage && <form className="my-4 flex flex-wrap items-end gap-2" onSubmit={async e => {
       e.preventDefault()
       if (await save({ action: "add", name })) { setName(""); setQuery("") }
     }}>
-      <label className="field-label">Nome do motoboy<input value={name} onChange={e => setName(e.target.value)} maxLength={60} required /></label>
-      <button disabled={!online || busy || !name.trim()} className="primary">Cadastrar motoboy</button>
+      <Field className="min-w-0 flex-1 max-[560px]:basis-full" label="Nome do motoboy" value={name} onChange={e => setName(e.target.value)} required input={{ maxLength: 60 }} />
+      <Button type="submit" variant="contained" color="primary" className="max-[560px]:w-full" disabled={!online || busy || !name.trim()}>Cadastrar motoboy</Button>
     </form>}
-    {error && <p className="alert" role="alert">{error}</p>}
+    {error && <Notice severity="error">{error}</Notice>}
     {!couriers.length && <p>Nenhum motoboy cadastrado. O gerente pode adicionar a equipe aqui.</p>}
-    {(couriers.length > 4 || query) && <SearchField label="Buscar motoboy" value={query} update={setQuery} />}
+    {(couriers.length > 4 || query) && <SearchField className={searchClass} label="Buscar motoboy" value={query} update={setQuery} />}
     {query && !visible.length && <p role="status">Nenhum motoboy encontrado.</p>}
     {visible.map(courier => {
       const assigned = jobs.filter(o => o.delivery.courierId === courier.id && o.status !== "completed")
       const pending = assigned.filter(o => o.delivery.state === "delivered" && !o.paid)
       const onRoad = assigned.filter(o => ["dispatched", "failed"].includes(o.delivery.state))
-      return <div key={courier.id} className="courier-row">
+      return <div key={courier.id} className={`${row} grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center`}>
         <div><b>{courier.name}</b> · {courier.active ? "Disponível" : "Indisponível"}
-          <p>{onRoad.length} em rota · {pending.length} para acerto</p>
+          <p className="mt-1 text-muted">{onRoad.length} em rota · {pending.length} para acerto</p>
         </div>
         <div>{(["cash", "pix", "card"] as const).map(method => {
           const total = pending.filter(o => o.delivery.collection === method).reduce((sum, o) => sum + Math.round(o.total * 100), 0)
-          return total > 0 && <p key={method}>{methods[method]} · <b>{money(total / 100)}</b></p>
+          return total > 0 && <p className="mt-1 text-muted" key={method}>{methods[method]} · <b>{money(total / 100)}</b></p>
         })}</div>
-        {manage && <button disabled={!online || busy} onClick={() => void save({
+        {manage && <Button className="max-[900px]:col-span-full" disabled={!online || busy} onClick={() => void save({
           action: "availability", courierId: courier.id, active: !courier.active,
-        })}>{courier.active ? "Marcar indisponível" : "Marcar disponível"}</button>}
+        })}>{courier.active ? "Marcar indisponível" : "Marcar disponível"}</Button>}
       </div>
     })}
   </section>
@@ -94,46 +101,45 @@ function DispatchControls({ order, couriers, online, receive, manage, correct }:
   const prepaid = job.collection === "prepaid"
   const packed = order.status === "ready"
   const available = couriers.filter(c => c.active && (job.state !== "assigned" || job.courierId !== c.id))
-  return <fieldset disabled={!online || busy} className="dispatch-controls">
+  return <fieldset disabled={!online || busy} className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-0 p-0 max-[900px]:col-span-full">
     {["waiting", "assigned", "returned"].includes(job.state) && available.length > 0 &&
-      <form onSubmit={e => {
+      <form className="flex flex-wrap items-end gap-2" onSubmit={e => {
         e.preventDefault()
         void save({ ...base, action: "assign", courierId: Number(selected) })
       }}>
-        <select required aria-label="Escolher motoboy" value={selected} onChange={e => setSelected(e.target.value)}>
+        <PlainSelect className="min-w-0 flex-1 max-[560px]:basis-full" required label="Escolher motoboy" value={selected} onChange={e => setSelected(e.target.value)}>
           <option value="">Escolher motoboy</option>
           {available.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <button disabled={!available.some(c => c.id === Number(selected))}>{job.state === "assigned" ? "Reatribuir" : "Atribuir"}</button>
+        </PlainSelect>
+        <Button type="submit" className="max-[560px]:basis-full" disabled={!available.some(c => c.id === Number(selected))}>{job.state === "assigned" ? "Reatribuir" : "Atribuir"}</Button>
       </form>}
-    {job.state === "assigned" && <button className="primary" disabled={!packed || (prepaid && !order.paid)}
+    {job.state === "assigned" && <Button variant="contained" color="primary" disabled={!packed || (prepaid && !order.paid)}
       onClick={() => void save({ ...base, action: "depart" })}>
       {!packed ? "Aguarda embalagem" : prepaid && !order.paid ? "Aguarda pagamento" : "Registrar saída"}
-    </button>}
+    </Button>}
     {job.state === "dispatched" && !mode && <>
-      <button className="primary" onClick={() => setMode("deliver")}>Registrar entrega</button>
-      <button className="caution" onClick={() => setMode("fail")}>Tentativa falhou</button>
+      <Button variant="contained" color="primary" onClick={() => setMode("deliver")}>Registrar entrega</Button>
+      <Button color="error" className="mt-2" onClick={() => setMode("fail")}>Tentativa falhou</Button>
     </>}
-    {job.state === "failed" && !mode && <button onClick={() => setMode("return")}>Registrar retorno</button>}
-    {mode && <form className="dispatch-confirm" onSubmit={e => {
+    {job.state === "failed" && !mode && <Button onClick={() => setMode("return")}>Registrar retorno</Button>}
+    {mode && <form className="flex flex-wrap items-end gap-3 border-0 border-t-2 border-solid border-rule pt-3 [&_button]:flex-auto" onSubmit={e => {
       e.preventDefault()
       void save({ ...base, action: mode, tendered: amount, reason: mode === "deliver" ? undefined : reason })
     }}>
-      {mode !== "deliver" ? <label className="field-label">Motivo {mode === "fail" ? "da falha" : "do retorno"}
-        <input required maxLength={240} value={reason} onChange={e => setReason(e.target.value)} /></label>
-        : job.collection === "cash" ? <label className="field-label">Dinheiro recebido (R$)
-          <input inputMode="decimal" required value={amount} onChange={e => setAmount(e.target.value)} />
-          <span>{change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."}</span></label>
-        : <p>{job.collection === "prepaid" ? "Confirmar entrega e finalizar pedido?" : "Confira o pagamento em " + methods[job.collection] + " com o motoboy."}</p>}
-      <button onClick={() => setMode(undefined)} type="button">Cancelar</button>
-      <button className="primary" disabled={mode === "deliver" ? job.collection === "cash" && change < 0 : !reason.trim()}>
+      {mode !== "deliver" ? <Field className="w-full" label={"Motivo " + (mode === "fail" ? "da falha" : "do retorno")} required value={reason}
+        input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+        : job.collection === "cash" ? <Field className="w-full" label="Dinheiro recebido (R$)" required value={amount} input={{ inputMode: "decimal" }}
+          onChange={e => setAmount(e.target.value)} error={change < 0} hint={change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."} />
+        : <p className="w-full">{job.collection === "prepaid" ? "Confirmar entrega e finalizar pedido?" : "Confira o pagamento em " + methods[job.collection] + " com o motoboy."}</p>}
+      <Button onClick={() => setMode(undefined)} type="button">Cancelar</Button>
+      <Button type="submit" variant="contained" color="primary" disabled={mode === "deliver" ? job.collection === "cash" && change < 0 : !reason.trim()}>
         {mode === "deliver" ? "Confirmar entrega" : mode === "fail" ? "Confirmar falha" : "Confirmar retorno"}
-      </button>
+      </Button>
     </form>}
     {receive && !order.paid && (prepaid || job.state === "delivered") &&
-      <button onClick={() => receive(order.id)}>{prepaid ? "Receber no caixa" : "Acertar no caixa"}</button>}
-    {canEditOrder(order, manage) && <button onClick={() => correct(order, "edit")}>Editar pedido</button>}
-    {error && <p role="alert" className="late">{error}</p>}
+      <Button onClick={() => receive(order.id)}>{prepaid ? "Receber no caixa" : "Acertar no caixa"}</Button>}
+    {canEditOrder(order, manage) && <Button onClick={() => correct(order, "edit")}>Editar pedido</Button>}
+    {error && <p role="alert" className="text-danger">{error}</p>}
   </fieldset>
 }
 
@@ -144,10 +150,10 @@ function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
   const remaining = timeUntil(job.arrival, clock)
   const late = job.state !== "delivered" && remaining < 0
   const waiting = order.stationTasks.filter(t => t.status !== "ready").map(t => stationNames[t.station])
-  return <article className="delivery-row">
+  return <article className={`${row} grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(290px,.9fr)] [&_p]:mt-1`}>
     <div>
-      <h2>#{order.number} · {order.customer}{!!order.revision && " · Revisado"}</h2>
-      <b className={late ? "late" : ""}>Até {dateTime(job.arrival)}{late && " · " + -remaining + " min de atraso"}</b>
+      <Typography variant="h2" className="mb-1 text-[1.18rem]">#{order.number} · {order.customer}{!!order.revision && " · Revisado"}</Typography>
+      <b className={late ? "text-danger" : ""}>Até {dateTime(job.arrival)}{late && " · " + -remaining + " min de atraso"}</b>
       <p>{job.address}</p>
       {job.draft?.label && <p>Entrada · {job.draft.label}</p>}
       {job.reference && <p>{job.reference}</p>}
@@ -159,7 +165,7 @@ function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
       <p><strong>{money(order.total)}</strong> · {order.paid ? "Pago" : order.status === "completed" ? "Estornado"
         : job.collection === "prepaid" ? "Pagar antes da saída" : methods[job.collection] + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>
       {job.tendered !== null && <p>{job.state === "delivered" ? "Recebido" : "Receber"} {money(job.tendered)} · Troco {money(job.tendered - order.total)}</p>}
-      <details><summary>Histórico da entrega</summary>
+      <details className="mt-2 [&_p]:text-[.92rem]"><summary className={summaryClass}>Histórico da entrega</summary>
         <p>{job.areaName && job.areaName + " · "}Taxa incluída · {money(job.fee)}{job.estimatedMinutes && " · " + job.estimatedMinutes + " min"}</p>
         {job.events.map(event => <p key={event.id}>{dateTime(event.createdAt)} · {states[event.state]} · {name(event.courierId)} · {event.actor}
           {event.reason && <strong> · {event.reason}</strong>}</p>)}
@@ -182,27 +188,27 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, manage, c
   if (tab !== "Concluídas") visible.sort((a, b) => Date.parse(a.delivery.arrival) - Date.parse(b.delivery.arrival))
   const late = active.filter(o => o.delivery.state !== "delivered" && timeUntil(o.delivery.arrival, clock) < 0)
   return <>
-    <div className="heading"><h1>Entregas</h1>
-      <b className={late.length ? "late" : ""}>{active.length} em aberto · {late.length} fora do prazo</b>
-    </div>
-    {tab !== "Motoboys" && tab !== "Áreas" && <SearchField label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
-    <div className="stations delivery-tabs">
+    <PageHeading title="Entregas">
+      <b className={late.length ? "text-danger" : ""}>{active.length} em aberto · {late.length} fora do prazo</b>
+    </PageHeading>
+    {tab !== "Motoboys" && tab !== "Áreas" && <SearchField className={searchClass} label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
+    <FilterGroup className="clear-both mb-5 max-[560px]:grid max-[560px]:grid-cols-2">
       {["Em aberto", "Para acerto", "Concluídas", "Motoboys"].map(label =>
-        <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>)}
-      {manage && receive && <button aria-pressed={tab === "Áreas"} onClick={() => setTab("Áreas")}>Áreas</button>}
-      {tab !== "Motoboys" && tab !== "Áreas" && <select aria-label="Filtrar por motoboy" value={filter} onChange={e => setFilter(e.target.value)}>
+        <FilterButton key={label} className="min-h-[52px]" pressed={tab === label} onClick={() => setTab(label)}>{label}</FilterButton>)}
+      {manage && receive && <FilterButton className="min-h-[52px]" pressed={tab === "Áreas"} onClick={() => setTab("Áreas")}>Áreas</FilterButton>}
+      {tab !== "Motoboys" && tab !== "Áreas" && <PlainSelect className="ml-auto w-[min(100%,250px)] max-[560px]:col-span-full max-[560px]:w-full" label="Filtrar por motoboy" value={filter} onChange={e => setFilter(e.target.value)}>
         <option value="">Todos os motoboys</option>
         {couriers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </select>}
-    </div>
+      </PlainSelect>}
+    </FilterGroup>
     {tab === "Áreas" && manage && receive ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Motoboys" ? <Roster couriers={couriers} online={online} manage={manage} jobs={jobs} /> : <>
-      {(filter || search) && <div className="filter-result">
+      {(filter || search) && <div className="mb-3 flex items-center justify-between gap-3">
         <span role="status">{visible.length} {visible.length === 1 ? "entrega" : "entregas"}</span>
-        <button onClick={() => { setSearch(""); setFilter("") }}>Limpar filtros</button>
+        <Button onClick={() => { setSearch(""); setFilter("") }}>Limpar filtros</Button>
       </div>}
-      {tab === "Em aberto" && !couriers.some(c => c.active) && <p className="alert">Nenhum motoboy disponível. Confira a aba Motoboys.</p>}
+      {tab === "Em aberto" && !couriers.some(c => c.active) && <Notice severity="warning">Nenhum motoboy disponível. Confira a aba Motoboys.</Notice>}
       {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} correct={correct} manage={manage} />)}
-      {!visible.length && <p className="empty">Nenhuma entrega nesta lista.</p>}
+      {!visible.length && <Empty>Nenhuma entrega nesta lista.</Empty>}
     </>}
   </>
 }

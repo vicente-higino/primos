@@ -19,12 +19,12 @@ type Shell = {
   className?: string
 }
 
-function FieldShell({ id, label, hint, hintId, action, className = "", children }: Shell & { id: string, hintId: string, children: ReactNode }) {
+function FieldShell({ id, label, hint, hintId, action, className = "", error = false, children }: Shell & { id: string, hintId: string, error?: boolean, children: ReactNode }) {
   return <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1.5 ${className}`}>
     <label htmlFor={id} className={labelClass}>{label}</label>
     <div className={action ? "min-w-0" : "col-span-full min-w-0"}>{children}</div>
     {action}
-    {hint && <small id={hintId} className="col-span-full text-muted">{hint}</small>}
+    {hint && <small id={hintId} className={`col-span-full ${error ? "text-danger" : "text-muted"}`}>{hint}</small>}
   </div>
 }
 
@@ -34,12 +34,12 @@ type FieldProps = Shell & Omit<OutlinedInputProps, "slotProps" | "className"> & 
 }
 
 /** A labelled text field with the label above it, sized for touch. */
-export function Field({ label, hint, action, className, id, input, ...props }: FieldProps) {
+export function Field({ label, hint, action, className, id, input, error, ...props }: FieldProps) {
   const fallback = useId()
   const inputId = id ?? fallback
   const hintId = `${inputId}-hint`
-  return <FieldShell id={inputId} hintId={hintId} label={label} hint={hint} action={action} className={className}>
-    <OutlinedInput id={inputId} fullWidth {...props}
+  return <FieldShell id={inputId} hintId={hintId} label={label} hint={hint} action={action} className={className} error={error}>
+    <OutlinedInput id={inputId} fullWidth error={error} {...props}
       slotProps={{ input: { ...input, "aria-describedby": hint ? hintId : undefined } }} />
   </FieldShell>
 }
@@ -138,4 +138,12 @@ export function Stepper({ value, name, decrease, increase, canDecrease = true, c
     <span className="min-w-[2ch] text-center">{value}</span>
     <Button type="button" className="w-12 p-0 text-[1.25rem]" disabled={!canIncrease} aria-label={increaseLabel ?? "Aumentar " + name} onClick={increase}>+</Button>
   </div>
+}
+
+/** Native select without a visible label, named by aria-label. */
+export function PlainSelect({ label, className = "", children, ...props }: Omit<NativeSelectProps, "input" | "className"> & { label: string, className?: string }) {
+  return <NativeSelect variant="outlined" input={<OutlinedInput />} className={className} {...props}
+    inputProps={{ ...props.inputProps, "aria-label": label }}>
+    {children}
+  </NativeSelect>
 }
