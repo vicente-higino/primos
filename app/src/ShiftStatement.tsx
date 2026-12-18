@@ -5,11 +5,10 @@ import { cents, methods, type CashCommand, type Drawer, type MovementKind, type 
 import { money } from "./ticketLabels"
 import { TicketLine } from "./Ingredients"
 import type { RestaurantOrder } from "./domain"
-import { summaryClass } from "./styles"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Field, FilterButton, FilterGroup } from "./ui"
-import { cashLayout, ledgerLine, panel } from "./styles"
+import { CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
+import { cashLayout, ledgerLine, modalHeading, panel } from "./styles"
 
 const note = "block font-normal text-muted mt-1"
 
@@ -66,6 +65,10 @@ export function Statement({ drawer, edit, historical, orders = [] }: { drawer: D
   const [search, setSearch] = useState("")
   const receipts = drawer.receipts.filter(row => ("#" + row.number).includes(search.trim()))
   const cancel = () => setTarget(undefined)
+  const [opened, setOpened] = useState<number>()
+  const open = drawer.receipts.find(row => row.id === opened)
+  const paid = open && orders.find(o => o.number === open.number)
+  const close = () => { setOpened(undefined); setTarget(undefined) }
   const effective = drawer.receipts.filter(r => !r.reversal)
   const count = effective.length
   const collected = new Map<string, number>()
@@ -114,21 +117,35 @@ export function Statement({ drawer, edit, historical, orders = [] }: { drawer: D
     {(drawer.receipts.length > 5 || search) && target === undefined &&
       <SearchField className="mb-3" label="Buscar recebimento por pedido" value={search} update={setSearch} />}
     {search && !receipts.length && <p role="status">Nenhum recebimento encontrado.</p>}
-    {receipts.map(row => { const paid = orders.find(o => o.number === row.number); return <div key={row.id}>
-      <div className={ledgerLine}>
-        <div>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}<small className={note}>{row.recordedBy} · {time(row.paidAt)}</small>
-          {row.method === "cash" && <small className={note}>Recebido {money(row.tendered)} · Troco {money(row.tendered - row.amount)}</small>}
+    <div className="grid gap-1.5">
+      {receipts.map(row => <Button key={row.id} type="button" onClick={() => setOpened(row.id)}
+        className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere]">
+        <span>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}
+          <small className="block font-normal text-muted">{row.reversal ? "Estornado · " + row.reversal.reason : row.refunded ? "Com reembolso" : row.recordedBy + " · " + time(row.paidAt)}</small></span>
+        {row.reversal ? <s>{money(row.amount)}</s> : <strong className="whitespace-nowrap">{money(row.amount)}</strong>}
+      </Button>)}
+    </div>
+    {open && <Modal aria-labelledby="receipt-title" onCancel={e => edit?.disabled ? e.preventDefault() : close()}>
+      <div className="grid gap-3">
+        <div className={modalHeading}>
+          <Typography variant="h2" id="receipt-title">Recebimento #{open.number}</Typography>
+          <CloseButton disabled={edit?.disabled} onClick={close} />
         </div>
-        {row.reversal ? <s>{money(row.amount)}</s> : <b>{money(row.amount)}</b>}
-        {row.reversal ? <div className="basis-full text-accent">Estornado · {row.reversal.reason}<small className={note}>{row.reversal.actor} · {time(row.reversal.at)}</small></div>
-          : row.refunded ? <small className={note}>Com reembolso</small> : edit && target !== row.id && <Button color="error" className="max-[760px]:ml-auto" disabled={edit.disabled || target !== undefined}
-            aria-label={"Estornar pedido " + row.number} onClick={() => setTarget(row.id)}>Estornar</Button>}
+        <div className={ledgerLine}><span>{methods[open.method]}{open.courier && " · " + open.courier}</span>
+          {open.reversal ? <s>{money(open.amount)}</s> : <strong>{money(open.amount)}</strong>}</div>
+        <p className="text-muted">{open.recordedBy} · {time(open.paidAt)}
+          {open.method === "cash" && " · Recebido " + money(open.tendered) + " · Troco " + money(open.tendered - open.amount)}</p>
+        {open.reversal && <p className="text-accent">Estornado · {open.reversal.reason}<small className={note}>{open.reversal.actor} · {time(open.reversal.at)}</small></p>}
+        {open.refunded && <p className="text-muted">Com reembolso registrado.</p>}
+        {paid ? <ul className="m-0 max-h-[30dvh] overflow-auto overscroll-contain border-0 border-y border-solid border-rule p-0 py-2">
+          {paid.lines.map(l => <TicketLine key={l.id} line={l} demo={paid.id.startsWith("demo-")} />)}</ul>
+          : <p className="text-muted">Itens indisponíveis nesta tela.</p>}
+        {edit && !open.reversal && !open.refunded && (target === open.id
+          ? <Correction key={String(open.completed)} drawer={drawer} receipt={open} edit={edit} cancel={close} />
+          : <Button color="error" className="justify-self-end" disabled={edit.disabled || target !== undefined}
+            onClick={() => setTarget(open.id)}>Estornar recebimento</Button>)}
       </div>
-      {edit && target === row.id && !row.reversal && <Correction key={String(row.completed)} drawer={drawer} receipt={row} edit={edit} cancel={cancel} />}
-      {paid && <details><summary className={summaryClass}>Itens do pedido #{row.number}</summary>
-        <ul className="m-0 p-0 pb-2">{paid.lines.map(l => <TicketLine key={l.id} line={l} demo={paid.id.startsWith("demo-")} />)}</ul>
-      </details>}
-    </div> })}
+    </Modal>}
   </section>
 }
 
