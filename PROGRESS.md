@@ -336,6 +336,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Caixa no longer uses drop-down lists (owner request). **Pedidos a receber**, the other open orders list and **Reembolsar pedido concluído** use one tappable list on general and dedicated Caixa screens. Each row shows the number, customer, order type and amount, with a 56 px target. Tapping again clears the selection, and long lists scroll inside the panel. Type check, lint and build passed. No browser check. Usage was near the five-hour limit.
+
 - 2026-12-18 — Added refunds to Caixa, including the dedicated Caixa terminal (owner request). **Reembolsar pedido concluído** lists completed orders with a refundable balance and opens the existing refund review, with counter approval when needed. The approval suite now covers an approved refund on a Caixa terminal. Unit tests and the approval, corrections and http suites passed. Lint and build passed. No browser check. No migration. Session usage was near the five-hour limit after this step.
 
 - 2026-12-18 — Added per-item stock returns when cancelling a prepared order (owner request). The cancel review shows **Devolver ao estoque** with a counter per order line. The server validates the counts against each line and returns the recipe ingredients of those units from the order's snapshot as `return` movements, capped by the order's net consumption. Prepared and discarded food stays consumed. Before preparation the choice has no effect, and the reservation is released as before. The new returns suite passed, with 31 unit tests and the inventory, corrections, details, approval, hono and http suites on fresh databases. Lint and build passed. No migration needed. No browser check.

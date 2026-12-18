@@ -9,10 +9,10 @@ import { recordCash } from "./api"
 import { cents, methods, type CashCommand, type Drawer, type Method } from "./cash"
 import type { RestaurantOrder } from "./domain"
 import { canOperateShift, permissions, type Employee } from "./staff"
-import { money } from "./ticketLabels"
+import { money, typeLabels } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Field, FilterButton, FilterGroup, PageHeading, SelectField } from "./ui"
+import { Field, FilterButton, FilterGroup, PageHeading } from "./ui"
 import { cashLayout, ledgerLine, panel, stack } from "./styles"
 
 type Submit = (command: CashCommand) => Promise<boolean>
@@ -80,6 +80,26 @@ function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
     {value !== null && <div className={ledgerLine}><b>Diferença</b><strong>{money(value / 100 - drawer.expected)}</strong></div>}
     <Button type="submit" variant="contained" color="primary" disabled={value === null}>Confirmar fechamento</Button>
   </form>
+}
+
+/** Tappable order list for Caixa. Tap again to clear the selection. Scrolls when long. */
+function OrderList({ label, orders, selected, choose, detail, amount = o => o.total }: {
+  label: string; orders: RestaurantOrder[]; selected?: string; choose: (id: string) => void
+  detail?: (order: RestaurantOrder) => string; amount?: (order: RestaurantOrder) => number
+}) {
+  return <div className="grid gap-1.5">
+    <p className="text-[.94rem] font-semibold">{label}</p>
+    <div role="group" aria-label={label} className="grid max-h-[40dvh] gap-1.5 overflow-auto overscroll-contain [&_.Mui-focusVisible]:outline-offset-[-3px]">
+      {orders.map(order => <Button type="button" key={order.id} aria-pressed={order.id === selected}
+        className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere] aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
+        onClick={() => choose(order.id === selected ? "" : order.id)}>
+        <span>#{order.number} · {order.customer}
+          <small className="block font-normal opacity-80">{typeLabels[order.orderType]}{detail && " · " + detail(order)}</small></span>
+        <strong className="whitespace-nowrap">{money(amount(order))}</strong>
+      </Button>)}
+      {!orders.length && <p className="text-muted">Nenhum pedido encontrado.</p>}
+    </div>
+  </div>
 }
 
 export default function CashBoard({ dedicated, couriers, orders, finished, drawer, online, staff, initialOrder, correct }: {
@@ -161,19 +181,8 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                 {!unpaid.length ? <p>Nenhum recebimento disponível no caixa.</p> : <>
                   {(dedicated || search || unpaid.length > 5) && <SearchField label="Buscar por número ou nome" value={search}
                     update={value => { setSearch(value); setSelected(""); setNotice(""); setError("") }} />}
-                  {dedicated ? <>
-                    <div className="grid max-h-[32dvh] gap-1.5 overflow-auto [&_.Mui-focusVisible]:outline-offset-[-3px]">
-                      {matches.map(order => <Button type="button" key={order.id} aria-pressed={order.id === selected}
-                        className="flex items-center justify-between gap-3 text-left [overflow-wrap:anywhere] aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
-                        onClick={() => { setSelected(order.id); setOtherId(""); setNotice(""); setError("") }}>
-                        <span>#{order.number} · {order.customer}</span><strong className="whitespace-nowrap">{money(order.total)}</strong>
-                      </Button>)}
-                      {!matches.length && <p>Nenhum pedido encontrado.</p>}
-                    </div>
-                  </> : <SelectField label="Pedido em aberto" value={current?.id ?? ""} onChange={e => { setSelected(e.target.value); setOtherId(""); setNotice(""); setError("") }}>
-                    <option value="">{matches.length ? "Selecione um pedido" : "Nenhum pedido encontrado"}</option>
-                    {matches.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}</option>)}
-                  </SelectField>}
+                  <OrderList label="Pedidos a receber" orders={matches} selected={current?.id}
+                    choose={id => { setSelected(id); setOtherId(""); setNotice(""); setError("") }} />
                   {current && canEditOrder(current, access) &&
                     <Button onClick={() => correct(current, "edit")}>Editar pedido</Button>}
                   {current && mayRequestCancel(access) && canCancelOrder(current) &&
@@ -183,21 +192,16 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
               </> : <p>Peça a {active.openedBy} ou a um gerente para registrar o pagamento.</p>}
           </>}
           {(!active || closing !== active.id) && otherOrders.length > 0 && <>
-            <SelectField label={canOperate ? "Outros pedidos em andamento" : "Pedidos em andamento"} value={other?.id ?? ""}
-              onChange={e => { setOtherId(e.target.value); setSelected(""); setNotice(""); setError("") }}>
-              <option value="">Selecione para editar</option>
-              {otherOrders.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}{o.paid ? " · Pago" : ""}</option>)}
-            </SelectField>
+            <OrderList label={canOperate ? "Outros pedidos em andamento" : "Pedidos em andamento"} orders={otherOrders} selected={other?.id}
+              detail={o => o.paid ? "Pago" : "A receber"} choose={id => { setOtherId(id); setSelected(""); setNotice(""); setError("") }} />
             {other && <Button onClick={() => correct(other, "edit")}>Editar pedido #{other.number}</Button>}
             {other && mayRequestCancel(access) && canCancelOrder(other) &&
               <Button color="error" className="mt-2 justify-self-start" onClick={() => correct(other, "cancel")}>Cancelar pedido #{other.number}</Button>}
           </>}
           {(!active || closing !== active.id) && refundable.length > 0 && <div className="grid gap-2 border-0 border-t border-solid border-rule pt-3">
-            <SelectField label="Reembolsar pedido concluído" value={toRefund?.id ?? ""} hint="A devolução sai do caixa aberto, na forma de pagamento original."
-              onChange={e => { setRefundId(e.target.value as string); setNotice(""); setError("") }}>
-              <option value="">Selecione o pedido</option>
-              {refundable.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · até {money(o.receipt?.remaining ?? 0)}</option>)}
-            </SelectField>
+            <OrderList label="Reembolsar pedido concluído" orders={refundable} selected={toRefund?.id}
+              amount={o => o.receipt?.remaining ?? 0} detail={() => "Até este valor, na forma original"}
+              choose={id => { setRefundId(id); setNotice(""); setError("") }} />
             {toRefund && <Button color="error" className="justify-self-start" disabled={!active}
               onClick={() => correct(toRefund, "refund")}>Reembolsar #{toRefund.number}</Button>}
             {toRefund && !active && <small className="text-muted">Abra o caixa para registrar o reembolso.</small>}
