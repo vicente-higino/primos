@@ -56,6 +56,10 @@ export function createApp(options: {
       return c.json({ error: error.message }, 409)
     const duplicate = duplicates.get(path)
     if (duplicate && "code" in error && error.code === "P2002") return c.json({ error: duplicate }, 409)
+    if (c.var.audit && c.req.method === "POST" && path === "/api/orders")
+      return c.json({ error: "Could not save order" }, 500)
+    if (c.var.audit && c.req.method === "PATCH" && path.startsWith("/api/orders/"))
+      return c.json({ error: path.endsWith("/status") ? "Could not update order" : "Could not update station ticket" }, 500)
     return c.json({ error: "Serviço temporariamente indisponível" }, 503)
   })
 

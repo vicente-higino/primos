@@ -234,6 +234,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Passed Hono handler checks, private-interface menu restrictions, stale publication and duplicate kiosk requests. Preserved generic order write failures. Temporary HTTPS checks verified HSTS, static asset HEAD, SSE heartbeat, stream closure and listener shutdown using SIGTERM.
+
 - 2026-12-18 — Retired the legacy dispatcher. Build, lint, 26 unit tests, seven PostgreSQL scenarios and the separate private virtual-interface phone listener check passed. Chrome and shutdown verification in progress.
 
 - 2026-12-18 — Six PostgreSQL integration scenarios and the new HTTP baseline passed on separate fresh databases, including simultaneous payments and tickets, SSE reconnect and session revocation.

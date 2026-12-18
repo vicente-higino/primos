@@ -58,6 +58,23 @@ test("listener contracts, terminal isolation, concurrent writes and SSE", { skip
     assert.equal((await api("orders", staff, "x".repeat(1000001))).status, 400)
     assert.equal((await api("demo/reset", staff, {})).status, 409)
     assert.equal((await api("orders", staff, { ...await sale(), menuVersion: 0 })).status, 409)
+    const menu = await (await api("menu", staff)).json()
+    assert.equal(menu.canEdit, true)
+    const item = menu.items.find((row: { station: string; groups: unknown[] }) => row.station === "Grill" && !row.groups.length)
+    const publication = { version: menu.version, product: item }
+    assert.equal((await api("menu", staff, publication)).status, 200)
+    assert.equal((await api("menu", staff, publication)).status, 409)
+    if (phone) {
+      const remote = await fetch(other + "/api/menu", { headers: { ...staff, "x-forwarded-for": "127.0.0.1" } })
+      assert.equal((await remote.json()).canEdit, false)
+    }
+    const selfService = { ...await sale(), source: "Kiosk", total: 0, customer: "Ignored" }
+    const confirmation = await api("orders", kiosk, selfService)
+    assert.equal(confirmation.status, 201)
+    const summary = await confirmation.json()
+    assert.deepEqual(Object.keys(summary).sort(), ["number", "total"])
+    assert.ok(summary.total > 0)
+    assert.deepEqual(await (await api("orders", kiosk, selfService)).json(), summary)
     const subscribe = async () => {
       const res = await fetch(other + "/api/events", { headers: staff, signal: AbortSignal.timeout(35000) })
       assert.match(res.headers.get("content-type") ?? "", /event-stream/)
