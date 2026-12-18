@@ -7,12 +7,13 @@ type Props = {
   placeholder?: string
   value: string
   update: (text: string) => void
+  className?: string
 }
 
-export default function SearchField({ label, placeholder, value, update }: Props) {
+export default function SearchField({ label, placeholder, value, update, className = "" }: Props) {
   const input = useRef<HTMLInputElement>(null)
   // "search-field" stays for the layout rules of screens that are not migrated yet.
-  return <div className="search-field flex min-w-0 items-center gap-2">
+  return <div className={`search-field flex min-w-0 items-center gap-2 ${className}`}>
     <OutlinedInput inputRef={input} type="search" className="min-w-0 flex-1" value={value}
       placeholder={placeholder ?? label} onChange={event => update(event.target.value)}
       onKeyDown={event => {

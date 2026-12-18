@@ -1,4 +1,6 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from "react"
+import Button, { type ButtonProps } from "@mui/material/Button"
+import Typography from "@mui/material/Typography"
 import NativeSelect, { type NativeSelectProps } from "@mui/material/NativeSelect"
 import OutlinedInput, { type OutlinedInputProps } from "@mui/material/OutlinedInput"
 
@@ -66,4 +68,33 @@ export function ScreenCard({ children, header }: { children: ReactNode, header?:
       {children}
     </section>
   </main>
+}
+
+/** Page title with its actions. Actions sit to the right and wrap below on narrow screens. */
+export function PageHeading({ title, children, className = "" }: { title: ReactNode, children?: ReactNode, className?: string }) {
+  return <div className={`mb-[22px] flex min-h-12 flex-wrap items-center justify-between gap-3 max-[660px]:mb-3.5 ${className}`}>
+    <Typography variant="h1" className="mr-auto">{title}</Typography>
+    {children}
+  </div>
+}
+
+/** A row of toggle buttons that filter or switch a list. */
+export function FilterGroup({ label, className = "", children }: { label?: string, className?: string, children: ReactNode }) {
+  return <div role="group" aria-label={label} className={`flex flex-wrap gap-2 ${className}`}>{children}</div>
+}
+
+export function FilterButton({ pressed, count, className = "", children, ...props }: Omit<ButtonProps, "aria-pressed"> & { pressed: boolean, count?: number }) {
+  return <Button aria-pressed={pressed} {...props}
+    className={`aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white max-[660px]:flex-auto max-[660px]:px-2.5 max-[660px]:text-[.9rem] ${className}`}>
+    {children}{count !== undefined && <b className="ml-1.5">{count}</b>}
+  </Button>
+}
+
+/** Muted one-line counts under a heading. */
+export function Summary({ className = "", children }: { className?: string, children: ReactNode }) {
+  return <div className={`flex flex-wrap items-center gap-x-5 gap-y-1.5 py-4 text-[.9rem] text-muted ${className}`}>{children}</div>
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p role="status" className="col-span-full py-12 text-center">{children}</p>
 }

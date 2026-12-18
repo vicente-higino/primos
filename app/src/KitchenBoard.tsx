@@ -4,6 +4,7 @@ import { Demand } from "./Ingredients"
 import { kitchenQueue } from "./kitchen"
 import { Ticket } from "./KitchenDisplay"
 import { stationNames, timeUntil } from "./ticketLabels"
+import { Empty, FilterButton, FilterGroup, PageHeading, Summary } from "./ui"
 
 export default function KitchenBoard({ orders, online, clock }: {
   orders: RestaurantOrder[]; online: boolean; clock: number
@@ -22,27 +23,27 @@ export default function KitchenBoard({ orders, online, clock }: {
   const started = visible.filter(task => task.status === "preparing").length
   const selected = [...new Set(visible.map(task => task.order))]
   return <>
-    <div className="heading">
-      <h1>Cozinha</h1>
+    <PageHeading title="Cozinha">
       {peak > 1 && busiest.length < stations.length && <strong>Maior carga disponível · {busiest.map(item => stationNames[item.name]).join(", ")} ({peak})</strong>}
-    </div>
-    <div className="stations kitchen-filters" role="group" aria-label="Filtrar por estação">
-      <button aria-pressed={!station} onClick={() => setStation(undefined)}>Todas <b>{queue.length}</b></button>
-      {workload.map(({ name, total }) => <button key={name} aria-pressed={station === name} onClick={() => setStation(name)}>
-        {stationNames[name]} <b>{total}</b>
-      </button>)}
-    </div>
-    <div className="summary">
+    </PageHeading>
+    <FilterGroup label="Filtrar por estação" className="max-[540px]:grid max-[540px]:grid-cols-2">
+      {[undefined, ...stations].map((name, index) => <FilterButton key={name ?? "all"} pressed={station === name}
+        count={name ? workload.find(item => item.name === name)?.total : queue.length} onClick={() => setStation(name)}
+        className={`min-h-[52px] flex-auto max-[540px]:px-1 max-[540px]:py-2 max-[540px]:[overflow-wrap:anywhere] ${index === 0 ? "max-[540px]:col-span-full" : ""}`}>
+        {name ? stationNames[name] : "Todas"}
+      </FilterButton>)}
+    </FilterGroup>
+    <Summary>
       <span>{visible.length - blocked - started} na fila</span>
       <span>{started} em preparo</span>
       {blocked > 0 && <span>{blocked} aguardando outras estações</span>}
-      {late > 0 && <strong className="late">{late} fora do prazo</strong>}
-    </div>
+      {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
+    </Summary>
     <Demand key={station ?? "all"} orders={selected} station={station} />
-    <section className="tickets kitchen" aria-label="Tarefas por prazo">
+    <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,335px),1fr))] gap-4 text-[1.16rem]" aria-label="Tarefas por prazo">
       {visible.map(({ order, station }) => <Ticket key={order.id + ":" + station} order={order}
         station={station} clock={clock} online={online} supervisor />)}
-      {!visible.length && <p className="empty" role="status">{online ? "Nenhuma tarefa pendente." : "Fila indisponível"}</p>}
+      {!visible.length && <Empty>{online ? "Nenhuma tarefa pendente." : "Fila indisponível"}</Empty>}
     </section>
   </>
 }

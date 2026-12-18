@@ -5,7 +5,11 @@ import { useState, type ReactNode } from "react"
 import { updateStationTask } from "./api"
 import type { RestaurantOrder, Station } from "./domain"
 import { elapsedMinutes, stationNames, timeUntil } from "./ticketLabels"
-import "./KitchenDisplay.css"
+import Button from "@mui/material/Button"
+import Typography from "@mui/material/Typography"
+import { Notice } from "./Shell"
+import { Empty, Summary } from "./ui"
+import { card } from "./styles"
 
 type Screen = {
   station: Station
@@ -40,25 +44,26 @@ export function Ticket({ order, station, clock, online, supervisor }: Screen & {
     }
   }
 
-  return <article aria-busy={saving} className={`ticket kds-ticket ${remaining < 0 ? "overdue" : ""}`}>
-    <header>
-      <h2>{supervisor && stationNames[station] + " "}#{order.number}{!!order.revision && " · Revisado " + order.revision}</h2>
-      <strong className={remaining < 0 ? "late" : ""}>
+  const late = remaining < 0
+  return <article aria-busy={saving} className={`${card} border-t-[5px] max-[540px]:p-3.5 short:p-3.5 ${supervisor ? "text-[1.07rem]" : "text-[1.25rem]"} ${late ? "border-x-[#cc543d] border-b-[#cc543d] border-t-accent" : "border-t-[#59665a]"}`}>
+    <header className={`mb-2.5 flex items-center justify-between gap-3 ${late ? "-mx-[15px] -mt-[15px] bg-[#fff0ea] px-[15px] py-3 max-[540px]:-mx-[13px] max-[540px]:-mt-[13px] short:-mx-[13px] short:-mt-[13px]" : ""}`}>
+      <Typography variant="h2" className={supervisor ? "text-[1.28rem]" : "text-[1.9rem]"}>{supervisor && stationNames[station] + " "}#{order.number}{!!order.revision && " · Revisado " + order.revision}</Typography>
+      <strong className={`text-right text-base ${late ? "text-danger" : ""}`}>
         {remaining < 0 ? `${-remaining} min de atraso` : remaining === 0 ? "Prazo agora" : `Prazo ${due}`}
       </strong>
     </header>
-    <div className="kds-meta">
+    <div className="flex flex-wrap justify-between gap-3 text-base text-muted">
       <b>{waiting.length ? "Aguardando" : started ? "Em preparo" : "Na fila"}</b>
       <span>Há {elapsedMinutes(order.createdAt, clock)} min</span>
     </div>
-    <ul>
-      {order.lines.filter(line => line.stations.includes(station)).map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} />)}
+    <ul className="mt-3 mb-auto border-0 border-t border-dashed border-rule p-0 py-3.5">
+      {order.lines.filter(line => line.stations.includes(station)).map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} kitchen />)}
     </ul>
-    {error && <p className="late" role="alert">Não foi possível atualizar. Confira a fila e tente novamente.</p>}
-    <button disabled={!online || saving || waiting.length > 0} className={started ? "finish" : "primary"}
-      onClick={advance}>
+    {error && <p className="text-danger" role="alert">Não foi possível atualizar. Confira a fila e tente novamente.</p>}
+    <Button variant="contained" color={started ? "success" : "primary"} disabled={!online || saving || waiting.length > 0}
+      className="mt-3.5 min-h-[60px] text-[1.1rem] font-bold" onClick={advance}>
       {waiting.length ? `Aguarda ${waiting.join(", ")}` : saving ? "Salvando…" : started ? "Marcar como pronto" : "Iniciar preparo"}
-    </button>
+    </Button>
   </article>
 }
 
@@ -72,28 +77,26 @@ export default function KitchenDisplay({ notices, station, orders, clock, online
   const late = orders.filter(order => timeUntil(order.promisedAt, clock) < 0).length
   const started = orders.filter(order => order.stationTasks.some(task =>
     task.station === station && task.status === "preparing")).length
-  return <main className="kds">
-    <header className="kds-bar">
-      <div>
-        <small>PRIMOS · {demo ? "DEMONSTRAÇÃO" : "COZINHA"}</small>
-        <h1>{stationNames[station]}</h1>
+  return <main className="min-h-dvh bg-kitchen px-[clamp(12px,2vw,32px)] pb-6">
+    <header className="sticky top-0 z-[1] flex flex-wrap items-center gap-x-5 gap-y-2 border-b-2 border-current bg-kitchen py-3 max-[540px]:static [@media(max-height:520px)]:static">
+      <div className="mr-auto">
+        <small className="text-xs font-bold tracking-[.09em]">PRIMOS · {demo ? "DEMONSTRAÇÃO" : "COZINHA"}</small>
+        <Typography variant="h1" className="leading-[1.1]">{stationNames[station]}</Typography>
       </div>
-      {connection}
+      <div className="max-[540px]:order-3 max-[540px]:w-full">{connection}</div>
       <FullscreenButton />
     </header>
-    {!online && <div className="alert" role="alert">
-      Fila pausada. Reconectando… <button onClick={retry}>Reconectar agora</button>
-    </div>}
-    <div className="summary">
+    {!online && <Notice severity="error" action={<Button onClick={retry}>Reconectar agora</Button>}>Fila pausada. Reconectando…</Notice>}
+    <Summary className="text-base max-[540px]:gap-x-3 max-[540px]:text-[.93rem]">
       <b>{orders.length} na fila</b>
       <span>{started} em preparo</span>
-      {late > 0 && <strong className="late">{late} fora do prazo</strong>}
-    </div>
+      {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
+    </Summary>
     {notices}
-    <Demand orders={orders} station={station} />
-    <section className="tickets" aria-label={`Fila de ${stationNames[station]} por prazo`}>
+    <Demand orders={orders} station={station} large />
+    <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4" aria-label={`Fila de ${stationNames[station]} por prazo`}>
       {orders.map(order => <Ticket key={order.id} order={order} station={station} clock={clock} online={online} />)}
-      {!orders.length && <p role="status" className="empty">{online ? "Nenhum pedido pendente nesta estação." : "Fila indisponível"}</p>}
+      {!orders.length && <Empty>{online ? "Nenhum pedido pendente nesta estação." : "Fila indisponível"}</Empty>}
     </section>
   </main>
 }
