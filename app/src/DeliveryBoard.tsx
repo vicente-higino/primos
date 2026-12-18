@@ -1,6 +1,6 @@
 import type { DeliveryPlan } from "./areas"
 import type { Correct } from "./OrderCorrection"
-import { canEditOrder } from "./review"
+import { canCancelOrder, canEditOrder, mayRequestCancel } from "./review"
 import type { Access } from "./permissions"
 import AreaManager from "./AreaManager"
 import SearchField from "./SearchField"
@@ -144,6 +144,8 @@ function DispatchControls({ order, couriers, online, receive, access, correct }:
     {receive && !order.paid && (prepaid || job.state === "delivered") &&
       <Button onClick={() => receive(order.id)}>{prepaid ? "Receber no caixa" : "Acertar no caixa"}</Button>}
     {canEditOrder(order, access) && <Button onClick={() => correct(order, "edit")}>Editar pedido</Button>}
+    {mayRequestCancel(access) && canCancelOrder(order) && !mode &&
+      <Button color="error" className="mt-2" onClick={() => correct(order, "cancel")}>Cancelar pedido</Button>}
     {error && <p role="alert" className="text-danger">{error}</p>}
   </fieldset>
 }

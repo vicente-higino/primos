@@ -1,5 +1,5 @@
 import type { Correct } from "./OrderCorrection"
-import { canEditOrder } from "./review"
+import { canCancelOrder, canEditOrder, mayRequestCancel } from "./review"
 import type { Access } from "./permissions"
 import { methods } from "./cash"
 import SearchField from "./SearchField"
@@ -35,7 +35,6 @@ type Actions = { reorder: (order: RestaurantOrder) => void; access: Access; corr
 function OrderRow({ order, online, clock, finish, receive, access, correct, reorder }: Actions & { order: RestaurantOrder }) {
   const [saving, setSaving] = useState(false)
   const closed = order.canceled || order.status === "completed"
-  const local = !order.delivery || ["waiting","assigned","returned"].includes(order.delivery.state)
   const ready = order.status === "ready"
   const remaining = timeUntil(order.promisedAt, clock)
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
@@ -78,7 +77,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
       {order.corrections?.map(c => <p key={c.at}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
         {c.refund > 0 && " · Devolvido " + money(c.refund)}{c.approvedBy && " · aprovado por " + c.approvedBy}</p>)}
       <div className={actionLine}>
-        {(access["orders.cancel"] || access["orders.editOpen"]) && local && !closed && <Button disabled={!online} color="error" onClick={() => correct(order, "cancel")}>Cancelar pedido</Button>}
+        {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => correct(order, "cancel")}>Cancelar pedido</Button>}
         {closed && !order.customerId && <Button disabled={!online} onClick={() => reorder(order)}>Repetir pedido</Button>}
         {(access["orders.refund"] || access["orders.editOpen"]) && order.status === "completed" && !!order.receipt?.remaining &&
           <Button disabled={!online} color="error" onClick={() => correct(order, "refund")}>Reembolsar</Button>}

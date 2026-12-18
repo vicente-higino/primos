@@ -3,6 +3,17 @@ import type { RestaurantOrder } from "./domain.ts"
 import type { Menu } from "./catalog.ts"
 import { available, previewLine, type Draft } from "./recipes.ts"
 
+/** Orders that can still be cancelled: not closed, and any delivery not yet on its way or delivered. */
+export function canCancelOrder(order: RestaurantOrder) {
+  return !order.canceled && order.status !== "completed"
+    && (!order.delivery || ["waiting", "assigned", "returned"].includes(order.delivery.state))
+}
+
+/** Anyone who can cancel, or edit open orders and ask for counter approval. */
+export function mayRequestCancel(access: Access) {
+  return access["orders.cancel"] || access["orders.editOpen"]
+}
+
 export function canEditOrder(order: RestaurantOrder, access: Access) {
   return !order.canceled && order.status !== "completed"
     && (!order.delivery || ["waiting", "assigned", "returned"].includes(order.delivery.state))

@@ -96,7 +96,8 @@ export function registerOrders(app: Api) {
     const { access, actor, deviceId } = operator(c, ["orders.editOpen", "orders.editAny", "orders.cancel", "orders.refund"])
     const { terminal } = c.var.device
     const body = parse(correction, await readJson(c), "Confira os itens do pedido.")
-    if (body.action !== "edit" && terminal) forbidden()
+    // Dedicated Caixa and Delivery terminals may cancel and refund too, by permission or counter approval.
+    // Delivery terminals stay limited to delivery orders and cannot touch the cash drawer (below).
     let approvedBy: string | undefined
     if (body.action === "edit") {
       if (!access["orders.editOpen"] && !access["orders.editAny"]) forbidden()

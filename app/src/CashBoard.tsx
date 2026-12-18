@@ -1,6 +1,6 @@
 import SearchField from "./SearchField"
 import type { Correct } from "./OrderCorrection"
-import { canEditOrder } from "./review"
+import { canCancelOrder, canEditOrder, mayRequestCancel } from "./review"
 import { normalize } from "./search"
 import { canCollect, type Courier } from "./delivery"
 import { Statement, History } from "./ShiftStatement"
@@ -171,6 +171,8 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
                   </SelectField>}
                   {current && canEditOrder(current, access) &&
                     <Button onClick={() => correct(current, "edit")}>Editar pedido</Button>}
+                  {current && mayRequestCancel(access) && canCancelOrder(current) &&
+                    <Button color="error" className="mt-2 justify-self-start" onClick={() => correct(current, "cancel")}>Cancelar pedido</Button>}
                   {current && <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit} />}
                 </>}
               </> : <p>Peça a {active.openedBy} ou a um gerente para registrar o pagamento.</p>}
@@ -182,6 +184,8 @@ export default function CashBoard({ dedicated, couriers, orders, drawer, online,
               {otherOrders.map(o => <option key={o.id} value={o.id}>#{o.number} · {o.customer} · {money(o.total)}{o.paid ? " · Pago" : ""}</option>)}
             </SelectField>
             {other && <Button onClick={() => correct(other, "edit")}>Editar pedido #{other.number}</Button>}
+            {other && mayRequestCancel(access) && canCancelOrder(other) &&
+              <Button color="error" className="mt-2 justify-self-start" onClick={() => correct(other, "cancel")}>Cancelar pedido #{other.number}</Button>}
           </>}
           {active && canOperate && <Button color={closing === active.id ? "inherit" : "error"} className="mt-2.5 justify-self-start" onClick={() => {
               setClosing(closing === active.id ? undefined : active.id)

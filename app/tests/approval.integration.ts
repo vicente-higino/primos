@@ -14,8 +14,8 @@ test("a second employee approves one cancellation with a throttled PIN", { skip:
   type Headers = Record<string, string>
   const post = (path: string, headers: Headers, body: unknown) =>
     app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })
-  async function pair() {
-    const res = await post("pair", {}, { pairingCode })
+  async function pair(terminal?: string) {
+    const res = await post("pair", {}, { pairingCode, terminal })
     assert.equal(res.status, 201)
     return { authorization: "Bearer " + (await res.json()).token }
   }
@@ -85,6 +85,17 @@ test("a second employee approves one cancellation with a throttled PIN", { skip:
       paymentId: null, deliveryVersion: null, reason: "Teste" }), 200)
     const own = await db.orderCorrection.findFirstOrThrow({ where: { orderId: second.id } })
     assert.equal(own.approvedBy, null)
+
+    // Dedicated terminals accept approved cancellations. Delivery terminals stay limited to delivery orders.
+    const register = await login(await pair("Cashier"), "bia", caixa.secret)
+    const counter = await saveOrder(await sale(), audit, false)
+    await expect(await post("corrections", register, { action: "cancel", orderId: counter.id, revision: counter.revision ?? 0, status: "new",
+      paymentId: null, deliveryVersion: null, reason: "Cliente desistiu no caixa", approval: { login: manager.login, pin: "2580" } }), 200)
+    assert.equal((await db.orderCorrection.findFirstOrThrow({ where: { orderId: counter.id } })).approvedBy, manager.login)
+    const dispatch = await login(await pair("Delivery"), "bia", caixa.secret)
+    const pickup = await saveOrder(await sale(), audit, false)
+    await expect(await post("corrections", dispatch, { action: "cancel", orderId: pickup.id, revision: pickup.revision ?? 0, status: "new",
+      paymentId: null, deliveryVersion: null, reason: "x", approval: { login: manager.login, pin: "2580" } }), 409, /mudou/)
 
     // Ten failures from one screen block further PIN attempts there for a while.
     const third = await saveOrder(await sale(), audit, false)

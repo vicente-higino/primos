@@ -305,7 +305,7 @@ Let a cashier or attendant complete a one-off cancellation or refund when a mana
 - [x] Throttle failed PINs per approver and device: five failures lock the approver for 15 minutes, and ten failures on one screen block attempts there for 10 minutes. Errors never say whether the login, PIN or permission was wrong, and PINs are never returned or logged.
 - [x] Record the requester, approver, device, action, order and amount in the audit log and the order correction (`approvedBy`). Order history shows "aprovado por" and Registro lists **Aprovação no balcão**.
 - [x] Touch-first numeric entry with `inputMode="numeric"`, hidden digits, clear errors and the PIN field cleared after a failure. PIN setup is the **PIN** button beside **Sair** on general screens.
-- Decision: cancellations and refunds stay blocked on dedicated Caixa and Delivery terminals, with or without approval, as before Milestone 40. Use a general screen. Allowing them on terminals is an owner decision.
+- [x] Owner decision: allow cancellations and refunds on dedicated Caixa and Delivery terminals, by permission or approval. Caixa and Delivery terminal screens offer **Cancelar pedido**. Delivery terminals stay limited to delivery orders without drawer access. Refunds still start from Pedidos → Histórico on general screens, because terminals list only open orders.
 - [ ] Browser and on-site review of PIN setup and approval on phone, tablet and cashier screens.
 
 ## Deferred until the owner is satisfied with core functionality
@@ -335,6 +335,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — At the owner's request, allowed cancellations and refunds, by permission or counter approval, on dedicated Caixa and Delivery terminals. Caixa and Entregas now show **Cancelar pedido**, kept apart from frequent actions. The approval suite covers an approved cancel on a Caixa terminal and the delivery-only limit on a Delivery terminal. 31 unit tests and the approval, corrections, roles, hono and http suites passed on fresh databases. Lint and build passed. No browser check. No migration needed.
 
 - 2026-12-18 — Applied migration 202612180003_counter_approval to the restaurant database after a backup in app/data/pre-milestone-40-*.dump. Row counts, staff records and the six existing corrections are unchanged. New PIN and approver columns start empty, and Prisma reports the schema up to date. Restart the API to run Milestones 39 and 40.
 
