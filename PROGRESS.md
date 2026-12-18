@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 40 (counter PIN approval) is software verified on isolated databases; its migration is not yet applied to the restaurant database.** Milestone 39 (manager-defined roles) is verified and applied. Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -296,7 +296,7 @@ Implementation notes:
 
 Open decision for the owner: whether any job needs per-person exceptions.
 
-### Milestone 40 — Manager PIN approval at the counter (software verified, migration not applied)
+### Milestone 40 — Manager PIN approval at the counter (software verified, migration applied)
 
 Let a cashier or attendant complete a one-off cancellation or refund when a manager confirms in person, without changing anyone's role.
 
@@ -335,6 +335,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Applied migration 202612180003_counter_approval to the restaurant database after a backup in app/data/pre-milestone-40-*.dump. Row counts, staff records and the six existing corrections are unchanged. New PIN and approver columns start empty, and Prisma reports the schema up to date. Restart the API to run Milestones 39 and 40.
 
 - 2026-12-18 — Implemented and verified Milestone 40, counter PIN approval. Migration 202612180003 adds the PIN columns and `OrderCorrection.approvedBy`. It is additive and generated with `prisma migrate diff`. Also fixed a Milestone 39 bug where cancellations required the edit-any permission. 31 unit tests and 11 integration suites passed, each on a fresh migrated database. The new approval suite covers refusal without approval, PIN setup rules, self and unauthorized approvers, the five-failure lock and clearing, approval records and audit entries, no approval for permission holders, and the per-screen throttle. Lint and build passed. The migration is not applied to the restaurant database. Browser checks were not run.
 
