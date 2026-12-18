@@ -191,6 +191,21 @@ Scope for the restaurant's own delivery team
 - [ ] Preserve existing area boundaries, rates, saved profiles and historical orders. Save the confirmed address and coordinates together. Reopening or repeating an order must show the correct location without silently changing the original.
 - [ ] Verify both directions on phone, tablet and PC with the internet disconnected. Pan beyond the old map, check ambiguous and missing addresses, cross a fee boundary, save and reopen on another device, and confirm delivery details stay off kitchen screens.
 
+### Milestone 36 — Hono server and Zod 4 validation (planned after 35)
+
+Replace manual HTTP dispatch and unchecked request casts in `app/server/index.ts`. Keep Node.js 26, the React client, Prisma, PostgreSQL and existing API contracts. No database migration is expected. Include any new Milestone 35 endpoints in the inventory before starting.
+
+1. [ ] **Capture current behavior.** Inventory methods, paths, request headers, bodies, query strings, response shapes, status codes and permissions using the server, `app/src/api.ts` and terminal rules. Record public, paired, KDS, kiosk, cashier, delivery and staff access separately. Keep changes to development binding and TLS independent from the routing work.
+2. [ ] **Introduce Hono on Node.** Check compatible stable versions of `hono`, `@hono/node-server` and `zod@4` and commit the lockfile. Export an app factory from `app/server/http/app.ts` without opening sockets. Keep startup, static GET/HEAD, TLS, the private phone listener, SSE and shutdown in Node initially. Route only GET /api/health through the adapter first. Assign each request to exactly one handler before reading its body. Roll back one route group by restoring its previous handler in Git.
+3. [ ] **Centralize request handling.** Preserve the actual socket peer checks, pairing and login throttles, device authentication, session expiry, station and terminal restrictions and role checks in their current order. Pass verified identities through typed Hono context. Keep protected routes denied by default. Preserve the 1,000,000-byte streamed body limit, Portuguese error messages and existing 401/403/404/409/428/429/503 behavior. Never log request secrets or expose raw validation errors.
+4. [ ] **Add Zod 4 schemas per route group.** Parse unknown bodies, path parameters and query values once with `safeParse`. Pass parsed output to typed handlers. Use discriminated unions for action commands, explicit unknown-field policies and precise decimal-string validation for reais. Preserve optional versus null fields, order revisions, option keys and client compatibility with `app/src/domain.ts`. Keep authorization, current menu pricing, stock checks, packing, payment and refund rules inside existing services and transactions.
+5. [ ] **Move routes in reviewable commits.** Start with pairing and sessions, then queue and order reads, menu, customers and areas, order creation and station/status changes, dispatch, cash and corrections, inventory, management and guarded demo reset. Remove each superseded validator only after checking parity. Keep a single shared Prisma client and emit live changes only after commit.
+6. [ ] **Finish streaming and cutover.** Preserve the authenticated /api/events stream, heartbeat, revocation, disconnect cleanup, snapshot reload and customer-free notifications. Verify real socket behavior for both listeners, static asset handling and shutdown before retiring the legacy dispatcher. Update README.md and AGENTS.md to match the final structure.
+
+**Verification plan** — When verification is requested, compare old and new responses using isolated fixtures, Hono CLI or `app.request()` for handler checks and actual listeners for network checks. Cover malformed, oversized and stale submissions, denied device/role combinations, duplicate writes, concurrent kitchen and cash operations, SSE reconnects, PostgreSQL reporting boundaries and existing browser workflows. Use disposable databases and record outcomes per phase.
+
+References for implementation include the [Hono Node adapter](https://hono.dev/docs/getting-started/nodejs), [Hono agent guidance](https://hono.dev/docs/agents/), [Zod parsing and type inference](https://zod.dev/basics) and [Zod skill](https://github.com/anivar/zod-skill).
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
@@ -218,6 +233,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-17 — Installed the Hono skill bundle and Zod skill locally and planned Milestone 36. Milestone 35 remains next. No runtime dependencies or server code changed in this planning step.
 
 - 2026-12-17 — Scheduled Milestone 35 next for metropolitan offline maps and two-way map and address selection in delivery orders. Preserved the existing deferred milestone numbers. Planning only.
 
