@@ -9,8 +9,16 @@ import { cents } from "./cash"
 import { money } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
-import { Field, SelectField } from "./ui"
+import { useId } from "react"
+import { Field } from "./ui"
 import { formRow } from "./styles"
+
+const collections: [DeliveryInput["collection"], string, string][] = [
+  ["prepaid", "No caixa", "Pago antes da saída"],
+  ["cash", "Dinheiro", "Na entrega, com troco"],
+  ["pix", "Pix", "Na entrega"],
+  ["card", "Cartão", "Na entrega"],
+]
 
 export default function DeliveryFields({ value, update, total, plan, original, paid, customer, save }: {
   plan: DeliveryPlan
@@ -22,6 +30,7 @@ export default function DeliveryFields({ value, update, total, plan, original, p
   paid?: boolean
   value: DeliveryInput; update: (fields: DeliveryInput) => void; total: number
 }) {
+  const id = useId()
   const change = (cents(value.tendered) ?? 0) - Math.round(total * 100)
   const newAddress = !original || moved(value, original)
   const suggested = quote(plan, value.point, value.areaId)
@@ -53,14 +62,18 @@ export default function DeliveryFields({ value, update, total, plan, original, p
       <Field label="Chegada em (min)" required type="number" value={value.minutes || ""} input={{ inputMode: "numeric", min: 1, max: 1440 }}
         onChange={e => update({ ...value, minutes: Number(e.target.value) })} />
     </div>}
-    <SelectField label="Recebimento" value={value.collection} disabled={paid}
-      hint={paid && "Para cobrar na entrega, estorne primeiro o pagamento no Caixa."}
-      onChange={e => update({ ...value, collection: e.target.value as DeliveryInput["collection"], tendered: "" })}>
-      <option value="prepaid">No caixa antes da saída</option>
-      <option value="cash">Dinheiro na entrega</option>
-      <option value="pix">Pix na entrega</option>
-      <option value="card">Cartão na entrega</option>
-    </SelectField>
+    <div role="group" aria-labelledby={`${id}-collection`} aria-describedby={paid ? `${id}-paid` : undefined} className="grid gap-2">
+      <span id={`${id}-collection`} className="font-semibold">Recebimento</span>
+      <div className="grid grid-cols-2 gap-2 max-[340px]:grid-cols-1">
+        {collections.map(([option, title, detail]) => <Button type="button" key={option} disabled={paid}
+          aria-pressed={value.collection === option}
+          className="flex min-h-14 flex-col items-start justify-center gap-0.5 text-left normal-case [overflow-wrap:anywhere] aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white disabled:opacity-60 disabled:aria-pressed:opacity-100"
+          onClick={() => { if (value.collection !== option) update({ ...value, collection: option, tendered: "" }) }}>
+          <strong>{title}</strong><small>{detail}</small>
+        </Button>)}
+      </div>
+      {paid && <small id={`${id}-paid`} className="text-muted">Para cobrar na entrega, estorne primeiro o pagamento no Caixa.</small>}
+    </div>
     {value.collection === "cash" && <Field label="Troco para (R$)" placeholder="Em branco para valor exato" value={value.tendered}
       input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}
       hint={change >= 0 && value.tendered && `Levar ${money(change / 100)} de troco`} />}
