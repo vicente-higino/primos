@@ -108,10 +108,11 @@ type ModalProps = Omit<DialogHTMLAttributes<HTMLDialogElement>, "ref" | "classNa
 
 // Focus rings sit inside the dialog so its scroll edges do not clip them.
 const modalBase = "overscroll-contain border-none text-inherit backdrop:bg-[#17221988] [&_.Mui-focusVisible]:outline-offset-[-3px]"
+// Preflight zeroes margins; modal dialogs need margin: auto to sit in the centre of the screen.
 const modalVariants = {
-  card: "max-h-[min(94dvh,var(--visible-height,100dvh))] w-[min(520px,95vw)] scroll-py-3 rounded-[10px] p-[22px] max-[660px]:p-4",
+  card: "m-auto max-h-[min(94dvh,var(--visible-height,100dvh))] w-[min(520px,95vw)] scroll-py-3 rounded-[10px] p-[22px] max-[660px]:p-4",
   workspace: "m-0 h-[var(--visible-height,100dvh)] max-h-none w-full max-w-none overflow-hidden rounded-none p-0",
-  panel: "rounded-[10px] p-0",
+  panel: "m-auto rounded-[10px] p-0",
 }
 
 /**
