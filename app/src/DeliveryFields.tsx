@@ -17,7 +17,7 @@ export default function DeliveryFields({ value, update, total, plan, original, p
   const newAddress = !original || moved(value, original)
   const suggested = quote(plan, value.point, value.areaId)
   const fee = <label className="field-label">Taxa de entrega (R$)<input required inputMode="decimal" value={value.fee}
-    onChange={e => update({ ...value, fee: e.target.value })} /></label>
+    onChange={e => update({ ...value, fee: e.target.value, manualFee:!!original })} /></label>
   return <fieldset className="delivery-fields">
     <legend>Dados da entrega</legend>
     <label className="field-label">Telefone<input required type="tel" maxLength={24} value={value.phone}
@@ -28,6 +28,8 @@ export default function DeliveryFields({ value, update, total, plan, original, p
     {!!plan.version && newAddress && <AreaPicker plan={plan} value={value} update={update} editing={!!original} />}
     {original ? <>
       {fee}
+      {!!plan.version && value.manualFee && suggested.resolved && <button type="button"
+        onClick={()=>update({...value, manualFee:false, fee:(suggested.feeCents/100).toFixed(2)})}>Usar taxa da área</button>}
       {!!plan.version && newAddress && suggested.resolved && cents(value.fee) !== suggested.feeCents &&
         <p className="late">Taxa manual diferente da área. Confira antes de salvar.</p>}
       <small>Taxa só deste pedido. Horário combinado {new Date(original.arrival).toLocaleTimeString("pt-BR", {hour:"2-digit",minute:"2-digit"})}.</small>

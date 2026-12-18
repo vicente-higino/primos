@@ -5,8 +5,7 @@ export type AddressMatch = {
   label?: string
   id: number; street: string; district: string; city: string; number: string; point: Point
 }
-// Transient form state survives tab switches. Only the formatted address and
-// reviewed coordinates are accepted by the server.
+// Street identity survives map imports. Numeric index IDs can change.
 export type Street = Pick<AddressMatch, "street" | "city" | "district">
 export function numberKey(value: string) {
   return value.trim().toUpperCase().replace(/\s+/g,"").replace(/^(SN|S\/N|SEMN[ÚU]MERO)$/, "S/N")
@@ -15,6 +14,7 @@ export type AddressDraft = {
   text: string; number: string; extra: string; match?: Street
   pending?: "reverse" | "number"; review?: string
   entrances?: AddressMatch[]
+  correctionLabel?: string
   label?: string
 }
 export type AddressRequest =

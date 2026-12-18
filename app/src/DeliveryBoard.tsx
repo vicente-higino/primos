@@ -149,6 +149,7 @@ function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
       <h2>#{order.number} · {order.customer}{!!order.revision && " · Revisado"}</h2>
       <b className={late ? "late" : ""}>Até {dateTime(job.arrival)}{late && " · " + -remaining + " min de atraso"}</b>
       <p>{job.address}</p>
+      {job.draft?.label && <p>Entrada · {job.draft.label}</p>}
       {job.reference && <p>{job.reference}</p>}
       <p>{job.phone}</p>
     </div>

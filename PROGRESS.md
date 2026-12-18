@@ -245,6 +245,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Added number suffixes, Sem número, pin adjustment, named gate selection and correction, dispatch labels and manual fee handling. Offline Chrome at 390, 768 and 1366 px verified shared entrances, corrected coordinates and previous revisions. Added tests for parity, reindexing and conflicting mapped entrances.
+
 - 2026-12-18 — Applied additive migration 18 to the isolated template and local Primos database. Verified schema status and TypeScript build. Installed rebuilt tiles with 267 entrance records and 4,880 range segments across the extract. Kept previous bundle in data/maps-before-37. Jardim América still has only one mapped number.
 
 - 2026-12-18 — Started Milestone 37. Baseline Jardim América coverage was one number on 75 indexed street entries. Extended the importer, number refinement and close-zoom labels. Type checking passed. A staged rebuild is running.

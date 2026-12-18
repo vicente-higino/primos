@@ -7,6 +7,7 @@ export const states = {
 export type DispatchState = keyof typeof states
 export type Courier = { id: number; name: string; active: boolean }
 export type DeliveryInput = {
+  manualFee?: boolean
   draft?: import("./addresses.ts").AddressDraft
   reschedule?: boolean
   areaId?: string; areaVersion?: number; point?: import("./areas.ts").Point

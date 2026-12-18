@@ -35,6 +35,29 @@ test("reverse lookup measures road segments, keeps the tapped point and never in
   assert.equal(nearest({...point,lat:-22.83},[line],rows),undefined)
 })
 
+test("only estimate within explicit ranges and respect parity", async () => {
+  const search = addressIndex([{...road, numbers:[], ranges:[[10,20,"even",[[-43.32,-22.81],[-43.30,-22.81]]]]}])
+  const lookup = async (number:string) => (await search({action:"number",match:road,number}))[0]
+  const found = await lookup("14")
+  assert.equal(found.source,"estimate")
+  assert.ok(Math.abs(found.point.lng + 43.312) < 1e-8)
+  for (const value of ["15","14A","S/N","8","22"]) assert.equal((await lookup(value)).number,"")
+})
+
+test("prefer a single mapped entrance after reindexing and flag conflicting doors", async () => {
+  const search = addressIndex([{...road,id:9,numbers:[
+    ["12A",-43.321,-22.81],["12A",-43.322,-22.81,"entrance"],
+    ["13",-43.321,-22.81,"entrance"],["13",-43.323,-22.81,"entrance"],
+  ]}])
+  const [door] = await search({action:"number",match:road,number:"12 a"})
+  assert.equal(door.id,9)
+  assert.equal(door.source,"entrance")
+  assert.equal(door.point.lng,-43.322)
+  const [conflict] = await search({action:"number",match:road,number:"13"})
+  assert.equal(conflict.source,"ambiguous")
+  assert.equal(conflict.number,"")
+})
+
 test("only staff order terminals can query addresses", () => {
   for (const terminal of ["Cashier","Delivery","Kiosk"] as const)
     assert.equal(terminalAllows(terminal,"POST","/api/addresses"),terminal !== "Kiosk")

@@ -77,5 +77,5 @@ export function areaIssue(plan: DeliveryPlan, input: DeliveryInput) {
 export function locate(plan: DeliveryPlan, input: DeliveryInput, point?: Point, id?: string): DeliveryInput {
   const result = quote(plan, point, id)
   return { ...input, point, areaVersion: plan.version, areaId: result.area?.id ?? (result.resolved ? "default" : undefined),
-    fee: (result.feeCents/100).toFixed(2), minutes: result.minutes }
+    fee: input.manualFee ? input.fee : (result.feeCents/100).toFixed(2), minutes: result.minutes }
 }
