@@ -11,6 +11,7 @@
 - The current UI is a prototype. Clearly label demo behavior and limits; do not imply production readiness.
 - Operator-facing UI text should be in Brazilian Portuguese. Keep the interface usable on cashier screens, kitchen tablets, and smaller displays.
 - Avoid runtime dependencies on remote fonts or assets; the restaurant should still display the interface without internet.
+- Keep map tiles, fonts and address lookup local. Never send customer locations to remote geocoders. Base tiles are public, customer addresses and pins are protected. Rebuild the ignored map bundle with `app/scripts/maps.ps1`. Keep manual address and delivery-area selection available.
 
 ## Architecture
 

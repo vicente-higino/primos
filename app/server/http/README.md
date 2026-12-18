@@ -2,13 +2,15 @@
 
 Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdown in [index.ts](../index.ts). Both listeners use the same [Hono app](app.ts). The client contracts live in [api.ts](../../src/api.ts) and [domain.ts](../../src/domain.ts).
 
-1. Health and pairing are public. [Access middleware](auth.ts) requires pairing before login and logout, then resolves staff and applies device restrictions before protected routes.
+1. Health, pairing and public base map files are available before authentication. [Access middleware](auth.ts) requires pairing before login and logout, then resolves staff and applies device restrictions before protected routes.
 2. Route modules use [context.ts](context.ts) to read at most 1,000,000 bytes and parse input through Zod 4. Objects strip unknown fields. Dynamic customization keys are preserved as string records. Reais inputs use decimal strings and menu prices remain numeric.
 3. Services enforce transactional business rules. After commit, [live.ts](../live.ts) sends invalidations. The events route hands the Node response to the existing stream and returns the adapter's already-sent marker. The client reloads its snapshot on reconnect.
 
 | Endpoint under /api | Access and inputs | Response |
 | --- | --- | --- |
 | GET health | Public | Database status, demo flag, terminals |
+| GET map/info, map/tiles/:z/:x/:y | Public OSM data, numeric tile paths | Local bounds and revision or null, gzip vector tiles or 204 |
+| POST addresses | Sales staff, including Cashier and Delivery. Search, reverse lookup or street and number | Local candidates, empty list for no match, null if no index installed |
 | POST pair | Public, socket IP throttle, code, optional device name and station or terminal | 201 device credentials |
 | POST / DELETE session | Paired staff device, throttled login and secret / session header | Session / logout acknowledgment |
 | GET events | Authorized device, staff session where required | SSE heartbeat and invalidations |

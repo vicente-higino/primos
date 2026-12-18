@@ -261,7 +261,7 @@ Upgrade with the API stopped after backing up PostgreSQL. From `app`, run `npm r
 
 Tap **Editar pedido** on the order in **Pedidos** or **Entregas**, or select the order in **Caixa**. Paid orders and deliveries outside the payment queue appear under **Outros pedidos em andamento**. Dedicated Caixa and Delivery screens use the same cart as the general board. Change items, quantities, customizations and kitchen notes. Check current menu prices and options, review the new total and enter a reason.
 
-Open **Dados** to edit the name or table, phone, delivery address, reference, fee and payment arrangement. **Ver pedido original** shows the saved items. Contact edits apply to this order only and preserve the linked profile. A changed address uses current delivery areas. Confirm the area and adjust **Taxa de entrega** for this order if necessary. The original arrival deadline stays in place. Changes to details alone keep food prices, stock reservations and kitchen progress unchanged.
+Open **Dados** to edit the name or table, phone, delivery address, reference, fee and payment arrangement. **Ver pedido original** shows the saved items. Contact edits apply to this order only and preserve the linked profile. A changed address uses current delivery areas. Confirm the area and adjust **Taxa de entrega** for this order if necessary. The original arrival deadline stays in place unless staff select **Atualizar previsão** after changing the destination. Changes to details alone keep food prices, stock reservations and kitchen progress unchanged.
 
 For unpaid orders, **Forma de pagamento** preselects the method at checkout. It does not register a payment. For collection on delivery, choose **Recebimento** and check **Troco para** for cash. To correct an existing receipt, a manager must use the general board or Caixa during the original open shift, with the same total and no previous refund. Confirm the actual method before saving. The original receipt is reversed and the replacement retains the original payment date. For cash, enter the amount received and verify the change. No bank transaction runs.
 
@@ -275,13 +275,33 @@ Feature integration tests require a separate empty migrated local database named
 
 ## Delivery areas (Milestone 25)
 
-On a general board, a manager opens **Entregas → Áreas**. Save the store fee and minutes to arrival. Until the first publication the original manual fee and time fields remain available. Use **Nova área**, enter a name and tap at least three points in order around the perimeter. Leave either override empty to use the corresponding store default. The dashed edge closes automatically. Select a numbered point to move it with the next tap or coordinate entry, or choose **Remover ponto**. **Desfazer** reverses the last point edit. Save to publish the boundary.
+On a general board, a manager opens **Entregas → Áreas**. Save the store fee and minutes to arrival. Until the first publication the original manual fee and time fields remain available. Use **Nova área**, enter a name and tap at least three points in order around the perimeter. Leave either override empty to use the corresponding store default. The boundary closes automatically. Select a numbered point to move it with the next tap or coordinate entry, or choose **Remover ponto**. **Desfazer** reverses the last point edit. Save to publish the boundary.
 
 Tap a colored area or choose it from the list to edit it. Use the list for overlapping or disabled areas. Drag to pan and pinch to zoom, or use the arrows and **+** and **−** controls. **Enquadrar** brings the current boundary, active areas or delivery pin back into view. To retire an area, uncheck **Disponível para entregas** and save. Older orders keep their fee, area name and promised time.
 
-For a delivery in **Novo pedido → Dados**, enter the address first. Search the local map for a street and tap the correct location, enter coordinates or select the area manually. Street search centers the map, with no house-number lookup. Check shared boundaries or outside points explicitly before accepting. The server checks the selected area, fee, time and settings revision at submission. Pending carts may require a refresh after publication.
+### Offline maps and addresses (Milestone 35)
 
-The offline map in `app/public/jardim-america.json` contains a limited [OpenStreetMap](https://www.openstreetmap.org/copyright) extract around Jardim América, Rio de Janeiro, © OpenStreetMap contributors, under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It stores named road segments and place labels rounded to six decimals. Outside the extract use coordinates or the saved area list. No customer address leaves the local service. Estimates are configured durations, without live routing or traffic.
+In **Novo pedido → Dados** or **Editar pedido → Dados**, type at least three characters in **Endereço**. Add a neighborhood or municipality for common names. Select a result to center the pin. A number can be entered separately or after a comma. Exact house points are sparse. A street match is approximate, so check the pin, number, complement and reference before choosing **Confirmar ponto**.
+
+Tap the map, move the pin, or use **Usar coordenadas** to look up the closest named road within 120 m. Tagged numbers within 15 m may be suggested. The selected coordinates stay where you marked them. Changing the street clears the previous point. For an unmapped destination, enter the address manually and use **Remover ponto e escolher manualmente** if needed. Choose an area or the store default when the point falls outside all active areas. Review overlaps, fee, ETA and cash change before saving. Repeating the same delivery address reuses its saved point and applies current fees. Historical orders and customer profiles are independent.
+
+The server reads **app/data/maps**. These generated files are intentionally outside Git. Copy that entire folder to another on-site installation or build it using the steps below. The API hosts compressed vector tiles, metadata and staff-only address lookup. MapLibre, the worker, icons, styling and Noto Sans are bundled locally. Browsers need WebGL 2 to render the map. Manual address, coordinates and area controls remain available if rendering or map data is unavailable. Clients still need access to the on-site server.
+
+#### Build or update a map
+
+From **app/** after npm ci, use PowerShell 7, Node 26 and 64-bit Python with the Windows py launcher. Python 3.14 was used for verification. Initial setup needs internet to download the public extract and isolated Python dependencies. The API itself needs neither Python nor internet for these features.
+
+~~~powershell
+pwsh -NoProfile -File scripts/maps.ps1
+# To fetch a newer state extract instead of using the cached one
+pwsh -NoProfile -File scripts/maps.ps1 -Refresh
+# Or use an existing Rio de Janeiro state extract
+pwsh -NoProfile -File scripts/maps.ps1 -Extract C:\maps\rio.osm.pbf
+~~~
+
+Run one command at a time. The script checks the publisher checksum for downloads and stages a new directory under **data/map-build/**. In a maintenance window stop the API, rename any current **data/maps** to a dated backup, then move the staged **maps** directory printed by the script to **data/maps**. Restart the API to reload the street index and reload the clients. Check **/api/map/info**, a familiar street, a house number and an area boundary. Restore the previous directory and restart if needed. The map import makes no database changes.
+
+The source is the [OpenStreetMap France state extract](https://download.openstreetmap.fr/extracts/south-america/brazil/southeast/) for Rio de Janeiro, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The derived tile and address databases are available under the same license. Keep attribution and these build scripts when redistributing them. The importer selects features in the metro bounding box (44.10°W–42.45°W, 23.20°S–22.15°S), creates zoom 9–15 tiles with overzoom to 19 and uses administrative polygons for locality names. It skips incomplete boundaries. House numbers, buildings, water features and district names depend on source coverage. Times are configured estimates without traffic or routing.
 
 ## Customers and repeat orders (Milestone 27)
 
@@ -303,3 +323,5 @@ Managers on general boards open **Estoque**. Upgrade as described under Correcti
 From `app`, run `npm run build`, `npm run lint` and `node --test tests/*.test.ts`. For PostgreSQL and Chrome scenarios use the disposable database instructions above. Run each integration and browser script against its own empty migrated test database. The scenarios with both checks are `corrections`, `details`, `areas`, `customers` and `inventory`. Chrome also covers `editing`, `dialogs` and `ingredients`. Run the day-boundary check separately with `node --test tests/manager.integration.ts`.
 
 Run `node --test tests/hono.integration.ts` for handler checks and `node --test tests/http.integration.ts` for the built app, listener, authorization, concurrent writes and SSE. Each requires a fresh migrated `verify_*` database and `PRIMOS_TEST=1`. The listener test defaults to loopback port 35637. To include the private HTTP test listener on port 8088, set `PRIMOS_TEST_PHONE` to the server's private IPv4 address on a trusted test subnet for that run. Use only fictional data.
+
+With the local map bundle installed, run `node tests/maps.browser.ts` to check offline lookup, cross-area quotes and reopening on another screen. Run `node --test tests/pins.integration.ts` separately for point-only changes. Use a fresh migrated `verify_*` database per script. The browser scenario uses sample OSM street and house data from the December 2026 extract. Recheck those fixtures after a map refresh.

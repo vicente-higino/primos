@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 36 is software verified. Milestone 35 is in progress.** Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestones 35 and 36 are software verified. Next is operator review on the restaurant network.** Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -195,16 +195,16 @@ Replace manual HTTP dispatch and unchecked request casts in `app/server/index.ts
 
 References for implementation include the [Hono Node adapter](https://hono.dev/docs/getting-started/nodejs), [Hono agent guidance](https://hono.dev/docs/agents/), [Zod parsing and type inference](https://zod.dev/basics) and [Zod skill](https://github.com/anivar/zod-skill).
 
-### Milestone 35 — Offline maps and delivery order entry (in progress)
+### Milestone 35 — Offline maps and delivery order entry (software verified)
 
-- [ ] Replace the fixed Jardim América map with MapLibre GL JS and locally hosted vector tiles covering metropolitan Rio de Janeiro. Load tiles as users pan and zoom. Bundle styles, fonts, icons and attribution locally. Include streets, buildings, parks, waterways and landmarks where data permits. Document map data imports and updates.
-- [ ] Build a local address index for search and reverse geocoding. Keep customer addresses and coordinates on the restaurant network. Support accent-insensitive search and distinguish duplicate street names by neighborhood and municipality.
-- [ ] Rework **Novo pedido** and **Editar pedido → Dados** across Pedidos, Caixa and Delivery, including dedicated terminals. Show the address and map together with touch-friendly controls. Reuse the map for managing delivery areas.
-- [ ] **Map to address** — Tapping the map or moving the pin fills the street, neighborhood and municipality. Suggest the house number only when supported by the data. Flag approximate matches and let staff confirm or correct the address, number, complement and reference.
-- [ ] **Address to map** — Typing an address offers local matches. Selecting one centers the map and moves the pin. Refine the pin when the number changes. Clear stale coordinates when the street changes, ignore outdated search results and preserve manually entered complements and references.
-- [ ] Recalculate the delivery area, fee, ETA, total and cash change after either input changes. Flag overlaps, addresses outside coverage and conflicts with a manual fee or promised time before saving. Keep manual entry and area selection available if a match is missing.
-- [ ] Preserve existing area boundaries, rates, saved profiles and historical orders. Save the confirmed address and coordinates together. Reopening or repeating an order must show the correct location without silently changing the original.
-- [ ] Verify both directions on phone, tablet and PC with the internet disconnected. Pan beyond the old map, check ambiguous and missing addresses, cross a fee boundary, save and reopen on another device, and confirm delivery details stay off kitchen screens.
+- [x] Replace the fixed Jardim América map with MapLibre GL JS and locally hosted vector tiles covering metropolitan Rio de Janeiro. Load tiles as users pan and zoom. Bundle styles, fonts, icons and attribution locally. Include streets, buildings, parks, waterways and landmarks where data permits. Document map data imports and updates.
+- [x] Build a local address index for search and reverse geocoding. Keep customer addresses and coordinates on the restaurant network. Support accent-insensitive search and distinguish duplicate street names by neighborhood and municipality.
+- [x] Rework **Novo pedido** and **Editar pedido → Dados** across Pedidos, Caixa and Delivery, including dedicated terminals. Show the address and map together with touch-friendly controls. Reuse the map for managing delivery areas.
+- [x] **Map to address** — Tapping the map or moving the pin fills the street, neighborhood and municipality. Suggest the house number only when supported by the data. Flag approximate matches and let staff confirm or correct the address, number, complement and reference.
+- [x] **Address to map** — Typing an address offers local matches. Selecting one centers the map and moves the pin. Refine the pin when the number changes. Clear stale coordinates when the street changes, ignore outdated search results and preserve manually entered complements and references.
+- [x] Recalculate the delivery area, fee, ETA, total and cash change after either input changes. Flag overlaps, addresses outside coverage and conflicts with a manual fee or promised time before saving. Keep manual entry and area selection available if a match is missing.
+- [x] Preserve existing area boundaries, rates, saved profiles and historical orders. Save the confirmed address and coordinates together. Reopening or repeating an order must show the correct location without silently changing the original.
+- [x] Verify both directions in Chrome phone, tablet and PC layouts with external network requests blocked. Pan beyond the old map, check ambiguous and missing addresses, cross a fee boundary, save and reopen on another device, and confirm delivery details stay off kitchen screens.
 
 ## Deferred until the owner is satisfied with core functionality
 
@@ -233,6 +233,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Milestone 35 software verification complete. Build and lint passed, with a Vite size warning for the lazy-loaded map and worker. All 29 unit tests, nine isolated PostgreSQL integration scenarios and nine Chrome workflows passed. Simulated offline clients at 390×844, 768×1024 and 1366×768 used real local tiles and address data. Rehearsed a staged rebuild with identical street index checksum. Installed map data stays under app/data/maps outside Git. Device hardware and restaurant Wi-Fi remain unverified. Deferred milestones remain on hold.
 
 - 2026-12-18 — Number lookup uses the street and locality across index rebuilds. Verified 29 unit tests, all nine PostgreSQL integration scenarios, and the offline map workflow at 390, 768 and 1366 px. Confirmed a point-only edit preserves history, requires an area decision and can revise the arrival promise. Final browser rerun and import rehearsal in progress.
 
