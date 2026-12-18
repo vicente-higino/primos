@@ -37,9 +37,7 @@ button:disabled:where(:not([class*="Mui"])) { cursor: default; color: #596059; b
 :focus-visible:where(:not([class*="Mui"])) { outline: 3px solid #1476d1; outline-offset: 2px; }
 .primary { background: var(--accent); color: white; border-color: transparent; }
 .primary:hover:enabled { background: #922811; }
-.heading, .stations, .summary, .alert,
-.modal-heading,
-.modal-actions {
+.heading, .stations, .alert {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -48,19 +46,15 @@ button:disabled:where(:not([class*="Mui"])) { cursor: default; color: #596059; b
 /* Kiosk only until the Totem is migrated. */
 .brand { font: 900 1.4rem 'Arial Black', Arial, sans-serif; letter-spacing: -.06em; }
 .brand span { color: var(--accent); }
-.online, .ready { color: var(--green); }
+.ready { color: var(--green); }
 .late, .alert { color: #a32913; }
-.queue { width: min(92%, 1600px); margin: 28px auto; }
 .heading { margin-bottom: 22px; }
-.stations, .summary { justify-content: flex-start; flex-wrap: wrap; }
+.stations { justify-content: flex-start; flex-wrap: wrap; }
 .stations { gap: 8px; }
 .stations b { margin-left: 6px; }
-:where(.stations, .stock-filter) button[aria-pressed=true]:enabled {
+:where(.stations) button[aria-pressed=true]:enabled {
   background: #273129; color: white; border-color: #273129;
 }
-.summary { color: var(--muted); font-size: .9rem; padding: 16px 0; }
-.summary { gap: 6px 20px; }
-.empty { grid-column: 1/-1; padding: 48px 0; text-align: center; }
 .alert { background: #fff0ea; padding: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 
 .password-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
@@ -70,26 +64,17 @@ button:disabled:where(:not([class*="Mui"])) { cursor: default; color: #596059; b
 input:where(:not([class*="Mui"])), select:where(:not([class*="Mui"])) { width: 100%; min-width: 0; font-size: 1rem; font-weight: 400; border-color: #939c93; }
 dialog { color: inherit; border: none; border-radius: 10px; padding: 22px; width: min(520px, 95vw); max-height: min(94dvh, var(--visible-height, 100dvh)); }
 dialog::backdrop { background: #17221988; }
-.modal-close { font-size: 1.4rem; line-height: 1; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-
-.modal-actions { position: sticky; bottom: -22px; background: white; padding: 10px 0; border-top: 1px solid var(--rule); }
 
 dialog { scroll-padding-block: 12px; }
 @media (max-width: 660px) {
-  .modal-actions { bottom: -16px; }
-  .queue { margin-top: 18px; }
   .stations button { padding-inline: 10px; font-size: .9rem; flex: auto; }
   .heading { flex-wrap: wrap; margin-bottom: 14px; }
   .form-row { grid-template-columns: 1fr; }
   dialog { padding: 16px; }
-  .modal-actions { flex-wrap: wrap; }
-  .modal-actions button { flex: auto; }
 }
 
-.action-line, .check-action { display: flex; gap: 12px; align-items: center; min-height: 48px; }
-.action-line { justify-content: space-between; flex-wrap: wrap; margin-block: 12px; }
-.action-line:empty { display: none; }
+.check-action { display: flex; gap: 12px; align-items: center; min-height: 48px; }
 .check-action input { width: 24px; flex: none; }
 .heading { flex-wrap: wrap; }
 

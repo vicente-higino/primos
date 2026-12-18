@@ -65,9 +65,9 @@ export function Operator({ name, role, logout }: { name: string, role: string, l
   </div>
 }
 
-/** Page body below the top bar. "queue" stays for screen layouts that still target it. */
+/** Page body below the top bar. */
 export function Page({ children }: { children: ReactNode }) {
-  return <main className="queue mx-auto my-7 w-[min(92%,1600px)] max-[660px]:mt-[18px]">{children}</main>
+  return <main className="mx-auto my-7 w-[min(92%,1600px)] max-[660px]:mt-[18px]">{children}</main>
 }
 
 /** A notice above the page content, with an optional action beside the message. */

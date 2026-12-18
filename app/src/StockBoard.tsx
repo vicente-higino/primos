@@ -7,7 +7,16 @@ import { normalize } from "./search"
 import { money } from "./ticketLabels"
 import StockDialog, { type Operation } from "./StockDialog"
 import StockCosts from "./StockCosts"
-import "./Stock.css"
+import Button from "@mui/material/Button"
+import Typography from "@mui/material/Typography"
+import { Empty, FilterButton, FilterGroup, PageHeading, SelectField } from "./ui"
+import { Notice } from "./Shell"
+import { actionLine, formRow, metrics } from "./styles"
+
+const row = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(270px,1fr)] items-center gap-4 border-0 border-t border-solid border-rule bg-white p-4 [overflow-wrap:anywhere] max-[920px]:grid-cols-2 max-[650px]:grid-cols-1 max-[650px]:gap-3 max-[650px]:px-3 max-[650px]:py-3.5 [&_p]:text-muted [&_small]:text-muted"
+const title = "text-[1.12rem]"
+const actions = "flex flex-wrap items-center justify-end gap-2.5 max-[920px]:col-span-full max-[920px]:justify-start max-[650px]:gap-2 max-[650px]:[&_button]:px-2.5"
+const more = "font-semibold text-ok min-h-12 cursor-pointer px-1.5 py-3"
 
 const tabs = ["Saldos","Compras","Fornecedores","Movimentos","Custos"] as const
 type Tab = typeof tabs[number]
@@ -44,7 +53,7 @@ export default function StockBoard({menu,online}:{menu:Menu; online:boolean}) {
     }).catch(e=>{ if (!controller.signal.aborted) setError(e.message) })
     return ()=>controller.abort()
   },[online,menu.stockVersion,url,retry])
-  if (error) return <div className="alert">{error}<button onClick={()=>setRetry(retry+1)}>Tentar novamente</button></div>
+  if (error) return <Notice severity="error" action={<Button onClick={()=>setRetry(retry+1)}>Tentar novamente</Button>}>{error}</Notice>
   if (!data) return <p role="status">{online?"Carregando estoque…":"Aguarde a conexão."}</p>
   const {items,suppliers,purchases,movements} = data
   const stale = !online || (menu.stockVersion ?? 0) > data.version
@@ -61,93 +70,93 @@ export default function StockBoard({menu,online}:{menu:Menu; online:boolean}) {
   const purchasing = purchases.filter(p=>p.closed===closed)
   const options = recipeList(menu.items).filter(p=>!items.some(i=>i.key===ingredientKey(p.name,p.unit)))
   const canBuy = !!items.length && suppliers.some(s=>s.active)
-  return <section className="stock-board">
-    <div className="heading"><h1>Estoque</h1>
-      {tab==="Saldos" && <button className="primary" disabled={stale} onClick={()=>open({action:"opening"})}>Novo ingrediente</button>}
-      {tab==="Compras" && <button className="primary" disabled={stale || !canBuy} onClick={()=>open({action:"purchase"})}>Nova compra</button>}
-      {tab==="Fornecedores" && <button className="primary" disabled={stale} onClick={()=>open({action:"supplier"})}>Novo fornecedor</button>}
-    </div>
-    <div className="stations" role="group" aria-label="Estoque">
-      {tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>go(t)}>{t}</button>)}
-    </div>
-    {notice && <p role="status" className="ready">{notice}</p>}
+  return <section className="grid grid-cols-[minmax(0,1fr)] gap-4 [&>article+article]:-mt-4">
+    <PageHeading title="Estoque" className="mb-0!">
+      {tab==="Saldos" && <Button variant="contained" color="primary" disabled={stale} onClick={()=>open({action:"opening"})}>Novo ingrediente</Button>}
+      {tab==="Compras" && <Button variant="contained" color="primary" disabled={stale || !canBuy} onClick={()=>open({action:"purchase"})}>Nova compra</Button>}
+      {tab==="Fornecedores" && <Button variant="contained" color="primary" disabled={stale} onClick={()=>open({action:"supplier"})}>Novo fornecedor</Button>}
+    </PageHeading>
+    <FilterGroup label="Estoque">
+      {tabs.map(t=><FilterButton key={t} pressed={tab===t} onClick={()=>go(t)}>{t}</FilterButton>)}
+    </FilterGroup>
+    {notice && <p role="status" className="text-ok">{notice}</p>}
     {tab==="Saldos" && <>
-      <div className="stock-filter">
-        <SearchField label="Buscar ingrediente" value={query} update={setQuery}/>
-        <button aria-pressed={low} onClick={()=>setLow(!low)}>Estoque baixo ({below.length})</button>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <SearchField className="max-w-[480px] flex-[1_1_270px]" label="Buscar ingrediente" value={query} update={setQuery}/>
+        <FilterButton className="max-[650px]:flex-[1_1_160px]" pressed={low} onClick={()=>setLow(!low)}>Estoque baixo ({below.length})</FilterButton>
       </div>
       <p>{options.length ? options.length+" ingredientes de receitas sem controle. Cadastre para reservar automaticamente." : "Todos os ingredientes das receitas estão cadastrados."}</p>
-      {!list.length && <p className="empty">{items.length?"Nenhum ingrediente neste filtro.":"Cadastre o saldo físico do primeiro ingrediente."}</p>}
+      {!list.length && <Empty>{items.length?"Nenhum ingrediente neste filtro.":"Cadastre o saldo físico do primeiro ingrediente."}</Empty>}
       {list.map(item=>{
         const free = availableQuantity(item)
-        return <article key={item.id} className="stock-row">
-          <div><h2>{item.name}</h2>
+        return <article key={item.id} className={row}>
+          <div><Typography variant="h2" className={title}>{item.name}</Typography>
             <p>R$ {item.unitCost.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:6})}/{item.unit} · Mín. {qty(item.minimum)}</p>
           </div>
-          <div className="stock-metrics">
+          <div className={metrics}>
             <span>Físico<strong>{qty(item.onHand)}</strong></span>
             <span>Reservado<strong>{qty(item.reserved)}</strong></span>
-            <span className={free<=item.minimum?"late":"ready"}>Livre<strong>{qty(free)} {item.unit}</strong></span>
+            <span className={free<=item.minimum?"text-danger":"text-ok"}>Livre<strong>{qty(free)} {item.unit}</strong></span>
           </div>
-          <div className="stock-actions">
-            <button disabled={stale} onClick={()=>open({action:"movement",item})}>Movimentar</button>
-            <button disabled={stale} onClick={()=>open({action:"count",item})}>Contar</button>
-            <details><summary>Mais</summary>
-              <button disabled={stale} onClick={()=>open({action:"configure",item})}>Custo e mínimo</button>
-              <button disabled={stale || !canBuy} onClick={()=>open({action:"purchase",item})}>Comprar</button>
-              <button onClick={()=>{go("Movimentos");setFilter(String(item.id))}}>Ver histórico</button>
+          <div className={actions}>
+            <Button disabled={stale} onClick={()=>open({action:"movement",item})}>Movimentar</Button>
+            <Button disabled={stale} onClick={()=>open({action:"count",item})}>Contar</Button>
+            <details className="open:w-full [&_button]:mb-2 [&_button]:w-full"><summary className={more}>Mais</summary>
+              <Button disabled={stale} onClick={()=>open({action:"configure",item})}>Custo e mínimo</Button>
+              <Button disabled={stale || !canBuy} onClick={()=>open({action:"purchase",item})}>Comprar</Button>
+              <Button onClick={()=>{go("Movimentos");setFilter(String(item.id))}}>Ver histórico</Button>
             </details>
           </div>
         </article>
       })}
     </>}
     {tab==="Fornecedores" && <>
-      <SearchField label="Buscar fornecedor" value={query} update={setQuery}/>
+      <SearchField className="max-w-[480px]" label="Buscar fornecedor" value={query} update={setQuery}/>
       {!vendors.length && <p>Nenhum fornecedor encontrado.</p>}
-      {vendors.map(s=><article key={s.id} className="stock-row">
-        <h2>{s.name}{!s.active && " · Inativo"}</h2><p>{s.contact}</p>
-        <button disabled={stale} onClick={()=>open({action:"supplier",supplier:s})}>Editar fornecedor</button>
+      {vendors.map(s=><article key={s.id} className={row}>
+        <Typography variant="h2" className={title}>{s.name}{!s.active && " · Inativo"}</Typography><p>{s.contact}</p>
+        <Button disabled={stale} onClick={()=>open({action:"supplier",supplier:s})}>Editar fornecedor</Button>
       </article>)}
     </>}
     {tab==="Compras" && <>
       {!canBuy && <p>Cadastre um ingrediente e um fornecedor ativo para comprar.</p>}
-      <div className="stations">
-        <button aria-pressed={!closed} onClick={()=>setClosed(false)}>A receber</button>
-        <button aria-pressed={closed} onClick={()=>setClosed(true)}>Encerradas</button>
-      </div>
+      <FilterGroup label="Situação da compra">
+        <FilterButton pressed={!closed} onClick={()=>setClosed(false)}>A receber</FilterButton>
+        <FilterButton pressed={closed} onClick={()=>setClosed(true)}>Encerradas</FilterButton>
+      </FilterGroup>
       {!purchasing.length && <p>Nenhuma compra nesta lista.</p>}
       {purchasing.map(p=>{
         const item=items.find(i=>i.id===p.ingredientId)
-        return <article key={p.id} className="stock-row">
-          <div><h2>#{p.id} · {item?.name}</h2><p>{suppliers.find(s=>s.id===p.supplierId)?.name} · {p.reference}</p>
+        return <article key={p.id} className={row}>
+          <div><Typography variant="h2" className={title}>#{p.id} · {item?.name}</Typography><p>{suppliers.find(s=>s.id===p.supplierId)?.name} · {p.reference}</p>
             <small>{date(p.createdAt)} · {p.actor}</small></div>
           <div><strong>{qty(p.received)} de {qty(p.quantity)} {item?.unit} · {money(p.total)}</strong>
             <p>{p.received===p.quantity?"Recebida":p.closed?"Saldo cancelado":"Faltam "+qty(p.quantity-p.received)}</p></div>
-          {!p.closed && <div className="stock-actions">
-            <button className="primary" disabled={stale} onClick={()=>open({action:"receipt",purchase:p})}>Receber compra</button>
-            <details><summary>Mais</summary><button className="caution" disabled={stale}
-              onClick={()=>open({action:"closePurchase",purchase:p})}>Cancelar saldo</button></details>
+          {!p.closed && <div className={actions}>
+            <Button variant="contained" color="primary" disabled={stale} onClick={()=>open({action:"receipt",purchase:p})}>Receber compra</Button>
+            <details className="open:w-full [&_button]:mb-2 [&_button]:w-full"><summary className={more}>Mais</summary><Button color="error" disabled={stale}
+              onClick={()=>open({action:"closePurchase",purchase:p})}>Cancelar saldo</Button></details>
           </div>}
         </article>
       })}
     </>}
     {tab==="Movimentos" && <>
-      <div className="form-row">
-        <label className="field-label">Ingrediente<select value={filter} onChange={e=>{setFilter(e.target.value);setBefore([])}}>
+      <div className={formRow}>
+        <SelectField label="Ingrediente" value={filter} onChange={e=>{setFilter(e.target.value as string);setBefore([])}}>
           <option value="">Todos</option>
           {items.map(i=><option key={i.id} value={i.id}>{i.name} · {i.unit}</option>)}
-        </select></label>
-        <label className="field-label">Movimentação<select value={kind} onChange={e=>{setKind(e.target.value);setBefore([])}}>
+        </SelectField>
+        <SelectField label="Movimentação" value={kind} onChange={e=>{setKind(e.target.value as string);setBefore([])}}>
           <option value="">Todas</option>
           {Object.entries(movementLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
-        </select></label>
+        </SelectField>
       </div>
       {loadedUrl!==url && <p role="status">Buscando movimentações…</p>}
       {loadedUrl===url && !movements.length && <p>Nenhuma movimentação encontrada.</p>}
       {loadedUrl===url && movements.map(m=>{
         const item=items.find(i=>i.id===m.ingredientId)
-        return <article key={m.id} className="stock-row">
-          <div><h2>{item?.name} · {movementLabels[m.kind]}</h2>
+        return <article key={m.id} className={row}>
+          <div><Typography variant="h2" className={title}>{item?.name} · {movementLabels[m.kind]}</Typography>
             <p>{date(m.createdAt)} · {m.actor ?? "Tela pareada"}</p>
             {m.orderNumber && <p>Pedido #{m.orderNumber}</p>}{m.purchaseId && <p>Compra #{m.purchaseId}</p>}
           </div>
@@ -159,9 +168,9 @@ export default function StockBoard({menu,online}:{menu:Menu; online:boolean}) {
           <div>{m.reason}<p>R$ {m.unitCost.toLocaleString("pt-BR",{maximumFractionDigits:6})}/{item?.unit}</p></div>
         </article>
       })}
-      <div className="action-line">
-        {!!before.length && <button onClick={()=>setBefore(before.slice(0,-1))}>Mais recentes</button>}
-        {loadedUrl===url && data.more && <button onClick={()=>setBefore([...before,movements.at(-1)!.id])}>Anteriores</button>}
+      <div className={actionLine}>
+        {!!before.length && <Button onClick={()=>setBefore(before.slice(0,-1))}>Mais recentes</Button>}
+        {loadedUrl===url && data.more && <Button onClick={()=>setBefore([...before,movements.at(-1)!.id])}>Anteriores</Button>}
       </div>
     </>}
     {tab==="Custos" && <StockCosts menu={menu} stock={items}/>}

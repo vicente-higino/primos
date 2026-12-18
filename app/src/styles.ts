@@ -38,3 +38,15 @@ export const stack = "m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[18px] bord
 
 /** Label and amount on one ruled line. */
 export const ledgerLine = "flex flex-wrap items-baseline justify-between gap-1.5 border-0 border-t border-solid border-rule py-[9px] [&_strong]:text-[1.25rem]"
+
+/** Ruled disclosure heading inside editors. */
+export const editorSummary = "min-h-[52px] cursor-pointer border-0 border-t border-solid border-rule py-3 font-[650] [overflow-wrap:anywhere]"
+
+/** Muted helper line under an editor heading. */
+export const helper = "mt-1 mb-3 block text-muted"
+
+/** Checkbox label that highlights when checked. */
+export const checkLabel = "flex min-h-12 cursor-pointer items-center gap-1 rounded-md pr-2 has-checked:bg-[#e5f4e9] has-checked:text-ok"
+
+/** Row of labelled figures, such as stock levels or cost and margin. */
+export const metrics = "flex flex-wrap items-center gap-x-5 gap-y-3 [&_span]:grid [&_span]:gap-1 [&_span]:text-[.94rem] [&_strong]:text-[1.1rem]"

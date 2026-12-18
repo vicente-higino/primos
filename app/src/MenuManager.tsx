@@ -1,6 +1,5 @@
 import SearchField from "./SearchField"
 import { normalize } from "./search"
-import { openDialog } from "./dialog"
 import { ChoiceEditor, Components, RecipeEditor, Routing } from "./MenuComposition"
 import { useState, type FormEvent } from "react"
 import { publishProduct } from "./api"
@@ -8,7 +7,10 @@ import type { Menu, MenuItem, Portion, Option } from "./catalog"
 import type { OrderSource, Station } from "./domain"
 import { available, minimumCharge } from "./recipes"
 import { stationNames } from "./ticketLabels"
-import "./MenuManager.css"
+import Button from "@mui/material/Button"
+import Typography from "@mui/material/Typography"
+import { Field, Modal, PageHeading, PlainInput, PlainSelect, SelectField, Summary } from "./ui"
+import { editorSummary, formRow, helper, modalHeading } from "./styles"
 
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 const availability = { active: "Disponível", soldOut: "Esgotado", archived: "Arquivado" }
@@ -60,65 +62,60 @@ function ProductEditor({ edit, menu, close, online }: {
     }
   }
 
-  return <dialog className="product-editor" ref={openDialog} aria-labelledby="editor-title" onCancel={event => {
+  const edge = "px-[18px] py-2 max-[660px]:px-3 max-[660px]:py-1.5 [@media(max-height:400px)]:py-1"
+  return <Modal variant="panel" aria-labelledby="editor-title" onCancel={event => {
     if (saving) event.preventDefault()
     else close()
-  }}>
-    <form onSubmit={save} onKeyDown={event => {
+  }} className="h-[min(920px,var(--visible-height,100dvh))] max-h-[min(96dvh,var(--visible-height,100dvh))] w-[min(680px,96vw)] overflow-hidden max-[660px]:max-h-[var(--visible-height,100dvh)] max-[660px]:w-full max-[660px]:rounded-none">
+    <form className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]" onSubmit={save} onKeyDown={event => {
       if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
     }}>
-      <div className="modal-heading">
-        <h2 id="editor-title">{item.id ? "Editar produto" : item.components ? "Novo combo" : "Novo produto"}</h2>
-        <button className="modal-close" type="button" aria-label="Fechar" disabled={saving} onClick={close}>×</button>
+      <div className={`${modalHeading} ${edge} border-0 border-b border-solid border-rule`}>
+        <Typography variant="h2" id="editor-title" className="[@media(max-height:400px)]:text-[1.15rem]">{item.id ? "Editar produto" : item.components ? "Novo combo" : "Novo produto"}</Typography>
+        <Button className="text-[1.4rem] leading-none" type="button" aria-label="Fechar" disabled={saving} onClick={close}>×</Button>
       </div>
-      <div className="editor-body">
-        <label className="field-label">Nome do produto
-          <input required maxLength={100} value={item.name} onChange={event => patch({ name: event.target.value })} />
-        </label>
-        <div className="form-row">
-          <label className="field-label">Categoria
-            <input required list="menu-categories" maxLength={100} value={item.category} onChange={event => patch({ category: event.target.value })} />
+      <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto overscroll-contain px-[18px] py-3.5 scroll-p-3 max-[660px]:p-3">
+        <Field label="Nome do produto" required value={item.name} input={{ maxLength: 100 }} onChange={event => patch({ name: event.target.value })} />
+        <div className={formRow}>
+          <div>
+            <Field label="Categoria" required value={item.category} input={{ maxLength: 100, list: "menu-categories" }} onChange={event => patch({ category: event.target.value })} />
             <datalist id="menu-categories">{categories.map(name => <option key={name} value={name} />)}</datalist>
-          </label>
-          <label className="field-label">Disponibilidade
-            <select value={item.availability} onChange={event => patch({ availability: event.target.value as MenuItem["availability"] })}>
-              {Object.entries(availability).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
-          </label>
-          <label className="field-label">Preço base (R$)
-            <input type="number" inputMode="decimal" min="0" max="99999" step="0.01" required defaultValue={item.base} onChange={event => patch({ base: Number(event.target.value) })} />
-          </label>
-          <label className="field-label">Preparo (min)
-            <input type="number" inputMode="numeric" min="0" max="1440" placeholder="Não definido" defaultValue={item.minutes ?? ""} onChange={event => patch({ minutes: event.target.value ? Number(event.target.value) : null })} />
-          </label>
+          </div>
+          <SelectField label="Disponibilidade" value={item.availability} onChange={event => patch({ availability: event.target.value as MenuItem["availability"] })}>
+            {Object.entries(availability).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </SelectField>
+          <Field label="Preço base (R$)" type="number" required defaultValue={item.base} input={{ inputMode: "decimal", min: "0", max: "99999", step: "0.01" }}
+            onChange={event => patch({ base: Number(event.target.value) })} />
+          <Field label="Preparo (min)" type="number" placeholder="Não definido" defaultValue={item.minutes ?? ""} input={{ inputMode: "numeric", min: "0", max: "1440" }}
+            onChange={event => patch({ minutes: event.target.value ? Number(event.target.value) : null })} />
         </div>
         <Routing item={item} patch={patch} move={move} />
         <Components item={item} items={menu.items} patch={patch} />
         <details>
-          <summary>Preços por canal</summary>
-          <small>Em branco usa o preço base. Os valores das opções são somados à base.</small>
-          {Object.entries(channels).map(([source, label]) => <label className="price-row" key={source}>{label}
-            <input type="number" inputMode="decimal" min="0" max="99999" step="0.01" placeholder={money(item.base)}
+          <summary className={editorSummary}>Preços por canal</summary>
+          <small className={helper}>Em branco usa o preço base. Os valores das opções são somados à base.</small>
+          {Object.entries(channels).map(([source, label]) => <label className="my-2 grid grid-cols-[minmax(0,1fr)_130px] items-center gap-3" key={source}>{label}
+            <PlainInput type="number" label={"Preço " + label} placeholder={money(item.base)} input={{ inputMode: "decimal", min: "0", max: "99999", step: "0.01" }}
               defaultValue={item.prices[source as OrderSource] ?? ""} onChange={event => patch({ prices: {
                 ...item.prices, [source]: event.target.value ? Number(event.target.value) : undefined,
               } })} />
           </label>)}
         </details>
         <details open={!item.id && !item.components}>
-          <summary>Receita base · {parts.length}</summary>
+          <summary className={editorSummary}>Receita base · {parts.length}</summary>
           <RecipeEditor station={item.station} parts={parts} update={setParts} removals />
         </details>
         <ChoiceEditor item={item} patch={patch} />
       </div>
-      <div className="editor-actions">
-        {(error || stale || !online) && <p className="late" role="alert">{!online ? "Servidor indisponível" : stale ? "O cardápio mudou. Feche e reabra o produto." : error}</p>}
-        <div className="modal-actions">
-          <strong>{item.groups.length ? "A partir de " : ""}{money(item.base + minimum)}</strong>
-          <button type="submit" className="primary" disabled={saving || stale || !online}>{saving ? "Publicando…" : "Publicar alterações"}</button>
+      <div className={`${edge} max-h-[32dvh] overflow-auto border-0 border-t border-solid border-rule`}>
+        {(error || stale || !online) && <p className="text-danger" role="alert">{!online ? "Servidor indisponível" : stale ? "O cardápio mudou. Feche e reabra o produto." : error}</p>}
+        <div className="flex items-center justify-between gap-3">
+          <strong className="[overflow-wrap:anywhere] max-[660px]:text-[.94rem]">{item.groups.length ? "A partir de " : ""}{money(item.base + minimum)}</strong>
+          <Button type="submit" variant="contained" color="primary" className="max-w-[65%] flex-none max-[660px]:px-2.5" disabled={saving || stale || !online}>{saving ? "Publicando…" : "Publicar alterações"}</Button>
         </div>
       </div>
     </form>
-  </dialog>
+  </Modal>
 }
 
 export default function MenuManager({ menu, online }: { menu: Menu; online: boolean }) {
@@ -127,28 +124,29 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
   const [category, setCategory] = useState("")
   const categories = [...new Set(menu.items.map(item => item.category))]
   const results = menu.items.filter(item => (!category || category === item.category) && normalize(item.name).includes(normalize(search.trim())))
-  return <main className="queue manager">
-    <div className="heading"><h1>Cardápio</h1>
-      <button type="button" disabled={!online} onClick={() => setEdit({
+  return <main className="mx-auto my-7 w-[min(92%,1100px)] max-[660px]:mt-[18px]">
+    <PageHeading title="Cardápio" className="max-[660px]:[&_h1]:basis-full">
+      <Button type="button" disabled={!online} onClick={() => setEdit({
         item: { ...blank(), category: "Combos", station: "Packing", parts: [], components: [] }, version: menu.version,
-      })}>Novo combo</button>
-      <button className="primary" disabled={!online} onClick={() => setEdit({ item: blank(), version: menu.version })}>Novo produto</button>
-    </div>
-    <div className="menu-search">
+      })}>Novo combo</Button>
+      <Button variant="contained" color="primary" disabled={!online} onClick={() => setEdit({ item: blank(), version: menu.version })}>Novo produto</Button>
+    </PageHeading>
+    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 max-[660px]:grid-cols-1">
       <SearchField label="Buscar produto" value={search} update={setSearch} />
-      <select value={category} aria-label="Filtrar categoria" onChange={event => setCategory(event.target.value)}>
+      <PlainSelect value={category} label="Filtrar categoria" onChange={event => setCategory(event.target.value as string)}>
         <option value="">Todas as categorias</option>
         {categories.map(name => <option key={name}>{name}</option>)}
-      </select>
+      </PlainSelect>
     </div>
-    <p className="summary" role="status">{results.length} de {menu.items.length} produtos · Versão {menu.version}</p>
-    {results.map(item => <button className="product-row" type="button" key={item.id} disabled={!online}
+    <Summary><span role="status">{results.length} de {menu.items.length} produtos · Versão {menu.version}</span></Summary>
+    {results.map(item => <Button type="button" key={item.id} disabled={!online}
+      className="grid w-full grid-cols-[minmax(0,1fr)_130px_140px_60px] items-center gap-3 rounded-none border-0 border-b border-solid border-rule px-4 py-3.5 text-left [overflow-wrap:anywhere] max-[660px]:grid-cols-[1fr_auto] max-[660px]:gap-1.5 max-[660px]:p-3"
       onClick={() => setEdit({ item, version: menu.version })}>
-      <span>{item.name}<small>{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small></span>
-      <span className={item.availability === "active" ? "online" : "late"}>{item.stockOut && item.availability === "active" ? "Sem estoque" : item.availability === "active" && !available(item, menu.items) ? "Falta componente" : availability[item.availability]}</span>
-      <span>{money(item.base + item.groups.reduce((sum,g) => sum + minimumCharge(g), 0))}</span>
-      <span>Editar</span>
-    </button>)}
+      <span>{item.name}<small className="block font-normal text-muted">{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small></span>
+      <span className={item.availability === "active" ? "text-ok" : "text-danger"}>{item.stockOut && item.availability === "active" ? "Sem estoque" : item.availability === "active" && !available(item, menu.items) ? "Falta componente" : availability[item.availability]}</span>
+      <span className="text-right max-[660px]:text-left">{money(item.base + item.groups.reduce((sum,g) => sum + minimumCharge(g), 0))}</span>
+      <span className="text-right text-ok">Editar</span>
+    </Button>)}
     {edit && <ProductEditor menu={menu} edit={edit} online={online} close={() => setEdit(null)} />}
   </main>
 }

@@ -147,3 +147,11 @@ export function PlainSelect({ label, className = "", children, ...props }: Omit<
     {children}
   </NativeSelect>
 }
+
+/** Text or number input without a visible label, named by aria-label. */
+export function PlainInput({ label, input, ...props }: Omit<OutlinedInputProps, "slotProps"> & {
+  label: string
+  input?: InputHTMLAttributes<HTMLInputElement>
+}) {
+  return <OutlinedInput {...props} slotProps={{ input: { ...input, "aria-label": label } }} />
+}

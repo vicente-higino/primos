@@ -1,5 +1,9 @@
 import { useState, type ReactNode } from "react"
-import { openDialog } from "./dialog"
+import Button from "@mui/material/Button"
+import Checkbox from "@mui/material/Checkbox"
+import Typography from "@mui/material/Typography"
+import { Field as TextField, Modal, SelectField } from "./ui"
+import { checkLabel, formRow } from "./styles"
 import { request } from "./api"
 import { money } from "./ticketLabels"
 import type { Portion } from "./catalog"
@@ -24,10 +28,8 @@ const qty = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:3})
 function Field({label,value,update,numeric,optional=false,limit=160}:{
   label:string; value:string; update:(s:string)=>void; numeric?:boolean; optional?:boolean; limit?:number
 }) {
-  return <label className="field-label">{label}
-    <input inputMode={numeric ? "decimal" : "text"} required={!optional} maxLength={limit} value={value}
-      onChange={e=>update(e.target.value)} />
-  </label>
+  return <TextField label={label} required={!optional} value={value} onChange={e=>update(e.target.value)}
+    input={{ inputMode: numeric ? "decimal" : "text", maxLength: limit }} />
 }
 
 export default function StockDialog({data,operation,options,online,close,stale}:{
@@ -56,7 +58,7 @@ export default function StockDialog({data,operation,options,online,close,stale}:
   const item = data.items.find(i=>i.id === id)
   const amount = number(quantity)
   const addressable = action === "opening" || action === "configure"
-  const costFields = <div className="form-row">
+  const costFields = <div className={formRow}>
     <Field numeric label={"Custo por "+(item?.unit ?? unit)+" (R$)"} value={cost} update={setCost}/>
     <Field numeric label="Estoque mínimo" value={minimum} update={setMinimum}/>
   </div>
@@ -66,20 +68,18 @@ export default function StockDialog({data,operation,options,online,close,stale}:
     action === "receipt" ? "Quantidade recebida" : "Quantidade")+" ("+(item?.unit ?? unit)+")"} value={quantity} update={setQuantity}/>
   let body: ReactNode
   if (action === "opening") body = <>
-    <label className="field-label">Ingrediente da receita
-      <select value={source} onChange={e=>{
-        const s=e.target.value, part=options.find(o=>ingredientKey(o.name,o.unit)===s)
-        setSource(s); setName(part?.name ?? ""); setUnit(part?.unit ?? "un")
-      }}>
-        <option value="">Outro ingrediente</option>
-        {options.map(p=> <option key={ingredientKey(p.name,p.unit)} value={ingredientKey(p.name,p.unit)}>{p.name} · {p.unit}</option>)}
-      </select>
-    </label>
+    <SelectField label="Ingrediente da receita" value={source} onChange={e=>{
+      const s=e.target.value as string, part=options.find(o=>ingredientKey(o.name,o.unit)===s)
+      setSource(s); setName(part?.name ?? ""); setUnit(part?.unit ?? "un")
+    }}>
+      <option value="">Outro ingrediente</option>
+      {options.map(p=> <option key={ingredientKey(p.name,p.unit)} value={ingredientKey(p.name,p.unit)}>{p.name} · {p.unit}</option>)}
+    </SelectField>
     {!source && <>
       <Field label="Nome do ingrediente" value={name} update={setName}/>
-      <label className="field-label">Unidade<select value={unit} onChange={e=>setUnit(e.target.value)}>
+      <SelectField label="Unidade" value={unit} onChange={e=>setUnit(e.target.value as string)}>
         {units.map(u=><option key={u}>{u}</option>)}
-      </select></label>
+      </SelectField>
     </>}
     <p>Use o mesmo nome e unidade da receita. Informe o saldo físico incluindo as reservas dos pedidos em preparo.</p>
     {amountField}
@@ -87,17 +87,17 @@ export default function StockDialog({data,operation,options,online,close,stale}:
   else if (action === "supplier") body = <>
     <Field label="Nome do fornecedor" limit={100} value={name} update={setName}/>
     <Field label="Contato (opcional)" limit={120} optional value={contact} update={setContact}/>
-    <label className="check-action"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)}/>Ativo para compras</label>
+    <label className={checkLabel}><Checkbox color="success" checked={active} onChange={e=>setActive(e.target.checked)}/>Ativo para compras</label>
   </>
   else if (action === "purchase") body = <>
-    <label className="field-label">Fornecedor<select required value={supplierId || ""} onChange={e=>setSupplierId(Number(e.target.value))}>
+    <SelectField label="Fornecedor" required value={supplierId || ""} onChange={e=>setSupplierId(Number(e.target.value))}>
       <option value="">Selecionar fornecedor</option>
       {data.suppliers.filter(s=>s.active).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-    </select></label>
-    <label className="field-label">Ingrediente<select required value={id || ""} onChange={e=>setId(Number(e.target.value))}>
+    </SelectField>
+    <SelectField label="Ingrediente" required value={id || ""} onChange={e=>setId(Number(e.target.value))}>
       <option value="">Selecionar ingrediente</option>
       {data.items.map(i=><option key={i.id} value={i.id}>{i.name} · {i.unit}</option>)}
-    </select></label>
+    </SelectField>
     {amountField}
     <Field numeric label="Total da compra (R$)" value={total} update={setTotal}/>
     {referenceField}
@@ -112,10 +112,10 @@ export default function StockDialog({data,operation,options,online,close,stale}:
       : <><p>O saldo pendente será encerrado. Recebimentos anteriores serão mantidos.</p>{reasonField}</>}
   </>
   else if (action === "movement") body = <>
-    <label className="field-label">Operação<select value={kind} onChange={e=>setKind(e.target.value)}>
+    <SelectField label="Operação" value={kind} onChange={e=>setKind(e.target.value as string)}>
       <option value="waste">Desperdício</option><option value="spoilage">Validade / perda</option>
       <option value="add">Ajuste de entrada</option><option value="remove">Ajuste de saída</option>
-    </select></label>
+    </SelectField>
     {amountField}{reasonField}
   </>
   else if (action === "count") body = <>
@@ -139,12 +139,14 @@ export default function StockDialog({data,operation,options,online,close,stale}:
     } catch(e) { setError(e instanceof Error ? e.message : "Falha ao registrar.") }
     finally { setBusy(false) }
   }
-  return <dialog ref={openDialog} className="stock-dialog" aria-labelledby="stock-title" onCancel={e=>busy ? e.preventDefault() : close()}>
-    <form onSubmit={e=>{ e.preventDefault(); void save() }} onKeyDown={e=>{
+  const edge = "border-0 border-solid border-rule px-[18px] short:px-3 short:py-1.5"
+  return <Modal variant="panel" className="w-[min(540px,100vw)] overflow-hidden" aria-labelledby="stock-title" onCancel={e=>busy ? e.preventDefault() : close()}>
+    <form className="grid max-h-[min(var(--visible-height,100dvh),94dvh)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] [overflow-wrap:anywhere]"
+      onSubmit={e=>{ e.preventDefault(); void save() }} onKeyDown={e=>{
       if (e.key==="Enter" && e.target instanceof HTMLInputElement) e.preventDefault()
     }}>
-      <header><h2 id="stock-title">{titles[action]}</h2></header>
-      <div className="stock-fields">
+      <header className={`${edge} border-b py-3.5`}><Typography variant="h2" id="stock-title" className="short:text-[1.1rem]">{titles[action]}</Typography></header>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 overflow-auto p-[18px] scroll-p-4 [&_p]:text-muted">
         {item && action !== "purchase" && <div>
           <strong>{item.name} · {qty(item.onHand)} {item.unit}</strong>
           <p>Reservado {qty(item.reserved)} · Livre {qty(availableQuantity(item))}</p>
@@ -154,18 +156,18 @@ export default function StockDialog({data,operation,options,online,close,stale}:
         {action === "configure" && reasonField}
         {next !== null && item && <div role="status">
           <strong>Após confirmar · {qty(next)} {item.unit}</strong>
-          {next < item.reserved && <p className="late">O saldo não cobre as reservas. Confira os pedidos.</p>}
+          {next < item.reserved && <p className="text-danger!">O saldo não cobre as reservas. Confira os pedidos.</p>}
         </div>}
       </div>
-      <div className="stock-submit">
-        {(!online || stale || error) && <p className="late" role="alert">{!online ? "Aguarde a conexão." : stale ?
+      <div className={`${edge} flex max-h-[35dvh] flex-wrap items-center justify-between gap-2.5 overflow-y-auto border-t py-3`}>
+        {(!online || stale || error) && <p className="w-full text-danger" role="alert">{!online ? "Aguarde a conexão." : stale ?
           "O estoque mudou. Volte e confira os saldos." : error}</p>}
-        <button type="button" disabled={busy} onClick={()=>close()}>Voltar</button>
-        <button className={action==="closePurchase"?"caution":"primary"} disabled={busy || !online || stale}>
+        <Button type="button" disabled={busy} onClick={()=>close()}>Voltar</Button>
+        <Button type="submit" variant={action==="closePurchase" ? "outlined" : "contained"} color={action==="closePurchase" ? "error" : "primary"} disabled={busy || !online || stale}>
           {busy ? "Salvando…" : action==="receipt" ? "Confirmar recebimento" : action==="count" ? "Ajustar à contagem" :
             action==="closePurchase" ? "Cancelar saldo" : "Salvar"}
-        </button>
+        </Button>
       </div>
     </form>
-  </dialog>
+  </Modal>
 }
