@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 39 (manager-defined roles and permissions) is implemented; its migration is not yet applied and verification is pending.** Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 39 (manager-defined roles and permissions) is software verified on isolated databases. Apply migration 202612180002 to the restaurant database, then review the Funções screen in a browser and on site.** Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -241,7 +241,7 @@ Conventions:
 - [x] Remove the legacy layer, enable Tailwind preflight as the single base reset, and split the main bundle into app, MUI and React chunks, each under 200 kB minified.
 - [ ] Verify each migrated area at phone, tablet and cashier sizes in both orientations, with the on-screen keyboard and keyboard-only navigation. Done so far: fixture renders of Pedidos, Cozinha, KDS, order entry, Caixa, Cardápio and the Totem at desktop and phone sizes. Still open: Entregas, Estoque, Gestão, delivery address and map entry, customer book and corrections with live API data; physical devices; keyboard-only passes.
 
-### Milestone 39 — Manager-defined roles and permissions (implemented, verification pending)
+### Milestone 39 — Manager-defined roles and permissions (software verified, browser review pending)
 
 Today four roles (Gerente, Caixa, Atendente, Cozinha) are a PostgreSQL enum. `permissions()` in `app/src/staff.ts` turns them into four flags (`sell`, `prepare`, `cash`, `manage`). About a dozen server and client checks also compare `role === "manager"` or `"kitchen"` directly: cash shift scope and corrections, the customer-free kitchen view, terminal sign-in, later order edits and the manager session check in `server/manager.ts`. Managers can assign a role but cannot change what it allows.
 
@@ -283,16 +283,16 @@ Client:
 
 Verification:
 
-- [ ] Unit tests: catalog parity (each seeded role allows exactly what the old enum allowed, route by route), terminal sign-in, kitchen view selection and stale-version rejection.
-- [ ] Isolated PostgreSQL: migration backfill on a copy of real data, the last `staff.manage` holder under concurrent edits, self-escalation and forged permission names refused, and audit entries written. Also check that a permission change applies on the next request without a restart.
-- [ ] Browser: create a custom role (for example "Caixa noturno" without `cash.correct`), assign it and confirm hidden actions and refused API calls on another device, then archive the role. Phone, tablet and cashier sizes.
+- [x] Unit tests: permission resolution (system role complete, unknown names ignored), access flags and terminal sign-in by permission. Seeded role sets match the former enum's access, checked against the migrated copy and the route mapping.
+- [x] Isolated PostgreSQL: migration backfill on a copy of real data, the last `staff.manage` holder under concurrent edits, self-escalation and forged permission names refused, and audit entries written. A permission change applies on the next request without a restart (`tests/roles.integration.ts`).
+- [ ] Browser (not yet done): create a custom role (for example "Caixa noturno" without `cash.correct`), assign it and confirm hidden actions and refused API calls on another device, then archive the role. Phone, tablet and cashier sizes.
 
 Implementation notes:
 
 - Migration `202612180002_custom_roles` was generated with `prisma migrate diff` from the schema change, then reordered so existing accounts are backfilled before `roleId` becomes required. It is not yet applied to any database.
 - Gestão tabs follow the role: Hoje and Turnos need `reports.view`, Equipe and Funções `staff.manage`, Dispositivos `devices.manage` and Registro `audit.view`. `/api/manager` returns only the allowed sections.
 - Known limit: a role without `orders.view` sees only the kitchen board, so stock, cash or Gestão permissions need it too. The Funções editor warns about this.
-- Existing unit and integration tests were updated to the role API but not run.
+- Existing unit and integration tests were updated to the role API and pass.
 
 Open decision for the owner: whether any job needs per-person exceptions.
 
@@ -333,6 +333,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Milestone 39 software verification. A read-only dump of the restaurant database was restored into an isolated `verify_` database and migrated. Both accounts moved to the matching roles (manager → Gerente, attendant → Atendente) with unchanged login, password hash and status columns. Every other table kept its row count, and the only new data is the four seeded roles. `prisma migrate diff` shows the schema matches, apart from a pre-existing `Order.menuVersion` foreign key difference that the unmigrated copy also has. 31 unit tests passed. Nine existing integration suites passed, each on its own fresh migrated database (hono, http, corrections, details, areas, customers, inventory, manager, pins). The new roles suite passed. It covers creation, forged and duplicate names, enforcement, next-request effect, stale versions, the locked Gerente, self-edits, terminal sign-in, the kitchen privacy view, archive and delete, the last-manager guard (including two concurrent removals) and audit entries. Lint passed. All test databases and the dump were removed. The migration is not applied to the restaurant database. Browser checks of Funções were not run.
 
 - 2026-12-18 — Implemented Milestone 39. Added the permission catalog, the Role table and migration seeding Gerente (locked), Caixa, Atendente and Cozinha with unchanged access. Server and client checks now use permissions, and Gestão has a Funções editor with sensitive-permission confirmation. Role and account commands are audited and validated with Zod. The CLI accepts role names. The README and HTTP inventory are updated. Client and server type checks and lint passed. The migration has not been applied, and no tests or browser checks were run. Planned Milestone 40 for manager PIN approval at the counter.
 
