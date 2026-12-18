@@ -1,3 +1,5 @@
+/* Legacy screen styles: below MUI and Tailwind utilities until each screen is migrated. */
+@layer legacy {
 .management { max-width: 1180px; margin: auto; overflow-wrap: anywhere; }
 .management > .stations { margin-bottom: 22px; }
 .manager-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
@@ -44,4 +46,5 @@
   .management-list .caution { margin: 6px 0 0; }
   .management-row > button { width: 100%; }
   .access-prompt .stations button { flex: 1; }
+}
 }

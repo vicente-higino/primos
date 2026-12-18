@@ -1,3 +1,5 @@
+/* Legacy screen styles: below MUI and Tailwind utilities until each screen is migrated. */
+@layer legacy {
 .local-map, .area-settings, .area-editor, .area-list {
   display: grid;
   grid-template-columns: minmax(0,1fr);
@@ -140,3 +142,4 @@
 .delivery-fields .map-surface { height:clamp(230px,34dvh,350px); }
 .delivery-fields .local-map details[open] { padding-bottom:6px; }
 .delivery-fields .map-results { max-height:min(36dvh,300px); overscroll-behavior:contain; }
+}

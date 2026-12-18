@@ -31,6 +31,10 @@ import { available, draftTotal, previewLine, type Draft } from "./recipes"
 import { stations } from "./domain"
 import type { NewRestaurantOrder, OrderSource, RestaurantOrder, Station } from "./domain"
 import "./App.css"
+import Alert from "@mui/material/Alert"
+import Button from "@mui/material/Button"
+import Typography from "@mui/material/Typography"
+import { Brand, Field, ScreenCard, SelectField } from "./ui"
 import KitchenDisplay from "./KitchenDisplay"
 
 function createLocalId(): string {
@@ -40,10 +44,6 @@ function createLocalId(): string {
 }
 
 type ConnectionState = "connecting" | "online" | "offline"
-
-function Brand() {
-  return <strong className="brand">PRIMOS<span>.</span></strong>
-}
 
 function Connection({ state }: { state: ConnectionState }) {
   return <span className={`connection ${state}`} role="status">
@@ -91,34 +91,34 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
     }
   }
 
-  return (
-    <main className="pairing-screen">
-      <section className="pairing-card">
-        <header><Brand /><Connection state={connection} /></header>
-        <h1>Conectar esta tela</h1>
-        <p>Digite o código de oito dígitos que aparece no terminal do servidor do restaurante.</p>
-        <form onSubmit={submitPairing}>
-          <label className="field-label">Identificação desta tela<input value={deviceName} maxLength={60} onChange={(event) => setDeviceName(event.target.value)} placeholder="Ex.: Caixa, Cozinha 1" /></label>
-          <label className="field-label">Função desta tela
-            <select value={station ?? ""} onChange={event => setStation([...stations, ...terminals].find(item => item === event.target.value) ?? null)}>
-              <option value="">Painel geral de pedidos</option>
-              <optgroup label="Atendimento">
-                {terminals.map(item => <option key={item} value={item}>{terminalLabels[item]}</option>)}
-              </optgroup>
-              <optgroup label="Cozinha">
-                {stations.map(item => <option key={item} value={item}>KDS · {stationNames[item]}</option>)}
-              </optgroup>
-            </select>
-          </label>
-          {station && <small>Esta tela ficará vinculada à função selecionada até um novo pareamento.</small>}
-          <label className="field-label">Código de pareamento<input className="pairing-code-input" autoComplete="one-time-code" enterKeyHint="go" value={pairingCode} onChange={(event) => setPairingCode(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" required minLength={8} /></label>
-          {error && <p className="pairing-error" role="alert">{error}</p>}
-          <button className="primary pairing-submit" type="submit" disabled={connection !== "online" || pairingCode.length !== 8 || !deviceName.trim() || saving}>{saving ? "Conectando…" : "Conectar dispositivo"}</button>
-        </form>
-        <small>O código muda quando o servidor reinicia.</small>
-      </section>
-    </main>
-  )
+  return <ScreenCard header={<><Brand /><Connection state={connection} /></>}>
+    <Typography variant="h1">Conectar esta tela</Typography>
+    <p className="mt-2 mb-6 short:mb-3">Digite o código de oito dígitos que aparece no terminal do servidor do restaurante.</p>
+    <form onSubmit={submitPairing} className="grid grid-cols-[minmax(0,1fr)] gap-[18px] short:gap-3">
+      <Field label="Identificação desta tela" value={deviceName} placeholder="Ex.: Caixa, Cozinha 1"
+        onChange={(event) => setDeviceName(event.target.value)} input={{ maxLength: 60 }} />
+      <SelectField label="Função desta tela" value={station ?? ""}
+        hint={station && "Esta tela ficará vinculada à função selecionada até um novo pareamento."}
+        onChange={event => setStation([...stations, ...terminals].find(item => item === event.target.value) ?? null)}>
+        <option value="">Painel geral de pedidos</option>
+        <optgroup label="Atendimento">
+          {terminals.map(item => <option key={item} value={item}>{terminalLabels[item]}</option>)}
+        </optgroup>
+        <optgroup label="Cozinha">
+          {stations.map(item => <option key={item} value={item}>KDS · {stationNames[item]}</option>)}
+        </optgroup>
+      </SelectField>
+      <Field label="Código de pareamento" autoComplete="one-time-code" required value={pairingCode}
+        onChange={(event) => setPairingCode(event.target.value.replace(/\D/g, "").slice(0, 8))}
+        input={{ inputMode: "numeric", enterKeyHint: "go", minLength: 8, className: "text-2xl tracking-[.22em]" }} />
+      {error && <Alert severity="error">{error}</Alert>}
+      <Button type="submit" variant="contained" color="primary"
+        disabled={connection !== "online" || pairingCode.length !== 8 || !deviceName.trim() || saving}>
+        {saving ? "Conectando…" : "Conectar dispositivo"}
+      </Button>
+    </form>
+    <small className="mt-4 block text-muted">O código muda quando o servidor reinicia.</small>
+  </ScreenCard>
 }
 
 const blankDelivery: DeliveryInput = {
@@ -256,11 +256,11 @@ function App() {
   if (!isPaired) return <DevicePairing onPaired={() => { setIsPaired(true); setRefreshKey((current) => current + 1) }} />
 
   if (locked) return <StaffLogin />
-  if (assigned === undefined) return <main className="pairing-screen">
-    <div role="status">{apiState === "offline" ? apiError : "Carregando a fila…"}
-      {apiState === "offline" && <button onClick={() => setRefreshKey(key => key + 1)}>Reconectar</button>}
+  if (assigned === undefined) return <ScreenCard>
+    <div role="status" className="flex flex-wrap items-center gap-3">{apiState === "offline" ? apiError : "Carregando a fila…"}
+      {apiState === "offline" && <Button onClick={() => setRefreshKey(key => key + 1)}>Reconectar</Button>}
     </div>
-  </main>
+  </ScreenCard>
 
   const updates = (deliveryOnly = false) => {
     const messages = notices.filter(n => !deliveryOnly || n.delivery).map(n => n.message)

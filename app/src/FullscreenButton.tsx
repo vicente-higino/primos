@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import Button from "@mui/material/Button"
 
 export default function FullscreenButton({ enterOnly = false }: { enterOnly?: boolean }) {
   const [full, setFull] = useState(Boolean(document.fullscreenElement))
@@ -19,7 +20,7 @@ export default function FullscreenButton({ enterOnly = false }: { enterOnly?: bo
     }
   }
   return <>
-    <button type="button" onClick={toggle}>{full ? "Sair da tela cheia" : "Tela cheia"}</button>
-    {failed && <span role="alert">Tela cheia indisponível neste navegador.</span>}
+    <Button onClick={toggle}>{full ? "Sair da tela cheia" : "Tela cheia"}</Button>
+    {failed && <span role="alert" className="text-danger">Tela cheia indisponível neste navegador.</span>}
   </>
 }

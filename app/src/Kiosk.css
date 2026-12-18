@@ -1,3 +1,5 @@
+/* Legacy screen styles: below MUI and Tailwind utilities until each screen is migrated. */
+@layer legacy {
 .kiosk, .kiosk-sale { height: 100dvh; }
 .kiosk { background: white; }
 .kiosk-center {
@@ -29,3 +31,4 @@
 }
 .kiosk-info { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; }
 .kiosk-info button { min-height: 48px; font-size: .94rem; }
+}

@@ -1,3 +1,5 @@
+/* Legacy screen styles: below MUI and Tailwind utilities until each screen is migrated. */
+@layer legacy {
 .delivery-fields, .dispatch-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; border: 0; padding: 0; min-width: 0; margin: 0; }
 .delivery-fields legend { font-size: 1.12rem; font-weight: bold; padding: 0 0 12px; }
 .delivery-tabs { margin-bottom: 20px; }
@@ -36,4 +38,5 @@
   .delivery-tabs { gap: 8px; }
   .delivery-tabs select { max-width: none; }
   .couriers form > label { flex-basis: 100%; }
+}
 }

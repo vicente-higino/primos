@@ -1,3 +1,5 @@
+/* Legacy screen styles: below MUI and Tailwind utilities until each screen is migrated. */
+@layer legacy {
 dialog.order-workspace {
   width: 100%; height: var(--visible-height, 100dvh); max-width: none; max-height: none;
   margin: 0; padding: 0; border-radius: 0; overflow: hidden;
@@ -87,4 +89,5 @@ dialog.order-workspace {
 @media (max-height: 480px) {
   .entry-heading, .entry-bottom { padding-block: 4px; }
   .entry-checkout button { min-height: 48px; }
+}
 }

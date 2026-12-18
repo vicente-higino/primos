@@ -1,16 +1,40 @@
-:root {
-  font-family: Inter, "Segoe UI", Arial, sans-serif;
-  color: #222722;
-  background: #f7f8f6;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-optical-sizing: auto;
+/* Layer order: MUI overrides legacy screen CSS, Tailwind utilities override both.
+   Tailwind preflight is left out so unmigrated screens keep their current base styles. */
+@layer theme, base, legacy, mui, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Landscape phones and short cashier screens, especially with the on-screen keyboard open. */
+@custom-variant short (@media (max-height: 480px));
+
+/* Project tokens come from the MUI theme in src/theme.ts. */
+@theme inline {
+  --color-accent: var(--mui-palette-primary-main);
+  --color-accent-dark: var(--mui-palette-primary-dark);
+  --color-ink: var(--mui-palette-text-primary);
+  --color-muted: var(--mui-palette-text-secondary);
+  --color-rule: var(--mui-palette-divider);
+  --color-ok: var(--mui-palette-success-main);
+  --color-danger: var(--mui-palette-error-main);
+  --color-canvas: var(--mui-palette-background-default);
+  --font-brand: "Arial Black", Arial, sans-serif;
 }
 
-* { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; min-height: 100vh; }
-button, input, select { font: inherit; }
-button { cursor: pointer; }
-#root { min-height: 100vh; }
+@layer legacy {
+  :root {
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    color: #222722;
+    background: #f7f8f6;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-optical-sizing: auto;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; min-width: 320px; min-height: 100vh; }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+  #root { min-height: 100vh; }
+}

@@ -1,3 +1,5 @@
+/* Legacy screen styles: below MUI and Tailwind utilities until each screen is migrated. */
+@layer legacy {
 dialog.customer-book[open] {
   display:grid; grid-template-rows:auto minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr);
   overflow:hidden; overflow-wrap:anywhere; padding:0; width:min(600px,100vw);
@@ -17,3 +19,4 @@ dialog.customer-book[open] {
 .customer-scroll ul { padding:0; }
 .customer-scroll li { display:flex; gap:8px; margin-bottom:10px; }
 .customer-scroll li small, .customer-scroll li strong { display:block; }
+}

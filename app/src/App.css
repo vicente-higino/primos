@@ -1,3 +1,5 @@
+/* Legacy screen styles: below MUI and Tailwind utilities until each screen is migrated. */
+@layer legacy {
 :root {
   --accent: #bb351d;
   --rule: #d5dad3;
@@ -9,7 +11,7 @@
 h1, h2, p { margin: 0; }
 h1 { font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -.035em; }
 h2 { font-size: 1.5rem; letter-spacing: -.025em; }
-button, input, select {
+button:where(:not([class*="Mui"])), input:where(:not([class*="Mui"])), select:where(:not([class*="Mui"])) {
   min-height: 48px;
   color: inherit;
   background: white;
@@ -17,29 +19,26 @@ button, input, select {
   border-radius: 6px;
   padding: 8px 14px;
 }
-button { font-weight: 600; min-width: 48px; }
+button:where(:not([class*="Mui"])) { font-weight: 600; min-width: 48px; }
 summary { min-height: 48px; cursor: pointer; }
-button, input, select, summary, label:has(input[type=checkbox]) {
+button:where(:not([class*="Mui"])), input:where(:not([class*="Mui"])), select:where(:not([class*="Mui"])), summary, label:has(input[type=checkbox]) {
   touch-action: manipulation;
   scroll-margin-block: 12px;
 }
-button:enabled:active, summary:active { box-shadow: inset 0 0 0 3px currentColor; }
+button:enabled:active:where(:not([class*="Mui"])), summary:active { box-shadow: inset 0 0 0 3px currentColor; }
 button:disabled, fieldset:disabled { cursor: default; }
 button.caution:enabled { color: #982910; border-color: #d39786; }
 button.caution:hover:enabled { background: #fff0ea; }
-.search-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.search-field input { flex: 1; }
-.search-field input::-webkit-search-cancel-button { display: none; }
 body:has(dialog[open]) { overflow: hidden; }
 dialog { overscroll-behavior: contain; }
 dialog :focus-visible, .unpaid-orders :focus-visible { outline-offset: -3px; }
-button:enabled:hover:where(:not([aria-pressed=true])) { background: #ecefe9; }
-button:disabled { cursor: default; color: #596059; background: #e5e8e3; border-color: transparent; }
-:focus-visible { outline: 3px solid #1476d1; outline-offset: 2px; }
+button:enabled:hover:where(:not([aria-pressed=true])):where(:not([class*="Mui"])) { background: #ecefe9; }
+button:disabled:where(:not([class*="Mui"])) { cursor: default; color: #596059; background: #e5e8e3; border-color: transparent; }
+:focus-visible:where(:not([class*="Mui"])) { outline: 3px solid #1476d1; outline-offset: 2px; }
 .primary { background: var(--accent); color: white; border-color: transparent; }
 .primary:hover:enabled { background: #922811; }
 .bar, nav, .heading, .stations, .summary, footer, .alert, .ticket header,
-.tasks > div, .pairing-card header, .modal-heading, .menu-picker-item,
+.tasks > div, .modal-heading, .menu-picker-item,
 .quantity-control, .modal-total, .modal-actions {
   display: flex;
   align-items: center;
@@ -56,7 +55,7 @@ nav [aria-pressed=true] { box-shadow: inset 0 -3px var(--accent); color: var(--a
 .connection { font-size: .875rem; color: var(--muted); }
 .online, .ready { color: var(--green); }
 .connection::before { content: ""; display: inline-block; background: currentColor; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; }
-.offline, .late, .alert, .pairing-error, .modal-error { color: #a32913; }
+.offline, .late, .alert, .modal-error { color: #a32913; }
 .queue { width: min(92%, 1600px); margin: 28px auto; }
 .heading { margin-bottom: 22px; }
 .stations, .summary { justify-content: flex-start; flex-wrap: wrap; }
@@ -87,19 +86,11 @@ footer { margin-top: 28px; border-top: 1px solid var(--rule); flex-wrap: wrap; }
 footer button { text-decoration: underline; }
 .alert { background: #fff0ea; padding: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 
-.pairing-screen { min-height: 100dvh; display: grid; place-items: center; grid-template-columns: minmax(0, 1fr); background: white; padding: clamp(14px, 4vw, 28px); }
-.pairing-card { width: min(100%, 420px); min-width: 0; }
-.pairing-card header { border-bottom: 2px solid currentColor; padding-bottom: 18px; margin-bottom: 32px; flex-wrap: wrap; }
-.pairing-card p { margin: 8px 0 24px; }
-.pairing-card small { display: block; margin-top: 16px; color: var(--muted); }
-.pairing-card form { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
 .password-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .password-entry label { grid-column: 1/-1; }
 .password-entry button { min-width: 92px; }
-.pairing-card form > small { margin: 0; }
 .field-label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-weight: 600; font-size: .94rem; min-width: 0; }
-input, select { width: 100%; min-width: 0; font-size: 1rem; font-weight: 400; border-color: #939c93; }
-.pairing-code-input { font-size: 1.5rem; letter-spacing: .22em; }
+input:where(:not([class*="Mui"])), select:where(:not([class*="Mui"])) { width: 100%; min-width: 0; font-size: 1rem; font-weight: 400; border-color: #939c93; }
 dialog { color: inherit; border: none; border-radius: 10px; padding: 22px; width: min(520px, 95vw); max-height: min(94dvh, var(--visible-height, 100dvh)); }
 dialog::backdrop { background: #17221988; }
 .modal-close { font-size: 1.4rem; line-height: 1; }
@@ -221,12 +212,6 @@ dialog { scroll-padding-block: 12px; }
   .sale-actions button { width: 100%; }
   .terminal .bar { gap: 8px; }
 }
-@media (max-height: 480px) {
-  .pairing-screen { align-items: start; }
-  .pairing-card header { margin-bottom: 12px; padding-bottom: 10px; }
-  .pairing-card p { margin-bottom: 12px; }
-  .pairing-card form { gap: 12px; }
-}
 
 .action-line, .check-action { display: flex; gap: 12px; align-items: center; min-height: 48px; }
 .action-line { justify-content: space-between; flex-wrap: wrap; margin-block: 12px; }
@@ -244,4 +229,5 @@ button, summary { -webkit-tap-highlight-color: rgba(22, 81, 53, .12); }
 @media (max-width:364px) {
   .bar nav:has(:last-child:nth-child(7)) { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .bar nav:has(:last-child:nth-child(7)) button:last-child { grid-column:1/-1; }
+}
 }

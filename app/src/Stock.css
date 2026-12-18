@@ -1,3 +1,5 @@
+/* Legacy screen styles: below MUI and Tailwind utilities until each screen is migrated. */
+@layer legacy {
 .stock-board { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 .stock-board .heading, .stock-board .stations { margin:0; }
 .stock-board .search-field { flex:1 1 270px; max-width:480px; }
@@ -48,4 +50,5 @@
 @media(max-height:420px){
   .stock-dialog header, .stock-submit { padding:6px 12px; }
   .stock-dialog h2 { font-size:1.1rem; }
+}
 }
