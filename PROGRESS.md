@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 42 (ingredient catalog) is in progress: the server change and the editor and Estoque screens are in, the pizza merge is next.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 42 (ingredient catalog and merged pizza toppings) is implemented and awaits tests and a browser check. Apply its migration with `npm run db:deploy` before restarting the API.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -323,7 +323,7 @@ Owner request: delivery entry had no way to reuse old customer data, no lookup a
 - [ ] Not checked: reduced height for the on-screen keyboard, keyboard-only navigation, Caixa terminal in the browser (covered by the same code and terminal rules), physical devices.
 - Known limits: lookup and saving cover delivery orders only, because pickup and dine-in have no phone field. Phones without DDD are neither looked up nor saved. A failed lookup offers nothing rather than guessing. Changing the phone after linking keeps the link, and the new phone applies only to that order. Tapping the map runs the reverse lookup, which replaces a typed street with the nearest mapped one, so pinning a saved text-only address on the map offers a new address rather than refreshing the old one.
 
-### Milestone 42 — Ingredient catalog and pizza toppings merged across sizes (in progress)
+### Milestone 42 — Ingredient catalog and pizza toppings merged across sizes (implemented, unverified)
 
 Owner request: reduce duplicated ingredients. Recipe portions were free text matched to stock only by name and unit. The seed menu's 831 portion rows made 135 stock keys for 59 real names. Pizza toppings were one item per size, and a misspelled name silently dropped out of stock tracking. Owner decisions: a half pizza's topping scales with area (Média 1 porção, Família 1.778, Gigante 2.25), and no real stock has been registered yet.
 
@@ -332,8 +332,9 @@ Owner request: reduce duplicated ingredients. Recipe portions were free text mat
 - [x] Stock matches by `stockRef`: the ID, or name and unit for order snapshots older than the catalog. Reservations, consumption, returns, opening reservations, availability badges and cost estimates only use tracked rows.
 - [x] GET menu returns ingredient names and units to editors. Estoque opening accepts an untracked catalog row by ID, and other stock actions refuse untracked rows.
 - [x] The recipe editor suggests catalog names while typing. A known name adopts its unit and links its ID. Choosing another unit or typing a new name shows "Novo ingrediente", created on publish. Estoque → Novo ingrediente lists the untracked catalog rows the current menu uses and opens them by ID; "Outro ingrediente" still registers a new name.
-- [ ] Pizza toppings use one ingredient per topping with the size in the amount, in the seed and in existing menus.
-- Verification so far: server and client type check, lint and build passed. No tests or browser checks run yet.
+- [x] Pizza toppings use one ingredient per topping with the size in the amount (`halfScale` in `catalog.ts`: Gigante 2.25, Família 1.778, Média 1 porção per half), for halves and add-ons. The seed builds them this way. On existing menus the startup upgrade renames "Calabresa · ½ Gigante 45cm" style portions to the base name and scales the amount, in the same single revision that stamps IDs. Old per-size stock rows are kept and no longer used. The seed menu now has 78 ingredient keys instead of 135; most of the rest are separate drink and sweet flavours.
+- [ ] Tests: unit tests, plus inventory, corrections and returns suites on a fresh database (one upgrade revision with every portion linked and no per-size names, a Gigante half reserving 2.25 Calabresa, an order from before the upgrade consuming and returning correctly, an untracked ingredient never blocking a sale). Browser check of the recipe editor and Estoque opening at 375×812.
+- Verification so far: server and client type check, lint and build passed. No tests, migration run or browser checks yet.
 - Known limits: the same name and unit now means the same stock item across stations, so pizza and fryer "Cheddar · porção" share a row even though the portions differ (grams would fix this and need the owner's weights). Catalog ingredients cannot be renamed yet. Pizza halves and sizes still hold separate copies of the flavour list.
 
 ## Deferred until the owner is satisfied with core functionality
@@ -363,6 +364,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Milestone 42 pizza merge. One stock ingredient per topping, with half-pizza amounts scaled by area (owner decision), in the seed and through the one-time startup upgrade for existing menus. Type check, lint and build passed. No tests run. Next: run the tests and a browser check, then apply the migration to the restaurant database.
 
 - 2026-12-18 — Milestone 42 editor and Estoque screens. Recipe rows suggest and link catalog ingredients and flag new names; Estoque opening lists the catalog rows the menu uses. Type check, lint and build passed. No tests or browser checks run. Next: the pizza merge.
 

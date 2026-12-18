@@ -114,8 +114,11 @@ const guarana = "Guaraná Antarctica 1,5 L"
 const soda = (count: number) => option(count ? count + "× " + guarana : "Sem refrigerante",
   14.5 * count, ...(count ? [part("Drinks", guarana, count)] : []))
 
-const pizzas = ["Gigante 45cm", "Família 40cm", "Média 30cm"].map((size, index) => {
-  const topping = (name: string) => part("Pizza", name + " · ½ " + size, 1, "porção")
+/** Topping portions on half a pizza, scaled by area from one portion on half a Média 30cm. */
+export const halfScale = { "Gigante 45cm": 2.25, "Família 40cm": 1.778, "Média 30cm": 1 } as const
+
+const pizzas = (Object.keys(halfScale) as (keyof typeof halfScale)[]).map((size, index) => {
+  const topping = (name: string) => part("Pizza", name, halfScale[size], "porção")
   const halves = flavors.map(([name, prices, ingredients]) => option(name, prices[index],
     topping("Mussarela"), ...(name === "Banana" ? [] : [topping("Molho"), topping("Orégano")]), ...ingredients.map(topping)))
   return product("Pizzas", "Pizza", "Pizza " + size, 0, [part("Pizza", "Disco " + size)], {

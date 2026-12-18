@@ -1,7 +1,7 @@
 import { minimumCharge, usesHalves } from "../src/recipes.ts"
 import { randomUUID } from "node:crypto"
 import type { Prisma } from "../generated/prisma/client.ts"
-import type { MenuItem, Option, Portion, Product, Group } from "../src/catalog.ts"
+import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group } from "../src/catalog.ts"
 import { ingredientKey } from "../src/stock.ts"
 import { stations, type OrderSource, type Station } from "../src/domain.ts"
 import { db } from "./db.ts"
@@ -54,22 +54,37 @@ export async function resolveIngredients(tx: Prisma.TransactionClient, items: Me
     check(row, "Ingrediente não encontrado. Atualize o cardápio e tente de novo.")
     return { ...p, ingredientId: row.id, name: row.name, unit: row.unit as Portion["unit"] }
   }
-  return items.map(item => {
-    const parts = item.parts.map(resolve)
-    const option = (o: Option) => ({ ...o, parts: o.parts.map(resolve) })
-    return { ...item, parts, groups: item.groups.map(g => ({ ...g, options: g.options.map(option) })),
-      extras: item.extras.map(option),
-      removable: item.removable.map(label => parts[item.parts.findIndex(p => p.name === label)]?.name ?? label) }
-  })
+  return items.map(item => mapPortions(item, resolve))
 }
 
-/** Stamp catalog IDs on a menu published before the catalog existed, as one new revision. */
+function mapPortions(item: MenuItem, change: (p: Portion) => Portion): MenuItem {
+  const parts = item.parts.map(change)
+  const option = (o: Option) => ({ ...o, parts: o.parts.map(change) })
+  return { ...item, parts, groups: item.groups.map(g => ({ ...g, options: g.options.map(option) })),
+    extras: item.extras.map(option),
+    removable: item.removable.map(label => parts[item.parts.findIndex(p => p.name === label)]?.name ?? label) }
+}
+
+// Menus seeded before the catalog named each pizza topping per size, as "Calabresa · ½ Gigante 45cm".
+const sizedHalf = /^(.+) · ½ (Gigante 45cm|Família 40cm|Média 30cm)$/
+function mergeSizes(p: Portion): Portion {
+  const match = sizedHalf.exec(p.name)
+  if (!match) return p
+  const amount = Math.round(p.amount * halfScale[match[2] as keyof typeof halfScale] * 1000) / 1000
+  return { ...p, ingredientId: undefined, name: match[1], amount }
+}
+
+/**
+ * Upgrade a menu published before the catalog, as one new revision: merge per-size pizza toppings
+ * into one ingredient with the size in the amount, and stamp catalog IDs. Runs once; later starts find nothing to do.
+ */
 export async function ensureIngredientCatalog() {
   await db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "ServiceState" WHERE id = 1 FOR UPDATE`
     const { version, items } = await currentMenu(tx)
-    if (items.every(item => lists(item).every(list => list.every(p => p.ingredientId !== undefined)))) return
-    await tx.menuRevision.create({ data: { version: version + 1, items: await resolveIngredients(tx, items) } })
+    const merged = items.map(item => mapPortions(item, mergeSizes))
+    if (merged.every(item => lists(item).every(list => list.every(p => p.ingredientId !== undefined)))) return
+    await tx.menuRevision.create({ data: { version: version + 1, items: await resolveIngredients(tx, merged) } })
   })
 }
 
