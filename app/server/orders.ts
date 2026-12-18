@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
 import { stations, type NewRestaurantOrder, type OrderLine, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
 import { db } from "./db.ts"
+import { rememberCustomer } from "./customers.ts"
 
 type Audit = { actor?: string; deviceId: string }
 type Tx = Prisma.TransactionClient
@@ -133,8 +134,10 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
     if (order.customerId !== undefined) {
       if (kiosk || !Number.isSafeInteger(order.customerId) || !Number.isSafeInteger(order.customerVersion))
         throw new MenuInvalid("Confira o cadastro do cliente.")
+      // Saving an address to the profile updates it later in this transaction, so take the write lock up front.
+      const lock = order.remember ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`
       const [profile] = await tx.$queryRaw<{name:string; version:number; phone:string}[]>
-        `SELECT name, version, phone FROM "Customer" WHERE id = ${order.customerId} FOR SHARE`
+        `SELECT name, version, phone FROM "Customer" WHERE id = ${order.customerId} ${lock}`
       if (!profile || profile.version !== order.customerVersion || profile.name !== order.customer)
         throw new MenuInvalid("Cadastro alterado. Selecione o cliente novamente.")
       if (!order.delivery) contactPhone = profile.phone
@@ -150,6 +153,10 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
     }
     const delivery = deliveryData(priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
     if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
+    if (order.remember) {
+      if (kiosk || !delivery || !audit.actor) throw new MenuInvalid("Só é possível salvar clientes de entrega.")
+      priced.customerId = await rememberCustomer(tx, priced, audit.actor)
+    }
     const saved = await insert(tx, priced, String(state.lastNumber), audit)
     await reserve(tx,audit,saved.id,saved.lines)
     if (delivery) {

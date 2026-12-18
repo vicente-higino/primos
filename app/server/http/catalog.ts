@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { units } from "../../src/stock.ts"
 import { publishAreas } from "../areas.ts"
-import { findCustomers, saveCustomer } from "../customers.ts"
+import { findByPhone, findCustomers, saveCustomer } from "../customers.ts"
 import { ordersChanged } from "../live.ts"
 import { publish } from "../menu.ts"
 import { stockMenu } from "../stock.ts"
@@ -32,9 +32,10 @@ const publication = z.object({
 })
 const customer = z.discriminatedUnion("action", [
   z.object({ action: z.literal("search"), query: z.string(), offset: version.optional() }),
+  z.object({ action: z.literal("phone"), phone: z.string().max(24) }),
   z.object({ action: z.literal("save"), profile: z.object({
     id: key.optional(), version: version.optional(), name: z.string(), phone: z.string(),
-    addresses: z.array(z.object({ label: z.string(), address: z.string(), reference: z.string() })),
+    addresses: z.array(z.object({ label: z.string(), address: z.string(), reference: z.string(), point: point.optional() })).max(12),
   }) }),
 ])
 const plan = z.object({
@@ -65,9 +66,11 @@ export function registerCatalog(app: Api) {
     return c.json({ ...menu, canEdit: true })
   })
   app.post("/api/customers", async c => {
-    const { actor } = operator(c, "orders.create", true)
+    // Cashier and Delivery terminals look up and save customers too; the access middleware keeps the Totem out.
+    const { actor } = operator(c, "orders.create")
     const body = parse(customer, await readJson(c), "Cadastro inválido.")
-    if (body.action === "search") return c.json(await findCustomers(body.query, body.offset))
+    if (body.action === "search") return c.json(await findCustomers(body.query, body.offset ?? 0))
+    if (body.action === "phone") return c.json(await findByPhone(body.phone))
     const saved = await saveCustomer(body.profile, actor)
     ordersChanged()
     return c.json(saved)

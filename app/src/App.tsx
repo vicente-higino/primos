@@ -1,6 +1,8 @@
 import CustomerBook from "./CustomerBook"
 import { OrderCorrection, type CorrectionAction, type Correct } from "./OrderCorrection"
-import type { Customer, Address } from "./customers"
+import { nextLabel, rememberMode, sameAddress, savedAddress, type Customer, type Address } from "./customers"
+import { PhoneMatch, RememberCustomer, SavedAddresses } from "./CustomerLink"
+import usePhoneMatch from "./usePhoneMatch"
 import { reviewOrder } from "./review"
 import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
@@ -116,6 +118,7 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
   </ScreenCard>
 }
 
+const blankRemember = { on: true, label: "" }
 const blankDelivery: DeliveryInput = {
   address: "", reference: "", phone: "", minutes: 45, fee: "0", collection: "prepaid", tendered: "",
 }
@@ -155,6 +158,7 @@ function App() {
   const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
   const repeat = proposal?.previous
   const [customer, setCustomer] = useState("")
+  const [remember, setRemember] = useState(blankRemember)
   const [source, setSource] = useState<OrderSource>("Counter")
   const [orderType, setOrderType] = useState<RestaurantOrder["orderType"]>("Dine in")
   const [menu, setMenu] = useState<Menu | null>(null)
@@ -171,6 +175,7 @@ function App() {
     setProfile(undefined)
     setProposal(undefined)
     setCustomer("")
+    setRemember(blankRemember)
     setDelivery(blankDelivery)
     setDraft([])
     setCartMenu(null)
@@ -222,6 +227,7 @@ function App() {
         setProposal(undefined)
         setBook(false)
         setCustomer("")
+        setRemember(blankRemember)
         setDelivery(blankDelivery)
         setSource("Counter")
         setOrderType("Dine in")
@@ -246,6 +252,7 @@ function App() {
     const interval = window.setInterval(() => setClock(Date.now()), 30_000)
     return () => window.clearInterval(interval)
   }, [])
+  const phoneMatch = usePhoneMatch(delivery.phone, showNewOrder && orderType === "Delivery" && !profile && apiState === "online")
 
   const activeOrders = useMemo(() => orders.filter((order) => !order.canceled && order.status !== "completed"), [orders])
   if (!isPaired) return <DevicePairing onPaired={() => { setIsPaired(true); setRefreshKey((current) => current + 1) }} />
@@ -305,13 +312,29 @@ function App() {
     }
     setShowNewOrder(true)
   }
+  // Link a profile without losing payment details already entered. A saved address brings back its map pin.
+  function linkCustomer(c: Customer, address?: Address) {
+    const base = { ...delivery, phone: c.phone }
+    const input = address ? { ...base, address: address.address, reference: address.reference, draft: undefined } : base
+    const point = address ? address.point : delivery.point
+    setDelivery(plan.version ? locate(plan, input, point) : { ...input, point })
+    setCustomer(c.name)
+    setProfile(c)
+    setRemember(blankRemember)
+  }
+  function otherAddress() {
+    const input = { ...delivery, address: "", reference: "", draft: undefined }
+    setDelivery(plan.version ? locate(plan, input) : { ...input, point: undefined })
+  }
+  function unlinkCustomer() {
+    setProfile(undefined); setCustomer(""); setRemember(blankRemember)
+    setDelivery(plan.version ? locate(plan,{ ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered })
+      : { ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered })
+  }
   function selectCustomer(c: Customer, address?: Address, previous?: RestaurantOrder) {
     if (!menu || pendingId.current) return
     if (previous) { setProposal({ previous, customer:c, address }); return }
-    const input = { ...blankDelivery, phone:c.phone, address:address?.address ?? "", reference:address?.reference ?? "" }
-    setDelivery(plan.version ? locate(plan,input) : input)
-    setCustomer(c.name)
-    setProfile(c)
+    linkCustomer(c, address)
     if (address) setOrderType("Delivery")
     setBook(false)
     setShowNewOrder(true)
@@ -326,7 +349,9 @@ function App() {
     const point = job?.address === info.address && job?.latitude != null && job.longitude != null
       ? { lat: job.latitude, lng: job.longitude } : undefined
     const repeated = { ...info, draft: job?.address === info.address ? job.draft : undefined }
-    setDelivery(plan.version ? locate(plan,repeated,point) : { ...repeated, point })
+    const pin = point ?? (c ? address?.point : undefined)
+    setDelivery(plan.version ? locate(plan,repeated,pin) : { ...repeated, point: pin })
+    setRemember(blankRemember)
     setCustomer(c?.name ?? previous.customer)
     setProfile(c)
     setSource(previous.source)
@@ -347,7 +372,14 @@ function App() {
   const subtotal = draftTotal(draft, items)
   const shipping = orderType === "Delivery"
   const total = (Math.round(subtotal * 100) + (shipping ? cents(delivery.fee) ?? 0 : 0)) / 100
-  const issue = shipping ? deliveryIssue(delivery, subtotal) || areaIssue(plan,delivery) : ""
+  const saveMode = shipping ? rememberMode(profile, delivery, phoneMatch) : null
+  const usedLabels = (profile?.addresses ?? []).map(a => a.label.trim().toLowerCase())
+  const addressLabel = remember.label.trim() || nextLabel(profile?.addresses ?? [])
+  const rememberIssue = !saveMode || !remember.on ? ""
+    : saveMode === "new" && !customer.trim() ? "Informe o nome do cliente para salvar o cadastro."
+    : saveMode !== "update" && usedLabels.includes(addressLabel.toLowerCase()) ? "Já existe um endereço com este nome no cadastro. Escolha outro nome."
+    : ""
+  const issue = shipping ? deliveryIssue(delivery, subtotal) || areaIssue(plan,delivery) || rememberIssue : ""
   const arrival = new Date(clock + delivery.minutes * 60000).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
   const area = plan.areas.find(a => a.id === delivery.areaId)?.name ?? "Padrão da loja"
   const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
@@ -395,6 +427,7 @@ function App() {
       createdAt: now.toISOString(),
       promisedAt: new Date(now.getTime() + 20 * 60_000).toISOString(),
       total, delivery: shipping ? delivery : undefined,
+      remember: saveMode && remember.on ? { label: addressLabel } : undefined,
     }
     submitting.current = true
     pendingId.current = order.id
@@ -500,12 +533,10 @@ function App() {
               action={<Button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</Button>}>O cardápio mudou. Confira o total após atualizar.</Notice>}
             {apiError && <p className="mb-2 text-danger" role="alert">{apiError}</p>}
           </>}>
-          {!terminal && <div className={actionLine}>
+          <div className={actionLine}>
             <Button type="button" onClick={() => setBook(true)} disabled={savingOrder}>{profile ? "Trocar cliente" : "Buscar cliente"}</Button>
-            {profile && <Button type="button" onClick={() => {
-              setProfile(undefined); setCustomer(""); setDelivery(plan.version ? locate(plan,blankDelivery) : blankDelivery)
-            }}>Desvincular</Button>}
-          </div>}
+            {profile && <Button type="button" disabled={savingOrder} onClick={unlinkCustomer}>Desvincular</Button>}
+          </div>
           <Field label="Nome ou identificação" readOnly={!!profile} value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" />
           <div className={formRow}>
             {!counter && <SelectField label="Canal" value={source} onChange={event => setSource(event.target.value as OrderSource)}>
@@ -515,12 +546,19 @@ function App() {
               {Object.entries(typeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </SelectField>}
           </div>
-          {shipping && <DeliveryFields plan={plan} value={delivery} update={setDelivery} total={total} />}
+          {shipping && <DeliveryFields plan={plan} value={delivery} update={setDelivery} total={total}
+            customer={profile ? <SavedAddresses title={`Endereços de ${profile.name}`} addresses={profile.addresses} disabled={savingOrder}
+                selected={a => sameAddress(a.address, delivery.address)} choose={a => linkCustomer(profile, a)}
+                other={{ pressed: !!delivery.address.trim() && !savedAddress(profile, delivery.address), choose: otherAddress }} />
+              : phoneMatch && <PhoneMatch customer={phoneMatch} disabled={savingOrder}
+                use={() => linkCustomer(phoneMatch, delivery.address.trim() ? undefined : phoneMatch.addresses[0])} />}
+            save={saveMode && <RememberCustomer mode={saveMode} name={profile?.name ?? customer.trim()} on={remember.on} label={remember.label}
+              suggested={nextLabel(profile?.addresses ?? [])} used={usedLabels} change={setRemember} problem={rememberIssue} disabled={savingOrder} />} />}
         </MenuPicker>
       </form></Modal>}
-      {book && !terminal && <CustomerBook orders={orders} online={apiState === "online"} close={() => setBook(false)}
-        initial={profile} select={selectCustomer} seed={{ name:customer, phone:delivery.phone, addresses:delivery.address
-          ? [{ label:"Casa", address:delivery.address, reference:delivery.reference }] : [] }} />}
+      {book && <CustomerBook orders={orders} online={apiState === "online"} close={() => setBook(false)}
+        initial={profile ?? phoneMatch ?? undefined} select={selectCustomer} seed={{ name:customer, phone:delivery.phone, addresses:delivery.address
+          ? [{ label:"Casa", address:delivery.address, reference:delivery.reference, ...(delivery.point ? { point: delivery.point } : {}) }] : [] }} />}
       {repeat && repeating && <Modal aria-labelledby="repeat-title" onCancel={() => setProposal(undefined)}>
         <div className={reviewContent}>
           <Typography variant="h2" id="repeat-title">Repetir #{repeat.number}</Typography>

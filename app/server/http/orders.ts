@@ -26,6 +26,7 @@ const order = z.object({
   customerId: key.optional(), customerVersion: version.optional(), menuVersion: version.optional(),
   orderType: z.enum(["Dine in", "Pickup", "Delivery"]), status: z.literal("new"),
   createdAt: timestamp, promisedAt: timestamp, total: z.number().nonnegative(), delivery: delivery.optional(),
+  remember: z.object({ label: z.string().max(40) }).optional(),
   lines: z.array(z.object({
     id: z.string().min(1), name: z.string().min(1), productId: z.string().optional(),
     quantity: z.int().min(1).max(1000), stations: z.array(station).min(1), notes: z.string().max(140).optional(),
@@ -61,7 +62,8 @@ export function registerOrders(app: Api) {
     const kiosk = terminal === "Kiosk"
     if (!kiosk && !access?.["orders.create"]) forbidden()
     const sale = parse(order, await readJson(c), "Confira os itens do pedido.")
-    if (terminal && (sale.customerId !== undefined || !acceptsOrder(terminal, sale))) forbidden()
+    if (terminal && !acceptsOrder(terminal, sale)) forbidden()
+    if (kiosk && (sale.customerId !== undefined || sale.remember)) forbidden()
     if (kiosk) {
       sale.customer = "Totem"
       sale.createdAt = new Date().toISOString()

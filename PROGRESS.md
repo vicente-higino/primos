@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 41 (delivery customer lookup and saving) is implemented. Type check, lint and build passed. No tests or browser checks yet.** Restart the API, then try it on the Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -308,6 +308,19 @@ Let a cashier or attendant complete a one-off cancellation or refund when a mana
 - [x] Owner decision: allow cancellations and refunds on dedicated Caixa and Delivery terminals, by permission or approval. Caixa and Delivery terminal screens offer **Cancelar pedido**. Delivery terminals stay limited to delivery orders without drawer access. Refunds still start from Pedidos → Histórico on general screens, because terminals list only open orders.
 - [ ] Browser and on-site review of PIN setup and approval on phone, tablet and cashier screens.
 
+### Milestone 41 — Delivery customer lookup and saving (implemented, not verified)
+
+Owner request: delivery entry had no way to reuse old customer data, no lookup and no way to save. The Milestone 27 customer book existed, but only on general screens, only when opened on purpose, and it saved addresses without their map pins.
+
+- [x] Look up the phone typed in **Dados da entrega**. At 10–11 digits with DDD, an exact match shows **Usar cadastro**, which links the profile, fills the name and fills the first saved address if none was typed. Payment and change details are kept.
+- [x] Show a linked customer's saved addresses as tappable rows with label, address, reference and pin status. **Outro endereço** clears the address for manual entry. The customer book uses the same rows instead of a drop-down.
+- [x] Save from the order form. With no profile for the phone, **Salvar cliente para os próximos pedidos** (on by default) creates it. A new address for a linked customer offers **Adicionar este endereço ao cadastro**, with **Casa**, **Trabalho** or a custom name. A changed reference or pin offers to update the saved address and keeps its name. The order is blocked until the name is filled or a duplicate address name is changed.
+- [x] The server saves the profile in the order transaction (`remember` on POST orders). It locks a linked profile `FOR UPDATE`, rechecks its version and name, refuses a phone that already has a profile, and caps profiles at 12 addresses. A failed order saves nothing.
+- [x] Store the map point with each saved address in the existing `Customer.addresses` JSON, so reuse puts the pin back and recalculates the area and fee. No schema migration. Editing an address in the book drops its stale pin.
+- [x] Open customer search, phone lookup, profile saving and linked orders to Cashier and Delivery terminals with `orders.create`. The Totem stays blocked from customers.
+- [ ] Verification not run: integration checks for `remember` (new profile, added and refreshed address, duplicate phone race, stale version, Totem refusal, terminal access) and browser checks on phone, tablet and cashier sizes with the on-screen keyboard.
+- Known limits: lookup and saving cover delivery orders only, because pickup and dine-in have no phone field. Phones without DDD are neither looked up nor saved. A failed lookup offers nothing rather than guessing. Changing the phone after linking keeps the link, and the new phone applies only to that order.
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
@@ -335,6 +348,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Implemented Milestone 41, delivery customer lookup and saving (owner request). Typing a phone with DDD finds the saved profile, saved addresses are tappable rows with their map pins, and the order form can save a new customer, add an address or refresh a saved one in the order transaction. Customer lookup and the customer book now work on Caixa and Delivery terminals. No migration: pins go in the existing address JSON. Client and server type checks, lint and build passed. No tests or browser checks were run. The uncommitted development binding and TLS edits in `app/server/dev.ts` and `app/server/index.ts` are not part of this change.
 
 - 2026-12-18 — Receipts in **Recebimentos** follow the Caixa list pattern (owner request). Each receipt is a tappable row showing method, who recorded it and status. It opens a dialog with the amount, tender and change, any reversal, the order items and **Estornar recebimento**. The reversal form opens inside that dialog. Type check, lint and build passed. No browser check.
 

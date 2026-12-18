@@ -61,7 +61,11 @@ export interface RestaurantOrder {
   stationTasks: StationTask[]
 }
 
-export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid" | "delivery"> & { delivery?: DeliveryInput }
+export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid" | "delivery"> & {
+  delivery?: DeliveryInput
+  /** Save the delivery customer with the order: a new profile, a new address or a refreshed saved one. */
+  remember?: { label: string }
+}
 
 
 export function stationsForOrder(order: RestaurantOrder): Station[] {

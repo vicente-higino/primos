@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { AreaPicker } from "./AreaPicker"
 import type { DeliveryPlan } from "./areas"
 import { AddressEditor } from "./AddressEditor"
@@ -11,8 +12,12 @@ import Checkbox from "@mui/material/Checkbox"
 import { Field, SelectField } from "./ui"
 import { formRow } from "./styles"
 
-export default function DeliveryFields({ value, update, total, plan, original, paid }: {
+export default function DeliveryFields({ value, update, total, plan, original, paid, customer, save }: {
   plan: DeliveryPlan
+  /** Profile match and saved addresses, shown under the phone. */
+  customer?: ReactNode
+  /** Option to save the customer, shown after the address. */
+  save?: ReactNode
   original?: Delivery
   paid?: boolean
   value: DeliveryInput; update: (fields: DeliveryInput) => void; total: number
@@ -26,10 +31,12 @@ export default function DeliveryFields({ value, update, total, plan, original, p
     <legend className="pb-3 text-[1.12rem] font-bold">Dados da entrega</legend>
     <Field label="Telefone" required type="tel" value={value.phone} input={{ maxLength: 24 }}
       onChange={e => update({ ...value, phone: e.target.value })} />
+    {customer}
     <AddressEditor value={value} plan={plan} update={update} />
     <Field label="Referência (opcional)" value={value.reference} input={{ maxLength: 160 }}
       onChange={e => update({ ...value, reference: e.target.value })} />
     {!!plan.version && newAddress && <AreaPicker plan={plan} value={value} update={update} editing={!!original} />}
+    {save}
     {original ? <>
       {fee}
       {!!plan.version && value.manualFee && suggested.resolved && <Button type="button"

@@ -1,6 +1,7 @@
 import { db } from "./db.ts"
 import { normalize } from "../src/search.ts"
-import { phoneKey, profileIssue, type ProfileInput, type Address } from "../src/customers.ts"
+import { phoneKey, profileIssue, sameAddress, type ProfileInput, type Address } from "../src/customers.ts"
+import type { NewRestaurantOrder } from "../src/domain.ts"
 import { Prisma } from "../generated/prisma/client.ts"
 
 export class CustomerError extends Error {}
@@ -8,6 +9,11 @@ export class CustomerError extends Error {}
 const fields = { id: true, version: true, name: true, phone: true, addresses: true } as const
 function present(row: Prisma.CustomerGetPayload<{select: typeof fields}>) {
   return { ...row, addresses: row.addresses as Address[] }
+}
+
+function stored(a: Address): Address {
+  return { label: a.label.trim(), address: a.address.trim(), reference: a.reference.trim(),
+    ...(a.point ? { point: { lat: a.point.lat, lng: a.point.lng } } : {}) }
 }
 
 export async function findCustomers(query: unknown, offset: unknown) {
@@ -23,11 +29,19 @@ export async function findCustomers(query: unknown, offset: unknown) {
   return { customers: rows.slice(0,20).map(present), more: rows.length > 20 }
 }
 
+/** Exact match for the phone typed in the order form. */
+export async function findByPhone(phone: string) {
+  const key = phoneKey(phone)
+  if (!/^\d{8,11}$/.test(key)) return { customer: null }
+  const row = await db.customer.findUnique({ where: { phone: key }, select: fields })
+  return { customer: row ? present(row) : null }
+}
+
 export async function saveCustomer(input: ProfileInput, actor: string) {
   const issue = profileIssue(input)
   if (issue) throw new CustomerError(issue)
   const data = { name: input.name.trim(), phone: phoneKey(input.phone), searchName: normalize(input.name), actor,
-    addresses: input.addresses.map(a => ({ label:a.label.trim(), address:a.address.trim(), reference:a.reference.trim() })) }
+    addresses: input.addresses.map(stored) }
   try {
     if (input.id === undefined) return present(await db.customer.create({ data, select: fields }))
     if (!Number.isSafeInteger(input.id) || !Number.isSafeInteger(input.version)) throw new CustomerError("Cliente inválido.")
@@ -40,4 +54,46 @@ export async function saveCustomer(input: ProfileInput, actor: string) {
     }
     throw error
   }
+}
+
+/**
+ * Save the delivery customer inside the order transaction, so the profile and the order commit together.
+ * A linked profile must already be locked FOR UPDATE and checked against the order's name and version.
+ * Returns the profile to link to the order.
+ */
+export async function rememberCustomer(tx: Prisma.TransactionClient, order: NewRestaurantOrder, actor: string) {
+  const delivery = order.delivery
+  if (!delivery || !order.remember) throw new CustomerError("Só é possível salvar clientes de entrega.")
+  const address = stored({ label: order.remember.label, address: delivery.address, reference: delivery.reference, point: delivery.point })
+  if (order.customerId === undefined) {
+    const profile = { name: order.customer.trim(), phone: delivery.phone, addresses: [address] }
+    const issue = profileIssue(profile)
+    if (issue) throw new CustomerError(issue)
+    const phone = phoneKey(delivery.phone)
+    if (!/^\d{10,11}$/.test(phone)) throw new CustomerError("Confira o telefone com DDD.")
+    if (await tx.customer.findUnique({ where: { phone }, select: { id: true } }))
+      throw new CustomerError("Este telefone já tem cadastro. Use o cadastro encontrado.")
+    try {
+      const row = await tx.customer.create({ select: { id: true },
+        data: { name: profile.name, phone, searchName: normalize(profile.name), actor, addresses: [address] } })
+      return row.id
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+        throw new CustomerError("Este telefone já tem cadastro. Use o cadastro encontrado.")
+      throw error
+    }
+  }
+  const row = await tx.customer.findUniqueOrThrow({ where: { id: order.customerId }, select: { name: true, phone: true, addresses: true } })
+  const addresses = row.addresses as Address[]
+  const index = addresses.findIndex(a => sameAddress(a.address, address.address))
+  // A saved address keeps its name. Refresh its reference and pin from this order.
+  const next = index >= 0
+    ? addresses.map((a, i) => i === index ? { ...address, label: a.label, point: address.point ?? a.point } : a)
+    : [...addresses, address]
+  const issue = profileIssue({ name: row.name, phone: row.phone, addresses: next })
+  if (issue) throw new CustomerError(issue === "Dê um nome diferente a cada endereço."
+    ? "Já existe um endereço com este nome no cadastro. Escolha outro nome." : issue)
+  await tx.customer.update({ where: { id: order.customerId },
+    data: { addresses: next.map(stored), actor, version: { increment: 1 } } })
+  return order.customerId
 }

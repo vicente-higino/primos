@@ -7,7 +7,8 @@ import SearchField from "./SearchField"
 import { money, typeLabels } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Field, Modal, SelectField } from "./ui"
+import { Field, Modal } from "./ui"
+import { SavedAddresses } from "./CustomerLink"
 import { actionLine, summaryClass } from "./styles"
 
 const bar = "flex items-center justify-between gap-2.5 border-0 border-solid border-rule px-4 py-3"
@@ -64,7 +65,9 @@ export default function CustomerBook({ orders, online, close, select, initial, s
     finally { setSaving(false) }
   }
   const change = (i: number, part: Partial<Address>) => {
-    if (profile) setProfile({ ...profile, addresses: profile.addresses.map((a,j) => i === j ? { ...a,...part } : a) })
+    // Changing the address text drops its saved pin; the next order with it can save a new one.
+    if (profile) setProfile({ ...profile, addresses: profile.addresses.map((a,j) => i !== j ? a
+      : part.address !== undefined && part.address !== a.address ? { ...a, ...part, point: undefined } : { ...a, ...part }) })
   }
   return <Modal variant="panel" aria-labelledby="customers-title"
     className="h-[min(780px,var(--visible-height,100dvh))] max-h-[var(--visible-height,100dvh)] w-[min(600px,100vw)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden [overflow-wrap:anywhere] open:grid"
@@ -83,7 +86,8 @@ export default function CustomerBook({ orders, online, close, select, initial, s
           <Field label="Identificação do endereço" placeholder="Casa ou trabalho" input={{ maxLength: 40 }}
             value={a.label} onChange={e => change(i,{label:e.target.value})} />
           <Field label="Endereço completo" input={{ maxLength: 240 }} value={a.address} onChange={e => change(i,{address:e.target.value})} />
-          <Field label="Referência" input={{ maxLength: 160 }} value={a.reference} onChange={e => change(i,{reference:e.target.value})} />
+          <Field label="Referência" input={{ maxLength: 160 }} value={a.reference} onChange={e => change(i,{reference:e.target.value})}
+            hint={a.point ? "Ponto no mapa salvo. Alterar o endereço apaga o ponto." : "Sem ponto no mapa. Ele é salvo no próximo pedido com este endereço."} />
           <Button type="button" color="error" onClick={() => {
             if (!a.address || window.confirm("Remover este endereço do cadastro?"))
               setProfile({...profile,addresses:profile.addresses.filter((_,j) => j !== i)})
@@ -97,10 +101,8 @@ export default function CustomerBook({ orders, online, close, select, initial, s
           <Button type="button" onClick={() => search(query)}>Voltar à busca</Button>
           <Button type="button" onClick={() => setProfile(current)}>Editar cadastro</Button>
         </div>
-        {!!current.addresses.length && <SelectField label="Endereço para entrega" value={index} onChange={e => setIndex(Number(e.target.value))}
-          hint={`${selected?.address ?? ""} ${selected?.reference ?? ""}`}>
-          {current.addresses.map((a,i) => <option value={i} key={i}>{a.label}</option>)}
-        </SelectField>}
+        <SavedAddresses title="Endereço para entrega" addresses={current.addresses} selected={(_,i) => i === index} choose={(_,i) => setIndex(i)} />
+        {!current.addresses.length && <p>Nenhum endereço salvo. O endereço do próximo pedido pode ser salvo na entrega.</p>}
         <h3 className="m-0">Pedidos anteriores ({history.length})</h3>
         {!history.length && <p>Nenhum pedido vinculado.</p>}
         {history.map(o => <details key={o.id} className="border-0 border-t border-solid border-rule pt-3">

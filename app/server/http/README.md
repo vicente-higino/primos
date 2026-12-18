@@ -16,7 +16,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | GET events | Authorized device, staff session where required | SSE heartbeat and invalidations |
 | GET queue / orders | Authorized device, scope by terminal and station | Snapshot / order list with kitchen privacy filtering. Kiosk receives only menu versions on queue |
 | GET / POST inventory | General screen, stock.manage, before, kind, item / stock action | Inventory page / mutation result |
-| POST customers | General screen, orders.create, search or profile action | Matches or saved profile |
+| POST customers | orders.create, including Cashier and Delivery terminals. Search by name or phone, exact phone lookup, or save a profile with up to 12 named addresses and optional points | Matches, `{ customer }` or null, or saved profile |
 | POST areas | General screen, delivery.areas, versioned plan | Save acknowledgment |
 | GET / POST manager | General screen with reports.view, staff.manage, devices.manage or audit.view. Account and role actions re-check staff.manage, device actions devices.manage, inside the transaction | Sections allowed by the role / action result |
 | POST delivery | delivery.dispatch; courier administration requires delivery.couriers | Dispatch acknowledgment |
@@ -25,7 +25,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | POST demo/reset | General screen, staff.manage, demo and history guards | Demo orders |
 | POST corrections | orders.editOpen or orders.editAny for edits. orders.cancel or orders.refund otherwise, or an approval (another employee's login and PIN with that permission, throttled). Delivery terminals: delivery orders only, no shift. A cancel may list units per line returned to stock unused, capped by the order's consumption. Revision and correction action | Acknowledgment |
 | POST pin | General screen, orders.cancel or orders.refund, current password and 4–8 digit PIN, throttled | Acknowledgment |
-| POST orders | orders.create or kiosk, order draft | 201 accepted order or kiosk summary |
+| POST orders | orders.create or kiosk, order draft. Staff screens and Cashier and Delivery terminals may link a customer and, for deliveries, set `remember` to create the profile or add or refresh the address in the order's transaction. Kiosk orders cannot do either | 201 accepted order or kiosk summary |
 | PATCH orders/:id/status | orders.create, status and revision | Updated order |
 | PATCH orders/:id/stations/:station | kitchen.advance or assigned KDS, status and revision | Scoped order |
 
