@@ -279,7 +279,15 @@ On a general board, a manager opens **Entregas → Áreas**. Save the store fee 
 
 Tap a colored area or choose it from the list to edit it. Use the list for overlapping or disabled areas. Drag to pan and pinch to zoom, or use the arrows and **+** and **−** controls. **Enquadrar** brings the current boundary, active areas or delivery pin back into view. To retire an area, uncheck **Disponível para entregas** and save. Older orders keep their fee, area name and promised time.
 
-### Offline maps and addresses (Milestone 35)
+### Offline maps, house numbers and delivery entrances (Milestones 35 and 37)
+
+On an existing installation, run `npm run db:deploy` from **app** before starting the updated API. Existing free-text addresses remain valid. Rebuild older map bundles as described below for close-zoom labels, mapped entrances and explicit number ranges.
+
+In **Pedidos**, **Caixa** or **Delivery**, choose the street and locality, then enter **Número** (for example, **12A**) or tap **Sem número**. Keep apartment details in **Complemento** and directions in **Referência**. House numbers appear from zoom 17 where available. An estimate uses a mapped number range and still needs confirmation. The December 2026 extract has just one mapped number among 75 Jardim América street entries.
+
+To move the pin without changing the selected street, tap **Ajustar entrada**, mark the gate and tap **Confirmar ponto**. Check the fee and time. For a numbered address with a district and city, open **Salvar ou corrigir entrada** and name the gate. Use a physical description such as **Portão azul** and omit personal details. Saving takes effect immediately, independently of submitting the order. The same name updates the location for future searches. A different name adds another choice. Unnumbered addresses can use a manual pin but cannot share a saved gate.
+
+The on-site database stores the revision history separately from the public map tiles. Map imports keep these records. Staff can find saved gates by the same street, district, municipality and number. Previously accepted orders keep their own locations.
 
 In **Novo pedido → Dados** or **Editar pedido → Dados**, type at least three characters in **Endereço**. Add a neighborhood or municipality for common names. Select a result to center the pin. A number can be entered separately or after a comma. Exact house points are sparse. A street match is approximate, so check the pin, number, complement and reference before choosing **Confirmar ponto**.
 

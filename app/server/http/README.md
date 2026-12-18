@@ -10,7 +10,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | --- | --- | --- |
 | GET health | Public | Database status, demo flag, terminals |
 | GET map/info, map/tiles/:z/:x/:y | Public OSM data, numeric tile paths | Local bounds and revision or null, gzip vector tiles or 204 |
-| POST addresses | Sales staff, including Cashier and Delivery. Search, reverse lookup or street and number | Local candidates, empty list for no match, null if no index installed |
+| POST addresses | Sales staff, including Cashier and Delivery. Search, reverse lookup, street and number, or save a named entrance with locality, number and point | Local candidates, empty list for no match, null if no index installed. Save appends an audited revision and returns `{ ok: true }` |
 | POST pair | Public, socket IP throttle, code, optional device name and station or terminal | 201 device credentials |
 | POST / DELETE session | Paired staff device, throttled login and secret / session header | Session / logout acknowledgment |
 | GET events | Authorized device, staff session where required | SSE heartbeat and invalidations |
