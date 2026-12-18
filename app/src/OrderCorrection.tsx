@@ -77,7 +77,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
   }
   const history = <><p>Original · #{order.number} · {order.customer} · {money(order.total)}</p>
     {order.delivery && <p>{order.delivery.address} · Taxa de entrega {money(order.delivery.fee)}</p>}
-    <ul className="p-0">{order.lines.map(l => <TicketLine demo={order.id.startsWith("demo-")} key={l.id} line={l} />)}</ul>
+    <ul className="my-3 p-0">{order.lines.map(l => <TicketLine demo={order.id.startsWith("demo-")} key={l.id} line={l} />)}</ul>
     {initial.warnings.map((w,i) => <p className="text-danger" key={i}>{w}</p>)}</>
   return <Modal variant={review ? "card" : "workspace"} aria-labelledby={review ? "review-title" : "new-title"}
     onCancel={e => saving ? e.preventDefault() : close()}>
@@ -115,7 +115,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
           Entrega · {money(order.delivery.fee)} → {money(fee)}{delivery.tendered && " · Troco para " + delivery.tendered}</p>}
         <p>{delivery && delivery.collection !== "prepaid" ? methods[delivery.collection] + " na entrega"
           : "No caixa · " + (method ? methods[method] : "A definir")}</p>
-        {itemsChanged && <ul className="p-0">{lines.map(l => <TicketLine demo={false} key={l.id} line={{ ...l, ...previewLine(l, initial.items) }} />)}</ul>}
+        {itemsChanged && <ul className="my-3 p-0">{lines.map(l => <TicketLine demo={false} key={l.id} line={{ ...l, ...previewLine(l, initial.items) }} />)}</ul>}
         {itemsChanged && initial.warnings.length > 0 && history}
         {itemsChanged && order.status === "preparing" && <p role="alert">As estações afetadas vão conferir o preparo novamente.</p>}
         {itemsChanged && order.status === "ready" && <p role="alert">O pedido voltará ao preparo. Confira as alterações com a cozinha antes de embalar novamente.</p>}

@@ -7,18 +7,27 @@ import { ApiError, submitKioskOrder } from "./api"
 import { money } from "./ticketLabels"
 import { MenuPicker } from "./MenuPicker"
 import { entryForm } from "./styles"
-import "./Kiosk.css"
+import Button from "@mui/material/Button"
+import Typography from "@mui/material/Typography"
+import { Brand } from "./ui"
+
+const center = "fixed inset-0 grid overflow-auto border-0 border-t-8 border-solid border-accent bg-canvas p-[clamp(18px,5vw,60px)]"
+const panel = "m-auto grid w-[min(100%,720px)] gap-[clamp(18px,4vh,42px)] text-center [&_p]:text-[clamp(1.1rem,2vw,1.4rem)]"
+const heading = "text-[clamp(2rem,6vw,4rem)] leading-[1.1]"
+const large = "min-h-16 touch-manipulation text-[1.25rem]"
 
 type Service = "Dine in" | "Pickup"
 type Props = { menu: Menu; online: boolean; newId: () => string }
 type Receipt = { number: string; total: number }
 
-function ServiceChoices({ choose, disabled, selected }: {
-  choose: (type: Service) => void; disabled: boolean; selected?: Service
+function ServiceChoices({ choose, disabled, selected, big = false }: {
+  choose: (type: Service) => void; disabled: boolean; selected?: Service; big?: boolean
 }) {
-  return <div className="service-choices">
-    <button type="button" disabled={disabled} aria-pressed={selected === "Dine in"} onClick={() => choose("Dine in")}>Comer aqui</button>
-    <button type="button" disabled={disabled} aria-pressed={selected === "Pickup"} onClick={() => choose("Pickup")}>Para levar</button>
+  const choice = `touch-manipulation border-2 border-ok text-ok hover:bg-ok hover:text-white aria-pressed:bg-ok aria-pressed:text-white ${big
+    ? "min-h-[clamp(94px,18vh,170px)] text-[clamp(1.3rem,3vw,2rem)]" : "min-h-16 text-[1.25rem]"}`
+  return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(235px,100%),1fr))] gap-4">
+    <Button type="button" className={choice} disabled={disabled} aria-pressed={selected === "Dine in"} onClick={() => choose("Dine in")}>Comer aqui</Button>
+    <Button type="button" className={choice} disabled={disabled} aria-pressed={selected === "Pickup"} onClick={() => choose("Pickup")}>Para levar</Button>
   </div>
 }
 
@@ -91,36 +100,36 @@ function KioskSale({ menu, online, newId, initial, finish, cancel }: Props & {
   }
 
   const blocked = retry || stale || !!prompt
-  return <form className="kiosk-sale" noValidate autoComplete="off" onSubmit={send} onKeyDown={event => {
+  return <form className="h-dvh" noValidate autoComplete="off" onSubmit={send} onKeyDown={event => {
     if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
   }}>
     <div className={entryForm} inert={blocked || saving}>
       <MenuPicker kiosk newId={newId} menuItems={stale ? catalog.items : menu.items} lines={lines} update={update}
         summary={service === "Pickup" ? "Para levar" : "Comer aqui"} saving={saving} total={total}
         blocked={!online || blocked} close={() => setPrompt("cancel")} fee={null} issue=""
-        notice={(!online || error) && <p role="alert" className="late">{online ? error : "Sem conexão. Aguarde para confirmar."}</p>}>
-        <h2>Onde vai comer?</h2>
+        notice={(!online || error) && <p role="alert" className="mb-2 text-danger">{online ? error : "Sem conexão. Aguarde para confirmar."}</p>}>
+        <Typography variant="h2">Onde vai comer?</Typography>
         <ServiceChoices choose={setService} disabled={saving} selected={service} />
       </MenuPicker>
     </div>
-    {blocked && <div className="kiosk-center" role="alertdialog" aria-modal="true" aria-labelledby="kiosk-prompt"
+    {blocked && <div className={center} role="alertdialog" aria-modal="true" aria-labelledby="kiosk-prompt"
       onClick={event => {
         if (prompt && event.target === event.currentTarget) setPrompt(null)
       }}>
-      <div>
-        <h1 id="kiosk-prompt">{prompt === "idle" ? "Ainda está aí?" : prompt ? "Cancelar pedido?" :
-          retry ? "Confirmação pendente" : "O cardápio mudou"}</h1>
+      <div className={panel}>
+        <Typography variant="h1" className={heading} id="kiosk-prompt">{prompt === "idle" ? "Ainda está aí?" : prompt ? "Cancelar pedido?" :
+          retry ? "Confirmação pendente" : "O cardápio mudou"}</Typography>
         {prompt ? <>
           <p>Em 15 segundos, a tela volta ao início e limpa suas escolhas.</p>
-          <button autoFocus type="button" className="primary" onClick={() => setPrompt(null)}>Continuar pedido</button>
-          <button type="button" onClick={cancel}>Limpar e sair</button>
+          <Button autoFocus type="button" variant="contained" color="primary" className={large} onClick={() => setPrompt(null)}>Continuar pedido</Button>
+          <Button type="button" className={large} onClick={cancel}>Limpar e sair</Button>
         </> : retry ? <>
           <p>Repita a confirmação do mesmo pedido ou peça ajuda no caixa antes de fazer outro.</p>
-          <button autoFocus className="primary" disabled={!online || saving}>{saving ? "Confirmando…" : "Tentar novamente"}</button>
-          <button type="button" disabled={saving} onClick={cancel}>Voltar ao início</button>
+          <Button autoFocus type="submit" variant="contained" color="primary" className={large} disabled={!online || saving}>{saving ? "Confirmando…" : "Tentar novamente"}</Button>
+          <Button type="button" className={large} disabled={saving} onClick={cancel}>Voltar ao início</Button>
         </> : <>
           <p>Confira os novos preços e produtos antes de pedir. Nenhum pedido foi enviado.</p>
-          <button type="button" autoFocus className="primary" onClick={cancel}>Recomeçar</button>
+          <Button type="button" autoFocus variant="contained" color="primary" className={large} onClick={cancel}>Recomeçar</Button>
         </>}
       </div>
     </div>}
@@ -137,25 +146,25 @@ export default function Kiosk(props: Props) {
     return () => window.clearTimeout(timeout)
   }, [receipt])
 
-  return <main className="kiosk">
+  return <main className="h-dvh bg-white">
     {service ? <KioskSale {...props} initial={service} cancel={clearService} finish={result => {
       setReceipt(result)
       setService(null)
-    }} /> : <div className="kiosk-center">
-      <div>
-        <strong className="brand">PRIMOS<span>.</span></strong>
+    }} /> : <div className={center}>
+      <div className={panel}>
+        <Brand className="text-[2rem]" />
         {receipt ? <>
-          <h1 role="status">Pedido <strong>#{receipt.number}</strong></h1>
+          <Typography variant="h1" className={heading} role="status">Pedido <strong className="block text-[1.5em] text-ok">#{receipt.number}</strong></Typography>
           <p>Informe o número no caixa e pague <b>{money(receipt.total)}</b>.</p>
-          <button autoFocus className="primary" onClick={() => setReceipt(null)}>Concluir</button>
+          <Button autoFocus variant="contained" color="primary" className={large} onClick={() => setReceipt(null)}>Concluir</Button>
         </> : <>
-          <h1>Onde vai comer?</h1>
-          <ServiceChoices choose={setService} disabled={!props.online || !props.menu.items.length} />
+          <Typography variant="h1" className={heading}>Onde vai comer?</Typography>
+          <ServiceChoices big choose={setService} disabled={!props.online || !props.menu.items.length} />
           <p role="status">{!props.online ? "Aguardando conexão com o restaurante…" :
             !props.menu.items.length ? "Cardápio indisponível. Procure o caixa." : "Escolha seus itens e pague no caixa."}</p>
         </>}
-        <div className="kiosk-info">
-          <small>Autoatendimento · Protótipo local</small>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <small className="text-muted">Autoatendimento · Protótipo local</small>
           {!receipt && <FullscreenButton enterOnly />}
         </div>
       </div>

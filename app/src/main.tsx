@@ -9,7 +9,7 @@ import { theme } from './theme.ts'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <StyledEngineProvider enableCssLayer>
-      <GlobalStyles styles="@layer theme, base, legacy, mui, components, utilities;" />
+      <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
       <ThemeProvider theme={theme}>
         <App />
       </ThemeProvider>

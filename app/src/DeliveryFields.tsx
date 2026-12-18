@@ -22,8 +22,7 @@ export default function DeliveryFields({ value, update, total, plan, original, p
   const suggested = quote(plan, value.point, value.areaId)
   const fee = <Field label="Taxa de entrega (R$)" required value={value.fee} input={{ inputMode: "decimal" }}
     onChange={e => update({ ...value, fee: e.target.value, manualFee:!!original })} />
-  // "delivery-fields" sizes the embedded map until the map controls are migrated.
-  return <fieldset className="delivery-fields m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-0 p-0">
+  return <fieldset className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-0 p-0">
     <legend className="pb-3 text-[1.12rem] font-bold">Dados da entrega</legend>
     <Field label="Telefone" required type="tel" value={value.phone} input={{ maxLength: 24 }}
       onChange={e => update({ ...value, phone: e.target.value })} />

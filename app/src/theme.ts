@@ -51,8 +51,6 @@ export const theme = createTheme({
       ],
     },
     MuiIconButton: { styleOverrides: { root: { minHeight: 48, minWidth: 48 } } },
-    // Legacy area CSS still sizes bare inputs; the MUI layer wins wherever it sets a value.
-    MuiInputBase: { styleOverrides: { input: { minHeight: 0, minWidth: 0 } } },
     MuiOutlinedInput: {
       styleOverrides: {
         root: {

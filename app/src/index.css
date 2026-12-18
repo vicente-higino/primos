@@ -1,7 +1,8 @@
-/* Layer order: MUI overrides legacy screen CSS, Tailwind utilities override both.
-   Tailwind preflight is left out so unmigrated screens keep their current base styles. */
-@layer theme, base, legacy, mui, components, utilities;
+/* Layer order: Tailwind preflight and base styles, then MUI, then Tailwind utilities.
+   Utilities override MUI, which overrides the base reset. */
+@layer theme, base, mui, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities);
 
 /* Landscape phones and short cashier screens, especially with the on-screen keyboard open. */
@@ -25,21 +26,28 @@
   --font-brand: "Arial Black", Arial, sans-serif;
 }
 
-@layer legacy {
+@layer base {
   :root {
     font-family: Inter, "Segoe UI", Arial, sans-serif;
-    color: #222722;
-    background: #f7f8f6;
+    color: var(--mui-palette-text-primary);
+    background: var(--mui-palette-background-default);
     font-synthesis: none;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     font-optical-sizing: auto;
   }
-
-  * { box-sizing: border-box; }
-  body { margin: 0; min-width: 320px; min-height: 100vh; }
-  button, input, select { font: inherit; }
-  button { cursor: pointer; }
+  body { min-width: 320px; min-height: 100vh; }
   #root { min-height: 100vh; }
+  body:has(dialog[open]) { overflow: hidden; }
+
+  /* Native controls that MUI does not render. MUI elements set their own focus ring in theme.ts. */
+  :focus-visible { outline: 3px solid #1476d1; outline-offset: 2px; }
+  dialog :focus-visible { outline-offset: -3px; }
+  summary, label:has(input[type=checkbox]) { touch-action: manipulation; scroll-margin-block: 12px; }
+  summary { min-height: 48px; cursor: pointer; -webkit-tap-highlight-color: rgba(22, 81, 53, .12); }
+  summary:active { box-shadow: inset 0 0 0 3px currentColor; }
+  h3 { margin-block: 1em; font-size: 1.17rem; font-weight: 700; }
 }

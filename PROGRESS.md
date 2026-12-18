@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 38 (Tailwind CSS 4 and MUI interface) is in progress: the foundation, sign-in screens, app shell, boards, order entry, Caixa, Entregas, Cardápio and Estoque are done; next are Gestão, the maps and the Totem.** Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated: every screen uses MUI and Tailwind, and the legacy CSS is gone. Next is operator review on real cashier, kitchen and phone screens.** Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -217,18 +217,18 @@ Pedidos, Caixa and Delivery share the same offline address editor. Jardim Améri
 - [x] Display available house numbers at close zoom with touch-friendly selection of an entrance. Show whether a location comes from a mapped number, an estimate or a staff confirmation. Changing the street or number must invalidate stale lookup results and require review where needed. Recalculate the area, fee, ETA and cash change while preserving explicit fee overrides and the original promised time until staff choose otherwise.
 - [x] Verify exact and missing numbers, suffixes, sem número, duplicate streets, ambiguous entrances, supported ranges, rapid typing, manual corrections and map refreshes. Cover offline phone, tablet and PC layouts, saving and reopening on another device, repeated orders and historical snapshots.
 
-### Milestone 38 — Tailwind CSS 4 and MUI interface (in progress)
+### Milestone 38 — Tailwind CSS 4 and MUI interface (migrated, device review pending)
 
-gluestack-ui was evaluated first and rejected: v5 supports only Expo and React Native CLI, and v4 reaches the web only through React Native for Web, documented for Next.js. MUI 9 renders ordinary DOM elements, so native forms, dialogs, input modes and the map keep working. Migrate one area per commit and keep every screen usable in between.
+gluestack-ui was evaluated first and rejected: v5 supports only Expo and React Native CLI, and v4 reaches the web only through React Native for Web, documented for Next.js. MUI 9 renders ordinary DOM elements, so native forms, dialogs, input modes and the map keep working. Each area was migrated in its own commit.
 
 Conventions:
 
 - Theme tokens live in `app/src/theme.ts` (MUI, CSS variables on). Tailwind reads the same colors through `@theme inline` in `app/src/index.css`: `accent`, `ink`, `muted`, `rule`, `ok`, `danger`, `canvas`, plus `font-brand` and a `short:` variant for screens up to 480 px tall.
-- Layer order is `theme, base, legacy, mui, components, utilities`. Unmigrated screen CSS sits in `legacy`, MUI overrides it, and Tailwind utilities override both. Tailwind preflight and MUI CssBaseline stay off until the legacy layer is gone. Global legacy control rules skip elements with MUI classes.
+- Layer order is `theme, base, mui, components, utilities`. Tailwind preflight and a small base layer in `index.css` sit lowest, MUI overrides them, and Tailwind utilities override MUI. MUI CssBaseline is not used. There are no per-screen stylesheets; MapLibre's own CSS is the only other stylesheet.
 - MUI buttons default to the outlined neutral style; use `variant="contained" color="primary"` for the main action. Buttons and fields are at least 48 px tall and focus shows a 3 px blue ring.
-- Use `Field`, `SelectField`, `Brand` and `ScreenCard` from `app/src/ui.tsx`, and `TopBar`, `ViewNav`, `Page`, `Notice` and `PageFooter` from `app/src/Shell.tsx`. Use `Notice` for page-level errors, warnings and updates; it keeps its action beside the message and wraps it below on phones. Labels sit above fields; selects stay native for phone pickers. Pass native input attributes such as `inputMode` and `enterKeyHint` through `input`.
-- While preflight is off, side-specific dashed or dotted borders need `border-0` first, or the other sides show a default border.
-- Delete each area's legacy CSS in the same commit that migrates it. Keep class names that unmigrated layouts still target, such as `search-field`.
+- Use `Field`, `SelectField`, `PlainInput`, `PlainSelect`, `Modal`, `Stepper`, `PageHeading`, `FilterGroup`, `FilterButton`, `Summary`, `Empty`, `Brand` and `ScreenCard` from `app/src/ui.tsx`, shared class lists from `app/src/styles.ts`, and `TopBar`, `ViewNav`, `Page`, `Notice` and `PageFooter` from `app/src/Shell.tsx`. Use `Notice` for page-level errors, warnings and updates; it keeps its action beside the message and wraps it below on phones. Labels sit above fields; selects stay native for phone pickers. Pass native input attributes such as `inputMode` and `enterKeyHint` through `input`.
+- Native `<dialog>` stays for modals through `Modal`; keep `openDialog` for keyboard height, backdrop taps and Escape.
+- Build splits MUI/Emotion and React into their own chunks. The lazily loaded map chunk still exceeds Vite's 500 kB warning, as before.
 
 - [x] Install Tailwind CSS 4.3.5 with the Vite plugin, MUI 9.6.0 and Emotion 11. No remote fonts or assets.
 - [x] Shared theme, CSS layers and legacy scoping. Migrate SearchField, FullscreenButton, device pairing, staff sign-in and the queue loading screen.
@@ -237,9 +237,9 @@ Conventions:
 - [x] Order entry: new order and repeat dialogs, MenuPicker and its options, DeliveryFields, AreaPicker, AddressEditor, CustomerBook and OrderCorrection. Native `<dialog>` stays: `Modal` in `ui.tsx` wraps it with `openDialog`, which already handles the on-screen keyboard height, backdrop taps and Escape. MUI Dialog would replace that tested behaviour without a gain. Options use MUI checkboxes and native selects.
 - [x] Caixa (CashBoard, ShiftStatement) and Entregas (DeliveryBoard). Amount fields show input errors through `Field`'s `error` state.
 - [x] Cardápio (MenuManager, MenuComposition) and Estoque (StockBoard, StockDialog, StockCosts). Compact unlabeled inputs use `PlainInput` and `PlainSelect` with an `aria-label`.
-- [ ] Gestão (ManagerPanel, AccessPanel, AreaManager, AreaPicker and map controls) and the Totem (Kiosk).
-- [ ] Remove the legacy layer, enable a single base reset, and split the main bundle so it falls back under Vite's 500 kB warning.
-- [ ] Verify each migrated area at phone, tablet and cashier sizes in both orientations, with the on-screen keyboard and keyboard-only navigation.
+- [x] Gestão (ManagerPanel, AccessPanel), delivery areas (AreaManager), map controls (LocalMap, VectorMap) and the Totem (Kiosk). Map height follows its mode; address suggestions take a compact size in order forms.
+- [x] Remove the legacy layer, enable Tailwind preflight as the single base reset, and split the main bundle into app, MUI and React chunks, each under 200 kB minified.
+- [ ] Verify each migrated area at phone, tablet and cashier sizes in both orientations, with the on-screen keyboard and keyboard-only navigation. Done so far: fixture renders of Pedidos, Cozinha, KDS, order entry, Caixa, Cardápio and the Totem at desktop and phone sizes. Still open: Entregas, Estoque, Gestão, delivery address and map entry, customer book and corrections with live API data; physical devices; keyboard-only passes.
 
 ## Deferred until the owner is satisfied with core functionality
 
@@ -268,6 +268,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Milestone 38 migration complete. Gestão, delivery areas, map controls and the Totem now use MUI and Tailwind. App.css, Areas.css, Kiosk.css and ManagerPanel.css were removed, and Tailwind preflight replaced the legacy layer. Vendor code is split into MUI and React chunks; the main app chunk is 193 kB. Build and lint passed. Fixture pages were rechecked after the reset, and h3 and list spacing were restored. Coordinate fields keep the full keyboard so the minus sign stays available. Screens that need live API data, physical devices and keyboard-only navigation are not yet verified. No tests were run.
 
 - 2026-12-18 — Milestone 38 Cardápio and Estoque migrated. Removed MenuManager.css, Stock.css and dead App.css rules. Build and lint passed. Rendered the seed catalog list and product editor at 1366×900. Estoque was not rendered, because it needs inventory records from the API. No tests were run. Next are Gestão, the maps and the Totem.
 

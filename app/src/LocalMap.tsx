@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react"
 import { findAddress } from "./api"
 import type { AddressMatch } from "./addresses"
 import type { Area, Point } from "./areas"
-import "./Areas.css"
+import Button from "@mui/material/Button"
 
 const VectorMap = lazy(() => import("./VectorMap"))
 export type MapProps = {
@@ -14,8 +14,12 @@ export function LocalMap(props: MapProps) {
   return <Suspense fallback={<p role="status">Carregando mapa…</p>}><VectorMap {...props} /></Suspense>
 }
 
-export function Suggestions({ query, number, choose, close }: {
+const option = "block w-full rounded-none border-0 border-b border-solid border-rule px-3.5 py-2.5 text-left text-base font-normal"
+
+export function Suggestions({ query, number, choose, close, compact = false }: {
   query: string; number?: string; choose: (match: AddressMatch) => void; close: () => void
+  /** Shorter list for the order form, where the keyboard may cover the screen. */
+  compact?: boolean
 }) {
   const [results, setResults] = useState<AddressMatch[] | null>()
   useEffect(() => {
@@ -28,15 +32,15 @@ export function Suggestions({ query, number, choose, close }: {
     }, 220)
     return () => { clearTimeout(timer); controller.abort() }
   }, [query, number])
-  return <div className="map-results">
-    {results?.map(row => <button type="button" key={row.id+":"+(row.label??"")} onClick={() => choose(row)}>
+  return <div className={`absolute top-[calc(100%+4px)] z-[5] w-full overflow-auto rounded-md border border-solid border-rule bg-white shadow-[0_6px_18px_#1a38271c] ${compact ? "max-h-[min(36dvh,300px)] overscroll-contain" : "max-h-[44dvh]"} [&_span]:block [&_span]:font-normal [&_span]:text-muted`}>
+    {results?.map(row => <Button variant="text" className={option} type="button" key={row.id+":"+(row.label??"")} onClick={() => choose(row)}>
       <b>{row.street}{row.number && ", " + row.number}</b>
       <span>{[row.district, row.city].filter(Boolean).join(" · ") || "Bairro não identificado"}</span>
       {row.label && <span>Entrada · {row.label}</span>}
       {row.source==="estimate" && <span>Posição estimada</span>}
-    </button>)}
-    {!results?.length && <p role="status">{results === undefined ? "Buscando…" : results === null
+    </Button>)}
+    {!results?.length && <p className="w-full border-0 border-b border-solid border-rule px-3.5 py-2.5" role="status">{results === undefined ? "Buscando…" : results === null
       ? "Busca local indisponível. Informe manualmente." : "Rua não encontrada. Informe manualmente ou marque o mapa."}</p>}
-    <button type="button" onClick={close}>Fechar busca</button>
+    <Button variant="text" className={`${option} text-ok`} type="button" onClick={close}>Fechar busca</Button>
   </div>
 }

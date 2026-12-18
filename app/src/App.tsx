@@ -29,7 +29,6 @@ import { MenuPicker } from "./MenuPicker"
 import { available, draftTotal, previewLine, type Draft } from "./recipes"
 import { stations } from "./domain"
 import type { NewRestaurantOrder, OrderSource, RestaurantOrder, Station } from "./domain"
-import "./App.css"
 import Alert from "@mui/material/Alert"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -279,7 +278,7 @@ function App() {
   if (!staff) return <ScreenCard><p role="status">Carregando acesso…</p></ScreenCard>
   const access = permissions(staff)
   const operator = <Operator name={staff.login} role={roles[staff.role]} logout={logout} />
-  if (!access.sell) return <div className="app-shell">
+  if (!access.sell) return <div>
     <TopBar><Brand /><Connection state={apiState} />{operator}</TopBar>
     <Page>
       {apiState !== "online" && <Notice severity="error">{apiError}</Notice>}
@@ -427,7 +426,7 @@ function App() {
   ] satisfies (NavItem<typeof activeView> | false)[]).filter(item => item !== false)
 
   return (
-    <div className={terminal ? "app-shell terminal" : "app-shell"}>
+    <div>
       <TopBar terminal={!!terminal}>
         <Brand />
         {terminal ? <TerminalTitle>{terminalLabels[terminal]}</TerminalTitle>

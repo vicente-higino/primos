@@ -5,8 +5,8 @@ import Typography from "@mui/material/Typography"
 import NativeSelect, { type NativeSelectProps } from "@mui/material/NativeSelect"
 import OutlinedInput, { type OutlinedInputProps } from "@mui/material/OutlinedInput"
 
-export function Brand({ className = "" }: { className?: string }) {
-  return <strong className={`font-brand text-[1.4rem] font-black tracking-[-.06em] ${className}`}>PRIMOS<span className="text-accent">.</span></strong>
+export function Brand({ className = "text-[1.4rem]" }: { className?: string }) {
+  return <strong className={`font-brand font-black tracking-[-.06em] ${className}`}>PRIMOS<span className="text-accent">.</span></strong>
 }
 
 const labelClass = "col-span-full text-[.94rem] font-semibold"
@@ -106,7 +106,8 @@ type ModalProps = Omit<DialogHTMLAttributes<HTMLDialogElement>, "ref" | "classNa
   className?: string
 }
 
-const modalBase = "overscroll-contain border-none text-inherit backdrop:bg-[#17221988]"
+// Focus rings sit inside the dialog so its scroll edges do not clip them.
+const modalBase = "overscroll-contain border-none text-inherit backdrop:bg-[#17221988] [&_.Mui-focusVisible]:outline-offset-[-3px]"
 const modalVariants = {
   card: "max-h-[min(94dvh,var(--visible-height,100dvh))] w-[min(520px,95vw)] scroll-py-3 rounded-[10px] p-[22px] max-[660px]:p-4",
   workspace: "m-0 h-[var(--visible-height,100dvh)] max-h-none w-full max-w-none overflow-hidden rounded-none p-0",

@@ -50,3 +50,12 @@ export const checkLabel = "flex min-h-12 cursor-pointer items-center gap-1 round
 
 /** Row of labelled figures, such as stock levels or cost and margin. */
 export const metrics = "flex flex-wrap items-center gap-x-5 gap-y-3 [&_span]:grid [&_span]:gap-1 [&_span]:text-[.94rem] [&_strong]:text-[1.1rem]"
+
+/** Gestão panel: white card with muted helper text. */
+export const managementPanel = "m-0 min-w-0 border-0 border-t-2 border-solid border-current bg-white p-[clamp(14px,2vw,24px)] [&_p]:mt-3 [&_p]:mb-5 [&_p]:text-muted [&_small]:mt-[5px] [&_small]:block [&_small]:text-[.9rem] [&_small]:text-muted"
+
+/** Label and value row in Gestão lists; rows after the first get a rule. */
+export const managementRow = "flex flex-wrap items-center justify-between gap-2.5 border-0 border-solid border-rule py-3 first:pt-0 last:pb-0 [&+&]:border-t [&>div]:min-w-0 [&_strong]:text-[1.6rem] max-[760px]:[&>button]:w-full"
+
+/** Buttons for one row; they stack on phones. Destructive ones get extra space. */
+export const rowActions = "flex flex-wrap gap-3 max-[760px]:grid max-[760px]:w-full max-[760px]:grid-cols-1 max-[760px]:gap-2"

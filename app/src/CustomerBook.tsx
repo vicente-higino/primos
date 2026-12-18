@@ -106,7 +106,7 @@ export default function CustomerBook({ orders, online, close, select, initial, s
         {history.map(o => <details key={o.id} className="border-0 border-t border-solid border-rule pt-3">
           <summary className={summaryClass}>#{o.number} · {new Date(o.createdAt).toLocaleDateString("pt-BR")} · {money(o.total)} · {o.canceled ? "Cancelado" : o.status === "completed" ? "Concluído" : "Em aberto"}</summary>
           <p>{typeLabels[o.orderType]} {o.delivery?.address}</p>
-          <ul className="p-0">{o.lines.map(l => <TicketLine line={l} key={l.id} demo={false} />)}</ul>
+          <ul className="my-3 p-0">{o.lines.map(l => <TicketLine line={l} key={l.id} demo={false} />)}</ul>
           <Button type="button" disabled={!online} onClick={() => select(current,selected,o)}>Repetir pedido</Button>
         </details>)}
       </> : <>

@@ -130,7 +130,7 @@ export function AddressEditor({ value, update, plan }: {
             setAdjust(false)
             save({ text: e.target.value, number: match ? "" : number, extra })
           }} />
-      {searching && query.length >= 3 && <Suggestions key={query + "|" + requested} query={query} number={requested}
+      {searching && query.length >= 3 && <Suggestions compact key={query + "|" + requested} query={query} number={requested}
         choose={select} close={() => setSearching(false)} />}
     </div>
     {match && <strong>{[match.district, match.city].filter(Boolean).join(" · ") || "Bairro não identificado"}</strong>}

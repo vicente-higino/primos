@@ -5,6 +5,12 @@ import { cents } from "./cash"
 import { money } from "./ticketLabels"
 import { LocalMap } from "./LocalMap"
 import { areaColor } from "./mapView"
+import Button from "@mui/material/Button"
+import Checkbox from "@mui/material/Checkbox"
+import Typography from "@mui/material/Typography"
+import { Field, PlainSelect } from "./ui"
+import { Notice } from "./Shell"
+import { checkLabel } from "./styles"
 
 const reais = (n: number | null) => n === null ? "" : (n/100).toFixed(2).replace(".",",")
 
@@ -58,59 +64,60 @@ export default function AreaManager({ plan, online, newId }: {
   }
   const actions = <>
     {message && <p role="status">{message}</p>}
-    <button className="primary" disabled={stale || busy || !valid || !online || !!area && (!area.name.trim() || !limits)}
-      onClick={save}>{busy ? "Salvando…" : area ? "Salvar área" : "Salvar padrão"}</button>
-    {area && <button className="caution" disabled={busy} onClick={() => open()}>Descartar edição</button>}
+    <Button variant="contained" color="primary" disabled={stale || busy || !valid || !online || !!area && (!area.name.trim() || !limits)}
+      onClick={save}>{busy ? "Salvando…" : area ? "Salvar área" : "Salvar padrão"}</Button>
+    {area && <Button color="error" disabled={busy} onClick={() => open()}>Descartar edição</Button>}
   </>
-  return <section className="area-settings">
-    <h2>Áreas de entrega</h2>
-    {stale && <div className="alert">Outra tela alterou as áreas. <button onClick={() => open()}>Recarregar</button></div>}
-    <div className={area ? "area-columns editing" : "area-columns"}>
-      <div className="area-list">
-        <div className="area-editor">
-          <h2>{area ? "Limites da área" : "Padrão da loja"}</h2>
+  return <section className="mx-auto grid max-w-[1250px] grid-cols-[minmax(0,1fr)] content-start gap-4">
+    <Typography variant="h2">Áreas de entrega</Typography>
+    {stale && <Notice severity="warning" action={<Button onClick={() => open()}>Recarregar</Button>}>Outra tela alterou as áreas.</Notice>}
+    <div className={`grid grid-cols-[minmax(300px,31%)_minmax(0,1fr)] gap-[22px] [&>*]:min-w-0 max-[760px]:grid-cols-[minmax(0,1fr)] ${area ? "min-[761px]:grid-rows-[auto_1fr] min-[761px]:gap-y-3" : ""}`}>
+      <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3 max-[760px]:contents">
+        <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3 border-0 border-t-2 border-solid border-current bg-white p-[18px] max-[760px]:p-3.5 [&_small]:text-[.91rem] [&_small]:text-muted">
+          <Typography variant="h2" className="text-[1.16rem]">{area ? "Limites da área" : "Padrão da loja"}</Typography>
           {area && <>
-            <label className="field-label">Nome da área<input value={area.name} maxLength={80} onChange={e => setArea({ ...area, name: e.target.value })} /></label>
-            <label className="check-action"><input type="checkbox" checked={area.active} onChange={e => setArea({ ...area, active: e.target.checked })} />Disponível para entregas</label>
+            <Field label="Nome da área" value={area.name} input={{ maxLength: 80 }} onChange={e => setArea({ ...area, name: e.target.value })} />
+            <label className={checkLabel}><Checkbox color="success" checked={area.active} onChange={e => setArea({ ...area, active: e.target.checked })} />Disponível para entregas</label>
             <small>Deixe cada campo vazio para usar o padrão da loja.</small>
           </>}
-          <div className="form-row">
-            <label className="field-label">Taxa (R$)<input inputMode="decimal" value={fee} onChange={e => setFee(e.target.value)} placeholder={reais(base.feeCents)} /></label>
-            <label className="field-label">Prazo (min)<input inputMode="numeric" value={minutes} onChange={e => setMinutes(e.target.value)} placeholder={String(base.minutes)} /></label>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Taxa (R$)" value={fee} input={{ inputMode: "decimal" }} onChange={e => setFee(e.target.value)} placeholder={reais(base.feeCents)} />
+            <Field label="Prazo (min)" value={minutes} input={{ inputMode: "numeric" }} onChange={e => setMinutes(e.target.value)} placeholder={String(base.minutes)} />
           </div>
-          {!valid && <p className="late">Taxa de 0 a 9.999,99 e prazo de 1 a 1440 minutos.</p>}
+          {!valid && <p className="text-danger">Taxa de 0 a 9.999,99 e prazo de 1 a 1440 minutos.</p>}
           {!area && actions}
         </div>
         {!area && <>
-          <button disabled={busy || stale || base.areas.length >= 100} onClick={() => open({ id: newId(), name: "", points: [], active: true, feeCents: null, minutes: null }, base)}>+ Nova área</button>
-          {base.areas.map((a,i) => <button className="area-choice" key={a.id} disabled={stale || busy} onClick={() => open(a,base)}>
-            <span className="area-color" style={{background:areaColor(a,i)}} />
+          <Button disabled={busy || stale || base.areas.length >= 100} onClick={() => open({ id: newId(), name: "", points: [], active: true, feeCents: null, minutes: null }, base)}>+ Nova área</Button>
+          {base.areas.map((a,i) => <Button key={a.id} disabled={stale || busy} onClick={() => open(a,base)}
+            className="grid grid-cols-[12px_1fr] items-center justify-start gap-x-3 gap-y-1 py-3 text-left [overflow-wrap:anywhere] max-[760px]:order-1">
+            <span className="size-3 rounded-[3px]" style={{background:areaColor(a,i)}} />
             <strong>{a.name} · {a.active ? "Editar" : "Desativada"}</strong>
-            <span>{money((a.feeCents ?? base.feeCents)/100)} · {a.minutes ?? base.minutes} min</span>
-          </button>)}
+            <span className="col-start-2 font-normal text-muted">{money((a.feeCents ?? base.feeCents)/100)} · {a.minutes ?? base.minutes} min</span>
+          </Button>)}
         </>}
       </div>
-      <div className="area-map">
+      <div className={area ? "min-[761px]:[grid-area:1/2/3/3]" : ""}>
         <LocalMap key={area?.id ?? "all"} areas={areas} points={points} mode={area ? "draw" : "overview"} selected={vertex}
-          tools={area ? <div className="map-edit">
-            <p role="status" className={points.length >= 3 && !limits ? "late" : ""}>
+          tools={area ? <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 @max-[320px]:[&_button]:px-2">
+            <p role="status" className={`col-span-full text-[.95rem] ${points.length >= 3 && !limits ? "text-danger" : ""}`}>
               <b>{points.length}/100 pontos</b> · {vertex !== -1 ? "Toque no novo local do ponto " + (vertex+1) + "."
                 : points.length < 3 ? "Marque pelo menos três pontos no mapa."
                 : !limits ? "Revise cruzamentos e pontos repetidos."
                 : points.length === 100 ? "Limite atingido." : "Toque para adicionar. Arraste para navegar."}
             </p>
-            <select aria-label="Próximo toque no mapa" value={vertex} onChange={e => setVertex(Number(e.target.value))}>
+            <PlainSelect label="Próximo toque no mapa" value={vertex} onChange={e => setVertex(Number(e.target.value))}>
               <option value={-1}>Adicionar ponto</option>
               {points.map((_,i) => <option value={i} key={i}>Mover ponto {i+1}</option>)}
-            </select>
-            <button disabled={!undo.length || busy} onClick={() => {
+            </PlainSelect>
+            <Button disabled={!undo.length || busy} onClick={() => {
               setArea({...area,points:undo.at(-1)!})
               setUndo(undo.slice(0,-1))
               setVertex(-1)
-            }}>Desfazer</button>
-            {vertex !== -1 && <button className="caution" disabled={busy}
-              onClick={() => changePoints(points.filter((_,i) => i !== vertex))}>Remover ponto {vertex+1}</button>}
-          </div> : <small>{areas.some(a => a.active) ? "Toque em uma área para editar seus limites." : "Crie uma área para marcar seus limites no mapa."}</small>}
+            }}>Desfazer</Button>
+            {vertex !== -1 && <Button color="error" className="col-span-full" disabled={busy}
+              onClick={() => changePoints(points.filter((_,i) => i !== vertex))}>Remover ponto {vertex+1}</Button>}
+          </div> : <small className="text-[.91rem] text-muted">{areas.some(a => a.active) ? "Toque em uma área para editar seus limites." : "Crie uma área para marcar seus limites no mapa."}</small>}
           mark={point => {
             if (!area) {
               const match = areas.findLast(a => a.active && contains(a.points,point))
@@ -119,7 +126,7 @@ export default function AreaManager({ plan, online, newId }: {
             else if (points.length < 100) changePoints([...points,point])
           }} />
       </div>
-      {area && <div className="area-actions">{actions}</div>}
+      {area && <div className="grid content-start gap-3.5">{actions}</div>}
     </div>
   </section>
 }

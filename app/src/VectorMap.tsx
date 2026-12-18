@@ -6,6 +6,13 @@ import { mapStyle, type Coverage } from "./mapStyle"
 import { Suggestions, type MapProps } from "./LocalMap"
 
 import { areaColor } from "./mapView"
+import Button from "@mui/material/Button"
+import OutlinedInput from "@mui/material/OutlinedInput"
+import { Field } from "./ui"
+import { formRow, summaryClass } from "./styles"
+
+const svgText = "pointer-events-none font-['Segoe_UI',Arial,sans-serif] text-[12px] [dominant-baseline:central] [text-anchor:middle]"
+const iconButton = "p-0 text-[1.35rem]"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
 
 setWorkerUrl(workerUrl)
@@ -80,26 +87,28 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
   const project = (p: Point) => map!.project(p)
   const path = (items: Point[]) => items.map(project).map(p => p.x + "," + p.y).join(" ")
   const query = street.trim()
-  return <div className="local-map">
-    <div className="map-toolbar">
-      {mode === "pin" ? <button type="button" className="map-center" onClick={() => map && frame(map, bounds())}>
-        {point ? "Ver ponto" : "Jardim América"}</button>
-        : <input type="search" aria-label="Localizar rua no mapa" value={street} placeholder="Buscar rua"
-          onChange={e => setStreet(e.target.value)} />}
-      <button type="button" aria-label="Reduzir" onClick={() => map?.zoomOut()}>−</button>
-      <button type="button" aria-label="Ampliar" onClick={() => map?.zoomIn()}>+</button>
+  const pin = mode === "pin"
+  return <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2.5">
+    <div className="relative grid grid-cols-[minmax(0,1fr)_48px_48px] gap-1.5">
+      {pin ? <Button type="button" className="p-0 text-base" onClick={() => map && frame(map, bounds())}>
+        {point ? "Ver ponto" : "Jardim América"}</Button>
+        : <OutlinedInput type="search" value={street} placeholder="Buscar rua"
+          slotProps={{ input: { "aria-label": "Localizar rua no mapa" } }} onChange={e => setStreet(e.target.value)} />}
+      <Button type="button" className={iconButton} aria-label="Reduzir" onClick={() => map?.zoomOut()}>−</Button>
+      <Button type="button" className={iconButton} aria-label="Ampliar" onClick={() => map?.zoomIn()}>+</Button>
       {query.length >= 3 && <Suggestions key={query} query={query} close={() => setStreet("")}
         choose={row => { map?.jumpTo({ center: row.point, zoom: 16 }); setStreet("") }} />}
     </div>
-    <div className="map-frame" role="img" aria-label="Mapa local com áreas de entrega">
-      <div ref={container} className="map-surface" />
-      {map && <svg className="map-overlay" aria-hidden="true">
+    <div className="relative overflow-hidden rounded-lg bg-[#e7ece9] [&_.maplibregl-marker]:z-[1] [&_.maplibregl-marker:active]:cursor-grabbing [&_.maplibregl-marker_svg]:h-auto [&_.maplibregl-marker_svg]:w-auto" role="img" aria-label="Mapa local com áreas de entrega">
+      <div ref={container} className={`block w-full cursor-crosshair touch-none select-none active:cursor-grabbing [&_.maplibregl-canvas]:cursor-crosshair ${pin
+        ? "h-[clamp(230px,34dvh,350px)]" : "h-[clamp(360px,54dvh,620px)] max-[760px]:h-[clamp(270px,48dvh,440px)]"}`} />
+      {map && <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
         {areas.map((area,i) => {
           const color = areaColor(area, i)
           const label = project(area.points[0])
           return <g key={area.id}>
             <polygon points={path(area.points)} stroke={color} strokeWidth={2.5} fill={color} fillOpacity={.12} />
-            <text x={label.x} y={label.y-12}>{area.name}</text>
+            <text className={`${svgText} fill-[#47565a] font-medium stroke-[#ffffffed] stroke-[length:3.5px] [paint-order:stroke] [stroke-linejoin:round]`} x={label.x} y={label.y-12}>{area.name}</text>
           </g>
         })}
         {mode === "draw" && <>
@@ -107,31 +116,31 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
           {points.map((p,i) => {
             const { x,y } = project(p)
             return <g key={i}><circle cx={x} cy={y} r={selected === i ? 16 : 11} fill={selected === i ? "#124578" : "#a33116"}/>
-              <text className="vertex" x={x} y={y}>{i+1}</text></g>
+              <text className={`${svgText} fill-white font-bold stroke-none`} x={x} y={y}>{i+1}</text></g>
           })}
         </>}
       </svg>}
-      {notice && <p className="map-status" role="status">{notice}</p>}
-      <small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · ODbL</small>
+      {notice && <p className="pointer-events-none absolute top-1.5 z-[2] mx-1.5 rounded bg-[#ffffffed] px-2.5 py-1.5 text-[.9rem]" role="status">{notice}</p>}
+      <small className="absolute right-0 bottom-0 z-[2] bg-[#ffffffec] px-1.5 py-[3px] text-[11px] text-[#30454b]">© <a className="text-inherit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · ODbL</small>
     </div>
     {tools}
-    <div className="map-controls">
-      <button type="button" onClick={() => map && frame(map,bounds())}>Enquadrar</button>
+    <div className="grid grid-cols-[minmax(98px,1fr)_repeat(4,48px)] gap-1.5 @max-[320px]:grid-cols-4">
+      <Button type="button" className="p-0 text-[.95rem] @max-[320px]:col-span-full" onClick={() => map && frame(map,bounds())}>Enquadrar</Button>
       {([[-1,0,"←","Oeste"],[0,-1,"↑","Norte"],[0,1,"↓","Sul"],[1,0,"→","Leste"]] as const).map(([dx,dy,label,name]) =>
-        <button key={name} type="button" aria-label={name} onClick={() => map?.panBy([dx*120,dy*120])}>{label}</button>)}
+        <Button key={name} type="button" className={iconButton} aria-label={name} onClick={() => map?.panBy([dx*120,dy*120])}>{label}</Button>)}
     </div>
-    <details>
-      <summary>Usar coordenadas</summary>
+    <details className={`[&>button]:mt-2.5 [&>button]:mr-2 ${pin ? "open:pb-1.5" : ""}`}>
+      <summary className={summaryClass}>Usar coordenadas</summary>
       <p>Centro {round(center.lat)}, {round(center.lng)} · Norte ↑</p>
-      {mode !== "overview" && <button type="button" onClick={() => mark(center)}>Marcar centro do mapa</button>}
-      <button type="button" onClick={() => map && frame(map,[])}>Voltar a Jardim América</button>
-      <div className="form-row">
-        <label className="field-label">Latitude<input value={lat} onChange={e => setLat(e.target.value)} /></label>
-        <label className="field-label">Longitude<input value={lng} onChange={e => setLng(e.target.value)} /></label>
+      {mode !== "overview" && <Button type="button" onClick={() => mark(center)}>Marcar centro do mapa</Button>}
+      <Button type="button" onClick={() => map && frame(map,[])}>Voltar a Jardim América</Button>
+      <div className={`${formRow} mt-2.5`}>
+        <Field label="Latitude" value={lat} onChange={e => setLat(e.target.value)} />
+        <Field label="Longitude" value={lng} onChange={e => setLng(e.target.value)} />
       </div>
-      <button type="button" disabled={!lat.trim() || !lng.trim() || !validPoint(position)}
+      <Button type="button" disabled={!lat.trim() || !lng.trim() || !validPoint(position)}
         onClick={() => { map?.jumpTo({ center: position }); if (mode !== "overview") mark(position) }}>
-        {mode === "overview" ? "Localizar coordenadas" : "Marcar coordenadas"}</button>
+        {mode === "overview" ? "Localizar coordenadas" : "Marcar coordenadas"}</Button>
     </details>
   </div>
 }
