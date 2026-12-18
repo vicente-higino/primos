@@ -5,7 +5,7 @@ import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { manage, roleByName } from "../server/manager.ts"
 import { saveOrder } from "../server/orders.ts"
-import { audit, isolated, manager, sale, setup } from "./operations.ts"
+import { audit, checkout, isolated, manager, sale, setup } from "./operations.ts"
 
 // Milestone 40: counter approval with a personal PIN. Run against a fresh, migrated verify_ database with PRIMOS_TEST=1.
 test("a second employee approves one cancellation with a throttled PIN", { skip: !isolated }, async () => {
@@ -92,6 +92,15 @@ test("a second employee approves one cancellation with a throttled PIN", { skip:
     await expect(await post("corrections", register, { action: "cancel", orderId: counter.id, revision: counter.revision ?? 0, status: "new",
       paymentId: null, deliveryVersion: null, reason: "Cliente desistiu no caixa", approval: { login: manager.login, pin: "2580" } }), 200)
     assert.equal((await db.orderCorrection.findFirstOrThrow({ where: { orderId: counter.id } })).approvedBy, manager.login)
+    // A refund of a completed order on the Caixa terminal, approved at the counter.
+    const done = await checkout()
+    const payment = await db.payment.findFirstOrThrow({ where: { orderId: done.id } })
+    await expect(await post("corrections", register, { action: "refund", orderId: done.id, revision: 0, status: "completed",
+      paymentId: payment.id, deliveryVersion: null, amount: "1,00", shiftId: 1, confirmed: true, reason: "Item faltando",
+      approval: { login: manager.login, pin: "2580" } }), 200)
+    const refund = await db.orderCorrection.findFirstOrThrow({ where: { orderId: done.id, action: "refund" } })
+    assert.equal(refund.refund.toNumber(), 1)
+    assert.equal(refund.approvedBy, manager.login)
     const dispatch = await login(await pair("Delivery"), "bia", caixa.secret)
     const pickup = await saveOrder(await sale(), audit, false)
     await expect(await post("corrections", dispatch, { action: "cancel", orderId: pickup.id, revision: pickup.revision ?? 0, status: "new",

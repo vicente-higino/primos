@@ -210,7 +210,7 @@ An employee whose role lacks **Cancelar pedidos** or **Registrar reembolsos** ca
 
 - Set or change your PIN with **PIN** beside **Sair** on a general screen. Re-enter your password, then use 4 to 8 digits that are not repeated or sequential. Only roles that can cancel or refund can set a PIN.
 - Five wrong PINs lock that approver for 15 minutes. Ten failures on one screen pause attempts there for 10 minutes. In **Gestão → Equipe**, **Limpar PIN** removes and unlocks a PIN; the owner sets a new one.
-- Dedicated Caixa and Delivery terminals offer **Cancelar pedido** next to **Editar pedido**, with the same permission or approval. Delivery terminals cancel delivery orders only and never touch the drawer, so cancel paid deliveries from Caixa. Refunds of completed orders are started from **Pedidos → Histórico** on a general screen; the Caixa terminal has no completed-order list.
+- Dedicated Caixa and Delivery terminals offer **Cancelar pedido** next to **Editar pedido**, with the same permission or approval. Delivery terminals cancel delivery orders only and never touch the drawer, so cancel paid deliveries from Caixa. Refunds of completed orders start from **Pedidos → Histórico** on a general screen or from **Caixa → Reembolsar pedido concluído**, including on the dedicated Caixa terminal. They need an open drawer.
 
 To upgrade, back up PostgreSQL, then run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/` and restart the API. Migration 202612180003 only adds columns.
 
