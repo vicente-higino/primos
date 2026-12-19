@@ -168,10 +168,12 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
       const warning = shown === "archived" ? "Arquivado · fora do cardápio" : shown !== "active" ? ""
         : item.stockOut ? "Sem estoque" : !available({ ...item, availability: shown }, menu.items) ? "Falta componente" : ""
       return <article key={item.id} className="grid grid-cols-[minmax(0,1fr)_minmax(270px,330px)_110px_auto] items-center gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[900px]:grid-cols-[minmax(0,1fr)_auto_auto] max-[660px]:gap-2 max-[660px]:px-1 max-[660px]:py-3">
-        <div className="min-w-0 font-semibold">{item.name}
+        {/* A larger target for the same action as Editar, which stays the keyboard stop. */}
+        <button type="button" tabIndex={-1} disabled={!online} onClick={() => setEdit({ item, version: menu.version })}
+          className="-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md border-0 bg-transparent py-1 text-left font-[inherit] text-[inherit] font-semibold disabled:cursor-default">{item.name}
           <small className="block font-normal text-muted">{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small>
           {warning && <small className="block font-semibold text-danger">{warning}</small>}
-        </div>
+        </button>
         <ChoiceGroup compact label={"Disponibilidade de " + item.name} value={shown === "archived" ? "" : shown} change={choice => void setAvailability(item, choice)}
           disabled={!online || busy} options={availabilityOptions}
           className="[&>span:first-child]:sr-only max-[900px]:col-span-full max-[900px]:row-start-2" />
