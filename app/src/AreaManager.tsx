@@ -137,14 +137,20 @@ export default function AreaManager({ plan, online, newId }: {
       </div>
       <div className={area ? "min-[761px]:[grid-area:1/2/3/3]" : ""}>
         <LocalMap key={area?.id ?? "all"} areas={areas} points={points} mode={area ? "draw" : "overview"} selected={vertex}
+          selectVertex={area && !busy ? setVertex : undefined}
           tools={area ? <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 @max-[320px]:[&_button]:px-2">
-            <p role="status" className={`col-span-full text-[.95rem] ${points.length >= 3 && !limits ? "text-danger" : ""}`}>
-              <b>{points.length}/100 pontos</b> · {vertex !== -1 ? "Toque no novo local do ponto " + (vertex+1) + "."
-                : points.length < 3 ? "Marque pelo menos três pontos no mapa."
-                : !limits ? "Revise cruzamentos e pontos repetidos."
-                : points.length === 100 ? "Limite atingido." : "Toque para adicionar pontos."}
-            </p>
-            <PlainSelect label="Próximo toque no mapa" value={vertex} onChange={e => setVertex(Number(e.target.value))}>
+            <div className="col-span-full flex items-center justify-between gap-2">
+              <p role="status" className="text-[.95rem]">
+                {vertex !== -1 ? <><b className="text-info">Ponto {vertex+1}</b> · Toque no novo local.</> : <>
+                  <b>{points.length}/100 pontos</b> · {points.length < 3 ? "Marque pelo menos três pontos no mapa."
+                    : !limits ? <span className="text-danger">Revise cruzamentos e pontos repetidos.</span>
+                    : points.length === 100 ? "Limite atingido. Toque em um ponto para movê-lo."
+                    : "Toque no mapa para adicionar ou em um ponto para movê-lo."}
+                </>}
+              </p>
+              {vertex !== -1 && <Button disabled={busy} onClick={() => setVertex(-1)}>Cancelar</Button>}
+            </div>
+            <PlainSelect label="Próximo toque no mapa" value={vertex} disabled={busy} onChange={e => setVertex(Number(e.target.value))}>
               <option value={-1}>Adicionar ponto</option>
               {points.map((_,i) => <option value={i} key={i}>Mover ponto {i+1}</option>)}
             </PlainSelect>

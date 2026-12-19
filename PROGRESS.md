@@ -529,6 +529,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-19 — In **Entregas → Áreas**, tap or click a numbered point, then its new location. The nearest point within 24 CSS pixels is selected and outlined in blue. Tap another point to switch or use **Cancelar** to leave the outline unchanged. The point list, coordinate entry and **Desfazer** remain available. No tests or browser verification requested or run. Next check on a phone and desktop with closely spaced points.
+
 - 2026-12-19 — Word-by-word search in Produtos, Ingredientes and the Usar de outro produto picker, like Grupos (owner request). Type check and lint passed; not opened in a browser.
 
 - 2026-12-19 — Grupos tab: **Grupos | Adicionais** switch with an add-ons editor, and a search that matches ingredients, stations, prices, categories and states with “Encontrado em” hints (owner request). Type check and lint passed; checked in the browser (add-on rows now titled by product).

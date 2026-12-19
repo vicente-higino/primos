@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react"
-import { setWorkerUrl, Map, Marker, LngLatBounds, ScaleControl } from "maplibre-gl"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { setWorkerUrl, Map, Marker, LngLatBounds, ScaleControl, type MapMouseEvent } from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { validPoint, type Point } from "./areas"
 import { mapStyle, type Coverage } from "./mapStyle"
@@ -24,7 +24,21 @@ function frame(map: Map, points: Point[]) {
   else map.fitBounds(points.reduce((b,p) => b.extend(p), new LngLatBounds()), { padding: 38, duration: 0, maxZoom: 18 })
 }
 
-export default function VectorMap({ areas, points, mark, mode = "pin", selected, tools }: MapProps) {
+// Hit-test in screen pixels so the touch target stays 48 px across at every zoom.
+function nearestVertex({ target, point }: MapMouseEvent, points: Point[]) {
+  let nearest = -1
+  let distance = 24
+  points.forEach((p, i) => {
+    const d = point.dist(target.project(p))
+    if (d <= distance) {
+      distance = d
+      nearest = i
+    }
+  })
+  return nearest
+}
+
+export default function VectorMap({ areas, points, mark, mode = "pin", selected, selectVertex, tools }: MapProps) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<Map>()
   const [notice, setNotice] = useState("Carregando mapa…")
@@ -36,8 +50,18 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
   const bounds = () => mode === "overview" ? areas.filter(a => a.active).flatMap(a => a.points) : points
   const [initial] = useState(bounds)
   const point = mode === "pin" ? points[0] : undefined
-  const handler = useRef(mark)
-  useEffect(() => { handler.current = mark }, [mark])
+  const markPoint = useEffectEvent(mark)
+  const handlePointer = useEffectEvent((event: MapMouseEvent) => {
+    const index = mode === "draw" && selectVertex ? nearestVertex(event, points) : -1
+    // Allow small adjustments inside the selected dot's own touch target.
+    const canSelect = index !== -1 && index !== selected
+    if (event.type === "mousemove") {
+      if (mode === "draw") event.target.getCanvas().style.cursor = canSelect ? "pointer" : ""
+      return
+    }
+    if (canSelect) return selectVertex?.(index)
+    mark({ lat: round(event.lngLat.lat), lng: round(event.lngLat.lng) })
+  })
   useEffect(() => {
     const controller = new AbortController()
     let view: Map | undefined
@@ -61,7 +85,8 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
       m.on("move", () => redraw(n => n+1))
       m.on("moveend", status)
       m.on("error", () => setNotice("Falha ao carregar o mapa local. Use as opções manuais."))
-      m.on("click", ({ lngLat }) => handler.current({ lat: round(lngLat.lat), lng: round(lngLat.lng) }))
+      m.on("click", event => handlePointer(event))
+      m.on("mousemove", event => handlePointer(event))
       observer = new ResizeObserver(() => { m.resize(); redraw(n => n+1) })
       observer.observe(container.current)
       frame(m, initial)
@@ -77,7 +102,7 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
     const marker = new Marker({ color: "#bb341c", draggable: true }).setLngLat([x,y]).addTo(map)
     marker.on("dragend", () => {
       const p = marker.getLngLat()
-      handler.current({ lat: round(p.lat), lng: round(p.lng) })
+      markPoint({ lat: round(p.lat), lng: round(p.lng) })
     })
     map.jumpTo({ center: [x,y], zoom: Math.max(16, map.getZoom()) })
     return () => { marker.remove() }
@@ -86,6 +111,15 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
   const position = { lat: Number(lat.replace(",",".")), lng: Number(lng.replace(",",".")) }
   const project = (p: Point) => map!.project(p)
   const path = (items: Point[]) => items.map(project).map(p => p.x + "," + p.y).join(" ")
+  function vertexDot(i: number) {
+    const { x, y } = project(points[i])
+    const active = selected === i
+    return <g key={i}>
+      {active && <circle cx={x} cy={y} r={19} fill="white" stroke="#124578" strokeWidth={2} />}
+      <circle cx={x} cy={y} r={active ? 16 : 13} fill={active ? "#124578" : "#a33116"} stroke="white" strokeWidth={2} />
+      <text className={`${svgText} fill-white font-bold stroke-none`} x={x} y={y}>{i+1}</text>
+    </g>
+  }
   const query = street.trim()
   const pin = mode === "pin"
   return <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2.5">
@@ -113,11 +147,8 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
         })}
         {mode === "draw" && <>
           <polygon points={path(points)} fill="#e34d20" fillOpacity=".12" stroke="#b8321a" strokeWidth={3} />
-          {points.map((p,i) => {
-            const { x,y } = project(p)
-            return <g key={i}><circle cx={x} cy={y} r={selected === i ? 16 : 11} fill={selected === i ? "#124578" : "#a33116"}/>
-              <text className={`${svgText} fill-white font-bold stroke-none`} x={x} y={y}>{i+1}</text></g>
-          })}
+          {points.map((_,i) => i === selected ? null : vertexDot(i))}
+          {selected !== undefined && points[selected] && vertexDot(selected)}
         </>}
       </svg>}
       {notice && <p className="pointer-events-none absolute top-1.5 z-[2] mx-1.5 rounded bg-[#ffffffed] px-2.5 py-1.5 text-[.9rem]" role="status">{notice}</p>}

@@ -7,7 +7,8 @@ import Button from "@mui/material/Button"
 const VectorMap = lazy(() => import("./VectorMap"))
 export type MapProps = {
   areas: Area[]; points: Point[]; mark: (p: Point) => void
-  mode?: "draw" | "overview" | "pin"; selected?: number; tools?: React.ReactNode
+  mode?: "draw" | "overview" | "pin"; tools?: React.ReactNode
+  selected?: number; selectVertex?: (index: number) => void
 }
 
 export function LocalMap(props: MapProps) {
