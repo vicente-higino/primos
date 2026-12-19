@@ -416,6 +416,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-19 — Kitchen tickets show the totals of the ingredients their station checked (owner request). The fixed "N hambúrgueres no total" line on Chapa tickets is now one line per checked ingredient, such as "Hambúrguer · 2 no total" or "Bacon · 40 g no total", on KDS screens and Cozinha cards. Each kitchen screen loads the ingredient list once for its summary and tickets (`app/src/queuePicks.ts`), so a checkbox change updates that screen's tickets at once. Until the list loads, or for Cozinha users who cannot load it, tickets show no totals. Client type check and lint passed. No build or browser check run.
+
 - 2026-12-19 — Cardápio's ingredient editor sets the queue summary stations too (owner request). "Editar ingrediente" has a "Resumo da fila na cozinha" checkbox for each of the six stations, saved at once without republishing the menu, through the same audited `highlight` action as the kitchen panel. The Ingredientes list shows "Resumo: …" under ingredients picked for any station. Client and server type checks and lint passed. No build or browser check run.
 
 - 2026-12-19 — Applied migration `202612190002_ingredient_queue_highlight` to the restaurant database at the owner's request, after a backup to ignored `app/data/backups/primos-before-202612190002.dump` (28 tables). Prisma reports the schema up to date. Counts and an ingredient checksum (id, name, unit, version, availability, hidden) unchanged: 78 ingredients (2 tracked, none Esgotado), menu version 59, 42 orders, 69 audit events. Hambúrguer (un) is on Chapa; no other ingredient is highlighted and none has a null list. The API was not running. No browser check of the checkboxes yet.

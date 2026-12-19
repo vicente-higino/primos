@@ -2,6 +2,7 @@ import { useState } from "react"
 import { MissingIngredients } from "./IngredientBoard"
 import { stations, type RestaurantOrder, type Station } from "./domain"
 import { Demand } from "./Ingredients"
+import { pinnedFor, useIngredientList } from "./queuePicks"
 import { kitchenQueue } from "./kitchen"
 import { Ticket } from "./KitchenDisplay"
 import { stationNames, timeUntil } from "./ticketLabels"
@@ -27,6 +28,8 @@ export default function KitchenBoard({ orders, online, clock, canAdvance, canMar
   const blocked = visible.filter(task => task.blocked).length
   const started = visible.filter(task => task.status === "preparing").length
   const selected = [...new Set(visible.map(task => task.order))]
+  const ingredients = useIngredientList(online)
+  const pinned = new Map(stations.map(name => [name, pinnedFor(ingredients.list, name)]))
   return <>
     <PageHeading title="Cozinha">
       {peak > 1 && busiest.length < stations.length && <strong>Maior carga disponível · {busiest.map(item => stationNames[item.name]).join(", ")} ({peak})</strong>}
@@ -44,11 +47,11 @@ export default function KitchenBoard({ orders, online, clock, canAdvance, canMar
       {blocked > 0 && <span>{blocked} aguardando outras estações</span>}
       {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
     </Summary>
-    <Demand key={"demand:" + (station ?? "all")} orders={selected} station={station} online={online} canPick={canMark} />
+    <Demand key={"demand:" + (station ?? "all")} orders={selected} station={station} online={online} ingredients={ingredients} canPick={canMark} />
     {canMark && <MissingIngredients key={"missing:" + (station ?? "all")} online={online} station={station} />}
     <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,335px),1fr))] gap-4 text-[1.16rem]" aria-label="Tarefas por prazo">
       {visible.map(({ order, station }) => <Ticket key={order.id + ":" + station} order={order}
-        station={station} clock={clock} online={online} supervisor readOnly={!canAdvance} />)}
+        station={station} clock={clock} online={online} supervisor readOnly={!canAdvance} pinned={pinned.get(station)} />)}
       {!visible.length && <Empty>{online ? "Nenhuma tarefa pendente." : "Fila indisponível"}</Empty>}
     </section>
   </>

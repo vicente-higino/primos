@@ -2,6 +2,7 @@ import FullscreenButton from "./FullscreenButton"
 import { MissingIngredients } from "./IngredientBoard"
 import { dependencies } from "./kitchen"
 import { Demand, TicketLine } from "./Ingredients"
+import { pinnedFor, useIngredientList } from "./queuePicks"
 import { useState, type ReactNode } from "react"
 import { updateStationTask } from "./api"
 import type { RestaurantOrder, Station } from "./domain"
@@ -18,7 +19,11 @@ type Screen = {
   online: boolean
 }
 
-export function Ticket({ order, station, clock, online, supervisor, readOnly = false }: Screen & { order: RestaurantOrder; supervisor?: boolean; readOnly?: boolean }) {
+export function Ticket({ order, station, clock, online, supervisor, readOnly = false, pinned }: Screen & {
+  order: RestaurantOrder; supervisor?: boolean; readOnly?: boolean
+  /** Ingredients this station checked for its queue summary; their totals show on each line. */
+  pinned?: Set<string>
+}) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const task = order.stationTasks.find(item => item.station === station)
@@ -58,7 +63,7 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
       <span>Há {elapsedMinutes(order.createdAt, clock)} min</span>
     </div>
     <ul className="mt-3 mb-auto border-0 border-t border-dashed border-rule p-0 py-3.5">
-      {order.lines.filter(line => line.stations.includes(station)).map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} kitchen />)}
+      {order.lines.filter(line => line.stations.includes(station)).map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} kitchen pinned={pinned} />)}
     </ul>
     {error && <p className="text-danger" role="alert">Não foi possível atualizar. Confira a fila e tente novamente.</p>}
     {!readOnly && <Button variant="contained" color={started ? "success" : "primary"} disabled={!online || saving || waiting.length > 0}
@@ -78,6 +83,8 @@ export default function KitchenDisplay({ notices, station, orders, clock, online
   const late = orders.filter(order => timeUntil(order.promisedAt, clock) < 0).length
   const started = orders.filter(order => order.stationTasks.some(task =>
     task.station === station && task.status === "preparing")).length
+  const ingredients = useIngredientList(online)
+  const pinned = pinnedFor(ingredients.list, station)
   return <main className="min-h-dvh bg-kitchen px-[clamp(12px,2vw,32px)] pb-6">
     <header className="sticky top-0 z-[1] flex flex-wrap items-center gap-x-5 gap-y-2 border-b-2 border-current bg-kitchen py-3 max-[540px]:static [@media(max-height:520px)]:static">
       <div className="mr-auto">
@@ -94,10 +101,10 @@ export default function KitchenDisplay({ notices, station, orders, clock, online
       {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
     </Summary>
     {notices}
-    <Demand orders={orders} station={station} online={online} canPick large />
+    <Demand orders={orders} station={station} online={online} ingredients={ingredients} canPick large />
     <MissingIngredients online={online} station={station} large />
     <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4" aria-label={`Fila de ${stationNames[station]} por prazo`}>
-      {orders.map(order => <Ticket key={order.id} order={order} station={station} clock={clock} online={online} />)}
+      {orders.map(order => <Ticket key={order.id} order={order} station={station} clock={clock} online={online} pinned={pinned} />)}
       {!orders.length && <Empty>{online ? "Nenhum pedido pendente nesta estação." : "Fila indisponível"}</Empty>}
     </section>
   </main>
