@@ -79,6 +79,21 @@ test("linked option groups share structure, keep prices per product and unlink c
   assert.equal(groupOf(await byName(third.name), shared.label).linkId, linkId)
   assert.equal(groupOf(await byName(source.name), shared.label).options[0].price, 9)
 
+  // Mesmo preço em todos: the publishing product's prices reach every product in the link, and the flag is not stored.
+  const prices = (item: MenuItem) => groupOf(item, shared.label).options.map(o => o.price)
+  a = await byName(source.name)
+  const before = (await currentMenu()).version
+  await save({ ...a, groups: a.groups.map(g => g.linkId === linkId ? { ...g, samePrices: true } : g) })
+  a = await byName(source.name); b = await byName(target.name)
+  assert.equal((await currentMenu()).version, before + 1, "one revision")
+  assert.deepEqual(prices(b), prices(a), "target takes the source's prices")
+  assert.deepEqual(prices(await byName(third.name)), prices(a), "third product too")
+  for (const item of [a, b, await byName(third.name)]) assert.equal(groupOf(item, shared.label).samePrices, undefined, "flag not stored")
+  // Without the flag, prices are per product again.
+  await save({ ...b, groups: b.groups.map(g => g.linkId === linkId ? { ...g, options: g.options.map(o => ({ ...o, price: o.price + 1 })) } : g) })
+  assert.deepEqual(prices(await byName(source.name)), prices(a), "source keeps its prices")
+  assert.deepEqual(prices(await byName(target.name)), prices(a).map(n => n + 1))
+
   // Refusals.
   const other = (await currentMenu()).items.find(p => p.groups.some(g => !g.linkId) && ![source.id, target.id, third.id].includes(p.id))!
   const loose = other.groups.find(g => !g.linkId)!
@@ -101,5 +116,5 @@ test("linked option groups share structure, keep prices per product and unlink c
   assert.equal(groupOf(b, shared.label).linkId, undefined)
   assert.equal(groupOf(b, shared.label).options.length, gb.options.length, "unlinked group untouched")
   assert.equal(groupOf(await byName(third.name), shared.label).options.length, 2, "remaining link member follows")
-  assert.equal(groupOf(await byName(third.name), shared.label).options[0].price, 0.5, "and keeps its prices")
+  assert.equal(groupOf(await byName(third.name), shared.label).options[0].price, prices(a)[0], "and keeps its prices")
 })
