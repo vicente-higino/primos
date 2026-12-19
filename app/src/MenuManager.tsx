@@ -1,3 +1,4 @@
+import { useLive } from "./live"
 import SearchField from "./SearchField"
 import IngredientBoard from "./IngredientBoard"
 import { normalize } from "./search"
@@ -130,7 +131,8 @@ const plainTap = "-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md 
 
 type Pending = { id: string; availability: MenuItem["availability"]; version?: number }
 
-export default function MenuManager({ menu, online }: { menu: Menu; online: boolean }) {
+export default function MenuManager({ menu }: { menu: Menu }) {
+  const { online } = useLive()
   const [edit, setEdit] = useState<Edit | null>(null)
   const [tab, setTab] = useState<typeof tabs[number]>("Produtos")
   const [pending, setPending] = useState<Pending | null>(null)

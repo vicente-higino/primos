@@ -1,3 +1,4 @@
+import { useLive } from "./live"
 import { useEffect, useState } from "react"
 import { request } from "./api"
 import { TicketLine } from "./Ingredients"
@@ -16,11 +17,12 @@ const block = "grid grid-cols-[minmax(0,1fr)] content-start gap-3 border-0 borde
 
 const blankAddress = { label: "", address: "", reference: "" }
 
-export default function CustomerBook({ orders, online, close, select, initial, seed }: {
-  orders: RestaurantOrder[]; online: boolean; close: () => void
+export default function CustomerBook({ orders, close, select, initial, seed }: {
+  orders: RestaurantOrder[]; close: () => void
   select: (customer: Customer, address?: Address, order?: RestaurantOrder) => void
   initial?: Customer; seed: ProfileInput
 }) {
+  const { online } = useLive()
   const [query, setQuery] = useState(initial?.phone ?? seed.phone)
   const [offset, setOffset] = useState(0)
   const [refresh, setRefresh] = useState(0)

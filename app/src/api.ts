@@ -102,8 +102,12 @@ export async function pairDevice(pairingCode: string, deviceName: string, assign
 
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
 export type QueueNotice = { delivery: boolean; message: string }
+export type QueueSnapshot = {
+  orders: RestaurantOrder[]; station: Station | null; menu: Menu | null; staff: Employee | null; cash: Drawer | null
+  couriers: Courier[]; terminal: Terminal | null; notices: QueueNotice[]; lowStock: number; plan?: DeliveryPlan
+}
 export function watchOrders(
-  onSnapshot: (orders: RestaurantOrder[], station: Station | null, menu: Menu | null, staff: Employee | null, cash: Drawer | null, couriers: Courier[], terminal: Terminal | null, notices: QueueNotice[], lowStock: number, plan?: DeliveryPlan) => void,
+  onSnapshot: (snapshot: QueueSnapshot) => void,
   onOffline: () => void,
   onLocked: () => void,
   onUnauthorized: () => void,
@@ -149,8 +153,9 @@ export function watchOrders(
         else if (queue.version !== menu?.version || queue.stockVersion !== menu.stockVersion) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
-          if (queue.terminal === "Kiosk") onSnapshot([], null, menu, null, null, [], "Kiosk", [], 0)
-          else onSnapshot(queue.orders, queue.station, menu, queue.staff, queue.cash, queue.couriers, queue.terminal ?? null, queue.notices, queue.lowStock, queue.plan)
+          if (queue.terminal === "Kiosk") onSnapshot({ orders: [], station: null, menu, staff: null, cash: null, couriers: [], terminal: "Kiosk", notices: [], lowStock: 0 })
+          else onSnapshot({ orders: queue.orders, station: queue.station, menu, staff: queue.staff, cash: queue.cash, couriers: queue.couriers,
+            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan })
         }
       }
     } catch (error) {

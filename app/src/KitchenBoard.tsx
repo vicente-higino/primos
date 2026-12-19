@@ -1,3 +1,4 @@
+import { useLive } from "./live"
 import { useState } from "react"
 import { stations, type RestaurantOrder, type Station } from "./domain"
 import KitchenIngredients from "./KitchenIngredients"
@@ -7,15 +8,15 @@ import { Ticket } from "./KitchenDisplay"
 import { stationNames, timeUntil } from "./ticketLabels"
 import { Empty, FilterButton, FilterGroup, PageHeading, Summary } from "./ui"
 
-export default function KitchenBoard({ orders, online, clock, canAdvance, canMark = false, stockVersion }: {
-  orders: RestaurantOrder[]; online: boolean; clock: number
-  /** Reloads the ingredient list when availability or summary picks change on any screen. */
+export default function KitchenBoard({ orders, canAdvance, canMark = false, stockVersion }: {
+  orders: RestaurantOrder[]  /** Reloads the ingredient list when availability or summary picks change on any screen. */
   stockVersion?: number
   /** Without kitchen.advance the board is read-only. */
   canAdvance: boolean
   /** ingredients.availability: mark ingredients Esgotado from the kitchen. */
   canMark?: boolean
 }) {
+  const { online, clock } = useLive()
   const [station, setStation] = useState<Station>()
   const queue = kitchenQueue(orders)
   const visible = queue.filter(task => !station || task.station === station)

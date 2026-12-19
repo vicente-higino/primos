@@ -1,3 +1,4 @@
+import { useLive } from "./live"
 import FullscreenButton from "./FullscreenButton"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { Menu } from "./catalog"
@@ -17,7 +18,7 @@ const heading = "text-[clamp(2rem,6vw,4rem)] leading-[1.1]"
 const large = "min-h-16 touch-manipulation text-[1.25rem]"
 
 type Service = "Dine in" | "Pickup"
-type Props = { menu: Menu; online: boolean; newId: () => string }
+type Props = { menu: Menu; newId: () => string }
 type Receipt = { number: string; total: number }
 
 function ServiceChoices({ choose, disabled, selected, big = false }: {
@@ -32,6 +33,7 @@ function ServiceChoices({ choose, disabled, selected, big = false }: {
 }
 
 function KioskSale({ menu, online, newId, initial, finish, cancel }: Props & {
+  online: boolean
   initial: Service; finish: (receipt: Receipt) => void; cancel: () => void
 }) {
   const [service, setService] = useState(initial)
@@ -137,6 +139,7 @@ function KioskSale({ menu, online, newId, initial, finish, cancel }: Props & {
 }
 
 export default function Kiosk(props: Props) {
+  const { online } = useLive()
   const [service, setService] = useState<Service | null>(null)
   const clearService = useCallback(() => setService(null), [])
   const [receipt, setReceipt] = useState<Receipt | null>(null)
@@ -147,7 +150,7 @@ export default function Kiosk(props: Props) {
   }, [receipt])
 
   return <main className="h-dvh bg-white">
-    {service ? <KioskSale {...props} initial={service} cancel={clearService} finish={result => {
+    {service ? <KioskSale {...props} online={online} initial={service} cancel={clearService} finish={result => {
       setReceipt(result)
       setService(null)
     }} /> : <div className={center}>
@@ -159,8 +162,8 @@ export default function Kiosk(props: Props) {
           <Button autoFocus variant="contained" color="primary" className={large} onClick={() => setReceipt(null)}>Concluir</Button>
         </> : <>
           <Typography variant="h1" className={heading}>Onde vai comer?</Typography>
-          <ServiceChoices big choose={setService} disabled={!props.online || !props.menu.items.length} />
-          <p role="status">{!props.online ? "Aguardando conexão com o restaurante…" :
+          <ServiceChoices big choose={setService} disabled={!online || !props.menu.items.length} />
+          <p role="status">{!online ? "Aguardando conexão com o restaurante…" :
             !props.menu.items.length ? "Cardápio indisponível. Procure o caixa." : "Escolha seus itens e pague no caixa."}</p>
         </>}
         <div className="flex flex-wrap items-center justify-center gap-3">

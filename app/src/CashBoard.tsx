@@ -1,3 +1,4 @@
+import { useLive } from "./live"
 import SearchField from "./SearchField"
 import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
@@ -125,12 +126,13 @@ function OrderList({ label, orders, selected, choose, detail, amount = o => o.to
   </div>
 }
 
-export default function CashBoard({ dedicated, couriers, orders, finished, drawer, online, staff, initialOrder, correct }: {
+export default function CashBoard({ dedicated, couriers, orders, finished, drawer, staff, initialOrder, correct }: {
   correct: Correct
   /** Completed orders, for refunds. */
   finished: RestaurantOrder[]
-  dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; online: boolean; staff: Employee; initialOrder: string
+  dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; staff: Employee; initialOrder: string
 }) {
+  const { online } = useLive()
   const [history, setHistory] = useState(false)
   const [search, setSearch] = useState("")
   const [selected, setSelected] = useState(initialOrder)

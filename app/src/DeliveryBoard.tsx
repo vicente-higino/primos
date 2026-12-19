@@ -1,3 +1,4 @@
+import { useLive } from "./live"
 import type { DeliveryPlan } from "./areas"
 import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, mayRequestCancel } from "./review"
@@ -24,7 +25,7 @@ type Job = RestaurantOrder & { delivery: Delivery }
 type Props = {
   correct: Correct
   plan: DeliveryPlan; newId: () => string
-  orders: RestaurantOrder[]; couriers: Courier[]; access: Access; online: boolean; clock: number
+  orders: RestaurantOrder[]; couriers: Courier[]; access: Access
   /** Show the delivery area editor (general screens only). */
   areas: boolean
   receive?: (id: string) => void
@@ -52,7 +53,7 @@ function useDispatch() {
   return { busy, error, save }
 }
 
-function Roster({ couriers, online, access, jobs }: Pick<Props, "couriers" | "online" | "access"> & { jobs: Job[] }) {
+function Roster({ couriers, online, access, jobs }: Pick<Props, "couriers" | "access"> & { online: boolean } & { jobs: Job[] }) {
   const manage = access["delivery.couriers"]
   const [query, setQuery] = useState("")
   const visible = couriers.filter(person => normalize(person.name).includes(normalize(query)))
@@ -91,7 +92,7 @@ function Roster({ couriers, online, access, jobs }: Pick<Props, "couriers" | "on
   </section>
 }
 
-type RowProps = Pick<Props, "couriers" | "online" | "receive" | "access" | "correct"> & { order: Job }
+type RowProps = Pick<Props, "couriers" | "receive" | "access" | "correct"> & { order: Job; online: boolean }
 
 function DispatchControls({ order, couriers, online, receive, access, correct }: RowProps) {
   const dispatcher = access["delivery.dispatch"]
@@ -180,7 +181,8 @@ function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
   </article>
 }
 
-export default function DeliveryBoard({ plan, newId, orders, couriers, access, areas, clock, online, receive, correct }: Props) {
+export default function DeliveryBoard({ plan, newId, orders, couriers, access, areas, receive, correct }: Props) {
+  const { online, clock } = useLive()
   const [search, setSearch] = useState("")
   const [tab, setTab] = useState("Em aberto")
   const [filter, setFilter] = useState("")

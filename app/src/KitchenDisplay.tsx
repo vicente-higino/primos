@@ -9,17 +9,13 @@ import type { RestaurantOrder, Station } from "./domain"
 import { elapsedMinutes, stationNames, timeUntil } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Notice } from "./Shell"
+import { Connection, Notice } from "./Shell"
+import { useLive } from "./live"
 import { Empty, Summary } from "./ui"
 import { card } from "./styles"
 
-type Screen = {
-  station: Station
-  clock: number
-  online: boolean
-}
-
-export function Ticket({ order, station, clock, online, supervisor, readOnly = false, pinned }: Screen & {
+export function Ticket({ order, station, clock, online, supervisor, readOnly = false, pinned }: {
+  station: Station; clock: number; online: boolean
   order: RestaurantOrder; supervisor?: boolean; readOnly?: boolean
   /** Ingredients this station checked for its queue summary; their totals show on each line. */
   pinned?: Set<string>
@@ -73,15 +69,14 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
   </article>
 }
 
-export default function KitchenDisplay({ notices, station, orders, clock, online, connection, demo, retry, stockVersion }: Screen & {
+export default function KitchenDisplay({ notices, station, orders, stockVersion }: {
+  station: Station
   orders: RestaurantOrder[]
   /** Reloads the ingredient list when availability or summary picks change on any screen. */
   stockVersion?: number
   notices: ReactNode
-  connection: ReactNode
-  demo: boolean
-  retry: () => void
 }) {
+  const { online, clock, connection, demo, retry } = useLive()
   const late = orders.filter(order => timeUntil(order.promisedAt, clock) < 0).length
   const started = orders.filter(order => order.stationTasks.some(task =>
     task.station === station && task.status === "preparing")).length
@@ -93,7 +88,7 @@ export default function KitchenDisplay({ notices, station, orders, clock, online
         <small className="text-xs font-bold tracking-[.09em]">PRIMOS · {demo ? "DEMONSTRAÇÃO" : "COZINHA"}</small>
         <Typography variant="h1" className="leading-[1.1]">{stationNames[station]}</Typography>
       </div>
-      <div className="max-[540px]:order-3 max-[540px]:w-full">{connection}</div>
+      <div className="max-[540px]:order-3 max-[540px]:w-full"><Connection state={connection} /></div>
       <FullscreenButton />
     </header>
     {!online && <Notice severity="error" action={<Button onClick={retry}>Reconectar agora</Button>}>Fila pausada. Reconectando…</Notice>}

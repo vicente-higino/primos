@@ -8,17 +8,14 @@ import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
 import { terminals, terminalLabels, type Terminal } from "./terminals"
 import DeliveryBoard from "./DeliveryBoard"
-import { areaIssue, initialPlan } from "./areas"
-import { locate } from "./areas"
+import { areaIssue, locate } from "./areas"
 import DeliveryFields from "./DeliveryFields"
-import { arrivalTime, deliveryIssue, type DeliveryInput, type Courier } from "./delivery"
+import { arrivalTime, deliveryIssue } from "./delivery"
 import { cents } from "./cash"
 import StockBoard from "./StockBoard"
 import ManagerPanel from "./ManagerPanel"
 import CashBoard from "./CashBoard"
-import type { Drawer } from "./cash"
-import StaffLogin from "./StaffLogin"
-import { permissions, type Employee } from "./staff"
+import { permissions } from "./staff"
 import { canOpenManagement } from "./permissions"
 import PinButton from "./PinDialog"
 import MenuManager from "./MenuManager"
@@ -26,13 +23,16 @@ import type { Menu } from "./catalog"
 import OrdersBoard from "./OrdersBoard"
 import { money, stationNames, sourceLabels, typeLabels } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
 import type { FormEvent } from "react"
-import { ApiError, type QueueNotice, logout, advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
+import { ApiError, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
 import { available, draftTotal, prepMinutes, previewLine, type Draft } from "./recipes"
 import { stations } from "./domain"
-import type { NewRestaurantOrder, OrderSource, RestaurantOrder, Station } from "./domain"
+import type { NewRestaurantOrder, RestaurantOrder, Station } from "./domain"
+import LiveProvider from "./LiveProvider"
+import { useLive } from "./live"
+import { blankDelivery, blankRemember, blankSale, saleReducer } from "./sale"
 import Alert from "@mui/material/Alert"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -121,23 +121,20 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
 // Most frequent first. Totem stays available on general screens for orders keyed in on behalf of the kiosk.
 const channels = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk"] as const
 const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
-const blankRemember = { on: true, label: "" }
-const blankDelivery: DeliveryInput = {
-  address: "", reference: "", phone: "", minutes: 45, fee: "0", collection: "prepaid", tendered: "",
-}
 
 function App() {
-  const [plan, setPlan] = useState(initialPlan)
-  const [delivery, setDelivery] = useState(blankDelivery)
-  const [couriers, setCouriers] = useState<Courier[]>([])
-  const [cash, setCash] = useState<Drawer | null>(null)
+  const [paired, setPaired] = useState(hasDeviceToken)
+  if (!paired) return <DevicePairing onPaired={() => setPaired(true)} />
+  // Unpairing unmounts the workspace, so no sale, dialog or view outlives the pairing.
+  return <LiveProvider unpaired={() => setPaired(false)}><Workspace /></LiveProvider>
+}
+
+function Workspace() {
+  const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan,
+    connection, online, error: apiError, setError: setApiError, clock, demo, retry } = useLive()
+  const [sale, updateSale] = useReducer(saleReducer, blankSale)
+  const { customer, profile, remember, source, orderType, delivery, draft, cartMenu } = sale
   const [selectedOrder, setSelectedOrder] = useState("")
-  const [locked, setLocked] = useState(false)
-  const [staff, setStaff] = useState<Employee | null>(null)
-  const [terminal, setTerminal] = useState<Terminal | null>(null)
-  const [assigned, setAssigned] = useState<Station | null | undefined>(undefined)
-  const [lowStock,setLowStock] = useState(0)
-  const [notices, setNotices] = useState<QueueNotice[]>([])
   const [change, setChange] = useState<{ order: RestaurantOrder; action: CorrectionAction }>()
   const [changedNumber, setChangedNumber] = useState("")
   const correct: Correct = (order, action) => { setChangedNumber(""); setChange({ order, action }) }
@@ -146,27 +143,13 @@ function App() {
     const timer = window.setTimeout(() => setChangedNumber(""), 4500)
     return () => window.clearTimeout(timer)
   }, [changedNumber])
-  const [orders, setOrders] = useState<RestaurantOrder[]>([])
-  const [demo, setDemo] = useState(false)
-  const [isPaired, setIsPaired] = useState(hasDeviceToken)
-  const [apiState, setApiState] = useState<ConnectionState>("connecting")
-  const [apiError, setApiError] = useState("")
-  const [refreshKey, setRefreshKey] = useState(0)
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
   const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu" | "manager" | "delivery" | "stock">("orders")
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [book, setBook] = useState(false)
-  const [profile, setProfile] = useState<Customer>()
   const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
   const repeat = proposal?.previous
-  const [customer, setCustomer] = useState("")
-  const [remember, setRemember] = useState(blankRemember)
-  const [source, setSource] = useState<OrderSource>("Counter")
-  const [orderType, setOrderType] = useState<RestaurantOrder["orderType"]>("Dine in")
-  const [menu, setMenu] = useState<Menu | null>(null)
-  const [cartMenu, setCartMenu] = useState<Menu | null>(null)
-  const [draft, setDraft] = useState<Draft[]>([])
   const submitting = useRef(false)
   const pendingId = useRef("")
 
@@ -175,105 +158,27 @@ function App() {
     pendingId.current = ""
     setLastCreated(id)
     setShowNewOrder(false)
-    setProfile(undefined)
     setProposal(undefined)
-    setCustomer("")
-    setRemember(blankRemember)
-    setDelivery(blankDelivery)
-    setDraft([])
-    setCartMenu(null)
+    updateSale("sent")
     setSelectedOrder(id)
     setActiveView(view => view === "cash" ? "cash" : "orders")
     setApiError("")
   }
-
-  const [clock, setClock] = useState(Date.now)
+  // The stream can confirm a committed sale even if its POST response was lost.
+  const confirmed = useEffectEvent(confirmOrder)
   useEffect(() => {
-    if (!isPaired) return
-    let stopped = false
-    void getServerHealth().then(health => { if (!stopped) setDemo(health.demo) }).catch(() => {
-      if (!stopped) setDemo(false)
-    })
-    const unsubscribe = watchOrders(
-      (latest, station, published, employee, drawer, drivers, mode, changes, low, latestPlan) => {
-        setLowStock(low)
-        setPlan(latestPlan ?? initialPlan)
-        setNotices(changes)
-        setTerminal(mode)
-        setCouriers(drivers)
-        setCash(drawer)
-        setStaff(employee)
-        setMenu(published)
-        setAssigned(station)
-        setOrders(latest)
-        // The stream can confirm a committed sale even if its POST response was lost.
-        if (pendingId.current && latest.some(order => order.id === pendingId.current)) {
-          confirmOrder(pendingId.current)
-        }
-        setApiState("online")
-        setApiError("")
-      },
-      () => {
-        setApiState("offline")
-        setApiError("Conexão interrompida. Tentando reconectar ao servidor local…")
-      },
-      () => setLocked(true),
-      () => {
-        pendingId.current = ""
-        setTerminal(null)
-        setActiveView("orders")
-        setLastCreated("")
-        setChange(undefined)
-        setChangedNumber("")
-        setSelectedOrder("")
-        setProfile(undefined)
-        setProposal(undefined)
-        setBook(false)
-        setCustomer("")
-        setRemember(blankRemember)
-        setDelivery(blankDelivery)
-        setSource("Counter")
-        setOrderType("Dine in")
-        setStaff(null)
-        clearDeviceToken()
-        setMenu(null)
-        setDraft([])
-        setCartMenu(null)
-        setShowNewOrder(false)
-        setAssigned(undefined)
-        setOrders([])
-        setApiState("connecting")
-        setIsPaired(false)
-      },
-    )
-    return () => {
-      stopped = true
-      unsubscribe()
-    }
-  }, [isPaired, refreshKey])
-  useEffect(() => {
-    const interval = window.setInterval(() => setClock(Date.now()), 30_000)
-    return () => window.clearInterval(interval)
-  }, [])
-  const phoneMatch = usePhoneMatch(delivery.phone, showNewOrder && orderType === "Delivery" && !profile && apiState === "online")
+    const id = pendingId.current
+    if (id && orders.some(order => order.id === id)) confirmed(id)
+  }, [orders])
+  const phoneMatch = usePhoneMatch(delivery.phone, showNewOrder && orderType === "Delivery" && !profile && online)
 
   const activeOrders = useMemo(() => orders.filter((order) => !order.canceled && order.status !== "completed"), [orders])
-  if (!isPaired) return <DevicePairing onPaired={() => { setIsPaired(true); setRefreshKey((current) => current + 1) }} />
-
-  if (locked) return <StaffLogin />
-  if (assigned === undefined) return <ScreenCard>
-    <div role="status" className="flex flex-wrap items-center gap-3">{apiState === "offline" ? apiError : "Carregando a fila…"}
-      {apiState === "offline" && <Button onClick={() => setRefreshKey(key => key + 1)}>Reconectar</Button>}
-    </div>
-  </ScreenCard>
 
   const updates = (deliveryOnly = false) => {
     const messages = notices.filter(n => !deliveryOnly || n.delivery).map(n => n.message)
     return messages.length > 0 && <Notice severity="info">Alterações recentes · {messages.join(" · ")}</Notice>
   }
-  if (assigned) return <KitchenDisplay notices={updates()} station={assigned} orders={orders} clock={clock}
-    demo={demo} online={apiState === "online"} connection={<Connection state={apiState} />}
-    retry={() => setRefreshKey(key => key + 1)} stockVersion={menu?.stockVersion} />
+  if (assigned) return <KitchenDisplay notices={updates()} station={assigned} orders={orders} stockVersion={menu?.stockVersion} />
 
   async function advanceOrder(id: string) {
     const current = orders.find((order) => order.id === id)
@@ -286,7 +191,7 @@ function App() {
     }
   }
 
-  if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} online={apiState === "online"} newId={createLocalId} />
+  if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} newId={createLocalId} />
   if (!staff) return <ScreenCard><p role="status">Carregando acesso…</p></ScreenCard>
   const access = permissions(staff)
   const cashier = access["cash.operate"] || access["cash.allShifts"]
@@ -295,11 +200,11 @@ function App() {
   </Operator>
   // Roles without the order queue get the customer-free kitchen board, or nothing to do on this screen.
   if (!access["orders.view"]) return <div>
-    <TopBar><Brand /><Connection state={apiState} />{operator}</TopBar>
+    <TopBar><Brand /><Connection state={connection} />{operator}</TopBar>
     <Page>
-      {apiState !== "online" && <Notice severity="error">{apiError}</Notice>}
+      {!online && <Notice severity="error">{apiError}</Notice>}
       {updates()}
-      {access["kitchen.view"] ? <KitchenBoard orders={activeOrders} online={apiState === "online"} clock={clock} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
+      {access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
         : <Notice severity="info">Sua função não inclui telas de operação. Peça a um gerente para revisar as permissões em Gestão · Funções.</Notice>}
       <PageFooter />
     </Page>
@@ -308,10 +213,9 @@ function App() {
   const counter = terminal === "Cashier"
   const dispatch = terminal === "Delivery"
   function startSale() {
-    if (plan.version && delivery.areaVersion === undefined) setDelivery(locate(plan,delivery))
+    if (plan.version && delivery.areaVersion === undefined) updateSale({ delivery: locate(plan,delivery) })
     if (!draft.length && !customer && !delivery.phone && !delivery.address) {
-      setSource(dispatch ? "Phone" : "Counter")
-      setOrderType(dispatch ? "Delivery" : "Dine in")
+      updateSale({ source: dispatch ? "Phone" : "Counter", orderType: dispatch ? "Delivery" : "Dine in" })
     }
     setShowNewOrder(true)
   }
@@ -320,25 +224,21 @@ function App() {
     const base = { ...delivery, phone: c.phone }
     const input = address ? { ...base, address: address.address, reference: address.reference, draft: undefined } : base
     const point = address ? address.point : delivery.point
-    setDelivery(plan.version ? locate(plan, input, point) : { ...input, point })
-    setCustomer(c.name)
-    setProfile(c)
-    setRemember(blankRemember)
+    updateSale({ delivery: plan.version ? locate(plan, input, point) : { ...input, point }, customer: c.name, profile: c, remember: blankRemember })
   }
   function otherAddress() {
     const input = { ...delivery, address: "", reference: "", draft: undefined }
-    setDelivery(plan.version ? locate(plan, input) : { ...input, point: undefined })
+    updateSale({ delivery: plan.version ? locate(plan, input) : { ...input, point: undefined } })
   }
   function unlinkCustomer() {
-    setProfile(undefined); setCustomer(""); setRemember(blankRemember)
-    setDelivery(plan.version ? locate(plan,{ ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered, paid: delivery.paid })
-      : { ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered, paid: delivery.paid })
+    const kept = { ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered, paid: delivery.paid }
+    updateSale({ profile: undefined, customer: "", remember: blankRemember, delivery: plan.version ? locate(plan, kept) : kept })
   }
   function selectCustomer(c: Customer, address?: Address, previous?: RestaurantOrder) {
     if (!menu || pendingId.current) return
     if (previous) { setProposal({ previous, customer:c, address }); return }
     linkCustomer(c, address)
-    if (address) setOrderType("Delivery")
+    if (address) updateSale({ orderType: "Delivery" })
     setBook(false)
     setShowNewOrder(true)
   }
@@ -353,14 +253,12 @@ function App() {
       ? { lat: job.latitude, lng: job.longitude } : undefined
     const repeated = { ...info, draft: job?.address === info.address ? job.draft : undefined }
     const pin = point ?? (c ? address?.point : undefined)
-    setDelivery(plan.version ? locate(plan,repeated,pin) : { ...repeated, point: pin })
-    setRemember(blankRemember)
-    setCustomer(c?.name ?? previous.customer)
-    setProfile(c)
-    setSource(previous.source)
-    setOrderType(previous.orderType)
-    setDraft(repeating.lines.map(line => ({ ...line, id:createLocalId() })))
-    setCartMenu(menu)
+    updateSale({
+      delivery: plan.version ? locate(plan,repeated,pin) : { ...repeated, point: pin },
+      remember: blankRemember, customer: c?.name ?? previous.customer, profile: c,
+      source: previous.source, orderType: previous.orderType,
+      draft: repeating.lines.map(line => ({ ...line, id:createLocalId() })), cartMenu: menu,
+    })
     setProposal(undefined)
     setBook(false)
     setShowNewOrder(true)
@@ -407,8 +305,7 @@ function App() {
       }
       updated.push({ ...line, name: item.name })
     }
-    setDraft(updated)
-    setCartMenu(latest)
+    updateSale({ draft: updated, cartMenu: latest })
     setApiError("")
   }
 
@@ -419,7 +316,7 @@ function App() {
       ...line, stations: previewLine(line, items).stations,
     }))
     if (issue) { setApiError(issue); return }
-    if (incomplete || submitting.current || savingOrder || apiState !== "online" || !lines.length) return
+    if (incomplete || submitting.current || savingOrder || !online || !lines.length) return
 
     const now = new Date()
     const order: NewRestaurantOrder = {
@@ -480,12 +377,12 @@ function App() {
         {terminal ? <TerminalTitle>{terminalLabels[terminal]}</TerminalTitle>
           : <ViewNav items={views} active={activeView} select={setActiveView} />}
         {terminal && <FullscreenButton />}
-        <Connection state={apiState} />
+        <Connection state={connection} />
         {operator}
       </TopBar>
-      {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} online={apiState === "online"} /> : <Page>
-        {apiError && (activeView !== "kitchen" || apiState === "offline") && <Notice severity="error"
-          action={<Button onClick={() => setRefreshKey(key => key + 1)}>Tentar novamente</Button>}>{apiError}</Notice>}
+      {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} /> : <Page>
+        {apiError && (activeView !== "kitchen" || connection === "offline") && <Notice severity="error"
+          action={<Button onClick={retry}>Tentar novamente</Button>}>{apiError}</Notice>}
         {!terminal && lowStock > 0 && activeView !== "stock" && <Notice severity="warning"
           action={access["stock.manage"] && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>
           Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
@@ -499,27 +396,27 @@ function App() {
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
         {dispatch || activeView === "delivery"
-          ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} access={access} areas={!terminal && access["delivery.areas"]} online={apiState === "online"} clock={clock}
+          ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} access={access} areas={!terminal && access["delivery.areas"]}
               receive={!dispatch && cashier ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
           : !terminal && access["stock.manage"] && activeView === "stock"
-          ? <StockBoard menu={menu} online={apiState === "online"}/>
+          ? <StockBoard menu={menu}/>
           : canOpenManagement(access) && activeView === "manager"
-          ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} online={apiState === "online"} clock={clock}
+          ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash}
               open={view => setActiveView(view)} />
           : counter || (cashier && activeView === "cash")
           ? <CashBoard correct={correct} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}
-              finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={selectedOrder} />
+              finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder} />
           : access["kitchen.view"] && activeView === "kitchen"
-          ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
+          ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
           : <OrdersBoard correct={correct} reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} access={access}
-              history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders} clock={clock} online={apiState === "online"}
+              history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
               receive={cashier ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
-              create={() => { if (plan.version && delivery.areaVersion === undefined) setDelivery(locate(plan,delivery)); setShowNewOrder(true) }} finish={advanceOrder} />}
+              create={() => { if (plan.version && delivery.areaVersion === undefined) updateSale({ delivery: locate(plan,delivery) }); setShowNewOrder(true) }} finish={advanceOrder} />}
         <PageFooter>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
-          && <Button variant="text" className="underline" disabled={apiState !== "online"} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
+          && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
       </Page>}
 
-      {change && <OrderCorrection {...change} plan={plan} menu={menu} newId={createLocalId} online={apiState === "online"}
+      {change && <OrderCorrection {...change} plan={plan} menu={menu} newId={createLocalId}
         deliveryOnly={dispatch} shiftId={cash && !cash.closedAt ? cash.id : undefined}
         needsApproval={change.action !== "edit" && !access[change.action === "cancel" ? "orders.cancel" : "orders.refund"]}
         close={done => { if (done) setChangedNumber(change.order.number); setChange(undefined) }} />}
@@ -529,12 +426,10 @@ function App() {
       }}><form noValidate className={entryForm} onKeyDown={event => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
       }} onSubmit={createOrder}>
-        <MenuPicker startDetails={dispatch || !!profile} key={(cartMenu ?? menu).version} menuItems={items} lines={draft} update={lines => {
-          setDraft(lines)
-          setCartMenu(lines.length ? cartMenu ?? menu : null)
-        }} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
+        <MenuPicker startDetails={dispatch || !!profile} key={(cartMenu ?? menu).version} menuItems={items} lines={draft}
+          update={lines => updateSale({ draft: lines, cartMenu: lines.length ? cartMenu ?? menu : null })} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
           summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", !shipping && draft.length > 0 && "Pronto ~" + readyAt, shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
-          issue={issue} saving={savingOrder} blocked={apiState !== "online" || stale}
+          issue={issue} saving={savingOrder} blocked={!online || stale}
           close={() => setShowNewOrder(false)}
           notice={<>
             {stale && <Notice severity="warning" role="alert"
@@ -545,22 +440,22 @@ function App() {
             <Button type="button" onClick={() => setBook(true)} disabled={savingOrder}>{profile ? "Trocar cliente" : "Buscar cliente"}</Button>
             {profile && <Button type="button" disabled={savingOrder} onClick={unlinkCustomer}>Desvincular</Button>}
           </div>
-          <Field label="Nome ou identificação" readOnly={!!profile} value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Ex.: Mesa 4 ou Ana Souza" />
-          {!counter && <ChoiceGroup label="Canal" value={source} change={setSource} disabled={savingOrder}
+          <Field label="Nome ou identificação" readOnly={!!profile} value={customer} onChange={(event) => updateSale({ customer: event.target.value })} placeholder="Ex.: Mesa 4 ou Ana Souza" />
+          {!counter && <ChoiceGroup label="Canal" value={source} change={source => updateSale({ source })} disabled={savingOrder}
             options={channels.filter(id => !dispatch || id !== "Kiosk").map(id => [id, sourceLabels[id]] as const)} />}
-          {!dispatch && <ChoiceGroup label="Tipo" value={orderType} change={setOrderType} disabled={savingOrder}
+          {!dispatch && <ChoiceGroup label="Tipo" value={orderType} change={orderType => updateSale({ orderType })} disabled={savingOrder}
             options={orderTypes.map(id => [id, typeLabels[id]] as const)} />}
-          {shipping && <DeliveryFields plan={plan} value={delivery} update={setDelivery} total={total} takesCash={cashier}
+          {shipping && <DeliveryFields plan={plan} value={delivery} update={delivery => updateSale({ delivery })} total={total} takesCash={cashier}
             customer={profile ? <SavedAddresses title={`Endereços de ${profile.name}`} addresses={profile.addresses} disabled={savingOrder}
                 selected={a => sameAddress(a.address, delivery.address)} choose={a => linkCustomer(profile, a)}
                 other={{ pressed: !!delivery.address.trim() && !savedAddress(profile, delivery.address), choose: otherAddress }} />
               : phoneMatch && <PhoneMatch customer={phoneMatch} disabled={savingOrder}
                 use={() => linkCustomer(phoneMatch, delivery.address.trim() ? undefined : phoneMatch.addresses[0])} />}
             save={saveMode && <RememberCustomer mode={saveMode} name={profile?.name ?? customer.trim()} on={remember.on} label={remember.label}
-              suggested={nextLabel(profile?.addresses ?? [])} used={usedLabels} change={setRemember} problem={rememberIssue} disabled={savingOrder} />} />}
+              suggested={nextLabel(profile?.addresses ?? [])} used={usedLabels} change={remember => updateSale({ remember })} problem={rememberIssue} disabled={savingOrder} />} />}
         </MenuPicker>
       </form></Modal>}
-      {book && <CustomerBook orders={orders} online={apiState === "online"} close={() => setBook(false)}
+      {book && <CustomerBook orders={orders} close={() => setBook(false)}
         initial={profile ?? phoneMatch ?? undefined} select={selectCustomer} seed={{ name:customer, phone:delivery.phone, addresses:delivery.address
           ? [{ label:"Casa", address:delivery.address, reference:delivery.reference, ...(delivery.point ? { point: delivery.point } : {}) }] : [] }} />}
       {repeat && repeating && <Modal aria-labelledby="repeat-title" onCancel={() => setProposal(undefined)}>
@@ -575,7 +470,7 @@ function App() {
           {repeat.orderType === "Delivery" && <p>Confirme endereço, taxa e recebimento em Dados.</p>}
           <div className={actionLine}>
             <Button onClick={() => setProposal(undefined)}>Voltar</Button>
-            <Button variant="contained" color="primary" disabled={savingOrder || apiState !== "online"} onClick={acceptRepeat}>Revisar no pedido</Button>
+            <Button variant="contained" color="primary" disabled={savingOrder || !online} onClick={acceptRepeat}>Revisar no pedido</Button>
           </div>
         </div>
       </Modal>}

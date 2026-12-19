@@ -1,3 +1,4 @@
+import { useLive } from "./live"
 import { useState } from "react"
 import { request } from "./api"
 import type { Menu } from "./catalog"
@@ -24,14 +25,15 @@ const labels = { edit: "Editar pedido", cancel: "Cancelar pedido", refund: "Reem
 export type CorrectionAction = keyof typeof labels
 export type Correct = (order: RestaurantOrder, action: CorrectionAction) => void
 
-export function OrderCorrection({ action, order, menu, plan, newId, shiftId, online, close, deliveryOnly, needsApproval = false }: {
+export function OrderCorrection({ action, order, menu, plan, newId, shiftId, close, deliveryOnly, needsApproval = false }: {
   /** Cancel or refund by someone without the permission: another employee approves with login and PIN. */
   needsApproval?: boolean
   plan: DeliveryPlan
   deliveryOnly: boolean
   action: CorrectionAction; order: RestaurantOrder; menu: Menu; newId: () => string; shiftId?: number
-  online: boolean; close: (done?: boolean) => void
+  close: (done?: boolean) => void
 }) {
+  const { online } = useLive()
   const [initial] = useState(() => ({ ...reviewOrder(order, menu, newId, true), version: menu.version }))
   const [lines, setLines] = useState(initial.lines)
   const [details, setDetails] = useState(() => orderDetails(order))

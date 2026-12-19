@@ -1,3 +1,4 @@
+import { useLive } from "./live"
 import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
 import type { Access } from "./permissions"
@@ -30,9 +31,9 @@ function identification(order: RestaurantOrder) {
   return order.customer === "Walk-in" ? "Balcão" : order.customer.replace(/^Table /, "Mesa ")
 }
 
-type Actions = { reorder: (order: RestaurantOrder) => void; access: Access; correct: Correct; receive?: (id: string) => void; online: boolean; clock: number; finish: (id: string) => Promise<void> }
+type Actions = { reorder: (order: RestaurantOrder) => void; access: Access; correct: Correct; receive?: (id: string) => void; finish: (id: string) => Promise<void> }
 
-function OrderRow({ order, online, clock, finish, receive, access, correct, reorder }: Actions & { order: RestaurantOrder }) {
+function OrderRow({ order, online, clock, finish, receive, access, correct, reorder }: Actions & { order: RestaurantOrder; online: boolean; clock: number }) {
   const [saving, setSaving] = useState(false)
   const closed = order.canceled || order.status === "completed"
   const ready = order.status === "ready"
@@ -87,6 +88,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
 }
 
 export default function OrdersBoard({ customers, orders, history, create, ...actions }: Actions & { customers: () => void; history: RestaurantOrder[]; orders: RestaurantOrder[]; create: () => void }) {
+  const { online, clock } = useLive()
   const [closed, setClosed] = useState(false)
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<OrderStatus | "">("")
@@ -97,9 +99,9 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
   return <>
     <PageHeading title={closed ? "Histórico de pedidos" : "Pedidos"}>
       <div className="flex flex-wrap gap-3">
-        {actions.access["orders.create"] && <Button disabled={!actions.online} onClick={customers}>Clientes</Button>}
+        {actions.access["orders.create"] && <Button disabled={!online} onClick={customers}>Clientes</Button>}
         <Button aria-pressed={closed} onClick={() => { setClosed(!closed); setStatus(""); setQuery("") }}>{closed ? "Voltar à fila" : "Histórico"}</Button>
-        {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={!actions.online} onClick={create}>Novo pedido</Button>}
+        {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={!online} onClick={create}>Novo pedido</Button>}
       </div>
     </PageHeading>
     <div className="mb-[18px] flex flex-wrap gap-2.5">
@@ -117,8 +119,8 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
       <Button onClick={() => { setStatus(""); setQuery("") }}>Ver todos</Button>
     </div>}
     <section aria-label="Pedidos da fila">
-      {visible.map(order => <OrderRow key={order.id} order={order} {...actions} />)}
-      {!visible.length && <Empty>{!actions.online ? "Fila indisponível" :
+      {visible.map(order => <OrderRow key={order.id} order={order} online={online} clock={clock} {...actions} />)}
+      {!visible.length && <Empty>{!online ? "Fila indisponível" :
         orders.length ? "Nenhum pedido encontrado." : "Nenhum pedido pendente."}</Empty>}
     </section>
   </>

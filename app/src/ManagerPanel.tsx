@@ -1,3 +1,4 @@
+import { useLive } from "./live"
 import { useEffect, useState } from "react"
 import { getManagement } from "./api"
 import { methods, type Drawer } from "./cash"
@@ -22,15 +23,13 @@ type Props = {
   staff: Employee
   orders: RestaurantOrder[]
   drawer: Drawer | null
-  online: boolean
-  clock: number
   open: (view: "orders" | "kitchen" | "cash") => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
 const pages = ["Hoje", "Turnos", "Equipe", "Funções", "Dispositivos", "Registro"] as const
 const needs = { Hoje: "reports.view", Turnos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Registro: "audit.view" } as const
 
-function Overview({ data, orders, drawer, clock, open }: Props & { data: NonNullable<ManagerData["report"]> }) {
+function Overview({ data, orders, drawer, clock, open }: Props & { clock: number; data: NonNullable<ManagerData["report"]> }) {
   const queue = kitchenQueue(orders)
   const overdue = queue.filter(item => timeUntil(item.order.promisedAt, clock) < 0)
   const ready = orders.filter(order => order.status === "ready" && (!order.delivery || ["waiting", "assigned"].includes(order.delivery.state))).length
@@ -80,14 +79,15 @@ function Overview({ data, orders, drawer, clock, open }: Props & { data: NonNull
 }
 
 export default function ManagerPanel(props: Props) {
+  const { online, clock } = useLive()
   const access = permissions(props.staff)
   const available = pages.filter(name => access[needs[name]])
   const [page, setPage] = useState<typeof pages[number]>(available[0] ?? "Hoje")
   const [data, setData] = useState<ManagerData>()
   const [retry, setRetry] = useState(0)
   const [failed, setFailed] = useState(false)
-  const day = businessDay.format(props.clock)
-  const { orders, online } = props
+  const day = businessDay.format(clock)
+  const { orders } = props
   // Each SSE snapshot replaces orders. Also refresh at local midnight without polling.
   useEffect(() => {
     if (!online) return
@@ -109,7 +109,7 @@ export default function ManagerPanel(props: Props) {
     </FilterGroup>
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && <p role="status">Carregando painel…</p>}
-    {data?.report && page === "Hoje" && <Overview {...props} data={data.report} />}
+    {data?.report && page === "Hoje" && <Overview {...props} clock={clock} data={data.report} />}
     {page === "Turnos" && <>
       {props.drawer && !props.drawer.closedAt && <details className="mb-[18px]">
         <summary className={summaryClass}>Turno aberto #{props.drawer.id} · {props.drawer.openedBy}</summary>

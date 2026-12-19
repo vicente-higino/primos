@@ -1,3 +1,4 @@
+import { useLive } from "./live"
 import { useEffect, useState } from "react"
 import { request } from "./api"
 import type { Menu } from "./catalog"
@@ -24,7 +25,8 @@ const qty = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:3})
 const date = (value:string) => new Date(value).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})
 const signed = (n:number) => (n > 0 ? "+" : "") + qty(n)
 
-export default function StockBoard({menu,online}:{menu:Menu; online:boolean}) {
+export default function StockBoard({menu}:{menu:Menu}) {
+  const { online } = useLive()
   const [tab,setTab] = useState<Tab>("Saldos")
   const [data,setData] = useState<Inventory>()
   const [loadedUrl,setLoadedUrl] = useState("")
