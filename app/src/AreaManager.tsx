@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { request } from "./api"
 import { contains, type Area, type DeliveryPlan, validPolygon, type Point } from "./areas"
 import { cents } from "./cash"
@@ -8,11 +8,46 @@ import { areaColor } from "./mapView"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { Field, PlainSelect } from "./ui"
+import { ChoiceGroup, Field, PlainSelect } from "./ui"
 import { Notice } from "./Shell"
 import { checkLabel } from "./styles"
 import MeasuredHint from "./MeasuredHint"
 import { useMeasuredTimes } from "./measuredTimes"
+
+type OnlineLookup = { configured: boolean; enabled: boolean }
+
+/** Switch for the optional Google house-number lookup. Every change is audited on the server. */
+function GoogleLookup({ online }: { online: boolean }) {
+  const [state, setState] = useState<OnlineLookup>()
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState("")
+  useEffect(() => {
+    if (!online) return
+    const controller = new AbortController()
+    request<OnlineLookup>("/api/addresses/online", { signal: controller.signal }).then(setState, () => {})
+    return () => controller.abort()
+  }, [online])
+  async function change(value: "on" | "off") {
+    setBusy(true)
+    setMessage("")
+    try {
+      const next = await request<OnlineLookup>("/api/addresses/online", { method: "POST", body: JSON.stringify({ enabled: value === "on" }) })
+      setState(next)
+      setMessage(next.enabled ? "Busca online ligada." : "Busca online desligada. Endereços usam só o mapa local.")
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Erro ao salvar.") }
+    finally { setBusy(false) }
+  }
+  if (!state) return null
+  return <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3 border-0 border-t-2 border-solid border-current bg-white p-[18px] max-[760px]:order-2 max-[760px]:p-3.5 [&_small]:text-[.91rem] [&_small]:text-muted">
+    <Typography variant="h2" className="text-[1.16rem]">Números pelo Google Maps</Typography>
+    <ChoiceGroup label="Busca online (demonstração)" value={state.enabled ? "on" : "off"} disabled={busy || !online || !state.configured}
+      options={[["on", "Ligada", { tone: "ok" }], ["off", "Desligada"]] as const} change={change}
+      hint={state.configured
+        ? "Quando o mapa local não tem o número, envia rua, número, bairro, cidade e CEP ao Google. Nunca nomes, telefones ou pedidos."
+        : "Sem chave do Google no servidor (GOOGLE_MAPS_API_KEY). Endereços usam só o mapa local."} />
+    {message && <p role="status">{message}</p>}
+  </div>
+}
 
 const reais = (n: number | null) => n === null ? "" : (n/100).toFixed(2).replace(".",",")
 
@@ -93,6 +128,7 @@ export default function AreaManager({ plan, online, newId }: {
           {!area && actions}
         </div>
         {!area && <>
+          <GoogleLookup online={online} />
           <Button disabled={busy || stale || base.areas.length >= 100} onClick={() => open({ id: newId(), name: "", points: [], active: true, feeCents: null, minutes: null }, base)}>+ Nova área</Button>
           {base.areas.map((a,i) => <Button key={a.id} disabled={stale || busy} onClick={() => open(a,base)}
             className="grid grid-cols-[12px_1fr] items-center justify-start gap-x-3 gap-y-1 py-3 text-left [overflow-wrap:anywhere] max-[760px]:order-1">

@@ -431,7 +431,8 @@ Terms checked 2026-12-19: Geocoding API coordinates may be cached for at most 30
 - [x] Tried with the owner’s key on a disposable database (2026-12-19): unmapped numbers, an impossible number, no internet, a bad key, the daily cap, and the browser flow from lookup to learned position.
 - [ ] Owner review of cost and of the LGPD notice before live use.
 - [x] Fewer requests (overnight session 2026-12-19): number lookups wait 700 ms after typing instead of 250 ms, and the server keeps Google answers (found or not found, never network failures) in memory for a day, at most 500, so retyping a number or a repeat address asks once. A CEP completed after the number looks the number up again, only while the position is an estimate or approximate; exact and hand-adjusted pins stay.
-- Possible later: a Gestão switch and audit for turning it on, and a Google attribution check.
+- [x] Gestão switch (overnight session 2026-12-19, owner away): **Gestão → Áreas de entrega → Números pelo Google Maps** with **Ligada** / **Desligada** for `delivery.areas` on a general screen. Choices made: the switch is stored as audit events ("Busca de endereço no Google", detail ligada or desligada; the newest wins) so no migration was needed; it is **on by default**, which keeps today's behavior wherever the key is set; without a key the buttons are disabled and say so. GET and POST `/api/addresses/online`, never returning the key. Read-only check on the restaurant database returned configured and on. Not opened in a browser; the switch was not flipped on the restaurant database (it would add an audit row).
+- Possible later: a Google attribution check.
 
 ## Deferred until the owner is satisfied with core functionality
 
@@ -460,6 +461,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-19 — Milestone 47: Gestão switch for the Google lookup (overnight session, owner away). `app/server/geocoder.ts` reads the newest "Busca de endereço no Google" management event (on when there is none) and skips Google when it says desligada; `setOnlineLookup` records the change. Routes GET and POST `/api/addresses/online` (`delivery.areas`, general screens) in `app/server/http/maps.ts`; HTTP inventory and README updated. Áreas de entrega shows the card with tap buttons above the area list. Client and server type checks and lint passed; the read path ran read-only on the restaurant database. No browser check.
 
 - 2026-12-19 — Published products leave `components` out unless they are combos (`updateProduct` in `app/server/menu.ts`). Every reader already used `?.length` or `?? []`; only the editor's "Novo combo" draft test depends on the field. Published revisions are not rewritten. Client and server type checks passed. No browser or database check run.
 

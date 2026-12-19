@@ -1,6 +1,7 @@
 import { cepPattern, cepText, numberKey, type AddressMatch } from "../src/addresses.ts"
 import type { Point } from "../src/areas.ts"
 import { normalize } from "../src/search.ts"
+import { db } from "./db.ts"
 
 /*
  * Optional online fallback for house numbers missing from the offline index (owner decision,
@@ -19,6 +20,31 @@ type Answer = { point: Point; cep?: string } | undefined
 const answers = new Map<string, { at: number; answer: Answer }>()
 const answerTtl = 24 * 60 * 60 * 1000
 const answerLimit = 500
+
+/*
+ * Managers can switch the lookup off in Gestão → Áreas de entrega without removing the key.
+ * The switch lives in the audit log: the newest event with this action decides ("ligada" or
+ * "desligada"), so every change is recorded and no schema change is needed. On by default.
+ */
+export const switchAction = "Busca de endereço no Google"
+let switchedOn: boolean | undefined
+async function lookupEnabled() {
+  if (switchedOn === undefined) {
+    const last = await db.managementEvent.findFirst({ where: { action: switchAction }, orderBy: { id: "desc" }, select: { detail: true } })
+    switchedOn = last?.detail !== "desligada"
+  }
+  return switchedOn
+}
+export type OnlineLookup = { configured: boolean; enabled: boolean }
+export async function onlineLookup(): Promise<OnlineLookup> {
+  return { configured: !!apiKey(), enabled: await lookupEnabled() }
+}
+export async function setOnlineLookup(enabled: boolean, actor: string, deviceId: string) {
+  await db.managementEvent.create({ data: { actor, deviceId, action: switchAction, target: "Endereços",
+    detail: enabled ? "ligada" : "desligada" } })
+  switchedOn = enabled
+  return onlineLookup()
+}
 
 type Component = { long_name: string; short_name: string; types: string[] }
 type Result = {
@@ -87,7 +113,7 @@ async function geocode(key: string, row: AddressMatch, number: string, cep?: str
 export async function withGoogle(rows: AddressMatch[], number: string, cep?: string) {
   const [first] = rows
   const key = apiKey()
-  if (!key || !first) return rows
+  if (!key || !first || !await lookupEnabled()) return rows
   const needPoint = missing(first, number)
   const needCep = !cep && !first.cep && /^\d/.test(numberKey(number))
   if (!needPoint && !needCep) return rows

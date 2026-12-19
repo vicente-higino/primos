@@ -3,7 +3,7 @@ import { lookup, mapFile } from "../maps.ts"
 import { point } from "./common.ts"
 import { confirmed, locality, remember, withKnownCep } from "../entrances.ts"
 import { cepPattern, numberKey } from "../../src/addresses.ts"
-import { withGoogle } from "../geocoder.ts"
+import { onlineLookup, setOnlineLookup, withGoogle } from "../geocoder.ts"
 import { operator, parse, readJson, type Api } from "./context.ts"
 
 const component = z.string().regex(/^\d{1,5}$/).transform(Number)
@@ -34,7 +34,18 @@ export function registerBaseMap(app: Api) {
   })
 }
 
+const online = z.object({ enabled: z.boolean() })
+
 export function registerAddresses(app: Api) {
+  // Gestão → Áreas de entrega: whether the optional Google lookup is configured and switched on. No key is returned.
+  app.get("/api/addresses/online", async c => {
+    operator(c, "delivery.areas", true)
+    return c.json(await onlineLookup())
+  })
+  app.post("/api/addresses/online", async c => {
+    const { actor, deviceId } = operator(c, "delivery.areas", true)
+    return c.json(await setOnlineLookup(parse(online, await readJson(c)).enabled, actor, deviceId))
+  })
   app.post("/api/addresses", async c => {
     const { actor, deviceId } = operator(c, "orders.create")
     const body = parse(address, await readJson(c))
