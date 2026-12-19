@@ -10,12 +10,14 @@ import { summaryClass } from "./styles"
 
 const approximate = "Local aproximado. Confira a rua, o número e o ponto."
 const mapped = "Número encontrado no mapa. Confira antes de confirmar."
+const adjusted = "Entrada ajustada manualmente. Confira o ponto."
+const estimate = "Posição estimada pela faixa de números. Confira a entrada."
 
 function description(row: AddressMatch) {
   if (row.source === "staff") return "Entrada confirmada pela equipe · " + row.label
   if (row.source === "order") return "Posição de um pedido anterior. Confira a entrada."
   if (row.source === "google") return "Posição do Google Maps (online, demonstração). Confira a entrada no mapa."
-  if (row.source === "estimate") return "Posição estimada pela faixa de números. Confira a entrada."
+  if (row.source === "estimate") return estimate
   if (row.source === "ambiguous") return "Há mais de um ponto para este número. Marque a entrada."
   if (row.source === "entrance") return "Entrada mapeada. Confira o ponto."
   return row.number ? mapped : approximate
@@ -99,7 +101,7 @@ export function AddressEditor({ value, update, plan }: {
       const next = { ...fields, cep: fields.cep || found.cep, text: found.street, match: found, number: reverse ? fields.number || found.number : number,
         pending: undefined, label:found.label, review: reverse && fields.number && fields.number !== found.number ? approximate : description(found) }
       current.save(next, reverse ? point : found.point, !reverse)
-    }, pending === "number" ? 250 : 0)
+    }, pending === "number" ? 700 : 0)
     return () => { controller.abort(); clearTimeout(timer) }
   }, [pending, point, match, number])
 
@@ -117,10 +119,19 @@ export function AddressEditor({ value, update, plan }: {
     if (adjust && match) {
       setAdjust(false)
       save({text,number,extra,match,correctionLabel:draft.label ?? draft.correctionLabel,
-        review:"Entrada ajustada manualmente. Confira o ponto."},p)
+        review:adjusted},p)
       return
     }
     save({ text: typed?.[1] ?? text, number: requested, extra: extra || typed?.[3] || "", match, pending: "reverse" }, p)
+  }
+  function changeCep(input: string) {
+    const cep = cepText(input) || undefined
+    // A CEP completed after the number can place a number the offline map only estimates.
+    // A pin staff moved by hand, or any exact position, stays (only estimates are looked up again).
+    const estimated = !!match && (review === estimate || review === approximate)
+    const lookUp = !!cep && cepPattern.test(cep) && !(draft.cep && cepPattern.test(draft.cep)) && estimated
+      && /^\d/.test(numberKey(number)) && !pending
+    save({ ...draft, cep, ...(lookUp ? { pending: "number" as const } : {}) }, point, false)
   }
   function changeNumber(next:string) {
     setAdjust(false)
@@ -152,7 +163,7 @@ export function AddressEditor({ value, update, plan }: {
       <Field label="CEP" placeholder="00000-000" autoComplete="postal-code" value={draft.cep ?? ""}
         error={!!draft.cep && !cepPattern.test(draft.cep)}
         input={{ maxLength: 9, inputMode: "numeric", enterKeyHint: "next" }}
-        onChange={e => save({ ...draft, cep: cepText(e.target.value) || undefined }, point, false)} />
+        onChange={e => changeCep(e.target.value)} />
       <Field className="col-span-2 sm:col-span-1" label="Complemento" placeholder="Apto, bloco…" value={extra} input={{ maxLength: 80 }}
         onChange={e => save({ ...draft, extra: e.target.value }, point, false)} />
     </div>

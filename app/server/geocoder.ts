@@ -13,6 +13,12 @@ const apiKey = () => process.env.GOOGLE_MAPS_API_KEY?.trim()
 const dailyLimit = () => Number(process.env.GOOGLE_GEOCODER_DAILY_LIMIT) || 300
 let day = ""
 let used = 0
+// Answers kept in memory for a day, so retyping a number or a repeat order asks Google once.
+// Network failures are not kept. Bounded so a long-running API cannot grow without limit.
+type Answer = { point: Point; cep?: string } | undefined
+const answers = new Map<string, { at: number; answer: Answer }>()
+const answerTtl = 24 * 60 * 60 * 1000
+const answerLimit = 500
 
 type Component = { long_name: string; short_name: string; types: string[] }
 type Result = {
@@ -40,23 +46,34 @@ function usable(result: Result, row: AddressMatch, number: string) {
   return Math.hypot((lng - row.point.lng) * 111 * Math.cos(lat * Math.PI / 180), (lat - row.point.lat) * 111) < 3
 }
 
-async function geocode(key: string, row: AddressMatch, number: string, cep?: string) {
+async function geocode(key: string, row: AddressMatch, number: string, cep?: string): Promise<Answer> {
+  const address = [row.street + ", " + number.trim(), row.district, row.city, cep].filter(Boolean).join(" - ")
+  // The street point is part of the key, since the distance check depends on it.
+  const cacheKey = address + "|" + row.point.lat + "," + row.point.lng
+  const kept = answers.get(cacheKey)
+  if (kept && Date.now() - kept.at < answerTtl) return kept.answer
+  answers.delete(cacheKey)
   const today = new Date().toISOString().slice(0, 10)
   if (today !== day) { day = today; used = 0 }
   if (used >= dailyLimit()) return
   used++
-  const address = [row.street + ", " + number.trim(), row.district, row.city, cep].filter(Boolean).join(" - ")
+  const keep = (answer: Answer) => {
+    if (answers.size >= answerLimit) answers.delete(answers.keys().next().value!)
+    answers.set(cacheKey, { at: Date.now(), answer })
+    return answer
+  }
   const url = new URL("https://maps.googleapis.com/maps/api/geocode/json")
   url.search = new URLSearchParams({ address, components: "country:BR", region: "br", language: "pt-BR", key }).toString()
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(4000) })
     const body = response.ok ? await response.json() as { status?: string; results?: Result[] } : undefined
     if (body?.status !== "OK" && body?.status !== "ZERO_RESULTS") console.warn("Google geocoder unavailable:", body?.status ?? response.status)
+    const answered = body?.status === "OK" || body?.status === "ZERO_RESULTS"
     const found = body?.results?.find(result => usable(result, row, number))
-    if (!found) return
+    if (!found) return answered ? keep(undefined) : undefined
     const postal = cepText(found.address_components.find(c => c.types.includes("postal_code"))?.long_name ?? "")
-    return { point: { lat: found.geometry.location.lat, lng: found.geometry.location.lng },
-      ...(cepPattern.test(postal) ? { cep: postal } : {}) }
+    return keep({ point: { lat: found.geometry.location.lat, lng: found.geometry.location.lng },
+      ...(cepPattern.test(postal) ? { cep: postal } : {}) })
   } catch {
     // Offline or slow: staff keep the local result and can place the pin by hand.
     console.warn("Google geocoder unreachable")
