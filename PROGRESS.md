@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 43 (Ingredientes tab with availability) is software verified. Its migration is not yet applied to the restaurant database.** **Milestone 42 (ingredient catalog and merged pizza toppings) is software verified and its migration is applied to the restaurant database. The next API start adds the one-time menu upgrade revision.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 43 (Ingredientes tab with availability) is software verified and its migration is applied to the restaurant database. Restart the API to use it.** **Milestone 42 (ingredient catalog and merged pizza toppings) is software verified and its migration is applied to the restaurant database. The next API start adds the one-time menu upgrade revision.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -350,7 +350,7 @@ Owner request: show the pairing code in the manager panel so a new screen can be
 - [ ] Not checked: the 2-minute auto-hide, a Caixa or Delivery terminal calling the route (the general-screen check covers it), keyboard-only navigation, physical devices.
 - Known limits: the code still changes on every API restart and cannot be rotated from Gestão. Anyone who sees it can pair a general screen until the restart. Revoke unknown screens in Dispositivos.
 
-### Milestone 43 — Ingredientes tab with availability (software verified, migration pending)
+### Milestone 43 — Ingredientes tab with availability (software verified, migration applied)
 
 Owner request: an **Ingredientes** list in Cardápio, like Produtos. It should be searchable and editable, with Disponível / Esgotado. Marking an ingredient Esgotado blocks the products that depend on it, with exceptions. Owner decisions (2026-12-18):
 - Block a product only where the ingredient can't be left out: in its fixed recipe and not removable, or needed by every option of a required choice. Extras and choices that use it are greyed out. Where it is removable, the product stays on sale and goes out "Sem <ingrediente>" automatically.
@@ -374,7 +374,7 @@ Server step verified: type check, lint, 32 unit tests, and the inventory, catalo
 
 Fixed during the check: the "em falta" label sat inline after the name and was struck through. It now sits under the name without strike-through.
 
-Not checked: the Totem (it shares MenuPicker and kioskMenu passes `missing`), physical devices, keyboard-only use. Next action: owner go-ahead to apply migration `202612180005_ingredient_availability` to the restaurant database.
+Not checked: the Totem (it shares MenuPicker and kioskMenu passes `missing`), physical devices, keyboard-only use. Migration applied 2026-12-19. Next action: restart the API and review the Ingredientes tab, the kitchen panel and order entry on site.
 
 ## Deferred until the owner is satisfied with core functionality
 
@@ -403,6 +403,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-19 — Applied migration `202612180005_ingredient_availability` to the restaurant database at the owner's request, after a backup to ignored `app/data/backups/primos-before-202612180005.dump`. Prisma reports the schema up to date. Counts unchanged: 78 ingredients (all Disponível), menu version 55, 40 orders, 54 audit events. `ingredients.availability` was added to Cozinha and Cópia de Gerente (and to the Gerente system role, which already holds every permission); Caixa and Atendente did not get it. The API was not running and was not restarted.
 
 - 2026-12-19 — Milestone 43 software verified in the browser on a disposable database, at phone and desktop sizes, as recorded in the milestone. Fixed the "em falta" removal chip: the label is now under the name and not struck through. The migration is not applied to the restaurant database.
 
