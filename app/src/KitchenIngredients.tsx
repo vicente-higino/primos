@@ -40,16 +40,17 @@ export default function KitchenIngredients(props: Props) {
   const [open, setOpen] = useState(false)
   const totals = new Map(demand(orders, station))
   const picked = pinnedFor(list, station)
-  const pinned = (list ?? []).filter(entry => picked.has(demandKey(entry))).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+  // Only checked ingredients that the current queue needs; the rest stay out of the strip until an order uses them.
+  const pinned = (list ?? []).filter(entry => picked.has(demandKey(entry)) && totals.get(demandKey(entry)))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
   const out = (list ?? []).filter(entry => relevantTo(entry, station) && !entry.available)
   const shownOut = out.slice(0, 3).map(entry => entry.name).join(", ") + (out.length > 3 ? " +" + (out.length - 3) : "")
   return <section aria-label="Ingredientes da fila" className={`mb-[18px] flex flex-wrap items-center gap-2 border-y border-rule bg-white px-3.5 py-2.5 ${large ? "text-[1.12rem]" : ""}`}>
-    {pinned.map(entry => { const amount = totals.get(demandKey(entry)) ?? 0
-      return <span key={entry.id} className={`${tile} bg-chip ${amount ? "" : "text-muted"}`}>
-        {entry.name} <b className={large ? "text-[1.35rem]" : "text-[1.15rem]"}>{amountText(amount, entry.unit)}</b>
-      </span> })}
+    {pinned.map(entry => <span key={entry.id} className={`${tile} bg-chip`}>
+      {entry.name} <b className={large ? "text-[1.35rem]" : "text-[1.15rem]"}>{amountText(totals.get(demandKey(entry))!, entry.unit)}</b>
+    </span>)}
     {out.length > 0 && <span className={`${tile} bg-[#fdecea] font-semibold text-danger`}>Em falta: {shownOut}</span>}
-    {list && !pinned.length && !out.length && <span className="text-muted">
+    {list && !picked.size && !out.length && <span className="text-muted">
       {props.canEdit && station ? "Escolha em Ingredientes os totais que esta estação acompanha." : "Nenhum ingrediente no resumo."}
     </span>}
     <Button variant="outlined" className="ml-auto min-h-12 px-4" onClick={() => setOpen(true)}>Ingredientes</Button>
