@@ -124,6 +124,8 @@ function ProductEditor({ edit, menu, close, online }: {
   </Modal>
 }
 
+const plainTap = "-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md border-0 bg-transparent py-1 font-[inherit] text-[inherit] disabled:cursor-default"
+
 type Pending = { id: string; availability: MenuItem["availability"]; version?: number }
 
 export default function MenuManager({ menu, online }: { menu: Menu; online: boolean }) {
@@ -167,19 +169,20 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
       const shown = busy && pending?.id === item.id ? pending.availability : item.availability
       const warning = shown === "archived" ? "Arquivado · fora do cardápio" : shown !== "active" ? ""
         : item.stockOut ? "Sem estoque" : !available({ ...item, availability: shown }, menu.items) ? "Falta componente" : ""
+      const open = () => setEdit({ item, version: menu.version })
       return <article key={item.id} className="grid grid-cols-[minmax(0,1fr)_minmax(270px,330px)_110px_auto] items-center gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[900px]:grid-cols-[minmax(0,1fr)_auto_auto] max-[660px]:gap-2 max-[660px]:px-1 max-[660px]:py-3">
-        {/* A larger target for the same action as Editar, which stays the keyboard stop. */}
-        <button type="button" tabIndex={-1} disabled={!online} onClick={() => setEdit({ item, version: menu.version })}
-          className="-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md border-0 bg-transparent py-1 text-left font-[inherit] text-[inherit] font-semibold disabled:cursor-default">{item.name}
+        {/* Name and price are larger targets for the same action as Editar, which stays the keyboard stop. */}
+        <button type="button" tabIndex={-1} disabled={!online} onClick={open} className={`${plainTap} text-left font-semibold`}>{item.name}
           <small className="block font-normal text-muted">{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small>
           {warning && <small className="block font-semibold text-danger">{warning}</small>}
         </button>
         <ChoiceGroup compact label={"Disponibilidade de " + item.name} value={shown === "archived" ? "" : shown} change={choice => void setAvailability(item, choice)}
           disabled={!online || busy} options={availabilityOptions}
           className="[&>span:first-child]:sr-only max-[900px]:col-span-full max-[900px]:row-start-2" />
-        <span className="text-right max-[900px]:col-start-2 max-[900px]:row-start-1">{money(item.base + item.groups.reduce((sum,g) => sum + minimumCharge(g), 0))}</span>
+        <button type="button" tabIndex={-1} disabled={!online} onClick={open}
+          className={`${plainTap} text-right max-[900px]:col-start-2 max-[900px]:row-start-1`}>{money(item.base + item.groups.reduce((sum,g) => sum + minimumCharge(g), 0))}</button>
         <Button type="button" disabled={!online} aria-label={"Editar " + item.name} className="min-h-12 max-[900px]:col-start-3 max-[900px]:row-start-1"
-          onClick={() => setEdit({ item, version: menu.version })}>Editar</Button>
+          onClick={open}>Editar</Button>
         {failure?.id === item.id && <p className="col-span-full m-0 text-danger" role="alert">{failure.message}</p>}
       </article>
     })}

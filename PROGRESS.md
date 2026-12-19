@@ -378,6 +378,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Cardápio: tapping the price also opens the product editor (owner request). Like the name, it is a 56 px tall target left out of the Tab order, and the two share one style. Type check, lint and build passed. Browser pane on a disposable database: tapping the X-tudo price opened its editor, the target measured 61×56 px at 375×812 and 110×56 px right-aligned at 1280×800, there was no overflow, and the database was dropped. No tests run.
+
 - 2026-12-18 — Cardápio: tapping a product name and its details opens the product editor, like **Editar** (owner request). The name area is a 56 px tall target, left out of the Tab order so keyboard users still have a single stop, the labelled Editar button. Type check, lint and build passed. Browser pane at 375×812 on a disposable database: tapping X-tudo opened its editor, there was no horizontal overflow, and the database was dropped. No tests run.
 
 - 2026-12-18 — Fixed a brief "Falta componente" warning, and the row height jump it caused, when switching a product from Esgotado to Disponível in Cardápio. While publishing, the row showed the new choice but checked components against the old availability. The check now uses the shown value. Browser pane at 375×812 on a disposable database: a MutationObserver over two Esgotado/Disponível round trips saw no warning text, the row stayed 129 px tall, and the menu reached version 5. The database was dropped. No tests run.
