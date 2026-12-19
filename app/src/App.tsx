@@ -91,12 +91,10 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
 
   return <ScreenCard header={<><Brand /><Connection state={connection} /></>}>
     <Typography variant="h1">Conectar esta tela</Typography>
-    <p className="mt-2 mb-6 short:mb-3">Digite o código de oito dígitos que aparece no terminal do servidor do restaurante.</p>
     <form onSubmit={submitPairing} className="grid grid-cols-[minmax(0,1fr)] gap-[18px] short:gap-3">
       <Field label="Identificação desta tela" value={deviceName} placeholder="Ex.: Caixa, Cozinha 1"
         onChange={(event) => setDeviceName(event.target.value)} input={{ maxLength: 60 }} />
       <SelectField label="Função desta tela" value={station ?? ""}
-        hint={station && "Esta tela ficará vinculada à função selecionada até um novo pareamento."}
         onChange={event => setStation([...stations, ...terminals].find(item => item === event.target.value) ?? null)}>
         <option value="">Painel geral de pedidos</option>
         <optgroup label="Atendimento">
@@ -115,7 +113,6 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
         {saving ? "Conectando…" : "Conectar dispositivo"}
       </Button>
     </form>
-    <small className="mt-4 block text-muted">O código muda quando o servidor reinicia.</small>
   </ScreenCard>
 }
 
@@ -206,7 +203,7 @@ function Workspace() {
       {!online && <Notice severity="error">{apiError}</Notice>}
       {updates()}
       {access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
-        : <Notice severity="info">Sua função não inclui telas de operação. Peça a um gerente para revisar as permissões em Gestão · Funções.</Notice>}
+        : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}
       <PageFooter />
     </Page>
   </div>
@@ -470,7 +467,6 @@ function Workspace() {
             {line.notes && " · " + line.notes}</p>)}
           {repeating.warnings.map((w,i) => <strong key={i} className="text-danger">{w}</strong>)}
           <strong>Itens disponíveis · {money(draftTotal(repeating.lines,repeating.items))}</strong>
-          {repeat.orderType === "Delivery" && <p>Confirme endereço, taxa e recebimento em Dados.</p>}
           <div className={actionLine}>
             <Button onClick={() => setProposal(undefined)}>Voltar</Button>
             <Button variant="contained" color="primary" disabled={savingOrder || !online} onClick={acceptRepeat}>Revisar no pedido</Button>

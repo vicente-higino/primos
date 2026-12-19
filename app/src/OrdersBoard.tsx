@@ -72,7 +72,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
       {order.contactPhone && <p>Telefone · {order.contactPhone}</p>}
       {order.receipt ? <p>Pago · {methods[order.receipt.method]}</p>
         : order.preferredMethod && <p>Pagamento previsto · {methods[order.preferredMethod]}</p>}
-      {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas. Confira a entrega manualmente.</p>}
+      {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas.</p>}
       {order.delivery && <p>{order.delivery.areaName && order.delivery.areaName + " · "}{order.delivery.address} · {order.delivery.phone} · Taxa {money(order.delivery.fee)}</p>}
       <ul className="m-0 mb-[18px] p-0">{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
       {order.corrections?.map(c => <p key={c.at}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}

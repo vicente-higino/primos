@@ -102,7 +102,6 @@ function ProductEditor({ edit, menu, close, online }: {
         <Components item={item} items={menu.items} patch={patch} />
         <details>
           <summary className={editorSummary}>Preços por canal</summary>
-          <small className={helper}>Em branco usa o preço base. Os valores das opções são somados à base.</small>
           {Object.entries(channels).map(([source, label]) => <label className="my-2 grid grid-cols-[minmax(0,1fr)_130px] items-center gap-3" key={source}>{label}
             <PlainInput type="number" label={"Preço " + label} placeholder={money(item.base)} input={{ inputMode: "decimal", min: "0", max: "99999", step: "0.01" }}
               defaultValue={item.prices[source as OrderSource] ?? ""} onChange={event => patch({ prices: {
@@ -120,7 +119,7 @@ function ProductEditor({ edit, menu, close, online }: {
         {item.id && <section className="mt-2 border-0 border-t border-solid border-rule pt-3">
           <label className="flex min-h-12 cursor-pointer items-center gap-1 rounded-md pr-2 has-checked:font-semibold has-checked:text-danger"><Checkbox color="error" checked={item.availability === "archived"}
             onChange={event => patch({ availability: event.target.checked ? "archived" : "active" })} />Arquivar produto</label>
-          <small className={helper}>Retira o produto do cardápio de vez, mantendo o histórico dos pedidos. Para falta temporária, use Esgotado na lista. Vale ao publicar.</small>
+          <small className={helper}>Para falta temporária, use Esgotado.</small>
         </section>}
       </div>
       <div className={`${edge} max-h-[32dvh] overflow-auto border-0 border-t border-solid border-rule`}>

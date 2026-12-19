@@ -29,7 +29,6 @@ export default function StaffLogin() {
   }
   return <ScreenCard header={<><Brand /> Tela pareada</>}>
     <Typography variant="h1">Entrar no turno</Typography>
-    <p className="mt-2 mb-6 short:mb-3">Use sua conta individual para acessar o painel.</p>
     <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-[18px] short:gap-3">
       <Field label="Usuário" name="login" required autoComplete="username"
         input={{ enterKeyHint: "next", autoCapitalize: "none", spellCheck: false, maxLength: 32 }} />
@@ -40,6 +39,6 @@ export default function StaffLogin() {
       {error && <Alert severity="error">{error}</Alert>}
       <Button type="submit" variant="contained" color="primary" disabled={busy}>{busy ? "Entrando…" : "Entrar"}</Button>
     </form>
-    <small className="mt-4 block text-muted">Protótipo local · Peça o acesso ao responsável pelo servidor.</small>
+    <small className="mt-4 block text-muted">Protótipo local</small>
   </ScreenCard>
 }

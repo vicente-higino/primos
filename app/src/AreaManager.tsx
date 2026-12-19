@@ -85,7 +85,7 @@ export default function AreaManager({ plan, online, newId }: {
     try {
       await request("/api/areas", { method: "POST", body: JSON.stringify(next) })
       open(undefined, { ...next, version: next.version + 1 })
-      setMessage("Configuração salva para as próximas entregas.")
+      setMessage("Configuração salva.")
     } catch (e) { setMessage(e instanceof Error ? e.message : "Erro ao salvar.") }
     finally { setBusy(false) }
   }
@@ -114,11 +114,10 @@ export default function AreaManager({ plan, online, newId }: {
           {area && <>
             <Field label="Nome da área" value={area.name} input={{ maxLength: 80 }} onChange={e => setArea({ ...area, name: e.target.value })} />
             <label className={checkLabel}><Checkbox color="success" checked={area.active} onChange={e => setArea({ ...area, active: e.target.checked })} />Disponível para entregas</label>
-            <small>Deixe cada campo vazio para usar o padrão da loja.</small>
           </>}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Taxa (R$)" value={fee} input={{ inputMode: "decimal" }} onChange={e => setFee(e.target.value)} placeholder={reais(base.feeCents)} />
-            <Field label="Trajeto (min)" hint="Somado ao preparo do pedido." value={minutes} input={{ inputMode: "numeric" }} onChange={e => setMinutes(e.target.value)} placeholder={String(base.minutes)} />
+            <Field label="Trajeto (min)" value={minutes} input={{ inputMode: "numeric" }} onChange={e => setMinutes(e.target.value)} placeholder={String(base.minutes)} />
             {area && <MeasuredHint className="col-span-2" figure={times?.areas.find(row => row.id === area.id)} current={minutes ? duration : base.minutes}
               disabled={busy} apply={next => setMinutes(String(next))} />}
           </div>
@@ -143,7 +142,7 @@ export default function AreaManager({ plan, online, newId }: {
               <b>{points.length}/100 pontos</b> · {vertex !== -1 ? "Toque no novo local do ponto " + (vertex+1) + "."
                 : points.length < 3 ? "Marque pelo menos três pontos no mapa."
                 : !limits ? "Revise cruzamentos e pontos repetidos."
-                : points.length === 100 ? "Limite atingido." : "Toque para adicionar. Arraste para navegar."}
+                : points.length === 100 ? "Limite atingido." : "Toque para adicionar pontos."}
             </p>
             <PlainSelect label="Próximo toque no mapa" value={vertex} onChange={e => setVertex(Number(e.target.value))}>
               <option value={-1}>Adicionar ponto</option>
@@ -156,7 +155,7 @@ export default function AreaManager({ plan, online, newId }: {
             }}>Desfazer</Button>
             {vertex !== -1 && <Button color="error" className="col-span-full" disabled={busy}
               onClick={() => changePoints(points.filter((_,i) => i !== vertex))}>Remover ponto {vertex+1}</Button>}
-          </div> : <small className="text-[.91rem] text-muted">{areas.some(a => a.active) ? "Toque em uma área para editar seus limites." : "Crie uma área para marcar seus limites no mapa."}</small>}
+          </div> : undefined}
           mark={point => {
             if (!area) {
               const match = areas.findLast(a => a.active && contains(a.points,point))

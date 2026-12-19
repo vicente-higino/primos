@@ -46,7 +46,6 @@ function NewIngredient({ online, close, saved }: { online: boolean; close: () =>
       </div>
       <Field label="Nome do ingrediente" required value={name} input={{ maxLength: 100 }} onChange={event => setName(event.target.value)} />
       <ChoiceGroup compact label="Unidade" value={unit} change={setUnit} options={units} />
-      <small className="text-muted">Fica disponível para as receitas. Nomes iguais com a mesma unidade não são duplicados.</small>
       {error && <p className="m-0 text-danger" role="alert">{error}</p>}
       <Button type="submit" variant="contained" color="primary" disabled={saving || !online || !name.trim()}>{saving ? "Salvando…" : "Criar ingrediente"}</Button>
     </form>
@@ -88,14 +87,13 @@ function IngredientEditor({ entry, others, menuVersion, online, close, saved }: 
       </div>
       <Field label="Nome do ingrediente" required value={name} input={{ maxLength: 100 }} onChange={event => setName(event.target.value)} />
       <ChoiceGroup compact label="Unidade" value={unit} change={setUnit} options={units} disabled={entry.tracked}
-        hint={entry.tracked ? "Controlado no estoque: a unidade não pode mudar." : "As quantidades das receitas não são convertidas."} />
+        hint={entry.tracked ? "Controlado no estoque" : undefined} />
       <div>
         <strong>Usado em {entry.products.length} {entry.products.length === 1 ? "produto" : "produtos"}</strong>
         <small className="block text-muted">{entry.products.join(" · ") || "Nenhum produto publicado."}</small>
       </div>
       <fieldset className="m-0 grid gap-1 border-0 p-0">
         <legend className="p-0 font-semibold">Resumo da fila na cozinha</legend>
-        <small className="text-muted">Estações que mostram o total deste ingrediente em “Ingredientes da fila”. Salva na hora.</small>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-x-3">
           {stations.map(station => <label key={station} className={checkLabel}>
             <Checkbox color="success" checked={highlight.includes(station)} disabled={picking || saving || !online}
@@ -109,8 +107,7 @@ function IngredientEditor({ entry, others, menuVersion, online, close, saved }: 
       {/* Rare, lasting changes stay below the save button, apart from everyday edits. */}
       <section className="grid gap-3 border-0 border-t border-solid border-rule pt-4">
         {targets.length > 0 && <div className="grid gap-2">
-          <SelectField label="Juntar com outro ingrediente" value={into} onChange={event => setInto(event.target.value as string)}
-            hint={"As receitas passam a usar o escolhido. Mesma unidade (" + entry.unit + ") e saldo zerado no estoque."}>
+          <SelectField label="Juntar com outro ingrediente" value={into} onChange={event => setInto(event.target.value as string)}>
             <option value="">Escolha o ingrediente que fica</option>
             {targets.map(other => <option key={other.id} value={other.id}>{other.name}</option>)}
           </SelectField>

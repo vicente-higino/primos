@@ -38,7 +38,7 @@ function Correction({ drawer, edit, receipt, cancel }: {
   }}>
     {receipt ? <>
       <b>Estornar #{receipt.number} · {methods[receipt.method]} · {money(receipt.amount)}</b>
-      <p>{receipt.completed ? "O pedido continuará finalizado e não poderá receber outro pagamento." : "O pedido voltará a ficar em aberto para pagamento."} O estorno é apenas um registro local. Confira a devolução separadamente.</p>
+      <p>{receipt.completed ? "O pedido continuará finalizado e não poderá receber outro pagamento." : "O pedido voltará a ficar em aberto para pagamento."} Só registro local.</p>
     </> : <>
       <FilterGroup label="Tipo de movimentação" className="gap-3">
         {(["withdrawal", "deposit"] as const).map(key => <FilterButton type="button" key={key} className="flex-auto max-[760px]:basis-full"

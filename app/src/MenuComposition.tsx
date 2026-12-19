@@ -8,7 +8,7 @@ import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
 import { Field, PlainInput, PlainSelect, SelectField } from "./ui"
-import { checkLabel, editorSummary, formRow, helper } from "./styles"
+import { checkLabel, editorSummary, formRow } from "./styles"
 
 const removeButton = "w-12 min-w-12 p-0 text-[1.3rem]"
 
@@ -80,7 +80,6 @@ export function Routing({ item, patch, move }: Props & { move: (station: Station
     </SelectField>
     <details>
       <summary className={editorSummary}>Estações adicionais fixas · {routes.length}</summary>
-      <small className={helper}>Recebem todos os pedidos deste produto. Embalagem aguarda as etapas de preparo.</small>
       <div className="flex flex-wrap gap-2">{stations.filter(s => s !== item.station && s !== "Packing").map(s =>
         <label className={checkLabel} key={s}><Checkbox color="success" checked={routes.includes(s)} onChange={e =>
           patch({ routes: e.target.checked ? [...routes, s] : routes.filter(r => r !== s) })} />{stationNames[s]}</label>)}</div>
@@ -93,7 +92,6 @@ export function Components({ item, patch, items }: Props & { items: MenuItem[] }
   const choices = items.filter(p => p.id !== item.id && !p.components?.length)
   return <details open={!item.id && !!item.components} className="my-2">
     <summary className={editorSummary}>Itens do combo · {components.length}</summary>
-    <small className={helper}>O preço do combo inclui a versão básica dos itens. Os acréscimos são cobrados por unidade. Unidades iguais usam as mesmas escolhas.</small>
     {components.map((c, index) => {
       const child = choices.find(p => p.id === c.productId)
       return <div className="mb-2 grid grid-cols-[minmax(0,1fr)_100px_48px] items-center gap-2 [overflow-wrap:anywhere] max-[660px]:grid-cols-[minmax(0,1fr)_76px_48px]" key={c.productId}>
@@ -145,7 +143,6 @@ export function ChoiceEditor({ item, patch }: Props) {
   const groups = item.groups
   return <section>
     <Typography variant="h3" className="m-0 text-[1.17rem] font-bold">Grupos de opções</Typography>
-    <small className={helper}>Use mínimo zero para opções facultativas. Com máximo acima de um, cada opção pode ser escolhida uma vez.</small>
     {groups.map((group, index) => {
       const edit = (fields: Partial<Group>) => patch({ groups: replace(groups, index, { ...group, ...fields }) })
       return <details key={index} className="my-2 [&[open]]:pb-2.5" open={group.options.every(o => !o.id) || undefined}>

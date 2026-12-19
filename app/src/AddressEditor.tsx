@@ -8,17 +8,17 @@ import Button from "@mui/material/Button"
 import { Field } from "./ui"
 import { summaryClass } from "./styles"
 
-const approximate = "Local aproximado. Confira a rua, o número e o ponto."
-const mapped = "Número encontrado no mapa. Confira antes de confirmar."
-const adjusted = "Entrada ajustada manualmente. Confira o ponto."
-const estimate = "Posição estimada pela faixa de números. Confira a entrada."
+const approximate = "Local aproximado"
+const mapped = "Número encontrado no mapa"
+const adjusted = "Entrada ajustada manualmente"
+const estimate = "Posição estimada pela faixa de números"
 
 function description(row: AddressMatch) {
   if (row.source === "staff") return "Entrada confirmada pela equipe · " + row.label
-  if (row.source === "order") return "Posição de um pedido anterior. Confira a entrada."
-  if (row.source === "google") return "Posição do Google Maps (online, demonstração). Confira a entrada no mapa."
+  if (row.source === "order") return "Posição de um pedido anterior"
+  if (row.source === "google") return "Posição do Google Maps (online, demonstração)"
   if (row.source === "estimate") return estimate
-  if (row.source === "ambiguous") return "Há mais de um ponto para este número. Marque a entrada."
+  if (row.source === "ambiguous") return "Mais de um ponto para este número. Marque a entrada."
   if (row.source === "entrance") return "Entrada mapeada. Confira o ponto."
   return row.number ? mapped : approximate
 }
@@ -40,7 +40,6 @@ function Entrance({ match, number, point, previous, saved }: {
   return <details>
     <summary className={summaryClass}>Salvar ou corrigir entrada</summary>
     <Field label="Nome da entrada" disabled={busy} value={label} input={{ maxLength: 60 }} onChange={e=>setLabel(e.target.value)} />
-    <p className="my-2.5">O mesmo nome atualiza o ponto para pedidos futuros. Use outro nome para um segundo portão.</p>
     <Button type="button" className="w-full" disabled={!label.trim() || busy} onClick={remember}>Salvar entrada para a equipe</Button>
     {error && <p role="alert" className="text-danger">{error}</p>}
   </details>
@@ -90,7 +89,7 @@ export function AddressEditor({ value, update, plan }: {
       const found = results?.[0]
       const fields = current.draft
       if (!found) {
-        current.save({ ...fields, pending: undefined, review: point ? "Sem correspondência local. Confira ou corrija o endereço manualmente." : undefined }, point, false)
+        current.save({ ...fields, pending: undefined, review: point ? "Sem correspondência local" : undefined }, point, false)
         return
       }
       if (!reverse && results && results.length > 1) {
@@ -171,7 +170,7 @@ export function AddressEditor({ value, update, plan }: {
       <Button type="button" aria-pressed={numberKey(number)==="S/N"} onClick={()=>changeNumber(numberKey(number)==="S/N" ? "" : "S/N")}>Sem número</Button>
       {match && !pending && <Button type="button" aria-pressed={adjust} onClick={()=>setAdjust(!adjust)}>{adjust ? "Cancelar ajuste" : "Ajustar entrada"}</Button>}
     </div>
-    {adjust && <p role="status">Toque na entrada para mover o ponto sem alterar o endereço.</p>}
+    {adjust && <p role="status">Toque na entrada no mapa.</p>}
     {draft.entrances?.map(row => <Button type="button" key={row.label} onClick={()=>select(row)}>Entrada · {row.label}</Button>)}
     <LocalMap areas={plan.areas} points={point ? [point] : []} mark={mark} />
     {pending ? <p role="status">Localizando…</p> : review ?

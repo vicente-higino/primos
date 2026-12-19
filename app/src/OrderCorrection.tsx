@@ -106,15 +106,13 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         detailsOnly={!itemsChanged}>
         <Field label="Nome ou identificação" value={details.customer} input={{ maxLength: 160 }}
           onChange={e => setDetails({...details,customer:e.target.value})} />
-        {order.customerId && <small className="text-muted">As alterações valem só para este pedido. O cadastro do cliente será mantido.</small>}
         {delivery ? <DeliveryFields plan={plan} original={order.delivery} paid={order.paid} value={delivery}
           total={total} update={value => setDetails({...details, delivery:value, method:value.collection === "prepaid" ? method : null})} />
           : <Field label="Telefone (opcional)" type="tel" value={details.phone} input={{ maxLength: 24 }}
             onChange={e => setDetails({...details,phone:e.target.value})} />}
         {(!delivery || delivery.collection === "prepaid") && <ChoiceGroup<Method | ""> label="Forma de pagamento" value={method ?? ""}
           disabled={!!order.receipt && deliveryOnly}
-          hint={!order.receipt ? "A escolha será sugerida no Caixa. O pedido continua a receber."
-            : deliveryOnly && "Altere um pagamento já registrado no Caixa ou em Pedidos."}
+          hint={!!order.receipt && deliveryOnly && "Altere o pagamento no Caixa ou em Pedidos."}
           change={choice => setDetails({...details, method: choice || null})}
           options={[...(order.receipt ? [] : [["", "Definir no caixa"] as const]),
             ...(Object.entries(methods) as [Method, string][]).map(([key, label]) => [key, label] as const)]} />}
@@ -132,7 +130,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         {itemsChanged && <ul className="my-3 p-0">{lines.map(l => <TicketLine demo={false} key={l.id} line={{ ...l, ...previewLine(l, initial.items) }} />)}</ul>}
         {itemsChanged && initial.warnings.length > 0 && history}
         {itemsChanged && order.status === "preparing" && <p role="alert">As estações afetadas vão conferir o preparo novamente.</p>}
-        {itemsChanged && order.status === "ready" && <p role="alert">O pedido voltará ao preparo. Confira as alterações com a cozinha antes de embalar novamente.</p>}
+        {itemsChanged && order.status === "ready" && <p role="alert">O pedido voltará ao preparo.</p>}
         {!itemsChanged && <small className="text-muted">Itens e preparo mantidos.</small>}
         {delay > 0 && <p role="status">Novos itens · prazo {clockTime(promised)} → {clockTime(promised + delay)}
           {order.delivery && (delivery?.reschedule ? " · nova chegada calculada ao salvar"
@@ -151,7 +149,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       </ul>}
       {action === "edit" ? null : action === "cancel" ? <>
         <strong>{money(order.total)} → {money(0)}</strong>
-        <p>O pedido sairá das filas de preparo e entrega. Avise a equipe.</p>
+        <p>O pedido sairá das filas de preparo e entrega.</p>
       </> : <Field label={"Valor a devolver · até " + money(order.receipt?.remaining ?? 0)} value={amount} input={{ inputMode: "decimal" }}
         onChange={e => { setAmount(e.target.value); setConfirmed(false) }} />}
       <Field label="Motivo" value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
@@ -166,7 +164,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       </label>}
       {prepared && <fieldset className="m-0 grid min-w-0 gap-2 border-0 border-t border-solid border-rule p-0 pt-3">
         <legend className="float-left mb-1 w-full font-bold">Devolver ao estoque</legend>
-        <p className="text-muted">O pedido já foi preparado, então os ingredientes continuam baixados. Marque só o que voltou intacto ao estoque, como bebidas fechadas. O que foi preparado e descartado fica como consumo.</p>
+        <p className="text-muted">Marque só o que voltou intacto.</p>
         {order.lines.map(line => {
           const count = returns[line.id] ?? 0
           const set = (value: number) => setReturns({ ...returns, [line.id]: value })
@@ -180,7 +178,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       </fieldset>}
       {needsApproval && <fieldset className="m-0 grid min-w-0 gap-3 border-0 border-t border-solid border-rule p-0 pt-3">
         <legend className="float-left mb-1 w-full font-bold">Aprovação no balcão</legend>
-        <p className="text-muted">Sua função não permite esta ação. Peça a quem pode aprovar para digitar o próprio usuário e PIN nesta tela.</p>
+        <p className="text-muted">Sua função não permite esta ação. Peça aprovação com usuário e PIN.</p>
         <Field label="Usuário de quem aprova" autoComplete="off" value={approver}
           input={{ autoCapitalize: "none", spellCheck: false, maxLength: 32 }} onChange={e => setApprover(e.target.value)} />
         <Field label="PIN" type="password" autoComplete="off" value={pin}

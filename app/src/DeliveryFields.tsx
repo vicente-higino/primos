@@ -56,20 +56,19 @@ export default function DeliveryFields({ value, update, total, plan, original, p
       {!!plan.version && value.manualFee && suggested.resolved && <Button type="button"
         onClick={()=>update({...value, manualFee:false, fee:(suggested.feeCents/100).toFixed(2)})}>Usar taxa da área</Button>}
       {!!plan.version && newAddress && suggested.resolved && cents(value.fee) !== suggested.feeCents &&
-        <p className="text-danger">Taxa manual diferente da área. Confira antes de salvar.</p>}
-      <small className="text-muted">Taxa só deste pedido. Horário combinado {new Date(original.arrival).toLocaleTimeString("pt-BR", {hour:"2-digit",minute:"2-digit"})}.</small>
+        <p className="text-danger">Taxa manual diferente da área.</p>}
+      <small className="text-muted">Horário combinado {new Date(original.arrival).toLocaleTimeString("pt-BR", {hour:"2-digit",minute:"2-digit"})}.</small>
       {newAddress && <label className="flex min-h-12 cursor-pointer items-center gap-1">
         <Checkbox color="success" checked={!!value.reschedule} onChange={e => update({ ...value, reschedule: e.target.checked })} />
-        Atualizar previsão: {value.minutes} min de trajeto após o preparo. Desmarcado mantém o horário combinado.
+        Atualizar previsão (+{value.minutes} min de trajeto)
       </label>}
     </> : !plan.version && <div className={formRow}>
       {fee}
-      <Field label="Trajeto (min)" hint="Somado ao tempo de preparo." required type="number" value={value.minutes || ""} input={{ inputMode: "numeric", min: 1, max: 1440 }}
+      <Field label="Trajeto (min)" required type="number" value={value.minutes || ""} input={{ inputMode: "numeric", min: 1, max: 1440 }}
         onChange={e => update({ ...value, minutes: Number(e.target.value) })} />
     </div>}
     <div role="group" aria-labelledby={`${id}-collection`} aria-describedby={paid ? `${id}-paid` : undefined} className="grid gap-2">
       <span id={`${id}-collection`} className="font-semibold">Recebimento</span>
-      {!original && value.collection === "prepaid" && !value.paid && <small className="text-muted">Escolha como o cliente paga.</small>}
       <div className="grid grid-cols-2 gap-2 max-[340px]:grid-cols-1">
         {collections.filter(([option]) => original || option !== "prepaid").map(([option, title, detail]) => <Button type="button" key={option} disabled={paid}
           aria-pressed={value.collection === option && !value.paid} className={choice}
@@ -78,7 +77,7 @@ export default function DeliveryFields({ value, update, total, plan, original, p
         </Button>)}
         {!original && <Button type="button" aria-pressed={!!value.paid} className={`${choice} col-span-full`}
           onClick={() => { if (!value.paid) update({ ...value, collection: "prepaid", paid: "pix", tendered: "" }) }}>
-          <strong>Já pago</strong><small>Pix online ou pago no balcão. Fica registrado no caixa aberto.</small>
+          <strong>Já pago</strong>
         </Button>}
       </div>
       {value.paid && <div role="group" aria-labelledby={`${id}-paid-with`} className="grid gap-2">
@@ -88,10 +87,8 @@ export default function DeliveryFields({ value, update, total, plan, original, p
             aria-pressed={value.paid === method} className={`${choice} items-center`}
             onClick={() => { if (value.paid !== method) update({ ...value, paid: method, tendered: "" }) }}>{title}</Button>)}
         </div>
-        {!takesCash && <small className="text-muted">Dinheiro recebido no balcão é registrado no Caixa.</small>}
-        {value.paid !== "cash" && <small className="text-muted">Confira o comprovante antes de enviar o pedido.</small>}
       </div>}
-      {paid && <small id={`${id}-paid`} className="text-muted">Para cobrar na entrega, estorne primeiro o pagamento no Caixa.</small>}
+      {paid && <small id={`${id}-paid`} className="text-muted">Pago. Para cobrar na entrega, estorne no Caixa.</small>}
     </div>
     {value.paid === "cash" && <Field label="Valor recebido (R$)" placeholder="Em branco para valor exato" value={value.tendered}
       input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}

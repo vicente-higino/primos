@@ -38,11 +38,10 @@ export default function PinButton() {
     {open && <Modal aria-labelledby="pin-title" onCancel={e => busy ? e.preventDefault() : close()}>
       {done ? <div className="grid gap-4">
         <Typography variant="h2" id="pin-title">PIN salvo</Typography>
-        <p>Use-o para aprovar cancelamentos e reembolsos de outra pessoa no balcão. Não compartilhe.</p>
         <Button variant="contained" color="primary" onClick={close}>Concluir</Button>
       </div> : <form className="grid gap-4" onSubmit={e => { e.preventDefault(); void save() }}>
         <Typography variant="h2" id="pin-title">PIN de aprovação</Typography>
-        <p className="text-muted">Com este PIN você aprova, no balcão, um cancelamento ou reembolso de quem não tem essa permissão. Use de 4 a 8 números, sem sequências.</p>
+        <p className="text-muted">4 a 8 números, sem sequências.</p>
         <Field label="Sua senha" type="password" autoComplete="current-password" required value={secret}
           input={{ maxLength: 128 }} onChange={e => setSecret(e.target.value)} />
         <Field label="Novo PIN" type="password" required value={pin} input={pinInput} onChange={e => setPin(digits(e.target.value))} />

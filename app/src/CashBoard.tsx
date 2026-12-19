@@ -38,7 +38,6 @@ function Payment({ order, shiftId, submit, couriers }: { couriers: Courier[]; or
       <h3 className="m-0">Acerto · {couriers.find(c => c.id === courierId)?.name}</h3>
       <div className={ledgerLine}><b>{methods[collection]}</b><strong>{money(order.total)}</strong></div>
       {tendered !== null && <p>Recebido {money(tendered)} · Troco {money(tendered - order.total)}</p>}
-      <p>{collection === "cash" ? "Confira o valor líquido repassado pelo motoboy." : "Confira o comprovante antes de registrar."}</p>
       <Button type="submit" variant="contained" color="primary">Confirmar acerto · {money(order.total)}</Button>
     </form>
   }

@@ -61,7 +61,6 @@ function Editor({ draft, original, online, close, saved }: {
       <div className="grid min-h-0 content-start gap-4 overflow-y-auto overscroll-contain px-[18px] py-3.5 scroll-p-3 max-[660px]:p-3">
         <Field label="Nome da função" required value={name} placeholder="Ex.: Caixa noturno" input={{ maxLength: 40 }}
           onChange={e => setName(e.target.value)} />
-        <p className="text-muted">Marque o que esta função pode fazer. As alterações valem para todas as contas com esta função na próxima ação.</p>
         {(Object.keys(areas) as (keyof typeof areas)[]).map(area => <fieldset key={area} className="m-0 grid min-w-0 gap-1 border-0 border-t border-solid border-rule p-0 pt-3">
           <legend className="float-left mb-1 w-full font-bold">{areas[area]}</legend>
           {permissionList.filter(p => catalog[p].area === area).map(permission => {
@@ -70,14 +69,13 @@ function Editor({ draft, original, online, close, saved }: {
               <Checkbox color="success" checked={granted.includes(permission)} onChange={e => toggle(permission, e.target.checked)} />
               <span className="pt-2.5">
                 <b>{entry.label}</b>{"sensitive" in entry && entry.sensitive && <span className="ml-2 text-[.85rem] font-semibold text-danger">Sensível</span>}
-                <small className="block font-normal text-muted">{entry.description}</small>
               </span>
             </label>
           })}
         </fieldset>)}
       </div>
       <div className="grid max-h-[40dvh] gap-2 overflow-auto border-0 border-t border-solid border-rule px-[18px] py-2.5 max-[660px]:px-3">
-        {queueless && <p className="text-[.94rem] text-warning">Sem “Ver pedidos e clientes”, esta função abre apenas a cozinha. Estoque, caixa e gestão ficam fora de alcance.</p>}
+        {queueless && <p className="text-[.94rem] text-warning">Sem “Ver pedidos e clientes”, esta função abre apenas a cozinha.</p>}
         {risky.length > 0 && <label className={checkLabel}>
           <Checkbox color="error" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />
           <span>Confirmo que esta função pode: <b>{risky.map(p => catalog[p].label).join(", ")}</b>.</span>
@@ -123,7 +121,6 @@ export default function RolesPanel({ data, roleId, online, refresh }: Props) {
       <Button variant="contained" color="primary" disabled={!online || roles.length >= 30}
         onClick={() => setEditing({ draft: { name: "", permissions: ["orders.view"] } })}>Nova função</Button>
     </div>
-    <p>Cada conta usa uma função. Gerente é fixa e mantém todas as permissões para recuperar o acesso.</p>
     {error && <Notice severity="error">{error}</Notice>}
     {roles.map(role => {
       const own = role.id === roleId

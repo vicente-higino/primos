@@ -56,12 +56,11 @@ function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "on
       <Button variant="contained" color="primary" onClick={close}>Concluir</Button>
     </div> : <form className={promptLayout} onSubmit={submit}>
       <Typography variant="h2" id="access-title">{prompt.title}</Typography>
-      <p>{prompt.description}</p>
+      {prompt.description && <p>{prompt.description}</p>}
       {command.action === "add" && <Field label="Usuário" autoComplete="off" value={command.login} required
         input={{ autoCapitalize: "none", minLength: 2, maxLength: 32 }}
         onChange={e => setCommand({ ...command, login: e.target.value.trim().toLowerCase() })} />}
       {(command.action === "add" || command.action === "role") && <SelectField label="Função" value={command.roleId}
-        hint="As permissões de cada função ficam em Gestão · Funções."
         onChange={e => setCommand({ ...command, roleId: Number(e.target.value) })}>
         {roles.filter(role => !role.archived || role.id === command.roleId).map(role =>
           <option key={role.id} value={role.id} disabled={role.archived}>{role.name}{role.system ? " · todas as permissões" : ""}</option>)}
@@ -69,7 +68,7 @@ function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "on
       {(command.action === "add" || command.action === "reset") && <div className="grid gap-2">
         <Field label="Nova senha" id="new-password" type={visible ? "text" : "password"} autoComplete="new-password" disabled={busy}
           input={{ autoCapitalize: "none", spellCheck: false, minLength: 8, maxLength: 128 }}
-          hint="Use de 8 a 128 caracteres. Em branco, a senha será gerada ao confirmar."
+          hint="8 a 128 caracteres. Em branco, gera uma senha."
           action={<Button type="button" className="min-w-[92px]" disabled={busy} aria-controls="new-password"
             onClick={() => setVisible(!visible)}>{visible ? "Ocultar" : "Mostrar"}</Button>}
           value={command.password ?? ""} onChange={event => {
@@ -118,7 +117,6 @@ function PairingCode({ online }: { online: boolean }) {
     <div className={managementRow}>
       <div>
         <Typography variant="h2" id="pairing-title">Parear nova tela</Typography>
-        <small>Na nova tela, informe o nome, a função e o código de pareamento.</small>
       </div>
       {code ? <Button onClick={() => setCode("")}>Ocultar código</Button>
         : <Button variant="contained" color="primary" disabled={!online || busy} onClick={show}>{busy ? "Carregando…" : "Mostrar código"}</Button>}
@@ -127,7 +125,6 @@ function PairingCode({ online }: { online: boolean }) {
       <output aria-label="Código de pareamento" className="mt-4 block select-all bg-[#edf0eb] p-3.5 font-mono text-[clamp(2rem,7vw,3rem)] tabular-nums tracking-[.12em]">
         {code.slice(0, 4)} {code.slice(4)}
       </output>
-      <p>Vale até o servidor reiniciar e some desta tela em 2 minutos. Cada exibição fica no Registro.</p>
     </>}
     {!online && <p role="status">Aguarde a reconexão para mostrar o código.</p>}
     {error && <p role="alert" className="text-danger">{error}</p>}
@@ -167,7 +164,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
       {page === "Equipe" ? <>
         <div className={managementRow}>
           <Typography variant="h2">Contas da equipe</Typography>
-          <Button variant="contained" color="primary" onClick={() => ask({ title: "Adicionar funcionário", description: "Defina o usuário, a função e a senha individual.",
+          <Button variant="contained" color="primary" onClick={() => ask({ title: "Adicionar funcionário", description: "",
             command: { action: "add", login: "", roleId: defaultRole } })}>Adicionar funcionário</Button>
         </div>
         {filter}
@@ -190,7 +187,6 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         </div>)}
       </> : <>
         <Typography variant="h2">Telas pareadas</Typography>
-        <p>Para trocar de estação, revogue a tela e faça o pareamento novamente.</p>
         {filter}
         {devices.map(device => <div key={device.id} className="border-0 border-t border-solid border-rule py-3.5">
           <div className={managementRow}>
@@ -198,7 +194,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
               <small>{device.station ? "KDS · " + stationNames[device.station] : device.terminal ? terminalLabels[device.terminal] : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
             </div>
             <div className={rowActions}>
-              <Button onClick={() => ask({ title: "Renomear dispositivo", description: "Use um nome que identifique a tela no restaurante.",
+              <Button onClick={() => ask({ title: "Renomear dispositivo", description: "",
                 command: { action: "rename", id: device.id, name: device.name } })}>Renomear</Button>
               {!device.current && <Button color="error" className="ms-2 max-[760px]:ms-0 max-[760px]:mt-1.5" onClick={() => ask({ title: "Revogar " + device.name + "?", description: "O dispositivo perderá o acesso até um novo pareamento.",
                 command: { action: "revokeDevice", id: device.id } })}>Revogar tela</Button>}

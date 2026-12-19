@@ -81,7 +81,7 @@ export default function StockDialog({data,operation,options,online,close,stale}:
         {units.map(u=><option key={u}>{u}</option>)}
       </SelectField>
     </>}
-    <p>{source ? "O ingrediente passa a ser reservado pelos pedidos." : "Ingredientes usados nas receitas aparecem na lista acima."} Informe o saldo físico incluindo as reservas dos pedidos em preparo.</p>
+    <p>Saldo físico, com as reservas.</p>
     {amountField}
   </>
   else if (action === "supplier") body = <>
@@ -102,14 +102,12 @@ export default function StockDialog({data,operation,options,online,close,stale}:
     <Field numeric label="Total da compra (R$)" value={total} update={setTotal}/>
     {referenceField}
     {amount > 0 && number(total) > 0 && <strong>{format(number(total)/amount)} R$/{item?.unit}</strong>}
-    <p>O estoque só aumenta ao confirmar o recebimento.</p>
   </>
   else if (purchase) body = <>
     <p>Compra #{purchase.id} · {data.suppliers.find(s=>s.id===purchase.supplierId)?.name} · {money(purchase.total)}</p>
     <strong>Faltam {qty(purchase.quantity-purchase.received)} {item?.unit}</strong>
-    {action === "receipt" ? <>{amountField}{referenceField}
-      <p>Confira a quantidade entregue. O custo médio será atualizado com o valor da compra.</p></>
-      : <><p>O saldo pendente será encerrado. Recebimentos anteriores serão mantidos.</p>{reasonField}</>}
+    {action === "receipt" ? <>{amountField}{referenceField}</>
+      : <><p>O saldo pendente será encerrado.</p>{reasonField}</>}
   </>
   else if (action === "movement") body = <>
     <SelectField label="Operação" value={kind} onChange={e=>setKind(e.target.value as string)}>
@@ -119,7 +117,7 @@ export default function StockDialog({data,operation,options,online,close,stale}:
     {amountField}{reasonField}
   </>
   else if (action === "count") body = <>
-    <p>Conte todas as unidades físicas, inclusive as reservadas.</p>
+    <p>Inclua as unidades reservadas.</p>
     {amountField}
     {item && quantity && Number.isFinite(amount) && <strong>Diferença {qty(amount-item.onHand)} {item.unit}</strong>}
     {reasonField}

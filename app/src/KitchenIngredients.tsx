@@ -51,7 +51,7 @@ export default function KitchenIngredients(props: Props) {
     </span>)}
     {out.length > 0 && <span className={`${tile} bg-[#fdecea] font-semibold text-danger`}>Em falta: {shownOut}</span>}
     {list && !picked.size && !out.length && <span className="text-muted">
-      {props.canEdit && station ? "Escolha em Ingredientes os totais que esta estação acompanha." : "Nenhum ingrediente no resumo."}
+      Nenhum ingrediente no resumo.
     </span>}
     <Button variant="outlined" className="ml-auto min-h-12 px-4" onClick={() => setOpen(true)}>Ingredientes</Button>
     {open && <IngredientsDialog {...props} close={() => setOpen(false)} />}
@@ -134,7 +134,7 @@ function IngredientsDialog({ orders, station, online, ingredients: { list, setLi
       </li>}
     </ul>
     <footer className={`${bar} border-t text-[.9rem] text-muted`}>
-      {canPick ? "Marque os totais que aparecem no resumo da fila e nos pedidos desta estação." : "Quantidades da fila atual."} Sem baixa no estoque.{estimated && " Itens antigos usam estimativas do cardápio."}{canEdit && " Esgotado bloqueia os produtos que dependem do ingrediente."}
+      Sem baixa no estoque.{estimated && " Itens antigos usam estimativas do cardápio."}
     </footer>
   </Modal>
 }

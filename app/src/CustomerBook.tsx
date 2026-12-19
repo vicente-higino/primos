@@ -89,7 +89,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
             value={a.label} onChange={e => change(i,{label:e.target.value})} />
           <Field label="Endereço completo" input={{ maxLength: 240 }} value={a.address} onChange={e => change(i,{address:e.target.value})} />
           <Field label="Referência" input={{ maxLength: 160 }} value={a.reference} onChange={e => change(i,{reference:e.target.value})}
-            hint={a.point ? "Ponto no mapa salvo. Alterar o endereço apaga o ponto." : "Sem ponto no mapa. Ele é salvo no próximo pedido com este endereço."} />
+            hint={a.point ? "Ponto no mapa salvo" : "Sem ponto no mapa"} />
           <Button type="button" color="error" onClick={() => {
             if (!a.address || window.confirm("Remover este endereço do cadastro?"))
               setProfile({...profile,addresses:profile.addresses.filter((_,j) => j !== i)})
@@ -104,7 +104,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
           <Button type="button" onClick={() => setProfile(current)}>Editar cadastro</Button>
         </div>
         <SavedAddresses title="Endereço para entrega" addresses={current.addresses} selected={(_,i) => i === index} choose={(_,i) => setIndex(i)} />
-        {!current.addresses.length && <p>Nenhum endereço salvo. O endereço do próximo pedido pode ser salvo na entrega.</p>}
+        {!current.addresses.length && <p>Nenhum endereço salvo.</p>}
         <h3 className="m-0">Pedidos anteriores ({history.length})</h3>
         {!history.length && <p>Nenhum pedido vinculado.</p>}
         {history.map(o => <details key={o.id} className="border-0 border-t border-solid border-rule pt-3">

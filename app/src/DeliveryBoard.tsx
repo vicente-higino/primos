@@ -69,7 +69,7 @@ function Roster({ couriers, online, access, jobs }: Pick<Props, "couriers" | "ac
       <Button type="submit" variant="contained" color="primary" className="max-[560px]:w-full" disabled={!online || busy || !name.trim()}>Cadastrar motoboy</Button>
     </form>}
     {error && <Notice severity="error">{error}</Notice>}
-    {!couriers.length && <p>Nenhum motoboy cadastrado. O gerente pode adicionar a equipe aqui.</p>}
+    {!couriers.length && <p>Nenhum motoboy cadastrado.</p>}
     {(couriers.length > 4 || query) && <SearchField className={searchClass} label="Buscar motoboy" value={query} update={setQuery} />}
     {query && !visible.length && <p role="status">Nenhum motoboy encontrado.</p>}
     {visible.map(courier => {

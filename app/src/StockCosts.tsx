@@ -17,7 +17,7 @@ export default function StockCosts({menu,stock}:{menu:Menu;stock:StockItem[]}) {
     <SelectField label="Produto" value={item?.id ?? ""} onChange={e=>setProduct(e.target.value as string)}>
       {items.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}
     </SelectField>
-    <p>Margem estimada sobre o preço base com as opções escolhidas. Só inclui o custo dos ingredientes.</p>
+    <p>Só custo dos ingredientes.</p>
     {item ? <Cost key={item.id+":"+menu.version} item={item} items={menu.items} stock={stock}/> : <p>Sem produtos disponíveis.</p>}
   </section>
 }

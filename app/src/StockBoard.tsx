@@ -89,7 +89,7 @@ export default function StockBoard({menu}:{menu:Menu}) {
         <SearchField className="max-w-[480px] flex-[1_1_270px]" label="Buscar ingrediente" value={query} update={setQuery}/>
         <FilterButton className="max-[650px]:flex-[1_1_160px]" pressed={low} onClick={()=>setLow(!low)}>Estoque baixo ({below.length})</FilterButton>
       </div>
-      <p>{options.length ? options.length+" ingredientes de receitas sem controle. Cadastre para reservar automaticamente." : "Todos os ingredientes das receitas estão cadastrados."}</p>
+      <p>{options.length ? options.length+" ingredientes de receitas sem controle." : "Todos os ingredientes das receitas estão cadastrados."}</p>
       {!list.length && <Empty>{items.length?"Nenhum ingrediente neste filtro.":"Cadastre o saldo físico do primeiro ingrediente."}</Empty>}
       {list.map(item=>{
         const free = availableQuantity(item)
