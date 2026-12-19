@@ -54,7 +54,7 @@ npm run db:start
 npm run dev
 ```
 
-Open the address printed by Vite. Pair new screens with the eight-digit code printed by the API. Existing paired screens need the same browser origin to reuse their token. If port 3001 is occupied, add `API_PORT=3301` to `app/.env` before starting both processes. Stop the app before `npm run db:stop`. For external clusters, manage PostgreSQL independently.
+Open the address printed by Vite. Pair new screens with the eight-digit code printed by the API, or show it in **Gestão → Dispositivos** with an account that can manage devices. Existing paired screens need the same browser origin to reuse their token. If port 3001 is occupied, add `API_PORT=3301` to `app/.env` before starting both processes. Stop the app before `npm run db:stop`. For external clusters, manage PostgreSQL independently.
 
 For schema development use Prisma Migrate on a separate development database with shadow database access. Commit reviewed migrations and run `npm run db:generate` after schema changes. On-site, back up PostgreSQL before deploying pending migrations with `npm run db:deploy`.
 

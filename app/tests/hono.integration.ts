@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { createHash, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
@@ -9,7 +9,7 @@ import { roleByName } from "../server/manager.ts"
 test("Hono auth boundaries, session expiry, streaming limit and redacted errors", { skip: !isolated }, async () => {
   const pairingCode = randomUUID()
   const app = createApp({
-    demo: true, tls: true, pairingCodeHash: createHash("sha256").update(pairingCode).digest(),
+    demo: true, tls: true, pairingCode,
     checkDatabase: async () => { throw new Error("private database information") },
   })
   type Headers = Record<string, string>

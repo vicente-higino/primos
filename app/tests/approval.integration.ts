@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { createHash, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
@@ -10,7 +10,7 @@ import { audit, checkout, isolated, manager, sale, setup } from "./operations.ts
 // Milestone 40: counter approval with a personal PIN. Run against a fresh, migrated verify_ database with PRIMOS_TEST=1.
 test("a second employee approves one cancellation with a throttled PIN", { skip: !isolated }, async () => {
   const pairingCode = randomUUID()
-  const app = createApp({ demo: true, tls: true, pairingCodeHash: createHash("sha256").update(pairingCode).digest(), checkDatabase: async () => {} })
+  const app = createApp({ demo: true, tls: true, pairingCode, checkDatabase: async () => {} })
   type Headers = Record<string, string>
   const post = (path: string, headers: Headers, body: unknown) =>
     app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })

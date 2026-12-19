@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { createHash, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { audit, isolated, manager, sale, setup } from "./operations.ts"
 import { db } from "../server/db.ts"
@@ -90,7 +90,7 @@ test("saving delivery customers with the order: new, added, refreshed, races, ro
 
     // HTTP: Delivery terminals look up, save and link; the Totem and pickup orders cannot save.
     const pairingCode = randomUUID()
-    const app = createApp({ demo: true, tls: true, pairingCodeHash: createHash("sha256").update(pairingCode).digest(),
+    const app = createApp({ demo: true, tls: true, pairingCode,
       checkDatabase: async () => undefined })
     const post = (path: string, headers: Record<string, string>, body: unknown) =>
       app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })

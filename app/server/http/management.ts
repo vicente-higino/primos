@@ -56,7 +56,7 @@ function manager(c: RequestContext) {
   return { identity: { login: actor, deviceId, hash: c.var.sessionHash }, access }
 }
 
-export function registerManagement(app: Api, demo: boolean) {
+export function registerManagement(app: Api, demo: boolean, pairingCode: string) {
   app.get("/api/manager", async c => {
     const { identity, access } = manager(c)
     return c.json(await managerData(identity, access))
@@ -67,6 +67,13 @@ export function registerManagement(app: Api, demo: boolean) {
     const result = await manage(parse(management, await readJson(c)), identity)
     ordersChanged()
     return c.json(result)
+  })
+  // Shows this server session's pairing code on a general screen. POST because every reveal is audited.
+  app.post("/api/manager/pairing", async c => {
+    const { actor, deviceId } = operator(c, "devices.manage", true)
+    await db.managementEvent.create({ data: { actor, deviceId, action: "Código de pareamento exibido", target: "Pareamento", detail: "Gestão · Dispositivos" } })
+    ordersChanged()
+    return c.json({ pairingCode })
   })
   // Employees who can cancel or refund set their own counter-approval PIN after re-entering their password.
   app.post("/api/pin", async c => {

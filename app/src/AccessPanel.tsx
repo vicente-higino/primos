@@ -1,8 +1,8 @@
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { terminalLabels } from "./terminals"
-import { useState, type FormEvent } from "react"
-import { changeAccess } from "./api"
+import { useEffect, useState, type FormEvent } from "react"
+import { changeAccess, revealPairingCode } from "./api"
 import type { ManagementCommand, ManagerData, RoleSummary } from "./manager"
 import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
@@ -97,6 +97,43 @@ function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "on
   </Modal>
 }
 
+// The code stays on screen for two minutes at most. Each reveal is recorded in Registro.
+function PairingCode({ online }: { online: boolean }) {
+  const [code, setCode] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  useEffect(() => {
+    if (!code) return
+    const timer = setTimeout(() => setCode(""), 120_000)
+    return () => clearTimeout(timer)
+  }, [code])
+  async function show() {
+    setBusy(true)
+    setError("")
+    try { setCode((await revealPairingCode()).pairingCode) }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível mostrar o código.") }
+    finally { setBusy(false) }
+  }
+  return <section className={`${managementPanel} mb-5`} aria-labelledby="pairing-title">
+    <div className={managementRow}>
+      <div>
+        <Typography variant="h2" id="pairing-title">Parear nova tela</Typography>
+        <small>Na nova tela, informe o nome, a função e o código de pareamento.</small>
+      </div>
+      {code ? <Button onClick={() => setCode("")}>Ocultar código</Button>
+        : <Button variant="contained" color="primary" disabled={!online || busy} onClick={show}>{busy ? "Carregando…" : "Mostrar código"}</Button>}
+    </div>
+    {code && <>
+      <output aria-label="Código de pareamento" className="mt-4 block select-all bg-[#edf0eb] p-3.5 font-mono text-[clamp(2rem,7vw,3rem)] tabular-nums tracking-[.12em]">
+        {code.slice(0, 4)} {code.slice(4)}
+      </output>
+      <p>Vale até o servidor reiniciar e some desta tela em 2 minutos. Cada exibição fica no Registro.</p>
+    </>}
+    {!online && <p role="status">Aguarde a reconexão para mostrar o código.</p>}
+    {error && <p role="alert" className="text-danger">{error}</p>}
+  </section>
+}
+
 export default function AccessPanel({ page, data, login, online, refresh }: Props) {
   const [prompt, ask] = useState<Prompt>()
   const [search, setSearch] = useState("")
@@ -125,6 +162,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
     {!data.events?.length && <p>Nenhuma alteração registrada.</p>}
   </section>
   return <>
+    {page === "Dispositivos" && <PairingCode online={online} />}
     <fieldset className={managementPanel} disabled={!online}>
       {page === "Equipe" ? <>
         <div className={managementRow}>

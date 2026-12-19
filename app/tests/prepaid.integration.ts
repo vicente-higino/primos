@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { createHash, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { audit, isolated, manager, sale, setup } from "./operations.ts"
 import { db } from "../server/db.ts"
@@ -58,7 +58,7 @@ test("orders paid when placed: receipt in the open shift, cash rules, rollback a
 
     // HTTP: a Delivery terminal records Pix as paid. Cash is refused without drawer access; the Totem cannot pay.
     const pairingCode = randomUUID()
-    const app = createApp({ demo: true, tls: true, pairingCodeHash: createHash("sha256").update(pairingCode).digest(),
+    const app = createApp({ demo: true, tls: true, pairingCode,
       checkDatabase: async () => undefined })
     const post = (path: string, headers: Record<string, string>, body: unknown) =>
       app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })

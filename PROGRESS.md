@@ -339,6 +339,16 @@ Owner request: reduce duplicated ingredients. Recipe portions were free text mat
 - [ ] Not checked: returning stock to the old per-size row when cancelling an order placed before the upgrade (consumption is covered); keyboard-only navigation; physical devices.
 - Known limits: the same name and unit now means the same stock item across stations, so pizza and fryer "Cheddar · porção" share a row even though the portions differ (grams would fix this and need the owner's weights). Catalog ingredients cannot be renamed yet. Pizza halves and sizes still hold separate copies of the flavour list.
 
+### Milestone 43 — Pairing code in Gestão (type checked, not tested)
+
+Owner request: show the pairing code in the manager panel so a new screen can be paired without reading the server console.
+
+- [x] `POST /api/manager/pairing` returns the current server session's code to staff with `devices.manage` on a general screen. Each reveal is recorded in Registro as "Código de pareamento exibido". The code itself is never logged.
+- [x] Gestão · Dispositivos has a "Parear nova tela" card. The code stays hidden until "Mostrar código" is tapped, shows in groups of four and hides itself after 2 minutes or when the page changes.
+- [x] `createApp` takes the plain code and hashes it for `/api/pair`. The integration suites pass the code directly.
+- [ ] Not checked: integration suites, the browser at phone and cashier sizes, physical devices.
+- Known limits: the code still changes on every API restart and cannot be rotated from Gestão. Anyone who sees it can pair a general screen until the restart. Revoke unknown screens in Dispositivos.
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
@@ -366,6 +376,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Milestone 43. Managers with `devices.manage` can show the pairing code in Gestão · Dispositivos; each reveal is audited and the code hides after 2 minutes. Server and client type check and lint passed. No tests or browser checks run.
 
 - 2026-12-18 — Applied migration `202612180004_ingredient_catalog` to the restaurant database at the owner's request, after a backup to ignored `app/data/backups/primos-before-202612180004.dump`. Prisma reports the schema up to date. Row counts unchanged (2 ingredients, 19 stock movements, 40 orders, menu version 4), and both existing ingredients (the mineral waters) are tracked. The API was not running and was not restarted. Its next start writes menu version 5, linking every portion and merging the pizza toppings.
 

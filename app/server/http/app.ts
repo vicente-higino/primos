@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { Hono } from "hono"
 import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response"
 import { terminals } from "../../src/terminals.ts"
@@ -38,7 +39,7 @@ const duplicates = new Map([
 ])
 
 export function createApp(options: {
-  demo: boolean; tls: boolean; pairingCodeHash: Buffer; checkDatabase: () => Promise<unknown>
+  demo: boolean; tls: boolean; pairingCode: string; checkDatabase: () => Promise<unknown>
 }) {
   const app = new Hono<Env>()
   const headers = jsonHeaders(options.tls)
@@ -81,7 +82,7 @@ export function createApp(options: {
     return c.json({ ok: true, database: "connected", demo: options.demo, terminals })
   })
   registerBaseMap(app)
-  registerAccess(app, options.pairingCodeHash)
+  registerAccess(app, createHash("sha256").update(options.pairingCode).digest())
   // Hono otherwise maps HEAD to GET, including the long-lived stream.
   app.use("/api/*", async (c, next) => {
     if (c.req.method === "HEAD") return c.notFound()
@@ -97,6 +98,6 @@ export function createApp(options: {
   registerCatalog(app)
   registerOrders(app)
   registerSettlement(app)
-  registerManagement(app, options.demo)
+  registerManagement(app, options.demo, options.pairingCode)
   return app
 }

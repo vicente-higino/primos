@@ -221,6 +221,10 @@ export function changeAccess(command: ManagementCommand) {
   return request<{ secret?: string }>("/api/manager", { method: "POST", body: JSON.stringify(command) })
 }
 
+export function revealPairingCode() {
+  return request<{ pairingCode: string }>("/api/manager/pairing", { method: "POST" })
+}
+
 export function deliveryCommand(command: DeliveryCommand) {
   return request("/api/delivery", { method: "POST", body: JSON.stringify(command) })
 }

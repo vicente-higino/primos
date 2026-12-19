@@ -7,7 +7,7 @@ import { networkInterfaces } from "node:os"
 import { closeStreams } from "./live.ts"
 import { createServer as createHttpServer } from "node:http"
 import { createServer as createHttpsServer } from "node:https"
-import { createHash, randomInt } from "node:crypto"
+import { randomInt } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, extname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -40,7 +40,6 @@ if (tlsCertPath && (!existsSync(tlsCertPath) || !existsSync(tlsKeyPath))) {
   throw new Error("The configured TLS certificate or private key file does not exist")
 }
 const pairingCode = String(randomInt(0, 100_000_000)).padStart(8, "0")
-const pairingCodeHash = createHash("sha256").update(pairingCode).digest()
 
 const state = await db.serviceState.findUnique({ where: { id: 1 } })
 if (!state) throw new Error("Run npm run db:import or npm run db:demo before starting the API.")
@@ -48,7 +47,7 @@ const demo = state.origin === "demo"
 await ensureMenu()
 
 const app = createApp({
-  demo, pairingCodeHash, tls: Boolean(tlsCertPath),
+  demo, pairingCode, tls: Boolean(tlsCertPath),
   checkDatabase: () => db.serviceState.findUniqueOrThrow({ where: { id: 1 } }),
 })
 const handleHono = getRequestListener(app.fetch, { overrideGlobalObjects: false })
