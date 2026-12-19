@@ -416,6 +416,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-19 — Kitchen ingredient panel shows only relevant ingredients (owner request). Ingredients carry the stations where recipes prepare them. A KDS screen lists only its own (Chapa 19 of 78; Fritura 4, Bebidas 11, Cachorro-quente 18, Pizza 29, Embalagem 18), and Cozinha follows its station filter, with "Todas" listing every ingredient a product uses. Ingredients no product uses never appear in the kitchen. Cardápio still lists everything. Type check, lint and build passed. Browser pane at 375×812 on a disposable database: Chapa KDS showed its 19, Cozinha Todas 78 and Fritura 4, no overflow. Test databases dropped. No migration.
+
 - 2026-12-19 — Applied migration `202612190001_ingredient_archive` to the restaurant database at the owner's request, after a backup to ignored `app/data/backups/primos-before-202612190001.dump`. Prisma reports the schema up to date. Counts unchanged: 78 ingredients (2 tracked, none Esgotado, none hidden or merged), menu version 55, 40 orders, 56 audit events. The API was running during the additive change and still answered /api/health with 200. It was not restarted.
 
 - 2026-12-19 — Milestone 44 software verified in the browser: add, hide, show and merge ingredients from the Ingredientes tab. Fixed the list staying on an empty Ocultos view. The migration is not applied to the restaurant database.

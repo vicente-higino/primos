@@ -33,9 +33,13 @@ export async function ingredientEntries(): Promise<IngredientEntry[]> {
     const {items} = await currentMenu(tx)
     // Merged ingredients leave the list; hidden ones stay for "Ocultos".
     const rows = await tx.ingredient.findMany({where:{mergedIntoId:null},select:{id:true,name:true,unit:true,available:true,tracked:true,archivedAt:true},orderBy:{name:"asc"}})
-    return rows.map(({archivedAt,...r}) => ({...r,hidden:!!archivedAt,unit:r.unit as Unit,products:items.filter(item => [...item.parts,
-      ...item.groups.flatMap(g => g.options.flatMap(o => o.parts)),...item.extras.flatMap(e => e.parts)]
-      .some(p => p.ingredientId === r.id)).map(item => item.name)}))
+    const portions = items.map(item => ({name:item.name,parts:[...item.parts,
+      ...item.groups.flatMap(g => g.options.flatMap(o => o.parts)),...item.extras.flatMap(e => e.parts)]}))
+    return rows.map(({archivedAt,...r}) => {
+      const uses = portions.map(item => ({...item,parts:item.parts.filter(p => p.ingredientId === r.id)})).filter(item => item.parts.length)
+      return {...r,hidden:!!archivedAt,unit:r.unit as Unit,products:uses.map(item => item.name),
+        stations:[...new Set(uses.flatMap(item => item.parts.map(p => p.station)))]}
+    })
   }, { isolationLevel:"RepeatableRead" })
 }
 

@@ -95,7 +95,7 @@ export default function KitchenDisplay({ notices, station, orders, clock, online
     </Summary>
     {notices}
     <Demand orders={orders} station={station} large />
-    <MissingIngredients online={online} large />
+    <MissingIngredients online={online} station={station} large />
     <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4" aria-label={`Fila de ${stationNames[station]} por prazo`}>
       {orders.map(order => <Ticket key={order.id} order={order} station={station} clock={clock} online={online} />)}
       {!orders.length && <Empty>{online ? "Nenhum pedido pendente nesta estação." : "Fila indisponível"}</Empty>}
