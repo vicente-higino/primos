@@ -339,14 +339,15 @@ Owner request: reduce duplicated ingredients. Recipe portions were free text mat
 - [ ] Not checked: returning stock to the old per-size row when cancelling an order placed before the upgrade (consumption is covered); keyboard-only navigation; physical devices.
 - Known limits: the same name and unit now means the same stock item across stations, so pizza and fryer "Cheddar · porção" share a row even though the portions differ (grams would fix this and need the owner's weights). Catalog ingredients cannot be renamed yet. Pizza halves and sizes still hold separate copies of the flavour list.
 
-### Milestone 43 — Pairing code in Gestão (type checked, not tested)
+### Milestone 43 — Pairing code in Gestão (software verified)
 
 Owner request: show the pairing code in the manager panel so a new screen can be paired without reading the server console.
 
 - [x] `POST /api/manager/pairing` returns the current server session's code to staff with `devices.manage` on a general screen. Each reveal is recorded in Registro as "Código de pareamento exibido". The code itself is never logged.
 - [x] Gestão · Dispositivos has a "Parear nova tela" card. The code stays hidden until "Mostrar código" is tapped, shows in groups of four and hides itself after 2 minutes or when the page changes.
 - [x] `createApp` takes the plain code and hashes it for `/api/pair`. The integration suites pass the code directly.
-- [ ] Not checked: integration suites, the browser at phone and cashier sizes, physical devices.
+- [x] Verification: 32 unit tests and all 15 integration suites passed, each on its own fresh migrated `verify_` database. Type check, lint and build passed (existing Vite chunk size warning). Browser pane on a disposable demo database at 1024×768 and 375×812: the revealed code matched the server's, Ocultar hides it, Registro lists the reveal, buttons are 48 px tall and nothing overflows. From the same screen, a Caixa account got 403 without the code, no staff session 428 and no device token 401. All test databases were dropped.
+- [ ] Not checked: the 2-minute auto-hide, a Caixa or Delivery terminal calling the route (the general-screen check covers it), keyboard-only navigation, physical devices.
 - Known limits: the code still changes on every API restart and cannot be rotated from Gestão. Anyone who sees it can pair a general screen until the restart. Revoke unknown screens in Dispositivos.
 
 ## Deferred until the owner is satisfied with core functionality
@@ -376,6 +377,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Verified Milestone 43. Unit tests, all 15 integration suites, build and a browser pass of the pairing card at desktop and phone sizes passed, including the Registro entry and refusals for Caixa, a missing session and an unpaired request. Auto-hide timing and physical devices were not checked.
 
 - 2026-12-18 — Cardápio: **Disponível / Esgotado / Arquivado** moved out of the product editor onto each product row (owner request), so availability changes with one tap. Each tap publishes the product right away with the usual version check. All rows are disabled until the new revision arrives, so quick taps never send a stale version. Errors show under the row. "Sem estoque" and "Falta componente" now appear as a warning under the product name. **Editar** is a separate 48 px button. Fixed in `ChoiceGroup`: a pressed button kept a grey label while disabled (offline or while publishing), so pressed labels now stay white everywhere. Type check, lint and build passed. Browser pane on a disposable database at 375×812, 320×640, 768×1024 and 1280×800: marking X-tudo Esgotado and back published versions 2 and 3, pressed states were correct, the editor no longer shows the choice, there was no horizontal overflow and the smallest button was 48 px. No tests run, and none were added.
 
