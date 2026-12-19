@@ -8,8 +8,9 @@ import { normalize } from "../src/search.ts"
  * city and CEP: never names, phones, order data or pins. The owner accepted that storing these
  * coordinates and showing them on the OpenStreetMap tiles goes against Google's terms.
  */
-const key = process.env.GOOGLE_MAPS_API_KEY?.trim()
-const dailyLimit = Number(process.env.GOOGLE_GEOCODER_DAILY_LIMIT) || 300
+// Read at lookup time: app/.env may be loaded after this module.
+const apiKey = () => process.env.GOOGLE_MAPS_API_KEY?.trim()
+const dailyLimit = () => Number(process.env.GOOGLE_GEOCODER_DAILY_LIMIT) || 300
 let day = ""
 let used = 0
 
@@ -39,14 +40,14 @@ function usable(result: Result, row: AddressMatch, number: string) {
   return Math.hypot((lng - row.point.lng) * 111 * Math.cos(lat * Math.PI / 180), (lat - row.point.lat) * 111) < 3
 }
 
-async function geocode(row: AddressMatch, number: string, cep?: string) {
+async function geocode(key: string, row: AddressMatch, number: string, cep?: string) {
   const today = new Date().toISOString().slice(0, 10)
   if (today !== day) { day = today; used = 0 }
-  if (used >= dailyLimit) return
+  if (used >= dailyLimit()) return
   used++
   const address = [row.street + ", " + number.trim(), row.district, row.city, cep].filter(Boolean).join(" - ")
   const url = new URL("https://maps.googleapis.com/maps/api/geocode/json")
-  url.search = new URLSearchParams({ address, components: "country:BR", region: "br", language: "pt-BR", key: key! }).toString()
+  url.search = new URLSearchParams({ address, components: "country:BR", region: "br", language: "pt-BR", key }).toString()
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(4000) })
     const body = response.ok ? await response.json() as { status?: string; results?: Result[] } : undefined
@@ -62,7 +63,8 @@ async function geocode(row: AddressMatch, number: string, cep?: string) {
 /** Replaces the first row's street or estimated point with Google's position for the number, when found. */
 export async function withGoogle(rows: AddressMatch[], number: string, cep?: string) {
   const [first] = rows
+  const key = apiKey()
   if (!key || !first || !missing(first, number)) return rows
-  const point = await geocode(first, number, cep)
+  const point = await geocode(key, first, number, cep)
   return point ? [{ ...first, number: number.trim(), point, source: "google" as const, label: undefined }, ...rows.slice(1)] : rows
 }
