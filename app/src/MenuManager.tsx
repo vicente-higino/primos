@@ -40,9 +40,10 @@ type Edit = { item: MenuItem; version: number; group?: string }
 function duplicateProduct(item: MenuItem, items: MenuItem[]): MenuItem {
   const options = (list: Option[]) => copyOptions(list, item.station, item.station)
   return { ...item, id: "", name: copyLabel(item.name, items.map(p => p.name)), availability: "active",
-    stockOut: undefined, missing: undefined,
+    stockOut: undefined, missing: undefined, extrasSamePrices: undefined,
     // Linked groups stay linked in the copy; the rest become its own.
-    groups: item.groups.map(g => g.linkId ? g : { ...g, options: options(g.options) }), extras: options(item.extras) }
+    groups: item.groups.map(g => g.linkId ? g : { ...g, options: options(g.options) }),
+    extras: item.extrasLinkId ? item.extras : options(item.extras) }
 }
 
 function ProductEditor({ edit, menu, close, online, duplicate }: {

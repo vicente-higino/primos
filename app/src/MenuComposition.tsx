@@ -4,7 +4,7 @@ import { normalize } from "./search"
 import { stations, type Station } from "./domain"
 import { stationNames } from "./ticketLabels"
 import { usesHalves } from "./recipes"
-import { copyGroup, copyOptions, linkedProducts, newLinkId } from "./menuGroups"
+import { copyGroup, copyOptions, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
@@ -236,9 +236,15 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
     if (clash.length) setImportError("Já existe um grupo com o nome " + clash.map(n => "“" + n + "”").join(", ") + ".")
     update(next, [...keys, ...next.slice(groups.length).map(freshKey)])
   }
+  const [extrasMode, setExtrasMode] = useState<"copy" | "link">("copy")
+  const extrasShared = linkedExtras(item, items)
   function importExtras(productId: string) {
     const source = sources.find(p => p.id === productId)
     if (!source) return
+    if (extrasMode === "link") {
+      patch({ extras: linkExtras(item, source), limit: source.limit, halfExtras: usesHalves(source), extrasLinkId: source.extrasLinkId ?? newLinkId() })
+      return
+    }
     const taken = item.extras.map(o => o.label.trim().toLowerCase())
     const fresh = copyOptions(source.extras, source.station, item.station).filter(o => !taken.includes(o.label.trim().toLowerCase()))
     patch({ extras: [...item.extras, ...fresh], limit: item.limit || source.limit,
@@ -287,16 +293,27 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
       {importError && <p className="col-span-full m-0 text-danger" role="alert">{importError}</p>}
     </div>
     <details className="my-2">
-      <summary className={editorSummary}>Adicionais por quantidade · {item.extras.length}</summary>
+      <summary className={editorSummary}>Adicionais por quantidade · {item.extras.length}{extrasShared.length > 0 && " · Vinculado"}</summary>
       <Field label="Limite de adicionais" type="number" required={!!item.extras.length} value={item.limit || ""}
         input={{ inputMode: "numeric", min: 1, max: 30 }} onChange={e => patch({ limit: Number(e.target.value) })} />
       <label className={checkLabel}><Checkbox color="success" checked={usesHalves(item)} onChange={e => patch({ halfExtras: e.target.checked })} /> Cobrar por metade de pizza</label>
+      {extrasShared.length > 0 && <div className="my-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#eef3f8] p-2.5">
+        <span className="[overflow-wrap:anywhere]">Vinculado a {extrasShared.map(p => p.name).join(", ")}</span>
+        <Button type="button" className={groupAction} onClick={() =>
+          patch({ extrasLinkId: undefined, extrasSamePrices: undefined, extras: copyOptions(item.extras, item.station, item.station) })}>Desvincular</Button>
+        <label className={`${checkLabel} basis-full`}><Checkbox color="success" checked={!!item.extrasSamePrices}
+          onChange={e => patch({ extrasSamePrices: e.target.checked || undefined })} />Mesmo preço em todos</label>
+      </div>}
       <OptionList primary={item.station} options={item.extras} update={extras => patch({ extras, limit: item.limit || 1 })} />
-      {withExtras.length > 0 && <PlainSelect fullWidth className="mt-2" label="Copiar adicionais de outro produto" value=""
-        onChange={e => importExtras(e.target.value as string)}>
-        <option disabled value="">Copiar adicionais de outro produto</option>
-        {withExtras.map(p => <option key={p.id} value={p.id}>{p.name} · {p.extras.length}</option>)}
-      </PlainSelect>}
+      {withExtras.length > 0 && <div className="mt-2 grid gap-2">
+        <ChoiceGroup compact label="Adicionais de outro produto" value={extrasMode} change={setExtrasMode} options={importModes} />
+        <PlainSelect fullWidth label={extrasMode === "copy" ? "Copiar adicionais de outro produto" : "Vincular adicionais de outro produto"} value=""
+          onChange={e => importExtras(e.target.value as string)}>
+          <option disabled value="">{extrasMode === "copy" ? "Copiar adicionais de outro produto" : "Vincular adicionais de outro produto"}</option>
+          {withExtras.map(p => <option key={p.id} value={p.id} disabled={extrasMode === "link" && !!item.extrasLinkId && p.extrasLinkId === item.extrasLinkId}>
+            {p.name} · {p.extras.length}{p.extrasLinkId && " · Vinculado"}</option>)}
+        </PlainSelect>
+      </div>}
     </details>
   </section>
 }

@@ -1,4 +1,4 @@
-import type { Group, MenuItem, Option } from "./catalog.ts"
+import type { Group, MenuItem, Option, Portion } from "./catalog.ts"
 import type { Station } from "./domain.ts"
 
 /** A free name for a copy: “Molho (cópia)”, then “Molho (cópia 2)”. */
@@ -39,15 +39,45 @@ function linkedGroup(group: Group, product: MenuItem) {
     || (!g.linkId && g.options.some(o => group.options.some(m => m.id && m.id === o.id))))
 }
 
+/** Other products sharing this product's linked add-ons, including an unlinked product it is about to link. */
+export function linkedExtras(item: MenuItem, items: MenuItem[]) {
+  if (!item.extrasLinkId) return []
+  return items.filter(p => p.id !== item.id && (p.extrasLinkId === item.extrasLinkId
+    || (!p.extrasLinkId && p.extras.some(o => item.extras.some(m => m.id && m.id === o.id)))))
+}
+
+/** What linked add-ons share, leaving out each product's prices and quantities. */
+export function extrasShape(item: Pick<MenuItem, "extras" | "limit" | "halfExtras">) {
+  return JSON.stringify({ limit: item.limit, halfExtras: !!item.halfExtras,
+    extras: item.extras.map(({ price: _p, stockOut: _s, parts, ...o }) => ({ ...o, parts: parts.map(({ amount: _a, ...p }) => p) })) })
+}
+
+const samePortion = (a: Portion, b: Portion) => a.ingredientId !== undefined && b.ingredientId !== undefined ? a.ingredientId === b.ingredientId : a.name === b.name
+
+/**
+ * Add-ons for linking `item` to `source`: the source's list and IDs. An add-on this product already has under the
+ * same name keeps its price and ingredient quantities, so pizza sizes keep their scaling.
+ */
+export function linkExtras(item: MenuItem, source: MenuItem): Option[] {
+  return source.extras.map(({ stockOut: _s, ...o }) => {
+    const mine = item.extras.find(m => m.label.trim().toLowerCase() === o.label.trim().toLowerCase())
+    return mine ? { ...o, price: mine.price, parts: o.parts.map(p => { const own = mine.parts.find(q => samePortion(q, p)); return own ? { ...p, amount: own.amount } : p }) } : o
+  })
+}
+
 /**
  * Asks before publishing `item` when its linked groups would change other products.
  * Returns whether to go ahead.
  */
 export function confirmLinked(item: MenuItem, items: MenuItem[]) {
-  const reached = [...new Set(item.groups.flatMap(group => linkedProducts(group, item, items)
+  const extraPrices = (p: MenuItem) => JSON.stringify(p.extras.map(o => [o.id, o.price]))
+  const reached = [...new Set([...item.groups.flatMap(group => linkedProducts(group, item, items)
     .filter(link => linkedShape(link.group) !== linkedShape(group) || (group.samePrices && optionPrices(link.group) !== optionPrices(group)))
-    .map(link => link.product.name)))]
+    .map(link => link.product.name)),
+    ...linkedExtras(item, items).filter(p => extrasShape(p) !== extrasShape(item) || (item.extrasSamePrices && extraPrices(p) !== extraPrices(item)))
+      .map(p => p.name)])]
   const prices = item.groups.some(group => group.samePrices && linkedProducts(group, item, items).length)
+    || (!!item.extrasSamePrices && linkedExtras(item, items).length > 0)
   return !reached.length || window.confirm((prices ? "Os grupos vinculados e seus preços também mudam em: " : "Os grupos vinculados também mudam em: ")
     + reached.join(", ") + ".")
 }

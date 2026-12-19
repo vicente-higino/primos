@@ -240,6 +240,27 @@ function relink(item: MenuItem, source: MenuItem, sync: Set<string>): MenuItem {
   return { ...item, groups }
 }
 
+/**
+ * Carries the published product's linked add-ons to every other product in the link, or to the unlinked product whose
+ * add-ons it took. Names, ingredients, stations, limit and half pricing follow the source. Each product keeps its prices,
+ * unless `sync`, and its quantity of each ingredient it already had on that add-on.
+ */
+function relinkExtras(item: MenuItem, source: MenuItem, sync: boolean): MenuItem {
+  const linkId = source.extrasLinkId
+  if (!linkId || item === source) return item
+  const member = item.extrasLinkId === linkId
+    || (item.extrasLinkId === undefined && item.extras.some(o => source.extras.some(s => s.id && s.id === o.id)))
+  if (!member) return item
+  const same = (a: Portion, b: Portion) => a.ingredientId !== undefined ? a.ingredientId === b.ingredientId : a.name === b.name
+  const extras = source.extras.map(o => {
+    const mine = item.extras.find(m => m.id === o.id)
+    return { ...o, price: sync || !mine ? o.price : mine.price,
+      parts: o.parts.map(p => { const own = mine?.parts.find(q => same(q, p)); return own ? { ...p, amount: own.amount } : p }) }
+  })
+  const next = { ...item, extras, limit: source.limit, halfExtras: source.halfExtras, extrasLinkId: linkId }
+  return JSON.stringify(next) === JSON.stringify(item) ? item : next
+}
+
 function check(valid: unknown, message: string): asserts valid {
   if (!valid) throw new MenuInvalid(message)
 }
@@ -300,6 +321,12 @@ function lendable(others: MenuItem[], linkId: string) {
   return ids
 }
 
+/** Add-on IDs a linked product may reuse: those of the same link, or of an unlinked product it is linking. */
+function lendableExtras(others: MenuItem[], linkId: string) {
+  return new Set(others.filter(item => item.extrasLinkId === undefined || item.extrasLinkId === linkId)
+    .flatMap(item => item.extras.flatMap(o => o.id ? [o.id] : [])))
+}
+
 function updateProduct(input: Record<string, unknown>, previous: MenuItem | undefined, others: MenuItem[]): MenuItem {
   const name = text(input.name)
   const category = text(input.category)
@@ -321,8 +348,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
   const ids = new Set([...item.extras, ...item.groups.flatMap(g => g.options)].map(o => o.id))
   // Each option ID appears once per product: one of its own, or one lent by the link its group joins.
   const seen = new Set<string>()
-  function options(value: unknown, linkId?: string): Option[] {
-    const lent = linkId ? lendable(others, linkId) : undefined
+  function options(value: unknown, lent?: Set<string>): Option[] {
     const parsed = list(value, 80).map(raw => {
       check(record(raw), "Opção inválida.")
       const id = raw.id ?? randomUUID()
@@ -342,7 +368,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
     check(!/^[+#@-]/.test(label) && !(label in Object.prototype), "Nome de grupo reservado.")
     const linkId = raw.linkId
     check(linkId === undefined || (typeof linkId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(linkId)), "Vínculo de grupo inválido.")
-    const choices = options(raw.options, linkId)
+    const choices = options(raw.options, linkId ? lendable(others, linkId) : undefined)
     check(choices.length, "Inclua pelo menos uma opção em cada grupo.")
     check(raw.halves === undefined || typeof raw.halves === "boolean", "Grupo inválido.")
     const halves = raw.halves === true
@@ -359,7 +385,11 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
     "Com um grupo meio a meio, os nomes 1ª metade e 2ª metade ficam reservados.")
   unique(groups.map(group => group.label))
   unique(groups.flatMap(group => group.linkId ? [group.linkId] : []))
-  const extras = options(input.extras ?? item.extras)
+  // Without new add-ons the link stays as it was; sending add-ons without a link unlinks them.
+  const extrasLink = input.extras === undefined && input.extrasLinkId === undefined ? item.extrasLinkId : input.extrasLinkId
+  check(extrasLink === undefined || (typeof extrasLink === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(extrasLink)), "Vínculo de adicionais inválido.")
+  const extras = options(input.extras ?? item.extras, extrasLink ? lendableExtras(others, extrasLink) : undefined)
+  const extrasLinkId = extras.length ? extrasLink : undefined
   const halfExtras = input.halfExtras === undefined ? usesHalves(item) : input.halfExtras
   check(typeof halfExtras === "boolean", "Formato de adicionais inválido.")
   const limit = extras.length ? bounded(input.limit ?? item.limit, 1, 30) : 0
@@ -375,7 +405,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
   check(positive({ base, prices, groups }), "O preço final deve ser positivo em todos os canais.")
   // Only combos carry components; an empty list is left out so "is a combo" checks read true only for combos.
   return { ...item, name, category, station, availability, minutes, base, prices, parts, removable, groups, extras,
-    components: components.length ? components : undefined, routes, limit, halfExtras }
+    components: components.length ? components : undefined, routes, limit, halfExtras, extrasLinkId }
 }
 
 /** Rename an ingredient, or change its unit while Estoque does not track it, and republish recipes with the new name. */
@@ -422,7 +452,7 @@ export async function publish(input: unknown, deviceId: string) {
     check(!items.some(item => item !== previous && item.name.toLowerCase() === next.name.toLowerCase()), "Nome de produto já utilizado.")
     const sync = samePrices(product.groups)
     const updated = (previous ? items.map(item => item === previous ? next : item) : [...items, next])
-      .map(item => item === next ? item : relink(item, next, sync))
+      .map(item => item === next ? item : relinkExtras(relink(item, next, sync), next, product.extrasSamePrices === true))
     for (const parent of updated) {
       for (const component of parent.components ?? []) {
         const child = updated.find(i => i.id === component.productId)

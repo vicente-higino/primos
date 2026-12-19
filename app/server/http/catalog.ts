@@ -24,6 +24,7 @@ const publication = z.object({
     removable: z.array(z.string()).optional(), routes: z.array(station).optional(),
     extras: options.optional(), halfExtras: z.boolean().optional(), limit: z.int().optional(),
     optionPrices: z.record(z.string(), z.number()).optional(),
+    extrasLinkId: z.string().optional(), extrasSamePrices: z.boolean().optional(),
     groups: z.array(z.object({
       label: z.string(), options, min: z.int().optional(), max: z.int().optional(), defaultLabel: z.string().optional(),
       linkId: z.string().optional(), samePrices: z.boolean().optional(), halves: z.boolean().optional(),

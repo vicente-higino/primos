@@ -37,6 +37,13 @@ export type Product = {
 }
 
 export type MenuItem = Product & {
+  /**
+   * Linked add-ons: products sharing it have the same add-ons (names, ingredients, stations), limit and half pricing.
+   * Each keeps its own prices and ingredient quantities, so pizza sizes keep their scaling.
+   */
+  extrasLinkId?: string
+  /** Sent on publish only: apply this product's add-on prices to every product in the link. Never stored. */
+  extrasSamePrices?: boolean
   stockOut?: boolean
   /** Removable ingredients marked Esgotado: the product goes out without them. */
   missing?: string[]
