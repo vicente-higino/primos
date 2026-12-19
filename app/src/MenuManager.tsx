@@ -2,7 +2,8 @@ import { useLive } from "./live"
 import SearchField from "./SearchField"
 import IngredientBoard from "./IngredientBoard"
 import GroupBoard from "./GroupBoard"
-import { normalize } from "./search"
+import { searchTerms } from "./search"
+import { matchesProduct, productHits } from "./productSearch"
 import { ChoiceEditor, Components, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
 import { confirmLinked, copyLabel, copyOptions } from "./menuGroups"
 import { useState, type FormEvent } from "react"
@@ -181,7 +182,8 @@ export default function MenuManager({ menu }: { menu: Menu }) {
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("")
   const categories = [...new Set(menu.items.map(item => item.category))]
-  const results = menu.items.filter(item => (!category || category === item.category) && normalize(item.name).includes(normalize(search.trim())))
+  const terms = searchTerms(search)
+  const results = menu.items.filter(item => (!category || category === item.category) && matchesProduct(item, menu.items, terms))
   return <main className="mx-auto my-7 w-[min(92%,1100px)] max-[660px]:mt-[18px]">
     <PageHeading title="Cardápio" className="max-[660px]:[&_h1]:basis-full">
       {tab === "Produtos" && <>
@@ -198,7 +200,7 @@ export default function MenuManager({ menu }: { menu: Menu }) {
     {tab === "Ingredientes" && <IngredientBoard online={online} stockVersion={menu.stockVersion} menuVersion={menu.version} />}
     {tab === "Produtos" && <>
     <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 max-[660px]:grid-cols-1">
-      <SearchField label="Buscar produto" value={search} update={setSearch} />
+      <SearchField label="Buscar produto, ingrediente, opção ou preço" value={search} update={setSearch} />
       <PlainSelect value={category} label="Filtrar categoria" onChange={event => setCategory(event.target.value as string)}>
         <option value="">Todas as categorias</option>
         {categories.map(name => <option key={name}>{name}</option>)}
@@ -215,6 +217,8 @@ export default function MenuManager({ menu }: { menu: Menu }) {
         <button type="button" tabIndex={-1} disabled={!online} onClick={open} className={`${plainTap} text-left font-semibold`}>{item.name}
           <small className="block font-normal text-muted">{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small>
           {warning && <small className="block font-semibold text-danger">{warning}</small>}
+          {(() => { const hits = productHits(item, terms); return hits.length > 0 &&
+            <small className="block font-semibold text-ok">Encontrado em: {hits.slice(0, 4).join(", ")}{hits.length > 4 && " e mais " + (hits.length - 4)}</small> })()}
         </button>
         <ChoiceGroup compact label={"Disponibilidade de " + item.name} value={shown === "archived" ? "" : shown} change={choice => void setAvailability(item, choice)}
           disabled={!online || busy} options={availabilityOptions}
