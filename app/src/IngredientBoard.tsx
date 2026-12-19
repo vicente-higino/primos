@@ -144,7 +144,9 @@ export default function IngredientBoard({ online, stockVersion, menuVersion }: {
   const edit = menuVersion !== undefined
   const visible = list.filter(entry => !entry.hidden)
   const hidden = list.filter(entry => entry.hidden)
-  const showing = edit && hiddenView ? hidden : visible
+  // Back to Ativos once nothing is hidden, instead of an empty list.
+  const viewHidden = edit && hiddenView && hidden.length > 0
+  const showing = viewHidden ? hidden : visible
   const out = visible.filter(entry => !entry.available).length
   const results = showing.filter(entry => normalize(entry.name).includes(normalize(search.trim())))
   return <section className="grid gap-3">
@@ -152,11 +154,11 @@ export default function IngredientBoard({ online, stockVersion, menuVersion }: {
       <SearchField label="Buscar ingrediente" value={search} update={setSearch} />
       {edit && <Button variant="contained" color="primary" className="min-h-12" disabled={!online} onClick={() => setCreating(true)}>Novo ingrediente</Button>}
     </div>
-    {edit && (hidden.length > 0 || hiddenView) && <FilterGroup label="Ingredientes">
-      <FilterButton pressed={!hiddenView} count={visible.length} onClick={() => setHiddenView(false)}>Ativos</FilterButton>
-      <FilterButton pressed={hiddenView} count={hidden.length} onClick={() => setHiddenView(true)}>Ocultos</FilterButton>
+    {edit && hidden.length > 0 && <FilterGroup label="Ingredientes">
+      <FilterButton pressed={!viewHidden} count={visible.length} onClick={() => setHiddenView(false)}>Ativos</FilterButton>
+      <FilterButton pressed={viewHidden} count={hidden.length} onClick={() => setHiddenView(true)}>Ocultos</FilterButton>
     </FilterGroup>}
-    <span role="status" className="text-muted">{hiddenView && edit ? results.length + " de " + hidden.length + " ocultos" : results.length + " de " + visible.length + " ingredientes · " + out + " em falta"}</span>
+    <span role="status" className="text-muted">{viewHidden ? results.length + " de " + hidden.length + " ocultos" : results.length + " de " + visible.length + " ingredientes · " + out + " em falta"}</span>
     <div>
       {results.map(entry => {
         const shown = busy === entry.id ? (entry.available ? "soldOut" : "active") : entry.available ? "active" : "soldOut"
