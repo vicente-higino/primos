@@ -169,10 +169,10 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
     if (result.removed) setRemoved(result.removed)
     update(result.lines)
   }
-  // Tapping a product again adds one more to its plain, complete line; customised lines stay separate versions.
+  // Tapping a product again adds one more to its untouched line, even before required choices; customised lines stay separate versions.
   function repeatable(productId: string) {
     const line = plainLine(lines, productId)
-    return line && line.quantity < 1000 && !previewLine(line, menuItems).missing.length ? line : undefined
+    return line && line.quantity < 1000 ? line : undefined
   }
   function add(item: MenuItem) {
     const same = repeatable(item.id)

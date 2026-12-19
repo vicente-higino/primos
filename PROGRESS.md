@@ -418,6 +418,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-19 — Repeat taps now merge pizzas, cachorros and other products with required choices too (owner report). The rule from the previous entry skipped lines with a required choice still missing, and those products start that way. An untouched line now merges whether or not its choices are made, and a choice made afterwards applies to the whole quantity. To get different flavours, choose the first one before tapping again or lower the quantity. Type check and lint passed. No browser check run.
+
 - 2026-12-19 — Tapping a product again while ordering adds one to its existing line instead of a new line (owner request). This applies in Novo pedido, the kiosk and order corrections. Only a plain line merges: same product, no option changes, no kitchen note and no required choice still missing. Once a line is customised, the next tap starts a new version as before. The card reads "+ Mais um · N no pedido" while it would merge, and a merge keeps the operator on the menu. The 100-line limit no longer blocks a tap that only raises a quantity. Known limit: explicitly picking an option's default value counts as a change. Type check and lint passed. No browser check run.
 
 - 2026-12-19 — The kitchen ingredient strip shows a checked ingredient only while an order in the queue needs it, instead of a grey 0 (owner request). The hint to pick ingredients appears only when the station has none checked. "Em falta" still lists Esgotado ingredients with no orders, and the dialog's Todos and Em falta filters still list every station ingredient so Esgotado can be marked ahead of time. Type check and lint passed. No browser check run.
