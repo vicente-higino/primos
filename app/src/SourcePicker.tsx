@@ -2,12 +2,13 @@ import { useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import SearchField from "./SearchField"
-import { normalize } from "./search"
+import { matchesAll, searchTerms } from "./search"
 import { modalHeading } from "./styles"
 import { CloseButton, Modal } from "./ui"
 
 export type SourceAction = { label: string; run: () => void; disabled?: boolean }
-export type SourceRow = { key: string; label: string; detail: string; note?: string; actions: SourceAction[] }
+/** `search`: more text the search may match, such as option names and ingredients. */
+export type SourceRow = { key: string; label: string; detail: string; note?: string; search?: string; actions: SourceAction[] }
 export type SourceSection = { key: string; title?: string; actions?: SourceAction[]; rows: SourceRow[] }
 
 /**
@@ -18,10 +19,10 @@ export default function SourcePicker({ title, search, sections, close }: {
   title: string; search: string; sections: SourceSection[]; close: () => void
 }) {
   const [query, setQuery] = useState("")
-  const words = normalize(query.trim())
+  // Every word must match, in any order, across the product, the row and what the row holds (options, ingredients).
+  const terms = searchTerms(query)
   const shown = sections.flatMap(section => {
-    const all = normalize(section.title ?? "").includes(words)
-    const rows = all ? section.rows : section.rows.filter(row => normalize(row.label + " " + row.detail).includes(words))
+    const rows = section.rows.filter(row => matchesAll([section.title, row.label, row.detail, row.search], terms))
     return rows.length ? [{ ...section, rows }] : []
   })
   const act = (action: SourceAction) => () => { action.run(); close() }

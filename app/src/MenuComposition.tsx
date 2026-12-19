@@ -260,13 +260,14 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
       return { key: String(i), label: g.label,
         detail: [g.halves ? "Meio a meio" : (g.min ?? 1) + " a " + (g.max ?? 1), optionCount(g.options.length), g.linkId && "Vinculado"].filter(Boolean).join(" · "),
         note: here ? "Já vinculado neste produto" : clash ? "Nome já usado neste produto: só copiar" : undefined,
+        search: g.options.flatMap(o => [o.label, ...o.parts.map(part => part.name)]).join(" "),
         actions: [{ label: "Copiar", disabled: full, run: () => copyGroups(p, [g]) }, { label: "Vincular", disabled: full || here || clash, run: () => linkGroup(g) }] }
     }),
   }))
   const extraSections: SourceSection[] = [{ key: "extras", rows: withExtras.map(p => {
     const here = !!item.extrasLinkId && p.extrasLinkId === item.extrasLinkId
     return { key: p.id, label: p.name, detail: p.extras.length + (p.extras.length === 1 ? " adicional" : " adicionais") + (p.extrasLinkId ? " · Vinculado" : ""),
-      note: here ? "Já vinculado neste produto" : undefined,
+      note: here ? "Já vinculado neste produto" : undefined, search: p.extras.flatMap(o => [o.label, ...o.parts.map(part => part.name)]).join(" "),
       actions: [{ label: "Copiar", run: () => importExtras(p, false) }, { label: "Vincular", disabled: here, run: () => importExtras(p, true) }] }
   }) }]
   return <section ref={section}>

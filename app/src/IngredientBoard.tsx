@@ -3,7 +3,7 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import Checkbox from "@mui/material/Checkbox"
 import SearchField from "./SearchField"
-import { normalize } from "./search"
+import { matchesAll, searchTerms } from "./search"
 import { changeIngredient, ingredientList, type IngredientCommand } from "./api"
 import type { IngredientEntry, Portion } from "./catalog"
 import { stations, type Station } from "./domain"
@@ -166,11 +166,14 @@ export default function IngredientBoard({ online, stockVersion, menuVersion }: {
   const showing = viewHidden ? hidden : visible
   const out = visible.filter(entry => !entry.available).length
   // Ingredients in any station's queue summary come first; the server already sends each group A to Z.
-  const results = showing.filter(entry => normalize(entry.name).includes(normalize(search.trim())))
+  // Every word must match: name, unit, products using it, stations, or state (disponível, esgotado, oculto, sem estoque controlado).
+  const terms = searchTerms(search)
+  const results = showing.filter(entry => matchesAll([entry.name, entry.unit, ...entry.products, ...entry.stations.map(s => stationNames[s]),
+    entry.available ? "disponível" : "esgotado", entry.hidden && "oculto", entry.tracked ? "estoque" : "sem estoque controlado"], terms))
     .sort((a, b) => Number(b.highlight.length > 0) - Number(a.highlight.length > 0))
   return <section className="grid gap-3">
     <div className={`grid gap-3 ${edit ? "grid-cols-[minmax(0,1fr)_auto] max-[480px]:grid-cols-1" : ""}`}>
-      <SearchField label="Buscar ingrediente" value={search} update={setSearch} />
+      <SearchField label="Buscar ingrediente, produto ou estação" value={search} update={setSearch} />
       {edit && <Button variant="contained" color="primary" className="min-h-12" disabled={!online} onClick={() => setCreating(true)}>Novo ingrediente</Button>}
     </div>
     {edit && hidden.length > 0 && <FilterGroup label="Ingredientes">
