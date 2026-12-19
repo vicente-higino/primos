@@ -384,7 +384,7 @@ Owner request: add ingredients from the Ingredientes tab, merge duplicates and h
 - **Ocultar:** only when no published recipe uses the ingredient. Hidden ingredients leave the recipe suggestions. "Ocultos" lists them with **Mostrar**, and using the name in a recipe shows it again.
 
 - [x] Server. Migration `202612190001_ingredient_archive` (additive) adds `archivedAt` and `mergedIntoId`. `resolveIngredients` follows merges and un-hides reused names. New `createIngredient`, `setIngredientHidden` and `mergeIngredient` in `server/menu.ts`, routed as `create`, `hide` and `merge` on POST `/api/ingredients` (`menu.edit` on loopback), audited, with a stock version bump. Estoque refuses opening a merged name. Verified: type check, lint, 32 unit tests, and the inventory, catalog, corrections, hono and http suites on fresh databases. A scratch check covered every rule above, including the reservation refusal, a merge adding 1 + 0.5 porção and the old name resolving to the target.
-- [ ] Ingredientes tab: **Novo ingrediente** button and dialog, **Ocultos** filter with **Mostrar**, and in the editor **Juntar com…** and **Ocultar ingrediente**, kept apart from frequent controls.
+- [x] Ingredientes tab (browser check pending): **Novo ingrediente** button and dialog, **Ocultos** filter with **Mostrar**, and in the editor **Juntar com…** and **Ocultar ingrediente**, kept apart from frequent controls.
 - [ ] Browser check, then apply the migration to the restaurant database when the owner agrees.
 
 ## Deferred until the owner is satisfied with core functionality

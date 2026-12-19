@@ -204,7 +204,10 @@ export function ingredientList() {
   return request<IngredientEntry[]>("/api/ingredients")
 }
 
-export function changeIngredient(command: { action: "availability"; id: number; available: boolean } | { action: "edit"; id: number; name: string; unit: string; menuVersion: number }) {
+export type IngredientCommand = { action: "availability"; id: number; available: boolean } | { action: "edit"; id: number; name: string; unit: string; menuVersion: number }
+  | { action: "create"; name: string; unit: string } | { action: "merge"; id: number; into: number; menuVersion: number } | { action: "hide"; id: number; hidden: boolean }
+
+export function changeIngredient(command: IngredientCommand) {
   return request<IngredientEntry[]>("/api/ingredients", { method: "POST", body: JSON.stringify(command) })
 }
 
