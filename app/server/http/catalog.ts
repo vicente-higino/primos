@@ -86,9 +86,7 @@ export function registerCatalog(app: Api) {
       // A KDS screen picks only its own station's summary; kitchen roles and Cardápio may pick any station.
       if (device.station ? device.station !== body.station : !access?.["ingredients.availability"] && !access?.["menu.edit"]) forbidden()
       await setIngredientHighlight(body.id, body.station, body.highlighted, audit)
-      return c.json(await ingredientEntries())
-    }
-    if (body.action === "availability") {
+    } else if (body.action === "availability") {
       if (!device.station && !access?.["ingredients.availability"]) forbidden()
       await setIngredientAvailability(body.id, body.available, audit)
     } else {

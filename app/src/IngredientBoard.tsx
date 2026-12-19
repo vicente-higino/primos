@@ -9,7 +9,7 @@ import type { IngredientEntry, Portion } from "./catalog"
 import { stations, type Station } from "./domain"
 import { stationNames } from "./ticketLabels"
 import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal, SelectField } from "./ui"
-import { availabilityChoices, checkLabel, modalHeading, summaryClass } from "./styles"
+import { availabilityChoices, checkLabel, modalHeading } from "./styles"
 
 const units = (["un", "g", "ml", "porção"] as const).map(unit => [unit, unit] as const)
 const plainTap = "-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md border-0 bg-transparent py-1 text-left font-[inherit] text-[inherit] disabled:cursor-default"
@@ -126,25 +126,11 @@ function IngredientEditor({ entry, others, menuVersion, online, close, saved }: 
 }
 
 /**
- * Kitchen panel: loads the list only when opened, so busy screens do not fetch it on every update.
- * A station sees only the ingredients its recipes prepare; without one, every ingredient a product uses.
+ * Cardápio's Ingredientes tab: Disponível / Esgotado, editing, merging and hiding. Esgotado blocks products
+ * that cannot go out without the ingredient. Kitchen screens use KitchenIngredients instead.
  */
-export function MissingIngredients({ online, station, large = false }: { online: boolean; station?: Station; large?: boolean }) {
-  const [open, setOpen] = useState(false)
-  return <details className="mb-[18px] border-y border-rule bg-white px-3.5" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className={`${summaryClass} ${large ? "min-h-14 text-[1.12rem]" : ""}`}>Marcar ingredientes em falta</summary>
-    {open && <div className="pb-3"><IngredientBoard online={online} station={station ?? "all"} /></div>}
-  </details>
-}
-
-/**
- * Ingredients with Disponível / Esgotado. Cardápio passes menuVersion to allow editing; the kitchen
- * shows the same toggles without it. Esgotado blocks products that cannot go out without the ingredient.
- */
-export default function IngredientBoard({ online, stockVersion, menuVersion, station }: {
+export default function IngredientBoard({ online, stockVersion, menuVersion }: {
   online: boolean; stockVersion?: number; menuVersion?: number
-  /** Kitchen only: a station, or "all" for every ingredient a product uses. */
-  station?: Station | "all"
 }) {
   const [list, setList] = useState<IngredientEntry[] | null>(null)
   const [search, setSearch] = useState("")
@@ -176,8 +162,7 @@ export default function IngredientBoard({ online, stockVersion, menuVersion, sta
   }
   if (!list) return <p role="status">{online ? "Carregando ingredientes…" : "Aguarde a conexão."}</p>
   const edit = menuVersion !== undefined
-  const relevant = (entry: IngredientEntry) => station === undefined || (station === "all" ? entry.products.length > 0 : entry.stations.includes(station))
-  const visible = list.filter(entry => !entry.hidden && relevant(entry))
+  const visible = list.filter(entry => !entry.hidden)
   const hidden = list.filter(entry => entry.hidden)
   // Back to Ativos once nothing is hidden, instead of an empty list.
   const viewHidden = edit && hiddenView && hidden.length > 0

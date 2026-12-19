@@ -1,7 +1,7 @@
 import FullscreenButton from "./FullscreenButton"
-import { MissingIngredients } from "./IngredientBoard"
 import { dependencies } from "./kitchen"
-import { Demand, TicketLine } from "./Ingredients"
+import { TicketLine } from "./Ingredients"
+import KitchenIngredients from "./KitchenIngredients"
 import { pinnedFor, useIngredientList } from "./queuePicks"
 import { useState, type ReactNode } from "react"
 import { updateStationTask } from "./api"
@@ -73,8 +73,10 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
   </article>
 }
 
-export default function KitchenDisplay({ notices, station, orders, clock, online, connection, demo, retry }: Screen & {
+export default function KitchenDisplay({ notices, station, orders, clock, online, connection, demo, retry, stockVersion }: Screen & {
   orders: RestaurantOrder[]
+  /** Reloads the ingredient list when availability or summary picks change on any screen. */
+  stockVersion?: number
   notices: ReactNode
   connection: ReactNode
   demo: boolean
@@ -83,7 +85,7 @@ export default function KitchenDisplay({ notices, station, orders, clock, online
   const late = orders.filter(order => timeUntil(order.promisedAt, clock) < 0).length
   const started = orders.filter(order => order.stationTasks.some(task =>
     task.station === station && task.status === "preparing")).length
-  const ingredients = useIngredientList(online)
+  const ingredients = useIngredientList(online, stockVersion)
   const pinned = pinnedFor(ingredients.list, station)
   return <main className="min-h-dvh bg-kitchen px-[clamp(12px,2vw,32px)] pb-6">
     <header className="sticky top-0 z-[1] flex flex-wrap items-center gap-x-5 gap-y-2 border-b-2 border-current bg-kitchen py-3 max-[540px]:static [@media(max-height:520px)]:static">
@@ -101,8 +103,7 @@ export default function KitchenDisplay({ notices, station, orders, clock, online
       {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
     </Summary>
     {notices}
-    <Demand orders={orders} station={station} online={online} ingredients={ingredients} canPick large />
-    <MissingIngredients online={online} station={station} large />
+    <KitchenIngredients orders={orders} station={station} online={online} ingredients={ingredients} canEdit large />
     <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4" aria-label={`Fila de ${stationNames[station]} por prazo`}>
       {orders.map(order => <Ticket key={order.id} order={order} station={station} clock={clock} online={online} pinned={pinned} />)}
       {!orders.length && <Empty>{online ? "Nenhum pedido pendente nesta estação." : "Fila indisponível"}</Empty>}

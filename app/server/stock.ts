@@ -58,9 +58,10 @@ export async function setIngredientAvailability(id: number, available: boolean, 
   })
 }
 
-/** Show or stop showing an ingredient's queue total in one station's kitchen summary. Not a stock change. */
+/** Show or stop showing an ingredient's queue total in one station's kitchen summary. */
 export async function setIngredientHighlight(id: number, station: Station, highlighted: boolean, audit: Audit) {
   await db.$transaction(async tx => {
+    await lockStock(tx)
     const row = await tx.ingredient.findUnique({where:{id}})
     if (!row || row.mergedIntoId !== null) throw new MenuInvalid("Ingrediente não encontrado.")
     if (row.highlightStations.includes(station) === highlighted) return
@@ -68,6 +69,8 @@ export async function setIngredientHighlight(id: number, station: Station, highl
     await tx.ingredient.update({where:{id},data:{highlightStations,version:{increment:1}}})
     await tx.managementEvent.create({data:{actor:audit.actor ?? "Tela da cozinha",deviceId:audit.deviceId,
       action:highlighted ? "Ingrediente no resumo da fila" : "Ingrediente fora do resumo da fila",target:row.name,detail:stationNames[station]}})
+    // Not a stock change, but kitchen screens reload their ingredient list when the stock version moves.
+    await bumpStock(tx)
   })
 }
 

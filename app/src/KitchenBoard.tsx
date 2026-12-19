@@ -1,15 +1,16 @@
 import { useState } from "react"
-import { MissingIngredients } from "./IngredientBoard"
 import { stations, type RestaurantOrder, type Station } from "./domain"
-import { Demand } from "./Ingredients"
+import KitchenIngredients from "./KitchenIngredients"
 import { pinnedFor, useIngredientList } from "./queuePicks"
 import { kitchenQueue } from "./kitchen"
 import { Ticket } from "./KitchenDisplay"
 import { stationNames, timeUntil } from "./ticketLabels"
 import { Empty, FilterButton, FilterGroup, PageHeading, Summary } from "./ui"
 
-export default function KitchenBoard({ orders, online, clock, canAdvance, canMark = false }: {
+export default function KitchenBoard({ orders, online, clock, canAdvance, canMark = false, stockVersion }: {
   orders: RestaurantOrder[]; online: boolean; clock: number
+  /** Reloads the ingredient list when availability or summary picks change on any screen. */
+  stockVersion?: number
   /** Without kitchen.advance the board is read-only. */
   canAdvance: boolean
   /** ingredients.availability: mark ingredients Esgotado from the kitchen. */
@@ -28,7 +29,7 @@ export default function KitchenBoard({ orders, online, clock, canAdvance, canMar
   const blocked = visible.filter(task => task.blocked).length
   const started = visible.filter(task => task.status === "preparing").length
   const selected = [...new Set(visible.map(task => task.order))]
-  const ingredients = useIngredientList(online)
+  const ingredients = useIngredientList(online, stockVersion)
   const pinned = new Map(stations.map(name => [name, pinnedFor(ingredients.list, name)]))
   return <>
     <PageHeading title="Cozinha">
@@ -47,8 +48,7 @@ export default function KitchenBoard({ orders, online, clock, canAdvance, canMar
       {blocked > 0 && <span>{blocked} aguardando outras estações</span>}
       {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
     </Summary>
-    <Demand key={"demand:" + (station ?? "all")} orders={selected} station={station} online={online} ingredients={ingredients} canPick={canMark} />
-    {canMark && <MissingIngredients key={"missing:" + (station ?? "all")} online={online} station={station} />}
+    <KitchenIngredients key={"ingredients:" + (station ?? "all")} orders={selected} station={station} online={online} ingredients={ingredients} canEdit={canMark} />
     <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,335px),1fr))] gap-4 text-[1.16rem]" aria-label="Tarefas por prazo">
       {visible.map(({ order, station }) => <Ticket key={order.id + ":" + station} order={order}
         station={station} clock={clock} online={online} supervisor readOnly={!canAdvance} pinned={pinned.get(station)} />)}
