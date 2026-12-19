@@ -166,7 +166,7 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
     {results.map(item => {
       const shown = busy && pending?.id === item.id ? pending.availability : item.availability
       const warning = shown === "archived" ? "Arquivado · fora do cardápio" : shown !== "active" ? ""
-        : item.stockOut ? "Sem estoque" : !available(item, menu.items) ? "Falta componente" : ""
+        : item.stockOut ? "Sem estoque" : !available({ ...item, availability: shown }, menu.items) ? "Falta componente" : ""
       return <article key={item.id} className="grid grid-cols-[minmax(0,1fr)_minmax(270px,330px)_110px_auto] items-center gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[900px]:grid-cols-[minmax(0,1fr)_auto_auto] max-[660px]:gap-2 max-[660px]:px-1 max-[660px]:py-3">
         <div className="min-w-0 font-semibold">{item.name}
           <small className="block font-normal text-muted">{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small>

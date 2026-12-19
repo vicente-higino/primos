@@ -378,6 +378,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-18 — Fixed a brief "Falta componente" warning, and the row height jump it caused, when switching a product from Esgotado to Disponível in Cardápio. While publishing, the row showed the new choice but checked components against the old availability. The check now uses the shown value. Browser pane at 375×812 on a disposable database: a MutationObserver over two Esgotado/Disponível round trips saw no warning text, the row stayed 129 px tall, and the menu reached version 5. The database was dropped. No tests run.
+
 - 2026-12-18 — Cardápio rows now offer only **Disponível** (green when pressed) and **Esgotado** (red when pressed), at the owner's request. Archiving is rare and retires a product, so it moved back into the product editor as **Arquivar produto**, a checkbox at the bottom with an explanation, applied on publish. An archived product shows "Arquivado · fora do cardápio" in red under its name with neither button pressed, and tapping Disponível restores it. `ChoiceGroup` options can set a pressed `tone` (`ok` or `danger`); white text has about 7:1 contrast on both. Type check, lint and build passed. Browser pane at 375×812 on a disposable database: X-tudo marked Esgotado in red, Big primo archived from the editor and restored from the row, no horizontal overflow. The database was dropped. No tests run.
 
 - 2026-12-18 — Verified Milestone 43. Unit tests, all 15 integration suites, build and a browser pass of the pairing card at desktop and phone sizes passed, including the Registro entry and refusals for Caixa, a missing session and an unpaired request. Auto-hide timing and physical devices were not checked.
