@@ -45,15 +45,19 @@ export default function KitchenIngredients(props: Props) {
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
   const out = (list ?? []).filter(entry => relevantTo(entry, station) && !entry.available)
   const shownOut = out.slice(0, 3).map(entry => entry.name).join(", ") + (out.length > 3 ? " +" + (out.length - 3) : "")
-  return <section aria-label="Ingredientes da fila" className={`mb-[18px] flex flex-wrap items-center gap-2 border-y border-rule bg-white px-3.5 py-2.5 ${large ? "text-[1.12rem]" : ""}`}>
-    {pinned.map(entry => <span key={entry.id} className={`${tile} bg-chip`}>
-      {entry.name} <b className={large ? "text-[1.35rem]" : "text-[1.15rem]"}>{amountText(totals.get(demandKey(entry))!, entry.unit)}</b>
-    </span>)}
-    {out.length > 0 && <span className={`${tile} bg-[#fdecea] font-semibold text-danger`}>Em falta: {shownOut}</span>}
-    {list && !picked.size && !out.length && <span className="text-muted">
-      Nenhum ingrediente no resumo.
-    </span>}
-    <Button variant="outlined" className="ml-auto min-h-12 px-4" onClick={() => setOpen(true)}>Ingredientes</Button>
+  // The whole strip is one button that opens the list; "Ingredientes" on the right only labels it.
+  return <section aria-label="Ingredientes da fila" className="mb-[18px]">
+    <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}
+      className={`flex w-full cursor-pointer flex-wrap items-center gap-2 border-x-0 border-y border-solid border-rule bg-white px-3.5 py-2.5 text-left font-[inherit] text-inherit transition-colors hover:bg-[#f6f7f4] active:bg-chip focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-pressed ${large ? "text-[1.12rem]" : ""}`}>
+      {pinned.map(entry => <span key={entry.id} className={`${tile} bg-chip`}>
+        {entry.name} <b className={large ? "text-[1.35rem]" : "text-[1.15rem]"}>{amountText(totals.get(demandKey(entry))!, entry.unit)}</b>
+      </span>)}
+      {out.length > 0 && <span className={`${tile} bg-[#fdecea] font-semibold text-danger`}>Em falta: {shownOut}</span>}
+      {list && !picked.size && !out.length && <span className="text-muted">
+        Nenhum ingrediente no resumo.
+      </span>}
+      <span className="ml-auto inline-flex min-h-12 items-center rounded-md border border-solid border-current px-4 font-semibold text-accent">Ingredientes ›</span>
+    </button>
     {open && <IngredientsDialog {...props} close={() => setOpen(false)} />}
   </section>
 }
