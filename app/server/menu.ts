@@ -1,4 +1,4 @@
-import { minimumCharge, usesHalves } from "../src/recipes.ts"
+import { halfKeys, minimumCharge, usesHalves } from "../src/recipes.ts"
 import { randomUUID } from "node:crypto"
 import type { Prisma } from "../generated/prisma/client.ts"
 import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group } from "../src/catalog.ts"
@@ -29,6 +29,33 @@ export async function ensureMenu() {
     })
   }
   await ensureIngredientCatalog()
+  await ensurePizzaFlavours()
+}
+
+/**
+ * Menus published before the halves group carried two identical groups per pizza, "1ª metade" and "2ª metade".
+ * Join them once into one "Sabores" group, in one new revision. Order lines keep the same keys, so earlier orders
+ * read as before. Products whose halves differ, are linked or already have a "Sabores" group are left alone.
+ */
+function joinHalves(item: MenuItem): MenuItem {
+  const first = item.groups.findIndex(g => g.label === "1ª metade" && !g.halves)
+  const second = item.groups.findIndex(g => g.label === "2ª metade" && !g.halves)
+  if (first < 0 || second < 0 || item.groups.some(g => g.halves || g.label === "Sabores")) return item
+  const a = item.groups[first], b = item.groups[second]
+  const shape = (g: Group) => JSON.stringify([g.min ?? 1, g.max ?? 1, g.defaultLabel ?? null, g.options.map(({ id: _id, stockOut: _s, ...o }) => o)])
+  if (a.linkId || b.linkId || (a.min ?? 1) !== 1 || (a.max ?? 1) !== 1 || shape(a) !== shape(b)) return item
+  const joined: Group = { label: "Sabores", halves: true, min: 1, max: 1, options: a.options, ...(a.defaultLabel ? { defaultLabel: a.defaultLabel } : {}) }
+  return { ...item, halfExtras: usesHalves(item), groups: item.groups.flatMap((g, i) => i === first ? [joined] : i === second ? [] : [g]) }
+}
+
+export async function ensurePizzaFlavours() {
+  await db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "ServiceState" WHERE id = 1 FOR UPDATE`
+    const { version, items } = await currentMenu(tx)
+    const joined = items.map(joinHalves)
+    if (joined.every((item, i) => item === items[i])) return
+    await tx.menuRevision.create({ data: { version: version + 1, items: joined } })
+  })
 }
 
 const lists = (item: Product) =>
@@ -201,8 +228,8 @@ function relink(item: MenuItem, source: MenuItem, sync: Set<string>): MenuItem {
     const origin = source.groups.find(g => g.linkId && (g.linkId === group.linkId
       || (group.linkId === undefined && g.options.some(o => group.options.some(m => m.id === o.id)))))
     if (!origin) return group
-    const { min, max, defaultLabel, linkId, label } = origin
-    const next: Group = { label, min, max, ...(defaultLabel ? { defaultLabel } : {}), linkId,
+    const { min, max, defaultLabel, linkId, label, halves } = origin
+    const next: Group = { label, min, max, ...(defaultLabel ? { defaultLabel } : {}), ...(halves ? { halves } : {}), linkId,
       options: origin.options.map(o => sync.has(linkId!) ? o : { ...o, price: group.options.find(m => m.id === o.id)?.price ?? o.price }) }
     changed ||= JSON.stringify(next) !== JSON.stringify(group)
     return next
@@ -317,12 +344,19 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
     check(linkId === undefined || (typeof linkId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(linkId)), "Vínculo de grupo inválido.")
     const choices = options(raw.options, linkId)
     check(choices.length, "Inclua pelo menos uma opção em cada grupo.")
-    const max = bounded(raw.max ?? 1, 1, choices.length)
-    const min = bounded(raw.min ?? 1, 0, max)
+    check(raw.halves === undefined || typeof raw.halves === "boolean", "Grupo inválido.")
+    const halves = raw.halves === true
+    // A halves group is chosen once per half, always one flavour each.
+    const max = halves ? 1 : bounded(raw.max ?? 1, 1, choices.length)
+    const min = halves ? 1 : bounded(raw.min ?? 1, 0, max)
     const defaultLabel = raw.defaultLabel === undefined ? undefined : text(raw.defaultLabel)
     check(!defaultLabel || (max === 1 && choices.some(o => o.label === defaultLabel)), "Opção padrão inválida.")
-    return { label, options: choices, min, max, ...(defaultLabel ? { defaultLabel } : {}), ...(linkId ? { linkId } : {}) }
+    return { label, options: choices, min, max, ...(defaultLabel ? { defaultLabel } : {}), ...(linkId ? { linkId } : {}), ...(halves ? { halves } : {}) }
   })
+  // Halves are stored on order lines under these keys, so they cannot also name another group.
+  check(groups.filter(g => g.halves).length <= 1, "Use um só grupo meio a meio por produto.")
+  check(!groups.some(g => g.halves) || !groups.some(g => halfKeys.includes(g.label as typeof halfKeys[number])),
+    "Com um grupo meio a meio, os nomes 1ª metade e 2ª metade ficam reservados.")
   unique(groups.map(group => group.label))
   unique(groups.flatMap(group => group.linkId ? [group.linkId] : []))
   const extras = options(input.extras ?? item.extras)

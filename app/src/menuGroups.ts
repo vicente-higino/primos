@@ -56,6 +56,6 @@ export const optionPrices = (group: Group) => JSON.stringify(group.options.map(o
 
 /** What a link shares, leaving out each product's prices. */
 export function linkedShape(group: Group) {
-  const { label, min, max, defaultLabel, options } = group
-  return JSON.stringify({ label, min: min ?? 1, max: max ?? 1, defaultLabel, options: options.map(({ price: _p, stockOut: _s, ...o }) => o) })
+  const { label, min, max, defaultLabel, options, halves } = group
+  return JSON.stringify({ label, min: min ?? 1, max: max ?? 1, defaultLabel, halves: !!halves, options: options.map(({ price: _p, stockOut: _s, ...o }) => o) })
 }

@@ -57,8 +57,11 @@ export function correctedDeadline(promisedAt: number, before: Recipe[], after: R
 }
 
 // Half placement belongs to the recipe even if the preparation station changes.
+/** Order-line keys of a halves group, the same keys the two separate half groups used. */
+export const halfKeys = ["1ª metade", "2ª metade"] as const
+
 export function usesHalves(item: Product) {
-  return item.halfExtras ?? item.groups.some(group => group.label === "1ª metade")
+  return item.halfExtras ?? item.groups.some(group => group.halves || group.label === "1ª metade")
 }
 
 export function extraCount(item: Product, value: string) {
@@ -75,7 +78,8 @@ export function available(item: MenuItem, items: MenuItem[]) {
 }
 
 export function minimumCharge(group: Group) {
-  return group.options.map(o => o.price).sort((a,b) => a-b).slice(0, group.min ?? 1).reduce((a,b) => a+b, 0)
+  const lowest = group.options.map(o => o.price).sort((a,b) => a-b).slice(0, group.min ?? 1).reduce((a,b) => a+b, 0)
+  return group.halves ? lowest * 2 : lowest
 }
 
 export function componentChoices(changes: Choices, id: string) {
@@ -123,6 +127,29 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
     }
   }
   for (const group of item.groups) {
+    if (group.halves) {
+      const picks = halfKeys.map(key => {
+        pending.delete(key)
+        const value = changes[key] ?? group.defaultLabel
+        const choice = group.options.find(o => o.label === value)
+        if (changes[key] !== undefined && !choice) throw new Error("Seleção inválida")
+        return choice
+      })
+      if (picks.some(pick => !pick)) {
+        if (!preview) throw new Error("Seleção obrigatória")
+        missing.push(group.label)
+      }
+      const whole = !!picks[0] && picks[0] === picks[1]
+      picks.forEach((choice, index) => {
+        if (!choice) { price += minimumCharge(group) / 2; return }
+        price += choice.price
+        parts.push(...choice.parts)
+        if (whole && index === 1) return
+        const targets = new Set([choice.station ?? choice.parts[0]?.station ?? item.station, ...choice.parts.map(p => p.station)])
+        for (const target of targets) instruction((whole ? "Inteira" : halfKeys[index]) + ": " + choice.label, target)
+      })
+      continue
+    }
     const min = group.min ?? 1
     const max = group.max ?? 1
     const selected = group.options.filter(option => {

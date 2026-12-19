@@ -1,6 +1,6 @@
 import type { CatalogIngredient, MenuItem, Portion, Option } from "./catalog.ts"
 import type { OrderLine } from "./domain.ts"
-import { prepare, type Choices } from "./recipes.ts"
+import { halfKeys, prepare, type Choices } from "./recipes.ts"
 import { normalize } from "./search.ts"
 
 export const units = ["un", "g", "ml", "porção"] as const
@@ -116,6 +116,7 @@ export function standardChoices(item: MenuItem, items: MenuItem[]): Choices {
   for (const group of item.groups) {
     if (group.defaultLabel) continue
     const options = [...group.options].sort((a,b) => a.price-b.price).slice(0,group.min ?? 1)
+    if (group.halves) { for (const key of halfKeys) choices[key] = options[0]?.label; continue }
     for (const o of options) {
       if ((group.max ?? 1) > 1) choices["#"+o.id]="1"
       else choices[group.label]=o.label

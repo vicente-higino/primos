@@ -14,7 +14,12 @@ export type Option = { stockOut?: boolean; id?: string; station?: Station; label
 /** `linkId`: groups sharing it in several products have the same options, recipes and limits; each product keeps its own option prices. */
 export type Group = { min?: number; max?: number; label: string; options: Option[]; defaultLabel?: string; linkId?: string
   /** Sent on publish only: apply this product's prices to every product in the link. Never stored. */
-  samePrices?: boolean }
+  samePrices?: boolean
+  /**
+   * Pizza flavours: one list chosen for each half, stored on order lines under "1ª metade" and "2ª metade" as before.
+   * Option prices are per half; a whole pizza of one flavour is the same flavour on both halves.
+   */
+  halves?: boolean }
 export type Component = { productId: string; quantity: number }
 export type Product = {
   components?: Component[]
@@ -132,7 +137,7 @@ const pizzas = (Object.keys(halfScale) as (keyof typeof halfScale)[]).map((size,
     topping("Mussarela"), ...(name === "Banana" ? [] : [topping("Molho"), topping("Orégano")]), ...ingredients.map(topping)))
   return product("Pizzas", "Pizza", "Pizza " + size, 0, [part("Pizza", "Disco " + size)], {
     groups: [
-      { label: "1ª metade", options: halves }, { label: "2ª metade", options: halves },
+      { label: "Sabores", halves: true, options: halves },
       { label: "Refrigerante", ...(index === 2 ? { defaultLabel: "Sem refrigerante" } : {}), options: (index === 2 ? [0, 1, 2, 3, 4] : [0, 1]).map(soda) },
     ],
     extras: ["Cheddar", "Catupiry", "Azeitona", "Calabresa", "Presunto", "Milho", "Ervilha", "Cebola", "Tomate", "Pimentão", "Ovo ralado", "Bacon", "Alho"]

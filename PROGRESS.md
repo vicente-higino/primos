@@ -468,6 +468,21 @@ Design chosen: every product still holds its full group, now with a `linkId`, in
 - [x] `tests/links.integration.ts` on a fresh `verify_links` database: linking reuses the source's option IDs and marks the source group in one revision; an edit in the target (renamed option, new option, lower minimum) reaches the source with its own prices kept and the new option at the published price; a price change in the source stays there; orders for both products charge each product's own price for the same option; a third product joins the link; refusals for borrowed IDs without a link, two groups in one link, a repeated option ID, a malformed link ID and a name clash in another product (named in the message); after Desvincular, edits to the link leave the unlinked group alone and reach the remaining member. With propagation disabled the suite fails at its first link check.
 - [x] Browser check 2026-12-19 at 1024×768 and 375×812 (API on 127.0.0.1:3093 and Vite on 5193 against the same database, a test Gerente; your own dev server and the restaurant database untouched; database dropped afterwards): Vincular listed groups with “· Vinculado”, linking Cachorro quente's Recheio into X-bacon showed “Vinculado a Cachorro quente (20cm), Big primo”; publishing asked “Os grupos vinculados também mudam em: Cachorro quente (20cm), Big primo.” and wrote one revision; Cachorro quente then had the new option at R$ 4 and kept its own R$ 9 Salsicha while X-bacon has R$ 3. At 375×812 no overflow and every button at least 48 px. Only console error: the 428 from the load before sign-in. Not checked: Desvincular in the browser (covered by the suite), physical touch devices.
 
+### Milestone 50 — One Sabores group for pizza halves (built, review pending)
+
+Owner request (2026-12-19): each pizza size carried two identical groups, “1ª metade” and “2ª metade”. Owner chose a single Sabores group over mirroring the two.
+
+Design chosen: a group can be **Meio a meio** (`halves`). It holds one flavour list with prices per half. Order lines still store the choice under the keys “1ª metade” and “2ª metade”, so kitchen tickets, stock, add-ons per half (1ª metade / 2ª metade / inteira), order corrections and earlier orders work unchanged.
+
+- [x] Pricing (`prepare` in `src/recipes.ts`): each half adds its flavour's price and recipe, as before. A whole pizza is the same flavour on both halves (twice the per-half price, as before). The minimum charge of a halves group is twice its cheapest flavour. Kitchen instructions read “Inteira: Calabresa” when both halves match, otherwise “1ª metade: …” and “2ª metade: …”.
+- [x] Order entry, kiosk and corrections (`MenuPicker.tsx`): a Sabores box with **Inteira / Meio a meio** buttons, then one flavour list priced for the whole pizza, or one list per half priced per half. Toppings show under the chosen flavour. Switching to Inteira copies the 1ª metade flavour to both halves.
+- [x] Server: `halves` accepted on publish (Zod and `updateProduct`), always one choice per half, at most one per product, and “1ª metade” / “2ª metade” cannot name another group in that product. Links carry the flag.
+- [x] Upgrade on API start (`ensurePizzaFlavours` in `server/menu.ts`): products with identical, unlinked 1ª and 2ª metade groups get one Sabores group in their place, in one new revision; 1ª metade's option IDs are kept, 2ª metade's are dropped (single-choice groups are stored by label on order lines, so nothing refers to them). Differing or linked halves, or a product that already has a Sabores group, are left alone. Runs once. The seed now builds Sabores directly.
+- [x] Editor and Grupos: **Meio a meio · preço por metade** checkbox in the group form hides Mínimo and Máximo; rows read “Meio a meio · 16 opções · R$ x a R$ y por metade”. Grupos now shows three pizza flavour rows instead of six.
+- [x] `tests/catalog.test.ts` updated for the single group (same 768 price pairs, same keys).
+- [ ] Not run: unit tests, integration suites, the upgrade on a database, and the browser. Client and server type checks and lint passed.
+- On the restaurant database the upgrade publishes one new menu revision at the next API start.
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
@@ -495,6 +510,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-19 — Pizza halves are one **Sabores** group with Inteira / Meio a meio in order entry (Milestone 50, owner request). Orders keep the 1ª metade / 2ª metade keys; existing menus upgrade once on API start. Type checks and lint passed; tests, the upgrade and the browser were not run.
 
 - 2026-12-19 — Checked **Editar grupo** in the browser (owner request) for an unlinked and a linked group, including per-product prices and a shared recipe change, at desktop and phone sizes. No changes were needed. Disposable database dropped.
 

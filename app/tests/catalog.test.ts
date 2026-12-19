@@ -45,12 +45,15 @@ test("all 768 pairs of pizza halves and application limits", () => {
     const plain = { "1ª metade":"Mussarela", "2ª metade":"Mussarela" }
     if (i === 2) assert.equal(prepare(pizza, plain).price, 38.5)
     else assert.throws(() => prepare(pizza, plain))
-    const [a,b] = pizza.groups
-    assert.equal(a.options.length,16)
-    assert.equal(b.options.length,16)
-    for (const [j, first] of a.options.entries()) {
-      for (const [k, second] of b.options.entries()) {
-        const choices = { [a.label]: first.label, [b.label]: second.label, Refrigerante: "Sem refrigerante" }
+    // One Sabores group, chosen once per half under the same order-line keys as before.
+    const flavours = pizza.groups.filter(g => g.halves)
+    assert.equal(flavours.length,1)
+    assert.ok(!pizza.groups.some(g => g.label === "1ª metade" || g.label === "2ª metade"))
+    const [sabores] = flavours
+    assert.equal(sabores.options.length,16)
+    for (const [j, first] of sabores.options.entries()) {
+      for (const [k, second] of sabores.options.entries()) {
+        const choices = { "1ª metade": first.label, "2ª metade": second.label, Refrigerante: "Sem refrigerante" }
         assert.equal(prepare(pizza, choices).price, prices[j] + prices[k])
       }
     }

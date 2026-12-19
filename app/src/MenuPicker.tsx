@@ -1,8 +1,8 @@
 import { normalize } from "./search"
 import SearchField from "./SearchField"
 import { useState, type ReactNode } from "react"
-import type { MenuItem, Option, Product } from "./catalog"
-import { componentChoices, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
+import type { Group, MenuItem, Option, Product } from "./catalog"
+import { componentChoices, halfKeys, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Choices, type Draft } from "./recipes"
 import { lineLimit, plainLine, replaceLine, restoreLine, type RemovedLine } from "./cart"
 import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
@@ -19,6 +19,30 @@ const money = (price: number) => price.toLocaleString("pt-BR", { style: "currenc
 const description = (item: Product) => item.parts.map(p =>
   (p.amount > 1 && p.unit === "un" ? p.amount + "× " : "") + p.name).join(", ")
 
+const splits = [["whole", "Inteira"], ["split", "Meio a meio"]] as const
+
+/** Pizza flavours: one flavour for the whole pizza, or one per half. Stored under the half keys either way. */
+function Halves({ group, changes, set }: { group: Group; changes: Choices; set: (values: Choices) => void }) {
+  const [first, second] = halfKeys.map(key => changes[key] ?? group.defaultLabel ?? "")
+  const [split, setSplit] = useState(!!first && !!second && first !== second)
+  const flavours = (halves: number) => group.options.map(option => [option.label, option.label, { disabled: option.stockOut,
+    detail: [option.stockOut && "esgotado", option.price ? money(option.price * halves) : ""].filter(Boolean).join(" · ") }] as const)
+  const toppings = (label: string) => group.options.find(o => o.label === label)?.parts.map(part => part.name.split(" · ")[0]).join(", ")
+  return <fieldset className="my-3 min-w-0 border border-solid border-rule px-3 py-2">
+    <legend className="px-[5px] font-bold">{group.label}</legend>
+    <ChoiceGroup compact label="Pizza" value={split ? "split" : "whole"} options={splits} change={choice => {
+      setSplit(choice === "split")
+      if (choice === "whole" && first) set({ [halfKeys[0]]: first, [halfKeys[1]]: first })
+    }} />
+    {split ? halfKeys.map((key, index) => {
+      const value = index ? second : first
+      return <ChoiceGroup key={key} className={optionRow} label={key} value={value} maxButtons={6} placeholder="Escolha um sabor"
+        change={choice => set({ [key]: choice })} hint={value && toppings(value)} options={flavours(1)} />
+    }) : <ChoiceGroup className={optionRow} label="Sabor" value={first === second ? first : ""} maxButtons={6} placeholder="Escolha um sabor"
+      change={choice => set({ [halfKeys[0]]: choice, [halfKeys[1]]: choice })} hint={first === second && first && toppings(first)} options={flavours(2)} />}
+  </fieldset>
+}
+
 export function Options({ line, update, menuItems, child = false, hideNotes = false }: { hideNotes?: boolean; menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void; child?: boolean }) {
   const item = productFor(menuItems, line.productId)
   const { extraTotal } = previewLine(line, menuItems)
@@ -26,9 +50,14 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
   const missing = item.missing ?? []
   const removedCount = item.removable.filter(name => line.changes["-" + name] || missing.includes(name)).length
   function choose(key: string, value: string) {
+    chooseAll({ [key]: value })
+  }
+  function chooseAll(values: Choices) {
     const changes = { ...line.changes }
-    if (value) changes[key] = value
-    else delete changes[key]
+    for (const [key, value] of Object.entries(values)) {
+      if (value) changes[key] = value
+      else delete changes[key]
+    }
     update({ ...line, changes })
   }
 
@@ -49,6 +78,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       </fieldset>
     })}
     {item.groups.map(group => {
+      if (group.halves) return <Halves key={group.label} group={group} changes={line.changes} set={chooseAll} />
       const min = group.min ?? 1
       const max = group.max ?? 1
       const included = child ? minimumCharge(group) : 0

@@ -49,11 +49,11 @@ export default function GroupBoard({ menu, online, open }: {
     {shown.map(({ key, group, linked, uses }) => {
       const samePrices = uses.every(u => optionPrices(u.group) === optionPrices(uses[0].group))
       const prices = group.options.map(o => o.price), low = Math.min(...prices), high = Math.max(...prices)
-      const range = !samePrices ? " · Preços diferentes por produto" : " · " + (low === high ? money(low) : money(low) + " a " + money(high))
+      const range = !samePrices ? " · Preços diferentes por produto" : " · " + (low === high ? money(low) : money(low) + " a " + money(high)) + (group.halves ? " por metade" : "")
       return <article key={key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[760px]:grid-cols-1 max-[660px]:px-1">
         <div>
           <strong>{group.label}</strong>{linked && <span className="ml-2 rounded bg-[#eef3f8] px-1.5 py-0.5 text-[.85rem] font-semibold">Vinculado · {uses.length}</span>}
-          <small className="block text-muted">{group.min ?? 1} a {group.max ?? 1} · {group.options.length} {group.options.length === 1 ? "opção" : "opções"}{range}</small>
+          <small className="block text-muted">{group.halves ? "Meio a meio" : (group.min ?? 1) + " a " + (group.max ?? 1)} · {group.options.length} {group.options.length === 1 ? "opção" : "opções"}{range}</small>
           <small className="block">{group.options.map(o => o.label).join(" · ")}</small>
         </div>
         <div className="flex flex-wrap gap-2 max-[760px]:justify-start">
