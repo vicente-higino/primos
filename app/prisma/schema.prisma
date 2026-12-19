@@ -445,6 +445,8 @@ model Ingredient {
   archivedAt DateTime? @db.Timestamptz(3)
   mergedIntoId Int?
   mergedInto Ingredient? @relation("IngredientMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  // Stations that show this ingredient's queue total in the kitchen "Ingredientes da fila" summary.
+  highlightStations Station[] @default([])
   merged Ingredient[] @relation("IngredientMerge")
   version Int @default(1)
   reservations StockReservation[]

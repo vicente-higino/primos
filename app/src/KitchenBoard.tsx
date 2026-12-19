@@ -44,7 +44,7 @@ export default function KitchenBoard({ orders, online, clock, canAdvance, canMar
       {blocked > 0 && <span>{blocked} aguardando outras estações</span>}
       {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
     </Summary>
-    <Demand key={"demand:" + (station ?? "all")} orders={selected} station={station} />
+    <Demand key={"demand:" + (station ?? "all")} orders={selected} station={station} online={online} canPick={canMark} />
     {canMark && <MissingIngredients key={"missing:" + (station ?? "all")} online={online} station={station} />}
     <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,335px),1fr))] gap-4 text-[1.16rem]" aria-label="Tarefas por prazo">
       {visible.map(({ order, station }) => <Ticket key={order.id + ":" + station} order={order}

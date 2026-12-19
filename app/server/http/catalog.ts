@@ -4,7 +4,7 @@ import { publishAreas } from "../areas.ts"
 import { findByPhone, findCustomers, saveCustomer } from "../customers.ts"
 import { ordersChanged } from "../live.ts"
 import { createIngredient, editIngredient, mergeIngredient, publish, setIngredientHidden } from "../menu.ts"
-import { ingredientCatalog, ingredientEntries, setIngredientAvailability, stockMenu } from "../stock.ts"
+import { ingredientCatalog, ingredientEntries, setIngredientAvailability, setIngredientHighlight, stockMenu } from "../stock.ts"
 import { kioskMenu } from "../terminals.ts"
 import { key, point, source, station, version } from "./common.ts"
 import { forbidden, loopbackHosts, operator, parse, peer, readJson, type Api } from "./context.ts"
@@ -36,6 +36,7 @@ const ingredient = z.discriminatedUnion("action", [
   z.object({ action: z.literal("create"), name: z.string().max(100), unit: z.enum(units) }),
   z.object({ action: z.literal("merge"), id: key, into: key, menuVersion: version }),
   z.object({ action: z.literal("hide"), id: key, hidden: z.boolean() }),
+  z.object({ action: z.literal("highlight"), id: key, station, highlighted: z.boolean() }),
 ])
 const customer = z.discriminatedUnion("action", [
   z.object({ action: z.literal("search"), query: z.string(), offset: version.optional() }),
@@ -81,6 +82,12 @@ export function registerCatalog(app: Api) {
   app.post("/api/ingredients", async c => {
     const { device, access, audit } = c.var
     const body = parse(ingredient, await readJson(c), "Ingrediente inválido.")
+    if (body.action === "highlight") {
+      // A KDS screen picks only its own station's summary; kitchen roles and Cardápio may pick any station.
+      if (device.station ? device.station !== body.station : !access?.["ingredients.availability"] && !access?.["menu.edit"]) forbidden()
+      await setIngredientHighlight(body.id, body.station, body.highlighted, audit)
+      return c.json(await ingredientEntries())
+    }
     if (body.action === "availability") {
       if (!device.station && !access?.["ingredients.availability"]) forbidden()
       await setIngredientAvailability(body.id, body.available, audit)

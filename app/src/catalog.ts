@@ -39,7 +39,9 @@ export type MenuItem = Product & {
 }
 export type CatalogIngredient = { id: number; name: string; unit: Portion["unit"] }
 /** `stations`: where recipes prepare it, so each kitchen screen lists only its own ingredients. */
-export type IngredientEntry = CatalogIngredient & { available: boolean; tracked: boolean; hidden: boolean; products: string[]; stations: Station[] }
+export type IngredientEntry = CatalogIngredient & { available: boolean; tracked: boolean; hidden: boolean; products: string[]; stations: Station[]
+  /** Stations whose "Ingredientes da fila" summary shows this ingredient's total. */
+  highlight: Station[] }
 export type Menu = { stockVersion?: number; version: number; items: MenuItem[]; canEdit: boolean; ingredients?: CatalogIngredient[] }
 
 function part(station: Station, name: string, amount = 1, unit: Portion["unit"] = "un"): Portion {

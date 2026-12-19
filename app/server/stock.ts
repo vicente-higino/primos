@@ -1,5 +1,6 @@
 import { Prisma, type Ingredient } from "../generated/prisma/client.ts"
-import type { OrderLine } from "../src/domain.ts"
+import type { OrderLine, Station } from "../src/domain.ts"
+import { stationNames } from "../src/ticketLabels.ts"
 import { neededOf, refTargets, requirements, stockRefs, withAvailability, type MovementKind, type Unit } from "../src/stock.ts"
 import { currentMenu, MenuInvalid } from "./menu.ts"
 import type { IngredientEntry } from "../src/catalog.ts"
@@ -32,12 +33,12 @@ export async function ingredientEntries(): Promise<IngredientEntry[]> {
   return db.$transaction(async tx => {
     const {items} = await currentMenu(tx)
     // Merged ingredients leave the list; hidden ones stay for "Ocultos".
-    const rows = await tx.ingredient.findMany({where:{mergedIntoId:null},select:{id:true,name:true,unit:true,available:true,tracked:true,archivedAt:true},orderBy:{name:"asc"}})
+    const rows = await tx.ingredient.findMany({where:{mergedIntoId:null},select:{id:true,name:true,unit:true,available:true,tracked:true,archivedAt:true,highlightStations:true},orderBy:{name:"asc"}})
     const portions = items.map(item => ({name:item.name,parts:[...item.parts,
       ...item.groups.flatMap(g => g.options.flatMap(o => o.parts)),...item.extras.flatMap(e => e.parts)]}))
-    return rows.map(({archivedAt,...r}) => {
+    return rows.map(({archivedAt,highlightStations,...r}) => {
       const uses = portions.map(item => ({...item,parts:item.parts.filter(p => p.ingredientId === r.id)})).filter(item => item.parts.length)
-      return {...r,hidden:!!archivedAt,unit:r.unit as Unit,products:uses.map(item => item.name),
+      return {...r,hidden:!!archivedAt,unit:r.unit as Unit,highlight:highlightStations,products:uses.map(item => item.name),
         stations:[...new Set(uses.flatMap(item => item.parts.map(p => p.station)))]}
     })
   }, { isolationLevel:"RepeatableRead" })
@@ -54,6 +55,19 @@ export async function setIngredientAvailability(id: number, available: boolean, 
       action:available ? "Ingrediente disponível" : "Ingrediente em falta",target:row.name,detail:""}})
     // Screens reload the menu when the stock version moves.
     await bumpStock(tx)
+  })
+}
+
+/** Show or stop showing an ingredient's queue total in one station's kitchen summary. Not a stock change. */
+export async function setIngredientHighlight(id: number, station: Station, highlighted: boolean, audit: Audit) {
+  await db.$transaction(async tx => {
+    const row = await tx.ingredient.findUnique({where:{id}})
+    if (!row || row.mergedIntoId !== null) throw new MenuInvalid("Ingrediente não encontrado.")
+    if (row.highlightStations.includes(station) === highlighted) return
+    const highlightStations = highlighted ? [...row.highlightStations,station] : row.highlightStations.filter(s => s !== station)
+    await tx.ingredient.update({where:{id},data:{highlightStations,version:{increment:1}}})
+    await tx.managementEvent.create({data:{actor:audit.actor ?? "Tela da cozinha",deviceId:audit.deviceId,
+      action:highlighted ? "Ingrediente no resumo da fila" : "Ingrediente fora do resumo da fila",target:row.name,detail:stationNames[station]}})
   })
 }
 

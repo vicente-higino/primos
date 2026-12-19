@@ -1,4 +1,4 @@
-import type { Station, OrderSource, RestaurantOrder } from "./domain"
+import type { Station, OrderSource, RestaurantOrder } from "./domain.ts"
 
 export function elapsedMinutes(date: string, clock: number): number {
   return Math.max(0, Math.floor((clock - new Date(date).getTime()) / 60_000))

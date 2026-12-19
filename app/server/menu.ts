@@ -136,6 +136,10 @@ export async function mergeIngredient(input: { id: number; into: number; menuVer
     const resolved = (await resolveIngredients(tx, moved)).map(item => ({ ...item,
       removable: [...new Set(item.removable.map(label => label === source.name ? target.name : label))].filter(label => item.parts.some(p => p.name === label)) }))
     await tx.ingredient.update({ where: { id: source.id }, data: { archivedAt: new Date(), mergedIntoId: target.id, version: { increment: 1 } } })
+    // The kept ingredient stays in every station summary either one was in.
+    const highlightStations = [...new Set([...target.highlightStations, ...source.highlightStations])]
+    if (highlightStations.length > target.highlightStations.length)
+      await tx.ingredient.update({ where: { id: target.id }, data: { highlightStations, version: { increment: 1 } } })
     if (usesIngredient(items, source.id)) await tx.menuRevision.create({ data: { version: version + 1, deviceId: audit.deviceId, items: resolved } })
     await audited(tx, audit, "Ingredientes juntados", source.name, "→ " + target.name)
     await bump(tx)
