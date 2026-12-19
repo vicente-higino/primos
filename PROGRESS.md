@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 43 (Ingredientes tab with availability) is software verified and its migration is applied to the restaurant database. Restart the API to use it.** **Milestone 42 (ingredient catalog and merged pizza toppings) is software verified and its migration is applied to the restaurant database. The next API start adds the one-time menu upgrade revision.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Milestone 46 (times from real order data) is planned and waits for the owner's answers to its open questions. Physical restaurant Wi-Fi testing remains open.
+**Milestone 43 (Ingredientes tab with availability) is software verified and its migration is applied to the restaurant database. Restart the API to use it.** **Milestone 42 (ingredient catalog and merged pizza toppings) is software verified and its migration is applied to the restaurant database. The next API start adds the one-time menu upgrade revision.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Milestone 46 (times from real order data) is planned and waits for the owner's answers to its open questions. Milestone 47 (optional Google Maps address lookup) is planned and deferred until the owner decides its privacy, terms and cost questions. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -407,6 +407,22 @@ Steps, one commit each:
 - Open questions for the owner: the minimum sample, the period to measure (last 4 weeks?), whether lunch and dinner need separate times, and whether weekends differ.
 - Known limits before starting: a ticket holding several products cannot be split into per-product times exactly. Times depend on staff tapping Iniciar preparo and Marcar como pronto when it happens. Delivery travel time depends on staff recording Em rota and Entregue on time.
 
+### Milestone 47 — Google Maps address lookup (planned, deferred)
+
+Owner request (2026-12-19): look up order addresses with Google Maps to find the coordinates and fill in house numbers. For now the owner chose to keep lookup local. Since then, CEP entry and house numbers learned from confirmed deliveries cover part of this (see the change log). Keep this milestone on hold until the owner decides the questions below. Do not write code before then.
+
+Conflicts to settle first:
+- **Project rule.** AGENTS.md says address lookup stays local and customer addresses are never sent to remote geocoders. The owner must change that rule on purpose before this starts. Sending addresses to Google also needs a privacy notice for customers under the LGPD. The owner decides that with whoever handles the restaurant’s legal matters.
+- **Google’s terms (checked 2026-12-19; recheck before starting).** Geocoding API coordinates may be cached for at most 30 consecutive days, then deleted. Longer caching is allowed only per end user and not in place of a new API call. Place IDs may be stored indefinitely. Geocoding content must not be used with a non-Google map, and Primos shows its own offline OpenStreetMap tiles. So Google results probably cannot be stored as learned house numbers or shown on the Primos map. Customers on EEA billing accounts face stricter rules. Confirm the version that applies to the restaurant’s billing account.
+- **Cost and internet.** It needs a Google Cloud account, a billing method and an API key kept on the server only. Lookups fail without internet, so manual entry and the local index must keep working.
+
+If the owner goes ahead, steps, one commit each:
+- [ ] Decision record. Write down the rule change in AGENTS.md, the privacy notice, the billing account and region, and which Google product and terms apply. Decide between Geocoding API on a Google map in the lookup step, Places UI Kit, or no Google at all.
+- [ ] Adapter. Put the lookup behind a geocoder adapter in `app/server/` next to the local index. It is off by default and turned on per restaurant in Gestão with a key stored outside Git. Send only the typed street, number, CEP and city, never names, phones or order data. Apply a time limit, a daily request cap and a clear "Busca online indisponível" fallback. Audit who turned it on and each failed or blocked request, without storing the address in the log.
+- [ ] Storage that follows the terms. Keep Google coordinates apart from staff-confirmed and order-learned entrances, with a fetch date, and delete them after the allowed period. Store place IDs if useful. Never mix Google content into `DeliveryEntrance` or the offline map bundle unless the terms allow it.
+- [ ] Interface. Label results "Google Maps (online)" with the required attribution and demo label until the owner approves it for live use. Staff still confirm the pin. Manual entry and Sem número stay available.
+- Open questions for the owner: is the coordinate or the house-number data the goal? Is the monthly cost acceptable? Can lookups stay off for addresses already in the local index? Would an open-data source for CEPs and numbers work instead?
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
@@ -418,6 +434,7 @@ Keep these milestones on hold until the owner confirms readiness to continue.
 - [ ] **Milestone 32** — Automated WhatsApp ordering
 - [ ] **Milestone 33** — AI telephone ordering
 - [ ] **Milestone 34** — Integrated payments and fiscal issuance
+- [ ] **Milestone 47** — Google Maps address lookup (optional, online; needs a privacy and terms decision first)
 
 ### Final rollout preparation
 
@@ -434,6 +451,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-19 — Planned Milestone 47, optional Google Maps address lookup (owner request), deferred. It records the conflict with the local-only address rule and Google’s terms (30-day coordinate caching, no use with non-Google maps), and lists the decisions and steps needed. Planning only. No application changes or tests run.
 
 - 2026-12-19 — Orders that use a saved customer address or a repeated order without editing it now keep their address parts and teach the position (owner request, following the browser check). The client sends only the address text and pin in that case, so the server reads the street, district, city, number and CEP back from the text (`partsOf` in `app/server/entrances.ts`) when an order or correction arrives without parts. Free-text addresses that do not match that format still store none. A correction that leaves the address alone no longer clears the stored parts. Client and server type checks and lint passed. Browser pane at 375×812 on a disposable `verify_cep2` database (a fictional customer with a saved address and pin, no learned entrances), since dropped: "Usar no pedido" with the address untouched saved the order with `cep 21240-010`, street, district and number 75 in its address parts and recorded one learned entrance at the saved pin. No console errors from that load. Correction paths were not exercised in the browser.
 
