@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 43 (Ingredientes tab with availability) is software verified and its migration is applied to the restaurant database. Restart the API to use it.** **Milestone 42 (ingredient catalog and merged pizza toppings) is software verified and its migration is applied to the restaurant database. The next API start adds the one-time menu upgrade revision.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Milestone 43 (Ingredientes tab with availability) is software verified and its migration is applied to the restaurant database. Restart the API to use it.** **Milestone 42 (ingredient catalog and merged pizza toppings) is software verified and its migration is applied to the restaurant database. The next API start adds the one-time menu upgrade revision.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Milestone 46 (times from real order data) is planned and waits for the owner's answers to its open questions. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -389,6 +389,23 @@ Owner request: add ingredients from the Ingredientes tab, merge duplicates and h
 - [x] Ingredientes tab: **Novo ingrediente** button and dialog, **Ocultos** filter with **Mostrar**, and in the editor **Juntar com…** and **Ocultar ingrediente**, kept apart from frequent controls.
 - [x] Browser check (2026-12-19, disposable database, 375×812 and 1280×800). Created Rúcula; "rucula" was refused with "Já existe…" in the dialog. Hid Rúcula from the editor (Ocultar appears only when unused): "Ocultos 1" listed it with Mostrar, which restored it. The list returns to Ativos once nothing is hidden (fixed during the check; it stayed on an empty Ocultos view). Merged Ovo ralado into Ovo after the confirmation: the Juntar list offered only the 34 other porção ingredients, and Ovo ralado left the list. The editor keeps Juntar and Ocultar below Publicar behind a divider. 48 px targets, no overflow; on desktop the button sits beside the search. Test databases dropped.
 - [x] Migration `202612190001_ingredient_archive` applied to the restaurant database on 2026-12-19.
+
+### Milestone 46 — Times from real order data (planned)
+
+Owner request (2026-12-19): adjust preparation, order and delivery times from how earlier orders actually went. Today every time is set by hand: Preparo per product in Cardápio, Trajeto per area in Gestão, and 20 minutes when no product has a Preparo time. The data is already stored: `StationTaskEvent` timestamps each station step (`pending → preparing` is waiting, `preparing → ready` is work), `OrderEvent` each order status, and `DeliveryEvent` each dispatch state next to the area and promised `arrival` on `Delivery`.
+
+Rules for every step:
+- Measured times never change a deadline, Preparo or Trajeto on their own. A manager accepts each change, which publishes a new menu revision or area plan and is audited. Accepted orders keep the deadline they were promised.
+- Group by the restaurant's day in America/Sao_Paulo, leave out canceled orders and orders edited after the kitchen started, and show how many orders each figure is based on. Show no suggestion below a minimum sample.
+- Reports show stations, products and areas, never customer names, phones or addresses.
+
+Steps, one commit each:
+- [ ] Report. A Gestão page comparing planned and actual times, with the share of late orders: per station (waiting and work separately), per product from tickets holding a single product, and per delivery area (Em rota to Entregue, and promised against actual arrival). Filters for period and day part (lunch, dinner). Read only.
+- [ ] Data quality. Measure how often tickets are marked ready in bursts or long after they were done, and drop outliers. Decide with the owner whether the figures can be trusted before step 3.
+- [ ] Suggestions. "Pizza Média: 31 min measured, 25 configured · 84 pedidos" in Cardápio and Áreas de entrega, with **Aplicar** and **Ignorar**. Applying publishes the new value through the existing menu or area flow.
+- [ ] Load-aware deadlines (optional, owner decision). Add the current backlog at each routed station to the deadline at order time, so Preparo stays the time for a single item and a rush moves the promise instead of every product's Preparo.
+- Open questions for the owner: the minimum sample, the period to measure (last 4 weeks?), whether lunch and dinner need separate times, and whether weekends differ.
+- Known limits before starting: a ticket holding several products cannot be split into per-product times exactly. Times depend on staff tapping Iniciar preparo and Marcar como pronto when it happens. Delivery travel time depends on staff recording Em rota and Entregue on time.
 
 ## Deferred until the owner is satisfied with core functionality
 
