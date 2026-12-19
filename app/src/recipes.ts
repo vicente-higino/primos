@@ -15,6 +15,22 @@ export function productFor(items: MenuItem[], id: string) {
   return item
 }
 
+/** Used only when no product in the order has a Preparo time. */
+export const defaultPrepMinutes = 20
+
+/** An order is due after its slowest product: its own Preparo, or for a combo without one, its slowest component. */
+export function prepMinutes(lines: { productId?: string }[], items: MenuItem[]) {
+  const time = (id: string | undefined, depth = 0): number | null => {
+    const item = items.find(item => item.id === id)
+    if (!item) return null
+    if (item.minutes !== null || depth > 2) return item.minutes
+    const parts = (item.components ?? []).map(c => time(c.productId, depth + 1)).filter(m => m !== null)
+    return parts.length ? Math.max(...parts) : null
+  }
+  const times = lines.map(line => time(line.productId)).filter(m => m !== null)
+  return times.length ? Math.max(...times) : defaultPrepMinutes
+}
+
 // Half placement belongs to the recipe even if the preparation station changes.
 export function usesHalves(item: Product) {
   return item.halfExtras ?? item.groups.some(group => group.label === "1ª metade")

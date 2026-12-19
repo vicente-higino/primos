@@ -70,7 +70,6 @@ export function registerOrders(app: Api) {
     if (kiosk) {
       sale.customer = "Totem"
       sale.createdAt = new Date().toISOString()
-      sale.promisedAt = new Date(Date.now() + 20 * 60_000).toISOString()
     }
     const saved = await saveOrder(sale, audit, kiosk, access ?? undefined)
     ordersChanged()

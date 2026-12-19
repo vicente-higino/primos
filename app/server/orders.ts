@@ -9,7 +9,7 @@ import { detailsIssue, moved, type OrderDetails } from "../src/orderDetails.ts"
 import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid, Shortage } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
-import { prepare, withRemovals, type Part } from "../src/recipes.ts"
+import { prepare, prepMinutes, withRemovals, type Part } from "../src/recipes.ts"
 import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
 import { stations, type NewRestaurantOrder, type OrderLine, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
@@ -183,6 +183,8 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       if (error instanceof Shortage) throw error
       throw new MenuInvalid("Produto indisponível ou personalização inválida.")
     }
+    // The published Preparo times set the deadline; the client's value is only its preview.
+    priced.promisedAt = new Date(Date.parse(order.createdAt) + prepMinutes(order.lines, menu.items) * 60_000).toISOString()
     const delivery = deliveryData(priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
     if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
     if (order.remember) {

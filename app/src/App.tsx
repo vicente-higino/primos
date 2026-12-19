@@ -30,7 +30,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { ApiError, type QueueNotice, logout, advanceOrder as advanceOrderRequest, clearDeviceToken, createOrder as createOrderRequest, watchOrders, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
-import { available, draftTotal, previewLine, type Draft } from "./recipes"
+import { available, draftTotal, prepMinutes, previewLine, type Draft } from "./recipes"
 import { stations } from "./domain"
 import type { NewRestaurantOrder, OrderSource, RestaurantOrder, Station } from "./domain"
 import Alert from "@mui/material/Alert"
@@ -386,6 +386,8 @@ function App() {
   const unpaidChoice = shipping && delivery.collection === "prepaid" && !delivery.paid ? "Escolha o recebimento: já pago ou na entrega." : ""
   const issue = shipping ? deliveryIssue(delivery, subtotal) || areaIssue(plan,delivery) || rememberIssue || unpaidChoice : ""
   const arrival = new Date(clock + delivery.minutes * 60000).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
+  const prep = prepMinutes(draft, items)
+  const readyAt = new Date(clock + prep * 60000).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
   const area = plan.areas.find(a => a.id === delivery.areaId)?.name ?? "Padrão da loja"
   const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
 
@@ -430,7 +432,7 @@ function App() {
       lines,
       status: "new",
       createdAt: now.toISOString(),
-      promisedAt: new Date(now.getTime() + 20 * 60_000).toISOString(),
+      promisedAt: new Date(now.getTime() + prep * 60_000).toISOString(),
       total, delivery: shipping ? delivery : undefined,
       remember: saveMode && remember.on ? { label: addressLabel } : undefined,
       payment: shipping && delivery.paid ? { method: delivery.paid, tendered: delivery.paid === "cash" ? delivery.tendered : "" } : undefined,
@@ -531,7 +533,7 @@ function App() {
           setDraft(lines)
           setCartMenu(lines.length ? cartMenu ?? menu : null)
         }} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
-          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
+          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", !shipping && draft.length > 0 && "Pronto ~" + readyAt, shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
           issue={issue} saving={savingOrder} blocked={apiState !== "online" || stale}
           close={() => setShowNewOrder(false)}
           notice={<>
