@@ -1,8 +1,8 @@
 import type { Point } from "./areas.ts"
 
 export type AddressMatch = {
-  // order: learned from an earlier delivery whose pin staff confirmed.
-  source?: "estimate" | "entrance" | "staff" | "order" | "ambiguous"
+  // order: learned from an earlier delivery whose pin staff confirmed. google: online fallback.
+  source?: "estimate" | "entrance" | "staff" | "order" | "google" | "ambiguous"
   label?: string
   id: number; street: string; district: string; city: string; number: string; point: Point
 }
@@ -22,7 +22,7 @@ export type AddressDraft = {
 export type AddressRequest =
   | { action: "search"; query: string; number?: string }
   | { action: "reverse"; point: Point }
-  | { action: "number"; match: Street; number: string }
+  | { action: "number"; match: Street; number: string; cep?: string }
 
 /** Formats typed digits as a CEP, 00000-000. */
 export function cepText(value: string) {

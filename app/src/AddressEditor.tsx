@@ -14,6 +14,7 @@ const mapped = "Número encontrado no mapa. Confira antes de confirmar."
 function description(row: AddressMatch) {
   if (row.source === "staff") return "Entrada confirmada pela equipe · " + row.label
   if (row.source === "order") return "Posição de um pedido anterior. Confira a entrada."
+  if (row.source === "google") return "Posição do Google Maps (online, demonstração). Confira a entrada no mapa."
   if (row.source === "estimate") return "Posição estimada pela faixa de números. Confira a entrada."
   if (row.source === "ambiguous") return "Há mais de um ponto para este número. Marque a entrada."
   if (row.source === "entrance") return "Entrada mapeada. Confira o ponto."
@@ -76,8 +77,10 @@ export function AddressEditor({ value, update, plan }: {
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       const reverse = pending === "reverse"
+      // A complete CEP helps the online fallback when the offline map lacks this number.
+      const cep = latest.current.draft.cep
       const input = reverse && point ? { action: "reverse" as const, point }
-        : match ? { action: "number" as const, match, number } : undefined
+        : match ? { action: "number" as const, match, number, ...(cep && cepPattern.test(cep) ? { cep } : {}) } : undefined
       if (!input) return
       const results = await findAddress(input, controller.signal).catch(() => null)
       if (controller.signal.aborted) return
@@ -101,8 +104,10 @@ export function AddressEditor({ value, update, plan }: {
 
   function select(row: AddressMatch) {
     setSearching(false)
+    // Search results never ask Google. A number the offline map lacks gets a number lookup, which may.
+    const lookUp = /^\d/.test(numberKey(requested)) && (!row.number || row.source === "estimate")
     save({ text: row.street, match: row, number: requested, extra: extra || typed?.[3] || "",
-      label:row.label, review: description(row) }, row.point)
+      label:row.label, ...(lookUp ? { pending: "number" as const } : { review: description(row) }) }, row.point)
   }
   function mark(p: Point) {
     setSearching(false)

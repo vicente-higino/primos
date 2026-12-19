@@ -1,0 +1,68 @@
+import { numberKey, type AddressMatch } from "../src/addresses.ts"
+import type { Point } from "../src/areas.ts"
+import { normalize } from "../src/search.ts"
+
+/*
+ * Optional online fallback for house numbers missing from the offline index (owner decision,
+ * 2026-12-19). Off unless GOOGLE_MAPS_API_KEY is set. Sends only street, number, district,
+ * city and CEP: never names, phones, order data or pins. The owner accepted that storing these
+ * coordinates and showing them on the OpenStreetMap tiles goes against Google's terms.
+ */
+const key = process.env.GOOGLE_MAPS_API_KEY?.trim()
+const dailyLimit = Number(process.env.GOOGLE_GEOCODER_DAILY_LIMIT) || 300
+let day = ""
+let used = 0
+
+type Component = { long_name: string; short_name: string; types: string[] }
+type Result = {
+  address_components: Component[]
+  geometry: { location: Point; location_type: string }
+}
+
+const words = (text: string) => normalize(text).replace(/[^a-z0-9]+/g, " ").trim()
+
+/** True when the index has no exact position for a real house number, only the street or an estimate. */
+function missing(row: AddressMatch, number: string) {
+  const wanted = numberKey(number)
+  if (!/^\d/.test(wanted)) return false
+  return row.source === "estimate" || (!row.source && numberKey(row.number) !== wanted)
+}
+
+function usable(result: Result, row: AddressMatch, number: string) {
+  if (!["ROOFTOP", "RANGE_INTERPOLATED"].includes(result.geometry.location_type)) return false
+  const part = (type: string) => result.address_components.find(c => c.types.includes(type))?.long_name ?? ""
+  if (numberKey(part("street_number")) !== numberKey(number)) return false
+  const route = words(part("route")), street = words(row.street)
+  if (!route || !(route.includes(street) || street.includes(route))) return false
+  // Same neighbourhood of the map: reject a namesake street in another city.
+  const { lat, lng } = result.geometry.location
+  return Math.hypot((lng - row.point.lng) * 111 * Math.cos(lat * Math.PI / 180), (lat - row.point.lat) * 111) < 3
+}
+
+async function geocode(row: AddressMatch, number: string, cep?: string) {
+  const today = new Date().toISOString().slice(0, 10)
+  if (today !== day) { day = today; used = 0 }
+  if (used >= dailyLimit) return
+  used++
+  const address = [row.street + ", " + number.trim(), row.district, row.city, cep].filter(Boolean).join(" - ")
+  const url = new URL("https://maps.googleapis.com/maps/api/geocode/json")
+  url.search = new URLSearchParams({ address, components: "country:BR", region: "br", language: "pt-BR", key: key! }).toString()
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(4000) })
+    const body = response.ok ? await response.json() as { status?: string; results?: Result[] } : undefined
+    if (body?.status !== "OK" && body?.status !== "ZERO_RESULTS") console.warn("Google geocoder unavailable:", body?.status ?? response.status)
+    const found = body?.results?.find(result => usable(result, row, number))
+    return found && { lat: found.geometry.location.lat, lng: found.geometry.location.lng }
+  } catch {
+    // Offline or slow: staff keep the local result and can place the pin by hand.
+    console.warn("Google geocoder unreachable")
+  }
+}
+
+/** Replaces the first row's street or estimated point with Google's position for the number, when found. */
+export async function withGoogle(rows: AddressMatch[], number: string, cep?: string) {
+  const [first] = rows
+  if (!key || !first || !missing(first, number)) return rows
+  const point = await geocode(first, number, cep)
+  return point ? [{ ...first, number: number.trim(), point, source: "google" as const, label: undefined }, ...rows.slice(1)] : rows
+}

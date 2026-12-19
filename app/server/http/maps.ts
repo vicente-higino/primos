@@ -2,7 +2,8 @@ import { z } from "zod"
 import { lookup, mapFile } from "../maps.ts"
 import { point } from "./common.ts"
 import { confirmed, locality, remember } from "../entrances.ts"
-import { numberKey } from "../../src/addresses.ts"
+import { cepPattern, numberKey } from "../../src/addresses.ts"
+import { withGoogle } from "../geocoder.ts"
 import { operator, parse, readJson, type Api } from "./context.ts"
 
 const component = z.string().regex(/^\d{1,5}$/).transform(Number)
@@ -11,7 +12,7 @@ const number = z.string().max(24)
 const address = z.discriminatedUnion("action", [
   z.object({ action: z.literal("search"), query: z.string().trim().min(3).max(240), number: number.optional() }),
   z.object({ action: z.literal("reverse"), point }),
-  z.object({ action: z.literal("number"), match: locality, number }),
+  z.object({ action: z.literal("number"), match: locality, number, cep: z.string().regex(cepPattern).optional() }),
   z.object({ action:z.literal("save"), match:locality, number:number.trim().min(1),
     label:z.string().trim().min(1).max(60), point }),
 ])
@@ -45,6 +46,9 @@ export function registerAddresses(app: Api) {
     }
     const rows = await lookup(body)
     if (body.action === "reverse" || !body.number) return c.json(rows)
-    return c.json(rows && await confirmed(rows,body.number))
+    const known = rows && await confirmed(rows,body.number)
+    // Staff and learned positions first. Google only fills a number the local data lacks, and
+    // only for a chosen street, never while the search box is being typed in.
+    return c.json(known && body.action === "number" ? await withGoogle(known, body.number, body.cep) : known)
   })
 }

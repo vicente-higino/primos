@@ -324,6 +324,19 @@ In **Novo pedido → Dados** or **Editar pedido → Dados**, type at least three
 
 Tap the map, move the pin, or use **Usar coordenadas** to look up the closest named road within 120 m. Tagged numbers within 15 m may be suggested. The selected coordinates stay where you marked them. Changing the street clears the previous point. For an unmapped destination, enter the address manually and use **Remover ponto e escolher manualmente** if needed. Choose an area or the store default when the point falls outside all active areas. Review overlaps, fee, ETA and cash change before saving. Repeating the same delivery address reuses its saved point and applies current fees. Historical orders and customer profiles are independent.
 
+**CEP** is optional, sits beside **Número** and is saved in the address text. When an order is saved with a street, a house number and a confirmed pin, that position is remembered on the restaurant server. The next order to the same number starts there, labeled **Posição de um pedido anterior**. Gates saved by staff take priority.
+
+#### Google Maps fallback for missing house numbers (optional, demo)
+
+Off by default. To turn it on, add a Google Maps Platform key with the Geocoding API enabled to **app/.env** and restart the API:
+
+```
+GOOGLE_MAPS_API_KEY=your-key
+GOOGLE_GEOCODER_DAILY_LIMIT=300
+```
+
+When staff choose a street and enter a number the offline map lacks (or only estimates), the server asks Google for that address. It sends the street, number, neighborhood, city and CEP only. A result is used only if Google returns that exact number on that street within 3 km. Staff see **Posição do Google Maps (online, demonstração)** and still confirm the pin. Once the order is saved, the position is remembered like any other confirmed delivery. Lookups stop for the day at the limit (300 by default), and without internet the local result stays. Google bills per request. Known limits: Google’s terms allow caching its coordinates for only 30 days and forbid showing them on a non-Google map. Primos stores them and shows them on the OpenStreetMap tiles anyway, at the owner’s request. Customer addresses typed for these lookups leave the restaurant network.
+
 The server reads **app/data/maps**. These generated files are intentionally outside Git. Copy that entire folder to another on-site installation or build it using the steps below. The API hosts compressed vector tiles, metadata and staff-only address lookup. MapLibre, the worker, icons, styling and Noto Sans are bundled locally. Browsers need WebGL 2 to render the map. Manual address, coordinates and area controls remain available if rendering or map data is unavailable. Clients still need access to the on-site server.
 
 #### Build or update a map

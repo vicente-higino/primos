@@ -12,7 +12,7 @@
 - The current UI is a prototype. Clearly label demo behavior and limits; do not imply production readiness.
 - Operator-facing UI text should be in Brazilian Portuguese. Keep the interface usable on cashier screens, kitchen tablets, and smaller displays.
 - Avoid runtime dependencies on remote fonts or assets; the restaurant should still display the interface without internet.
-- Keep map tiles, fonts and address lookup local. Never send customer locations to remote geocoders. Base tiles are public, customer addresses and pins are protected. Rebuild the ignored map bundle with `app/scripts/maps.ps1`. Keep manual address and delivery-area selection available.
+- Keep map tiles and fonts local, and look up addresses in the local index first. The only remote geocoder is the opt-in Google adapter in `app/server/geocoder.ts` (owner decision, 2026-12-19). It runs only when `GOOGLE_MAPS_API_KEY` is set and the local data has no exact position for a chosen street and house number. It sends only street, number, district, city and CEP, never names, phones, order data or pins. Label its results as online and demo. Do not add other remote geocoders. Base tiles are public, customer addresses and pins are protected. Rebuild the ignored map bundle with `app/scripts/maps.ps1`. Keep manual address and delivery-area selection available.
 
 ## Architecture
 
