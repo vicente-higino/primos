@@ -210,7 +210,8 @@ export function restoreDemoOrders() {
       where: { id: 1 }, create: { id: 1, origin: "demo", lastNumber }, update: { lastNumber },
     })
     if (state.origin !== "demo") throw new Error("Protected database")
-    if (await tx.ingredient.count() || await tx.cashShift.count()) throw new Error("Protected ledger")
+    // Untracked catalog rows only name recipe ingredients and hold no stock ledger.
+    if (await tx.ingredient.count({ where: { tracked: true } }) || await tx.cashShift.count()) throw new Error("Protected ledger")
     await tx.order.deleteMany()
     const now = Date.now()
     for (const order of fixture) {

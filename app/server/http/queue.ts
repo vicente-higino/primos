@@ -34,7 +34,7 @@ export function registerQueue(app: Api) {
     const notices = changes.map(c => ({ delivery: c.order.orderType === "Delivery",
       message: "#" + c.order.number + (c.action === "cancel" ? " cancelado" : " revisado") }))
     const lowStock = access?.["orders.view"] && !terminal
-      ? (await db.ingredient.findMany({select:{onHand:true,reserved:true,minimum:true}}))
+      ? (await db.ingredient.findMany({where:{tracked:true},select:{onHand:true,reserved:true,minimum:true}}))
         .filter(i => i.onHand.minus(i.reserved).lte(i.minimum)).length : 0
     const plan = access?.["orders.view"] ? await deliveryPlan() : undefined
     return c.json({ station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock })

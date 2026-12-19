@@ -15,10 +15,10 @@ test("reservations, last unit race, corrections, consumption, receipts and count
     const item = async () => (await inventory()).items[0]
     const prev = await saveOrder(await sale(),audit,false)
     await command({action:"opening",name:"Hambúrguer",unit:"un",quantity:"25",minimum:"2",cost:"3"})
-    const initial = (await item()).reserved
+    const {id:ingredient,reserved:initial} = await item()
     assert.ok(initial >= 1)
     await assert.rejects(restoreDemoOrders())
-    await command({action:"count",id:1,quantity:String(initial+2),reason:"Inventário"})
+    await command({action:"count",id:ingredient,quantity:String(initial+2),reason:"Inventário"})
     const input1 = await sale(), input2 = await sale()
     for (const input of [input1,input2]) input.lines[0].changes={"+Carne":"1"}
     const race = await Promise.allSettled([input1,input2].map(s => saveOrder(s,audit,false)))
@@ -54,7 +54,7 @@ test("reservations, last unit race, corrections, consumption, receipts and count
     await correctOrder({...ready,revision:2,action:"cancel"},audit,true)
     assert.equal((await item()).onHand,initial+1)
     await command({action:"supplier",name:"Fornecedor",contact:"Teste",active:true})
-    await command({action:"purchase",id:1,supplierId:1,quantity:"10",total:"50,00",reference:"Teste"})
+    await command({action:"purchase",id:ingredient,supplierId:1,quantity:"10",total:"50,00",reference:"Teste"})
     const receipt = {action:"receipt",id:1,quantity:"4",reference:"Lote A",version:(await inventory()).version}
     const receipts = await Promise.allSettled([1,2].map(()=>changeInventory(receipt,audit)))
     assert.equal(receipts.filter(r=>r.status==="fulfilled").length,1)
@@ -65,7 +65,7 @@ test("reservations, last unit race, corrections, consumption, receipts and count
     assert.equal(stocked.items[0].onHand,initial+11)
     assert.ok(stocked.items[0].unitCost > 3 && stocked.items[0].unitCost < 5)
     for (const action of ["waste","spoilage","add","remove"])
-      await command({action,id:1,quantity:"0,125",reason:"Teste"})
+      await command({action,id:ingredient,quantity:"0,125",reason:"Teste"})
     const end = await inventory()
     assert.equal(end.items[0].onHand,initial+10.75)
     assert.equal(end.movements.reduce((s,m)=>s+m.delta,0),end.items[0].onHand)

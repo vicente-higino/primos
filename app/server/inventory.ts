@@ -75,15 +75,18 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
     if (action === "opening") {
       const costs = {minimum:decimal(body.minimum),unitCost:decimal(body.cost,6),tracked:true}
       let item
-      if (body.id !== undefined) {
-        // Recipes created this catalog row. Opening it starts reservations for its stock.
-        const entry = await tx.ingredient.findUnique({where:{id:id(body.id)}})
-        check(entry && !entry.tracked,"Ingrediente já cadastrado no estoque ou inexistente.")
-        item = await tx.ingredient.update({where:{id:entry.id},data:{...costs,version:{increment:1}}})
+      // Recipes create untracked catalog rows. Opening one, by id or by the same name and unit,
+      // starts reservations for its stock.
+      const entry = body.id !== undefined ? await tx.ingredient.findUnique({where:{id:id(body.id)}}) : null
+      if (body.id !== undefined) check(entry,"Ingrediente inexistente.")
+      const name = entry ? entry.name : text(body.name,160)
+      const unit = entry ? entry.unit : units.find(u => u === body.unit)
+      check(unit,"Unidade inválida.")
+      const known = entry ?? await tx.ingredient.findUnique({where:{key:ingredientKey(name,unit)}})
+      if (known) {
+        check(!known.tracked,"Ingrediente já cadastrado no estoque.")
+        item = await tx.ingredient.update({where:{id:known.id},data:{...costs,version:{increment:1}}})
       } else {
-        const name = text(body.name,160)
-        const unit = units.find(u => u === body.unit)
-        check(unit,"Unidade inválida.")
         item = await tx.ingredient.create({data:{...costs,name,unit,key:ingredientKey(name,unit),onHand:0}})
       }
       const opened = await move(tx,audit,item,{kind:"opening",delta:decimal(body.quantity)})

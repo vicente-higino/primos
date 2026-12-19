@@ -89,7 +89,7 @@ export function registerManagement(app: Api, demo: boolean) {
   })
   app.post("/api/demo/reset", async c => {
     operator(c, "staff.manage", true)
-    if (await db.ingredient.count()) return c.json({ error: "O controle de estoque impede a restauração." }, 409)
+    if (await db.ingredient.count({ where: { tracked: true } })) return c.json({ error: "O controle de estoque impede a restauração." }, 409)
     if (await db.cashShift.count()) return c.json({ error: "O histórico do caixa impede a restauração." }, 409)
     if (!demo) return c.json({ error: "A restauração só está disponível na base de demonstração." }, 403)
     try {
