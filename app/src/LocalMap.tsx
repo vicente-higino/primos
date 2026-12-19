@@ -38,6 +38,7 @@ export function Suggestions({ query, number, choose, close, compact = false }: {
       <span>{[row.district, row.city].filter(Boolean).join(" · ") || "Bairro não identificado"}</span>
       {row.label && <span>Entrada · {row.label}</span>}
       {row.source==="estimate" && <span>Posição estimada</span>}
+      {row.source==="order" && <span>Posição de pedido anterior</span>}
     </Button>)}
     {!results?.length && <p className="w-full border-0 border-b border-solid border-rule px-3.5 py-2.5" role="status">{results === undefined ? "Buscando…" : results === null
       ? "Busca local indisponível. Informe manualmente." : "Rua não encontrada. Informe manualmente ou marque o mapa."}</p>}

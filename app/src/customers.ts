@@ -1,4 +1,5 @@
 import type { Point } from "./areas.ts"
+import { withoutCep } from "./addresses.ts"
 import { normalize } from "./search.ts"
 
 /** A saved delivery address. The map point stays on the restaurant network with the rest of the profile. */
@@ -19,8 +20,9 @@ export function fullPhone(phone: string) {
   return /^\d{10,11}$/.test(phoneKey(phone))
 }
 
+// Adding a CEP later refreshes the same saved address rather than adding another.
 export function sameAddress(a: string, b: string) {
-  const key = (text: string) => normalize(text).replace(/[\s,.-]+/g, " ").trim()
+  const key = (text: string) => normalize(withoutCep(text)).replace(/[\s,.-]+/g, " ").trim()
   return key(a) === key(b)
 }
 

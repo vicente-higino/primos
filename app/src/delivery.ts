@@ -1,3 +1,4 @@
+import { cepPattern } from "./addresses.ts"
 import { cents, type Method } from "./cash.ts"
 
 export const states = {
@@ -36,6 +37,7 @@ export function arrivalTime(readyAt: number, travelMinutes: number, now = Date.n
 export function deliveryIssue(input: DeliveryInput, subtotal: number) {
   if (input.draft?.pending) return "Aguarde a localização do endereço."
   if (input.draft?.review) return "Confira o endereço e confirme o ponto de entrega."
+  if (input.draft?.cep && !cepPattern.test(input.draft.cep)) return "Confira o CEP: são 8 números."
   if (typeof input.phone !== "string" || !/^[+()\d -]{8,24}$/.test(input.phone) || input.phone.replace(/\D/g, "").length < 8)
     return "Confira o telefone da entrega."
   if (typeof input.address !== "string" || input.address.trim().length < 4 || input.address.length > 240

@@ -1,7 +1,9 @@
 import { z } from "zod"
 import { db } from "./db.ts"
 import { normalize } from "../src/search.ts"
-import { numberKey, type AddressMatch, type Street } from "../src/addresses.ts"
+import { cepPattern, numberKey, type AddressDraft, type AddressMatch, type Street } from "../src/addresses.ts"
+import type { Point } from "../src/areas.ts"
+import type { Prisma } from "../generated/prisma/client.ts"
 
 export const locality = z.object({
   street: z.string().trim().min(1).max(240), district: z.string().max(240), city: z.string().max(240),
@@ -9,6 +11,7 @@ export const locality = z.object({
 export const addressParts = z.object({
   text: z.string().max(240), number: z.string().max(24), extra: z.string().max(80),
   match: locality.optional(), label: z.string().max(60).optional(),
+  cep: z.string().regex(cepPattern).optional(),
 })
 
 function key(match: Street, number: string) {
@@ -23,16 +26,40 @@ export async function remember(match: Street, number: string, label: string,
   } })
 }
 
+/**
+ * Learns a house number's position from a delivery whose pin staff confirmed, so the
+ * next order to that number starts there. Positions stay in the restaurant database.
+ * Entrances saved by staff take precedence, and an unchanged position adds no row.
+ */
+export async function learn(tx: Prisma.TransactionClient, draft: Pick<AddressDraft, "match"|"number"|"label"> | undefined,
+  point: Point | undefined, actor: string, deviceId: string) {
+  const match = draft?.match
+  if (!match || !point || draft.label || !match.district.trim() || !match.city.trim()
+    || !draft.number.trim() || numberKey(draft.number) === "S/N") return
+  const addressKey = key(match, draft.number)
+  if (await tx.deliveryEntrance.findFirst({ where: { addressKey, origin: "staff" }, select: { id: true } })) return
+  const last = await tx.deliveryEntrance.findFirst({ where: { addressKey, origin: "order" }, orderBy: { id: "desc" },
+    select: { latitude: true, longitude: true } })
+  if (last?.latitude === point.lat && last.longitude === point.lng) return
+  await tx.deliveryEntrance.create({ data: {
+    addressKey, label: "", origin: "order", latitude: point.lat, longitude: point.lng, actor, deviceId,
+  } })
+}
+
 export async function confirmed(rows: AddressMatch[], number: string) {
   if (!number.trim() || !rows.length) return rows
   const saved = await db.deliveryEntrance.findMany({
     where: { addressKey: { in: rows.map(r => key(r,number)) } },
-    orderBy: { id: "desc" }, distinct: ["addressKey","label"],
-    select: { addressKey:true, label:true, latitude:true, longitude:true },
+    orderBy: { id: "desc" }, distinct: ["addressKey","origin","label"],
+    select: { addressKey:true, origin:true, label:true, latitude:true, longitude:true },
   })
   return rows.flatMap((row): AddressMatch[] => {
     const matches = saved.filter(s => s.addressKey === key(row,number))
-    return matches.length ? matches.map(s => ({ ...row, number, source:"staff", label:s.label,
-      point:{ lat:s.latitude, lng:s.longitude } })) : [row]
+    const staff = matches.filter(s => s.origin === "staff")
+    if (staff.length) return staff.map(s => ({ ...row, number, source:"staff", label:s.label,
+      point:{ lat:s.latitude, lng:s.longitude } }))
+    const learned = matches.find(s => s.origin === "order")
+    return learned ? [{ ...row, number, source:"order", label:undefined,
+      point:{ lat:learned.latitude, lng:learned.longitude } }] : [row]
   })
 }

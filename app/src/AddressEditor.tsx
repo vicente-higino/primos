@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { findAddress, request } from "./api"
-import { addressText, numberKey, savedDraft, type AddressDraft, type AddressMatch, type Street } from "./addresses"
+import { addressText, cepPattern, cepText, numberKey, savedDraft, type AddressDraft, type AddressMatch, type Street } from "./addresses"
 import { locate, type DeliveryPlan, type Point } from "./areas"
 import type { DeliveryInput } from "./delivery"
 import { LocalMap, Suggestions } from "./LocalMap"
@@ -13,6 +13,7 @@ const mapped = "Número encontrado no mapa. Confira antes de confirmar."
 
 function description(row: AddressMatch) {
   if (row.source === "staff") return "Entrada confirmada pela equipe · " + row.label
+  if (row.source === "order") return "Posição de um pedido anterior. Confira a entrada."
   if (row.source === "estimate") return "Posição estimada pela faixa de números. Confira a entrada."
   if (row.source === "ambiguous") return "Há mais de um ponto para este número. Marque a entrada."
   if (row.source === "entrance") return "Entrada mapeada. Confira o ponto."
@@ -43,8 +44,9 @@ function Entrance({ match, number, point, previous, saved }: {
 }
 
 function formatted(draft: AddressDraft) {
-  return draft.match ? addressText(draft.match, draft.number, draft.extra)
-    : [draft.text, draft.number.trim(), draft.extra.trim()].filter(Boolean).join(", ")
+  const cep = draft.cep?.trim() ?? ""
+  return draft.match ? addressText(draft.match, draft.number, draft.extra, cep)
+    : [draft.text, draft.number.trim(), draft.extra.trim(), cep && "CEP " + cep].filter(Boolean).join(", ")
 }
 
 export function AddressEditor({ value, update, plan }: {
@@ -59,7 +61,9 @@ export function AddressEditor({ value, update, plan }: {
   const query = (typed?.[1] ?? text).trim()
   const requested = typed?.[2] || number
 
-  function save(fields: AddressDraft, pin?: Point, recalculate = true) {
+  function save(changes: AddressDraft, pin?: Point, recalculate = true) {
+    // The CEP is typed by staff, so street, number and pin changes keep it.
+    const fields = { cep: draft.cep, ...changes }
     const next = { ...value, draft: fields, address: formatted(fields) }
     update(recalculate && plan.version ? locate(plan, next, pin) : { ...next, point: pin })
   }
@@ -134,10 +138,14 @@ export function AddressEditor({ value, update, plan }: {
         choose={select} close={() => setSearching(false)} />}
     </div>
     {match && <strong>{[match.district, match.city].filter(Boolean).join(" · ") || "Bairro não identificado"}</strong>}
-    <div className="grid grid-cols-[minmax(76px,30%)_minmax(0,1fr)] gap-2.5">
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(76px,20%)_minmax(116px,24%)_minmax(0,1fr)]">
       <Field label="Número" placeholder="12A" value={number} input={{ maxLength: 24 }}
         onChange={e => changeNumber(e.target.value)} />
-      <Field label="Complemento" placeholder="Apto, bloco…" value={extra} input={{ maxLength: 80 }}
+      <Field label="CEP" placeholder="00000-000" autoComplete="postal-code" value={draft.cep ?? ""}
+        error={!!draft.cep && !cepPattern.test(draft.cep)}
+        input={{ maxLength: 9, inputMode: "numeric", enterKeyHint: "next" }}
+        onChange={e => save({ ...draft, cep: cepText(e.target.value) || undefined }, point, false)} />
+      <Field className="col-span-2 sm:col-span-1" label="Complemento" placeholder="Apto, bloco…" value={extra} input={{ maxLength: 80 }}
         onChange={e => save({ ...draft, extra: e.target.value }, point, false)} />
     </div>
     <div className="flex flex-wrap gap-2 [&_button]:flex-[1_1_130px] [&_button]:aria-pressed:border-ok [&_button]:aria-pressed:bg-ok [&_button]:aria-pressed:text-white">

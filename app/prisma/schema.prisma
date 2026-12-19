@@ -329,11 +329,18 @@ model DeliveryEntrance {
   label String
   latitude Float
   longitude Float
+  // staff: saved or corrected by the team. order: learned from a delivery with a confirmed pin; label is empty.
+  origin EntranceOrigin @default(staff)
   actor String
   deviceId String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([addressKey, label, id])
+}
+
+enum EntranceOrigin {
+  staff
+  order
 }
 
 model Delivery {

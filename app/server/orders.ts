@@ -16,6 +16,7 @@ import { Prisma } from "../generated/prisma/client.ts"
 import { stations, type NewRestaurantOrder, type OrderLine, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
 import { db } from "./db.ts"
 import { rememberCustomer } from "./customers.ts"
+import { learn } from "./entrances.ts"
 import type { Access } from "../src/permissions.ts"
 
 type Audit = { actor?: string; deviceId: string }
@@ -197,6 +198,7 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
     if (delivery) {
       const row = await tx.delivery.create({ data: { ...delivery, orderId: saved.id }, ...deliveryDetails })
       saved.delivery = presentDelivery(row)
+      if (audit.actor) await learn(tx, order.delivery?.draft, order.delivery?.point, audit.actor, audit.deviceId)
     }
     if (order.payment) {
       if (kiosk || !access || delivery?.collection !== "prepaid")
@@ -367,6 +369,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
             tendered: input.collection !== "cash" ? null : input.tendered ? new Prisma.Decimal(cents(input.tendered)!).div(100) : afterTotal,
           }
           if (moved(input, row.delivery)) {
+            await learn(tx, input.draft, input.point, audit.actor, audit.deviceId)
             const { area } = quote(plan, input.point, input.areaId)
             Object.assign(deliveryChanges, {
               areaVersion: plan.version, areaId: area?.id ?? null, areaName: area?.name ?? (plan.version ? "Padrão" : null),
