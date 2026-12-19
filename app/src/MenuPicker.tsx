@@ -87,9 +87,9 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
         // Ingredients marked Esgotado go out removed and cannot be added back.
         const out = missing.includes(name)
         return <Button type="button" key={name} aria-pressed={out || !!line.changes[key]} disabled={out}
-          className="px-2 text-[.94rem] [overflow-wrap:anywhere] aria-pressed:border-current aria-pressed:bg-[#fff0e8] aria-pressed:text-[#8d2b14] aria-pressed:line-through aria-pressed:decoration-2"
+          className={`px-2 text-[.94rem] [overflow-wrap:anywhere] aria-pressed:border-current aria-pressed:bg-[#fff0e8] aria-pressed:text-[#8d2b14] disabled:aria-pressed:text-[#8d2b14]! ${out ? "flex-col gap-0 leading-tight" : "aria-pressed:line-through aria-pressed:decoration-2"}`}
           onClick={() => choose(key, line.changes[key] ? "" : "remove")}>
-          {name}{out && <small className="block font-normal no-underline">em falta</small>}
+          <span>{name}</span>{out && <small className="font-normal">em falta</small>}
         </Button>
       })}</div>
     </details>}
