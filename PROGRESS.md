@@ -529,6 +529,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-19 — **Entregas → Áreas** supports dragging numbered dots with live feedback and a single undo step. Tap a line or its **+** to insert between neighbors, including the closing edge. Short edges omit the button to keep points reachable. Fixed a lost tap on **Desfazer** or **Salvar área** after a fast touch drag. Build, lint, 37 unit tests and the Chrome area point scenario passed on desktop (1366×768) and emulated touch (390×844 and 844×390), including preview, immediate undo, insertion order, save and reopen. Desktop also covered keyboard insertion. Temporary test clusters removed. Physical phone review remains open.
+
 - 2026-12-19 — Testing is now the default for features and fixes in AGENTS.md. UI checks include desktop mouse and mobile touch. Added `tests/area-points.browser.ts` and ran it in Chrome at 1366×768 with a mouse and with touch emulation at 390×844 and 844×390. Selecting nearby points, switching, canceling, fine and larger moves, undo, saving and reopening passed without horizontal overflow. Reviewed screenshots. Build, lint and 36 unit tests passed. Temporary PostgreSQL clusters removed. Physical phone testing remains open.
 
 - 2026-12-19 — In **Entregas → Áreas**, tap or click a numbered point, then its new location. The nearest point within 24 CSS pixels is selected and outlined in blue. Tap another point to switch or use **Cancelar** to leave the outline unchanged. The point list, coordinate entry and **Desfazer** remain available.

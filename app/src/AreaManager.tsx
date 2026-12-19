@@ -136,16 +136,16 @@ export default function AreaManager({ plan, online, newId }: {
         </>}
       </div>
       <div className={area ? "min-[761px]:[grid-area:1/2/3/3]" : ""}>
-        <LocalMap key={area?.id ?? "all"} areas={areas} points={points} mode={area ? "draw" : "overview"} selected={vertex}
-          selectVertex={area && !busy ? setVertex : undefined}
+        <LocalMap key={area?.id ?? "all"} areas={areas} points={points} mode={area ? "draw" : "overview"}
+          editor={area && !busy ? { selected: vertex, select: setVertex, change: changePoints } : undefined}
           tools={area ? <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 @max-[320px]:[&_button]:px-2">
             <div className="col-span-full flex items-center justify-between gap-2">
               <p role="status" className="text-[.95rem]">
                 {vertex !== -1 ? <><b className="text-info">Ponto {vertex+1}</b> · Toque no novo local.</> : <>
                   <b>{points.length}/100 pontos</b> · {points.length < 3 ? "Marque pelo menos três pontos no mapa."
                     : !limits ? <span className="text-danger">Revise cruzamentos e pontos repetidos.</span>
-                    : points.length === 100 ? "Limite atingido. Toque em um ponto para movê-lo."
-                    : "Toque no mapa para adicionar ou em um ponto para movê-lo."}
+                    : points.length === 100 ? "Limite atingido. Toque ou arraste um ponto para movê-lo."
+                    : "Toque ou arraste um ponto para movê-lo. Toque na linha para inserir."}
                 </>}
               </p>
               {vertex !== -1 && <Button disabled={busy} onClick={() => setVertex(-1)}>Cancelar</Button>}

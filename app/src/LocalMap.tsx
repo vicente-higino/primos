@@ -8,7 +8,7 @@ const VectorMap = lazy(() => import("./VectorMap"))
 export type MapProps = {
   areas: Area[]; points: Point[]; mark: (p: Point) => void
   mode?: "draw" | "overview" | "pin"; tools?: React.ReactNode
-  selected?: number; selectVertex?: (index: number) => void
+  editor?: { selected: number; select: (index: number) => void; change: (points: Point[]) => void }
 }
 
 export function LocalMap(props: MapProps) {

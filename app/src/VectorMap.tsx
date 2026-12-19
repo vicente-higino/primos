@@ -4,8 +4,8 @@ import "maplibre-gl/dist/maplibre-gl.css"
 import { validPoint, type Point } from "./areas"
 import { mapStyle, type Coverage } from "./mapStyle"
 import { Suggestions, type MapProps } from "./LocalMap"
-
-import { areaColor } from "./mapView"
+import AreaOutline from "./AreaOutline"
+import { areaColor, edgeAt } from "./mapView"
 import Button from "@mui/material/Button"
 import OutlinedInput from "@mui/material/OutlinedInput"
 import { Field } from "./ui"
@@ -24,21 +24,7 @@ function frame(map: Map, points: Point[]) {
   else map.fitBounds(points.reduce((b,p) => b.extend(p), new LngLatBounds()), { padding: 38, duration: 0, maxZoom: 18 })
 }
 
-// Hit-test in screen pixels so the touch target stays 48 px across at every zoom.
-function nearestVertex({ target, point }: MapMouseEvent, points: Point[]) {
-  let nearest = -1
-  let distance = 24
-  points.forEach((p, i) => {
-    const d = point.dist(target.project(p))
-    if (d <= distance) {
-      distance = d
-      nearest = i
-    }
-  })
-  return nearest
-}
-
-export default function VectorMap({ areas, points, mark, mode = "pin", selected, selectVertex, tools }: MapProps) {
+export default function VectorMap({ areas, points, mark, mode = "pin", editor, tools }: MapProps) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<Map>()
   const [notice, setNotice] = useState("Carregando mapa…")
@@ -51,16 +37,13 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
   const [initial] = useState(bounds)
   const point = mode === "pin" ? points[0] : undefined
   const markPoint = useEffectEvent(mark)
-  const handlePointer = useEffectEvent((event: MapMouseEvent) => {
-    const index = mode === "draw" && selectVertex ? nearestVertex(event, points) : -1
-    // Allow small adjustments inside the selected dot's own touch target.
-    const canSelect = index !== -1 && index !== selected
-    if (event.type === "mousemove") {
-      if (mode === "draw") event.target.getCanvas().style.cursor = canSelect ? "pointer" : ""
-      return
+  const handleClick = useEffectEvent((event: MapMouseEvent) => {
+    const point = { lat: round(event.lngLat.lat), lng: round(event.lngLat.lng) }
+    if (editor?.selected === -1 && points.length >= 2 && points.length < 100) {
+      const index = edgeAt(event.point, points.map(p => event.target.project(p)))
+      if (index !== -1) return editor.change(points.toSpliced(index, 0, point))
     }
-    if (canSelect) return selectVertex?.(index)
-    mark({ lat: round(event.lngLat.lat), lng: round(event.lngLat.lng) })
+    mark(point)
   })
   useEffect(() => {
     const controller = new AbortController()
@@ -85,8 +68,7 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
       m.on("move", () => redraw(n => n+1))
       m.on("moveend", status)
       m.on("error", () => setNotice("Falha ao carregar o mapa local. Use as opções manuais."))
-      m.on("click", event => handlePointer(event))
-      m.on("mousemove", event => handlePointer(event))
+      m.on("click", event => handleClick(event))
       observer = new ResizeObserver(() => { m.resize(); redraw(n => n+1) })
       observer.observe(container.current)
       frame(m, initial)
@@ -111,15 +93,6 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
   const position = { lat: Number(lat.replace(",",".")), lng: Number(lng.replace(",",".")) }
   const project = (p: Point) => map!.project(p)
   const path = (items: Point[]) => items.map(project).map(p => p.x + "," + p.y).join(" ")
-  function vertexDot(i: number) {
-    const { x, y } = project(points[i])
-    const active = selected === i
-    return <g key={i}>
-      {active && <circle cx={x} cy={y} r={19} fill="white" stroke="#124578" strokeWidth={2} />}
-      <circle cx={x} cy={y} r={active ? 16 : 13} fill={active ? "#124578" : "#a33116"} stroke="white" strokeWidth={2} />
-      <text className={`${svgText} fill-white font-bold stroke-none`} x={x} y={y}>{i+1}</text>
-    </g>
-  }
   const query = street.trim()
   const pin = mode === "pin"
   return <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2.5">
@@ -133,7 +106,7 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
       {query.length >= 3 && <Suggestions key={query} query={query} close={() => setStreet("")}
         choose={row => { map?.jumpTo({ center: row.point, zoom: 16 }); setStreet("") }} />}
     </div>
-    <div className="relative overflow-hidden rounded-lg bg-[#e7ece9] [&_.maplibregl-marker]:z-[1] [&_.maplibregl-marker:active]:cursor-grabbing [&_.maplibregl-marker_svg]:h-auto [&_.maplibregl-marker_svg]:w-auto" role="img" aria-label="Mapa local com áreas de entrega">
+    <div className="relative overflow-hidden rounded-lg bg-[#e7ece9] [&_.maplibregl-marker]:z-[1] [&_.maplibregl-marker:active]:cursor-grabbing [&_.maplibregl-marker_svg]:h-auto [&_.maplibregl-marker_svg]:w-auto" role={mode === "draw" ? "group" : "img"} aria-label="Mapa local com áreas de entrega">
       <div ref={container} className={`block w-full cursor-crosshair touch-none select-none active:cursor-grabbing [&_.maplibregl-canvas]:cursor-crosshair ${pin
         ? "h-[clamp(230px,34dvh,350px)]" : "h-[clamp(360px,54dvh,620px)] max-[760px]:h-[clamp(270px,48dvh,440px)]"}`} />
       {map && <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
@@ -145,12 +118,8 @@ export default function VectorMap({ areas, points, mark, mode = "pin", selected,
             <text className={`${svgText} fill-[#47565a] font-medium stroke-[#ffffffed] stroke-[length:3.5px] [paint-order:stroke] [stroke-linejoin:round]`} x={label.x} y={label.y-12}>{area.name}</text>
           </g>
         })}
-        {mode === "draw" && <>
-          <polygon points={path(points)} fill="#e34d20" fillOpacity=".12" stroke="#b8321a" strokeWidth={3} />
-          {points.map((_,i) => i === selected ? null : vertexDot(i))}
-          {selected !== undefined && points[selected] && vertexDot(selected)}
-        </>}
       </svg>}
+      {map && mode === "draw" && <AreaOutline map={map} points={points} editor={editor} />}
       {notice && <p className="pointer-events-none absolute top-1.5 z-[2] mx-1.5 rounded bg-[#ffffffed] px-2.5 py-1.5 text-[.9rem]" role="status">{notice}</p>}
       <small className="absolute right-0 bottom-0 z-[2] bg-[#ffffffec] px-1.5 py-[3px] text-[11px] text-[#30454b]">© <a className="text-inherit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · ODbL</small>
     </div>
