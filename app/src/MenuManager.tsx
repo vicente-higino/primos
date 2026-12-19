@@ -4,7 +4,7 @@ import IngredientBoard from "./IngredientBoard"
 import GroupBoard from "./GroupBoard"
 import { normalize } from "./search"
 import { ChoiceEditor, Components, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
-import { copyLabel, copyOptions, linkedProducts, linkedShape, optionPrices } from "./menuGroups"
+import { confirmLinked, copyLabel, copyOptions } from "./menuGroups"
 import { useState, type FormEvent } from "react"
 import { publishProduct } from "./api"
 import type { Menu, MenuItem, Portion, Option } from "./catalog"
@@ -73,12 +73,7 @@ function ProductEditor({ edit, menu, close, online, duplicate }: {
   async function save(event: FormEvent) {
     event.preventDefault()
     if (saving || stale || !online) return
-    const reached = [...new Set(item.groups.flatMap(group => linkedProducts(group, item, menu.items)
-      .filter(link => linkedShape(link.group) !== linkedShape(group) || (group.samePrices && optionPrices(link.group) !== optionPrices(group)))
-      .map(link => link.product.name)))]
-    const prices = item.groups.some(group => group.samePrices && linkedProducts(group, item, menu.items).length)
-    if (reached.length && !window.confirm((prices ? "Os grupos vinculados e seus preços também mudam em: " : "Os grupos vinculados também mudam em: ")
-      + reached.join(", ") + ".")) return
+    if (!confirmLinked(item, menu.items)) return
     setSaving(true)
     setError("")
     try {
@@ -198,7 +193,7 @@ export default function MenuManager({ menu }: { menu: Menu }) {
     <FilterGroup label="Cardápio" className="mb-4">
       {tabs.map(name => <FilterButton key={name} pressed={tab === name} onClick={() => setTab(name)}>{name}</FilterButton>)}
     </FilterGroup>
-    {tab === "Grupos" && <GroupBoard items={menu.items} online={online} open={(item, group) => setEdit({ item, version: menu.version, group })} />}
+    {tab === "Grupos" && <GroupBoard menu={menu} online={online} open={(item, group) => setEdit({ item, version: menu.version, group })} />}
     {tab === "Ingredientes" && <IngredientBoard online={online} stockVersion={menu.stockVersion} menuVersion={menu.version} />}
     {tab === "Produtos" && <>
     <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 max-[660px]:grid-cols-1">

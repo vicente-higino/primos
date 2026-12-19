@@ -39,6 +39,19 @@ function linkedGroup(group: Group, product: MenuItem) {
     || (!g.linkId && g.options.some(o => group.options.some(m => m.id && m.id === o.id))))
 }
 
+/**
+ * Asks before publishing `item` when its linked groups would change other products.
+ * Returns whether to go ahead.
+ */
+export function confirmLinked(item: MenuItem, items: MenuItem[]) {
+  const reached = [...new Set(item.groups.flatMap(group => linkedProducts(group, item, items)
+    .filter(link => linkedShape(link.group) !== linkedShape(group) || (group.samePrices && optionPrices(link.group) !== optionPrices(group)))
+    .map(link => link.product.name)))]
+  const prices = item.groups.some(group => group.samePrices && linkedProducts(group, item, items).length)
+  return !reached.length || window.confirm((prices ? "Os grupos vinculados e seus preços também mudam em: " : "Os grupos vinculados também mudam em: ")
+    + reached.join(", ") + ".")
+}
+
 export const optionPrices = (group: Group) => JSON.stringify(group.options.map(o => [o.id, o.price]))
 
 /** What a link shares, leaving out each product's prices. */

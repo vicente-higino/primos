@@ -2,13 +2,13 @@ import { useState } from "react"
 import Button from "@mui/material/Button"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
-import type { Group, MenuItem } from "./catalog"
+import type { Group, Menu, MenuItem } from "./catalog"
+import GroupEditor, { type Use } from "./GroupEditor"
 import { optionPrices } from "./menuGroups"
 import { ChoiceGroup, Summary } from "./ui"
 
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 const filters = [["all", "Todos"], ["linked", "Vinculados"], ["loose", "Sem vínculo"]] as const
-type Use = { item: MenuItem; group: Group }
 type Entry = { key: string; group: Group; linked: boolean; uses: Use[] }
 
 /** One row per option group; a linked group is one row with every product that uses it. */
@@ -27,15 +27,18 @@ function entries(items: MenuItem[]): Entry[] {
   return list.sort((a, b) => a.group.label.localeCompare(b.group.label, "pt-BR") || a.uses[0].item.name.localeCompare(b.uses[0].item.name, "pt-BR"))
 }
 
-export default function GroupBoard({ items, online, open }: {
-  items: MenuItem[]; online: boolean; open: (item: MenuItem, group: string) => void
+export default function GroupBoard({ menu, online, open }: {
+  menu: Menu; online: boolean; open: (item: MenuItem, group: string) => void
 }) {
+  const items = menu.items
+  const [editing, setEditing] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<typeof filters[number][0]>("all")
   const all = entries(items)
   const query = normalize(search.trim())
   const shown = all.filter(entry => (filter === "all" || (filter === "linked") === entry.linked)
     && [entry.group.label, ...entry.group.options.map(o => o.label), ...entry.uses.map(u => u.item.name)].some(text => normalize(text).includes(query)))
+  const editingEntry = editing === null ? undefined : all.find(entry => entry.key === editing)
   return <>
     <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-center gap-3 max-[660px]:grid-cols-1">
       <SearchField label="Buscar grupo, opção ou produto" value={search} update={setSearch} />
@@ -54,10 +57,13 @@ export default function GroupBoard({ items, online, open }: {
           <small className="block">{group.options.map(o => o.label).join(" · ")}</small>
         </div>
         <div className="flex flex-wrap gap-2 max-[760px]:justify-start">
+          <Button type="button" variant="contained" color="primary" className="min-h-12" disabled={!online} aria-label={"Editar grupo " + group.label + (linked ? "" : " de " + uses[0].item.name)}
+            onClick={() => setEditing(key)}>Editar grupo</Button>
           {uses.map(({ item }) => <Button key={item.id} type="button" className="min-h-12" disabled={!online} aria-label={`Editar ${group.label} em ${item.name}`}
             onClick={() => open(item, group.label)}>{item.name}{item.availability === "archived" && " (arquivado)"}</Button>)}
         </div>
       </article>
     })}
+    {editingEntry && <GroupEditor key={editingEntry.key} uses={editingEntry.uses} menu={menu} online={online} close={() => setEditing(null)} />}
   </>
 }

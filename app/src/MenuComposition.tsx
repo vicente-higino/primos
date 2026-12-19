@@ -113,6 +113,23 @@ export function Components({ item, patch, items }: Props & { items: MenuItem[] }
 
 const blankOption = (): Option => ({ label: "", price: 0, parts: [] })
 
+/** Name, limits, default and options of one group: used in the product editor and in Grupos. */
+export function GroupFields({ group, edit, primary }: { group: Group; edit: (fields: Partial<Group>) => void; primary: Station }) {
+  return <>
+    <Field label="Nome do grupo" required value={group.label} input={{ maxLength: 100 }} onChange={e => edit({ label: e.target.value })} />
+    <div className={`${formRow} my-2.5`}>
+      <Field label="Mínimo" required type="number" value={group.min ?? 1} input={{ inputMode: "numeric", min: 0, max: 80 }} onChange={e => edit({ min: Number(e.target.value) })} />
+      <Field label="Máximo" required type="number" value={group.max ?? 1} input={{ inputMode: "numeric", min: 1, max: 80 }} onChange={e => edit({ max: Number(e.target.value), defaultLabel: undefined })} />
+    </div>
+    {(group.max ?? 1) === 1 && <SelectField label="Opção padrão" value={group.defaultLabel ?? ""} onChange={e => edit({ defaultLabel: e.target.value || undefined })}>
+      <option value="">Nenhuma</option>
+      {group.options.map((o,i) => o.label && <option key={i}>{o.label}</option>)}
+    </SelectField>}
+    <OptionList primary={primary} options={group.options} update={options =>
+      edit({ options, defaultLabel: options.some(o => o.label === group.defaultLabel) ? group.defaultLabel : undefined })} />
+  </>
+}
+
 const importModes = [["copy", "Copiar"], ["link", "Vincular"]] as const
 const groupAction = "min-h-12 min-w-12"
 const optionCount = (count: number) => count + (count === 1 ? " opção" : " opções")
@@ -238,17 +255,7 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
           <label className={`${checkLabel} basis-full`}><Checkbox color="success" checked={!!group.samePrices}
             onChange={e => edit({ samePrices: e.target.checked || undefined })} />Mesmo preço em todos</label>
         </div>}
-        <Field label="Nome do grupo" required value={group.label} input={{ maxLength: 100 }} onChange={e => edit({ label: e.target.value })} />
-        <div className={`${formRow} my-2.5`}>
-          <Field label="Mínimo" required type="number" value={group.min ?? 1} input={{ inputMode: "numeric", min: 0, max: 80 }} onChange={e => edit({ min: Number(e.target.value) })} />
-          <Field label="Máximo" required type="number" value={group.max ?? 1} input={{ inputMode: "numeric", min: 1, max: 80 }} onChange={e => edit({ max: Number(e.target.value), defaultLabel: undefined })} />
-        </div>
-        {(group.max ?? 1) === 1 && <SelectField label="Opção padrão" value={group.defaultLabel ?? ""} onChange={e => edit({ defaultLabel: e.target.value || undefined })}>
-          <option value="">Nenhuma</option>
-          {group.options.map((o,i) => o.label && <option key={i}>{o.label}</option>)}
-        </SelectField>}
-        <OptionList primary={item.station} options={group.options} update={options =>
-          edit({ options, defaultLabel: options.some(o => o.label === group.defaultLabel) ? group.defaultLabel : undefined })} />
+        <GroupFields group={group} edit={edit} primary={item.station} />
         <div className="mt-3 mb-2 flex flex-wrap items-center gap-2 border-0 border-t border-solid border-rule pt-3">
           <Button type="button" data-move className={`${groupAction} text-[1.2rem]`} aria-label={"Subir grupo " + name} disabled={index === 0} onClick={() => swap(index, -1)}>↑</Button>
           <Button type="button" data-move className={`${groupAction} text-[1.2rem]`} aria-label={"Descer grupo " + name} disabled={index === groups.length - 1} onClick={() => swap(index, 1)}>↓</Button>
