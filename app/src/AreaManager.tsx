@@ -11,6 +11,8 @@ import Typography from "@mui/material/Typography"
 import { Field, PlainSelect } from "./ui"
 import { Notice } from "./Shell"
 import { checkLabel } from "./styles"
+import MeasuredHint from "./MeasuredHint"
+import { useMeasuredTimes } from "./measuredTimes"
 
 const reais = (n: number | null) => n === null ? "" : (n/100).toFixed(2).replace(".",",")
 
@@ -25,6 +27,7 @@ export default function AreaManager({ plan, online, newId }: {
   const [minutes, setMinutes] = useState(String(plan.minutes))
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
+  const times = useMeasuredTimes(online && !!area)
   const stale = base.version < plan.version
   const value = cents(fee)
   const duration = Number(minutes)
@@ -83,6 +86,8 @@ export default function AreaManager({ plan, online, newId }: {
           <div className="grid grid-cols-2 gap-3">
             <Field label="Taxa (R$)" value={fee} input={{ inputMode: "decimal" }} onChange={e => setFee(e.target.value)} placeholder={reais(base.feeCents)} />
             <Field label="Trajeto (min)" hint="Somado ao preparo do pedido." value={minutes} input={{ inputMode: "numeric" }} onChange={e => setMinutes(e.target.value)} placeholder={String(base.minutes)} />
+            {area && <MeasuredHint className="col-span-2" figure={times?.areas.find(row => row.id === area.id)} current={minutes ? duration : base.minutes}
+              disabled={busy} apply={next => setMinutes(String(next))} />}
           </div>
           {!valid && <p className="text-danger">Taxa de 0 a 9.999,99 e trajeto de 1 a 1440 minutos.</p>}
           {!area && actions}

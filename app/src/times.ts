@@ -33,3 +33,23 @@ export type TimesReport = {
   areas: (TimeFigure & { id: string; name: string })[]
   excluded: { canceled: number; edited: number }
 }
+
+/** At this share of Pronto taps made in bursts or more, a station's times are flagged as doubtful. */
+export const doubtfulBursts = 0.3
+
+/**
+ * The time to suggest instead of `current`, or null. Suggests the time 9 in 10 orders met, rounded up,
+ * only from a full sample of trusted records and only when it differs by at least 2 minutes and 10 %.
+ * A suggestion never changes anything by itself: staff copy it into the editor and publish.
+ */
+export function suggestion(figure: TimeFigure | undefined, current: number | null | undefined, doubtful = false) {
+  if (!figure || doubtful || figure.count < minimumSample) return null
+  const next = Math.max(1, Math.ceil(figure.p90))
+  if (current == null) return next
+  return Math.abs(next - current) >= Math.max(2, current * 0.1) ? next : null
+}
+
+const number = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 })
+export const minutes = (value: number) => number.format(value < 10 ? value : Math.round(value)) + " min"
+export const plural = (count: number, one: string, many: string) => count + " " + (count === 1 ? one : many)
+export const orders = (count: number) => plural(count, "pedido", "pedidos")

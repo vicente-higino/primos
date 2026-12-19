@@ -9,6 +9,9 @@ import type { Menu, MenuItem, Portion, Option } from "./catalog"
 import type { OrderSource, Station } from "./domain"
 import { available, minimumCharge } from "./recipes"
 import { stationNames } from "./ticketLabels"
+import MeasuredHint from "./MeasuredHint"
+import { useMeasuredTimes } from "./measuredTimes"
+import { doubtfulBursts } from "./times"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
@@ -42,6 +45,9 @@ function ProductEditor({ edit, menu, close, online }: {
   const categories = [...new Set(menu.items.map(p => p.category))]
   const minimum = item.groups.reduce((sum, group) => sum + minimumCharge(group), 0)
   const patch = (changes: Partial<MenuItem>) => setItem({ ...item, ...changes })
+  const times = useMeasuredTimes(online && !!item.id)
+  const measured = times?.products.find(product => product.id === item.id)
+  const doubtful = (times?.stations.find(row => row.station === item.station)?.bursts ?? 0) >= doubtfulBursts
   function move(station: Station) {
     const movePart = <T extends Portion>(p: T) => p.station === item.station ? { ...p, station } : p
     const moveOption = (o: Option) => ({ ...o, station: o.station === item.station ? station : o.station, parts: o.parts.map(movePart) })
@@ -88,9 +94,10 @@ function ProductEditor({ edit, menu, close, online }: {
           </div>
           <Field label="Preço base (R$)" type="number" required defaultValue={item.base} input={{ inputMode: "decimal", min: "0", max: "99999", step: "0.01" }}
             onChange={event => patch({ base: Number(event.target.value) })} />
-          <Field label="Preparo (min)" type="number" placeholder="Não definido" defaultValue={item.minutes ?? ""} input={{ inputMode: "numeric", min: "0", max: "1440" }}
+          <Field label="Preparo (min)" type="number" placeholder="Não definido" value={item.minutes ?? ""} input={{ inputMode: "numeric", min: "0", max: "1440" }}
             onChange={event => patch({ minutes: event.target.value ? Number(event.target.value) : null })} />
         </div>
+        <MeasuredHint figure={measured} current={item.minutes} doubtful={doubtful} disabled={saving} apply={minutes => patch({ minutes })} />
         <Routing item={item} patch={patch} move={move} />
         <Components item={item} items={menu.items} patch={patch} />
         <details>

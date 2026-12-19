@@ -3,7 +3,7 @@ import Typography from "@mui/material/Typography"
 import { getTimes } from "./api"
 import { Notice } from "./Shell"
 import { stationNames } from "./ticketLabels"
-import { burstSeconds, dinnerFrom, minimumSample, outlierMinutes, type TimeFigure, type TimesFilter, type TimesReport } from "./times"
+import { burstSeconds, dinnerFrom, doubtfulBursts, minimumSample, outlierMinutes, minutes, orders, plural, type TimeFigure, type TimesFilter, type TimesReport } from "./times"
 import { ChoiceGroup } from "./ui"
 import { managementPanel } from "./styles"
 
@@ -14,14 +14,9 @@ const periodChoices = [["7", "7 dias"], ["28", "28 dias"], ["90", "90 dias"]] as
 const partChoices = [["all", "Dia todo"], ["lunch", "Almoço"], ["dinner", "Jantar"]] as const
 const weekChoices = [["all", "Todos"], ["weekdays", "Seg–sex"], ["weekends", "Sáb–dom"]] as const
 
-const number = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 })
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 })
-const minutes = (value: number) => number.format(value < 10 ? value : Math.round(value)) + " min"
-const plural = (count: number, one: string, many: string) => count + " " + (count === 1 ? one : many)
-const orders = (count: number) => plural(count, "pedido", "pedidos")
 
-/** Above this share of Pronto taps made in bursts, a station's times are flagged as doubtful. */
-const doubtfulBursts = 0.3
+
 
 function Sample({ count, dropped = 0 }: { count: number; dropped?: number }) {
   return <span className={count < minimumSample ? "text-warning" : "text-muted"}>

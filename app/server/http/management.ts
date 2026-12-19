@@ -77,7 +77,8 @@ export function registerManagement(app: Api, demo: boolean, pairingCode: string)
   })
   // Planned against actual times from stored order, station and delivery events. Read only, no customer data.
   app.get("/api/manager/times", async c => {
-    operator(c, "reports.view", true)
+    // Cardápio and Áreas editors read it for their measured-time hints.
+    operator(c, ["reports.view", "menu.edit", "delivery.areas"], true)
     return c.json(await timesReport(parse(timesQuery, c.req.query(), "Escolha um período válido.")))
   })
   // Shows this server session's pairing code on a general screen. POST because every reveal is audited.
