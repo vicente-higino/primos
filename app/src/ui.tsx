@@ -46,7 +46,13 @@ export function Field({ label, hint, action, className, id, input, error, ...pro
 
 type SelectFieldProps = Shell & Omit<NativeSelectProps, "input" | "className" | "id"> & { id?: string }
 
-export type ChoiceOption<T extends string> = readonly [value: T, label: string, extra?: { detail?: string; disabled?: boolean }]
+export type ChoiceOption<T extends string> = readonly [value: T, label: string, extra?: { detail?: string; disabled?: boolean; tone?: keyof typeof pressedTones }]
+// Pressed colours: neutral by default, green or red where the choice is a good or bad state.
+const pressedTones = {
+  neutral: "aria-pressed:border-pressed aria-pressed:bg-pressed",
+  ok: "aria-pressed:border-ok aria-pressed:bg-ok",
+  danger: "aria-pressed:border-danger aria-pressed:bg-danger",
+}
 
 /**
  * A short set of mutually exclusive options as large tap targets, all visible at once.
@@ -74,7 +80,7 @@ export function ChoiceGroup<T extends string>({ label, options, value, change, d
     <div className={`flex flex-wrap gap-2 [&>button]:min-h-12 ${compact ? "[&>button]:flex-[1_1_64px] [&>button]:px-1.5" : "[&>button]:flex-[1_1_96px] [&>button]:px-3"}`}>
       {options.map(([option, text, extra]) => <Button type="button" key={option} disabled={disabled || extra?.disabled}
         aria-pressed={value === option}
-        className="flex-col gap-0 normal-case leading-tight [overflow-wrap:break-word] aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white disabled:aria-pressed:opacity-100 disabled:aria-pressed:text-white!"
+        className={`flex-col gap-0 normal-case leading-tight [overflow-wrap:break-word] ${pressedTones[extra?.tone ?? "neutral"]} aria-pressed:text-white disabled:aria-pressed:opacity-100 disabled:aria-pressed:text-white!`}
         onClick={() => { if (value !== option) change(option) }}>
         <span>{text}</span>{extra?.detail && <small className="font-normal">{extra.detail}</small>}
       </Button>)}

@@ -8,13 +8,14 @@ import type { OrderSource, Station } from "./domain"
 import { available, minimumCharge } from "./recipes"
 import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
+import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
 import { ChoiceGroup, Field, Modal, PageHeading, PlainInput, PlainSelect, Summary } from "./ui"
 import { editorSummary, formRow, helper, modalHeading } from "./styles"
 
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
-const availability = { active: "Disponível", soldOut: "Esgotado", archived: "Arquivado" }
-const availabilityOptions = (Object.entries(availability) as [MenuItem["availability"], string][]).map(([key, label]) => [key, label] as const)
+// Archiving retires a product and lives in the editor, away from the everyday choice.
+const availabilityOptions = [["active", "Disponível", { tone: "ok" }], ["soldOut", "Esgotado", { tone: "danger" }]] as const
 const channels: Record<OrderSource, string> = {
   Counter: "Balcão", Kiosk: "Totem", iFood: "iFood", WhatsApp: "WhatsApp", Phone: "Telefone",
 }
@@ -106,6 +107,11 @@ function ProductEditor({ edit, menu, close, online }: {
           </details>
           <ChoiceEditor item={item} patch={patch} />
         </IngredientCatalog>
+        {item.id && <section className="mt-2 border-0 border-t border-solid border-rule pt-3">
+          <label className="flex min-h-12 cursor-pointer items-center gap-1 rounded-md pr-2 has-checked:font-semibold has-checked:text-danger"><Checkbox color="error" checked={item.availability === "archived"}
+            onChange={event => patch({ availability: event.target.checked ? "archived" : "active" })} />Arquivar produto</label>
+          <small className={helper}>Retira o produto do cardápio de vez, mantendo o histórico dos pedidos. Para falta temporária, use Esgotado na lista. Vale ao publicar.</small>
+        </section>}
       </div>
       <div className={`${edge} max-h-[32dvh] overflow-auto border-0 border-t border-solid border-rule`}>
         {(error || stale || !online) && <p className="text-danger" role="alert">{!online ? "Servidor indisponível" : stale ? "O cardápio mudou. Feche e reabra o produto." : error}</p>}
@@ -126,7 +132,7 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null)
   // Wait for the published revision to arrive before the next change, so taps never race a stale version.
   const busy = !!pending && (pending.version === undefined || menu.version < pending.version)
-  async function setAvailability(item: MenuItem, choice: MenuItem["availability"]) {
+  async function setAvailability(item: MenuItem, choice: "active" | "soldOut") {
     if (busy || !online) return
     setPending({ id: item.id, availability: choice })
     setFailure(null)
@@ -159,13 +165,14 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
     <Summary><span role="status">{results.length} de {menu.items.length} produtos · Versão {menu.version}</span></Summary>
     {results.map(item => {
       const shown = busy && pending?.id === item.id ? pending.availability : item.availability
-      const warning = shown !== "active" ? "" : item.stockOut ? "Sem estoque" : !available(item, menu.items) ? "Falta componente" : ""
+      const warning = shown === "archived" ? "Arquivado · fora do cardápio" : shown !== "active" ? ""
+        : item.stockOut ? "Sem estoque" : !available(item, menu.items) ? "Falta componente" : ""
       return <article key={item.id} className="grid grid-cols-[minmax(0,1fr)_minmax(270px,330px)_110px_auto] items-center gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[900px]:grid-cols-[minmax(0,1fr)_auto_auto] max-[660px]:gap-2 max-[660px]:px-1 max-[660px]:py-3">
         <div className="min-w-0 font-semibold">{item.name}
           <small className="block font-normal text-muted">{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small>
           {warning && <small className="block font-semibold text-danger">{warning}</small>}
         </div>
-        <ChoiceGroup compact label={"Disponibilidade de " + item.name} value={shown} change={choice => void setAvailability(item, choice)}
+        <ChoiceGroup compact label={"Disponibilidade de " + item.name} value={shown === "archived" ? "" : shown} change={choice => void setAvailability(item, choice)}
           disabled={!online || busy} options={availabilityOptions}
           className="[&>span:first-child]:sr-only max-[900px]:col-span-full max-[900px]:row-start-2" />
         <span className="text-right max-[900px]:col-start-2 max-[900px]:row-start-1">{money(item.base + item.groups.reduce((sum,g) => sum + minimumCharge(g), 0))}</span>
