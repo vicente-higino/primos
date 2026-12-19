@@ -376,7 +376,7 @@ Fixed during the check: the "em falta" label sat inline after the name and was s
 
 Not checked: the Totem (it shares MenuPicker and kioskMenu passes `missing`), physical devices, keyboard-only use. Migration applied 2026-12-19. Next action: restart the API and review the Ingredientes tab, the kitchen panel and order entry on site.
 
-### Milestone 44 — Add, merge and hide ingredients (software verified, migration pending)
+### Milestone 44 — Add, merge and hide ingredients (software verified, migration applied)
 
 Owner request: add ingredients from the Ingredientes tab, merge duplicates and hide unused ones. Defaults chosen in the session, since the owner gave no specific rules:
 - **Novo ingrediente:** name and unit, refused if that name and unit exist (case and accents ignored). A hidden ingredient with that name is shown again instead.
@@ -386,7 +386,7 @@ Owner request: add ingredients from the Ingredientes tab, merge duplicates and h
 - [x] Server. Migration `202612190001_ingredient_archive` (additive) adds `archivedAt` and `mergedIntoId`. `resolveIngredients` follows merges and un-hides reused names. New `createIngredient`, `setIngredientHidden` and `mergeIngredient` in `server/menu.ts`, routed as `create`, `hide` and `merge` on POST `/api/ingredients` (`menu.edit` on loopback), audited, with a stock version bump. Estoque refuses opening a merged name. Verified: type check, lint, 32 unit tests, and the inventory, catalog, corrections, hono and http suites on fresh databases. A scratch check covered every rule above, including the reservation refusal, a merge adding 1 + 0.5 porção and the old name resolving to the target.
 - [x] Ingredientes tab: **Novo ingrediente** button and dialog, **Ocultos** filter with **Mostrar**, and in the editor **Juntar com…** and **Ocultar ingrediente**, kept apart from frequent controls.
 - [x] Browser check (2026-12-19, disposable database, 375×812 and 1280×800). Created Rúcula; "rucula" was refused with "Já existe…" in the dialog. Hid Rúcula from the editor (Ocultar appears only when unused): "Ocultos 1" listed it with Mostrar, which restored it. The list returns to Ativos once nothing is hidden (fixed during the check; it stayed on an empty Ocultos view). Merged Ovo ralado into Ovo after the confirmation: the Juntar list offered only the 34 other porção ingredients, and Ovo ralado left the list. The editor keeps Juntar and Ocultar below Publicar behind a divider. 48 px targets, no overflow; on desktop the button sits beside the search. Test databases dropped.
-- [ ] Apply migration `202612190001_ingredient_archive` to the restaurant database when the owner agrees.
+- [x] Migration `202612190001_ingredient_archive` applied to the restaurant database on 2026-12-19.
 
 ## Deferred until the owner is satisfied with core functionality
 
@@ -415,6 +415,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-19 — Applied migration `202612190001_ingredient_archive` to the restaurant database at the owner's request, after a backup to ignored `app/data/backups/primos-before-202612190001.dump`. Prisma reports the schema up to date. Counts unchanged: 78 ingredients (2 tracked, none Esgotado, none hidden or merged), menu version 55, 40 orders, 56 audit events. The API was running during the additive change and still answered /api/health with 200. It was not restarted.
 
 - 2026-12-19 — Milestone 44 software verified in the browser: add, hide, show and merge ingredients from the Ingredientes tab. Fixed the list staying on an empty Ocultos view. The migration is not applied to the restaurant database.
 
