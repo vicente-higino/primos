@@ -1,6 +1,7 @@
 import { useLive } from "./live"
 import SearchField from "./SearchField"
 import IngredientBoard from "./IngredientBoard"
+import GroupBoard from "./GroupBoard"
 import { normalize } from "./search"
 import { ChoiceEditor, Components, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
 import { copyLabel, copyOptions, linkedProducts, linkedShape, optionPrices } from "./menuGroups"
@@ -22,7 +23,7 @@ import { availabilityChoices, editorSummary, formRow, helper, modalHeading } fro
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 // Archiving retires a product and lives in the editor, away from the everyday choice.
 const availabilityOptions = availabilityChoices
-const tabs = ["Produtos", "Ingredientes"] as const
+const tabs = ["Produtos", "Grupos", "Ingredientes"] as const
 const channels: Record<OrderSource, string> = {
   Counter: "Balcão", Kiosk: "Totem", iFood: "iFood", WhatsApp: "WhatsApp", Phone: "Telefone",
 }
@@ -32,7 +33,8 @@ const blank = (): MenuItem => ({
 })
 
 
-type Edit = { item: MenuItem; version: number }
+/** `group`: an option group to open and scroll to, when opened from Grupos. */
+type Edit = { item: MenuItem; version: number; group?: string }
 
 /** A new, unpublished product with the same setup. Option IDs are dropped so the server issues new ones. */
 function duplicateProduct(item: MenuItem, items: MenuItem[]): MenuItem {
@@ -132,7 +134,7 @@ function ProductEditor({ edit, menu, close, online, duplicate }: {
             <summary className={editorSummary}>Receita base · {parts.length}</summary>
             <RecipeEditor station={item.station} parts={parts} update={setParts} removals />
           </details>
-          <ChoiceEditor item={item} patch={patch} items={menu.items} />
+          <ChoiceEditor item={item} patch={patch} items={menu.items} focus={edit.group} />
         </IngredientCatalog>
         {item.id && <section className="mt-2 border-0 border-t border-solid border-rule pt-3">
           <Button type="button" className="mb-3 min-h-12" disabled={saving} onClick={() => {
@@ -196,7 +198,9 @@ export default function MenuManager({ menu }: { menu: Menu }) {
     <FilterGroup label="Cardápio" className="mb-4">
       {tabs.map(name => <FilterButton key={name} pressed={tab === name} onClick={() => setTab(name)}>{name}</FilterButton>)}
     </FilterGroup>
-    {tab === "Ingredientes" ? <IngredientBoard online={online} stockVersion={menu.stockVersion} menuVersion={menu.version} /> : <>
+    {tab === "Grupos" && <GroupBoard items={menu.items} online={online} open={(item, group) => setEdit({ item, version: menu.version, group })} />}
+    {tab === "Ingredientes" && <IngredientBoard online={online} stockVersion={menu.stockVersion} menuVersion={menu.version} />}
+    {tab === "Produtos" && <>
     <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 max-[660px]:grid-cols-1">
       <SearchField label="Buscar produto" value={search} update={setSearch} />
       <PlainSelect value={category} label="Filtrar categoria" onChange={event => setCategory(event.target.value as string)}>

@@ -153,13 +153,18 @@ function OptionList({ options, update, primary }: {
 let lastKey = 0
 const freshKey = () => ++lastKey
 
-export function ChoiceEditor({ item, patch, items }: Props & { items: MenuItem[] }) {
+export function ChoiceEditor({ item, patch, items, focus }: Props & { items: MenuItem[]; focus?: string }) {
   const groups = item.groups
   // Stable keys keep each group's open state and focus with it when groups move.
   const [stored, setKeys] = useState(() => groups.map(freshKey))
   const keys = stored.length === groups.length ? stored : groups.map((_, i) => stored[i] ?? freshKey())
   const focusing = useRef<{ key: number; up: boolean } | null>(null)
   const section = useRef<HTMLElement>(null)
+  // Opened from Grupos: bring that group into view once.
+  useEffect(() => {
+    const index = focus === undefined ? -1 : groups.findIndex(g => g.label === focus)
+    if (index >= 0) section.current?.querySelector(`[data-group="${keys[index]}"]`)?.scrollIntoView({ block: "start" })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // After a move, keep focus on the arrow that was tapped (or the other one once it reaches an end).
   useEffect(() => {
     const focus = focusing.current
@@ -225,7 +230,7 @@ export function ChoiceEditor({ item, patch, items }: Props & { items: MenuItem[]
       const edit = (fields: Partial<Group>) => patch({ groups: replace(groups, index, { ...group, ...fields }) })
       const name = group.label || "Novo grupo"
       const shared = linkedProducts(group, item, items).map(link => link.product)
-      return <details key={keys[index]} data-group={keys[index]} className="my-2 [&[open]]:pb-2.5" open={group.options.every(o => !o.id) || undefined}>
+      return <details key={keys[index]} data-group={keys[index]} className="my-2 scroll-mt-2 [&[open]]:pb-2.5" open={group.options.every(o => !o.id) || (focus !== undefined && group.label === focus) || undefined}>
         <summary className={editorSummary}>{name} · {group.min ?? 1} a {group.max ?? 1} · {optionCount(group.options.length)}{shared.length > 0 && " · Vinculado"}</summary>
         {shared.length > 0 && <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#eef3f8] p-2.5">
           <span className="[overflow-wrap:anywhere]">Vinculado a {shared.map(p => p.name).join(", ")}</span>
