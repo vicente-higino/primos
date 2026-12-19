@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
+import Checkbox from "@mui/material/Checkbox"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { changeIngredient, ingredientList, type IngredientCommand } from "./api"
 import type { IngredientEntry, Portion } from "./catalog"
-import type { Station } from "./domain"
+import { stations, type Station } from "./domain"
+import { stationNames } from "./ticketLabels"
 import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal, SelectField } from "./ui"
-import { availabilityChoices, modalHeading, summaryClass } from "./styles"
+import { availabilityChoices, checkLabel, modalHeading, summaryClass } from "./styles"
 
 const units = (["un", "g", "ml", "porção"] as const).map(unit => [unit, unit] as const)
 const plainTap = "-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md border-0 bg-transparent py-1 text-left font-[inherit] text-[inherit] disabled:cursor-default"
@@ -58,6 +60,19 @@ function IngredientEditor({ entry, others, menuVersion, online, close, saved }: 
   const [unit, setUnit] = useState<Portion["unit"]>(entry.unit)
   const [into, setInto] = useState("")
   const { saving, error, run } = useCommand(online, saved, close)
+  // Summary picks save at once and keep the dialog open; others holds the latest list.
+  const highlight = (others.find(other => other.id === entry.id) ?? entry).highlight
+  const [picking, setPicking] = useState(false)
+  const [pickError, setPickError] = useState("")
+  async function pick(station: Station, highlighted: boolean) {
+    if (picking || saving || !online) return
+    setPicking(true); setPickError("")
+    try {
+      saved(await changeIngredient({ action: "highlight", id: entry.id, station, highlighted }))
+    } catch (reason) {
+      setPickError(reason instanceof Error ? reason.message : "Não foi possível salvar.")
+    } finally { setPicking(false) }
+  }
   const targets = others.filter(other => other.id !== entry.id && other.unit === entry.unit && !other.hidden)
   const target = targets.find(other => String(other.id) === into)
   function merge() {
@@ -78,6 +93,17 @@ function IngredientEditor({ entry, others, menuVersion, online, close, saved }: 
         <strong>Usado em {entry.products.length} {entry.products.length === 1 ? "produto" : "produtos"}</strong>
         <small className="block text-muted">{entry.products.join(" · ") || "Nenhum produto publicado."}</small>
       </div>
+      <fieldset className="m-0 grid gap-1 border-0 p-0">
+        <legend className="p-0 font-semibold">Resumo da fila na cozinha</legend>
+        <small className="text-muted">Estações que mostram o total deste ingrediente em “Ingredientes da fila”. Salva na hora.</small>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-x-3">
+          {stations.map(station => <label key={station} className={checkLabel}>
+            <Checkbox color="success" checked={highlight.includes(station)} disabled={picking || saving || !online}
+              onChange={event => void pick(station, event.target.checked)} />{stationNames[station]}
+          </label>)}
+        </div>
+        {pickError && <p className="m-0 text-danger" role="alert">{pickError}</p>}
+      </fieldset>
       {error && <p className="m-0 text-danger" role="alert">{error}</p>}
       <Button type="submit" variant="contained" color="primary" disabled={saving || !online || !name.trim()}>{saving ? "Publicando…" : "Publicar alterações"}</Button>
       {/* Rare, lasting changes stay below the save button, apart from everyday edits. */}
@@ -172,7 +198,7 @@ export default function IngredientBoard({ online, stockVersion, menuVersion, sta
       {results.map(entry => {
         const shown = busy === entry.id ? (entry.available ? "soldOut" : "active") : entry.available ? "active" : "soldOut"
         const details = <>{entry.name}
-          <small className="block font-normal text-muted">{entry.unit} · Usado em {entry.products.length} {entry.products.length === 1 ? "produto" : "produtos"}{entry.tracked && " · Estoque"}</small>
+          <small className="block font-normal text-muted">{entry.unit} · Usado em {entry.products.length} {entry.products.length === 1 ? "produto" : "produtos"}{entry.tracked && " · Estoque"}{edit && entry.highlight.length > 0 && " · Resumo: " + entry.highlight.map(station => stationNames[station]).join(", ")}</small>
         </>
         return <article key={entry.id} className={`grid ${edit ? "grid-cols-[minmax(0,1fr)_minmax(220px,280px)_auto]" : "grid-cols-[minmax(0,1fr)_minmax(220px,280px)]"} items-center gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[760px]:grid-cols-[minmax(0,1fr)_auto] max-[660px]:gap-2 max-[660px]:px-1`}>
           {edit ? <button type="button" tabIndex={-1} disabled={!online} onClick={() => setEditing(entry)} className={`${plainTap} font-semibold`}>{details}</button>
