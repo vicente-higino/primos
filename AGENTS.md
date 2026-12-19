@@ -41,6 +41,6 @@
 - When the allowance runs low or four hours and thirty minutes of work have elapsed, save a checkpoint before starting another long step. Commit completed changes and record unfinished work, verification status, blockers and the next action in `PROGRESS.md`. Save partial edits on disk and list any uncommitted files in the handoff. Never wait for a final warning to save work.
 - Preserve user data and avoid destructive database migrations. Add a versioned migration before changing persisted schema.
 - Keep `README.md` run instructions accurate. `cd app; npm run dev` starts the local API and Vite frontend.
-- Do not add or run tests unless the user asks to test or verify the implementation. Report when verification has not been run.
+- Test new features and fixes by default. Run relevant checks and add or update regression tests where useful. For UI changes, exercise the affected flow in a browser with desktop mouse input and mobile touch input. Use fictional data and a fresh, isolated `verify_*` database for tests that need PostgreSQL. Report results, distinguish emulation from physical devices, and explain any gaps.
 - Do not add credentials, production customer data, or generated SQLite files to Git.
 

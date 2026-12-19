@@ -529,7 +529,9 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
-- 2026-12-19 — In **Entregas → Áreas**, tap or click a numbered point, then its new location. The nearest point within 24 CSS pixels is selected and outlined in blue. Tap another point to switch or use **Cancelar** to leave the outline unchanged. The point list, coordinate entry and **Desfazer** remain available. No tests or browser verification requested or run. Next check on a phone and desktop with closely spaced points.
+- 2026-12-19 — Testing is now the default for features and fixes in AGENTS.md. UI checks include desktop mouse and mobile touch. Added `tests/area-points.browser.ts` and ran it in Chrome at 1366×768 with a mouse and with touch emulation at 390×844 and 844×390. Selecting nearby points, switching, canceling, fine and larger moves, undo, saving and reopening passed without horizontal overflow. Reviewed screenshots. Build, lint and 36 unit tests passed. Temporary PostgreSQL clusters removed. Physical phone testing remains open.
+
+- 2026-12-19 — In **Entregas → Áreas**, tap or click a numbered point, then its new location. The nearest point within 24 CSS pixels is selected and outlined in blue. Tap another point to switch or use **Cancelar** to leave the outline unchanged. The point list, coordinate entry and **Desfazer** remain available.
 
 - 2026-12-19 — Word-by-word search in Produtos, Ingredientes and the Usar de outro produto picker, like Grupos (owner request). Type check and lint passed; not opened in a browser.
 

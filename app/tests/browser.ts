@@ -8,7 +8,7 @@ import { db } from "../server/db.ts"
 import { setup, manager } from "./operations.ts"
 
 export async function browserTest(scenario: (helpers: {
-  screen: (width: number, height: number, station?: string) => Promise<import("playwright").Page>
+  screen: (width: number, height: number, station?: string, device?: "desktop" | "mobile") => Promise<import("playwright").Page>
   button: (page: import("playwright").Page, name: string) => import("playwright").Locator
   fit: (page: import("playwright").Page, name: string) => Promise<void>
 }) => Promise<void>) {
@@ -28,8 +28,8 @@ export async function browserTest(scenario: (helpers: {
       if (pairingCode) break
     }
     assert.ok(pairingCode)
-    async function screen(width: number, height: number, station?: string) {
-      const page = await browser.newPage({ viewport: { width, height }, hasTouch: true })
+    async function screen(width: number, height: number, station?: string, device?: "desktop" | "mobile") {
+      const page = await browser.newPage({ viewport: { width, height }, hasTouch: device !== "desktop", isMobile: device === "mobile" })
       page.setDefaultTimeout(5000)
       page.on("pageerror", (e: Error) => errors.push(e.message))
       await page.goto(base)
