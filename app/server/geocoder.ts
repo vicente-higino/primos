@@ -22,7 +22,7 @@ const answerTtl = 24 * 60 * 60 * 1000
 const answerLimit = 500
 
 /*
- * Managers can switch the lookup off in Gestão → Áreas de entrega without removing the key.
+ * Managers can switch the lookup off in Entregas → Áreas without removing the key.
  * The switch lives in the audit log: the newest event with this action decides ("ligada" or
  * "desligada"), so every change is recorded and no schema change is needed. On by default.
  */

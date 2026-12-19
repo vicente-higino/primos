@@ -37,7 +37,7 @@ export function registerBaseMap(app: Api) {
 const online = z.object({ enabled: z.boolean() })
 
 export function registerAddresses(app: Api) {
-  // Gestão → Áreas de entrega: whether the optional Google lookup is configured and switched on. No key is returned.
+  // Entregas → Áreas: whether the optional Google lookup is configured and switched on. No key is returned.
   app.get("/api/addresses/online", async c => {
     operator(c, "delivery.areas", true)
     return c.json(await onlineLookup())
