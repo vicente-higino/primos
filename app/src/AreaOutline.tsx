@@ -4,6 +4,7 @@ import type { Point } from "./areas"
 import type { MapProps } from "./LocalMap"
 
 type Pixel = { x: number; y: number }
+type Tap = Pixel & { time: number; pointerType: string; index: number; points: Point[] }
 type Drag = {
   id: number; index: number; origin: Pixel; insert: boolean
   startX: number; startY: number; moved: boolean; original: Point[]
@@ -12,6 +13,7 @@ type Drag = {
 export default function AreaOutline({ map, points, editor }: Pick<MapProps, "points" | "editor"> & { map: Map }) {
   const overlay = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
+  const lastTap = useRef<Tap | null>(null)
   const [preview, setPreview] = useState<{ index: number; points: Point[] }>()
   const dots = (preview?.points ?? points).map(p => map.project(p))
   const active = preview?.index ?? editor?.selected
@@ -47,6 +49,7 @@ export default function AreaOutline({ map, points, editor }: Pick<MapProps, "poi
   }
 
   function cancel() {
+    if (drag.current) lastTap.current = null
     if (drag.current?.insert && drag.current.moved) editor?.previewInsert(undefined)
     drag.current = null
     setPreview(undefined)
@@ -74,10 +77,24 @@ export default function AreaOutline({ map, points, editor }: Pick<MapProps, "poi
       return
     }
     if (event.type !== "pointerup") return
+    const previous = lastTap.current
     cancel()
-    if (insert) editor.change(points.toSpliced(index, 0, location(origin.x, origin.y)))
-    else if (editor.selected === index) editor.change(points.with(index, location(event.clientX - rect.left, event.clientY - rect.top)))
-    else editor.select(index)
+    if (insert) return editor.change(points.toSpliced(index, 0, location(origin.x, origin.y)))
+
+    // Pointer capture and the touch gesture handler make native dblclick unreliable.
+    // Require two close taps on the same unchanged dot so a small move stays possible.
+    const x = event.clientX - rect.left, y = event.clientY - rect.top
+    const tolerance = event.pointerType === "touch" ? 10 : 5
+    if (editor.selected === index && previous?.index === index && previous.points === points
+      && previous.pointerType === event.pointerType && event.timeStamp - previous.time <= 400
+      && Math.hypot(x - previous.x, y - previous.y) <= tolerance) {
+      return editor.change(points.toSpliced(index, 1))
+    }
+    if (editor.selected === index && Math.hypot(x - origin.x, y - origin.y) > tolerance) {
+      return editor.change(points.with(index, location(x, y)))
+    }
+    lastTap.current = { index, points, x, y, time: event.timeStamp, pointerType: event.pointerType }
+    editor.select(index)
   }
 
   function dot(i: number) {

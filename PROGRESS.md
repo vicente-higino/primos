@@ -529,6 +529,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-19 — Double-click or double-tap the same numbered dot within 400 ms in **Entregas → Áreas** to remove it. **Desfazer** restores its position and order. The explicit remove button remains available. Build, lint, 37 unit tests and Chrome checks passed at 1366×768 with mouse input and 390×844 and 844×390 with emulated touch. Verified removal on selected and unselected points, slower taps, dragging, undo and the saved point order in a disposable database. Physical phone review remains open.
+
 - 2026-12-19 — Drag **+** in **Entregas → Áreas** to preview and position a new point in one gesture. Release inserts it between the original neighbors, even on the closing edge. One undo removes it. Tap and keyboard insertion remain available. Build, lint, 37 unit tests and Chrome checks passed on desktop (1366×768) and emulated touch phones (390×844 and 844×390). Checked live previews, quick and slow drags, interrupted touch, undo, save and reopen with disposable databases. Physical phone review remains open.
 
 - 2026-12-19 — **Entregas → Áreas** supports dragging numbered dots with live feedback and a single undo step. Tap a line or its **+** to insert between neighbors, including the closing edge. Short edges omit the button to keep points reachable. Fixed a lost tap on **Desfazer** or **Salvar área** after a fast touch drag. Build, lint, 37 unit tests and the Chrome area point scenario passed on desktop (1366×768) and emulated touch (390×844 and 844×390), including preview, immediate undo, insertion order, save and reopen. Desktop also covered keyboard insertion. Temporary test clusters removed. Physical phone review remains open.

@@ -45,6 +45,14 @@ await browserTest(async ({ screen, button, fit }) => {
     const choice = page.getByLabel("Próximo toque no mapa")
     const place = (x: number, y: number) => device === "mobile"
       ? map.tap({ position: { x, y } }) : map.click({ position: { x, y } })
+    async function doubleTap(x: number, y: number) {
+      if (device === "desktop") return map.dblclick({ position: { x, y } })
+      await map.evaluate(el => el.scrollIntoView({ block: "center" }))
+      const bounds = await map.boundingBox()
+      assert.ok(bounds)
+      await page.touchscreen.tap(bounds.x + x, bounds.y + y)
+      await page.touchscreen.tap(bounds.x + x + 4, bounds.y + y - 3)
+    }
     const corners = async () => (await outline.getAttribute("points"))!.split(" ").map(pair => pair.split(",").map(Number))
     const box = await map.boundingBox()
     assert.ok(box)
@@ -62,8 +70,28 @@ await browserTest(async ({ screen, button, fit }) => {
     }
     await map.evaluate(el => el.scrollIntoView({ block: "center" }))
     await fit(page, "area-edges-" + width)
+
+    await doubleTap(right, 70)
+    await page.getByText("3/100 pontos").waitFor()
+    assert.deepEqual(await corners(), original.toSpliced(1, 1))
+    assert.equal(await choice.inputValue(), "-1")
+    await undo()
+
+    // Starting from a point already selected with the keyboard must also work.
+    await choice.selectOption("0")
+    await doubleTap(60, 70)
+    await page.getByText("3/100 pontos").waitFor()
+    assert.deepEqual(await corners(), original.slice(1))
+    await undo()
+
+    // An expired pair must not remove the dot. Dragging it must still work.
+    await place(60, 70)
+    await page.waitForTimeout(450)
+    await place(60, 70)
+    await button(page, "Remover ponto 1").waitFor()
+    assert.deepEqual(await corners(), original)
     await drag(page, map, device === "mobile", 70, 75, async () => {
-      await map.locator("circle[r='19']").waitFor()
+      await restored.waitFor({ state: "detached" })
       const preview = await corners()
       assert.ok(Math.hypot(preview[0][0] - 92, preview[0][1] - 115) < 2)
       assert.deepEqual(preview.slice(1), original.slice(1))
@@ -187,7 +215,14 @@ await browserTest(async ({ screen, button, fit }) => {
     const [x, y] = (await corners())[0]
     await place(x, y)
     await button(page, "Remover ponto 1").waitFor()
+    const [secondX, secondY] = (await corners())[1]
+    await doubleTap(secondX, secondY)
+    await page.getByText("4/100 pontos").waitFor()
+    await press("Salvar área")
+    await page.getByText("Configuração salva.").waitFor()
+    const updated = (await deliveryPlan()).areas.find(area => area.name === name)
+    assert.deepEqual(updated?.points, saved.points.toSpliced(1, 1))
     await page.close()
-    console.log(device, width, height, "dot and + drags, edge and midpoint taps, undo, save and reopen passed")
+    console.log(device, width, height, "double removal gesture, dot and + drags, insertion, undo, save and reopen passed")
   }
 })

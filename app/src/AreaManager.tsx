@@ -144,14 +144,14 @@ export default function AreaManager({ plan, online, newId }: {
             <div className="col-span-full flex items-center justify-between gap-2">
               <p role="status" className="text-[.95rem]">
                 {inserting !== undefined ? <><b className="text-info">Novo ponto {inserting+1}</b> · Solte para inserir.</>
-                  : vertex !== -1 ? <><b className="text-info">Ponto {vertex+1}</b> · Toque no novo local.</> : <>
+                  : vertex !== -1 ? <><b className="text-info">Ponto {vertex+1}</b> · Toque no novo local ou dê dois toques no ponto para removê-lo.</> : <>
                   <b>{points.length}/100 pontos</b> · {points.length < 3 ? "Marque pelo menos três pontos no mapa."
                     : !limits ? <span className="text-danger">Revise cruzamentos e pontos repetidos.</span>
                     : points.length === 100 ? "Limite atingido. Toque ou arraste um ponto para movê-lo."
                     : "Toque ou arraste um ponto para movê-lo. Arraste o + ou toque na linha para inserir."}
                 </>}
               </p>
-              {vertex !== -1 && <Button disabled={busy} onClick={() => setVertex(-1)}>Cancelar</Button>}
+              {vertex !== -1 && <Button className="shrink-0" disabled={busy} onClick={() => setVertex(-1)}>Cancelar</Button>}
             </div>
             <PlainSelect label="Próximo toque no mapa" value={vertex} disabled={busy || inserting !== undefined} onChange={e => setVertex(Number(e.target.value))}>
               <option value={-1}>Adicionar ponto</option>
