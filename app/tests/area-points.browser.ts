@@ -4,7 +4,7 @@ import { browserTest } from "./browser.ts"
 import { deliveryPlan } from "../server/areas.ts"
 
 // Playwright's touchscreen.tap has no move phase. Send a full touch gesture to Chrome.
-async function drag(page: Page, map: Locator, mobile: boolean, x: number, y: number, preview: () => Promise<void>, fast = false) {
+async function drag(page: Page, map: Locator, mobile: boolean, x: number, y: number, preview: () => Promise<void>, gesture: "drag" | "fast" | "cancel" = "drag") {
   await map.evaluate(el => el.scrollIntoView({ block: "center" }))
   const box = await map.boundingBox()
   assert.ok(box)
@@ -13,13 +13,13 @@ async function drag(page: Page, map: Locator, mobile: boolean, x: number, y: num
   if (mobile) {
     const session = await page.context().newCDPSession(page)
     await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] })
-    for (const fraction of fast ? [1] : [.25, .5, .75, .9, .96, .99, 1]) {
+    for (const fraction of gesture === "fast" ? [1] : [.25, .5, .75, .9, .96, .99, 1]) {
       const x = start.x + (end.x - start.x) * fraction
       const y = start.y + (end.y - start.y) * fraction
       await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] })
     }
     await preview()
-    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await session.send("Input.dispatchTouchEvent", { type: gesture === "cancel" ? "touchCancel" : "touchEnd", touchPoints: [] })
     await session.detach()
   } else {
     await page.mouse.move(start.x, start.y)
@@ -67,9 +67,21 @@ await browserTest(async ({ screen, button, fit }) => {
       const preview = await corners()
       assert.ok(Math.hypot(preview[0][0] - 92, preview[0][1] - 115) < 2)
       assert.deepEqual(preview.slice(1), original.slice(1))
-    }, true)
+    }, "fast")
     await map.locator("circle[r='19']").waitFor({ state: "detached" })
     assert.ok(Math.abs((await corners())[0][0] - 92) < 2)
+    await undo()
+
+    // Drag the closing + from its padded target. One undo must remove the whole insertion.
+    const closingY = (70 + bottom)/2
+    await drag(page, map, device === "mobile", 70, closingY, async () => {
+      await page.getByText("Novo ponto 5").waitFor()
+      const preview = await corners()
+      assert.deepEqual(preview.slice(0, 4), original)
+      assert.ok(Math.hypot(preview[4][0] - 92, preview[4][1] - closingY - 45) < 2)
+    }, "fast")
+    await page.getByText("5/100 pontos").waitFor()
+    assert.deepEqual((await corners()).slice(0, 4), original)
     await undo()
 
     if (device === "desktop") {
@@ -77,6 +89,12 @@ await browserTest(async ({ screen, button, fit }) => {
       await page.getByText("5/100 pontos").waitFor()
       assert.deepEqual((await corners()).slice(0, 4), original)
       await undo()
+    } else {
+      await drag(page, map, true, 60, closingY, async () => {
+        await page.getByText("Novo ponto 5").waitFor()
+      }, "cancel")
+      await restored.waitFor({ state: "attached" })
+      await page.getByText("4/100 pontos").waitFor()
     }
 
     // Tap away from the + on both a middle edge and the closing edge.
@@ -138,6 +156,23 @@ await browserTest(async ({ screen, button, fit }) => {
     })
     await map.locator("circle[r='19']").waitFor({ state: "detached" })
     assert.ok(Math.abs((await corners())[1][1] - my - 45) < 2)
+    await press("Desfazer")
+    await press("Desfazer")
+    await page.getByText("4/100 pontos").waitFor()
+    assert.deepEqual(await corners(), final)
+
+    // Insert and position in a single gesture on a sloped edge. No extra click on release.
+    await drag(page, map, device === "mobile", mx, my, async () => {
+      await page.getByText("Novo ponto 2").waitFor()
+      const preview = await corners()
+      assert.deepEqual(preview.toSpliced(1, 1), final)
+      assert.ok(Math.hypot(preview[1][0] - mx - 32, preview[1][1] - my - 45) < 2)
+      await fit(page, "area-insert-" + width)
+    })
+    await page.getByText("5/100 pontos").waitFor()
+    const placed = await corners()
+    assert.deepEqual(placed.toSpliced(1, 1), final)
+    assert.ok(Math.hypot(placed[1][0] - mx - 32, placed[1][1] - my - 45) < 2)
     await press("Salvar área")
     await page.getByText("Configuração salva.").waitFor()
     const saved = (await deliveryPlan()).areas.find(area => area.name === name)
@@ -153,6 +188,6 @@ await browserTest(async ({ screen, button, fit }) => {
     await place(x, y)
     await button(page, "Remover ponto 1").waitFor()
     await page.close()
-    console.log(device, width, height, "drag, edge and midpoint insertion, tap, undo, save and reopen passed")
+    console.log(device, width, height, "dot and + drags, edge and midpoint taps, undo, save and reopen passed")
   }
 })

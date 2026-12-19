@@ -55,6 +55,7 @@ export default function AreaManager({ plan, online, newId }: {
   const [base, setBase] = useState(plan)
   const [area, setArea] = useState<Area>()
   const [vertex, setVertex] = useState(-1)
+  const [inserting, setInserting] = useState<number>()
   const [undo, setUndo] = useState<Point[][]>([])
   const [fee, setFee] = useState(reais(plan.feeCents))
   const [minutes, setMinutes] = useState(String(plan.minutes))
@@ -68,6 +69,7 @@ export default function AreaManager({ plan, online, newId }: {
     && (area && !minutes || Number.isInteger(duration) && duration > 0 && duration <= 1440)
   function open(next?: Area, snapshot = plan) {
     setVertex(-1)
+    setInserting(undefined)
     setUndo([])
     setArea(next)
     setBase(snapshot)
@@ -100,7 +102,7 @@ export default function AreaManager({ plan, online, newId }: {
   }
   const actions = <>
     {message && <p role="status">{message}</p>}
-    <Button variant="contained" color="primary" disabled={stale || busy || !valid || !online || !!area && (!area.name.trim() || !limits)}
+    <Button variant="contained" color="primary" disabled={stale || busy || inserting !== undefined || !valid || !online || !!area && (!area.name.trim() || !limits)}
       onClick={save}>{busy ? "Salvando…" : area ? "Salvar área" : "Salvar padrão"}</Button>
     {area && <Button color="error" disabled={busy} onClick={() => open()}>Descartar edição</Button>}
   </>
@@ -137,24 +139,25 @@ export default function AreaManager({ plan, online, newId }: {
       </div>
       <div className={area ? "min-[761px]:[grid-area:1/2/3/3]" : ""}>
         <LocalMap key={area?.id ?? "all"} areas={areas} points={points} mode={area ? "draw" : "overview"}
-          editor={area && !busy ? { selected: vertex, select: setVertex, change: changePoints } : undefined}
+          editor={area && !busy ? { selected: vertex, select: setVertex, change: changePoints, previewInsert: setInserting } : undefined}
           tools={area ? <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 @max-[320px]:[&_button]:px-2">
             <div className="col-span-full flex items-center justify-between gap-2">
               <p role="status" className="text-[.95rem]">
-                {vertex !== -1 ? <><b className="text-info">Ponto {vertex+1}</b> · Toque no novo local.</> : <>
+                {inserting !== undefined ? <><b className="text-info">Novo ponto {inserting+1}</b> · Solte para inserir.</>
+                  : vertex !== -1 ? <><b className="text-info">Ponto {vertex+1}</b> · Toque no novo local.</> : <>
                   <b>{points.length}/100 pontos</b> · {points.length < 3 ? "Marque pelo menos três pontos no mapa."
                     : !limits ? <span className="text-danger">Revise cruzamentos e pontos repetidos.</span>
                     : points.length === 100 ? "Limite atingido. Toque ou arraste um ponto para movê-lo."
-                    : "Toque ou arraste um ponto para movê-lo. Toque na linha para inserir."}
+                    : "Toque ou arraste um ponto para movê-lo. Arraste o + ou toque na linha para inserir."}
                 </>}
               </p>
               {vertex !== -1 && <Button disabled={busy} onClick={() => setVertex(-1)}>Cancelar</Button>}
             </div>
-            <PlainSelect label="Próximo toque no mapa" value={vertex} disabled={busy} onChange={e => setVertex(Number(e.target.value))}>
+            <PlainSelect label="Próximo toque no mapa" value={vertex} disabled={busy || inserting !== undefined} onChange={e => setVertex(Number(e.target.value))}>
               <option value={-1}>Adicionar ponto</option>
               {points.map((_,i) => <option value={i} key={i}>Mover ponto {i+1}</option>)}
             </PlainSelect>
-            <Button disabled={!undo.length || busy} onClick={() => {
+            <Button disabled={!undo.length || busy || inserting !== undefined} onClick={() => {
               setArea({...area,points:undo.at(-1)!})
               setUndo(undo.slice(0,-1))
               setVertex(-1)
