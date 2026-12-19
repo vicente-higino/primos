@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Milestone 42 (ingredient catalog and merged pizza toppings) is software verified and its migration is applied to the restaurant database. The next API start adds the one-time menu upgrade revision.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
+**Next: Milestone 43 (Ingredientes tab with availability), planned and approved, not started.** **Milestone 42 (ingredient catalog and merged pizza toppings) is software verified and its migration is applied to the restaurant database. The next API start adds the one-time menu upgrade revision.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Physical restaurant Wi-Fi testing remains open.
 
 ### Earlier milestones
 
@@ -350,6 +350,21 @@ Owner request: show the pairing code in the manager panel so a new screen can be
 - [ ] Not checked: the 2-minute auto-hide, a Caixa or Delivery terminal calling the route (the general-screen check covers it), keyboard-only navigation, physical devices.
 - Known limits: the code still changes on every API restart and cannot be rotated from Gestão. Anyone who sees it can pair a general screen until the restart. Revoke unknown screens in Dispositivos.
 
+### Milestone 43 — Ingredientes tab with availability (planned, not started)
+
+Owner request: an **Ingredientes** list in Cardápio, like Produtos. It should be searchable and editable, with Disponível / Esgotado. Marking an ingredient Esgotado blocks the products that depend on it, with exceptions. Owner decisions (2026-12-18):
+- Block a product only where the ingredient can't be left out: in its fixed recipe and not removable, or needed by every option of a required choice. Extras and choices that use it are greyed out. Where it is removable, the product stays on sale and goes out "Sem <ingrediente>" automatically.
+- The kitchen can mark ingredients too: a new permission, `ingredients.availability`, plus assigned KDS screens.
+
+Steps, one commit each:
+- [ ] Server. Additive migration adds `Ingredient.available` (default true) and grants `ingredients.availability` to roles holding `kitchen.advance` or `menu.edit`. Add the permission in `src/permissions.ts`. `withAvailability` takes the set of ingredients marked Esgotado and lists missing removable ingredients on the item instead of blocking it. A shared `applyShortages` adds the "-name" removals, used by `priceOrder` and `previewLine`. New orders using an Esgotado ingredient are refused; edits check only new lines. `GET/POST /api/ingredients` handles availability (permission or assigned KDS) and edit (name, plus unit while untracked; `menu.edit` on loopback; publishes a menu revision with the new name). Writes are audited in `managementEvent`, then `bumpStock` and `ordersChanged` run after commit. Update the HTTP README.
+- [ ] Cardápio: **Produtos | Ingredientes** tabs. New `src/IngredientBoard.tsx` with search, rows (name tap and Editar open the editor, unit, "Usado em N produtos", Estoque tag, green Disponível / red Esgotado), and an editor dialog (name, unit buttons disabled when tracked, products using it). The same pending and version guard as product rows.
+- [ ] Kitchen and order entry: a collapsible **Ingredientes em falta (N)** panel with search and toggles in KitchenBoard and KDS. MenuPicker and the Totem show missing removable ingredients as removed, disabled and labelled "em falta".
+- [ ] Verification: type check, lint, build, 32 unit tests, and the inventory, catalog, http and hono suites on fresh databases. Browser checks at 375×812 and 1280×800: Cebola out keeps X-tudo on sale "Sem cebola"; Calabresa out greys out the half and refuses the order; Hambúrguer out hides burgers; rename; toggling from a kitchen login and from KDS; 403 without the permission. Applying the migration to the restaurant database waits for the owner.
+- Known limits to record: combos stay blocked when a component's ingredient is out even if it is removable there. Esgotado doesn't change Estoque balances. Renaming changes the removal key, so repeat orders with the old removal get flagged.
+
+Next action: start the server step. Full plan in this section. No code written yet.
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
@@ -377,6 +392,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-18 — Planned Milestone 43 (Ingredientes tab with availability) with the owner's decisions recorded above. Checkpoint only: the 5-hour usage allowance was at 90%, so no code was started. Next action: the server step.
 
 - 2026-12-18 — Cardápio: tapping the price also opens the product editor (owner request). Like the name, it is a 56 px tall target left out of the Tab order, and the two share one style. Type check, lint and build passed. Browser pane on a disposable database: tapping the X-tudo price opened its editor, the target measured 61×56 px at 375×812 and 110×56 px right-aligned at 1280×800, there was no overflow, and the database was dropped. No tests run.
 
