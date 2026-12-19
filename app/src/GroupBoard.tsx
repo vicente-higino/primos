@@ -50,12 +50,14 @@ function extraEntries(items: MenuItem[]): Entry[] {
   for (const item of items.filter(p => p.extras.length)) {
     const shared = item.extrasLinkId && links.get(item.extrasLinkId)
     if (shared) { shared.products.push(item); shared.prices.push(item.extras); continue }
-    const entry: Entry = { key: "e" + (item.extrasLinkId ?? item.id), title: "Adicionais", options: item.extras,
+    const entry: Entry = { key: "e" + (item.extrasLinkId ?? item.id), title: item.name, options: item.extras,
       summary: item.extras.length + (item.extras.length === 1 ? " adicional" : " adicionais") + " · até " + item.limit,
       linked: !!item.extrasLinkId, products: [item], prices: [item.extras], halves: usesHalves(item) }
     if (item.extrasLinkId) links.set(item.extrasLinkId, entry)
     list.push(entry)
   }
+  // Add-ons have no name of their own: the products that use them tell the rows apart.
+  for (const entry of list) entry.title = entry.products.map(p => p.name).join(", ")
   return list
 }
 
