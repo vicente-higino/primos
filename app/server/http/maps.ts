@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { lookup, mapFile } from "../maps.ts"
 import { point } from "./common.ts"
-import { confirmed, locality, remember } from "../entrances.ts"
+import { confirmed, locality, remember, withKnownCep } from "../entrances.ts"
 import { cepPattern, numberKey } from "../../src/addresses.ts"
 import { withGoogle } from "../geocoder.ts"
 import { operator, parse, readJson, type Api } from "./context.ts"
@@ -47,8 +47,9 @@ export function registerAddresses(app: Api) {
     const rows = await lookup(body)
     if (body.action === "reverse" || !body.number) return c.json(rows)
     const known = rows && await confirmed(rows,body.number)
-    // Staff and learned positions first. Google only fills a number the local data lacks, and
-    // only for a chosen street, never while the search box is being typed in.
-    return c.json(known && body.action === "number" ? await withGoogle(known, body.number, body.cep) : known)
+    if (!known || body.action !== "number") return c.json(known)
+    // Staff and learned positions first, with the CEP of an earlier delivery. Google only fills
+    // a position or CEP the local data lacks, for a chosen street, never while search is typed in.
+    return c.json(await withGoogle(await withKnownCep(known, body.number), body.number, body.cep))
   })
 }

@@ -57,6 +57,28 @@ export async function learn(tx: Prisma.TransactionClient, draft: Pick<AddressDra
   } })
 }
 
+/** The CEP saved on the newest delivery to this street and number, if any. */
+async function knownCep(match: Street, number: string) {
+  const rows = await db.delivery.findMany({
+    where: { AND: [
+      { addressParts: { path: ["match", "street"], equals: match.street } },
+      { addressParts: { path: ["match", "district"], equals: match.district } },
+      { addressParts: { path: ["match", "city"], equals: match.city } },
+      { addressParts: { path: ["number"], equals: number.trim() } },
+    ] },
+    orderBy: { order: { createdAt: "desc" } }, take: 5, select: { addressParts: true },
+  })
+  return rows.map(row => addressParts.safeParse(row.addressParts).data?.cep).find(cep => !!cep)
+}
+
+/** Adds the CEP of an earlier delivery to the first row of a number lookup. */
+export async function withKnownCep(rows: AddressMatch[], number: string) {
+  const [first] = rows
+  if (!first || first.cep || !/^\d/.test(numberKey(number))) return rows
+  const cep = await knownCep(first, number)
+  return cep ? [{ ...first, cep }, ...rows.slice(1)] : rows
+}
+
 export async function confirmed(rows: AddressMatch[], number: string) {
   if (!number.trim() || !rows.length) return rows
   const saved = await db.deliveryEntrance.findMany({

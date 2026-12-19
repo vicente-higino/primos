@@ -1,4 +1,4 @@
-import { numberKey, type AddressMatch } from "../src/addresses.ts"
+import { cepPattern, cepText, numberKey, type AddressMatch } from "../src/addresses.ts"
 import type { Point } from "../src/areas.ts"
 import { normalize } from "../src/search.ts"
 
@@ -53,18 +53,31 @@ async function geocode(key: string, row: AddressMatch, number: string, cep?: str
     const body = response.ok ? await response.json() as { status?: string; results?: Result[] } : undefined
     if (body?.status !== "OK" && body?.status !== "ZERO_RESULTS") console.warn("Google geocoder unavailable:", body?.status ?? response.status)
     const found = body?.results?.find(result => usable(result, row, number))
-    return found && { lat: found.geometry.location.lat, lng: found.geometry.location.lng }
+    if (!found) return
+    const postal = cepText(found.address_components.find(c => c.types.includes("postal_code"))?.long_name ?? "")
+    return { point: { lat: found.geometry.location.lat, lng: found.geometry.location.lng },
+      ...(cepPattern.test(postal) ? { cep: postal } : {}) }
   } catch {
     // Offline or slow: staff keep the local result and can place the pin by hand.
     console.warn("Google geocoder unreachable")
   }
 }
 
-/** Replaces the first row's street or estimated point with Google's position for the number, when found. */
+/**
+ * Fills what local data lacks for the first row: Google's position for a missing or estimated
+ * number, and the CEP when neither staff nor an earlier order gave one. A known local position stays.
+ */
 export async function withGoogle(rows: AddressMatch[], number: string, cep?: string) {
   const [first] = rows
   const key = apiKey()
-  if (!key || !first || !missing(first, number)) return rows
-  const point = await geocode(key, first, number, cep)
-  return point ? [{ ...first, number: number.trim(), point, source: "google" as const, label: undefined }, ...rows.slice(1)] : rows
+  if (!key || !first) return rows
+  const needPoint = missing(first, number)
+  const needCep = !cep && !first.cep && /^\d/.test(numberKey(number))
+  if (!needPoint && !needCep) return rows
+  const found = await geocode(key, first, number, cep)
+  if (!found) return rows
+  const row: AddressMatch = needPoint
+    ? { ...first, number: number.trim(), point: found.point, source: "google", label: undefined, cep: found.cep }
+    : { ...first, cep: first.cep ?? found.cep }
+  return [row, ...rows.slice(1)]
 }

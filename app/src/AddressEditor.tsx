@@ -95,7 +95,8 @@ export function AddressEditor({ value, update, plan }: {
         current.save({ ...fields, pending:undefined, entrances:results, review:"Escolha uma entrada." })
         return
       }
-      const next = { ...fields, text: found.street, match: found, number: reverse ? fields.number || found.number : number,
+      // A CEP typed by staff wins over one from an earlier order or Google.
+      const next = { ...fields, cep: fields.cep || found.cep, text: found.street, match: found, number: reverse ? fields.number || found.number : number,
         pending: undefined, label:found.label, review: reverse && fields.number && fields.number !== found.number ? approximate : description(found) }
       current.save(next, reverse ? point : found.point, !reverse)
     }, pending === "number" ? 250 : 0)
@@ -104,8 +105,10 @@ export function AddressEditor({ value, update, plan }: {
 
   function select(row: AddressMatch) {
     setSearching(false)
-    // Search results never ask Google. A number the offline map lacks gets a number lookup, which may.
-    const lookUp = /^\d/.test(numberKey(requested)) && (!row.number || row.source === "estimate")
+    // Search results never ask Google. A number lookup may, for a number the offline map lacks or
+    // an empty CEP. A chosen staff gate keeps its pin.
+    const lookUp = /^\d/.test(numberKey(requested)) && (!row.number || row.source === "estimate"
+      || (!draft.cep && row.source !== "staff"))
     save({ text: row.street, match: row, number: requested, extra: extra || typed?.[3] || "",
       label:row.label, ...(lookUp ? { pending: "number" as const } : { review: description(row) }) }, row.point)
   }

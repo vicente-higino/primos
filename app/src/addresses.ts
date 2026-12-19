@@ -4,6 +4,8 @@ export type AddressMatch = {
   // order: learned from an earlier delivery whose pin staff confirmed. google: online fallback.
   source?: "estimate" | "entrance" | "staff" | "order" | "google" | "ambiguous"
   label?: string
+  /** From Google or an earlier order to this number, when known. */
+  cep?: string
   id: number; street: string; district: string; city: string; number: string; point: Point
 }
 // Street identity survives map imports. Numeric index IDs can change.
