@@ -161,9 +161,12 @@ const modalVariants = {
 /**
  * Native modal dialog. openDialog keeps fields visible above the on-screen keyboard and
  * closes on a backdrop tap; Escape fires onCancel.
+ * The browser sends Escape only to the topmost dialog, but React would pass its cancel event on to a dialog
+ * that contains this one and close that too; it stops here.
  */
-export function Modal({ variant = "card", className = "", children, ...props }: ModalProps) {
-  return <dialog ref={openDialog} {...props} className={`${modalBase} ${modalVariants[variant]} ${className}`}>
+export function Modal({ variant = "card", className = "", children, onCancel, ...props }: ModalProps) {
+  return <dialog ref={openDialog} {...props} onCancel={event => { event.stopPropagation(); onCancel?.(event) }}
+    className={`${modalBase} ${modalVariants[variant]} ${className}`}>
     {children}
   </dialog>
 }
