@@ -416,6 +416,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 ## Change log
 
+- 2026-12-19 — Cardápio's Ingredientes tab lists ingredients checked for any station's queue summary first (the ones marked "Resumo: …"), then the rest, each group A to Z (owner request). Picks are made in the editor dialog, so the list re-sorts after saving without moving a row being tapped. Type check and lint passed. No browser check run.
+
 - 2026-12-19 — The kitchen Ingredientes dialog lists the station's checked ingredients first, then the rest alphabetically (owner request). The order is taken when the dialog opens, when the list first loads and when the filter changes, so a row stays put while it is being checked. Type check and lint passed. No browser check run.
 
 - 2026-12-19 — Redesigned the kitchen ingredient panels (owner request). The two collapsible panels, "Ingredientes da fila" and "Marcar ingredientes em falta", are replaced on KDS screens and Cozinha by an always-visible strip under the queue counts: the station's checked ingredients with their queue totals, one "Em falta" item naming the Esgotado ingredients, and an "Ingredientes" button. The button opens one dialog (`app/src/KitchenIngredients.tsx`) that lists, per ingredient, the summary checkbox, the queue total and Disponível / Esgotado, filtered as Na fila, Todos or Em falta, with search past six items. Without edit rights the dialog shows totals only; in Cozinha · Todas it has no checkboxes. Summary picks now bump the stock version too, and kitchen screens reload the ingredient list when it moves, so picks and Esgotado marks reach every screen live. Cardápio's Ingredientes tab is unchanged. Client and server type checks and lint passed. No build or browser check run.

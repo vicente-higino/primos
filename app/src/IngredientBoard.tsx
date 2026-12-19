@@ -168,7 +168,9 @@ export default function IngredientBoard({ online, stockVersion, menuVersion }: {
   const viewHidden = edit && hiddenView && hidden.length > 0
   const showing = viewHidden ? hidden : visible
   const out = visible.filter(entry => !entry.available).length
+  // Ingredients in any station's queue summary come first; the server already sends each group A to Z.
   const results = showing.filter(entry => normalize(entry.name).includes(normalize(search.trim())))
+    .sort((a, b) => Number(b.highlight.length > 0) - Number(a.highlight.length > 0))
   return <section className="grid gap-3">
     <div className={`grid gap-3 ${edit ? "grid-cols-[minmax(0,1fr)_auto] max-[480px]:grid-cols-1" : ""}`}>
       <SearchField label="Buscar ingrediente" value={search} update={setSearch} />
