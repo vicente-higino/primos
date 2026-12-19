@@ -11,7 +11,7 @@ import DeliveryBoard from "./DeliveryBoard"
 import { areaIssue, initialPlan } from "./areas"
 import { locate } from "./areas"
 import DeliveryFields from "./DeliveryFields"
-import { deliveryIssue, type DeliveryInput, type Courier } from "./delivery"
+import { arrivalTime, deliveryIssue, type DeliveryInput, type Courier } from "./delivery"
 import { cents } from "./cash"
 import StockBoard from "./StockBoard"
 import ManagerPanel from "./ManagerPanel"
@@ -385,8 +385,8 @@ function App() {
   // New deliveries start with no payment choice: "prepaid" without Já pago means none was made.
   const unpaidChoice = shipping && delivery.collection === "prepaid" && !delivery.paid ? "Escolha o recebimento: já pago ou na entrega." : ""
   const issue = shipping ? deliveryIssue(delivery, subtotal) || areaIssue(plan,delivery) || rememberIssue || unpaidChoice : ""
-  const arrival = new Date(clock + delivery.minutes * 60000).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
   const prep = prepMinutes(draft, items)
+  const arrival = arrivalTime(clock + prep * 60000, delivery.minutes, clock).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
   const readyAt = new Date(clock + prep * 60000).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
   const area = plan.areas.find(a => a.id === delivery.areaId)?.name ?? "Padrão da loja"
   const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)

@@ -7,7 +7,7 @@ await browserTest(async ({screen,button,fit}) => {
   await button(page,"Entregas").tap()
   await button(page,"Áreas").tap()
   await page.getByLabel("Taxa (R$)").fill("4,50")
-  await page.getByLabel("Prazo (min)").fill("35")
+  await page.getByLabel("Trajeto (min)").fill("35")
   await button(page,"Salvar padrão").tap()
   await page.getByText(/Configuração salva/).waitFor()
   await button(page,"+ Nova área").tap()

@@ -1,7 +1,7 @@
 import { Prisma, type DispatchState } from "../generated/prisma/client.ts"
 import { areaIssue, initialPlan, quote, type DeliveryPlan } from "../src/areas.ts"
 import { cents } from "../src/cash.ts"
-import { deliveryIssue, type Delivery } from "../src/delivery.ts"
+import { arrivalTime, deliveryIssue, type Delivery } from "../src/delivery.ts"
 import type { NewRestaurantOrder } from "../src/domain.ts"
 import { db } from "./db.ts"
 import { addressParts } from "./entrances.ts"
@@ -34,7 +34,7 @@ export function deliveryData(order: NewRestaurantOrder, plan: DeliveryPlan = ini
     areaName: area?.name ?? (plan.version ? "Padrão" : null), areaId: area?.id, areaVersion: plan.version,
     latitude: input.point?.lat, longitude: input.point?.lng, estimatedMinutes: input.minutes, addressParts: input.draft,
     phone: input.phone.trim(), address: input.address.trim(), reference: input.reference.trim(), fee,
-    arrival: new Date(Date.now() + input.minutes * 60000), collection: input.collection,
+    arrival: arrivalTime(Date.parse(order.promisedAt), input.minutes), collection: input.collection,
     tendered: input.collection === "cash" ? (input.tendered ? new Prisma.Decimal(cents(input.tendered) ?? 0).div(100) : total) : null,
   }
 }

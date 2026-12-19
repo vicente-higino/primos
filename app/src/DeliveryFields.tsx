@@ -60,11 +60,11 @@ export default function DeliveryFields({ value, update, total, plan, original, p
       <small className="text-muted">Taxa só deste pedido. Horário combinado {new Date(original.arrival).toLocaleTimeString("pt-BR", {hour:"2-digit",minute:"2-digit"})}.</small>
       {newAddress && <label className="flex min-h-12 cursor-pointer items-center gap-1">
         <Checkbox color="success" checked={!!value.reschedule} onChange={e => update({ ...value, reschedule: e.target.checked })} />
-        Atualizar previsão para {value.minutes} min a partir de agora. Desmarcado mantém o horário combinado.
+        Atualizar previsão: {value.minutes} min de trajeto após o preparo. Desmarcado mantém o horário combinado.
       </label>}
     </> : !plan.version && <div className={formRow}>
       {fee}
-      <Field label="Chegada em (min)" required type="number" value={value.minutes || ""} input={{ inputMode: "numeric", min: 1, max: 1440 }}
+      <Field label="Trajeto (min)" hint="Somado ao tempo de preparo." required type="number" value={value.minutes || ""} input={{ inputMode: "numeric", min: 1, max: 1440 }}
         onChange={e => update({ ...value, minutes: Number(e.target.value) })} />
     </div>}
     <div role="group" aria-labelledby={`${id}-collection`} aria-describedby={paid ? `${id}-paid` : undefined} className="grid gap-2">

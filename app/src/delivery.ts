@@ -28,6 +28,11 @@ export type DeliveryCommand =
   | { action: "assign" | "depart" | "deliver" | "fail" | "return"; orderId: string; version: number;
       courierId?: number; reason?: string; tendered?: string }
 
+/** The courier leaves when the order is due (or now, if that has passed), then travels the area's minutes. */
+export function arrivalTime(readyAt: number, travelMinutes: number, now = Date.now()) {
+  return new Date(Math.max(now, readyAt) + travelMinutes * 60_000)
+}
+
 export function deliveryIssue(input: DeliveryInput, subtotal: number) {
   if (input.draft?.pending) return "Aguarde a localização do endereço."
   if (input.draft?.review) return "Confira o endereço e confirme o ponto de entrega."
@@ -35,7 +40,7 @@ export function deliveryIssue(input: DeliveryInput, subtotal: number) {
     return "Confira o telefone da entrega."
   if (typeof input.address !== "string" || input.address.trim().length < 4 || input.address.length > 240
     || typeof input.reference !== "string" || input.reference.length > 160) return "Confira o endereço e a referência."
-  if (!Number.isInteger(input.minutes) || input.minutes < 1 || input.minutes > 1440) return "Informe um prazo de 1 a 1440 minutos."
+  if (!Number.isInteger(input.minutes) || input.minutes < 1 || input.minutes > 1440) return "Informe um trajeto de 1 a 1440 minutos."
   if (input.paid !== undefined && (input.collection !== "prepaid" || !["cash", "pix", "card"].includes(input.paid)))
     return "Escolha como o pedido foi pago."
   const fee = cents(input.fee)

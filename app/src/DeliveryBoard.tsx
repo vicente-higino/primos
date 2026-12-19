@@ -171,7 +171,7 @@ function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
         : job.collection === "prepaid" ? "Pagar antes da saída" : methods[job.collection] + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>
       {job.tendered !== null && <p>{job.state === "delivered" ? "Recebido" : "Receber"} {money(job.tendered)} · Troco {money(job.tendered - order.total)}</p>}
       <details className="mt-2 [&_p]:text-[.92rem]"><summary className={summaryClass}>Histórico da entrega</summary>
-        <p>{job.areaName && job.areaName + " · "}Taxa incluída · {money(job.fee)}{job.estimatedMinutes && " · " + job.estimatedMinutes + " min"}</p>
+        <p>{job.areaName && job.areaName + " · "}Taxa incluída · {money(job.fee)}{job.estimatedMinutes && " · " + job.estimatedMinutes + " min de trajeto"}</p>
         {job.events.map(event => <p key={event.id}>{dateTime(event.createdAt)} · {states[event.state]} · {name(event.courierId)} · {event.actor}
           {event.reason && <strong> · {event.reason}</strong>}</p>)}
       </details>

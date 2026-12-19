@@ -7,6 +7,7 @@ import { deliveryPlan } from "./areas.ts"
 import { quote } from "../src/areas.ts"
 import { detailsIssue, moved, type OrderDetails } from "../src/orderDetails.ts"
 import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
+import { arrivalTime } from "../src/delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid, Shortage } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
 import { prepare, prepMinutes, withRemovals, type Part } from "../src/recipes.ts"
@@ -368,7 +369,8 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
               areaVersion: plan.version, areaId: area?.id ?? null, areaName: area?.name ?? (plan.version ? "Padrão" : null),
               latitude: input.point?.lat ?? null, longitude: input.point?.lng ?? null,
               estimatedMinutes: input.minutes,
-              ...(input.reschedule ? { arrival: new Date(Date.now() + input.minutes * 60000) } : {}),
+              // A packed order leaves now; otherwise the courier still waits for the kitchen deadline.
+              ...(input.reschedule ? { arrival: arrivalTime(row.status === "ready" ? 0 : row.promisedAt.getTime(), input.minutes) } : {}),
             })
           }
         }

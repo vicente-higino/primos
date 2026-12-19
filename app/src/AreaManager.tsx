@@ -82,9 +82,9 @@ export default function AreaManager({ plan, online, newId }: {
           </>}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Taxa (R$)" value={fee} input={{ inputMode: "decimal" }} onChange={e => setFee(e.target.value)} placeholder={reais(base.feeCents)} />
-            <Field label="Prazo (min)" value={minutes} input={{ inputMode: "numeric" }} onChange={e => setMinutes(e.target.value)} placeholder={String(base.minutes)} />
+            <Field label="Trajeto (min)" hint="Somado ao preparo do pedido." value={minutes} input={{ inputMode: "numeric" }} onChange={e => setMinutes(e.target.value)} placeholder={String(base.minutes)} />
           </div>
-          {!valid && <p className="text-danger">Taxa de 0 a 9.999,99 e prazo de 1 a 1440 minutos.</p>}
+          {!valid && <p className="text-danger">Taxa de 0 a 9.999,99 e trajeto de 1 a 1440 minutos.</p>}
           {!area && actions}
         </div>
         {!area && <>
