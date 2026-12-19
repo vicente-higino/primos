@@ -1,6 +1,6 @@
 import { Prisma } from "../generated/prisma/client.ts"
 import type { Station } from "../src/domain.ts"
-import { dinnerFrom, type TimeFigure, type TimesFilter, type TimesReport } from "../src/times.ts"
+import { burstSeconds, dinnerFrom, outlierMinutes, type TimeFigure, type TimesFilter, type TimesReport } from "../src/times.ts"
 import { db } from "./db.ts"
 
 const zone = Prisma.sql`'America/Sao_Paulo'`
@@ -32,18 +32,24 @@ function measured({ days, part, week }: TimesFilter) {
     base AS (SELECT * FROM flagged WHERE NOT canceled AND NOT edited)`
 }
 
-type FigureRow = { count: number; planned: number | null; median: number; p90: number; late: number }
-const figure = (row: FigureRow): TimeFigure =>
-  ({ count: row.count, planned: row.planned === null ? null : round(row.planned), median: round(row.median), p90: round(row.p90), late: row.late })
+type FigureRow = { count: number; planned: number | null; median: number; p90: number; late: number; dropped: number }
+const figure = (row: FigureRow): TimeFigure => ({
+  count: row.count, planned: row.planned === null ? null : round(row.planned), median: round(row.median), p90: round(row.p90),
+  late: row.late ?? 0, dropped: row.dropped,
+})
+const cap = outlierMinutes * 60
 const round = (minutes: number) => Math.round(minutes * 10) / 10
 
 // Shared aggregate: `actual` and `planned` are seconds, `late` a boolean, per measured row.
+// Rows longer than the outlier cap are counted as dropped and left out of every figure.
+const kept = Prisma.sql`FILTER (WHERE actual <= ${cap})`
 const aggregate = Prisma.sql`
-  count(*)::int AS count,
-  (percentile_cont(0.5) WITHIN GROUP (ORDER BY planned::float8) / 60)::float8 AS planned,
-  (percentile_cont(0.5) WITHIN GROUP (ORDER BY actual::float8) / 60)::float8 AS median,
-  (percentile_cont(0.9) WITHIN GROUP (ORDER BY actual::float8) / 60)::float8 AS p90,
-  avg(late::int)::float8 AS late`
+  (count(*) ${kept})::int AS count,
+  (count(*) FILTER (WHERE actual > ${cap}))::int AS dropped,
+  (percentile_cont(0.5) WITHIN GROUP (ORDER BY planned::float8) ${kept} / 60)::float8 AS planned,
+  (percentile_cont(0.5) WITHIN GROUP (ORDER BY actual::float8) ${kept} / 60)::float8 AS median,
+  (percentile_cont(0.9) WITHIN GROUP (ORDER BY actual::float8) ${kept} / 60)::float8 AS p90,
+  (avg(late::int) ${kept})::float8 AS late`
 
 export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
   const scope = measured(filter)
@@ -61,8 +67,8 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
           ready > "promisedAt" AS late
         FROM base WHERE ready IS NOT NULL
       )
-      SELECT ${aggregate} FROM rows HAVING count(*) > 0`,
-    db.$queryRaw<{ station: Station; count: number; wait: number; work: number; p90: number; late: number }[]>`
+      SELECT ${aggregate} FROM rows HAVING count(*) FILTER (WHERE actual <= ${cap}) > 0`,
+    db.$queryRaw<{ station: Station; count: number; wait: number; work: number; p90: number; late: number; dropped: number; bursts: number }[]>`
       WITH ${scope},
       tasks AS (
         SELECT e.station, b."promisedAt",
@@ -73,14 +79,23 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
         JOIN base b ON b.id = e."orderId"
         JOIN "StationTask" t ON t."orderId" = e."orderId" AND t.station = e.station AND t.active
         GROUP BY e."orderId", e.station, b."promisedAt"
+      ),
+      -- A Pronto tapped within a few seconds of another at the same station counts as marked in a burst.
+      rows AS (
+        SELECT station, created, started, done, "promisedAt", extract(epoch FROM done - created) AS actual,
+          coalesce(done - lag(done) OVER w < make_interval(secs => ${burstSeconds}), false)
+            OR coalesce(lead(done) OVER w - done < make_interval(secs => ${burstSeconds}), false) AS burst
+        FROM tasks WHERE started IS NOT NULL AND done >= started
+        WINDOW w AS (PARTITION BY station ORDER BY done)
       )
-      SELECT station::text AS station, count(*)::int AS count,
-        (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM started - created)::float8) / 60)::float8 AS wait,
-        (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM done - started)::float8) / 60)::float8 AS work,
-        (percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM done - created)::float8) / 60)::float8 AS p90,
-        avg((done > "promisedAt")::int)::float8 AS late
-      FROM tasks WHERE started IS NOT NULL AND done >= started
-      GROUP BY station ORDER BY station`,
+      SELECT station::text AS station, (count(*) ${kept})::int AS count,
+        (count(*) FILTER (WHERE actual > ${cap}))::int AS dropped,
+        (avg(burst::int))::float8 AS bursts,
+        (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM started - created)::float8) ${kept} / 60)::float8 AS wait,
+        (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM done - started)::float8) ${kept} / 60)::float8 AS work,
+        (percentile_cont(0.9) WITHIN GROUP (ORDER BY actual::float8) ${kept} / 60)::float8 AS p90,
+        (avg((done > "promisedAt")::int) ${kept})::float8 AS late
+      FROM rows GROUP BY station ORDER BY station`,
     db.$queryRaw<(FigureRow & { id: string; name: string })[]>`
       WITH ${scope},
       single AS (
@@ -120,9 +135,9 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
     filter,
     first: summary[0].first,
     orders: orders[0] ? figure(orders[0]) : null,
-    stations: stations.map(row => ({ ...row, wait: round(row.wait), work: round(row.work), p90: round(row.p90) })),
-    products: products.map(row => ({ id: row.id, name: row.name, ...figure(row) })),
-    areas: areas.map(row => ({ id: row.id, name: row.name, ...figure(row) })),
+    stations: stations.filter(row => row.count > 0).map(row => ({ ...row, wait: round(row.wait ?? 0), work: round(row.work ?? 0), p90: round(row.p90 ?? 0), late: row.late ?? 0 })),
+    products: products.filter(row => row.count > 0).map(row => ({ id: row.id, name: row.name, ...figure(row) })),
+    areas: areas.filter(row => row.count > 0).map(row => ({ id: row.id, name: row.name, ...figure(row) })),
     excluded: { canceled: summary[0].canceled, edited: summary[0].edited },
   }
 }
