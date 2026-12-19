@@ -10,7 +10,7 @@ import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { arrivalTime } from "../src/delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid, Shortage } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
-import { prepare, prepMinutes, withRemovals, type Part } from "../src/recipes.ts"
+import { correctedDeadline, prepare, prepMinutes, withRemovals, type Part } from "../src/recipes.ts"
 import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
 import { stations, type NewRestaurantOrder, type OrderLine, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
@@ -334,6 +334,8 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     let afterTotal = row.total
     let priced
     let deliveryChanges: Prisma.DeliveryUncheckedUpdateInput | undefined
+    const promised = row.promisedAt.getTime()
+    let deadline = promised
     if (action === "edit" && edit) {
       const menu = await currentMenu(tx)
       if (menu.version !== edit.menuVersion) throw new MenuConflict()
@@ -343,6 +345,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         if (error instanceof Shortage) throw error
         throw new MenuInvalid("Confira os produtos e as opções disponíveis.")
       }
+      deadline = correctedDeadline(promised, before.lines, priced.lines, menu.items)
     }
     if (action === "edit") {
       const subtotal = priced ? new Prisma.Decimal(priced.total) : row.total.minus(row.delivery?.fee ?? 0)
@@ -370,7 +373,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
               latitude: input.point?.lat ?? null, longitude: input.point?.lng ?? null,
               estimatedMinutes: input.minutes,
               // A packed order leaves now; otherwise the courier still waits for the kitchen deadline.
-              ...(input.reschedule ? { arrival: arrivalTime(row.status === "ready" ? 0 : row.promisedAt.getTime(), input.minutes) } : {}),
+              ...(input.reschedule ? { arrival: arrivalTime(row.status === "ready" && deadline === promised ? 0 : deadline, input.minutes) } : {}),
             })
           }
         }
@@ -441,6 +444,8 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       const job = row.delivery
       await tx.delivery.update({ where: { orderId }, data: { version: { increment: 1 },
         tendered: priced && job.tendered?.equals(row.total) ? afterTotal : job.tendered,
+        // A later kitchen deadline delays the agreed arrival by as much, unless the address change set a new one.
+        ...(deadline > promised ? { arrival: new Date(job.arrival.getTime() + deadline - promised) } : {}),
         ...deliveryChanges,
         ...(action === "cancel" ? { courierId: null, state: "waiting" } : {}),
         events: { create: { ...audit, state: job.state, courierId: job.courierId,
@@ -451,6 +456,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       ...(details ? { customer: details.customer.trim(), contactPhone: row.delivery ? null : details.phone.trim() || null,
         preferredMethod: details.delivery && details.delivery.collection !== "prepaid" ? null : details.method } : {}),
       ...(action === "edit" ? { total: afterTotal, menuVersion: priced?.menuVersion } : {}),
+      ...(deadline > promised ? { promisedAt: new Date(deadline) } : {}),
       ...(priced && row.status === "ready" ? {
         status: "preparing",
         events: { create: { ...audit, fromStatus: "ready", toStatus: "preparing" } },

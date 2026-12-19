@@ -7,7 +7,7 @@ import DeliveryFields from "./DeliveryFields"
 import { detailsIssue, orderDetails } from "./orderDetails"
 import type { RestaurantOrder } from "./domain"
 import { MenuPicker } from "./MenuPicker"
-import { draftTotal, previewLine } from "./recipes"
+import { correctedDeadline, draftTotal, previewLine } from "./recipes"
 import { money } from "./ticketLabels"
 import { reviewOrder } from "./review"
 import { TicketLine } from "./Ingredients"
@@ -18,6 +18,7 @@ import { ChoiceGroup, Field, Modal, Stepper } from "./ui"
 import { actionLine, entryForm, formRow, reviewContent, summaryClass } from "./styles"
 
 const checkAction = "flex min-h-12 cursor-pointer items-center gap-1"
+const clockTime = (time: number) => new Date(time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 
 const labels = { edit: "Editar pedido", cancel: "Cancelar pedido", refund: "Reembolsar" }
 export type CorrectionAction = keyof typeof labels
@@ -48,6 +49,9 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
   const [saving, setSaving] = useState(false)
   const { delivery, method } = details
   const itemsChanged = action === "edit" && JSON.stringify(lines) !== JSON.stringify(initial.lines)
+  // Preview of the server's rule: added units push the deadline (and an agreed arrival) back by the same amount.
+  const promised = Date.parse(order.promisedAt)
+  const delay = itemsChanged ? correctedDeadline(promised, order.lines, lines, initial.items) - promised : 0
   const replacesPayment = action === "edit" && !!order.receipt && method !== order.receipt.method
   const subtotal = itemsChanged ? draftTotal(lines, initial.items) : order.total - (order.delivery?.fee ?? 0)
   const fee = delivery ? (cents(delivery.fee) ?? 0) / 100 : 0
@@ -128,6 +132,11 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, onl
         {itemsChanged && order.status === "preparing" && <p role="alert">As estações afetadas vão conferir o preparo novamente.</p>}
         {itemsChanged && order.status === "ready" && <p role="alert">O pedido voltará ao preparo. Confira as alterações com a cozinha antes de embalar novamente.</p>}
         {!itemsChanged && <small className="text-muted">Itens e preparo mantidos.</small>}
+        {delay > 0 && <p role="status">Novos itens · prazo {clockTime(promised)} → {clockTime(promised + delay)}
+          {order.delivery && (delivery?.reschedule ? " · nova chegada calculada ao salvar"
+            : ` · chegada ${clockTime(Date.parse(order.delivery.arrival))} → ${clockTime(Date.parse(order.delivery.arrival) + delay)}`)}.
+          {order.delivery && " Avise o cliente."}</p>}
+        {itemsChanged && delay <= 0 && <small className="text-muted">Prazo mantido.</small>}
         {cashChange !== null && <div className={`${formRow} items-end`}>
           <Field label="Valor recebido (R$)" value={cashReceived} placeholder="0,00" input={{ inputMode: "decimal", maxLength: 15 }}
             onChange={e => { setCashReceived(e.target.value); setConfirmed(false) }} />

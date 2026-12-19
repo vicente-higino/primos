@@ -31,6 +31,31 @@ export function prepMinutes(lines: { productId?: string }[], items: MenuItem[]) 
   return times.length ? Math.max(...times) : defaultPrepMinutes
 }
 
+type Recipe = { productId?: string; quantity: number; changes?: Choices }
+const recipeKey = (line: Recipe) => (line.productId ?? "") + JSON.stringify(Object.entries(line.changes ?? {})
+  .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+
+/**
+ * Lines of a correction holding units the kitchen has not seen: a product or option set that is new, or more of it.
+ * Matched by recipe rather than line id, because the editor gives lines new ids. Notes and fewer units add no work.
+ */
+export function addedWork<T extends Recipe>(before: Recipe[], after: T[]) {
+  const left = new Map<string, number>()
+  for (const line of before) left.set(recipeKey(line), (left.get(recipeKey(line)) ?? 0) + line.quantity)
+  return after.filter(line => {
+    const key = recipeKey(line)
+    const had = left.get(key) ?? 0
+    left.set(key, had - line.quantity)
+    return line.quantity > had
+  })
+}
+
+/** A correction never brings the deadline forward. Added work starts now and takes its own Preparo time. */
+export function correctedDeadline(promisedAt: number, before: Recipe[], after: Recipe[], items: MenuItem[], now = Date.now()) {
+  const added = addedWork(before, after)
+  return added.length ? Math.max(promisedAt, now + prepMinutes(added, items) * 60_000) : promisedAt
+}
+
 // Half placement belongs to the recipe even if the preparation station changes.
 export function usesHalves(item: Product) {
   return item.halfExtras ?? item.groups.some(group => group.label === "1ª metade")
