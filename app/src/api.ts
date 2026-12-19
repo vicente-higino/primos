@@ -1,3 +1,4 @@
+import type { TimesFilter, TimesReport } from "./times"
 import type { AddressMatch, AddressRequest } from "./addresses"
 import type { DeliveryPlan } from "./areas"
 import { terminals, type Terminal } from "./terminals"
@@ -232,6 +233,11 @@ export function shiftHistory(before?: number) {
 
 export function getManagement(signal: AbortSignal) {
   return request<ManagerData>("/api/manager", { signal })
+}
+
+export function getTimes(filter: TimesFilter, signal: AbortSignal) {
+  const query = new URLSearchParams({ days: String(filter.days), part: filter.part, week: filter.week })
+  return request<TimesReport>("/api/manager/times?" + query, { signal })
 }
 
 export function changeAccess(command: ManagementCommand) {

@@ -6,6 +6,8 @@ import { changeInventory, inventory } from "../inventory.ts"
 import { ordersChanged } from "../live.ts"
 import { manage, managerData } from "../manager.ts"
 import { setPin } from "../approval.ts"
+import { timesReport } from "../times.ts"
+import { dayParts, periods, weekParts } from "../../src/times.ts"
 import { restoreDemoOrders } from "../orders.ts"
 import { cursor, key, version } from "./common.ts"
 import { operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
@@ -34,6 +36,11 @@ const pinInput = z.object({ secret: z.string().max(128), pin: z.string().regex(/
 const query = z.object({
   item: cursor, before: cursor,
   kind: z.string().refine(k => !k || Object.hasOwn(movementLabels, k)).optional(),
+})
+const timesQuery = z.object({
+  days: z.enum(["7", "28", "90"]).default("28").transform(value => Number(value) as typeof periods[number]),
+  part: z.enum(dayParts).default("all"),
+  week: z.enum(weekParts).default("all"),
 })
 const quantity = z.string().regex(/^\d{1,9}([.,]\d{1,3})?$/)
 const cost = z.string().regex(/^\d{1,9}([.,]\d{1,6})?$/)
@@ -67,6 +74,11 @@ export function registerManagement(app: Api, demo: boolean, pairingCode: string)
     const result = await manage(parse(management, await readJson(c)), identity)
     ordersChanged()
     return c.json(result)
+  })
+  // Planned against actual times from stored order, station and delivery events. Read only, no customer data.
+  app.get("/api/manager/times", async c => {
+    operator(c, "reports.view", true)
+    return c.json(await timesReport(parse(timesQuery, c.req.query(), "Escolha um período válido.")))
   })
   // Shows this server session's pairing code on a general screen. POST because every reveal is audited.
   app.post("/api/manager/pairing", async c => {

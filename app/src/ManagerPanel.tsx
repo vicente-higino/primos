@@ -10,6 +10,7 @@ import { kitchenQueue } from "./kitchen"
 import { money, stationNames, timeUntil } from "./ticketLabels"
 import { History, Statement } from "./ShiftStatement"
 import AccessPanel from "./AccessPanel"
+import TimesPanel from "./TimesPanel"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { FilterButton, FilterGroup, PageHeading } from "./ui"
@@ -26,8 +27,8 @@ type Props = {
   open: (view: "orders" | "kitchen" | "cash") => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Turnos", "Equipe", "Funções", "Dispositivos", "Registro"] as const
-const needs = { Hoje: "reports.view", Turnos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Registro: "audit.view" } as const
+const pages = ["Hoje", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Registro"] as const
+const needs = { Hoje: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, clock, open }: Props & { clock: number; data: NonNullable<ManagerData["report"]> }) {
   const queue = kitchenQueue(orders)
@@ -117,6 +118,7 @@ export default function ManagerPanel(props: Props) {
       </details>}
       <History manager online={online} />
     </>}
+    {page === "Tempos" && <TimesPanel online={online} />}
     {data && page === "Funções" && <RolesPanel data={data} roleId={props.staff.role.id} online={online && !failed} refresh={() => setRetry(n => n + 1)} />}
     {data && (page === "Equipe" || page === "Dispositivos" || page === "Registro") && <AccessPanel key={page} page={page} data={data}
       login={props.staff.login} online={online && !failed} refresh={() => setRetry(n => n + 1)} />}
