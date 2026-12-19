@@ -68,10 +68,15 @@ function IngredientsDialog({ orders, station, online, ingredients: { list, setLi
     const entry = entries.get(key)
     return { key, entry, label: entry?.name ?? key, amount: amount === undefined ? undefined : entry ? amountText(amount, entry.unit) : String(amount) }
   }
-  const queue = totals.map(([key, amount]) => row(key, amount)).sort(byLabel)
+  // Checked ingredients come first. The order is taken when the dialog opens or the filter changes,
+  // so a row does not jump away from the finger that just checked it.
+  const [top, setTop] = useState(() => list ? pinnedFor(list, station) : null)
+  if (top === null && list) setTop(pinnedFor(list, station))
+  const order = (a: Row, b: Row) => Number(!!top?.has(b.key)) - Number(!!top?.has(a.key)) || byLabel(a, b)
+  const queue = totals.map(([key, amount]) => row(key, amount)).sort(order)
   const queued = new Set(queue.map(item => item.key))
   const all = [...queue, ...(list ?? []).filter(entry => relevantTo(entry, station) && !queued.has(demandKey(entry)))
-    .map(entry => row(demandKey(entry)))].sort(byLabel)
+    .map(entry => row(demandKey(entry)))].sort(order)
   const out = all.filter(item => item.entry && !item.entry.available)
   const [view, setView] = useState<View>(queue.length ? "queue" : "all")
   const showing = view === "queue" ? queue : view === "out" ? out : all
@@ -99,7 +104,7 @@ function IngredientsDialog({ orders, station, online, ingredients: { list, setLi
     <div className="grid gap-3 px-4 pt-3">
       <FilterGroup label="Mostrar ingredientes">
         {counts.map(([key, label, count]) => <FilterButton key={key} pressed={view === key} count={count} className="min-h-12 flex-auto"
-          onClick={() => setView(key)}>{label}</FilterButton>)}
+          onClick={() => { setView(key); if (list) setTop(pinnedFor(list, station)) }}>{label}</FilterButton>)}
       </FilterGroup>
       {(showing.length > 6 || search) && <SearchField label="Buscar ingrediente" value={search} update={setSearch} />}
       {!list && <p className="m-0 text-muted" role="status">{online ? "Carregando ingredientes…" : "Aguarde a conexão para marcar ingredientes."}</p>}
