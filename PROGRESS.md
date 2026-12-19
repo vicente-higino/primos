@@ -437,7 +437,7 @@ Terms checked 2026-12-19: Geocoding API coordinates may be cached for at most 30
   - Tested 2026-12-19 (owner request) with `tests/geocoder.test.ts` (fake Google and fake audit table, no network or database): on by default with a key; the same address asks once, another CEP asks again; "not found" is cached, network failures are not; Desligada records one audit event and stops every request, cached answers included; Ligada resumes; staff pins with a CEP and a missing key never ask. Browser check done (see the change log entry of the same day).
 - Possible later: a Google attribution check.
 
-### Milestone 48 — Copy option groups and products in Cardápio (built, browser review pending)
+### Milestone 48 — Copy option groups and products in Cardápio (browser checked, on-site review pending)
 
 Owner request (2026-12-19): copy option groups between products for easier editing, plus useful editor improvements. Copies are made in the editor and published with the product; nothing changes on the server. Copied options leave out their IDs so the server issues new ones, and accepted order snapshots keep the originals.
 
@@ -447,10 +447,10 @@ Owner request (2026-12-19): copy option groups between products for easier editi
 - [x] **↑ / ↓** buttons (48 px, no dragging) reorder groups, which sets their order in order entry. Groups keep stable keys so the open group and keyboard focus move with it. **Excluir grupo** sits apart at the end of the row.
 - [x] **Duplicar produto** in the editor of a published product opens a new unpublished product named “… (cópia)”, available, with the same recipe, groups, add-ons, channel prices and routing. If the editor has unpublished changes, a confirmation says they go to the copy and the original stays as published.
 - [x] A collapsed group shows its option count: “Recheio · 1 a 1 · 4 opções”.
-- [ ] Browser review on cashier, tablet and phone sizes. Only the client type check has run.
-- Next: browser review of Milestones 48 and 49 together.
+- [x] Browser check 2026-12-19 (see Milestone 49): Duplicar grupo, ↑ with focus moving to ↓ at the top, open state kept, phone layout. Not checked: Copiar adicionais and Duplicar produto in the browser, physical touch devices.
+- Next: owner review of Milestones 48 and 49 on site.
 
-### Milestone 49 — Linked option groups (built, browser review pending)
+### Milestone 49 — Linked option groups (software verified, on-site review pending)
 
 Owner request (2026-12-19): some groups should be linked, so editing one updates every product that uses it. Owner decision (2026-12-19): each product keeps its own prices for a linked group's options.
 
@@ -460,8 +460,10 @@ Design chosen: every product still holds its full group, now with a `linkId`, in
 - [x] Editor: **Copiar / Vincular** buttons above the “… grupo de outro produto” list. Vincular adds the group with its options, IDs and the source's prices, and links the source group on publish. A name already used in this product is refused, and a link already present is disabled in the list. A linked group shows “· Vinculado” on its row and “Vinculado a …” with **Desvincular**, which turns it into an independent copy with new option IDs (keeping the IDs would let the next publish pull it back in). Prices typed in a linked group apply to this product only.
 - [x] Publishing changes to a linked group asks first: “Os grupos vinculados também mudam em: …”.
 - [x] **Duplicar grupo** and **Copiar** make independent groups; **Duplicar produto** keeps linked groups linked.
+- [x] **+ Opção** starts a new option at the station of the group's first option when that differs from the product's main station (found in the browser check: a new option in a hot-dog group linked into a burger started at Chapa).
 - Limits: linked groups share stations too, so a product with another main station still sends that group's work to the source's stations. Extras (add-ons by quantity) cannot be linked. Deleting a linked group removes it from this product only.
-- [ ] Browser review. Only client and server type checks and lint have run; no test covers linking yet.
+- [x] `tests/links.integration.ts` on a fresh `verify_links` database: linking reuses the source's option IDs and marks the source group in one revision; an edit in the target (renamed option, new option, lower minimum) reaches the source with its own prices kept and the new option at the published price; a price change in the source stays there; orders for both products charge each product's own price for the same option; a third product joins the link; refusals for borrowed IDs without a link, two groups in one link, a repeated option ID, a malformed link ID and a name clash in another product (named in the message); after Desvincular, edits to the link leave the unlinked group alone and reach the remaining member. With propagation disabled the suite fails at its first link check.
+- [x] Browser check 2026-12-19 at 1024×768 and 375×812 (API on 127.0.0.1:3093 and Vite on 5193 against the same database, a test Gerente; your own dev server and the restaurant database untouched; database dropped afterwards): Vincular listed groups with “· Vinculado”, linking Cachorro quente's Recheio into X-bacon showed “Vinculado a Cachorro quente (20cm), Big primo”; publishing asked “Os grupos vinculados também mudam em: Cachorro quente (20cm), Big primo.” and wrote one revision; Cachorro quente then had the new option at R$ 4 and kept its own R$ 9 Salsicha while X-bacon has R$ 3. At 375×812 no overflow and every button at least 48 px. Only console error: the 428 from the load before sign-in. Not checked: Desvincular in the browser (covered by the suite), physical touch devices.
 
 ## Deferred until the owner is satisfied with core functionality
 
@@ -490,6 +492,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-19 — Tested Milestones 48 and 49 (owner request): new `tests/links.integration.ts` passed on a disposable database, 33 unit tests, type checks and lint passed, and the Cardápio editor was checked in the browser pane at desktop and phone sizes. Fixed during the check: + Opção now starts at the station of the group's first option. Disposable databases dropped.
 
 - 2026-12-19 — Linked option groups (Milestone 49, owner decision: each product keeps its own prices). Vincular a group from another product; publishing changes to it updates every product in the link in one revision, after a confirmation naming them. Desvincular makes an independent copy. Client and server type checks and lint passed; not opened in a browser and no test covers linking.
 

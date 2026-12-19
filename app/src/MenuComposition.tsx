@@ -142,7 +142,11 @@ function OptionList({ options, update, primary }: {
         </details>
       </div>
     })}
-    <Button type="button" onClick={() => update([...options, blankOption()])}>+ Opção</Button>
+    {/* A new option starts where the group's first option is made, so a linked or drinks group keeps its station. */}
+    <Button type="button" onClick={() => {
+      const first = options[0], station = first && (first.station ?? first.parts[0]?.station)
+      update([...options, station && station !== primary ? { ...blankOption(), station } : blankOption()])
+    }}>+ Opção</Button>
   </>
 }
 
