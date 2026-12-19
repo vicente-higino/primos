@@ -23,7 +23,7 @@ export function kioskMenu(items: MenuItem[]): MenuItem[] {
   return items.filter(item => available(item, items)).map(item => ({
     id: item.id, name: item.name, category: item.category, availability: "active",
     base: item.prices.Kiosk ?? item.base, prices: {}, minutes: null, station: "Packing",
-    parts: item.parts.map(ingredient), removable: item.removable, limit: item.limit,
+    parts: item.parts.map(ingredient), removable: item.removable, limit: item.limit, ...(item.missing ? { missing: item.missing } : {}),
     extras: item.extras.map(option), components: item.components, halfExtras: item.halfExtras,
     groups: item.groups.map(group => ({ ...group, options: group.options.map(option) })),
   }))

@@ -66,10 +66,18 @@ export function recipeIngredients(items: MenuItem[]) {
   return ids
 }
 
+/** Removable base ingredients marked Esgotado. The product stays on sale without them. */
+export function missingRemovals(item: Pick<MenuItem,"parts"|"removable">, out: Set<number>) {
+  return item.removable.filter(label => item.parts.some(p => p.name === label && p.ingredientId !== undefined && out.has(p.ingredientId)))
+}
+export const usesOut = (p: Portion, out: Set<number>) => p.amount > 0 && p.ingredientId !== undefined && out.has(p.ingredientId)
+
 // Derive stock badges on the response only. Never overwrite published availability.
-export function withAvailability(items: MenuItem[], balances: Map<string,number>) {
-  if (!balances.size) return items
+// `out` holds ingredients marked Esgotado: they block like an empty stock, except removable ones.
+export function withAvailability(items: MenuItem[], balances: Map<string,number>, out = new Set<number>()) {
+  if (!balances.size && !out.size) return items
   function shortage(parts: Portion[], quantity = 1) {
+    if (parts.some(p => usesOut(p,out))) return true
     for (const [key,required] of requirements([{quantity,parts}])) {
       const available = balances.get(key)
       if (available !== undefined && Math.round(available*1000) < required) return true
@@ -78,7 +86,8 @@ export function withAvailability(items: MenuItem[], balances: Map<string,number>
   }
   const flag = (o: Option) => ({...o,stockOut:shortage(o.parts)})
   return items.map(item => {
-    const base = [...item.parts]
+    const missing = missingRemovals(item,out)
+    const base = item.parts.filter(p => !missing.includes(p.name))
     const groups = [...item.groups]
     for (const c of item.components ?? []) {
       const child = items.find(i => i.id === c.productId)
@@ -96,7 +105,7 @@ export function withAvailability(items: MenuItem[], balances: Map<string,number>
       if (usable.length < min) { stockOut = true; break }
       if (usable.length === min) base.push(...usable.flatMap(o => o.parts))
     }
-    return { ...item, stockOut:stockOut || shortage(base), extras:item.extras.map(flag),
+    return { ...item, ...(missing.length ? {missing} : {}), stockOut:stockOut || shortage(base), extras:item.extras.map(flag),
       groups:item.groups.map(g => ({...g,options:g.options.map(flag)})) }
   })
 }

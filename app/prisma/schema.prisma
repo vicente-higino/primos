@@ -439,6 +439,8 @@ model Ingredient {
   unitCost Decimal @db.Decimal(18,6)
   // False for catalog entries named in recipes but never opened in Estoque.
   tracked Boolean @default(false)
+  // False while marked Esgotado in Cardápio or the kitchen.
+  available Boolean @default(true)
   version Int @default(1)
   reservations StockReservation[]
   movements StockMovement[]

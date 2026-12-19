@@ -8,6 +8,8 @@ import { db } from "./db.ts"
 
 export class MenuConflict extends Error {}
 export class MenuInvalid extends Error {}
+/** An order line needs an ingredient marked Esgotado. */
+export class Shortage extends MenuInvalid {}
 
 function identify(product: Product): MenuItem {
   const assign = (option: Option) => ({ ...option, id: randomUUID() })
@@ -208,6 +210,29 @@ function updateProduct(input: Record<string, unknown>, previous?: MenuItem): Men
   const minimum = groups.reduce((sum,g) => sum + minimumCharge(g), 0)
   check([base, ...Object.values(prices)].every(value => value + minimum > 0), "O preço final deve ser positivo em todos os canais.")
   return { ...item, name, category, station, availability, minutes, base, prices, parts, removable, groups, extras, components, routes, limit, halfExtras }
+}
+
+/** Rename an ingredient, or change its unit while Estoque does not track it, and republish recipes with the new name. */
+export async function editIngredient(input: { id: number; name: string; unit: Portion["unit"]; menuVersion: number }, audit: { actor?: string; deviceId: string }) {
+  return db.$transaction(async tx => {
+    await tx.serviceState.update({ where: { id: 1 }, data: { lastNumber: { increment: 0 } } })
+    const { version, items } = await currentMenu(tx)
+    if (input.menuVersion !== version) throw new MenuConflict()
+    const row = await tx.ingredient.findUnique({ where: { id: input.id } })
+    check(row, "Ingrediente não encontrado.")
+    const name = text(input.name)
+    check(!row.tracked || input.unit === row.unit, "A unidade de um ingrediente do estoque não pode mudar.")
+    const key = ingredientKey(name, input.unit)
+    const clash = await tx.ingredient.findUnique({ where: { key } })
+    check(!clash || clash.id === row.id, "Já existe um ingrediente com esse nome e unidade.")
+    await tx.ingredient.update({ where: { id: row.id }, data: { name, unit: input.unit, key, version: { increment: 1 } } })
+    await tx.managementEvent.create({ data: { actor: audit.actor ?? "", deviceId: audit.deviceId, action: "Ingrediente renomeado",
+      target: row.name, detail: name + " · " + input.unit } })
+    const updated = await resolveIngredients(tx, items)
+    await tx.menuRevision.create({ data: { version: version + 1, deviceId: audit.deviceId, items: updated } })
+    await tx.serviceState.update({ where: { id: 1 }, data: { stockVersion: { increment: 1 } } })
+    return { version: version + 1 }
+  })
 }
 
 export async function publish(input: unknown, deviceId: string) {

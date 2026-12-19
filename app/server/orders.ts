@@ -1,4 +1,5 @@
-import { consume, reserve, lockStock, returnConsumed } from "./stock.ts"
+import { consume, reserve, lockStock, returnConsumed, unavailableIngredients } from "./stock.ts"
+import { missingRemovals, usesOut } from "../src/stock.ts"
 import { isDeepStrictEqual } from "node:util"
 import { balance } from "./balance.ts"
 import { cents } from "../src/cash.ts"
@@ -6,9 +7,9 @@ import { deliveryPlan } from "./areas.ts"
 import { quote } from "../src/areas.ts"
 import { detailsIssue, moved, type OrderDetails } from "../src/orderDetails.ts"
 import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
-import { currentMenu, MenuConflict, MenuInvalid } from "./menu.ts"
+import { currentMenu, MenuConflict, MenuInvalid, Shortage } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
-import { prepare, type Part } from "../src/recipes.ts"
+import { prepare, withRemovals, type Part } from "../src/recipes.ts"
 import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
 import { stations, type NewRestaurantOrder, type OrderLine, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
@@ -34,16 +35,24 @@ function isPart(value: Prisma.JsonValue): value is Part {
     && (value.change === undefined || value.change === "add" || value.change === "remove" || value.change === "extra")
 }
 
-function priceOrder(order: NewRestaurantOrder, items: (Product | MenuItem)[], fixture = false) {
+/**
+ * `out` holds ingredients marked Esgotado. New lines drop them where removable and are refused where
+ * they are still needed. Lines in `kept`, already on the order, are left as accepted.
+ */
+function priceOrder(order: NewRestaurantOrder, items: (Product | MenuItem)[], fixture = false, out = new Set<number>(), kept = new Set<string>()) {
   let total = 0
-  const lines = order.lines.map(({ id, name, quantity, notes, changes, productId }) => {
+  const lines = order.lines.map(({ id, name, quantity, notes, changes: requested, productId }) => {
     const item = items.find(item => fixture ? item.name === name : "id" in item && item.id === productId && item.name === name)
-    if (!item || (changes !== undefined && (!changes || typeof changes !== "object" || Array.isArray(changes)))) {
+    if (!item || (requested !== undefined && (!requested || typeof requested !== "object" || Array.isArray(requested)))) {
       throw new Error("Invalid product or modifiers")
     }
     if ("availability" in item && item.availability !== "active") throw new MenuInvalid("Produto indisponível.")
+    const fresh = !kept.has(id)
+    const changes = fresh && out.size ? withRemovals(requested, missingRemovals(item, out)) : requested
     const base = "prices" in item ? item.prices[order.source] ?? item.base : item.base
     const { price, parts, stations } = prepare({ ...item, base }, changes, false, items)
+    const needed = fresh ? parts.find(p => usesOut(p, out)) : undefined
+    if (needed) throw new Shortage(needed.name + " em falta. Escolha outra opção ou retire o item.")
     total += quantity * Math.round(price * 100)
     return { id, name, quantity, notes, stations, parts, productId, changes: changes ?? {} }
   })
@@ -169,8 +178,9 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
     if (menu.version !== order.menuVersion) throw new MenuConflict()
     let priced
     try {
-      priced = priceOrder({ ...order, contactPhone }, menu.items)
-    } catch {
+      priced = priceOrder({ ...order, contactPhone }, menu.items, false, await unavailableIngredients(tx))
+    } catch (error) {
+      if (error instanceof Shortage) throw error
       throw new MenuInvalid("Produto indisponível ou personalização inválida.")
     }
     const delivery = deliveryData(priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
@@ -325,8 +335,11 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       const menu = await currentMenu(tx)
       if (menu.version !== edit.menuVersion) throw new MenuConflict()
       try {
-        priced = priceOrder({ ...edit, source: row.source }, menu.items)
-      } catch { throw new MenuInvalid("Confira os produtos e as opções disponíveis.") }
+        priced = priceOrder({ ...edit, source: row.source }, menu.items, false, await unavailableIngredients(tx), new Set(row.lines.map(line => line.id)))
+      } catch (error) {
+        if (error instanceof Shortage) throw error
+        throw new MenuInvalid("Confira os produtos e as opções disponíveis.")
+      }
     }
     if (action === "edit") {
       const subtotal = priced ? new Prisma.Decimal(priced.total) : row.total.minus(row.delivery?.fee ?? 0)

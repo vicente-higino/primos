@@ -104,7 +104,9 @@ export function registerAccess(app: Api, pairingCodeHash: Buffer) {
       return c.json({ error: "Entre com sua conta de funcionário." }, 428)
     const { method, path } = c.req
     if (terminal && !terminalAllows(terminal, method, path)) forbidden()
-    if (station && !(method === "GET" && ["/api/events", "/api/queue", "/api/orders"].includes(path))
+    // KDS screens may also mark ingredients Esgotado; the route refuses edits without a staff login.
+    if (station && !(method === "GET" && ["/api/events", "/api/queue", "/api/orders", "/api/ingredients"].includes(path))
+      && !(method === "POST" && path === "/api/ingredients")
       && !(method === "PATCH" && /^\/api\/orders\/[^/]+\/stations\/[^/]+$/.test(path) && path.endsWith("/" + station)))
       throw new InputError("Esta tela só pode atualizar a própria estação.", 403)
     c.set("staff", staff)

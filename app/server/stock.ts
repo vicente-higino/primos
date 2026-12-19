@@ -2,6 +2,7 @@ import { Prisma, type Ingredient } from "../generated/prisma/client.ts"
 import type { OrderLine } from "../src/domain.ts"
 import { neededOf, refTargets, requirements, stockRefs, withAvailability, type MovementKind, type Unit } from "../src/stock.ts"
 import { currentMenu, MenuInvalid } from "./menu.ts"
+import type { IngredientEntry } from "../src/catalog.ts"
 import { db } from "./db.ts"
 
 export type Tx = Prisma.TransactionClient
@@ -17,8 +18,38 @@ export async function stockMenu() {
     const menu = await currentMenu(tx)
     const rows = await tx.ingredient.findMany({where:{tracked:true},select:{id:true,key:true,onHand:true,reserved:true}})
     const balances = new Map(rows.flatMap(i => stockRefs(i).map(ref => [ref,i.onHand.minus(i.reserved).toNumber()] as const)))
-    return { version:menu.version, stockVersion:state.stockVersion, items:withAvailability(menu.items,balances) }
+    return { version:menu.version, stockVersion:state.stockVersion, items:withAvailability(menu.items,balances,await unavailableIngredients(tx)) }
   }, { isolationLevel:"RepeatableRead" })
+}
+
+/** Ingredients marked Esgotado. */
+export async function unavailableIngredients(tx: Tx | typeof db = db) {
+  return new Set((await tx.ingredient.findMany({where:{available:false},select:{id:true}})).map(r => r.id))
+}
+
+/** The Ingredientes list: names, units, availability and the products using each. No balances or costs. */
+export async function ingredientEntries(): Promise<IngredientEntry[]> {
+  return db.$transaction(async tx => {
+    const {items} = await currentMenu(tx)
+    const rows = await tx.ingredient.findMany({select:{id:true,name:true,unit:true,available:true,tracked:true},orderBy:{name:"asc"}})
+    return rows.map(r => ({...r,unit:r.unit as Unit,products:items.filter(item => [...item.parts,
+      ...item.groups.flatMap(g => g.options.flatMap(o => o.parts)),...item.extras.flatMap(e => e.parts)]
+      .some(p => p.ingredientId === r.id)).map(item => item.name)}))
+  }, { isolationLevel:"RepeatableRead" })
+}
+
+export async function setIngredientAvailability(id: number, available: boolean, audit: Audit) {
+  await db.$transaction(async tx => {
+    await lockStock(tx)
+    const row = await tx.ingredient.findUnique({where:{id}})
+    if (!row) throw new MenuInvalid("Ingrediente não encontrado.")
+    if (row.available === available) return
+    await tx.ingredient.update({where:{id},data:{available,version:{increment:1}}})
+    await tx.managementEvent.create({data:{actor:audit.actor ?? "Tela da cozinha",deviceId:audit.deviceId,
+      action:available ? "Ingrediente disponível" : "Ingrediente em falta",target:row.name,detail:""}})
+    // Screens reload the menu when the stock version moves.
+    await bumpStock(tx)
+  })
 }
 
 /** Names and units for the recipe editor. No balances or costs. */

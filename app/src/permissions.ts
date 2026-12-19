@@ -21,6 +21,7 @@ export const catalog = {
   "orders.refund": { area: "orders", label: "Registrar reembolsos", description: "Registrar devoluções de pedidos pagos.", sensitive: true },
   "kitchen.view": { area: "kitchen", label: "Ver a cozinha", description: "Painel de todas as estações, sem dados de clientes." },
   "kitchen.advance": { area: "kitchen", label: "Avançar tarefas da cozinha", description: "Iniciar e concluir tarefas pelo painel geral." },
+  "ingredients.availability": { area: "kitchen", label: "Marcar ingredientes em falta", description: "Marcar ingredientes como esgotados ou disponíveis, o que bloqueia os produtos que dependem deles." },
   "delivery.dispatch": { area: "delivery", label: "Despachar entregas", description: "Atribuir motoboy e registrar saída, entrega, falha e retorno." },
   "delivery.couriers": { area: "delivery", label: "Gerenciar motoboys", description: "Cadastrar motoboys e alterar a disponibilidade." },
   "delivery.areas": { area: "delivery", label: "Gerenciar áreas de entrega", description: "Alterar limites, taxas e prazos de entrega." },

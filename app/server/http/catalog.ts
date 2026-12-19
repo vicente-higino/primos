@@ -3,8 +3,8 @@ import { units } from "../../src/stock.ts"
 import { publishAreas } from "../areas.ts"
 import { findByPhone, findCustomers, saveCustomer } from "../customers.ts"
 import { ordersChanged } from "../live.ts"
-import { publish } from "../menu.ts"
-import { ingredientCatalog, stockMenu } from "../stock.ts"
+import { editIngredient, publish } from "../menu.ts"
+import { ingredientCatalog, ingredientEntries, setIngredientAvailability, stockMenu } from "../stock.ts"
 import { kioskMenu } from "../terminals.ts"
 import { key, point, source, station, version } from "./common.ts"
 import { forbidden, loopbackHosts, operator, parse, peer, readJson, type Api } from "./context.ts"
@@ -30,6 +30,10 @@ const publication = z.object({
     components: z.array(z.object({ productId: z.string(), quantity: z.int() })).optional(),
   }),
 })
+const ingredient = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("availability"), id: key, available: z.boolean() }),
+  z.object({ action: z.literal("edit"), id: key, name: z.string().max(100), unit: z.enum(units), menuVersion: version }),
+])
 const customer = z.discriminatedUnion("action", [
   z.object({ action: z.literal("search"), query: z.string(), offset: version.optional() }),
   z.object({ action: z.literal("phone"), phone: z.string().max(24) }),
@@ -64,6 +68,26 @@ export function registerCatalog(app: Api) {
     const menu = await publish(body, deviceId)
     ordersChanged()
     return c.json({ ...menu, canEdit: true })
+  })
+  // Kitchen roles and assigned KDS screens may mark ingredients Esgotado; editing stays with Cardápio.
+  app.get("/api/ingredients", async c => {
+    const { device, access } = c.var
+    if (!device.station && !access?.["ingredients.availability"] && !access?.["menu.edit"]) forbidden()
+    return c.json(await ingredientEntries())
+  })
+  app.post("/api/ingredients", async c => {
+    const { device, access, audit } = c.var
+    const body = parse(ingredient, await readJson(c), "Ingrediente inválido.")
+    if (body.action === "availability") {
+      if (!device.station && !access?.["ingredients.availability"]) forbidden()
+      await setIngredientAvailability(body.id, body.available, audit)
+    } else {
+      operator(c, "menu.edit", true)
+      if (!loopbackHosts.has(peer(c))) return c.json({ error: "Use o painel geral no computador do servidor." }, 403)
+      await editIngredient(body, audit)
+    }
+    ordersChanged()
+    return c.json(await ingredientEntries())
   })
   app.post("/api/customers", async c => {
     // Cashier and Delivery terminals look up and save customers too; the access middleware keeps the Totem out.

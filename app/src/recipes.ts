@@ -130,8 +130,14 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
   return { price: Math.round(price * 100) / 100, parts, stations, missing, extraTotal }
 }
 
+/** Remove ingredients marked Esgotado where the recipe allows it, as the server does. */
+export function withRemovals(changes: Choices = {}, missing: string[] = []): Choices {
+  return missing.length ? { ...changes, ...Object.fromEntries(missing.map(name => ["-" + name, "remove"])) } : changes
+}
+
 export function previewLine(line: Draft, items: MenuItem[]) {
-  return prepare(productFor(items, line.productId), line.changes, true, items)
+  const item = productFor(items, line.productId)
+  return prepare(item, withRemovals(line.changes, item.missing), true, items)
 }
 
 export function draftTotal(lines: Draft[], items: MenuItem[]) {
