@@ -14,6 +14,7 @@ import { editorSummary, formRow, helper, modalHeading } from "./styles"
 
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 const availability = { active: "Disponível", soldOut: "Esgotado", archived: "Arquivado" }
+const availabilityOptions = (Object.entries(availability) as [MenuItem["availability"], string][]).map(([key, label]) => [key, label] as const)
 const channels: Record<OrderSource, string> = {
   Counter: "Balcão", Kiosk: "Totem", iFood: "iFood", WhatsApp: "WhatsApp", Phone: "Telefone",
 }
@@ -81,8 +82,6 @@ function ProductEditor({ edit, menu, close, online }: {
             <Field label="Categoria" required value={item.category} input={{ maxLength: 100, list: "menu-categories" }} onChange={event => patch({ category: event.target.value })} />
             <datalist id="menu-categories">{categories.map(name => <option key={name} value={name} />)}</datalist>
           </div>
-          <ChoiceGroup label="Disponibilidade" value={item.availability} change={choice => patch({ availability: choice })}
-            options={(Object.entries(availability) as [MenuItem["availability"], string][]).map(([key, label]) => [key, label] as const)} />
           <Field label="Preço base (R$)" type="number" required defaultValue={item.base} input={{ inputMode: "decimal", min: "0", max: "99999", step: "0.01" }}
             onChange={event => patch({ base: Number(event.target.value) })} />
           <Field label="Preparo (min)" type="number" placeholder="Não definido" defaultValue={item.minutes ?? ""} input={{ inputMode: "numeric", min: "0", max: "1440" }}
@@ -119,8 +118,26 @@ function ProductEditor({ edit, menu, close, online }: {
   </Modal>
 }
 
+type Pending = { id: string; availability: MenuItem["availability"]; version?: number }
+
 export default function MenuManager({ menu, online }: { menu: Menu; online: boolean }) {
   const [edit, setEdit] = useState<Edit | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [failure, setFailure] = useState<{ id: string; message: string } | null>(null)
+  // Wait for the published revision to arrive before the next change, so taps never race a stale version.
+  const busy = !!pending && (pending.version === undefined || menu.version < pending.version)
+  async function setAvailability(item: MenuItem, choice: MenuItem["availability"]) {
+    if (busy || !online) return
+    setPending({ id: item.id, availability: choice })
+    setFailure(null)
+    try {
+      const published = await publishProduct(menu.version, { ...item, availability: choice })
+      setPending({ id: item.id, availability: choice, version: published.version })
+    } catch (reason) {
+      setPending(null)
+      setFailure({ id: item.id, message: reason instanceof Error ? reason.message : "Não foi possível publicar." })
+    }
+  }
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("")
   const categories = [...new Set(menu.items.map(item => item.category))]
@@ -140,14 +157,23 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
       </PlainSelect>
     </div>
     <Summary><span role="status">{results.length} de {menu.items.length} produtos · Versão {menu.version}</span></Summary>
-    {results.map(item => <Button type="button" key={item.id} disabled={!online}
-      className="grid w-full grid-cols-[minmax(0,1fr)_130px_140px_60px] items-center gap-3 rounded-none border-0 border-b border-solid border-rule px-4 py-3.5 text-left [overflow-wrap:anywhere] max-[660px]:grid-cols-[1fr_auto] max-[660px]:gap-1.5 max-[660px]:p-3"
-      onClick={() => setEdit({ item, version: menu.version })}>
-      <span>{item.name}<small className="block font-normal text-muted">{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small></span>
-      <span className={item.availability === "active" ? "text-ok" : "text-danger"}>{item.stockOut && item.availability === "active" ? "Sem estoque" : item.availability === "active" && !available(item, menu.items) ? "Falta componente" : availability[item.availability]}</span>
-      <span className="text-right max-[660px]:text-left">{money(item.base + item.groups.reduce((sum,g) => sum + minimumCharge(g), 0))}</span>
-      <span className="text-right text-ok">Editar</span>
-    </Button>)}
+    {results.map(item => {
+      const shown = busy && pending?.id === item.id ? pending.availability : item.availability
+      const warning = shown !== "active" ? "" : item.stockOut ? "Sem estoque" : !available(item, menu.items) ? "Falta componente" : ""
+      return <article key={item.id} className="grid grid-cols-[minmax(0,1fr)_minmax(270px,330px)_110px_auto] items-center gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[900px]:grid-cols-[minmax(0,1fr)_auto_auto] max-[660px]:gap-2 max-[660px]:px-1 max-[660px]:py-3">
+        <div className="min-w-0 font-semibold">{item.name}
+          <small className="block font-normal text-muted">{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small>
+          {warning && <small className="block font-semibold text-danger">{warning}</small>}
+        </div>
+        <ChoiceGroup compact label={"Disponibilidade de " + item.name} value={shown} change={choice => void setAvailability(item, choice)}
+          disabled={!online || busy} options={availabilityOptions}
+          className="[&>span:first-child]:sr-only max-[900px]:col-span-full max-[900px]:row-start-2" />
+        <span className="text-right max-[900px]:col-start-2 max-[900px]:row-start-1">{money(item.base + item.groups.reduce((sum,g) => sum + minimumCharge(g), 0))}</span>
+        <Button type="button" disabled={!online} aria-label={"Editar " + item.name} className="min-h-12 max-[900px]:col-start-3 max-[900px]:row-start-1"
+          onClick={() => setEdit({ item, version: menu.version })}>Editar</Button>
+        {failure?.id === item.id && <p className="col-span-full m-0 text-danger" role="alert">{failure.message}</p>}
+      </article>
+    })}
     {edit && <ProductEditor menu={menu} edit={edit} online={online} close={() => setEdit(null)} />}
   </main>
 }
