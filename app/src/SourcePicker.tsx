@@ -25,7 +25,8 @@ export default function SourcePicker({ title, search, sections, close }: {
     return rows.length ? [{ ...section, rows }] : []
   })
   const act = (action: SourceAction) => () => { action.run(); close() }
-  return <Modal variant="panel" aria-labelledby="source-picker-title" onCancel={close}
+  // React passes the cancel event up to the product editor holding this picker; stop it here so Escape closes only the picker.
+  return <Modal variant="panel" aria-labelledby="source-picker-title" onCancel={event => { event.stopPropagation(); close() }}
     className="h-[min(760px,var(--visible-height,100dvh))] max-h-[min(96dvh,var(--visible-height,100dvh))] w-[min(620px,96vw)] overflow-hidden max-[660px]:max-h-[var(--visible-height,100dvh)] max-[660px]:w-full max-[660px]:rounded-none">
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)]">
       <div className={`${modalHeading} border-0 border-b border-solid border-rule px-[18px] py-2 max-[660px]:px-3`}>

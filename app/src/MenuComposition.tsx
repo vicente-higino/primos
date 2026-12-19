@@ -240,7 +240,8 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
     key: p.id, title: p.name,
     actions: p.groups.length > 1 ? [{ label: "Copiar todos", disabled: full, run: () => copyGroups(p, p.groups) }] : [],
     rows: p.groups.map((g, i) => {
-      const here = !!g.linkId && groups.some(h => h.linkId === g.linkId)
+      // Linked here already, including a link made in this editor and not yet published (it shares the option IDs).
+      const here = groups.some(h => h.linkId && (h.linkId === g.linkId || h.options.some(o => o.id && g.options.some(m => m.id === o.id))))
       const clash = !here && taken(g.label)
       return { key: String(i), label: g.label,
         detail: [g.halves ? "Meio a meio" : (g.min ?? 1) + " a " + (g.max ?? 1), optionCount(g.options.length), g.linkId && "Vinculado"].filter(Boolean).join(" · "),
