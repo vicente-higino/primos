@@ -84,6 +84,7 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
       check(unit,"Unidade inválida.")
       const known = entry ?? await tx.ingredient.findUnique({where:{key:ingredientKey(name,unit)}})
       if (known) {
+        check(known.mergedIntoId === null,"Esse ingrediente foi juntado com outro. Use o ingrediente que ficou.")
         check(!known.tracked,"Ingrediente já cadastrado no estoque.")
         item = await tx.ingredient.update({where:{id:known.id},data:{...costs,version:{increment:1}}})
       } else {

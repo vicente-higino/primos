@@ -48,15 +48,98 @@ export async function resolveIngredients(tx: Prisma.TransactionClient, items: Me
   if (fresh.size) await tx.ingredient.createMany({ skipDuplicates: true, data: [...fresh].map(([key, p]) => ({
     key, name: p.name.trim(), unit: p.unit, onHand: 0, minimum: 0, unitCost: 0, tracked: false,
   })) })
-  const rows = await tx.ingredient.findMany({ select: { id: true, key: true, name: true, unit: true },
-    where: { OR: [{ id: { in: ids } }, { key: { in: [...fresh.keys()] } }] } })
+  const select = { id: true, key: true, name: true, unit: true, archivedAt: true, mergedIntoId: true }
+  const rows = await tx.ingredient.findMany({ select, where: { OR: [{ id: { in: ids } }, { key: { in: [...fresh.keys()] } }] } })
+  // A merged name links to the ingredient that replaced it, so old names never come back as duplicates.
+  for (let depth = 0; depth < 10; depth++) {
+    const missing = rows.flatMap(r => r.mergedIntoId !== null && !rows.some(t => t.id === r.mergedIntoId) ? [r.mergedIntoId] : [])
+    if (!missing.length) break
+    rows.push(...await tx.ingredient.findMany({ select, where: { id: { in: missing } } }))
+  }
+  const shown = new Set<number>()
   function resolve(p: Portion): Portion {
-    const row = p.ingredientId === undefined ? rows.find(r => r.key === ingredientKey(p.name, p.unit))
+    let row = p.ingredientId === undefined ? rows.find(r => r.key === ingredientKey(p.name, p.unit))
       : rows.find(r => r.id === p.ingredientId)
+    for (let depth = 0; row?.mergedIntoId != null && depth < 10; depth++) row = rows.find(r => r.id === row!.mergedIntoId)
     check(row, "Ingrediente não encontrado. Atualize o cardápio e tente de novo.")
+    // A hidden ingredient used again in a recipe returns to the list.
+    if (row.archivedAt) shown.add(row.id)
     return { ...p, ingredientId: row.id, name: row.name, unit: row.unit as Portion["unit"] }
   }
-  return items.map(item => mapPortions(item, resolve))
+  const resolved = items.map(item => mapPortions(item, resolve))
+  if (shown.size) await tx.ingredient.updateMany({ where: { id: { in: [...shown] }, mergedIntoId: null }, data: { archivedAt: null } })
+  return resolved
+}
+
+type Audit = { actor?: string; deviceId: string }
+const audited = (tx: Prisma.TransactionClient, audit: Audit, action: string, target: string, detail = "") =>
+  tx.managementEvent.create({ data: { actor: audit.actor ?? "", deviceId: audit.deviceId, action, target, detail } })
+// Same row as publishing and Estoque writers; screens reload the menu when the stock version moves.
+const lockService = (tx: Prisma.TransactionClient) => tx.$queryRaw`SELECT id FROM "ServiceState" WHERE id = 1 FOR UPDATE`
+const bump = (tx: Prisma.TransactionClient) => tx.serviceState.update({ where: { id: 1 }, data: { stockVersion: { increment: 1 } } })
+const usesIngredient = (items: MenuItem[], id: number) => items.some(item => lists(item).some(list => list.some(p => p.ingredientId === id)))
+
+/** Add an ingredient by name and unit. A hidden one with the same name and unit is shown again instead. */
+export async function createIngredient(input: { name: string; unit: Portion["unit"] }, audit: Audit) {
+  return db.$transaction(async tx => {
+    await lockService(tx)
+    const name = text(input.name)
+    const key = ingredientKey(name, input.unit)
+    const existing = await tx.ingredient.findUnique({ where: { key }, include: { mergedInto: { select: { name: true } } } })
+    check(!existing?.mergedInto, "Esse nome foi juntado com " + existing?.mergedInto?.name + ". Use esse ingrediente.")
+    check(!existing || existing.archivedAt, "Já existe um ingrediente com esse nome e unidade.")
+    if (existing) await tx.ingredient.update({ where: { id: existing.id }, data: { archivedAt: null, version: { increment: 1 } } })
+    else await tx.ingredient.create({ data: { key, name, unit: input.unit, onHand: 0, minimum: 0, unitCost: 0, tracked: false } })
+    await audited(tx, audit, existing ? "Ingrediente reexibido" : "Ingrediente criado", name, input.unit)
+    await bump(tx)
+  })
+}
+
+/** Hide an ingredient no published recipe uses, or show it again. */
+export async function setIngredientHidden(id: number, hidden: boolean, audit: Audit) {
+  return db.$transaction(async tx => {
+    await lockService(tx)
+    const row = await tx.ingredient.findUnique({ where: { id } })
+    check(row && row.mergedIntoId === null, "Ingrediente não encontrado.")
+    if (!!row.archivedAt === hidden) return
+    check(!hidden || !usesIngredient((await currentMenu(tx)).items, id), "Retire o ingrediente das receitas antes de ocultar.")
+    await tx.ingredient.update({ where: { id }, data: { archivedAt: hidden ? new Date() : null, version: { increment: 1 } } })
+    await audited(tx, audit, hidden ? "Ingrediente oculto" : "Ingrediente reexibido", row.name)
+    await bump(tx)
+  })
+}
+
+/**
+ * Merge one ingredient into another with the same unit. Recipes move to the target, adding amounts where
+ * a list used both, and the source is hidden and remembered as merged. Its Estoque balance must be zero.
+ */
+export async function mergeIngredient(input: { id: number; into: number; menuVersion: number }, audit: Audit) {
+  return db.$transaction(async tx => {
+    await lockService(tx)
+    const { version, items } = await currentMenu(tx)
+    if (input.menuVersion !== version) throw new MenuConflict()
+    const [source, target] = await Promise.all([input.id, input.into].map(id => tx.ingredient.findUnique({ where: { id } })))
+    check(source && target && source.id !== target.id && source.mergedIntoId === null && target.mergedIntoId === null, "Escolha dois ingredientes diferentes.")
+    check(source.unit === target.unit, "Só é possível juntar ingredientes com a mesma unidade.")
+    check(source.onHand.isZero() && source.reserved.isZero() && !await tx.stockReservation.count({ where: { ingredientId: source.id } }),
+      "Zere o saldo e as reservas de " + source.name + " no Estoque antes de juntar.")
+    const move = (parts: Portion[]) => parts.reduce<Portion[]>((list, part) => {
+      const p = part.ingredientId === source.id ? { ...part, ingredientId: target.id } : part
+      const same = p.ingredientId === target.id ? list.find(q => q.ingredientId === target.id) : undefined
+      if (same) same.amount = Math.min(100000, Math.round((same.amount + p.amount) * 1000) / 1000)
+      else list.push({ ...p })
+      return list
+    }, [])
+    const moved = items.map(item => ({ ...item, parts: move(item.parts),
+      groups: item.groups.map(g => ({ ...g, options: g.options.map(o => ({ ...o, parts: move(o.parts) })) })),
+      extras: item.extras.map(o => ({ ...o, parts: move(o.parts) })) }))
+    const resolved = (await resolveIngredients(tx, moved)).map(item => ({ ...item,
+      removable: [...new Set(item.removable.map(label => label === source.name ? target.name : label))].filter(label => item.parts.some(p => p.name === label)) }))
+    await tx.ingredient.update({ where: { id: source.id }, data: { archivedAt: new Date(), mergedIntoId: target.id, version: { increment: 1 } } })
+    if (usesIngredient(items, source.id)) await tx.menuRevision.create({ data: { version: version + 1, deviceId: audit.deviceId, items: resolved } })
+    await audited(tx, audit, "Ingredientes juntados", source.name, "→ " + target.name)
+    await bump(tx)
+  })
 }
 
 function mapPortions(item: MenuItem, change: (p: Portion) => Portion): MenuItem {

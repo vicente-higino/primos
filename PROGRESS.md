@@ -376,6 +376,17 @@ Fixed during the check: the "em falta" label sat inline after the name and was s
 
 Not checked: the Totem (it shares MenuPicker and kioskMenu passes `missing`), physical devices, keyboard-only use. Migration applied 2026-12-19. Next action: restart the API and review the Ingredientes tab, the kitchen panel and order entry on site.
 
+### Milestone 44 — Add, merge and hide ingredients (in progress)
+
+Owner request: add ingredients from the Ingredientes tab, merge duplicates and hide unused ones. Defaults chosen in the session, since the owner gave no specific rules:
+- **Novo ingrediente:** name and unit, refused if that name and unit exist (case and accents ignored). A hidden ingredient with that name is shown again instead.
+- **Juntar:** same unit only, and the source must have no Estoque balance or reservations. Active orders holding a reservation block the merge until they finish. Recipes move to the target, amounts are added where one list used both, and removal labels follow. The source is hidden and remembered as merged, so typing its old name later links to the target.
+- **Ocultar:** only when no published recipe uses the ingredient. Hidden ingredients leave the recipe suggestions. "Ocultos" lists them with **Mostrar**, and using the name in a recipe shows it again.
+
+- [x] Server. Migration `202612190001_ingredient_archive` (additive) adds `archivedAt` and `mergedIntoId`. `resolveIngredients` follows merges and un-hides reused names. New `createIngredient`, `setIngredientHidden` and `mergeIngredient` in `server/menu.ts`, routed as `create`, `hide` and `merge` on POST `/api/ingredients` (`menu.edit` on loopback), audited, with a stock version bump. Estoque refuses opening a merged name. Verified: type check, lint, 32 unit tests, and the inventory, catalog, corrections, hono and http suites on fresh databases. A scratch check covered every rule above, including the reservation refusal, a merge adding 1 + 0.5 porção and the old name resolving to the target.
+- [ ] Ingredientes tab: **Novo ingrediente** button and dialog, **Ocultos** filter with **Mostrar**, and in the editor **Juntar com…** and **Ocultar ingrediente**, kept apart from frequent controls.
+- [ ] Browser check, then apply the migration to the restaurant database when the owner agrees.
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
@@ -403,6 +414,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-19 — Milestone 44 server step: create, merge and hide ingredients, with the rules and checks recorded in the milestone. The migration is not applied to the restaurant database.
 
 - 2026-12-19 — Applied migration `202612180005_ingredient_availability` to the restaurant database at the owner's request, after a backup to ignored `app/data/backups/primos-before-202612180005.dump`. Prisma reports the schema up to date. Counts unchanged: 78 ingredients (all Disponível), menu version 55, 40 orders, 54 audit events. `ingredients.availability` was added to Cozinha and Cópia de Gerente (and to the Gerente system role, which already holds every permission); Caixa and Atendente did not get it. The API was not running and was not restarted.
 

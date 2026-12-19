@@ -441,6 +441,11 @@ model Ingredient {
   tracked Boolean @default(false)
   // False while marked Esgotado in Cardápio or the kitchen.
   available Boolean @default(true)
+  // Hidden from the Ingredientes list. Merged rows also point at the ingredient that replaced them.
+  archivedAt DateTime? @db.Timestamptz(3)
+  mergedIntoId Int?
+  mergedInto Ingredient? @relation("IngredientMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  merged Ingredient[] @relation("IngredientMerge")
   version Int @default(1)
   reservations StockReservation[]
   movements StockMovement[]

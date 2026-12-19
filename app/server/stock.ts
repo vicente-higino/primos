@@ -31,8 +31,9 @@ export async function unavailableIngredients(tx: Tx | typeof db = db) {
 export async function ingredientEntries(): Promise<IngredientEntry[]> {
   return db.$transaction(async tx => {
     const {items} = await currentMenu(tx)
-    const rows = await tx.ingredient.findMany({select:{id:true,name:true,unit:true,available:true,tracked:true},orderBy:{name:"asc"}})
-    return rows.map(r => ({...r,unit:r.unit as Unit,products:items.filter(item => [...item.parts,
+    // Merged ingredients leave the list; hidden ones stay for "Ocultos".
+    const rows = await tx.ingredient.findMany({where:{mergedIntoId:null},select:{id:true,name:true,unit:true,available:true,tracked:true,archivedAt:true},orderBy:{name:"asc"}})
+    return rows.map(({archivedAt,...r}) => ({...r,hidden:!!archivedAt,unit:r.unit as Unit,products:items.filter(item => [...item.parts,
       ...item.groups.flatMap(g => g.options.flatMap(o => o.parts)),...item.extras.flatMap(e => e.parts)]
       .some(p => p.ingredientId === r.id)).map(item => item.name)}))
   }, { isolationLevel:"RepeatableRead" })
@@ -54,7 +55,7 @@ export async function setIngredientAvailability(id: number, available: boolean, 
 
 /** Names and units for the recipe editor. No balances or costs. */
 export async function ingredientCatalog() {
-  const rows = await db.ingredient.findMany({select:{id:true,name:true,unit:true},orderBy:{name:"asc"}})
+  const rows = await db.ingredient.findMany({where:{archivedAt:null},select:{id:true,name:true,unit:true},orderBy:{name:"asc"}})
   return rows.map(r => ({...r,unit:r.unit as Unit}))
 }
 

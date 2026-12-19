@@ -38,7 +38,7 @@ export type MenuItem = Product & {
   prices: Partial<Record<OrderSource, number>>
 }
 export type CatalogIngredient = { id: number; name: string; unit: Portion["unit"] }
-export type IngredientEntry = CatalogIngredient & { available: boolean; tracked: boolean; products: string[] }
+export type IngredientEntry = CatalogIngredient & { available: boolean; tracked: boolean; hidden: boolean; products: string[] }
 export type Menu = { stockVersion?: number; version: number; items: MenuItem[]; canEdit: boolean; ingredients?: CatalogIngredient[] }
 
 function part(station: Station, name: string, amount = 1, unit: Portion["unit"] = "un"): Portion {

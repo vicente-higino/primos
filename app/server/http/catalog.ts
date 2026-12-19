@@ -3,7 +3,7 @@ import { units } from "../../src/stock.ts"
 import { publishAreas } from "../areas.ts"
 import { findByPhone, findCustomers, saveCustomer } from "../customers.ts"
 import { ordersChanged } from "../live.ts"
-import { editIngredient, publish } from "../menu.ts"
+import { createIngredient, editIngredient, mergeIngredient, publish, setIngredientHidden } from "../menu.ts"
 import { ingredientCatalog, ingredientEntries, setIngredientAvailability, stockMenu } from "../stock.ts"
 import { kioskMenu } from "../terminals.ts"
 import { key, point, source, station, version } from "./common.ts"
@@ -33,6 +33,9 @@ const publication = z.object({
 const ingredient = z.discriminatedUnion("action", [
   z.object({ action: z.literal("availability"), id: key, available: z.boolean() }),
   z.object({ action: z.literal("edit"), id: key, name: z.string().max(100), unit: z.enum(units), menuVersion: version }),
+  z.object({ action: z.literal("create"), name: z.string().max(100), unit: z.enum(units) }),
+  z.object({ action: z.literal("merge"), id: key, into: key, menuVersion: version }),
+  z.object({ action: z.literal("hide"), id: key, hidden: z.boolean() }),
 ])
 const customer = z.discriminatedUnion("action", [
   z.object({ action: z.literal("search"), query: z.string(), offset: version.optional() }),
@@ -84,7 +87,10 @@ export function registerCatalog(app: Api) {
     } else {
       operator(c, "menu.edit", true)
       if (!loopbackHosts.has(peer(c))) return c.json({ error: "Use o painel geral no computador do servidor." }, 403)
-      await editIngredient(body, audit)
+      if (body.action === "edit") await editIngredient(body, audit)
+      else if (body.action === "create") await createIngredient(body, audit)
+      else if (body.action === "merge") await mergeIngredient(body, audit)
+      else await setIngredientHidden(body.id, body.hidden, audit)
     }
     ordersChanged()
     return c.json(await ingredientEntries())
