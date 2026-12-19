@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { db } from "./db.ts"
 import { normalize } from "../src/search.ts"
-import { cepPattern, numberKey, type AddressDraft, type AddressMatch, type Street } from "../src/addresses.ts"
+import { cepPattern, numberKey, savedDraft, type AddressDraft, type AddressMatch, type Street } from "../src/addresses.ts"
 import type { Point } from "../src/areas.ts"
 import type { Prisma } from "../generated/prisma/client.ts"
 
@@ -13,6 +13,17 @@ export const addressParts = z.object({
   match: locality.optional(), label: z.string().max(60).optional(),
   cep: z.string().regex(cepPattern).optional(),
 })
+export type AddressParts = z.infer<typeof addressParts>
+
+/**
+ * The parts of a delivery address. A saved customer address or repeated order used without
+ * editing arrives with text and a pin only, so read the street, number and CEP back from its text.
+ */
+export function partsOf(input: { draft?: AddressDraft; address: string; point?: Point }): AddressParts | undefined {
+  if (input.draft) return addressParts.safeParse(input.draft).data
+  const parsed = savedDraft(input.address.trim(), input.point)
+  return parsed.match ? addressParts.safeParse(parsed).data : undefined
+}
 
 function key(match: Street, number: string) {
   return JSON.stringify([match.street, match.district, match.city].map(normalize).concat(numberKey(number)))
