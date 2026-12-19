@@ -5,10 +5,11 @@ import { stations, type Station } from "./domain"
 import { stationNames } from "./ticketLabels"
 import { usesHalves } from "./recipes"
 import { copyGroup, copyOptions, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
+import SourcePicker, { type SourceSection } from "./SourcePicker"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { ChoiceGroup, Field, PlainInput, PlainSelect, SelectField } from "./ui"
+import { Field, PlainInput, PlainSelect, SelectField } from "./ui"
 import { checkLabel, editorSummary, formRow } from "./styles"
 
 const removeButton = "w-12 min-w-12 p-0 text-[1.3rem]"
@@ -133,11 +134,8 @@ export function GroupFields({ group, edit, primary }: { group: Group; edit: (fie
   </>
 }
 
-const importModes = [["copy", "Copiar"], ["link", "Vincular"]] as const
 const groupAction = "min-h-12 min-w-12"
 const optionCount = (count: number) => count + (count === 1 ? " opção" : " opções")
-// Groups are separated from their index by a character that cannot appear in a product ID.
-const pick = (productId: string, which: number | "*") => productId + "\u0000" + which
 
 function OptionList({ options, update, primary }: {
   options: Option[]; update: (options: Option[]) => void; primary: Station
@@ -199,8 +197,7 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
   const withGroups = sources.filter(p => p.groups.length)
   const withExtras = sources.filter(p => p.extras.length)
   const full = groups.length >= 30
-  const [mode, setMode] = useState<"copy" | "link">("copy")
-  const [importError, setImportError] = useState("")
+  const [picking, setPicking] = useState<"groups" | "extras" | null>(null)
   function update(next: Group[], nextKeys: number[]) {
     setKeys(nextKeys)
     patch({ groups: next })
@@ -218,30 +215,19 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
     nextKeys.splice(index + 1, 0, freshKey())
     update(next, nextKeys)
   }
-  function importGroups(value: string) {
-    const [productId, which] = value.split("\u0000")
-    const source = sources.find(p => p.id === productId)
-    if (!source) return
-    const picked = which === "*" ? source.groups : source.groups.slice(Number(which), Number(which) + 1)
+  const taken = (label: string) => groups.some(g => g.label.trim().toLowerCase() === label.trim().toLowerCase())
+  function copyGroups(source: MenuItem, picked: Group[]) {
     const next = [...groups]
-    const clash: string[] = []
-    setImportError("")
-    for (const group of picked.slice(0, 30 - groups.length)) {
-      if (mode === "copy") next.push(copyGroup(group, source.station, item.station, next.map(g => g.label)))
-      else if (group.linkId && next.some(g => g.linkId === group.linkId)) continue
-      // A linked group shares its name, so a name already used here cannot be linked.
-      else if (next.some(g => g.label.trim().toLowerCase() === group.label.trim().toLowerCase())) clash.push(group.label)
-      else next.push({ ...group, linkId: group.linkId ?? newLinkId(), options: group.options.map(({ stockOut: _s, ...o }) => o) })
-    }
-    if (clash.length) setImportError("Já existe um grupo com o nome " + clash.map(n => "“" + n + "”").join(", ") + ".")
+    for (const group of picked.slice(0, 30 - groups.length)) next.push(copyGroup(group, source.station, item.station, next.map(g => g.label)))
     update(next, [...keys, ...next.slice(groups.length).map(freshKey)])
   }
-  const [extrasMode, setExtrasMode] = useState<"copy" | "link">("copy")
+  // A linked group shares its name, so the picker offers Vincular only when the name is free here.
+  function linkGroup(group: Group) {
+    update([...groups, { ...group, linkId: group.linkId ?? newLinkId(), options: group.options.map(({ stockOut: _s, ...o }) => o) }], [...keys, freshKey()])
+  }
   const extrasShared = linkedExtras(item, items)
-  function importExtras(productId: string) {
-    const source = sources.find(p => p.id === productId)
-    if (!source) return
-    if (extrasMode === "link") {
+  function importExtras(source: MenuItem, link: boolean) {
+    if (link) {
       patch({ extras: linkExtras(item, source), limit: source.limit, halfExtras: usesHalves(source), extrasLinkId: source.extrasLinkId ?? newLinkId() })
       return
     }
@@ -250,6 +236,24 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
     patch({ extras: [...item.extras, ...fresh], limit: item.limit || source.limit,
       ...(item.extras.length ? {} : { halfExtras: usesHalves(source) }) })
   }
+  const groupSections: SourceSection[] = withGroups.map(p => ({
+    key: p.id, title: p.name,
+    actions: p.groups.length > 1 ? [{ label: "Copiar todos", disabled: full, run: () => copyGroups(p, p.groups) }] : [],
+    rows: p.groups.map((g, i) => {
+      const here = !!g.linkId && groups.some(h => h.linkId === g.linkId)
+      const clash = !here && taken(g.label)
+      return { key: String(i), label: g.label,
+        detail: [g.halves ? "Meio a meio" : (g.min ?? 1) + " a " + (g.max ?? 1), optionCount(g.options.length), g.linkId && "Vinculado"].filter(Boolean).join(" · "),
+        note: here ? "Já vinculado neste produto" : clash ? "Nome já usado neste produto: só copiar" : undefined,
+        actions: [{ label: "Copiar", disabled: full, run: () => copyGroups(p, [g]) }, { label: "Vincular", disabled: full || here || clash, run: () => linkGroup(g) }] }
+    }),
+  }))
+  const extraSections: SourceSection[] = [{ key: "extras", rows: withExtras.map(p => {
+    const here = !!item.extrasLinkId && p.extrasLinkId === item.extrasLinkId
+    return { key: p.id, label: p.name, detail: p.extras.length + (p.extras.length === 1 ? " adicional" : " adicionais") + (p.extrasLinkId ? " · Vinculado" : ""),
+      note: here ? "Já vinculado neste produto" : undefined,
+      actions: [{ label: "Copiar", run: () => importExtras(p, false) }, { label: "Vincular", disabled: here, run: () => importExtras(p, true) }] }
+  }) }]
   return <section ref={section}>
     <Typography variant="h3" className="m-0 text-[1.17rem] font-bold">Grupos de opções</Typography>
     {groups.map((group, index) => {
@@ -275,23 +279,13 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
         </div>
       </details>
     })}
-    <div className="mb-2.5 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 max-[660px]:grid-cols-[minmax(0,1fr)]">
-      <Button type="button" className="min-h-12 justify-self-start" disabled={full}
-        onClick={() => update([...groups, { label: "", min: 1, max: 1, options: [blankOption()] }], [...keys, freshKey()])}>+ Grupo de opções</Button>
-      {withGroups.length > 0 && <div className="grid gap-2">
-      <ChoiceGroup compact label="Grupo de outro produto" value={mode} change={setMode} options={importModes} />
-      <PlainSelect fullWidth label={mode === "copy" ? "Copiar grupo de outro produto" : "Vincular grupo de outro produto"} value="" disabled={full}
-        onChange={e => importGroups(e.target.value as string)}>
-        <option disabled value="">{mode === "copy" ? "Copiar grupo de outro produto" : "Vincular grupo de outro produto"}</option>
-        {withGroups.map(p => <optgroup key={p.id} label={p.name}>
-          {p.groups.length > 1 && <option value={pick(p.id, "*")}>Todos os grupos de {p.name} ({p.groups.length})</option>}
-          {p.groups.map((g, i) => <option key={i} value={pick(p.id, i)} disabled={mode === "link" && !!g.linkId && groups.some(h => h.linkId === g.linkId)}>
-            {g.label} · {optionCount(g.options.length)}{g.linkId && " · Vinculado"}</option>)}
-        </optgroup>)}
-      </PlainSelect>
-      </div>}
-      {importError && <p className="col-span-full m-0 text-danger" role="alert">{importError}</p>}
+    <div className="mb-2.5 flex flex-wrap gap-2">
+      <Button type="button" className="min-h-12" disabled={full}
+        onClick={() => update([...groups, { label: "", min: 1, max: 1, options: [blankOption()] }], [...keys, freshKey()])}>+ Novo grupo</Button>
+      {withGroups.length > 0 && <Button type="button" className="min-h-12" disabled={full} onClick={() => setPicking("groups")}>Usar de outro produto</Button>}
     </div>
+    {picking === "groups" && <SourcePicker title="Grupo de outro produto" search="Buscar produto ou grupo" sections={groupSections} close={() => setPicking(null)} />}
+    {picking === "extras" && <SourcePicker title="Adicionais de outro produto" search="Buscar produto" sections={extraSections} close={() => setPicking(null)} />}
     <details className="my-2">
       <summary className={editorSummary}>Adicionais por quantidade · {item.extras.length}{extrasShared.length > 0 && " · Vinculado"}</summary>
       <Field label="Limite de adicionais" type="number" required={!!item.extras.length} value={item.limit || ""}
@@ -305,15 +299,7 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
           onChange={e => patch({ extrasSamePrices: e.target.checked || undefined })} />Mesmo preço em todos</label>
       </div>}
       <OptionList primary={item.station} options={item.extras} update={extras => patch({ extras, limit: item.limit || 1 })} />
-      {withExtras.length > 0 && <div className="mt-2 grid gap-2">
-        <ChoiceGroup compact label="Adicionais de outro produto" value={extrasMode} change={setExtrasMode} options={importModes} />
-        <PlainSelect fullWidth label={extrasMode === "copy" ? "Copiar adicionais de outro produto" : "Vincular adicionais de outro produto"} value=""
-          onChange={e => importExtras(e.target.value as string)}>
-          <option disabled value="">{extrasMode === "copy" ? "Copiar adicionais de outro produto" : "Vincular adicionais de outro produto"}</option>
-          {withExtras.map(p => <option key={p.id} value={p.id} disabled={extrasMode === "link" && !!item.extrasLinkId && p.extrasLinkId === item.extrasLinkId}>
-            {p.name} · {p.extras.length}{p.extrasLinkId && " · Vinculado"}</option>)}
-        </PlainSelect>
-      </div>}
+      {withExtras.length > 0 && <Button type="button" className="mt-2 min-h-12" onClick={() => setPicking("extras")}>Usar de outro produto</Button>}
     </details>
   </section>
 }
