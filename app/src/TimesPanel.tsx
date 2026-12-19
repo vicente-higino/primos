@@ -83,13 +83,13 @@ export default function TimesPanel({ online }: { online: boolean }) {
         {report.stations.length === 0 && <p>Nenhuma tarefa concluída no período.</p>}
         {report.stations.map(row => <div className={figureRow} key={row.station}>
           <b>{stationNames[row.station]}</b>
-          <span>Espera {minutes(row.wait)} · Preparo {minutes(row.work)}</span>
+          <span>Espera {minutes(row.wait)} · Preparo {minutes(row.work)}{row.parallel > 1 ? " · " + row.parallel + " ao mesmo tempo" : ""}</span>
           <small>9 em 10 até {minutes(row.p90)} · {percent.format(row.late)} após o prazo</small>
           <small><Sample count={row.count} dropped={row.dropped} /></small>
           {row.bursts > 0 && <small className={row.bursts >= doubtfulBursts ? "font-semibold !text-warning" : ""}>
             {percent.format(row.bursts)} marcados em lote{row.bursts >= doubtfulBursts ? " · tempos pouco confiáveis" : ""}</small>}
         </div>)}
-        <small>Espera vai da chegada da tarefa até Iniciar preparo; preparo, até Marcar como pronto. "Em lote" conta prontos marcados a menos de {burstSeconds} segundos um do outro: sinal de que a equipe marcou depois, não na hora.</small>
+        <small>Espera vai da chegada da tarefa até Iniciar preparo; preparo, até Marcar como pronto. "Ao mesmo tempo" é quantas tarefas costumam estar em preparo juntas; a previsão de fila divide o trabalho aberto por esse número. "Em lote" conta prontos marcados a menos de {burstSeconds} segundos um do outro: sinal de que a equipe marcou depois, não na hora.</small>
       </section>
       <section className={managementPanel}>
         <Typography variant="h2">Produtos</Typography>

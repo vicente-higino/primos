@@ -5,10 +5,13 @@ import { db } from "./db.ts"
 import { timesReport } from "./times.ts"
 
 const refreshMs = 5 * 60_000
+// Minutes of work per open ticket: the median work time divided by how many tickets the station
+// usually prepares at once, so an oven baking several pizzas is not counted one at a time.
 let measured: { at: number; work: Map<Station, number> } | undefined
 
 /**
- * Median work minutes (Iniciar preparo → Pronto) per station over the last 28 days, from the Tempos report.
+ * Work minutes per ticket (median Iniciar preparo → Pronto, divided by the usual number in preparation at once)
+ * per station over the last 28 days, from the Tempos report.
  * Only stations with a full sample whose Pronto taps are mostly not marked in bursts are trusted.
  * Refreshed at most every five minutes; a failed refresh keeps the last figures.
  */
@@ -17,7 +20,7 @@ async function workMinutes() {
   try {
     const { stations } = await timesReport({ days: 28, part: "all", week: "all" })
     const work = new Map(stations.filter(row => row.count >= minimumSample && row.bursts < doubtfulBursts && row.work > 0)
-      .map(row => [row.station, row.work]))
+      .map(row => [row.station, row.work / row.parallel]))
     measured = { at: Date.now(), work }
   } catch {
     measured = { at: Date.now(), work: measured?.work ?? new Map() }

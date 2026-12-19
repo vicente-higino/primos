@@ -26,7 +26,9 @@ export type TimesReport = {
   orders: TimeFigure | null
   /** Waiting is pending → Iniciar preparo, work is Iniciar preparo → Pronto. Late compares Pronto with the order deadline.
    * `bursts` is the share (0 to 1) of all Pronto taps, dropped ones included, made in a burst. */
-  stations: { station: Station; count: number; wait: number; work: number; p90: number; late: number; dropped: number; bursts: number }[]
+  stations: { station: Station; count: number; wait: number; work: number; p90: number; late: number; dropped: number; bursts: number
+    /** Median number of tickets in preparation at once (at the midpoint of each ticket's work), at least 1. */
+    parallel: number }[]
   /** Orders holding a single product line: order created → ready, against the Preparo the order was promised with. */
   products: (TimeFigure & { id: string; name: string })[]
   /** Em rota → Entregue against the area's Trajeto; late compares Entregue with the promised arrival. */

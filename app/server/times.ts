@@ -68,7 +68,7 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
         FROM base WHERE ready IS NOT NULL
       )
       SELECT ${aggregate} FROM rows HAVING count(*) FILTER (WHERE actual <= ${cap}) > 0`,
-    db.$queryRaw<{ station: Station; count: number; wait: number; work: number; p90: number; late: number; dropped: number; bursts: number }[]>`
+    db.$queryRaw<{ station: Station; count: number; wait: number; work: number; p90: number; late: number; dropped: number; bursts: number; parallel: number | null }[]>`
       WITH ${scope},
       tasks AS (
         SELECT e.station, b."promisedAt",
@@ -87,8 +87,16 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
             OR coalesce(lead(done) OVER w - done < make_interval(secs => ${burstSeconds}), false) AS burst
         FROM tasks WHERE started IS NOT NULL AND done >= started
         WINDOW w AS (PARTITION BY station ORDER BY done)
-      )
-      SELECT station::text AS station, (count(*) ${kept})::int AS count,
+      ),
+      -- Tickets in preparation at the same station at the midpoint of each ticket's work, itself included.
+      -- Forgotten tickets (over the outlier cap) neither count nor are counted.
+      worked AS (SELECT station, started, done, started + (done - started) / 2 AS mid FROM rows WHERE actual <= ${cap}),
+      together AS (
+        SELECT w.station, (SELECT count(*) FROM worked o WHERE o.station = w.station AND o.started <= w.mid AND o.done > w.mid)::int AS n
+        FROM worked w WHERE w.done > w.started
+      ),
+      parallel AS (SELECT station, percentile_disc(0.5) WITHIN GROUP (ORDER BY n) AS parallel FROM together GROUP BY station)
+      SELECT station::text AS station, (SELECT p.parallel FROM parallel p WHERE p.station = rows.station)::int AS parallel, (count(*) ${kept})::int AS count,
         (count(*) FILTER (WHERE actual > ${cap}))::int AS dropped,
         (avg(burst::int))::float8 AS bursts,
         (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM started - created)::float8) ${kept} / 60)::float8 AS wait,
@@ -135,7 +143,7 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
     filter,
     first: summary[0].first,
     orders: orders[0] ? figure(orders[0]) : null,
-    stations: stations.filter(row => row.count > 0).map(row => ({ ...row, wait: round(row.wait ?? 0), work: round(row.work ?? 0), p90: round(row.p90 ?? 0), late: row.late ?? 0 })),
+    stations: stations.filter(row => row.count > 0).map(row => ({ ...row, wait: round(row.wait ?? 0), work: round(row.work ?? 0), p90: round(row.p90 ?? 0), late: row.late ?? 0, parallel: Math.max(1, row.parallel ?? 1) })),
     products: products.filter(row => row.count > 0).map(row => ({ id: row.id, name: row.name, ...figure(row) })),
     areas: areas.filter(row => row.count > 0).map(row => ({ id: row.id, name: row.name, ...figure(row) })),
     excluded: { canceled: summary[0].canceled, edited: summary[0].edited },
