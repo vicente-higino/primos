@@ -59,3 +59,6 @@ export const managementRow = "flex flex-wrap items-center justify-between gap-2.
 
 /** Buttons for one row; they stack on phones. Destructive ones get extra space. */
 export const rowActions = "flex flex-wrap gap-3 max-[760px]:grid max-[760px]:w-full max-[760px]:grid-cols-1 max-[760px]:gap-2"
+
+/** Disponível in green and Esgotado in red, for products and ingredients. */
+export const availabilityChoices = [["active", "Disponível", { tone: "ok" }], ["soldOut", "Esgotado", { tone: "danger" }]] as const

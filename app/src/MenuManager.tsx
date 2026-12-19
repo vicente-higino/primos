@@ -1,4 +1,5 @@
 import SearchField from "./SearchField"
+import IngredientBoard from "./IngredientBoard"
 import { normalize } from "./search"
 import { ChoiceEditor, Components, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
 import { useState, type FormEvent } from "react"
@@ -10,12 +11,13 @@ import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { ChoiceGroup, Field, Modal, PageHeading, PlainInput, PlainSelect, Summary } from "./ui"
-import { editorSummary, formRow, helper, modalHeading } from "./styles"
+import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal, PageHeading, PlainInput, PlainSelect, Summary } from "./ui"
+import { availabilityChoices, editorSummary, formRow, helper, modalHeading } from "./styles"
 
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 // Archiving retires a product and lives in the editor, away from the everyday choice.
-const availabilityOptions = [["active", "Disponível", { tone: "ok" }], ["soldOut", "Esgotado", { tone: "danger" }]] as const
+const availabilityOptions = availabilityChoices
+const tabs = ["Produtos", "Ingredientes"] as const
 const channels: Record<OrderSource, string> = {
   Counter: "Balcão", Kiosk: "Totem", iFood: "iFood", WhatsApp: "WhatsApp", Phone: "Telefone",
 }
@@ -130,6 +132,7 @@ type Pending = { id: string; availability: MenuItem["availability"]; version?: n
 
 export default function MenuManager({ menu, online }: { menu: Menu; online: boolean }) {
   const [edit, setEdit] = useState<Edit | null>(null)
+  const [tab, setTab] = useState<typeof tabs[number]>("Produtos")
   const [pending, setPending] = useState<Pending | null>(null)
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null)
   // Wait for the published revision to arrive before the next change, so taps never race a stale version.
@@ -152,11 +155,17 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
   const results = menu.items.filter(item => (!category || category === item.category) && normalize(item.name).includes(normalize(search.trim())))
   return <main className="mx-auto my-7 w-[min(92%,1100px)] max-[660px]:mt-[18px]">
     <PageHeading title="Cardápio" className="max-[660px]:[&_h1]:basis-full">
-      <Button type="button" disabled={!online} onClick={() => setEdit({
-        item: { ...blank(), category: "Combos", station: "Packing", parts: [], components: [] }, version: menu.version,
-      })}>Novo combo</Button>
-      <Button variant="contained" color="primary" disabled={!online} onClick={() => setEdit({ item: blank(), version: menu.version })}>Novo produto</Button>
+      {tab === "Produtos" && <>
+        <Button type="button" disabled={!online} onClick={() => setEdit({
+          item: { ...blank(), category: "Combos", station: "Packing", parts: [], components: [] }, version: menu.version,
+        })}>Novo combo</Button>
+        <Button variant="contained" color="primary" disabled={!online} onClick={() => setEdit({ item: blank(), version: menu.version })}>Novo produto</Button>
+      </>}
     </PageHeading>
+    <FilterGroup label="Cardápio" className="mb-4">
+      {tabs.map(name => <FilterButton key={name} pressed={tab === name} onClick={() => setTab(name)}>{name}</FilterButton>)}
+    </FilterGroup>
+    {tab === "Ingredientes" ? <IngredientBoard online={online} stockVersion={menu.stockVersion} menuVersion={menu.version} /> : <>
     <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 max-[660px]:grid-cols-1">
       <SearchField label="Buscar produto" value={search} update={setSearch} />
       <PlainSelect value={category} label="Filtrar categoria" onChange={event => setCategory(event.target.value as string)}>
@@ -186,6 +195,7 @@ export default function MenuManager({ menu, online }: { menu: Menu; online: bool
         {failure?.id === item.id && <p className="col-span-full m-0 text-danger" role="alert">{failure.message}</p>}
       </article>
     })}
+    </>}
     {edit && <ProductEditor menu={menu} edit={edit} online={online} close={() => setEdit(null)} />}
   </main>
 }

@@ -24,7 +24,7 @@ export function logout() {
   window.location.reload()
 }
 
-import type { Menu } from "./catalog"
+import type { Menu, IngredientEntry } from "./catalog"
 import type { NewRestaurantOrder, RestaurantOrder, OrderStatus, Station, StationTaskStatus } from "./domain"
 
 const deviceTokenKey = "primos-device-token-v1"
@@ -198,6 +198,14 @@ export function advanceOrder(id: string, status: OrderStatus, revision = 0): Pro
 
 export function resetDemoOrders(): Promise<RestaurantOrder[]> {
   return request<RestaurantOrder[]>("/api/demo/reset", { method: "POST" })
+}
+
+export function ingredientList() {
+  return request<IngredientEntry[]>("/api/ingredients")
+}
+
+export function changeIngredient(command: { action: "availability"; id: number; available: boolean } | { action: "edit"; id: number; name: string; unit: string; menuVersion: number }) {
+  return request<IngredientEntry[]>("/api/ingredients", { method: "POST", body: JSON.stringify(command) })
 }
 
 export function publishProduct(version: number, product: unknown) {
