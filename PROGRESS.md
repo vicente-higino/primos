@@ -339,7 +339,9 @@ Owner request: reduce duplicated ingredients. Recipe portions were free text mat
 - [ ] Not checked: returning stock to the old per-size row when cancelling an order placed before the upgrade (consumption is covered); keyboard-only navigation; physical devices.
 - Known limits: the same name and unit now means the same stock item across stations, so pizza and fryer "Cheddar · porção" share a row even though the portions differ (grams would fix this and need the owner's weights). Catalog ingredients cannot be renamed yet. Pizza halves and sizes still hold separate copies of the flavour list.
 
-### Milestone 43 — Pairing code in Gestão (software verified)
+### Milestone 45 — Pairing code in Gestão (software verified)
+
+Numbered Milestone 43 in its original commits; renumbered to avoid clashing with the Ingredientes milestone.
 
 Owner request: show the pairing code in the manager panel so a new screen can be paired without reading the server console.
 
@@ -462,11 +464,11 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 
 - 2026-12-18 — Cardápio rows now offer only **Disponível** (green when pressed) and **Esgotado** (red when pressed), at the owner's request. Archiving is rare and retires a product, so it moved back into the product editor as **Arquivar produto**, a checkbox at the bottom with an explanation, applied on publish. An archived product shows "Arquivado · fora do cardápio" in red under its name with neither button pressed, and tapping Disponível restores it. `ChoiceGroup` options can set a pressed `tone` (`ok` or `danger`); white text has about 7:1 contrast on both. Type check, lint and build passed. Browser pane at 375×812 on a disposable database: X-tudo marked Esgotado in red, Big primo archived from the editor and restored from the row, no horizontal overflow. The database was dropped. No tests run.
 
-- 2026-12-18 — Verified Milestone 43. Unit tests, all 15 integration suites, build and a browser pass of the pairing card at desktop and phone sizes passed, including the Registro entry and refusals for Caixa, a missing session and an unpaired request. Auto-hide timing and physical devices were not checked.
+- 2026-12-18 — Verified Milestone 45 (pairing code, then numbered 43). Unit tests, all 15 integration suites, build and a browser pass of the pairing card at desktop and phone sizes passed, including the Registro entry and refusals for Caixa, a missing session and an unpaired request. Auto-hide timing and physical devices were not checked.
 
 - 2026-12-18 — Cardápio: **Disponível / Esgotado / Arquivado** moved out of the product editor onto each product row (owner request), so availability changes with one tap. Each tap publishes the product right away with the usual version check. All rows are disabled until the new revision arrives, so quick taps never send a stale version. Errors show under the row. "Sem estoque" and "Falta componente" now appear as a warning under the product name. **Editar** is a separate 48 px button. Fixed in `ChoiceGroup`: a pressed button kept a grey label while disabled (offline or while publishing), so pressed labels now stay white everywhere. Type check, lint and build passed. Browser pane on a disposable database at 375×812, 320×640, 768×1024 and 1280×800: marking X-tudo Esgotado and back published versions 2 and 3, pressed states were correct, the editor no longer shows the choice, there was no horizontal overflow and the smallest button was 48 px. No tests run, and none were added.
 
-- 2026-12-18 — Milestone 43. Managers with `devices.manage` can show the pairing code in Gestão · Dispositivos; each reveal is audited and the code hides after 2 minutes. Server and client type check and lint passed. No tests or browser checks run.
+- 2026-12-18 — Milestone 45 (pairing code, then numbered 43). Managers with `devices.manage` can show the pairing code in Gestão · Dispositivos; each reveal is audited and the code hides after 2 minutes. Server and client type check and lint passed. No tests or browser checks run.
 
 - 2026-12-18 — Applied migration `202612180004_ingredient_catalog` to the restaurant database at the owner's request, after a backup to ignored `app/data/backups/primos-before-202612180004.dump`. Prisma reports the schema up to date. Row counts unchanged (2 ingredients, 19 stock movements, 40 orders, menu version 4), and both existing ingredients (the mineral waters) are tracked. The API was not running and was not restarted. Its next start writes menu version 5, linking every portion and merging the pizza toppings.
 
