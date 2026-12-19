@@ -3,7 +3,7 @@ import Typography from "@mui/material/Typography"
 import { getTimes } from "./api"
 import { Notice } from "./Shell"
 import { stationNames } from "./ticketLabels"
-import { burstSeconds, dinnerFrom, doubtfulBursts, minimumSample, outlierMinutes, minutes, orders, plural, type TimeFigure, type TimesFilter, type TimesReport } from "./times"
+import { doubtfulBursts, minimumSample, outlierMinutes, minutes, orders, plural, type TimeFigure, type TimesFilter, type TimesReport } from "./times"
 import { ChoiceGroup } from "./ui"
 import { managementPanel } from "./styles"
 
@@ -60,11 +60,10 @@ export default function TimesPanel({ online }: { online: boolean }) {
   return <div className="grid gap-5">
     <section className={managementPanel}>
       <Typography variant="h2">Tempos medidos</Typography>
-      <p>Compara o tempo planejado com o registrado pela equipe. Nada é alterado automaticamente. Pedidos cancelados ou editados depois de iniciar o preparo ficam de fora.</p>
       <div className="grid grid-cols-3 gap-4 max-[1100px]:grid-cols-1">
         <ChoiceGroup label="Período" options={periodChoices} value={String(filter.days) as "7" | "28" | "90"}
           change={value => change({ days: Number(value) as TimesFilter["days"] })} />
-        <ChoiceGroup label="Horário" hint={`Almoço até ${dinnerFrom}h, jantar a partir das ${dinnerFrom}h.`} options={partChoices} value={filter.part} change={part => change({ part })} />
+        <ChoiceGroup label="Horário" options={partChoices} value={filter.part} change={part => change({ part })} />
         <ChoiceGroup label="Dias" options={weekChoices} value={filter.week} change={week => change({ week })} />
       </div>
     </section>
@@ -75,8 +74,7 @@ export default function TimesPanel({ online }: { online: boolean }) {
         <Typography variant="h2">Pedidos</Typography>
         {report.orders ? <Row name="Da criação a pronto" figure={report.orders} plannedLabel="prometido" lateLabel="atrasados" />
           : <p>Nenhum pedido pronto no período.</p>}
-        <small>Desde {report.first.split("-").reverse().join("/")}, horário de Brasília.
-          {excluded && ` Fora da conta: ${excluded}.`}</small>
+        <small>Desde {report.first.split("-").reverse().join("/")}{excluded && ` · fora da conta: ${excluded}`}</small>
       </section>
       <section className={managementPanel}>
         <Typography variant="h2">Estações</Typography>
@@ -89,19 +87,16 @@ export default function TimesPanel({ online }: { online: boolean }) {
           {row.bursts > 0 && <small className={row.bursts >= doubtfulBursts ? "font-semibold !text-warning" : ""}>
             {percent.format(row.bursts)} marcados em lote{row.bursts >= doubtfulBursts ? " · tempos pouco confiáveis" : ""}</small>}
         </div>)}
-        <small>Espera vai da chegada da tarefa até Iniciar preparo; preparo, até Marcar como pronto. "Ao mesmo tempo" é quantas tarefas costumam estar em preparo juntas; a previsão de fila divide o trabalho aberto por esse número. "Em lote" conta prontos marcados a menos de {burstSeconds} segundos um do outro: sinal de que a equipe marcou depois, não na hora.</small>
       </section>
       <section className={managementPanel}>
         <Typography variant="h2">Produtos</Typography>
         {report.products.length === 0 && <p>Nenhum pedido com um só produto no período.</p>}
         {report.products.map(row => <Row key={row.id} name={row.name} figure={row} plannedLabel="no Preparo" lateLabel="atrasados" />)}
-        <small>Só pedidos com um único produto, da criação a pronto. O Preparo é o tempo prometido quando o pedido foi feito.</small>
       </section>
       <section className={managementPanel}>
         <Typography variant="h2">Áreas de entrega</Typography>
         {report.areas.length === 0 && <p>Nenhuma entrega concluída no período.</p>}
         {report.areas.map(row => <Row key={row.id} name={row.name} figure={row} plannedLabel="de Trajeto" lateLabel="após a previsão" />)}
-        <small>De Em rota até Entregue, conforme registrado pela equipe.</small>
       </section>
     </div>}
   </div>

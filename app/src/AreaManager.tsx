@@ -33,7 +33,7 @@ function GoogleLookup({ online }: { online: boolean }) {
     try {
       const next = await request<OnlineLookup>("/api/addresses/online", { method: "POST", body: JSON.stringify({ enabled: value === "on" }) })
       setState(next)
-      setMessage(next.enabled ? "Busca online ligada." : "Busca online desligada. Endereços usam só o mapa local.")
+      setMessage(next.enabled ? "Busca online ligada." : "Busca online desligada.")
     } catch (e) { setMessage(e instanceof Error ? e.message : "Erro ao salvar.") }
     finally { setBusy(false) }
   }
@@ -42,9 +42,7 @@ function GoogleLookup({ online }: { online: boolean }) {
     <Typography variant="h2" className="text-[1.16rem]">Números pelo Google Maps</Typography>
     <ChoiceGroup label="Busca online (demonstração)" value={state.enabled ? "on" : "off"} disabled={busy || !online || !state.configured}
       options={[["on", "Ligada", { tone: "ok" }], ["off", "Desligada"]] as const} change={change}
-      hint={state.configured
-        ? "Quando o mapa local não tem o número, envia rua, número, bairro, cidade e CEP ao Google. Nunca nomes, telefones ou pedidos."
-        : "Sem chave do Google no servidor (GOOGLE_MAPS_API_KEY). Endereços usam só o mapa local."} />
+      hint={state.configured ? undefined : "Sem chave do Google no servidor."} />
     {message && <p role="status">{message}</p>}
   </div>
 }
