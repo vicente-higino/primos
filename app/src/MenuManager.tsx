@@ -2,7 +2,7 @@ import { useLive } from "./live"
 import SearchField from "./SearchField"
 import IngredientBoard from "./IngredientBoard"
 import { normalize } from "./search"
-import { ChoiceEditor, Components, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
+import { ChoiceEditor, Components, copyLabel, copyOptions, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
 import { useState, type FormEvent } from "react"
 import { publishProduct } from "./api"
 import type { Menu, MenuItem, Portion, Option } from "./catalog"
@@ -33,18 +33,28 @@ const blank = (): MenuItem => ({
 
 type Edit = { item: MenuItem; version: number }
 
-function ProductEditor({ edit, menu, close, online }: {
-  edit: Edit; menu: Menu; close: () => void; online: boolean
+/** A new, unpublished product with the same setup. Option IDs are dropped so the server issues new ones. */
+function duplicateProduct(item: MenuItem, items: MenuItem[]): MenuItem {
+  const options = (list: Option[]) => copyOptions(list, item.station, item.station)
+  return { ...item, id: "", name: copyLabel(item.name, items.map(p => p.name)), availability: "active",
+    stockOut: undefined, missing: undefined,
+    groups: item.groups.map(g => ({ ...g, options: options(g.options) })), extras: options(item.extras) }
+}
+
+function ProductEditor({ edit, menu, close, online, duplicate }: {
+  edit: Edit; menu: Menu; close: () => void; online: boolean; duplicate: (item: MenuItem) => void
 }) {
   const [item, setItem] = useState(edit.item)
-  const [parts, setParts] = useState<(Portion & { removable?: boolean })[]>(() =>
+  const [parts, storeParts] = useState<(Portion & { removable?: boolean })[]>(() =>
     item.parts.map(p => ({ ...p, removable: item.removable.includes(p.name) })))
+  const [dirty, setDirty] = useState(false)
+  const setParts = (next: typeof parts) => { storeParts(next); setDirty(true) }
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const stale = menu.version !== edit.version
   const categories = [...new Set(menu.items.map(p => p.category))]
   const minimum = item.groups.reduce((sum, group) => sum + minimumCharge(group), 0)
-  const patch = (changes: Partial<MenuItem>) => setItem({ ...item, ...changes })
+  const patch = (changes: Partial<MenuItem>) => { setItem({ ...item, ...changes }); setDirty(true) }
   const times = useMeasuredTimes(online && !!item.id)
   const measured = times?.products.find(product => product.id === item.id)
   const doubtful = (times?.stations.find(row => row.station === item.station)?.bursts ?? 0) >= doubtfulBursts
@@ -114,9 +124,14 @@ function ProductEditor({ edit, menu, close, online }: {
             <summary className={editorSummary}>Receita base · {parts.length}</summary>
             <RecipeEditor station={item.station} parts={parts} update={setParts} removals />
           </details>
-          <ChoiceEditor item={item} patch={patch} />
+          <ChoiceEditor item={item} patch={patch} items={menu.items} />
         </IngredientCatalog>
         {item.id && <section className="mt-2 border-0 border-t border-solid border-rule pt-3">
+          <Button type="button" className="mb-3 min-h-12" disabled={saving} onClick={() => {
+            if (!dirty || window.confirm("Duplicar sem publicar as alterações deste produto? Elas vão para a cópia.")) {
+              duplicate(duplicateProduct({ ...item, parts, removable: parts.filter(p => p.removable).map(p => p.name) }, menu.items))
+            }
+          }}>Duplicar produto</Button>
           <label className="flex min-h-12 cursor-pointer items-center gap-1 rounded-md pr-2 has-checked:font-semibold has-checked:text-danger"><Checkbox color="error" checked={item.availability === "archived"}
             onChange={event => patch({ availability: event.target.checked ? "archived" : "active" })} />Arquivar produto</label>
           <small className={helper}>Para falta temporária, use Esgotado.</small>
@@ -204,6 +219,7 @@ export default function MenuManager({ menu }: { menu: Menu }) {
       </article>
     })}
     </>}
-    {edit && <ProductEditor menu={menu} edit={edit} online={online} close={() => setEdit(null)} />}
+    {edit && <ProductEditor key={edit.item.id + ":" + edit.item.name} menu={menu} edit={edit} online={online} close={() => setEdit(null)}
+      duplicate={item => setEdit({ item, version: menu.version })} />}
   </main>
 }

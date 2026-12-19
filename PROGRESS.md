@@ -437,6 +437,23 @@ Terms checked 2026-12-19: Geocoding API coordinates may be cached for at most 30
   - Tested 2026-12-19 (owner request) with `tests/geocoder.test.ts` (fake Google and fake audit table, no network or database): on by default with a key; the same address asks once, another CEP asks again; "not found" is cached, network failures are not; Desligada records one audit event and stops every request, cached answers included; Ligada resumes; staff pins with a CEP and a missing key never ask. Browser check done (see the change log entry of the same day).
 - Possible later: a Google attribution check.
 
+### Milestone 48 — Copy option groups and products in Cardápio (built, browser review pending)
+
+Owner request (2026-12-19): copy option groups between products for easier editing, plus useful editor improvements. Copies are made in the editor and published with the product; nothing changes on the server. Copied options leave out their IDs so the server issues new ones, and accepted order snapshots keep the originals.
+
+- [x] **Duplicar grupo** under each group inserts a copy right after it. A name already in use gets “(cópia)”, then “(cópia 2)”.
+- [x] **Copiar grupo de outro produto** under “+ Grupo de opções”: a native select grouped by product (the list grows with the menu), with one entry per group and “Todos os grupos de …” for products with more than one. Archived products are left out. Work at the source product's main station moves to this product's main station; other stations stay. Stops at the server's limit of 30 groups.
+- [x] **Copiar adicionais de outro produto** inside “Adicionais por quantidade”: appends add-ons whose names are not already there, and takes the source's limit and half-pizza pricing when this product had none.
+- [x] **↑ / ↓** buttons (48 px, no dragging) reorder groups, which sets their order in order entry. Groups keep stable keys so the open group and keyboard focus move with it. **Excluir grupo** sits apart at the end of the row.
+- [x] **Duplicar produto** in the editor of a published product opens a new unpublished product named “… (cópia)”, available, with the same recipe, groups, add-ons, channel prices and routing. If the editor has unpublished changes, a confirmation says they go to the copy and the original stays as published.
+- [x] A collapsed group shows its option count: “Recheio · 1 a 1 · 4 opções”.
+- [ ] Browser review on cashier, tablet and phone sizes. Only the client type check has run.
+- Next: Milestone 49.
+
+### Milestone 49 — Linked option groups (planned, waiting for one owner decision)
+
+Owner request (2026-12-19): some groups should be linked, so editing one updates every product that uses it. Planned design: the menu revision keeps a shared list of groups with stable IDs, and a product refers to a shared group instead of holding its own copy. Publishing a shared group writes one new revision with every product that uses it, inside the existing menu transaction and version check. Option IDs and earlier order snapshots stay as they are; a copy (Milestone 48) stays independent. Open decision for the owner: can a product that uses a linked group still set its own prices for that group's options?
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
@@ -464,6 +481,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-19 — Cardápio editor: duplicate a group, copy one or all groups or the add-ons from another product, reorder groups with ↑ / ↓, duplicate a product, and option counts on collapsed groups (Milestone 48). Client type check passed; not opened in a browser. Linked groups planned as Milestone 49.
 
 - 2026-12-19 — The "Ingredientes da fila" strip on Cozinha and the KDS screens is one tap target (owner request): tapping anywhere on it opens the ingredient list. "Ingredientes ›" stays on the right as its label. Native button with a hover and pressed shade and a visible focus outline. Client type check and lint passed; not opened in a browser.
 

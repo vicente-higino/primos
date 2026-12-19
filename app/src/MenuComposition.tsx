@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import type { CatalogIngredient, Group, MenuItem, Option, Portion } from "./catalog"
 import { normalize } from "./search"
 import { stations, type Station } from "./domain"
@@ -112,6 +112,32 @@ export function Components({ item, patch, items }: Props & { items: MenuItem[] }
 
 const blankOption = (): Option => ({ label: "", price: 0, parts: [] })
 
+/** A free name for a copy: “Molho (cópia)”, then “Molho (cópia 2)”. */
+export function copyLabel(label: string, taken: string[]) {
+  const used = new Set(taken.map(name => name.trim().toLowerCase()))
+  if (!used.has(label.trim().toLowerCase())) return label
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? " (cópia)" : ` (cópia ${n})`
+    const name = label.trim().slice(0, 100 - suffix.length) + suffix
+    if (!used.has(name.toLowerCase())) return name
+  }
+}
+
+/** Options without their IDs, so the server issues new ones. Work at the source's main station moves to the target's. */
+export function copyOptions(options: Option[], from: Station, to: Station): Option[] {
+  const move = <T extends { station?: Station }>(entry: T): T => from !== to && entry.station === from ? { ...entry, station: to } : entry
+  return options.map(({ id: _id, stockOut: _stock, ...option }) => ({ ...move(option), parts: option.parts.map(move) }))
+}
+
+function copyGroup(group: Group, from: Station, to: Station, taken: string[]): Group {
+  return { ...group, label: copyLabel(group.label, taken), options: copyOptions(group.options, from, to) }
+}
+
+const groupAction = "min-h-12 min-w-12"
+const optionCount = (count: number) => count + (count === 1 ? " opção" : " opções")
+// Groups are separated from their index by a character that cannot appear in a product ID.
+const pick = (productId: string, which: number | "*") => productId + "\u0000" + which
+
 function OptionList({ options, update, primary }: {
   options: Option[]; update: (options: Option[]) => void; primary: Station
 }) {
@@ -139,14 +165,69 @@ function OptionList({ options, update, primary }: {
   </>
 }
 
-export function ChoiceEditor({ item, patch }: Props) {
+let lastKey = 0
+const freshKey = () => ++lastKey
+
+export function ChoiceEditor({ item, patch, items }: Props & { items: MenuItem[] }) {
   const groups = item.groups
-  return <section>
+  // Stable keys keep each group's open state and focus with it when groups move.
+  const [stored, setKeys] = useState(() => groups.map(freshKey))
+  const keys = stored.length === groups.length ? stored : groups.map((_, i) => stored[i] ?? freshKey())
+  const [focus, setFocus] = useState<{ key: number; up: boolean } | null>(null)
+  const section = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!focus) return
+    const actions = section.current?.querySelectorAll<HTMLButtonElement>(`[data-group="${focus.key}"] [data-move]`)
+    const [up, down] = actions ?? []
+    const target = focus.up ? (up?.disabled ? down : up) : (down?.disabled ? up : down)
+    target?.focus()
+    setFocus(null)
+  }, [focus])
+  const sources = items.filter(p => p.id !== item.id && p.availability !== "archived")
+  const withGroups = sources.filter(p => p.groups.length)
+  const withExtras = sources.filter(p => p.extras.length)
+  const full = groups.length >= 30
+  function update(next: Group[], nextKeys: number[]) {
+    setKeys(nextKeys)
+    patch({ groups: next })
+  }
+  function swap(index: number, by: number) {
+    const next = [...groups], nextKeys = [...keys]
+    ;[next[index], next[index + by]] = [next[index + by], next[index]]
+    ;[nextKeys[index], nextKeys[index + by]] = [nextKeys[index + by], nextKeys[index]]
+    update(next, nextKeys)
+    setFocus({ key: keys[index], up: by < 0 })
+  }
+  function duplicate(index: number) {
+    const next = [...groups], nextKeys = [...keys]
+    next.splice(index + 1, 0, copyGroup(groups[index], item.station, item.station, groups.map(g => g.label)))
+    nextKeys.splice(index + 1, 0, freshKey())
+    update(next, nextKeys)
+  }
+  function importGroups(value: string) {
+    const [productId, which] = value.split("\u0000")
+    const source = sources.find(p => p.id === productId)
+    if (!source) return
+    const picked = which === "*" ? source.groups : source.groups.slice(Number(which), Number(which) + 1)
+    const next = [...groups]
+    for (const group of picked.slice(0, 30 - groups.length)) next.push(copyGroup(group, source.station, item.station, next.map(g => g.label)))
+    update(next, [...keys, ...next.slice(groups.length).map(freshKey)])
+  }
+  function importExtras(productId: string) {
+    const source = sources.find(p => p.id === productId)
+    if (!source) return
+    const taken = item.extras.map(o => o.label.trim().toLowerCase())
+    const fresh = copyOptions(source.extras, source.station, item.station).filter(o => !taken.includes(o.label.trim().toLowerCase()))
+    patch({ extras: [...item.extras, ...fresh], limit: item.limit || source.limit,
+      ...(item.extras.length ? {} : { halfExtras: usesHalves(source) }) })
+  }
+  return <section ref={section}>
     <Typography variant="h3" className="m-0 text-[1.17rem] font-bold">Grupos de opções</Typography>
     {groups.map((group, index) => {
       const edit = (fields: Partial<Group>) => patch({ groups: replace(groups, index, { ...group, ...fields }) })
-      return <details key={index} className="my-2 [&[open]]:pb-2.5" open={group.options.every(o => !o.id) || undefined}>
-        <summary className={editorSummary}>{group.label || "Novo grupo"} · {group.min ?? 1} a {group.max ?? 1}</summary>
+      const name = group.label || "Novo grupo"
+      return <details key={keys[index]} data-group={keys[index]} className="my-2 [&[open]]:pb-2.5" open={group.options.every(o => !o.id) || undefined}>
+        <summary className={editorSummary}>{name} · {group.min ?? 1} a {group.max ?? 1} · {optionCount(group.options.length)}</summary>
         <Field label="Nome do grupo" required value={group.label} input={{ maxLength: 100 }} onChange={e => edit({ label: e.target.value })} />
         <div className={`${formRow} my-2.5`}>
           <Field label="Mínimo" required type="number" value={group.min ?? 1} input={{ inputMode: "numeric", min: 0, max: 80 }} onChange={e => edit({ min: Number(e.target.value) })} />
@@ -158,20 +239,39 @@ export function ChoiceEditor({ item, patch }: Props) {
         </SelectField>}
         <OptionList primary={item.station} options={group.options} update={options =>
           edit({ options, defaultLabel: options.some(o => o.label === group.defaultLabel) ? group.defaultLabel : undefined })} />
-        <Button type="button" color="error" className="mt-3 mb-2" onClick={() => {
-          if (window.confirm("Excluir o grupo “" + (group.label || "Novo grupo") + "” e suas opções?")) {
-            patch({ groups: groups.filter(g => g !== group) })
-          }
-        }}>Excluir grupo</Button>
+        <div className="mt-3 mb-2 flex flex-wrap items-center gap-2 border-0 border-t border-solid border-rule pt-3">
+          <Button type="button" data-move className={`${groupAction} text-[1.2rem]`} aria-label={"Subir grupo " + name} disabled={index === 0} onClick={() => swap(index, -1)}>↑</Button>
+          <Button type="button" data-move className={`${groupAction} text-[1.2rem]`} aria-label={"Descer grupo " + name} disabled={index === groups.length - 1} onClick={() => swap(index, 1)}>↓</Button>
+          <Button type="button" className={groupAction} disabled={full} onClick={() => duplicate(index)}>Duplicar grupo</Button>
+          <Button type="button" color="error" className={`${groupAction} ml-auto`} onClick={() => {
+            if (window.confirm("Excluir o grupo “" + name + "” e suas opções?")) update(groups.filter(g => g !== group), keys.filter((_, i) => i !== index))
+          }}>Excluir grupo</Button>
+        </div>
       </details>
     })}
-    <Button type="button" className="mb-2.5" onClick={() => patch({ groups: [...groups, { label: "", min: 1, max: 1, options: [blankOption()] }] })}>+ Grupo de opções</Button>
+    <div className="mb-2.5 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 max-[660px]:grid-cols-[minmax(0,1fr)]">
+      <Button type="button" className="min-h-12 justify-self-start" disabled={full}
+        onClick={() => update([...groups, { label: "", min: 1, max: 1, options: [blankOption()] }], [...keys, freshKey()])}>+ Grupo de opções</Button>
+      {withGroups.length > 0 && <PlainSelect fullWidth label="Copiar grupo de outro produto" value="" disabled={full}
+        onChange={e => importGroups(e.target.value as string)}>
+        <option disabled value="">Copiar grupo de outro produto</option>
+        {withGroups.map(p => <optgroup key={p.id} label={p.name}>
+          {p.groups.length > 1 && <option value={pick(p.id, "*")}>Todos os grupos de {p.name} ({p.groups.length})</option>}
+          {p.groups.map((g, i) => <option key={i} value={pick(p.id, i)}>{g.label} · {optionCount(g.options.length)}</option>)}
+        </optgroup>)}
+      </PlainSelect>}
+    </div>
     <details className="my-2">
       <summary className={editorSummary}>Adicionais por quantidade · {item.extras.length}</summary>
       <Field label="Limite de adicionais" type="number" required={!!item.extras.length} value={item.limit || ""}
         input={{ inputMode: "numeric", min: 1, max: 30 }} onChange={e => patch({ limit: Number(e.target.value) })} />
       <label className={checkLabel}><Checkbox color="success" checked={usesHalves(item)} onChange={e => patch({ halfExtras: e.target.checked })} /> Cobrar por metade de pizza</label>
       <OptionList primary={item.station} options={item.extras} update={extras => patch({ extras, limit: item.limit || 1 })} />
+      {withExtras.length > 0 && <PlainSelect fullWidth className="mt-2" label="Copiar adicionais de outro produto" value=""
+        onChange={e => importExtras(e.target.value as string)}>
+        <option disabled value="">Copiar adicionais de outro produto</option>
+        {withExtras.map(p => <option key={p.id} value={p.id}>{p.name} · {p.extras.length}</option>)}
+      </PlainSelect>}
     </details>
   </section>
 }
