@@ -19,7 +19,7 @@ export function copyOptions(options: Option[], from: Station, to: Station): Opti
 }
 
 /** An independent copy: no link and new option IDs. */
-export function copyGroup({ linkId: _link, ...group }: Group, from: Station, to: Station, taken: string[]): Group {
+export function copyGroup({ linkId: _link, samePrices: _same, ...group }: Group, from: Station, to: Station, taken: string[]): Group {
   return { ...group, label: copyLabel(group.label, taken), options: copyOptions(group.options, from, to) }
 }
 
@@ -38,6 +38,8 @@ function linkedGroup(group: Group, product: MenuItem) {
   return product.groups.find(g => g.linkId === group.linkId
     || (!g.linkId && g.options.some(o => group.options.some(m => m.id && m.id === o.id))))
 }
+
+export const optionPrices = (group: Group) => JSON.stringify(group.options.map(o => [o.id, o.price]))
 
 /** What a link shares, leaving out each product's prices. */
 export function linkedShape(group: Group) {

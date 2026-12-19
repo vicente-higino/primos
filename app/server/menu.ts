@@ -192,9 +192,10 @@ function positive(item: Pick<MenuItem, "base" | "prices" | "groups">) {
 
 /**
  * Carries the published product's linked groups to every other product in the same link, or to the unlinked group
- * whose options it took. Options, recipes, limits and the default follow the source; each product keeps its prices.
+ * whose options it took. Options, recipes, limits and the default follow the source; each product keeps its prices,
+ * except for links in `samePrices`, where the source's prices apply to all.
  */
-function relink(item: MenuItem, source: MenuItem): MenuItem {
+function relink(item: MenuItem, source: MenuItem, sync: Set<string>): MenuItem {
   let changed = false
   const groups = item.groups.map(group => {
     const origin = source.groups.find(g => g.linkId && (g.linkId === group.linkId
@@ -202,7 +203,7 @@ function relink(item: MenuItem, source: MenuItem): MenuItem {
     if (!origin) return group
     const { min, max, defaultLabel, linkId, label } = origin
     const next: Group = { label, min, max, ...(defaultLabel ? { defaultLabel } : {}), linkId,
-      options: origin.options.map(o => ({ ...o, price: group.options.find(m => m.id === o.id)?.price ?? o.price })) }
+      options: origin.options.map(o => sync.has(linkId!) ? o : { ...o, price: group.options.find(m => m.id === o.id)?.price ?? o.price }) }
     changed ||= JSON.stringify(next) !== JSON.stringify(group)
     return next
   })
@@ -366,6 +367,11 @@ export async function editIngredient(input: { id: number; name: string; unit: Po
   })
 }
 
+/** Links whose prices the publishing product applies to every product in the link. The flag is not stored. */
+function samePrices(groups: unknown) {
+  return new Set(Array.isArray(groups) ? groups.flatMap(g => record(g) && g.samePrices === true && typeof g.linkId === "string" ? [g.linkId] : []) : [])
+}
+
 export async function publish(input: unknown, deviceId: string) {
   if (!record(input) || !record(input.product)) throw new MenuInvalid("Produto inválido.")
   const product = input.product
@@ -380,8 +386,9 @@ export async function publish(input: unknown, deviceId: string) {
     // Names that differ only in case or accents resolve to the same catalog ingredient.
     for (const list of lists(next)) unique(list.map(p => String(p.ingredientId)))
     check(!items.some(item => item !== previous && item.name.toLowerCase() === next.name.toLowerCase()), "Nome de produto já utilizado.")
+    const sync = samePrices(product.groups)
     const updated = (previous ? items.map(item => item === previous ? next : item) : [...items, next])
-      .map(item => item === next ? item : relink(item, next))
+      .map(item => item === next ? item : relink(item, next, sync))
     for (const parent of updated) {
       for (const component of parent.components ?? []) {
         const child = updated.find(i => i.id === component.productId)

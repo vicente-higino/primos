@@ -3,7 +3,7 @@ import SearchField from "./SearchField"
 import IngredientBoard from "./IngredientBoard"
 import { normalize } from "./search"
 import { ChoiceEditor, Components, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
-import { copyLabel, copyOptions, linkedProducts, linkedShape } from "./menuGroups"
+import { copyLabel, copyOptions, linkedProducts, linkedShape, optionPrices } from "./menuGroups"
 import { useState, type FormEvent } from "react"
 import { publishProduct } from "./api"
 import type { Menu, MenuItem, Portion, Option } from "./catalog"
@@ -72,8 +72,11 @@ function ProductEditor({ edit, menu, close, online, duplicate }: {
     event.preventDefault()
     if (saving || stale || !online) return
     const reached = [...new Set(item.groups.flatMap(group => linkedProducts(group, item, menu.items)
-      .filter(link => linkedShape(link.group) !== linkedShape(group)).map(link => link.product.name)))]
-    if (reached.length && !window.confirm("Os grupos vinculados também mudam em: " + reached.join(", ") + ".")) return
+      .filter(link => linkedShape(link.group) !== linkedShape(group) || (group.samePrices && optionPrices(link.group) !== optionPrices(group)))
+      .map(link => link.product.name)))]
+    const prices = item.groups.some(group => group.samePrices && linkedProducts(group, item, menu.items).length)
+    if (reached.length && !window.confirm((prices ? "Os grupos vinculados e seus preços também mudam em: " : "Os grupos vinculados também mudam em: ")
+      + reached.join(", ") + ".")) return
     setSaving(true)
     setError("")
     try {
