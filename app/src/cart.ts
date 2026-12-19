@@ -16,6 +16,11 @@ export function replaceLine(lines: Draft[], line: Draft): { lines: Draft[]; remo
   return { lines: next }
 }
 
+// A line nobody has customised yet: same product, no option changes and no kitchen note.
+export function plainLine(lines: Draft[], productId: string) {
+  return lines.find(line => line.productId === productId && !Object.keys(line.changes).length && !line.notes?.trim())
+}
+
 export function restoreLine(lines: Draft[], removed: RemovedLine) {
   if (lines.length >= lineLimit || lines.some(line => line.id === removed.line.id)) return lines
   const next = lines.slice()

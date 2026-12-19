@@ -3,7 +3,7 @@ import SearchField from "./SearchField"
 import { useState, type ReactNode } from "react"
 import type { MenuItem, Option, Product } from "./catalog"
 import { componentChoices, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Draft } from "./recipes"
-import { lineLimit, replaceLine, restoreLine, type RemovedLine } from "./cart"
+import { lineLimit, plainLine, replaceLine, restoreLine, type RemovedLine } from "./cart"
 import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
@@ -169,7 +169,17 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
     if (result.removed) setRemoved(result.removed)
     update(result.lines)
   }
+  // Tapping a product again adds one more to its plain, complete line; customised lines stay separate versions.
+  function repeatable(productId: string) {
+    const line = plainLine(lines, productId)
+    return line && line.quantity < 1000 && !previewLine(line, menuItems).missing.length ? line : undefined
+  }
   function add(item: MenuItem) {
+    const same = repeatable(item.id)
+    if (same) {
+      replace({ ...same, quantity: same.quantity + 1 })
+      return
+    }
     const id = newId()
     update([...lines, { id, productId: item.id, name: item.name, quantity: 1, changes: {} }])
     edit(id)
@@ -204,13 +214,15 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
         {lines.length >= lineLimit && <p role="status">Limite de {lineLimit} itens diferentes por pedido.</p>}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-2.5 max-[759px]:grid-cols-[repeat(auto-fill,minmax(min(100%,138px),1fr))] max-[759px]:gap-2">{products.map(item => {
           const { price, stations } = prepare(item, {}, true, menuItems)
-          return <Button type="button" key={item.id} aria-label={"Adicionar " + item.name} disabled={lines.length >= lineLimit} onClick={() => add(item)}
+          const same = repeatable(item.id)
+          return <Button type="button" key={item.id} aria-label={(same ? "Adicionar mais um " : "Adicionar ") + item.name} disabled={!same && lines.length >= lineLimit} onClick={() => add(item)}
             className="grid grid-rows-[auto_1fr_auto_auto] items-start justify-start justify-items-start gap-1 p-3.5 text-left leading-tight max-[759px]:p-2.5">
             <strong>{item.name}</strong>
             <small className="font-normal text-muted">{!kiosk && stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationNames[s]).join(" + ")}</small>
             <span className="mt-2.5">{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) && "A partir de "}
               {money(price)}</span>
-            <small className="font-[650] text-ok">{lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}</small>
+            <small className="font-[650] text-ok">{same ? `+ Mais um · ${same.quantity} no pedido`
+              : lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}</small>
           </Button>
         })}</div>
       </section>
