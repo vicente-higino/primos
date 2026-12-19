@@ -28,6 +28,7 @@ import type { FormEvent } from "react"
 import { ApiError, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
 import { available, draftTotal, prepMinutes, previewLine, type Draft } from "./recipes"
+import { kitchenDelay } from "./times"
 import { stations } from "./domain"
 import type { NewRestaurantOrder, RestaurantOrder, Station } from "./domain"
 import LiveProvider from "./LiveProvider"
@@ -130,7 +131,7 @@ function App() {
 }
 
 function Workspace() {
-  const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan,
+  const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load,
     connection, online, error: apiError, setError: setApiError, clock, demo, retry } = useLive()
   const [sale, updateSale] = useReducer(saleReducer, blankSale)
   const { customer, profile, remember, source, orderType, delivery, draft, cartMenu } = sale
@@ -283,7 +284,9 @@ function Workspace() {
   // New deliveries start with no payment choice: "prepaid" without Já pago means none was made.
   const unpaidChoice = shipping && delivery.collection === "prepaid" && !delivery.paid ? "Escolha o recebimento: já pago ou na entrega." : ""
   const issue = shipping ? deliveryIssue(delivery, subtotal) || areaIssue(plan,delivery) || rememberIssue || unpaidChoice : ""
-  const prep = prepMinutes(draft, items)
+  // Preview of the server's rule: Preparo plus the open work at the busiest station on the order's route, capped.
+  const busy = kitchenDelay(load, draft.flatMap(line => { try { return previewLine(line, items).stations } catch { return [] } }))
+  const prep = prepMinutes(draft, items) + busy
   const arrival = arrivalTime(clock + prep * 60000, delivery.minutes, clock).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
   const readyAt = new Date(clock + prep * 60000).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
   const area = plan.areas.find(a => a.id === delivery.areaId)?.name ?? "Padrão da loja"
@@ -428,7 +431,7 @@ function Workspace() {
       }} onSubmit={createOrder}>
         <MenuPicker startDetails={dispatch || !!profile} key={(cartMenu ?? menu).version} menuItems={items} lines={draft}
           update={lines => updateSale({ draft: lines, cartMenu: lines.length ? cartMenu ?? menu : null })} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
-          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", !shipping && draft.length > 0 && "Pronto ~" + readyAt, shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
+          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", draft.length > 0 && busy > 0 && "Cozinha cheia +" + busy + " min", !shipping && draft.length > 0 && "Pronto ~" + readyAt, shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
           issue={issue} saving={savingOrder} blocked={!online || stale}
           close={() => setShowNewOrder(false)}
           notice={<>

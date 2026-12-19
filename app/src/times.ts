@@ -53,3 +53,16 @@ const number = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 })
 export const minutes = (value: number) => number.format(value < 10 ? value : Math.round(value)) + " min"
 export const plural = (count: number, one: string, many: string) => count + " " + (count === 1 ? one : many)
 export const orders = (count: number) => plural(count, "pedido", "pedidos")
+
+/** The most a busy kitchen may add to a new order's deadline (owner decision, 2026-12-19). */
+export const backlogCap = 30
+
+/** Minutes of open work per station, from the queue snapshot. Stations without trusted measurements are absent. */
+export type KitchenLoad = Partial<Record<Station, number>>
+
+/** Minutes a new order waits for the busiest station on its route, rounded up and capped. */
+export function kitchenDelay(load: KitchenLoad | undefined, stations: Iterable<Station>) {
+  let busiest = 0
+  for (const station of stations) busiest = Math.max(busiest, load?.[station] ?? 0)
+  return Math.min(backlogCap, Math.ceil(busiest))
+}

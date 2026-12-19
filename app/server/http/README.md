@@ -14,7 +14,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | POST pair | Public, socket IP throttle, code, optional device name and station or terminal | 201 device credentials |
 | POST / DELETE session | Paired staff device, throttled login and secret / session header | Session / logout acknowledgment |
 | GET events | Authorized device, staff session where required | SSE heartbeat and invalidations |
-| GET queue / orders | Authorized device, scope by terminal and station | Snapshot / order list with kitchen privacy filtering. Kiosk receives only menu versions on queue |
+| GET queue / orders | Authorized device, scope by terminal and station | Snapshot / order list with kitchen privacy filtering. Kiosk receives only menu versions on queue. Queue adds `load` (open work minutes per trusted station) for orders.create screens without an assigned station |
 | GET / POST inventory | General screen, stock.manage, before, kind, item / stock action. Opening takes an untracked catalog `id` or a new name and unit | Inventory page with tracked `items` and untracked `catalog` names / mutation result |
 | POST customers | orders.create, including Cashier and Delivery terminals. Search by name or phone, exact phone lookup, or save a profile with up to 12 named addresses and optional points | Matches, `{ customer }` or null, or saved profile |
 | POST areas | General screen, delivery.areas, versioned plan | Save acknowledgment |

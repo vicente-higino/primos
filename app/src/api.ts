@@ -1,4 +1,4 @@
-import type { TimesFilter, TimesReport } from "./times"
+import type { KitchenLoad, TimesFilter, TimesReport } from "./times"
 import type { AddressMatch, AddressRequest } from "./addresses"
 import type { DeliveryPlan } from "./areas"
 import { terminals, type Terminal } from "./terminals"
@@ -106,6 +106,8 @@ export type QueueNotice = { delivery: boolean; message: string }
 export type QueueSnapshot = {
   orders: RestaurantOrder[]; station: Station | null; menu: Menu | null; staff: Employee | null; cash: Drawer | null
   couriers: Courier[]; terminal: Terminal | null; notices: QueueNotice[]; lowStock: number; plan?: DeliveryPlan
+  /** Minutes of open work per station, for the deadline preview. Absent on station screens and without orders.create. */
+  load?: KitchenLoad
 }
 export function watchOrders(
   onSnapshot: (snapshot: QueueSnapshot) => void,
@@ -149,14 +151,14 @@ export function watchOrders(
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version || queue.stockVersion !== menu.stockVersion) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
           if (queue.terminal === "Kiosk") onSnapshot({ orders: [], station: null, menu, staff: null, cash: null, couriers: [], terminal: "Kiosk", notices: [], lowStock: 0 })
           else onSnapshot({ orders: queue.orders, station: queue.station, menu, staff: queue.staff, cash: queue.cash, couriers: queue.couriers,
-            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan })
+            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load })
         }
       }
     } catch (error) {

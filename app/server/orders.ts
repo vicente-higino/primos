@@ -17,6 +17,8 @@ import { stations, type NewRestaurantOrder, type OrderLine, type OrderStatus, ty
 import { db } from "./db.ts"
 import { rememberCustomer } from "./customers.ts"
 import { learn, partsOf } from "./entrances.ts"
+import { kitchenLoad } from "./load.ts"
+import { kitchenDelay } from "../src/times.ts"
 import type { Access } from "../src/permissions.ts"
 
 type Audit = { actor?: string; deviceId: string }
@@ -185,8 +187,9 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       if (error instanceof Shortage) throw error
       throw new MenuInvalid("Produto indisponível ou personalização inválida.")
     }
-    // The published Preparo times set the deadline; the client's value is only its preview.
-    priced.promisedAt = new Date(Date.parse(order.createdAt) + prepMinutes(order.lines, menu.items) * 60_000).toISOString()
+    // The published Preparo times and the open work at the order's stations set the deadline; the client's value is only its preview.
+    const busy = kitchenDelay(await kitchenLoad(tx), priced.lines.flatMap(line => line.stations))
+    priced.promisedAt = new Date(Date.parse(order.createdAt) + (prepMinutes(order.lines, menu.items) + busy) * 60_000).toISOString()
     const delivery = deliveryData(priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
     if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
     if (order.remember) {
