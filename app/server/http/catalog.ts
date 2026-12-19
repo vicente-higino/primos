@@ -11,6 +11,7 @@ import { forbidden, loopbackHosts, operator, parse, peer, readJson, type Api } f
 
 const parts = z.array(z.object({
   ingredientId: z.int().positive().optional(), name: z.string(), unit: z.enum(units), amount: z.number(), station: station.optional(),
+  removable: z.boolean().optional(),
 })).max(80)
 const options = z.array(z.object({
   id: z.string().optional(), label: z.string(), price: z.number(), station: station.optional(), parts,

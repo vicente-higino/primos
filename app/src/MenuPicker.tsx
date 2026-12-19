@@ -2,7 +2,7 @@ import { normalize } from "./search"
 import SearchField from "./SearchField"
 import { useState, type ReactNode } from "react"
 import type { Group, MenuItem, Option, Product } from "./catalog"
-import { componentChoices, halfKeys, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Choices, type Draft } from "./recipes"
+import { componentChoices, halfKeys, removableNames, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Choices, type Draft } from "./recipes"
 import { lineLimit, plainLine, replaceLine, restoreLine, type RemovedLine } from "./cart"
 import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
@@ -48,7 +48,9 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
   const { extraTotal } = previewLine(line, menuItems)
   const pizza = usesHalves(item)
   const missing = item.missing ?? []
-  const removedCount = item.removable.filter(name => line.changes["-" + name] || missing.includes(name)).length
+  // Base removals plus those of the options and add-ons chosen on this line.
+  const removable = removableNames(item, line.changes)
+  const removedCount = removable.filter(name => line.changes["-" + name] || missing.includes(name)).length
   function choose(key: string, value: string) {
     chooseAll({ [key]: value })
   }
@@ -110,9 +112,9 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
         options={[...(min === 0 ? [["", "Nenhuma"] as const] : []), ...group.options.map(option => [option.label, option.label,
           { disabled: option.stockOut, detail: [option.stockOut && "esgotado", price(option)].filter(Boolean).join(" · ") }] as const)]} />
     })}
-    {item.removable.length > 0 && <details>
-      <summary className={`${summaryClass} ${optionRow}`}>Retirar ingredientes <span className="inline-block min-w-[5ch] text-right tabular-nums">{removedCount}/{item.removable.length}</span></summary>
-      <div className="mb-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,128px),1fr))] gap-2">{item.removable.map(name => {
+    {removable.length > 0 && <details>
+      <summary className={`${summaryClass} ${optionRow}`}>Retirar ingredientes <span className="inline-block min-w-[5ch] text-right tabular-nums">{removedCount}/{removable.length}</span></summary>
+      <div className="mb-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,128px),1fr))] gap-2">{removable.map(name => {
         const key = "-" + name
         // Ingredients marked Esgotado go out removed and cannot be added back.
         const out = missing.includes(name)

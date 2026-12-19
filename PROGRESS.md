@@ -485,6 +485,16 @@ Design chosen: a group can be **Meio a meio** (`halves`). It holds one flavour l
 - [x] Browser check 2026-12-19 on a disposable database (test API 3093, Vite 5193; your dev server and the restaurant database untouched), since dropped: Novo pedido → Pizza Gigante showed Sabores with **Inteira** pressed and one list priced for the whole pizza (Calabresa R$ 70,50); **Meio a meio** showed two lists priced per half and Calabresa + Atum totalled R$ 73,00. Saved orders reached Pizza as “1ª metade: Calabresa / 2ª metade: Atum” and, for a whole Média, “Inteira: Marguerita”. Demo order #1049 (Calabresa / Portuguesa) still shows on Cozinha as before, and **Editar pedido** opened it as Meio a meio with both halves and R$ 79,50. Grupos lists 17 groups with three “Meio a meio … por metade” rows, and the group editor shows the checkbox with Mínimo and Máximo hidden. No console errors. Not checked: the kiosk screen and phone size for the picker, physical devices.
 - On the restaurant database the upgrade publishes one new menu revision at the next API start.
 
+### Milestone 51 — Removable ingredients in options and add-ons (built, not tested)
+
+Owner request (2026-12-19): only the base recipe could mark ingredients as removable.
+
+- [x] Option and add-on recipes show **Permitir retirada** on each ingredient, stored on the portion (`removable`), so it syncs with linked groups and linked add-ons like the rest of the recipe. Base recipes keep the product's `removable` list.
+- [x] Order lines keep the same key, `-` + ingredient name. It leaves that ingredient out wherever it may be removed on the line: the base recipe if listed there, and any chosen option or add-on part marked removable. A removal for an option not chosen does nothing; a name removable nowhere in the product is refused. The kitchen gets one “Sem …” line per ingredient.
+- [x] Order entry, kiosk and corrections: “Retirar ingredientes” lists the base recipe's removable ingredients plus those of the options and add-ons chosen on the line (for a pizza, the chosen flavours' removable toppings).
+- [x] Esgotado: a removable option or add-on ingredient marked Esgotado no longer blocks that option; new lines leave it out, as for base recipes (`missingRemovals`, `withAvailability`).
+- [ ] Not tested: unit tests, a database or the browser. Client and server type checks and lint passed.
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
@@ -512,6 +522,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-19 — **Permitir retirada** for ingredients in option and add-on recipes (Milestone 51, owner request). Type checks and lint passed; not tested.
 
 - 2026-12-19 — Add-ons (Adicionais) can be linked across products, keeping prices and ingredient quantities per product (owner request and decision). Type checks and lint passed; not tested.
 

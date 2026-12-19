@@ -9,6 +9,8 @@ export type Portion = {
   amount: number
   unit: "un" | "g" | "ml" | "porção"
   station: Station
+  /** Option and add-on recipes only: staff may leave it out ("-" + name). Base recipes use the product's `removable`. */
+  removable?: boolean
 }
 export type Option = { stockOut?: boolean; id?: string; station?: Station; label: string; price: number; parts: Portion[] }
 /** `linkId`: groups sharing it in several products have the same options, recipes and limits; each product keeps its own option prices. */

@@ -158,7 +158,7 @@ function OptionList({ options, update, primary }: {
           <summary className="min-h-12 cursor-pointer py-3 text-[.94rem] font-[650] text-ok [overflow-wrap:anywhere]">{stationNames[target]} · Receita e destino ({option.parts.length})</summary>
           <StationPicker label="Estação da opção" value={target} onChange={station =>
             change({ station, parts: option.parts.map(p => p.station === target ? { ...p, station } : p) })} />
-          <RecipeEditor station={target} parts={option.parts} update={parts => change({ parts })} />
+          <RecipeEditor station={target} parts={option.parts} update={parts => change({ parts })} removals />
         </details>
       </div>
     })}

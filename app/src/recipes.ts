@@ -1,5 +1,5 @@
 import type { OrderLine, RestaurantOrder, Station } from "./domain.ts"
-import type { Product, Portion, MenuItem, Group } from "./catalog.ts"
+import type { Product, Portion, MenuItem, Group, Option } from "./catalog.ts"
 
 export type Part = Portion & {
   change?: "remove" | "add" | "extra" // Older order snapshots
@@ -57,6 +57,20 @@ export function correctedDeadline(promisedAt: number, before: Recipe[], after: R
 }
 
 // Half placement belongs to the recipe even if the preparation station changes.
+/** Ingredients staff can remove from a line: the base recipe's, then those of the chosen options and add-ons. */
+export function removableNames(item: Product, changes: Choices = {}) {
+  const names = new Set(item.removable)
+  const chosen = (option: Option) => { for (const part of option.parts) if (part.removable) names.add(part.name) }
+  for (const group of item.groups) {
+    const single = group.options.length === 1 && (group.min ?? 1) === 1 ? group.options[0].label : undefined
+    const labels = group.halves ? halfKeys.map(key => changes[key] ?? group.defaultLabel)
+      : (group.max ?? 1) > 1 ? undefined : [changes[group.label] ?? group.defaultLabel ?? single]
+    for (const option of group.options) if (labels ? labels.includes(option.label) : changes["#" + option.id] === "1") chosen(option)
+  }
+  for (const extra of item.extras) if (changes["+" + extra.label]) chosen(extra)
+  return [...names]
+}
+
 /** Order-line keys of a halves group, the same keys the two separate half groups used. */
 export const halfKeys = ["1ª metade", "2ª metade"] as const
 
@@ -115,16 +129,28 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
     for (const part of prepared.parts)
       parts.push({ ...part, amount: part.amount * component.quantity, component: child.id })
   }
+  // "-" + name leaves an ingredient out wherever it may be removed: the base recipe's list, or an option or add-on part
+  // marked removable. A removal for an option not chosen on this line does nothing.
+  const removing = new Set<string>()
+  const optionRemovable = new Set([...item.groups.flatMap(g => g.options), ...item.extras].flatMap(o => o.parts.filter(p => p.removable).map(p => p.name)))
+  for (const key of [...pending].filter(k => k.startsWith("-"))) {
+    const name = key.slice(1)
+    if (changes[key] !== "remove" || !(item.removable.includes(name) || optionRemovable.has(name))) throw new Error("Remoção inválida")
+    pending.delete(key)
+    removing.add(name)
+  }
+  const removed = new Set<string>()
+  const keep = (part: Portion, allowed: boolean) => {
+    if (!allowed || !removing.has(part.name)) return true
+    if (!removed.has(part.name)) instruction("Sem " + part.name.toLowerCase())
+    removed.add(part.name)
+    return false
+  }
+  const kept = (list: Portion[]) => list.filter(part => keep(part, !!part.removable))
   for (const part of item.parts) {
-    const key = "-" + part.name
-    if (!pending.has(key)) {
-      parts.push(part)
-      if (part.station !== item.station) instruction(part.amount + " " + part.unit + " · " + part.name, part.station)
-    } else {
-      if (!item.removable.includes(part.name) || changes[key] !== "remove") throw new Error("Remoção inválida")
-      pending.delete(key)
-      instruction("Sem " + part.name.toLowerCase())
-    }
+    if (!keep(part, item.removable.includes(part.name))) continue
+    parts.push(part)
+    if (part.station !== item.station) instruction(part.amount + " " + part.unit + " · " + part.name, part.station)
   }
   for (const group of item.groups) {
     if (group.halves) {
@@ -143,7 +169,7 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
       picks.forEach((choice, index) => {
         if (!choice) { price += minimumCharge(group) / 2; return }
         price += choice.price
-        parts.push(...choice.parts)
+        parts.push(...kept(choice.parts))
         if (whole && index === 1) return
         const targets = new Set([choice.station ?? choice.parts[0]?.station ?? item.station, ...choice.parts.map(p => p.station)])
         for (const target of targets) instruction((whole ? "Inteira" : halfKeys[index]) + ": " + choice.label, target)
@@ -174,7 +200,7 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
     }
     for (const choice of selected) {
       price += choice.price
-      parts.push(...choice.parts)
+      parts.push(...kept(choice.parts))
       const targets = new Set([choice.station ?? choice.parts[0]?.station ?? item.station, ...choice.parts.map(p => p.station)])
       for (const target of targets) instruction(group.label + ": " + choice.label, target)
     }
@@ -189,7 +215,7 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
     extraTotal += count
     if (extraTotal > item.limit) throw new Error("Limite de adicionais excedido")
     price += extra.price * count
-    parts.push(...extra.parts.map(p => ({ ...p, amount: p.amount * count })))
+    parts.push(...kept(extra.parts).map(p => ({ ...p, amount: p.amount * count })))
     const targets = new Set([extra.station ?? extra.parts[0]?.station ?? item.station, ...extra.parts.map(p => p.station)])
     for (const target of targets) instruction(usesHalves(item) ? "+ " + extra.label + " · " + value : "+ " + count + "× " + extra.label, target)
   }

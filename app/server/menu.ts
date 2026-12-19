@@ -297,7 +297,8 @@ function unique(values: string[]) {
   check(new Set(values.map(v => v.toLowerCase())).size === values.length, "Há nomes ou itens repetidos.")
 }
 
-function recipe(input: unknown, primary: Station) {
+/** `removals`: option and add-on recipes may mark parts removable; base recipes use the product's list instead. */
+function recipe(input: unknown, primary: Station, removals = false) {
   const parts = list(input, 80).map((raw): Portion => {
     check(record(raw), "Ingrediente inválido.")
     const { unit, amount } = raw
@@ -306,7 +307,9 @@ function recipe(input: unknown, primary: Station) {
     const { ingredientId } = raw
     check(ingredientId === undefined || (typeof ingredientId === "number" && Number.isInteger(ingredientId) && ingredientId > 0),
       "Ingrediente inválido.")
-    return { ...(ingredientId === undefined ? {} : { ingredientId }), name: text(raw.name), station: destination(raw.station ?? primary), amount, unit }
+    check(raw.removable === undefined || typeof raw.removable === "boolean", "Ingrediente inválido.")
+    return { ...(ingredientId === undefined ? {} : { ingredientId }), name: text(raw.name), station: destination(raw.station ?? primary), amount, unit,
+      ...(removals && raw.removable === true ? { removable: true } : {}) }
   })
   unique(parts.map(part => part.name))
   return parts
@@ -357,7 +360,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
       const override = record(input.optionPrices) ? input.optionPrices[id] : undefined
       return { id, label: text(raw.label), price: price(override ?? raw.price),
         ...(raw.station !== undefined ? { station: destination(raw.station) } : {}),
-        parts: recipe(raw.parts, station) }
+        parts: recipe(raw.parts, station, true) }
     })
     unique(parsed.map(o => o.label))
     return parsed
