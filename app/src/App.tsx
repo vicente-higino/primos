@@ -299,7 +299,7 @@ function App() {
     <Page>
       {apiState !== "online" && <Notice severity="error">{apiError}</Notice>}
       {updates()}
-      {access["kitchen.view"] ? <KitchenBoard orders={activeOrders} online={apiState === "online"} clock={clock} canAdvance={access["kitchen.advance"]} />
+      {access["kitchen.view"] ? <KitchenBoard orders={activeOrders} online={apiState === "online"} clock={clock} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} />
         : <Notice severity="info">Sua função não inclui telas de operação. Peça a um gerente para revisar as permissões em Gestão · Funções.</Notice>}
       <PageFooter />
     </Page>
@@ -508,7 +508,7 @@ function App() {
           ? <CashBoard correct={correct} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}
               finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} online={apiState === "online"} initialOrder={selectedOrder} />
           : access["kitchen.view"] && activeView === "kitchen"
-          ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} canAdvance={access["kitchen.advance"]} />
+          ? <KitchenBoard orders={activeOrders} clock={clock} online={apiState === "online"} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} />
           : <OrdersBoard correct={correct} reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} access={access}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders} clock={clock} online={apiState === "online"}
               receive={cashier ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}

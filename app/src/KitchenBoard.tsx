@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { MissingIngredients } from "./IngredientBoard"
 import { stations, type RestaurantOrder, type Station } from "./domain"
 import { Demand } from "./Ingredients"
 import { kitchenQueue } from "./kitchen"
@@ -6,10 +7,12 @@ import { Ticket } from "./KitchenDisplay"
 import { stationNames, timeUntil } from "./ticketLabels"
 import { Empty, FilterButton, FilterGroup, PageHeading, Summary } from "./ui"
 
-export default function KitchenBoard({ orders, online, clock, canAdvance }: {
+export default function KitchenBoard({ orders, online, clock, canAdvance, canMark = false }: {
   orders: RestaurantOrder[]; online: boolean; clock: number
   /** Without kitchen.advance the board is read-only. */
   canAdvance: boolean
+  /** ingredients.availability: mark ingredients Esgotado from the kitchen. */
+  canMark?: boolean
 }) {
   const [station, setStation] = useState<Station>()
   const queue = kitchenQueue(orders)
@@ -42,6 +45,7 @@ export default function KitchenBoard({ orders, online, clock, canAdvance }: {
       {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
     </Summary>
     <Demand key={station ?? "all"} orders={selected} station={station} />
+    {canMark && <MissingIngredients online={online} />}
     <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,335px),1fr))] gap-4 text-[1.16rem]" aria-label="Tarefas por prazo">
       {visible.map(({ order, station }) => <Ticket key={order.id + ":" + station} order={order}
         station={station} clock={clock} online={online} supervisor readOnly={!canAdvance} />)}

@@ -6,7 +6,7 @@ import { normalize } from "./search"
 import { changeIngredient, ingredientList } from "./api"
 import type { IngredientEntry, Portion } from "./catalog"
 import { ChoiceGroup, Field, Modal } from "./ui"
-import { availabilityChoices, modalHeading } from "./styles"
+import { availabilityChoices, modalHeading, summaryClass } from "./styles"
 
 const units = (["un", "g", "ml", "porção"] as const).map(unit => [unit, unit] as const)
 const plainTap = "-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md border-0 bg-transparent py-1 text-left font-[inherit] text-[inherit] disabled:cursor-default"
@@ -48,6 +48,15 @@ function IngredientEditor({ entry, menuVersion, online, close, saved }: {
       <Button type="submit" variant="contained" color="primary" disabled={saving || !online || !name.trim()}>{saving ? "Publicando…" : "Publicar alterações"}</Button>
     </form>
   </Modal>
+}
+
+/** Kitchen panel: loads the list only when opened, so busy screens do not fetch it on every update. */
+export function MissingIngredients({ online, large = false }: { online: boolean; large?: boolean }) {
+  const [open, setOpen] = useState(false)
+  return <details className="mb-[18px] border-y border-rule bg-white px-3.5" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary className={`${summaryClass} ${large ? "min-h-14 text-[1.12rem]" : ""}`}>Marcar ingredientes em falta</summary>
+    {open && <div className="pb-3"><IngredientBoard online={online} /></div>}
+  </details>
 }
 
 /**

@@ -23,7 +23,8 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
   const item = productFor(menuItems, line.productId)
   const { extraTotal } = previewLine(line, menuItems)
   const pizza = usesHalves(item)
-  const removedCount = item.removable.filter(name => line.changes["-" + name]).length
+  const missing = item.missing ?? []
+  const removedCount = item.removable.filter(name => line.changes["-" + name] || missing.includes(name)).length
   function choose(key: string, value: string) {
     const changes = { ...line.changes }
     if (value) changes[key] = value
@@ -83,10 +84,12 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       <summary className={`${summaryClass} ${optionRow}`}>Retirar ingredientes <span className="inline-block min-w-[5ch] text-right tabular-nums">{removedCount}/{item.removable.length}</span></summary>
       <div className="mb-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,128px),1fr))] gap-2">{item.removable.map(name => {
         const key = "-" + name
-        return <Button type="button" key={name} aria-pressed={!!line.changes[key]}
+        // Ingredients marked Esgotado go out removed and cannot be added back.
+        const out = missing.includes(name)
+        return <Button type="button" key={name} aria-pressed={out || !!line.changes[key]} disabled={out}
           className="px-2 text-[.94rem] [overflow-wrap:anywhere] aria-pressed:border-current aria-pressed:bg-[#fff0e8] aria-pressed:text-[#8d2b14] aria-pressed:line-through aria-pressed:decoration-2"
           onClick={() => choose(key, line.changes[key] ? "" : "remove")}>
-          {name}
+          {name}{out && <small className="block font-normal no-underline">em falta</small>}
         </Button>
       })}</div>
     </details>}
