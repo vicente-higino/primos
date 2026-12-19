@@ -56,6 +56,14 @@ export function extrasShape(item: MenuItem) {
 
 const samePortion = (a: Portion, b: Portion) => a.ingredientId !== undefined && b.ingredientId !== undefined ? a.ingredientId === b.ingredientId : a.name === b.name
 
+/** Linked add-ons as `product` has them: its price and ingredient quantities for each add-on it already has. */
+export function ownExtras(extras: Option[], product: MenuItem): Option[] {
+  return extras.map(o => {
+    const theirs = o.id ? product.extras.find(m => m.id === o.id) : undefined
+    return theirs ? { ...o, price: theirs.price, parts: o.parts.map(p => { const q = theirs.parts.find(x => samePortion(x, p)); return q ? { ...p, amount: q.amount } : p }) } : o
+  })
+}
+
 /**
  * Add-ons for linking `item` to `source`: the source's list and IDs. An add-on this product already has under the
  * same name keeps its price and ingredient quantities, so pizza sizes keep their scaling.

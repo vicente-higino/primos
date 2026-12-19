@@ -114,6 +114,20 @@ export function Components({ item, patch, items }: Props & { items: MenuItem[] }
 
 const blankOption = (): Option => ({ label: "", price: 0, parts: [] })
 
+/** Limit, half pricing and the add-on list: used in the product editor and in Grupos. `children` sits above the list. */
+export function ExtrasFields({ item, patch, children }: {
+  item: Pick<MenuItem, "extras" | "limit" | "halfExtras" | "station" | "groups" | "removable" | "parts" | "name" | "category" | "base">
+  patch: (change: Partial<MenuItem>) => void; children?: ReactNode
+}) {
+  return <>
+    <Field label="Limite de adicionais" type="number" required={!!item.extras.length} value={item.limit || ""}
+      input={{ inputMode: "numeric", min: 1, max: 30 }} onChange={e => patch({ limit: Number(e.target.value) })} />
+    <label className={checkLabel}><Checkbox color="success" checked={usesHalves(item)} onChange={e => patch({ halfExtras: e.target.checked })} /> Cobrar por metade de pizza</label>
+    {children}
+    <OptionList primary={item.station} options={item.extras} update={extras => patch({ extras, limit: item.limit || 1 })} />
+  </>
+}
+
 /** Name, limits, default and options of one group: used in the product editor and in Grupos. */
 export function GroupFields({ group, edit, primary }: { group: Group; edit: (fields: Partial<Group>) => void; primary: Station }) {
   return <>
@@ -289,9 +303,7 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
     {picking === "extras" && <SourcePicker title="Adicionais de outro produto" search="Buscar produto" sections={extraSections} close={() => setPicking(null)} />}
     <details className="my-2">
       <summary className={editorSummary}>Adicionais por quantidade · {item.extras.length}{extrasShared.length > 0 && " · Vinculado"}</summary>
-      <Field label="Limite de adicionais" type="number" required={!!item.extras.length} value={item.limit || ""}
-        input={{ inputMode: "numeric", min: 1, max: 30 }} onChange={e => patch({ limit: Number(e.target.value) })} />
-      <label className={checkLabel}><Checkbox color="success" checked={usesHalves(item)} onChange={e => patch({ halfExtras: e.target.checked })} /> Cobrar por metade de pizza</label>
+      <ExtrasFields item={item} patch={patch}>
       {extrasShared.length > 0 && <div className="my-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#eef3f8] p-2.5">
         <span className="[overflow-wrap:anywhere]">Vinculado a {extrasShared.map(p => p.name).join(", ")}</span>
         <Button type="button" className={groupAction} onClick={() =>
@@ -299,7 +311,7 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
         <label className={`${checkLabel} basis-full`}><Checkbox color="success" checked={!!item.extrasSamePrices}
           onChange={e => patch({ extrasSamePrices: e.target.checked || undefined })} />Mesmo preço em todos</label>
       </div>}
-      <OptionList primary={item.station} options={item.extras} update={extras => patch({ extras, limit: item.limit || 1 })} />
+      </ExtrasFields>
       {withExtras.length > 0 && <Button type="button" className="mt-2 min-h-12" onClick={() => setPicking("extras")}>Usar de outro produto</Button>}
     </details>
   </section>
