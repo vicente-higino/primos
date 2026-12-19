@@ -296,7 +296,9 @@ function updateProduct(input: Record<string, unknown>, previous?: MenuItem): Men
   const base = price(input.base)
   const minimum = groups.reduce((sum,g) => sum + minimumCharge(g), 0)
   check([base, ...Object.values(prices)].every(value => value + minimum > 0), "O preço final deve ser positivo em todos os canais.")
-  return { ...item, name, category, station, availability, minutes, base, prices, parts, removable, groups, extras, components, routes, limit, halfExtras }
+  // Only combos carry components; an empty list is left out so "is a combo" checks read true only for combos.
+  return { ...item, name, category, station, availability, minutes, base, prices, parts, removable, groups, extras,
+    components: components.length ? components : undefined, routes, limit, halfExtras }
 }
 
 /** Rename an ingredient, or change its unit while Estoque does not track it, and republish recipes with the new name. */
