@@ -2,7 +2,8 @@ import { useLive } from "./live"
 import SearchField from "./SearchField"
 import IngredientBoard from "./IngredientBoard"
 import { normalize } from "./search"
-import { ChoiceEditor, Components, copyLabel, copyOptions, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
+import { ChoiceEditor, Components, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
+import { copyLabel, copyOptions, linkedProducts, linkedShape } from "./menuGroups"
 import { useState, type FormEvent } from "react"
 import { publishProduct } from "./api"
 import type { Menu, MenuItem, Portion, Option } from "./catalog"
@@ -38,7 +39,8 @@ function duplicateProduct(item: MenuItem, items: MenuItem[]): MenuItem {
   const options = (list: Option[]) => copyOptions(list, item.station, item.station)
   return { ...item, id: "", name: copyLabel(item.name, items.map(p => p.name)), availability: "active",
     stockOut: undefined, missing: undefined,
-    groups: item.groups.map(g => ({ ...g, options: options(g.options) })), extras: options(item.extras) }
+    // Linked groups stay linked in the copy; the rest become its own.
+    groups: item.groups.map(g => g.linkId ? g : { ...g, options: options(g.options) }), extras: options(item.extras) }
 }
 
 function ProductEditor({ edit, menu, close, online, duplicate }: {
@@ -69,6 +71,9 @@ function ProductEditor({ edit, menu, close, online, duplicate }: {
   async function save(event: FormEvent) {
     event.preventDefault()
     if (saving || stale || !online) return
+    const reached = [...new Set(item.groups.flatMap(group => linkedProducts(group, item, menu.items)
+      .filter(link => linkedShape(link.group) !== linkedShape(group)).map(link => link.product.name)))]
+    if (reached.length && !window.confirm("Os grupos vinculados também mudam em: " + reached.join(", ") + ".")) return
     setSaving(true)
     setError("")
     try {

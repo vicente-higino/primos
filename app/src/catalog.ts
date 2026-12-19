@@ -11,7 +11,8 @@ export type Portion = {
   station: Station
 }
 export type Option = { stockOut?: boolean; id?: string; station?: Station; label: string; price: number; parts: Portion[] }
-export type Group = { min?: number; max?: number; label: string; options: Option[]; defaultLabel?: string }
+/** `linkId`: groups sharing it in several products have the same options, recipes and limits; each product keeps its own option prices. */
+export type Group = { min?: number; max?: number; label: string; options: Option[]; defaultLabel?: string; linkId?: string }
 export type Component = { productId: string; quantity: number }
 export type Product = {
   components?: Component[]

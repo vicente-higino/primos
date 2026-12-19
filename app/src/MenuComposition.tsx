@@ -4,10 +4,11 @@ import { normalize } from "./search"
 import { stations, type Station } from "./domain"
 import { stationNames } from "./ticketLabels"
 import { usesHalves } from "./recipes"
+import { copyGroup, copyOptions, linkedProducts, newLinkId } from "./menuGroups"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { Field, PlainInput, PlainSelect, SelectField } from "./ui"
+import { ChoiceGroup, Field, PlainInput, PlainSelect, SelectField } from "./ui"
 import { checkLabel, editorSummary, formRow } from "./styles"
 
 const removeButton = "w-12 min-w-12 p-0 text-[1.3rem]"
@@ -112,27 +113,7 @@ export function Components({ item, patch, items }: Props & { items: MenuItem[] }
 
 const blankOption = (): Option => ({ label: "", price: 0, parts: [] })
 
-/** A free name for a copy: “Molho (cópia)”, then “Molho (cópia 2)”. */
-export function copyLabel(label: string, taken: string[]) {
-  const used = new Set(taken.map(name => name.trim().toLowerCase()))
-  if (!used.has(label.trim().toLowerCase())) return label
-  for (let n = 1; ; n++) {
-    const suffix = n === 1 ? " (cópia)" : ` (cópia ${n})`
-    const name = label.trim().slice(0, 100 - suffix.length) + suffix
-    if (!used.has(name.toLowerCase())) return name
-  }
-}
-
-/** Options without their IDs, so the server issues new ones. Work at the source's main station moves to the target's. */
-export function copyOptions(options: Option[], from: Station, to: Station): Option[] {
-  const move = <T extends { station?: Station }>(entry: T): T => from !== to && entry.station === from ? { ...entry, station: to } : entry
-  return options.map(({ id: _id, stockOut: _stock, ...option }) => ({ ...move(option), parts: option.parts.map(move) }))
-}
-
-function copyGroup(group: Group, from: Station, to: Station, taken: string[]): Group {
-  return { ...group, label: copyLabel(group.label, taken), options: copyOptions(group.options, from, to) }
-}
-
+const importModes = [["copy", "Copiar"], ["link", "Vincular"]] as const
 const groupAction = "min-h-12 min-w-12"
 const optionCount = (count: number) => count + (count === 1 ? " opção" : " opções")
 // Groups are separated from their index by a character that cannot appear in a product ID.
@@ -173,20 +154,24 @@ export function ChoiceEditor({ item, patch, items }: Props & { items: MenuItem[]
   // Stable keys keep each group's open state and focus with it when groups move.
   const [stored, setKeys] = useState(() => groups.map(freshKey))
   const keys = stored.length === groups.length ? stored : groups.map((_, i) => stored[i] ?? freshKey())
-  const [focus, setFocus] = useState<{ key: number; up: boolean } | null>(null)
+  const focusing = useRef<{ key: number; up: boolean } | null>(null)
   const section = useRef<HTMLElement>(null)
+  // After a move, keep focus on the arrow that was tapped (or the other one once it reaches an end).
   useEffect(() => {
+    const focus = focusing.current
     if (!focus) return
+    focusing.current = null
     const actions = section.current?.querySelectorAll<HTMLButtonElement>(`[data-group="${focus.key}"] [data-move]`)
     const [up, down] = actions ?? []
     const target = focus.up ? (up?.disabled ? down : up) : (down?.disabled ? up : down)
     target?.focus()
-    setFocus(null)
-  }, [focus])
+  })
   const sources = items.filter(p => p.id !== item.id && p.availability !== "archived")
   const withGroups = sources.filter(p => p.groups.length)
   const withExtras = sources.filter(p => p.extras.length)
   const full = groups.length >= 30
+  const [mode, setMode] = useState<"copy" | "link">("copy")
+  const [importError, setImportError] = useState("")
   function update(next: Group[], nextKeys: number[]) {
     setKeys(nextKeys)
     patch({ groups: next })
@@ -196,7 +181,7 @@ export function ChoiceEditor({ item, patch, items }: Props & { items: MenuItem[]
     ;[next[index], next[index + by]] = [next[index + by], next[index]]
     ;[nextKeys[index], nextKeys[index + by]] = [nextKeys[index + by], nextKeys[index]]
     update(next, nextKeys)
-    setFocus({ key: keys[index], up: by < 0 })
+    focusing.current = { key: keys[index], up: by < 0 }
   }
   function duplicate(index: number) {
     const next = [...groups], nextKeys = [...keys]
@@ -210,7 +195,16 @@ export function ChoiceEditor({ item, patch, items }: Props & { items: MenuItem[]
     if (!source) return
     const picked = which === "*" ? source.groups : source.groups.slice(Number(which), Number(which) + 1)
     const next = [...groups]
-    for (const group of picked.slice(0, 30 - groups.length)) next.push(copyGroup(group, source.station, item.station, next.map(g => g.label)))
+    const clash: string[] = []
+    setImportError("")
+    for (const group of picked.slice(0, 30 - groups.length)) {
+      if (mode === "copy") next.push(copyGroup(group, source.station, item.station, next.map(g => g.label)))
+      else if (group.linkId && next.some(g => g.linkId === group.linkId)) continue
+      // A linked group shares its name, so a name already used here cannot be linked.
+      else if (next.some(g => g.label.trim().toLowerCase() === group.label.trim().toLowerCase())) clash.push(group.label)
+      else next.push({ ...group, linkId: group.linkId ?? newLinkId(), options: group.options.map(({ stockOut: _s, ...o }) => o) })
+    }
+    if (clash.length) setImportError("Já existe um grupo com o nome " + clash.map(n => "“" + n + "”").join(", ") + ".")
     update(next, [...keys, ...next.slice(groups.length).map(freshKey)])
   }
   function importExtras(productId: string) {
@@ -226,8 +220,13 @@ export function ChoiceEditor({ item, patch, items }: Props & { items: MenuItem[]
     {groups.map((group, index) => {
       const edit = (fields: Partial<Group>) => patch({ groups: replace(groups, index, { ...group, ...fields }) })
       const name = group.label || "Novo grupo"
+      const shared = linkedProducts(group, item, items).map(link => link.product)
       return <details key={keys[index]} data-group={keys[index]} className="my-2 [&[open]]:pb-2.5" open={group.options.every(o => !o.id) || undefined}>
-        <summary className={editorSummary}>{name} · {group.min ?? 1} a {group.max ?? 1} · {optionCount(group.options.length)}</summary>
+        <summary className={editorSummary}>{name} · {group.min ?? 1} a {group.max ?? 1} · {optionCount(group.options.length)}{shared.length > 0 && " · Vinculado"}</summary>
+        {shared.length > 0 && <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#eef3f8] p-2.5">
+          <span className="[overflow-wrap:anywhere]">Vinculado a {shared.map(p => p.name).join(", ")}</span>
+          <Button type="button" className={groupAction} onClick={() => edit(copyGroup(group, item.station, item.station, []))}>Desvincular</Button>
+        </div>}
         <Field label="Nome do grupo" required value={group.label} input={{ maxLength: 100 }} onChange={e => edit({ label: e.target.value })} />
         <div className={`${formRow} my-2.5`}>
           <Field label="Mínimo" required type="number" value={group.min ?? 1} input={{ inputMode: "numeric", min: 0, max: 80 }} onChange={e => edit({ min: Number(e.target.value) })} />
@@ -249,17 +248,22 @@ export function ChoiceEditor({ item, patch, items }: Props & { items: MenuItem[]
         </div>
       </details>
     })}
-    <div className="mb-2.5 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 max-[660px]:grid-cols-[minmax(0,1fr)]">
+    <div className="mb-2.5 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 max-[660px]:grid-cols-[minmax(0,1fr)]">
       <Button type="button" className="min-h-12 justify-self-start" disabled={full}
         onClick={() => update([...groups, { label: "", min: 1, max: 1, options: [blankOption()] }], [...keys, freshKey()])}>+ Grupo de opções</Button>
-      {withGroups.length > 0 && <PlainSelect fullWidth label="Copiar grupo de outro produto" value="" disabled={full}
+      {withGroups.length > 0 && <div className="grid gap-2">
+      <ChoiceGroup compact label="Grupo de outro produto" value={mode} change={setMode} options={importModes} />
+      <PlainSelect fullWidth label={mode === "copy" ? "Copiar grupo de outro produto" : "Vincular grupo de outro produto"} value="" disabled={full}
         onChange={e => importGroups(e.target.value as string)}>
-        <option disabled value="">Copiar grupo de outro produto</option>
+        <option disabled value="">{mode === "copy" ? "Copiar grupo de outro produto" : "Vincular grupo de outro produto"}</option>
         {withGroups.map(p => <optgroup key={p.id} label={p.name}>
           {p.groups.length > 1 && <option value={pick(p.id, "*")}>Todos os grupos de {p.name} ({p.groups.length})</option>}
-          {p.groups.map((g, i) => <option key={i} value={pick(p.id, i)}>{g.label} · {optionCount(g.options.length)}</option>)}
+          {p.groups.map((g, i) => <option key={i} value={pick(p.id, i)} disabled={mode === "link" && !!g.linkId && groups.some(h => h.linkId === g.linkId)}>
+            {g.label} · {optionCount(g.options.length)}{g.linkId && " · Vinculado"}</option>)}
         </optgroup>)}
-      </PlainSelect>}
+      </PlainSelect>
+      </div>}
+      {importError && <p className="col-span-full m-0 text-danger" role="alert">{importError}</p>}
     </div>
     <details className="my-2">
       <summary className={editorSummary}>Adicionais por quantidade · {item.extras.length}</summary>

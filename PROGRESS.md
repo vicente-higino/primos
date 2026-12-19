@@ -448,11 +448,20 @@ Owner request (2026-12-19): copy option groups between products for easier editi
 - [x] **Duplicar produto** in the editor of a published product opens a new unpublished product named “… (cópia)”, available, with the same recipe, groups, add-ons, channel prices and routing. If the editor has unpublished changes, a confirmation says they go to the copy and the original stays as published.
 - [x] A collapsed group shows its option count: “Recheio · 1 a 1 · 4 opções”.
 - [ ] Browser review on cashier, tablet and phone sizes. Only the client type check has run.
-- Next: Milestone 49.
+- Next: browser review of Milestones 48 and 49 together.
 
-### Milestone 49 — Linked option groups (planned, waiting for one owner decision)
+### Milestone 49 — Linked option groups (built, browser review pending)
 
-Owner request (2026-12-19): some groups should be linked, so editing one updates every product that uses it. Planned design: the menu revision keeps a shared list of groups with stable IDs, and a product refers to a shared group instead of holding its own copy. Publishing a shared group writes one new revision with every product that uses it, inside the existing menu transaction and version check. Option IDs and earlier order snapshots stay as they are; a copy (Milestone 48) stays independent. Open decision for the owner: can a product that uses a linked group still set its own prices for that group's options?
+Owner request (2026-12-19): some groups should be linked, so editing one updates every product that uses it. Owner decision (2026-12-19): each product keeps its own prices for a linked group's options.
+
+Design chosen: every product still holds its full group, now with a `linkId`, instead of pointing to a shared list. Linked copies share the same option IDs. Option IDs are only looked up within one product (order lines, pricing, stock, kitchen), so order entry, stock and kitchen code are unchanged, earlier revisions and order snapshots are untouched, and no migration was needed (revisions are JSON).
+
+- [x] Server (`app/server/menu.ts`): a group may carry `linkId` (8–64 letters, digits, `-` or `_`, once per product). Its options may reuse option IDs from other products' groups with the same link, or from an unlinked group it is linking; an option ID still appears only once per product. Publishing a product writes each linked group's name, limits, default option, options, recipes and stations to every other product in the link, keeping that product's price for each option ID; new options take the published price. All of it is one revision in the existing transaction and version check. Refused, naming the product, when another product already has a different group with that name or its final price would stop being positive.
+- [x] Editor: **Copiar / Vincular** buttons above the “… grupo de outro produto” list. Vincular adds the group with its options, IDs and the source's prices, and links the source group on publish. A name already used in this product is refused, and a link already present is disabled in the list. A linked group shows “· Vinculado” on its row and “Vinculado a …” with **Desvincular**, which turns it into an independent copy with new option IDs (keeping the IDs would let the next publish pull it back in). Prices typed in a linked group apply to this product only.
+- [x] Publishing changes to a linked group asks first: “Os grupos vinculados também mudam em: …”.
+- [x] **Duplicar grupo** and **Copiar** make independent groups; **Duplicar produto** keeps linked groups linked.
+- Limits: linked groups share stations too, so a product with another main station still sends that group's work to the source's stations. Extras (add-ons by quantity) cannot be linked. Deleting a linked group removes it from this product only.
+- [ ] Browser review. Only client and server type checks and lint have run; no test covers linking yet.
 
 ## Deferred until the owner is satisfied with core functionality
 
@@ -481,6 +490,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-19 — Linked option groups (Milestone 49, owner decision: each product keeps its own prices). Vincular a group from another product; publishing changes to it updates every product in the link in one revision, after a confirmation naming them. Desvincular makes an independent copy. Client and server type checks and lint passed; not opened in a browser and no test covers linking.
 
 - 2026-12-19 — Cardápio editor: duplicate a group, copy one or all groups or the add-ons from another product, reorder groups with ↑ / ↓, duplicate a product, and option counts on collapsed groups (Milestone 48). Client type check passed; not opened in a browser. Linked groups planned as Milestone 49.
 

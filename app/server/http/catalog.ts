@@ -26,6 +26,7 @@ const publication = z.object({
     optionPrices: z.record(z.string(), z.number()).optional(),
     groups: z.array(z.object({
       label: z.string(), options, min: z.int().optional(), max: z.int().optional(), defaultLabel: z.string().optional(),
+      linkId: z.string().optional(),
     })).optional(),
     components: z.array(z.object({ productId: z.string(), quantity: z.int() })).optional(),
   }),

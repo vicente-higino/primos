@@ -185,6 +185,33 @@ export async function currentMenu(tx: Prisma.TransactionClient = db) {
   return { version: revision.version, items: revision.items as MenuItem[] }
 }
 
+function positive(item: Pick<MenuItem, "base" | "prices" | "groups">) {
+  const minimum = item.groups.reduce((sum, g) => sum + minimumCharge(g), 0)
+  return [item.base, ...Object.values(item.prices)].every(value => value === undefined || value + minimum > 0)
+}
+
+/**
+ * Carries the published product's linked groups to every other product in the same link, or to the unlinked group
+ * whose options it took. Options, recipes, limits and the default follow the source; each product keeps its prices.
+ */
+function relink(item: MenuItem, source: MenuItem): MenuItem {
+  let changed = false
+  const groups = item.groups.map(group => {
+    const origin = source.groups.find(g => g.linkId && (g.linkId === group.linkId
+      || (group.linkId === undefined && g.options.some(o => group.options.some(m => m.id === o.id)))))
+    if (!origin) return group
+    const { min, max, defaultLabel, linkId, label } = origin
+    const next: Group = { label, min, max, ...(defaultLabel ? { defaultLabel } : {}), linkId,
+      options: origin.options.map(o => ({ ...o, price: group.options.find(m => m.id === o.id)?.price ?? o.price })) }
+    changed ||= JSON.stringify(next) !== JSON.stringify(group)
+    return next
+  })
+  if (!changed) return item
+  check(new Set(groups.map(g => g.label.toLowerCase())).size === groups.length, `${item.name} já tem outro grupo com esse nome.`)
+  check(positive({ ...item, groups }), `O preço final de ${item.name} deixaria de ser positivo.`)
+  return { ...item, groups }
+}
+
 function check(valid: unknown, message: string): asserts valid {
   if (!valid) throw new MenuInvalid(message)
 }
@@ -236,7 +263,16 @@ function recipe(input: unknown, primary: Station) {
   return parts
 }
 
-function updateProduct(input: Record<string, unknown>, previous?: MenuItem): MenuItem {
+/** Option IDs a linked group may reuse: those of the same link in other products, or of an unlinked group it is linking. */
+function lendable(others: MenuItem[], linkId: string) {
+  const ids = new Set<string>()
+  for (const group of others.flatMap(item => item.groups)) {
+    if (group.linkId === undefined || group.linkId === linkId) for (const o of group.options) if (o.id) ids.add(o.id)
+  }
+  return ids
+}
+
+function updateProduct(input: Record<string, unknown>, previous: MenuItem | undefined, others: MenuItem[]): MenuItem {
   const name = text(input.name)
   const category = text(input.category)
   const station = destination(input.station)
@@ -255,11 +291,15 @@ function updateProduct(input: Record<string, unknown>, previous?: MenuItem): Men
   const removable = list(input.removable ?? [], 80).map(text)
   check(removable.every(label => parts.some(p => p.name === label)), "Retirada sem ingrediente correspondente.")
   const ids = new Set([...item.extras, ...item.groups.flatMap(g => g.options)].map(o => o.id))
-  function options(value: unknown): Option[] {
+  // Each option ID appears once per product: one of its own, or one lent by the link its group joins.
+  const seen = new Set<string>()
+  function options(value: unknown, linkId?: string): Option[] {
+    const lent = linkId ? lendable(others, linkId) : undefined
     const parsed = list(value, 80).map(raw => {
       check(record(raw), "Opção inválida.")
       const id = raw.id ?? randomUUID()
-      check(typeof id === "string" && (raw.id === undefined || ids.delete(id)), "Identificador de opção inválido.")
+      check(typeof id === "string" && !seen.has(id) && (raw.id === undefined || ids.delete(id) || !!lent?.has(id)), "Identificador de opção inválido.")
+      seen.add(id)
       const override = record(input.optionPrices) ? input.optionPrices[id] : undefined
       return { id, label: text(raw.label), price: price(override ?? raw.price),
         ...(raw.station !== undefined ? { station: destination(raw.station) } : {}),
@@ -272,15 +312,18 @@ function updateProduct(input: Record<string, unknown>, previous?: MenuItem): Men
     check(record(raw), "Grupo inválido.")
     const label = text(raw.label)
     check(!/^[+#@-]/.test(label) && !(label in Object.prototype), "Nome de grupo reservado.")
-    const choices = options(raw.options)
+    const linkId = raw.linkId
+    check(linkId === undefined || (typeof linkId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(linkId)), "Vínculo de grupo inválido.")
+    const choices = options(raw.options, linkId)
     check(choices.length, "Inclua pelo menos uma opção em cada grupo.")
     const max = bounded(raw.max ?? 1, 1, choices.length)
     const min = bounded(raw.min ?? 1, 0, max)
     const defaultLabel = raw.defaultLabel === undefined ? undefined : text(raw.defaultLabel)
     check(!defaultLabel || (max === 1 && choices.some(o => o.label === defaultLabel)), "Opção padrão inválida.")
-    return { label, options: choices, min, max, ...(defaultLabel ? { defaultLabel } : {}) }
+    return { label, options: choices, min, max, ...(defaultLabel ? { defaultLabel } : {}), ...(linkId ? { linkId } : {}) }
   })
   unique(groups.map(group => group.label))
+  unique(groups.flatMap(group => group.linkId ? [group.linkId] : []))
   const extras = options(input.extras ?? item.extras)
   const halfExtras = input.halfExtras === undefined ? usesHalves(item) : input.halfExtras
   check(typeof halfExtras === "boolean", "Formato de adicionais inválido.")
@@ -294,8 +337,7 @@ function updateProduct(input: Record<string, unknown>, previous?: MenuItem): Men
   unique(components.map(c => c.productId))
   check(parts.length || groups.length || components.length, "Inclua uma receita, grupo ou componente.")
   const base = price(input.base)
-  const minimum = groups.reduce((sum,g) => sum + minimumCharge(g), 0)
-  check([base, ...Object.values(prices)].every(value => value + minimum > 0), "O preço final deve ser positivo em todos os canais.")
+  check(positive({ base, prices, groups }), "O preço final deve ser positivo em todos os canais.")
   // Only combos carry components; an empty list is left out so "is a combo" checks read true only for combos.
   return { ...item, name, category, station, availability, minutes, base, prices, parts, removable, groups, extras,
     components: components.length ? components : undefined, routes, limit, halfExtras }
@@ -334,11 +376,12 @@ export async function publish(input: unknown, deviceId: string) {
     if (input.version !== version) throw new MenuConflict()
     const previous = items.find(item => item.id === product.id)
     check(product.id === undefined || previous, "Produto não encontrado.")
-    const next = (await resolveIngredients(tx, [updateProduct(product, previous)]))[0]
+    const next = (await resolveIngredients(tx, [updateProduct(product, previous, items.filter(item => item !== previous))]))[0]
     // Names that differ only in case or accents resolve to the same catalog ingredient.
     for (const list of lists(next)) unique(list.map(p => String(p.ingredientId)))
     check(!items.some(item => item !== previous && item.name.toLowerCase() === next.name.toLowerCase()), "Nome de produto já utilizado.")
-    const updated = previous ? items.map(item => item === previous ? next : item) : [...items, next]
+    const updated = (previous ? items.map(item => item === previous ? next : item) : [...items, next])
+      .map(item => item === next ? item : relink(item, next))
     for (const parent of updated) {
       for (const component of parent.components ?? []) {
         const child = updated.find(i => i.id === component.productId)
