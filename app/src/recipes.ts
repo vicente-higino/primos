@@ -169,10 +169,12 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
       picks.forEach((choice, index) => {
         if (!choice) { price += minimumCharge(group) / 2; return }
         price += choice.price
+        // The flavour line comes first, then any "Sem …" for it.
+        if (!(whole && index === 1)) {
+          const targets = new Set([choice.station ?? choice.parts[0]?.station ?? item.station, ...choice.parts.map(p => p.station)])
+          for (const target of targets) instruction((whole ? "Inteira" : halfKeys[index]) + ": " + choice.label, target)
+        }
         parts.push(...kept(choice.parts))
-        if (whole && index === 1) return
-        const targets = new Set([choice.station ?? choice.parts[0]?.station ?? item.station, ...choice.parts.map(p => p.station)])
-        for (const target of targets) instruction((whole ? "Inteira" : halfKeys[index]) + ": " + choice.label, target)
       })
       continue
     }
@@ -200,9 +202,9 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
     }
     for (const choice of selected) {
       price += choice.price
-      parts.push(...kept(choice.parts))
       const targets = new Set([choice.station ?? choice.parts[0]?.station ?? item.station, ...choice.parts.map(p => p.station)])
       for (const target of targets) instruction(group.label + ": " + choice.label, target)
+      parts.push(...kept(choice.parts))
     }
   }
   let extraTotal = 0
@@ -215,9 +217,9 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
     extraTotal += count
     if (extraTotal > item.limit) throw new Error("Limite de adicionais excedido")
     price += extra.price * count
-    parts.push(...kept(extra.parts).map(p => ({ ...p, amount: p.amount * count })))
     const targets = new Set([extra.station ?? extra.parts[0]?.station ?? item.station, ...extra.parts.map(p => p.station)])
     for (const target of targets) instruction(usesHalves(item) ? "+ " + extra.label + " · " + value : "+ " + count + "× " + extra.label, target)
+    parts.push(...kept(extra.parts).map(p => ({ ...p, amount: p.amount * count })))
   }
   if (pending.size) throw new Error("Opção inválida")
   const stations = [...new Set<Station>([...route, ...parts.map(p => p.station), "Packing"])]

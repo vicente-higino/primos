@@ -1,5 +1,6 @@
 import type { Group, MenuItem, Option, Portion } from "./catalog.ts"
 import type { Station } from "./domain.ts"
+import { usesHalves } from "./recipes.ts"
 
 /** A free name for a copy: “Molho (cópia)”, then “Molho (cópia 2)”. */
 export function copyLabel(label: string, taken: string[]) {
@@ -47,8 +48,9 @@ export function linkedExtras(item: MenuItem, items: MenuItem[]) {
 }
 
 /** What linked add-ons share, leaving out each product's prices and quantities. */
-export function extrasShape(item: Pick<MenuItem, "extras" | "limit" | "halfExtras">) {
-  return JSON.stringify({ limit: item.limit, halfExtras: !!item.halfExtras,
+export function extrasShape(item: MenuItem) {
+  // Half pricing as charged: a pizza without the stored flag still charges add-ons per half.
+  return JSON.stringify({ limit: item.limit, halfExtras: usesHalves(item),
     extras: item.extras.map(({ price: _p, stockOut: _s, parts, ...o }) => ({ ...o, parts: parts.map(({ amount: _a, ...p }) => p) })) })
 }
 
@@ -78,7 +80,7 @@ export function confirmLinked(item: MenuItem, items: MenuItem[]) {
       .map(p => p.name)])]
   const prices = item.groups.some(group => group.samePrices && linkedProducts(group, item, items).length)
     || (!!item.extrasSamePrices && linkedExtras(item, items).length > 0)
-  return !reached.length || window.confirm((prices ? "Os grupos vinculados e seus preços também mudam em: " : "Os grupos vinculados também mudam em: ")
+  return !reached.length || window.confirm((prices ? "Itens vinculados e seus preços também mudam em: " : "Itens vinculados também mudam em: ")
     + reached.join(", ") + ".")
 }
 
