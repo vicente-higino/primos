@@ -286,6 +286,7 @@ This is a UI and workflow prototype, not a production POS. Pairing creates a per
 
 - [Restaurant system plan](RESTAURANT_SYSTEM_PLAN.md)
 - [Progress log](PROGRESS.md)
+- [On-site checks](ON-SITE-CHECKS.md)
 
 Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS browser checks passed. Milestone 13 browser and catalog checks passed. Milestone 15 includes a PostgreSQL-backed editor, combos, custom groups and station routing. Physical Wi-Fi verification is pending. Milestone 16 separates Pedidos for order management from Cozinha for kitchen supervision. Milestone 17 adds employee login, cashier shifts and manual payment records. Milestone 18 adds audited corrections and shift history. Milestone 19 adds live sales reporting and manager controls for staff and devices. Milestone 20 adds on-site courier dispatch, delivery events and collection settlement. Milestone 21 adds full-screen touch order entry. Milestone 22 adds dedicated cashier, delivery and kiosk screens. Milestones 26, 25, 27 and 24 add audited corrections, delivery areas, customer profiles and inventory. Milestone 14, local HTTPS with Caddy, remains deferred until final rollout.
 
