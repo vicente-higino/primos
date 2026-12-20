@@ -122,17 +122,21 @@ function duplicateOption(options: Option[], index: number): Option[] {
   return [...options.slice(0, index + 1), copy, ...options.slice(index + 1)]
 }
 
-/** Limit, half pricing and the add-on list: used in the product editor and in Grupos. `children` sits above the list. */
-export function ExtrasFields({ item, patch, children }: {
+/**
+ * Limit, half pricing and the add-on list: used in the product editor and in Grupos. `children` sits above the list,
+ * `actions` beside the add button.
+ */
+export function ExtrasFields({ item, patch, children, actions }: {
   item: Pick<MenuItem, "extras" | "limit" | "halfExtras" | "station" | "groups" | "removable" | "parts" | "name" | "category" | "base">
-  patch: (change: Partial<MenuItem>) => void; children?: ReactNode
+  patch: (change: Partial<MenuItem>) => void; children?: ReactNode; actions?: ReactNode
 }) {
   return <>
     <Field label="Limite de adicionais" type="number" required={!!item.extras.length} value={item.limit || ""}
       input={{ inputMode: "numeric", min: 1, max: 30 }} onChange={e => patch({ limit: Number(e.target.value) })} />
     <label className={checkLabel}><Checkbox color="success" checked={usesHalves(item)} onChange={e => patch({ halfExtras: e.target.checked })} /> Cobrar por metade de pizza</label>
     {children}
-    <OptionList primary={item.station} options={item.extras} update={extras => patch({ extras, limit: item.limit || 1 })} />
+    <OptionList primary={item.station} options={item.extras} addLabel="+ Adicional" actions={actions}
+      update={extras => patch({ extras, limit: item.limit || 1 })} />
   </>
 }
 
@@ -167,10 +171,12 @@ export function GroupFields({ group, edit, primary, lockHalves }: { group: Group
 }
 
 const groupAction = "min-h-12 min-w-12"
+/** Add buttons side by side; stacked at full width on phones so they do not wrap unevenly. */
+const actionRow = "flex flex-wrap gap-2 max-[480px]:flex-col"
 const optionCount = (count: number) => count + (count === 1 ? " opção" : " opções")
 
-function OptionList({ options, update, primary }: {
-  options: Option[]; update: (options: Option[]) => void; primary: Station
+function OptionList({ options, update, primary, addLabel = "+ Opção", actions }: {
+  options: Option[]; update: (options: Option[]) => void; primary: Station; addLabel?: string; actions?: ReactNode
 }) {
   return <>
     {options.map((option, i) => {
@@ -197,11 +203,14 @@ function OptionList({ options, update, primary }: {
         </div>
       </div>
     })}
-    {/* A new option starts where the group's first option is made, so a linked or drinks group keeps its station. */}
-    <Button type="button" onClick={() => {
-      const first = options[0], station = first && (first.station ?? first.parts[0]?.station)
-      update([...options, station && station !== primary ? { ...blankOption(), station } : blankOption()])
-    }}>+ Opção</Button>
+    <div className={`mt-2 ${actionRow}`}>
+      {/* A new option starts where the group's first option is made, so a linked or drinks group keeps its station. */}
+      <Button type="button" className="min-h-12" onClick={() => {
+        const first = options[0], station = first && (first.station ?? first.parts[0]?.station)
+        update([...options, station && station !== primary ? { ...blankOption(), station } : blankOption()])
+      }}>{addLabel}</Button>
+      {actions}
+    </div>
   </>
 }
 
@@ -318,7 +327,7 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
         </div>
       </details>
     })}
-    <div className="mb-2.5 flex flex-wrap gap-2">
+    <div className={`mb-2.5 ${actionRow}`}>
       <Button type="button" className="min-h-12" disabled={full}
         onClick={() => update([...groups, { label: "", min: 1, max: 1, options: [blankOption()] }], [...keys, freshKey()])}>+ Novo grupo</Button>
       {withGroups.length > 0 && <Button type="button" className="min-h-12" disabled={full} onClick={() => setPicking("groups")}>Usar de outro produto</Button>}
@@ -327,7 +336,8 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
     {picking === "extras" && <SourcePicker title="Adicionais de outro produto" search="Buscar produto" sections={extraSections} close={() => setPicking(null)} />}
     <details className="my-2">
       <summary className={editorSummary}>Adicionais por quantidade · {item.extras.length}{extrasShared.length > 0 && " · Vinculado"}</summary>
-      <ExtrasFields item={item} patch={patch}>
+      <ExtrasFields item={item} patch={patch} actions={withExtras.length > 0 &&
+        <Button type="button" className="min-h-12" onClick={() => setPicking("extras")}>Usar de outro produto</Button>}>
       {extrasShared.length > 0 && <div className="my-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#eef3f8] p-2.5">
         <span className="[overflow-wrap:anywhere]">Vinculado a {extrasShared.map(p => p.name).join(", ")}</span>
         <Button type="button" className={groupAction} onClick={() =>
@@ -336,7 +346,6 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
           onChange={e => patch({ extrasSamePrices: e.target.checked || undefined })} />Mesmos preços e quantidades em todos</label>
       </div>}
       </ExtrasFields>
-      {withExtras.length > 0 && <Button type="button" className="mt-2 min-h-12" onClick={() => setPicking("extras")}>Usar de outro produto</Button>}
     </details>
   </section>
 }
