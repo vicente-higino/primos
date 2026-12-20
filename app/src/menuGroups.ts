@@ -4,11 +4,21 @@ import { usesHalves } from "./recipes.ts"
 import { money } from "./ticketLabels.ts"
 import { linkedRules } from "./groupRules.ts"
 
+/** Option edits keep their position. Insertions and deletions keep the other option objects. */
+export function editedDefault(label: string | undefined, before: Option[], after: Option[]) {
+  if (!label) return undefined
+  const index = before.findIndex(o => o.label.trim() === label)
+  if (index < 0) return undefined
+  const next = before.length === after.length ? after[index] : after.find(o => o === before[index])
+  return next?.label.trim() || undefined
+}
+
 export function groupLimits(group: Group) {
   if (group.halves) return "Meio a meio"
   const min = group.min ?? 1, max = group.max ?? 1
   if (group.extraPrice === undefined) return min + " a " + max
-  return min + (min === 1 ? " incluso" : " inclusos") + (max > min ? " · até " + max + " · +" + money(group.extraPrice) + " cada extra" : "")
+  const included = group.defaultLabel ? min + "× " + group.defaultLabel : min + (min === 1 ? " incluso" : " inclusos")
+  return included + (max > min ? " · até " + max + " · +" + money(group.extraPrice) + " cada extra" : "")
 }
 
 /** A free name for a copy: “Molho (cópia)”, then “Molho (cópia 2)”. */

@@ -28,7 +28,7 @@ const publication = z.object({
     extrasLinkId: z.string().optional(), extrasSamePrices: z.boolean().optional(),
     groupQuantities: z.array(z.object({
       linkId: z.string(), productId: z.string(), min: z.int().min(0).max(80), max: z.int().min(1).max(80),
-      extraPrice: z.number().min(0).max(99999),
+      extraPrice: z.number().min(0).max(99999), defaultLabel: z.string().max(100).nullable().optional(),
     })).optional(),
     groups: z.array(z.object({
       label: z.string(), options, min: z.int().optional(), max: z.int().optional(), defaultLabel: z.string().optional(),

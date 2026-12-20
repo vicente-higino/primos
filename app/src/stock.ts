@@ -142,12 +142,12 @@ export function withAvailability(items: MenuItem[], balances: Map<string,number>
 export function standardChoices(item: MenuItem, items: MenuItem[]): Choices {
   const choices: Choices = {}
   for (const group of item.groups) {
-    if (group.defaultLabel) continue
     if (group.extraPrice !== undefined && (group.max ?? 1) > 1) {
-      const option = cheapestOption(group)
+      const option = group.options.find(o => o.label === group.defaultLabel) ?? cheapestOption(group)
       if (option && (group.min ?? 1) > 0) choices["#" + option.id] = String(group.min ?? 1)
       continue
     }
+    if (group.defaultLabel) continue
     const options = [...group.options].sort((a,b) => a.price-b.price).slice(0,group.min ?? 1)
     if (group.halves) { for (const key of halfKeys) choices[key] = options[0]?.label; continue }
     for (const o of options) {

@@ -1,7 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import type { MenuItem } from "../src/catalog.ts"
-import { available, prepare, removableNames } from "../src/recipes.ts"
+import { available, initialChoices, prepare, removableNames } from "../src/recipes.ts"
+import { plainLine } from "../src/cart.ts"
 import { estimateCost, standardChoices, withAvailability } from "../src/stock.ts"
 
 const lunch: MenuItem = {
@@ -79,6 +80,28 @@ test("combo price includes standard choices, multiplies upgrades and counts ingr
     assert.equal(available(combo, [child]), false)
     assert.throws(() => prepare(combo, choices, false, [child]))
   }
+})
+
+test("quantity defaults seed new items and combo units once, without merging an edited line", () => {
+  const group = { ...lunch.groups[0], min: 2, max: 4, extraPrice: 6, defaultLabel: "Água" }
+  const item = { ...lunch, groups: [group] }
+  const initial = initialChoices(item, [])
+  assert.deepEqual(initial, { "#b": "2" })
+  assert.deepEqual(standardChoices(item, []), initial)
+  assert.equal(prepare(item, initial).price, 20)
+  assert.deepEqual(prepare(item, {}, true).missing, [group.label])
+  assert.throws(() => prepare(item, { "#a": "1" }))
+  assert.equal(prepare(item, { "#a": "1", "#b": "1" }).price, 19)
+  const pair = initialChoices(combo, [item])
+  assert.deepEqual(pair, { "@lunch:#b": "2" })
+  assert.equal(prepare(combo, pair, false, [item]).price, 29)
+  const custom = { id: "custom", productId: item.id, name: item.name, quantity: 1, changes: { "#b": "1", "#a": "1" } }
+  const plain = { ...custom, id: "plain", changes: initial }
+  assert.equal(plainLine([custom, { ...plain, changes: {} }, plain], item.id, initial), plain)
+  assert.equal(plainLine([custom, { ...plain, notes: "Teste" }], item.id, initial), undefined)
+  const unavailable = { ...group, options: group.options.map(o => ({ ...o, stockOut: o.label === "Água" })) }
+  assert.deepEqual(initialChoices({ ...item, groups: [unavailable] }, []), {})
+  assert.deepEqual(initialChoices(lunch, []), {})
 })
 
 test("conditional routes disappear on removal and extra quantities multiply portions", () => {

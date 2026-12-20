@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import type { Prisma } from "../generated/prisma/client.ts"
 import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group } from "../src/catalog.ts"
 import { ingredientKey } from "../src/stock.ts"
-import { linkedRules } from "../src/groupRules.ts"
+import { allowsDefault, linkedRules } from "../src/groupRules.ts"
 import { stations, type OrderSource, type Station } from "../src/domain.ts"
 import { db } from "./db.ts"
 
@@ -230,7 +230,9 @@ function relink(item: MenuItem, source: MenuItem, sync: Set<string>, edit?: Quan
       || (group.linkId === undefined && g.options.some(o => group.options.some(m => m.id === o.id)))))
     if (!origin) return group
     const { linkId, label, halves } = origin
-    const target = edit && edit.linkId === linkId ? { ...group, ...edit } : group
+    const target = edit && edit.linkId === linkId
+      ? { ...group, ...edit, options: "defaultLabel" in edit ? origin.options : group.options }
+      : group
     const { min, max, extraPrice, defaultLabel } = linkedRules(origin, target)
     check(extraPrice !== undefined || (max ?? 1) <= origin.options.length,
       `O grupo ${label} de ${item.name} precisa de pelo menos ${max} opções distintas.`)
@@ -387,7 +389,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
     const max = halves ? 1 : bounded(raw.max ?? 1, 1, extraPrice === undefined ? choices.length : 80)
     const min = halves ? 1 : bounded(raw.min ?? 1, 0, max)
     const defaultLabel = raw.defaultLabel === undefined ? undefined : text(raw.defaultLabel)
-    check(!defaultLabel || (max === 1 && choices.some(o => o.label === defaultLabel)), "Opção padrão inválida.")
+    check(!defaultLabel || (allowsDefault({ min, max, extraPrice }) && choices.some(o => o.label === defaultLabel)), "Opção padrão inválida.")
     return { label, options: choices, min, max, ...(extraPrice !== undefined ? { extraPrice } : {}),
       ...(defaultLabel ? { defaultLabel } : {}), ...(linkId ? { linkId } : {}), ...(halves ? { halves } : {}) }
   })
@@ -448,7 +450,7 @@ function samePrices(groups: unknown) {
   return new Set(Array.isArray(groups) ? groups.flatMap(g => record(g) && g.samePrices === true && typeof g.linkId === "string" ? [g.linkId] : []) : [])
 }
 
-type QuantityEdit = { linkId: string; min: number; max: number; extraPrice: number }
+type QuantityEdit = { linkId: string; min: number; max: number; extraPrice: number; defaultLabel?: string }
 
 /** The group editor can set serving sizes for siblings in the same revision. These instructions never enter the snapshot. */
 function quantityEdits(raw: unknown, source: MenuItem, items: MenuItem[]) {
@@ -457,11 +459,17 @@ function quantityEdits(raw: unknown, source: MenuItem, items: MenuItem[]) {
     check(record(entry), "Quantidade de grupo inválida.")
     const { linkId, productId } = entry
     const target = items.find(i => i.id === productId)
-    check(typeof linkId === "string" && target && target.id !== source.id && !edits.has(target.id)
-      && source.groups.some(g => g.linkId === linkId && !g.halves)
+    const group = source.groups.find(g => g.linkId === linkId && !g.halves)
+    check(typeof linkId === "string" && target && target.id !== source.id && !edits.has(target.id) && group
       && target.groups.some(g => g.linkId === linkId && !g.halves), "Confira os produtos vinculados ao grupo.")
     const max = bounded(entry.max, 1, 80)
-    edits.set(target.id, { linkId, max, min: bounded(entry.min, 0, max), extraPrice: price(entry.extraPrice) })
+    const edit: QuantityEdit = { linkId, max, min: bounded(entry.min, 0, max), extraPrice: price(entry.extraPrice) }
+    if (entry.defaultLabel !== undefined) {
+      const label = entry.defaultLabel === null ? undefined : text(entry.defaultLabel)
+      check(!label || (allowsDefault(edit) && group.options.some(o => o.label === label)), "Opção padrão inválida.")
+      edit.defaultLabel = label
+    }
+    edits.set(target.id, edit)
   }
   return edits
 }

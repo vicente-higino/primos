@@ -38,7 +38,9 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 
 On `POST /api/menu`, a group with numeric `extraPrice` (including zero) permits repeat choices. Its `min` is the included count, `max` is the total limit (1–80), and `extraPrice` is the fixed fee per unit above `min`. Option prices apply per selected unit. These limits and the fee stay with that product even when synchronizing option prices. Pizza halves cannot use this field.
 
-The group editor may also send `product.groupQuantities` with one entry per other linked product being adjusted. Each entry contains `productId`, `linkId`, `min`, `max` and `extraPrice`. The publisher verifies the link and all limits before writing one revision. Only the resulting group fields persist.
+For repeatable groups with `max > 1` and `min > 0`, `defaultLabel` may name one option. The cart preselects `min` units of it once when adding a new item, unless sold out. Orders still send explicit counts. Empty and partial selections must meet the same minimum as groups without defaults.
+
+The group editor may also send `product.groupQuantities` with one entry per other linked product being adjusted. Each entry contains `productId`, `linkId`, `min`, `max` and `extraPrice`. Set `defaultLabel` to a choice to change that product’s default, use `null` to clear it, or omit it to retain a compatible default. The publisher verifies the link, option and limits before writing one revision. Only the resulting group fields persist.
 
 For `POST /api/orders` and corrections, groups with `max > 1` use `#<optionId>` keys in line changes with positive decimal integer strings as values. Omit zero counts. Ordinary groups still accept only `"1"`. Single choices still use the group label and selected option label.
 

@@ -101,6 +101,23 @@ export function cheapestOption(group: Group) {
   return group.options.reduce<Option | undefined>((best, o) => !best || o.price < best.price ? o : best, undefined)
 }
 
+/** Seed new lines once. Clearing a group during editing must leave it empty until the operator chooses again. */
+export function initialChoices(item: MenuItem, items: MenuItem[]): Choices {
+  const changes: Choices = {}
+  for (const group of item.groups) {
+    if (group.extraPrice === undefined || (group.max ?? 1) === 1 || !group.defaultLabel) continue
+    const option = group.options.find(o => o.label === group.defaultLabel)
+    const count = group.min ?? 1
+    if (option?.id && !option.stockOut && count > 0) changes["#" + option.id] = String(count)
+  }
+  for (const component of item.components ?? []) {
+    const child = items.find(i => i.id === component.productId)
+    if (!child) continue
+    for (const [key, value] of Object.entries(initialChoices(child, []))) changes["@" + child.id + ":" + key] = value
+  }
+  return changes
+}
+
 export function componentChoices(changes: Choices, id: string) {
   const prefix = "@" + id + ":"
   return Object.fromEntries(Object.entries(changes).filter(([key]) => key.startsWith(prefix))

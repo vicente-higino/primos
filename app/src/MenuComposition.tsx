@@ -4,12 +4,13 @@ import { normalize } from "./search"
 import { stations, type Station } from "./domain"
 import { stationNames } from "./ticketLabels"
 import { usesHalves } from "./recipes"
-import { copyGroup, copyOptions, groupLimits, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
+import { allowsDefault } from "./groupRules"
+import { copyGroup, copyOptions, editedDefault, groupLimits, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
 import SourcePicker, { type SourceSection } from "./SourcePicker"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { Field, PlainInput, PlainSelect, SelectField } from "./ui"
+import { ChoiceGroup, Field, PlainInput, PlainSelect, SelectField } from "./ui"
 import { checkLabel, editorSummary } from "./styles"
 
 const removeButton = "w-12 min-w-12 p-0 text-[1.3rem]"
@@ -132,6 +133,7 @@ export function ExtrasFields({ item, patch, children }: {
 export function GroupFields({ group, edit, primary, lockHalves }: { group: Group; edit: (fields: Partial<Group>) => void; primary: Station; lockHalves?: boolean }) {
   const repeat = group.extraPrice !== undefined
   const min = group.min ?? 1, max = group.max ?? 1
+  const changeLimits = (fields: Partial<Group>) => edit(allowsDefault({ ...group, ...fields }) ? fields : { ...fields, defaultLabel: undefined })
   return <>
     <Field label="Nome do grupo" required value={group.label} input={{ maxLength: 100 }} onChange={e => edit({ label: e.target.value })} />
     {/* Meio a meio: one flavour per half, prices per half. Each half is always one choice. */}
@@ -139,21 +141,21 @@ export function GroupFields({ group, edit, primary, lockHalves }: { group: Group
       onChange={e => edit(e.target.checked ? { halves: true, min: 1, max: 1, extraPrice: undefined } : { halves: undefined })} />Meio a meio · preço por metade</label>
     {!group.halves && <>
       <label className={checkLabel}><Checkbox color="success" checked={repeat}
-        onChange={e => edit({ extraPrice: e.target.checked ? 0 : undefined })} />Permitir repetir e misturar opções neste produto</label>
+        onChange={e => changeLimits({ extraPrice: e.target.checked ? 0 : undefined })} />Permitir repetir e misturar opções neste produto</label>
       <div className="my-2.5 grid grid-cols-2 gap-3">
-        <Field label={repeat ? "Quantidade inclusa" : "Mínimo"} required type="number" value={min} input={{ inputMode: "numeric", min: 0, max: 80 }} onChange={e => edit({ min: Number(e.target.value) })} />
-        <Field label={repeat ? "Máximo total" : "Máximo"} required type="number" value={max} input={{ inputMode: "numeric", min: Math.max(1, min), max: 80 }} onChange={e => edit({ max: Number(e.target.value), defaultLabel: undefined })} />
+        <Field label={repeat ? "Quantidade inclusa" : "Mínimo"} required type="number" value={min} input={{ inputMode: "numeric", min: 0, max: 80 }} onChange={e => changeLimits({ min: Number(e.target.value) })} />
+        <Field label={repeat ? "Máximo total" : "Máximo"} required type="number" value={max} input={{ inputMode: "numeric", min: Math.max(1, min), max: 80 }} onChange={e => changeLimits({ max: Number(e.target.value) })} />
       </div>
       {repeat && max > min && <Field label="Preço por unidade extra (R$)" required type="number" value={group.extraPrice}
         input={{ inputMode: "decimal", min: 0, max: 99999, step: "0.01" }} onChange={e => edit({ extraPrice: Number(e.target.value) })} />}
     </>}
-    {(group.max ?? 1) === 1 && <SelectField label="Opção padrão" value={group.defaultLabel ?? ""} onChange={e => edit({ defaultLabel: e.target.value || undefined })}>
-      <option value="">Nenhuma</option>
-      {group.options.map((o,i) => o.label && <option key={i}>{o.label}</option>)}
-    </SelectField>}
+    {allowsDefault(group) && <ChoiceGroup className="my-2" label="Opção padrão" value={group.defaultLabel ?? ""} maxButtons={6}
+      change={value => edit({ defaultLabel: value || undefined })}
+      options={[["", "Nenhuma"] as const, ...[...new Set(group.options.map(o => o.label.trim()).filter(Boolean))]
+        .map(label => [label, label, { detail: repeat && max > 1 ? min + "×" : undefined }] as const)]} />}
     {repeat && <strong className="mt-3 block">Acréscimo por opção, também nas unidades inclusas</strong>}
     <OptionList primary={primary} options={group.options} update={options =>
-      edit({ options, defaultLabel: options.some(o => o.label === group.defaultLabel) ? group.defaultLabel : undefined })} />
+      edit({ options, defaultLabel: editedDefault(group.defaultLabel, group.options, options) })} />
   </>
 }
 

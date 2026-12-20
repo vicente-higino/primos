@@ -5,13 +5,13 @@ import Typography from "@mui/material/Typography"
 import { publishProduct } from "./api"
 import type { Group, Menu, MenuItem } from "./catalog"
 import { GroupFields, IngredientCatalog } from "./MenuComposition"
-import { confirmLinked, groupLimits } from "./menuGroups"
+import { confirmLinked, editedDefault, groupLimits } from "./menuGroups"
 import { linkedRules } from "./groupRules"
 import { checkLabel, modalHeading } from "./styles"
 import { ChoiceGroup, Modal } from "./ui"
 
 export type Use = { item: MenuItem; group: Group }
-type Quantity = { min: number; max: number; extraPrice: number }
+type Quantity = { min: number; max: number; extraPrice: number; defaultLabel?: string }
 
 /**
  * Edits one option group outside the product editor. A linked group is published through the product whose prices
@@ -28,21 +28,32 @@ export default function GroupEditor({ uses, menu, online, close }: { uses: Use[]
   const use = uses.find(u => u.item.id === source) ?? uses[0]
   const linked = uses.length > 1
   const stale = menu.version !== version
-  const edit = (fields: Partial<Group>) => setGroup({ ...group, ...fields })
+  function edit(fields: Partial<Group>) {
+    const options = fields.options
+    if (options && quantities.size) {
+      const drafts = new Map(quantities)
+      for (const [id, draft] of drafts) {
+        drafts.set(id, { ...draft, defaultLabel: editedDefault(draft.defaultLabel, group.options, options) })
+      }
+      setQuantities(drafts)
+    }
+    setGroup({ ...group, ...fields })
+  }
   function settingsOf(id: string) {
     const next = uses.find(u => u.item.id === id)
     if (!next) return
     const drafts = new Map(quantities)
     const { min = 1, max = 1, extraPrice } = group
     const changed = extraPrice !== use.group.extraPrice || min !== (use.group.min ?? 1) || max !== (use.group.max ?? 1)
+      || group.defaultLabel !== use.group.defaultLabel
     if (changed && extraPrice !== undefined) {
       if (!form.current?.reportValidity()) return
-      drafts.set(source, { min, max, extraPrice })
+      drafts.set(source, { min, max, extraPrice, defaultLabel: group.defaultLabel })
     }
     const changingPrice = group.options.some(o => o.id && use.group.options.find(m => m.id === o.id)?.price !== o.price)
-    if ((changingPrice || (max === 1 && group.defaultLabel !== use.group.defaultLabel) || (changed && extraPrice === undefined))
+    if ((changingPrice || (changed && extraPrice === undefined))
       && !window.confirm("Descartar alterações de preços das opções, opção padrão ou limites sem repetição de " + use.item.name + "?")) return
-    const rules = linkedRules(group, { ...next.group, ...drafts.get(id) }, true)
+    const rules = drafts.get(id) ?? linkedRules(group, next.group, true)
     drafts.delete(id)
     setQuantities(drafts)
     setError("")
@@ -56,7 +67,7 @@ export default function GroupEditor({ uses, menu, online, close }: { uses: Use[]
     event.preventDefault()
     if (saving || stale || !online) return
     const item = { ...use.item, groups: use.item.groups.map(g => g === use.group ? group : g) }
-    const groupQuantities = [...quantities].map(([productId, fields]) => ({ productId, linkId: group.linkId, ...fields }))
+    const groupQuantities = [...quantities].map(([productId, fields]) => ({ productId, linkId: group.linkId, ...fields, defaultLabel: fields.defaultLabel ?? null }))
     if (!confirmLinked(item, menu.items, uses.filter(u => quantities.has(u.item.id)).map(u => u.item.name))) return
     setSaving(true)
     setError("")

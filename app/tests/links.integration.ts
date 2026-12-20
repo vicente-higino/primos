@@ -148,4 +148,21 @@ test("linked option groups share structure, keep prices per product and unlink c
   const free = await byName(third.name)
   assert.equal((await order(free, { [key]: "3" })).total, free.base + 6)
   assert.ok(!("groupQuantities" in await byName(source.name)))
+
+  // A linked default belongs to one product and follows its option ID through a rename.
+  const firstChoice = renamed.options[0].label
+  const secondChoice = renamed.options[1].label
+  const choices = { ...publication, groups: [{ ...renamed, min: 1, max: 3, extraPrice: 6, defaultLabel: firstChoice }] }
+  await refused({ ...choices, groupQuantities: [{ ...edit, defaultLabel: "Desconhecida" }] }, /padrão/)
+  await refused({ ...choices, groups: [{ ...choices.groups[0], defaultLabel: "Desconhecida" }] }, /padrão/)
+  await refused({ ...choices, groups: [{ ...choices.groups[0], min: 0 }] }, /padrão/)
+  await save({ ...choices, groupQuantities: [{ ...edit, defaultLabel: secondChoice }] })
+  assert.equal(groupOf(await byName(source.name), shared.label).defaultLabel, firstChoice)
+  assert.equal(groupOf(await byName(third.name), shared.label).defaultLabel, secondChoice)
+  const updated = { ...choices, groups: [{ ...choices.groups[0], options: renamed.options.map((o, i) => i === 1 ? { ...o, label: "Nova opção" } : o) }] }
+  await save(updated)
+  assert.equal(groupOf(await byName(third.name), shared.label).defaultLabel, "Nova opção")
+  await save({ ...updated, groupQuantities: [{ ...edit, defaultLabel: null }] })
+  assert.equal(groupOf(await byName(third.name), shared.label).defaultLabel, undefined)
+  assert.equal(groupOf(await byName(source.name), shared.label).defaultLabel, firstChoice)
 })

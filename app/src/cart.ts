@@ -1,4 +1,4 @@
-import type { Draft } from "./recipes"
+import type { Choices, Draft } from "./recipes"
 
 export type RemovedLine = { line: Draft; index: number }
 export const lineLimit = 100
@@ -16,9 +16,11 @@ export function replaceLine(lines: Draft[], line: Draft): { lines: Draft[]; remo
   return { lines: next }
 }
 
-// A line nobody has customised yet: same product, no option changes and no kitchen note.
-export function plainLine(lines: Draft[], productId: string) {
-  return lines.find(line => line.productId === productId && !Object.keys(line.changes).length && !line.notes?.trim())
+// A line that still matches a fresh addition, including any preselected quantities.
+export function plainLine(lines: Draft[], productId: string, initial: Choices = {}) {
+  const keys = Object.keys(initial)
+  return lines.find(line => line.productId === productId && !line.notes?.trim()
+    && Object.keys(line.changes).length === keys.length && keys.every(key => line.changes[key] === initial[key]))
 }
 
 export function restoreLine(lines: Draft[], removed: RemovedLine) {
