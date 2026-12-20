@@ -6,7 +6,9 @@ import usePhoneMatch from "./usePhoneMatch"
 import { reviewOrder } from "./review"
 import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
-import { terminals, terminalLabels, type Terminal } from "./terminals"
+import StaffLogin from "./StaffLogin"
+import DedicatedButton from "./DedicatedButton"
+import { terminalLabels } from "./terminals"
 import DeliveryBoard from "./DeliveryBoard"
 import { areaIssue, locate } from "./areas"
 import DeliveryFields, { Collection } from "./DeliveryFields"
@@ -22,26 +24,24 @@ import PinButton from "./PinDialog"
 import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
 import OrdersBoard from "./OrdersBoard"
-import { money, stationNames, sourceLabels, typeLabels } from "./ticketLabels"
+import { money, sourceLabels, typeLabels } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
 import CourierScreen from "./CourierScreen"
 import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
 import type { FormEvent } from "react"
-import { ApiError, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
+import { ApiError, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, hasDeviceToken, watchDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
 import { available, draftTotal, prepMinutes, previewLine, type Draft } from "./recipes"
 import { kitchenDelay } from "./times"
-import { stations } from "./domain"
-import type { NewRestaurantOrder, RestaurantOrder, Station } from "./domain"
+import type { NewRestaurantOrder, RestaurantOrder } from "./domain"
 import LiveProvider from "./LiveProvider"
 import { useLive } from "./live"
 import { blankDelivery, blankRemember, blankSale, saleReducer } from "./sale"
-import Alert from "@mui/material/Alert"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Brand, ChoiceGroup, Field, Modal, ScreenCard, SelectField } from "./ui"
+import { Brand, ChoiceGroup, Field, Modal, ScreenCard } from "./ui"
 import { actionLine, entryForm, reviewContent } from "./styles"
-import { Connection, Notice, Operator, Page, PageFooter, TerminalTitle, TopBar, ViewNav, type ConnectionState, type NavItem } from "./Shell"
+import { Connection, Notice, Operator, Page, PageFooter, TerminalTitle, TopBar, ViewNav, type NavItem } from "./Shell"
 import KitchenDisplay from "./KitchenDisplay"
 import { useHistoryView } from "./navigation"
 
@@ -52,82 +52,16 @@ function createLocalId(): string {
 }
 
 
-function DevicePairing({ onPaired }: { onPaired: () => void }) {
-  const [station, setStation] = useState<Station | Terminal | null>(null)
-  const [deviceName, setDeviceName] = useState("Tela 1")
-  const [pairingCode, setPairingCode] = useState("")
-  const [connection, setConnection] = useState<ConnectionState>("connecting")
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState("")
-
-  useEffect(() => {
-    let stopped = false
-    const checkServer = async () => {
-      try {
-        await getServerHealth()
-        if (!stopped) setConnection("online")
-      } catch {
-        if (!stopped) setConnection("offline")
-      }
-    }
-    void checkServer()
-    const interval = window.setInterval(() => void checkServer(), 5_000)
-    return () => {
-      stopped = true
-      window.clearInterval(interval)
-    }
-  }, [])
-
-  async function submitPairing(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSaving(true)
-    setError("")
-    try {
-      await pairDevice(pairingCode, deviceName, station)
-      onPaired()
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Não foi possível parear o dispositivo.")
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return <ScreenCard header={<><Brand /><Connection state={connection} /></>}>
-    <Typography variant="h1">Conectar esta tela</Typography>
-    <form onSubmit={submitPairing} className="grid grid-cols-[minmax(0,1fr)] gap-[18px] short:gap-3">
-      <Field label="Identificação desta tela" value={deviceName} placeholder="Ex.: Caixa, Cozinha 1"
-        onChange={(event) => setDeviceName(event.target.value)} input={{ maxLength: 60 }} />
-      <SelectField label="Função desta tela" value={station ?? ""}
-        onChange={event => setStation([...stations, ...terminals].find(item => item === event.target.value) ?? null)}>
-        <option value="">Painel geral de pedidos</option>
-        <optgroup label="Atendimento">
-          {terminals.map(item => <option key={item} value={item}>{terminalLabels[item]}</option>)}
-        </optgroup>
-        <optgroup label="Cozinha">
-          {stations.map(item => <option key={item} value={item}>KDS · {stationNames[item]}</option>)}
-        </optgroup>
-      </SelectField>
-      <Field label="Código de pareamento" autoComplete="one-time-code" required value={pairingCode}
-        onChange={(event) => setPairingCode(event.target.value.replace(/\D/g, "").slice(0, 8))}
-        input={{ inputMode: "numeric", enterKeyHint: "go", minLength: 8, className: "text-2xl tracking-[.22em]" }} />
-      {error && <Alert severity="error">{error}</Alert>}
-      <Button type="submit" variant="contained" color="primary"
-        disabled={connection !== "online" || pairingCode.length !== 8 || !deviceName.trim() || saving}>
-        {saving ? "Conectando…" : "Conectar dispositivo"}
-      </Button>
-    </form>
-  </ScreenCard>
-}
-
 // Most frequent first. Totem stays available on general screens for orders keyed in on behalf of the kiosk.
 const channels = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk"] as const
 const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
 // Addresses of the workspace views, as in #/caixa.
-const viewPaths = { orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", manager: "gestao" } as const
+const viewPaths = { screens: "telas", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", manager: "gestao" } as const
 
 function App() {
   const [paired, setPaired] = useState(hasDeviceToken)
-  if (!paired) return <DevicePairing onPaired={() => setPaired(true)} />
+  useEffect(watchDevice, [])
+  if (!paired) return <StaffLogin />
   // Unpairing unmounts the workspace, so no sale, dialog or view outlives the pairing.
   return <LiveProvider unpaired={() => setPaired(false)}><Workspace /></LiveProvider>
 }
@@ -150,7 +84,7 @@ function Workspace() {
   }, [doneMessage])
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
-  const [activeView, setActiveView] = useHistoryView(viewPaths, "orders", !terminal && !assigned)
+  const [requestedView, setActiveView] = useHistoryView(viewPaths, "orders", !terminal && !assigned)
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [book, setBook] = useState(false)
   const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
@@ -218,16 +152,41 @@ function Workspace() {
   if (!staff) return <ScreenCard><p role="status">Carregando acesso…</p></ScreenCard>
   const access = permissions(staff)
   const cashier = access["cash.operate"] || access["cash.allShifts"]
+  const views = ([
+    access["orders.view"] && { view: "orders", label: "Pedidos" },
+    !access["orders.view"] && access["delivery.own"] && { view: "courier", label: "Minhas entregas" },
+    access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && { view: "kitchen", label: "Cozinha" },
+    access["orders.view"] && { view: "delivery", label: "Entregas" },
+    access["orders.view"] && cashier && { view: "cash", label: "Caixa", open: () => { setSelectedOrder(""); setAfterPay(undefined) } },
+    !!menu?.canEdit && access["menu.edit"] && { view: "menu", label: "Cardápio" },
+    !!menu && access["stock.manage"] && { view: "stock", label: "Estoque" },
+    canOpenManagement(access) && { view: "manager", label: "Gestão" },
+  ] satisfies (NavItem<typeof requestedView> | false)[]).filter(item => item !== false)
+  const activeView = views.find(item => item.view === requestedView)?.view ?? views[0]?.view ?? "orders"
+  const choose = !terminal && views.length > 1
+  if (choose && requestedView === "screens") return <ScreenCard header={<><Brand /><Button onClick={logout}>Sair</Button></>}>
+    <Typography variant="h1">Escolha uma tela</Typography>
+    <p className="mb-5 break-words text-muted">{staff.login} · {staff.role.name}</p>
+    <nav aria-label="Telas disponíveis" className="grid grid-cols-2 gap-3">
+      {views.map(item => <Button key={item.view} className="min-h-16 last:odd:col-span-2"
+        onClick={() => { item.open?.(); setActiveView(item.view) }}>{item.label}</Button>)}
+    </nav>
+    {access["devices.manage"] && <DedicatedButton online={online} />}
+    {!online && <Notice severity="error">{apiError}</Notice>}
+    <small className="mt-4 block text-muted">Protótipo local</small>
+  </ScreenCard>
   const operator = <Operator name={staff.login} role={staff.role.name} logout={logout}>
+    {choose && <Button onClick={() => setActiveView("screens")}>Trocar tela</Button>}
     {!terminal && (access["orders.cancel"] || access["orders.refund"]) && <PinButton />}
   </Operator>
-  // Roles without the order queue get the customer-free kitchen board, or nothing to do on this screen.
+  // The server scopes these snapshots to the courier or the kitchen.
   if (!access["orders.view"]) return <div>
     <TopBar><Brand /><Connection state={connection} />{operator}</TopBar>
     <Page>
       {!online && <Notice severity="error">{apiError}</Notice>}
       {updates()}
-      {access["delivery.own"] ? <CourierScreen orders={activeOrders} />
+      {activeView === "manager" && canOpenManagement(access) ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} open={setActiveView} />
+        : access["delivery.own"] ? <CourierScreen orders={activeOrders} />
         : access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
         : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}
       <PageFooter />
@@ -391,22 +350,13 @@ function Workspace() {
     }
   }
 
-  const views = ([
-    { view: "orders", label: "Pedidos" },
-    access["kitchen.view"] && { view: "kitchen", label: "Cozinha" },
-    { view: "delivery", label: "Entregas" },
-    cashier && { view: "cash", label: "Caixa", open: () => { setSelectedOrder(""); setAfterPay(undefined) } },
-    menu.canEdit && { view: "menu", label: "Cardápio" },
-    access["stock.manage"] && { view: "stock", label: "Estoque" },
-    canOpenManagement(access) && { view: "manager", label: "Gestão" },
-  ] satisfies (NavItem<typeof activeView> | false)[]).filter(item => item !== false)
 
   return (
     <div>
       <TopBar terminal={!!terminal}>
         <Brand />
         {terminal ? <TerminalTitle>{terminalLabels[terminal]}</TerminalTitle>
-          : <ViewNav items={views} active={views.some(item => item.view === activeView) ? activeView : "orders"} select={setActiveView} />}
+          : <ViewNav items={views} active={activeView} select={setActiveView} />}
         {terminal && <FullscreenButton />}
         <Connection state={connection} />
         {operator}

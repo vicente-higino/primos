@@ -1,13 +1,14 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import { canSignIn } from "../../src/terminals.ts"
+import { stations } from "../../src/domain.ts"
+import { canSignIn, terminals } from "../../src/terminals.ts"
 import { permissions } from "../../src/staff.ts"
 import { employee, signIn, signOut } from "../access.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { terminalAllows } from "../terminals.ts"
-import { assignmentInput, loginInput, pairingCodeInput } from "./access.ts"
+import { assignmentInput, dedicatedInput, loginInput, pairingCodeInput } from "./access.ts"
 import type { PairingCode } from "./pairing.ts"
-import { forbidden, InputError, parse, peer, readJson, type Api } from "./context.ts"
+import { forbidden, InputError, operator, parse, peer, readJson, type Api, type RequestContext } from "./context.ts"
 
 function hashToken(token: string): Buffer {
   return createHash("sha256").update(token).digest()
@@ -64,30 +65,34 @@ export function registerAccess(app: Api, pairing: PairingCode) {
     return c.json({ token, deviceId, deviceName }, 201)
   })
 
+  // Only a request without a bearer can enroll. Never downgrade a rejected
+  // device credential or a dedicated terminal to a new general screen.
+  async function login(c: RequestContext, device?: RequestContext["var"]["device"]) {
+    if (device?.station || device?.terminal === "Kiosk") forbidden()
+    const bucket = device ? "staff:" + device.id : "enroll:" + peer(c)
+    if (pairingRateLimit(bucket)) return c.json({ error: "Aguarde 10 minutos antes de tentar novamente." }, 429)
+    const credentials = parse(loginInput, await readJson(c), "Confira o usuário e a senha.")
+    recordPairingFailure(bucket)
+    const session = await signIn(device?.id ?? null, credentials.login, credentials.secret, device?.terminal ?? null)
+    if (!session) return c.json({ error: "Usuário ou senha inválidos." }, 403)
+    clear(bucket)
+    ordersChanged()
+    return c.json(session)
+  }
+  app.post("/api/session", (c, next) => c.req.header("authorization") === undefined ? login(c) : next())
+
   app.use("/api/*", async (c, next) => {
     const authorization = c.req.header("authorization") ?? ""
     const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : ""
     const device = token && await db.device.findUnique({
       where: { tokenHash: hashToken(token).toString("hex") }, select: { id: true, station: true, terminal: true },
     })
-    if (!device) return c.json({ error: "Dispositivo não pareado" }, 401)
+    if (!device) return c.json({ error: "Dispositivo não registrado" }, 401)
     c.set("device", device)
     await next()
   })
 
-  app.post("/api/session", async c => {
-    const { device } = c.var
-    if (device.station || device.terminal === "Kiosk") forbidden()
-    const bucket = "staff:" + device.id
-    if (pairingRateLimit(bucket)) return c.json({ error: "Aguarde 10 minutos antes de tentar novamente." }, 429)
-    const credentials = parse(loginInput, await readJson(c), "Confira o usuário e a senha.")
-    recordPairingFailure(bucket)
-    const session = await signIn(device.id, credentials.login, credentials.secret, device.terminal)
-    if (!session) return c.json({ error: "Usuário ou senha inválidos." }, 403)
-    clear(bucket)
-    ordersChanged()
-    return c.json(session)
-  })
+  app.post("/api/session", c => login(c, c.var.device))
   app.delete("/api/session", async c => {
     const { device } = c.var
     if (device.station || device.terminal === "Kiosk") forbidden()
@@ -115,5 +120,27 @@ export function registerAccess(app: Api, pairing: PairingCode) {
     c.set("access", staff && permissions(staff))
     c.set("audit", { actor: staff?.login, deviceId: id })
     await next()
+  })
+  app.post("/api/device/dedicate", async c => {
+    const { actor, deviceId } = operator(c, "devices.manage", true)
+    const { deviceName, assignment } = parse(dedicatedInput, await readJson(c))
+    const token = randomBytes(32).toString("base64url")
+    const target = terminals.find(t => t === assignment)
+    const station = target ? null : stations.find(s => s === assignment)
+    await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "ServiceState" WHERE id = 1 FOR UPDATE`
+      const valid = await tx.staffSession.findFirst({ where: {
+        hash: c.var.sessionHash, deviceId, login: actor, expiresAt: { gt: new Date() },
+        staff: { enabled: true, role: { OR: [{ system: true }, { permissions: { has: "devices.manage" } }] } },
+      } })
+      if (!valid) forbidden()
+      await tx.device.update({ where: { id: deviceId }, data: {
+        name: deviceName, terminal: target ?? null, station, tokenHash: hashToken(token).toString("hex"),
+      } })
+      await tx.staffSession.deleteMany({ where: { deviceId } })
+      await tx.managementEvent.create({ data: { actor, deviceId, action: "Tela dedicada", target: deviceName, detail: assignment } })
+    })
+    ordersChanged()
+    return c.json({ token })
   })
 }

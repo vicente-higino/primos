@@ -39,7 +39,7 @@ npm run staff -- list
 npm run staff -- roles
 ```
 
-The CLI prints a generated password once. Give it privately to its owner. The last argument is a role name and defaults to Gerente. Use `npm run staff -- role leo Caixa` to move an account to another role, `npm run staff -- disable leo` to deactivate an account or `npm run staff -- reset leo` to issue a replacement password and re-enable it. Both invalidate existing sessions. General boards require staff login after pairing. Sessions last up to 12 hours and are stored per browser tab. Select **Sair** before changing operators. KDS pairing remains device-based.
+The CLI prints a generated password once. Give it privately to its owner. The last argument is a role name and defaults to Gerente. Use `npm run staff -- role leo Caixa` to move an account to another role, `npm run staff -- disable leo` to deactivate an account or `npm run staff -- reset leo` to issue a replacement password and re-enable it. Both invalidate existing sessions. Sign in on a new browser with the staff account. The first successful login registers the browser as a general device. Sessions last up to 12 hours and are stored per browser tab. Select **Sair** before changing operators. A single permitted screen opens automatically. With multiple screens, use **Escolha uma tela** at login, then the navigation buttons or the account menu → **Trocar tela**.
 
 Managers define roles in **Gestão → Funções** (see Manager-defined roles below). The four starting roles keep the access the fixed roles had before Milestone 39:
 
@@ -58,7 +58,7 @@ npm run db:start
 npm run dev
 ```
 
-Open the address printed by Vite. Pair new screens with the eight-digit code printed by the API, or show it in **Gestão → Dispositivos** with an account that can manage devices. Existing paired screens need the same browser origin to reuse their token. If port 3001 is occupied, add `API_PORT=3301` to `app/.env` before starting both processes. Stop the app before `npm run db:stop`. For external clusters, manage PostgreSQL independently.
+Open the address printed by Vite. Sign in with a staff account. Use the same browser profile and origin to keep its device registration. Existing registrations still work. If port 3001 is occupied, add `API_PORT=3301` to `app/.env` before starting both processes. Stop the app before `npm run db:stop`. For external clusters, manage PostgreSQL independently.
 
 For schema development use Prisma Migrate on a separate development database with shadow database access. Commit reviewed migrations and run `npm run db:generate` after schema changes. On-site, back up PostgreSQL before deploying pending migrations with `npm run db:deploy`.
 
@@ -86,13 +86,13 @@ $env:API_TLS_KEY_PATH = "C:\restaurant-certs\primos-key.pem"
 npm start
 ```
 
-Open `https://<the-certificate-name>:8443` from each tablet and pair it using the code printed by the server. The normal server refuses non-loopback binding without both TLS files. For production, a publicly trusted certificate for a domain you control plus local DNS avoids manually installing a CA on each compatible device. DNS-01 validation allows renewal without exposing the app publicly. Make sure the certificate authority is trusted by every device and that the restaurant firewall limits access to the restaurant network.
+Open `https://<the-certificate-name>:8443` from each tablet and sign in. The normal server refuses non-loopback binding without both TLS files. For production, a publicly trusted certificate for a domain you control plus local DNS avoids manually installing a CA on each compatible device. DNS-01 validation allows renewal without exposing the app publicly. Make sure the certificate authority is trusted by every device and that the restaurant firewall limits access to the restaurant network.
 
 ## Shared HTTP phone testing without certificates (Windows)
 
-With the local `db:start` cluster running, run `npm run build` and `npm run phone:http` in `app/`. For a Wi-Fi adapter use `npm run phone:http -- -InterfaceAlias Wi-Fi`. Stop other API processes first. Open the printed loopback URL on the PC and the LAN URL on the phone. Pair each browser using the same terminal code. Use a trusted private network without guest isolation.
+With the local `db:start` cluster running, run `npm run build` and `npm run phone:http` in `app/`. For a Wi-Fi adapter use `npm run phone:http -- -InterfaceAlias Wi-Fi`. Stop other API processes first. Open the printed loopback URL on the PC and the LAN URL on the phone. Sign in on each browser. Use a trusted private network without guest isolation.
 
-Use only fictional data. HTTP exposes pairing credentials and orders to network interception. The same process serves the PC and same-subnet phone clients on port 8088 of one private interface. Both use the configured DATABASE_URL, shared SSE notifications and persistent devices. Press Ctrl+C to stop. No database is created, seeded or dropped. Tokens from the previous disposable phone demo require another pairing.
+Use only fictional data. HTTP exposes staff credentials and orders to network interception. The same process serves the PC and same-subnet phone clients on port 8088 of one private interface. Both use the configured DATABASE_URL, shared SSE notifications and persistent devices. Press Ctrl+C to stop. No database is created, seeded or dropped. Tokens from the previous disposable phone demo require a new login.
 
 ## HTTPS phone testing over private Wi-Fi (Windows)
 
@@ -100,7 +100,7 @@ With PostgreSQL running, run `npm run build` and then `npm run phone` in `app/`.
 
 1. Connect the phone to the same trusted private network. Guest Wi-Fi may isolate devices.
 2. Transfer only the printed `Primos-Phone.crt` file over a trusted channel such as USB. Install it as a trusted test CA on the phone. Never share the server key or the data directory. The signing key is discarded after issuance.
-3. Open the printed HTTPS address and pair with the terminal code. Stop if the browser shows a certificate warning. If the address changes or the 30-day certificate expires, remove the old test CA and install the new one.
+3. Open the printed HTTPS address and sign in. Stop if the browser shows a certificate warning. If the address changes or the 30-day certificate expires, remove the old test CA and install the new one.
 4. Press Ctrl+C to stop serving and remove the test CA from the phone when finished. This command leaves the default localhost configuration unchanged.
 
 ## Touch controls (Milestone 23)
@@ -114,25 +114,25 @@ With PostgreSQL running, run `npm run build` and then `npm run phone` in `app/`.
 
 After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/` before restarting the server.
 
-1. Open the same server address in two separate browser profiles or devices. Pair one as **Painel geral de pedidos** for order entry.
-2. On the kitchen device choose **Função desta tela** and select **KDS · Chapa**, **Fritura**, **Bebidas**, **Cachorro-quente**, **Pizza** or **Embalagem**. Enter the terminal pairing code. Use **Tela cheia** where supported. Browser fullscreen may require another tap after reload.
+1. Open the same server address in two separate browser profiles or devices. Sign in and choose **Pedidos** for order entry.
+2. On the kitchen device sign in as a manager, tap **Configurar tela dedicada** and enter a device name. Under **Função desta tela**, open the list and select **KDS · Chapa**, **Fritura**, **Bebidas**, **Cachorro-quente**, **Pizza** or **Embalagem**. Confirm with **Ativar**. Use **Tela cheia** where supported. Browser fullscreen may require another tap after reload.
 3. Work from the earliest deadline. Tap **Iniciar preparo**, then **Marcar como pronto**. Packing shows which stations must finish first. Offline screens pause actions and reload the queue after reconnecting.
 
-The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke it under **Gestão → Dispositivos** or from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system. Anyone with the server pairing code can register a new general board. A manager can show it under **Gestão → Dispositivos → Mostrar código**, and **Trocar código** replaces it at once until the next restart. Screens already paired keep working.
+The server stores the station assignment. KDS and Totem reopen without staff login. Only the assigned actions are available through the device credential. This does not lock the operating system.
 
 ## Dedicated order screens (Milestone 22)
 
-After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/`, then restart the API. Use one browser profile per assignment. Under **Função desta tela**, choose the station, give the device a recognizable name and enter the server pairing code. Keep that code with the manager.
+After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run build` in `app/`, then restart the API. Use one browser profile per assignment. A manager with **Gerenciar dispositivos** can choose **Configurar tela dedicada** on the screen picker or under **Gestão → Dispositivos**. Name this browser, choose its function and tap **Ativar**. This rotates the device credential and ends all staff sessions on that device.
 
 | Screen | Access | Workflow |
 | --- | --- | --- |
 | **Caixa** | Cashier or manager | Use **Novo pedido → Dados → Tipo** to choose **Consumo no local** (default), **Retirada** or **Entrega**. Delivery orders enter the Entregas queue. Orders payable at the counter are selected for payment. The drawer owner or any manager can take payment. |
 | **Delivery** | Attendant, cashier or manager | Use **Nova entrega** to enter contact details, address, fee, timing and payment arrangement. Choose products and submit. Track preparation and dispatch through the courier queue. Settle payments at Caixa. |
-| **Totem de autoatendimento** | Paired device only | Choose **Comer aqui** or **Para levar**, customize items and tap **Confirmar pedido**. The order goes to the kitchen unpaid. Give the displayed number to Caixa for manual payment. |
+| **Totem de autoatendimento** | Dedicated device only | Choose **Comer aqui** or **Para levar**, customize items and tap **Confirmar pedido**. The order goes to the kitchen unpaid. Give the displayed number to Caixa for manual payment. |
 
 The kiosk uses published Totem prices with the menu base price as fallback. **Cancelar** allows clearing the current cart. After 75 seconds of inactivity a prompt appears for 15 seconds before clearing the cart. A successful submission clears the cart immediately and shows a receipt for 20 seconds. If confirmation is interrupted, use **Tentar novamente** to recover the same order number. After a reload or timeout, check with Caixa before entering a replacement order.
 
-Reloading preserves the station assignment. On another general screen, a manager can use **Gestão → Dispositivos → Revogar tela** before pairing a different function. Use **Tela cheia** on supported browsers. A customer-facing device still needs browser or operating system kiosk controls for physical lockdown.
+Reloading preserves the station assignment. On another general screen, a manager can use **Gestão → Dispositivos → Revogar tela** to release it, then sign in again on the released browser to choose a new function. Use **Tela cheia** on supported browsers. A customer-facing device still needs browser or operating system kiosk controls for physical lockdown.
 
 ## Recipes and demand (Milestone 13)
 
@@ -169,7 +169,7 @@ On a paired general board, use **Pedidos** to create orders, search by number, n
 
 Use **Cozinha** to start and finish individual station tickets. Station counts include blocked packing tickets. The workload indicator compares unblocked tasks, including work in progress. Available tickets appear by earliest deadline, followed by blocked packing. A single order may have several tickets. The displayed age starts at order entry.
 
-Both tabs share the same device permissions. Pair a separate KDS for server-enforced station restrictions.
+Both tabs share the same device permissions. Set up a separate KDS for server-enforced station restrictions.
 
 ## Caixa (Milestone 17)
 
@@ -197,7 +197,7 @@ Sign in on a general board as a manager and select **Gestão**. Staff accounts, 
 - **Hoje** shows daily sales by tender, open orders, overdue station tasks and current drawer status. Receipts count on their original payment date in America/Sao_Paulo. Reversed receipts are excluded. Drawer float, deposits and withdrawals affect expected physical cash only. The dashboard updates with live order snapshots.
 - **Turnos** opens read-only statements for the active drawer and closed shifts. Use **Caixa** for corrections.
 - **Equipe** creates accounts, changes roles, resets passwords, disables accounts and reactivates them with a new password. For creation, reset or reactivation, enter 8–128 characters in **Nova senha** or tap **Gerar senha aleatória** to generate an editable password. Leaving the field blank generates one on confirmation. Share generated passwords privately before closing the result. A change to an existing account signs it out across devices. Another manager must edit your account. The server CLI remains available for recovery.
-- **Dispositivos** lists pairings and unexpired sessions, including tabs that may have closed. Ending a session keeps the device paired. Revoking the device ends its sessions and requires pairing again. Rename a screen to identify its location. Use another screen to revoke the current device.
+- **Dispositivos** lists registered browsers and unexpired sessions, including tabs that may have closed. Ending a session keeps the device paired. Revoking the device ends its sessions and removes its assignment. Staff can register it again by signing in. Disable the account to block future logins. Rename a screen to identify its location. Use another screen to revoke the current device.
 - **Registro** shows the 50 most recent access changes with actor, target and time. Terminal commands and pairing-code registrations are labeled by source because they have no signed-in operator. Earlier actions are not backfilled.
 
 ### Manager-defined roles (Milestone 39)
@@ -208,7 +208,7 @@ Sign in on a general board as a manager and select **Gestão**. Staff accounts, 
 - At least one active account must be able to manage the team. Nobody can edit their own account or the role they use.
 - Granting a sensitive permission (cancel, refund, cash corrections, team or device management) requires an extra confirmation.
 - A role in use can be archived: no new assignments, and current holders keep access until moved. Only unused roles can be deleted.
-- A role without **Ver pedidos e clientes** opens only the customer-free kitchen board. Give it that permission to reach Caixa, Estoque or Gestão.
+- Without **Ver pedidos e clientes**, roles can open their own courier or kitchen board and any permitted Gestão sections. Caixa, Entregas, Cardápio and Estoque require order visibility.
 - Dedicated terminals still narrow access. Caixa terminals need **Operar o próprio caixa**. Delivery terminals need **Registrar pedidos** and **Despachar entregas**.
 - **Registro** records role creation, renames, permission changes as added and removed lists, archiving, deletion and account moves.
 
@@ -277,18 +277,18 @@ Run `node --test tests/*.test.ts` in `app/` to check the original listing, choic
 - Packing stays blocked until every assigned prep station is ready. Packaged sweets can go directly to Packing.
 - Order progression from new to preparing to ready to completed.
 - Elapsed time, promised time, and overdue indicators.
-- Per-device pairing tokens; the setup code is printed at server start.
+- Per-browser device credentials. The legacy pairing API still accepts the code printed at startup, including for dedicated assignments. Keep it private. The staff interface no longer uses it.
 - Device list/revocation from the server computer: `npm run devices -- list` and `npm run devices -- revoke <device-id>`.
 
 ## Live updates
 
 Run one local API process for all screens. Each paired screen opens an authenticated SSE stream at `/api/events`. A connection or change notification triggers a fresh order snapshot. Writes still use HTTP. The stream carries no order details. Direct database edits and writes from a second process do not trigger notifications.
 
-Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 40 seconds of silence the board disables editing and retries automatically, with delays from 1 to 15 seconds. A successful snapshot restores editing. Unpaired screens still check server health every five seconds.
+Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 40 seconds of silence the board disables editing and retries automatically, with delays from 1 to 15 seconds. A successful snapshot restores editing.
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. Pairing creates a per-browser token for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Channel, payment and fiscal integrations remain future work. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Staff login registers a browser for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Channel, payment and fiscal integrations remain future work. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 

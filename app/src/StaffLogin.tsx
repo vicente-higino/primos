@@ -11,6 +11,8 @@ export default function StaffLogin() {
   const [error, setError] = useState("")
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
+    setError("")
     const fields = new FormData(event.currentTarget)
     setBusy(true)
     setVisible(false)
@@ -23,11 +25,11 @@ export default function StaffLogin() {
         window.location.reload()
         return
       }
-      setError(reason instanceof Error ? reason.message : "Falha ao entrar.")
+      setError(reason instanceof ApiError ? reason.message : "Confira a conexão e o armazenamento deste navegador.")
       setBusy(false)
     }
   }
-  return <ScreenCard header={<><Brand /> Tela pareada</>}>
+  return <ScreenCard header={<Brand />}>
     <Typography variant="h1">Entrar no turno</Typography>
     <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-[18px] short:gap-3">
       <Field label="Usuário" name="login" required autoComplete="username"

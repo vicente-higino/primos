@@ -15,6 +15,8 @@ test("dedicated devices narrow staff permissions even for managers", () => {
   assert.equal(canSignIn("Cashier", { permissions: [...cashier.permissions] }), true)
   assert.equal(canSignIn("Delivery", { permissions: [...attendant.permissions] }), true)
   assert.equal(canSignIn("Delivery", { permissions: [...kitchen.permissions] }), false)
+  assert.equal(canSignIn("Cashier", { permissions: ["cash.operate"] }), false)
+  assert.equal(canSignIn("Delivery", { permissions: ["orders.create", "delivery.dispatch"] }), false)
   assert.equal(canSignIn("Kiosk", all), false)
   for (const terminal of ["Cashier", "Delivery", "Kiosk"] as const) {
     assert.equal(terminalAllows(terminal, "POST", "/api/orders"), true)

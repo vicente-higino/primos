@@ -1,0 +1,38 @@
+import { expect, test, type Locator } from "@playwright/test"
+import { session } from "./session"
+
+test("staff first, switch screens and dedicate this browser", async ({ page, hasTouch }, info) => {
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  async function login(user: string, secret: string) {
+    await page.getByLabel("Usuário").fill(user)
+    await page.getByLabel("Senha", { exact: true }).fill(secret)
+    await tap(button("Entrar"))
+  }
+  await page.goto("/")
+  await login("cook", session.cook)
+  await expect(page.getByRole("heading", { name: "Cozinha", exact: true })).toBeVisible()
+  await expect(button("Gestão")).toHaveCount(0)
+  await tap(page.getByRole("button", { name: /^cook/ }))
+  await expect(button("Trocar tela")).toHaveCount(0)
+  await tap(button("Sair"))
+  await login(session.login, session.secret)
+  const chooser = page.getByRole("navigation", { name: "Telas disponíveis" })
+  await expect(chooser).toBeVisible()
+  await page.screenshot({ path: info.outputPath("screens.png"), fullPage: true })
+  await tap(button("Pedidos"))
+  await tap(page.getByRole("button", { name: /^gerente/ }))
+  await tap(button("Trocar tela"))
+  await expect(chooser).toBeVisible()
+  await tap(button("Configurar tela dedicada"))
+  await page.getByLabel("Nome do dispositivo").fill("Cozinha teste")
+  await page.getByLabel("Função desta tela").selectOption("Grill")
+  await page.screenshot({ path: info.outputPath("dedicate.png"), fullPage: true })
+  await tap(button("Ativar KDS · Chapa"))
+  const station = page.getByRole("heading", { name: "Chapa", exact: true })
+  await expect(station).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem("primos-staff"))).toBeNull()
+  await page.reload()
+  await expect(station).toBeVisible()
+  await expect(button("Gestão")).toHaveCount(0)
+})

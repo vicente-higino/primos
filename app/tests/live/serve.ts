@@ -7,12 +7,14 @@ import assert from "node:assert/strict"
 import { changeOrder, saveOrder } from "../../server/orders.ts"
 import { db } from "../../server/db.ts"
 import { audit, manager, sale, setup } from "../operations.ts"
+import { manage, roleByName } from "../../server/manager.ts"
 import { recordCash } from "../../server/cash.ts"
 
 export const livePorts = { api: 35651, web: 5298 }
 export const sessionFile = "node_modules/.tmp/live/session.json"
 
 const secret = await setup()
+const cook = await manage({ action: "add", login: "cook", roleId: await roleByName("Cozinha") }, "terminal")
 async function ready(paid = false) {
   const order = await saveOrder(await sale(), audit, false)
   if (paid) await recordCash({ action: "pay", orderId: order.id, method: "pix", shiftId: 1 }, manager, audit.deviceId)
@@ -49,7 +51,7 @@ const pairingCode = await new Promise<string>((found, fail) => {
 assert.ok(pairingCode, "API did not print a pairing code")
 mkdirSync("node_modules/.tmp/live", { recursive: true })
 // Test credentials for this disposable database only; the folder is ignored by Git.
-writeFileSync(sessionFile, JSON.stringify({ pairingCode, secret, login: audit.actor, orders, draft }))
+writeFileSync(sessionFile, JSON.stringify({ secret, cook: cook.secret, login: audit.actor, orders, draft }))
 
 // A production build served by `vite preview`, as staff would run it. The dev server's dependency optimizer held
 // requests for about a minute on a cold cache. Vite runs in its own processes, apart from the server modules.

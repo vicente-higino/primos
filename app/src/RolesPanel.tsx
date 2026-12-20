@@ -13,7 +13,7 @@ type Props = { data: ManagerData; roleId: number; online: boolean; refresh: () =
 type Draft = { id?: number; version?: number; name: string; permissions: Permission[] }
 
 const sensitive = permissionList.filter(p => "sensitive" in catalog[p] && catalog[p].sensitive)
-const outsideQueue: Permission[] = ["stock.manage", "menu.edit", "reports.view", "staff.manage", "devices.manage", "audit.view", "delivery.dispatch", "cash.operate"]
+const outsideQueue: Permission[] = ["stock.manage", "menu.edit", "delivery.dispatch", "cash.operate"]
 
 function Editor({ draft, original, online, close, saved }: {
   draft: Draft; original?: RoleSummary; online: boolean; close: () => void; saved: () => void
@@ -75,7 +75,7 @@ function Editor({ draft, original, online, close, saved }: {
         </fieldset>)}
       </div>
       <div className="grid max-h-[40dvh] gap-2 overflow-auto border-0 border-t border-solid border-rule px-[18px] py-2.5 max-[660px]:px-3">
-        {queueless && <p className="text-[.94rem] text-warning">Sem “Ver pedidos e clientes”, esta função abre apenas a cozinha.</p>}
+        {queueless && <p className="text-[.94rem] text-warning">Caixa, Entregas, Cardápio e Estoque também exigem “Ver pedidos e clientes”.</p>}
         {risky.length > 0 && <label className={checkLabel}>
           <Checkbox color="error" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />
           <span>Confirmo que esta função pode: <b>{risky.map(p => catalog[p].label).join(", ")}</b>.</span>

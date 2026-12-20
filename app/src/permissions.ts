@@ -34,7 +34,7 @@ export const catalog = {
   "reports.view": { area: "management", label: "Ver o painel do gerente", description: "Vendas, custos agregados, resultado parcial, situação da operação e turnos fechados." },
   "staff.manage": { area: "management", label: "Gerenciar equipe e funções", description: "Criar contas, redefinir senhas e definir o que cada função pode fazer.", sensitive: true },
   "printers.manage": { area: "management", label: "Gerenciar impressoras", description: "Configurar destinos e consultar ou repetir vias com dados de clientes e do caixa.", sensitive: true },
-  "devices.manage": { area: "management", label: "Gerenciar telas pareadas", description: "Renomear e revogar telas e encerrar sessões.", sensitive: true },
+  "devices.manage": { area: "management", label: "Gerenciar dispositivos", description: "Configurar telas dedicadas, renomear e revogar dispositivos e encerrar sessões.", sensitive: true },
   "audit.view": { area: "management", label: "Ver o registro de alterações", description: "Histórico de alterações de acesso." },
 } as const satisfies Record<string, Entry>
 

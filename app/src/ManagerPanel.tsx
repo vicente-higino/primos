@@ -33,7 +33,8 @@ const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Pa
 const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Impressoras", "Registro"] as const
 const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Impressoras: "printers.manage", Registro: "audit.view" } as const
 
-function Overview({ data, orders, drawer, clock, open }: Props & { clock: number; data: NonNullable<ManagerData["report"]> }) {
+function Overview({ data, orders, drawer, clock, open, staff }: Props & { clock: number; data: NonNullable<ManagerData["report"]> }) {
+  const access = permissions(staff)
   const queue = kitchenQueue(orders)
   const overdue = queue.filter(item => timeUntil(item.order.promisedAt, clock) < 0)
   const ready = orders.filter(order => order.status === "ready" && (!order.delivery || ["waiting", "assigned"].includes(order.delivery.state))).length
@@ -56,7 +57,7 @@ function Overview({ data, orders, drawer, clock, open }: Props & { clock: number
         <div className={managementRow}>Dinheiro esperado <b>#{active.id} · {active.openedBy}</b></div>
         <div className={managementRow}>Fundo inicial <b>{money(active.opening)}</b></div>
       </> : <p>{drawer ? "Último turno #" + drawer.id + " · Diferença " + money(drawer.difference ?? 0) : "Nenhum turno registrado."}</p>}
-      <Button onClick={() => open("cash")}>Ver caixa</Button>
+      {access["orders.view"] && (access["cash.operate"] || access["cash.allShifts"]) && <Button onClick={() => open("cash")}>Ver caixa</Button>}
     </section>
     <section className={card}>
       <div className={managementRow}><Typography variant="h2">Pedidos em aberto</Typography><strong>{orders.length}</strong></div>
@@ -64,7 +65,7 @@ function Overview({ data, orders, drawer, clock, open }: Props & { clock: number
       {dispatched > 0 && <div className={managementRow}>Em rota <b>{dispatched}</b></div>}
       {pending > 0 && <div className={managementRow}>Acertos pendentes <b>{pending}</b></div>}
       <div className={managementRow}>A receber <b>{orders.filter(o => !o.paid).length}</b></div>
-      <Button onClick={() => open("orders")}>Ver pedidos</Button>
+      {access["orders.view"] && <Button onClick={() => open("orders")}>Ver pedidos</Button>}
     </section>
     <section className={card}>
       <div className={managementRow}><Typography variant="h2">Tarefas em atraso</Typography><strong className={overdue.length ? "text-danger" : ""}>{overdue.length}</strong></div>
@@ -77,7 +78,7 @@ function Overview({ data, orders, drawer, clock, open }: Props & { clock: number
           <b>#{tasks[0].order.number} · {-timeUntil(tasks[0].order.promisedAt, clock)} min</b>
         </div>
       })}
-      <Button onClick={() => open("kitchen")}>Ver cozinha</Button>
+      {access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && <Button onClick={() => open("kitchen")}>Ver cozinha</Button>}
     </section>
   </div>
 }

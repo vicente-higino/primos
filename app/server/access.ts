@@ -1,7 +1,7 @@
 import { canSignIn, type Terminal } from "../src/terminals.ts"
 import { resolvePermissions } from "../src/permissions.ts"
 import type { Employee } from "../src/staff.ts"
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto"
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto"
 import { db } from "./db.ts"
 
 function derive(secret: string, salt: string) {
@@ -28,21 +28,35 @@ function digest(token: string) {
   return createHash("sha256").update(token).digest("hex")
 }
 
-export async function signIn(deviceId: string, login: string, secret: string, terminal: Terminal | null) {
+export async function signIn(existingId: string | null, login: string, secret: string, terminal: Terminal | null) {
   const user = await db.staff.findUnique({ where: { login }, include: { role: { select: { permissions: true, system: true } } } })
   const [salt, stored] = user?.secretHash.split(".") ?? ["unknown", ""]
   const key = await derive(secret, salt)
   if (!user?.enabled || !canSignIn(terminal, { permissions: resolvePermissions(user.role.permissions, user.role.system) }) || !timingSafeEqual(key, Buffer.from(stored, "hex"))) return null
   const token = randomBytes(32).toString("base64url")
+  const deviceId = existingId ?? randomUUID()
+  const deviceToken = existingId ? undefined : randomBytes(32).toString("base64url")
   const expiresAt = new Date(Date.now() + 12 * 3600_000)
   await db.$transaction(async tx => {
     const rows = await tx.$queryRaw<{ secretHash: string }[]>`SELECT "secretHash" FROM "Staff"
       WHERE login = ${login} AND enabled FOR UPDATE`
     if (rows[0]?.secretHash !== user.secretHash) throw new Error("Account changed")
+    if (existingId) {
+      // Serialize with assignment so an in-flight login cannot outlive a switch.
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Device"
+        WHERE id = ${existingId} AND station IS NULL AND terminal::text IS NOT DISTINCT FROM ${terminal} FOR UPDATE`
+      if (!locked.length) throw new Error("Device changed")
+    }
+    if (deviceToken) {
+      const name = "Tela " + deviceId.slice(0, 8)
+      await tx.device.create({ data: { id: deviceId, name, tokenHash: digest(deviceToken) } })
+      await tx.managementEvent.create({ data: { actor: login, deviceId, action: "Tela registrada", target: name, detail: deviceId } })
+    }
     await tx.staffSession.deleteMany({ where: { expiresAt: { lte: new Date() } } })
     await tx.staffSession.create({ data: { hash: digest(token), login, deviceId, expiresAt } })
+    await tx.managementEvent.create({ data: { actor: login, deviceId, action: "Sessão iniciada", target: login, detail: deviceId } })
   })
-  return { token, expiresAt }
+  return { token, expiresAt, deviceToken }
 }
 
 export async function employee(deviceId: string, token: string) {

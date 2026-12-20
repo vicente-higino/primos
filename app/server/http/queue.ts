@@ -25,12 +25,14 @@ export function registerQueue(app: Api) {
       const { version } = await db.menuRevision.findFirstOrThrow({ orderBy: { version: "desc" }, select: { version: true } })
       return c.json({ terminal, version, stockVersion })
     }
-    const rows = assigned ? await stationQueue(assigned) : await listOrders(terminal === "Delivery")
+    const visible = assigned || access?.["orders.view"] || access?.["kitchen.view"] || access?.["delivery.own"]
+    const rows = !visible ? [] : assigned ? await stationQueue(assigned) : await listOrders(terminal === "Delivery")
     // Courier screen: only this courier's open deliveries, without order history, receipts or other customers.
     const own = staff && !access?.["orders.view"] && access?.["delivery.own"]
       ? await db.courier.findUnique({ where: { login: staff.login } }) : null
     const orders = own ? rows.filter(o => !o.canceled && o.status !== "completed" && o.delivery?.courierId === own.id
         && ["assigned", "dispatched", "failed"].includes(o.delivery.state)).map(courierView)
+      : staff && !access?.["orders.view"] && (!access?.["kitchen.view"] || access["delivery.own"]) ? []
       : staff && !access?.["orders.view"] ? rows.filter(o => !o.canceled && (o.status === "new" || o.status === "preparing")).map(kitchenView) : rows
     if (c.req.path === "/api/orders") return c.json(orders)
     const version = assigned || !access?.["orders.view"] ? null : (await db.menuRevision.findFirstOrThrow({
@@ -40,7 +42,7 @@ export function registerQueue(app: Api) {
     const couriers = own ? [{ id: own.id, name: own.name, active: own.active }] : access?.["orders.view"] ? (await db.courier.findMany({ orderBy: { name: "asc" } }))
       .map(({ archivedAt, payPerDelivery, login, ...courier }) => ({ ...courier, archived: archivedAt !== null, pay: payPerDelivery?.toNumber() ?? null,
         login: access["delivery.couriers"] ? login : undefined })) : []
-    const changes = await db.orderCorrection.findMany({
+    const changes = !visible || (!access?.["orders.view"] && access?.["delivery.own"]) ? [] : await db.orderCorrection.findMany({
       where: { action: { in: ["cancel", "edit"] }, createdAt: { gt: new Date(Date.now() - 300000) },
         order: assigned ? { stationTasks: { some: { station: assigned } } } : terminal === "Delivery" ? { delivery: { isNot: null } } : {} },
       select: { action: true, order: { select: { number: true, orderType: true } } },

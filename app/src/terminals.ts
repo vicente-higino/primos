@@ -12,6 +12,7 @@ export function canSignIn(terminal: Terminal | null, staff: Pick<Employee, "perm
   if (!terminal) return true
   if (terminal === "Kiosk") return false
   const has = (permission: Employee["permissions"][number]) => staff.permissions.includes(permission)
+  if (!has("orders.view")) return false
   if (terminal === "Cashier") return has("cash.operate")
   return has("orders.create") && has("delivery.dispatch")
 }

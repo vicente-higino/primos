@@ -1,7 +1,7 @@
 import type { KitchenLoad, TimesFilter, TimesReport } from "./times"
 import type { AddressMatch, AddressRequest } from "./addresses"
 import type { DeliveryPlan } from "./areas"
-import { terminals, type Terminal } from "./terminals"
+import type { Terminal } from "./terminals"
 import type { Courier, DeliveryCommand } from "./delivery"
 import type { ManagerData, ManagementCommand } from "./manager"
 import type { CashCommand, Drawer } from "./cash"
@@ -13,10 +13,12 @@ function staffHeaders(): Record<string, string> {
 }
 
 export async function login(login: string, secret: string) {
-  const { token } = await request<{ token: string }>("/api/session", {
+  const { token, deviceToken } = await request<{ token: string; deviceToken?: string }>("/api/session", {
     method: "POST", body: JSON.stringify({ login, secret }),
   })
+  if (deviceToken) localStorage.setItem(deviceTokenKey, deviceToken)
   sessionStorage.setItem(sessionKey, token)
+  history.replaceState(null, "", "#/telas")
 }
 
 export function logout() {
@@ -84,21 +86,23 @@ export function getServerHealth(): Promise<{ ok: boolean; database: string; demo
   return request<{ ok: boolean; database: string; demo: boolean }>("/api/health", undefined, false)
 }
 
-export async function pairDevice(pairingCode: string, deviceName: string, assignment: Station | Terminal | null): Promise<void> {
-  const terminal = terminals.find(value => value === assignment)
-  if (terminal && !(await getServerHealth()).terminals?.includes(terminal)) {
-    throw new Error("Reinicie o servidor local para habilitar as novas telas.")
+export async function dedicate(deviceName: string, assignment: Station | Terminal) {
+  const { token } = await request<{ token: string }>("/api/device/dedicate", {
+    method: "POST", body: JSON.stringify({ deviceName, assignment }),
+  })
+  sessionStorage.removeItem(sessionKey)
+  localStorage.setItem(deviceTokenKey, token)
+  history.replaceState(null, "", location.pathname)
+  location.reload()
+}
+
+// A different tab may have dedicated or revoked this browser.
+export function watchDevice() {
+  const changed = (event: StorageEvent) => {
+    if (event.key === deviceTokenKey || event.key === null) location.reload()
   }
-  const station = terminal ? null : assignment
-  const result = await request<{ token: string }>("/api/pair", {
-    method: "POST",
-    body: JSON.stringify({ pairingCode, deviceName, station, terminal }),
-  }, false)
-  try {
-    localStorage.setItem(deviceTokenKey, result.token)
-  } catch {
-    throw new Error("Este navegador não permite salvar o pareamento. Ative o armazenamento local e tente novamente.")
-  }
+  window.addEventListener("storage", changed)
+  return () => window.removeEventListener("storage", changed)
 }
 
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
@@ -115,6 +119,12 @@ export function watchOrders(
   onLocked: () => void,
   onUnauthorized: () => void,
 ): () => void {
+  const initialDevice = storedDeviceToken()
+  function rejected() {
+    // A late failure from an old stream must not erase a replacement credential.
+    if (initialDevice === storedDeviceToken()) onUnauthorized()
+    else location.reload()
+  }
   let menu: Menu | null = null
   let stopped = false
   let delay = 1000
@@ -134,7 +144,7 @@ export function watchOrders(
       })
       if (stopped) return
       if (response.status === 428) return onLocked()
-      if (response.status === 401) return onUnauthorized()
+      if (response.status === 401) return rejected()
       if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
         throw new Error("Fluxo de pedidos indisponível")
       }
@@ -163,7 +173,7 @@ export function watchOrders(
       }
     } catch (error) {
       if (!stopped && error instanceof ApiError && error.status === 428) return onLocked()
-      if (!stopped && error instanceof ApiError && error.status === 401) return onUnauthorized()
+      if (!stopped && error instanceof ApiError && error.status === 401) return rejected()
     } finally {
       window.clearTimeout(watchdog)
       controller.abort()
@@ -248,14 +258,6 @@ export function getTimes(filter: TimesFilter, signal: AbortSignal) {
 
 export function changeAccess(command: ManagementCommand) {
   return request<{ secret?: string }>("/api/manager", { method: "POST", body: JSON.stringify(command) })
-}
-
-export function revealPairingCode() {
-  return request<{ pairingCode: string }>("/api/manager/pairing", { method: "POST" })
-}
-
-export function rotatePairingCode() {
-  return request<{ pairingCode: string }>("/api/manager/pairing/rotate", { method: "POST" })
 }
 
 export function deliveryCommand(command: DeliveryCommand) {

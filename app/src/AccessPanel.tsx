@@ -1,8 +1,9 @@
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { terminalLabels } from "./terminals"
-import { useEffect, useState, type FormEvent } from "react"
-import { changeAccess, revealPairingCode, rotatePairingCode } from "./api"
+import { useState, type FormEvent } from "react"
+import DedicatedButton from "./DedicatedButton"
+import { changeAccess } from "./api"
 import type { ManagementCommand, ManagerData, RoleSummary } from "./manager"
 import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
@@ -97,49 +98,6 @@ function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "on
 }
 
 // The code stays on screen for two minutes at most. Each reveal and each new code is recorded in Registro.
-function PairingCode({ online }: { online: boolean }) {
-  const [code, setCode] = useState("")
-  const [busy, setBusy] = useState<"show" | "rotate" | "">("")
-  const [rotated, setRotated] = useState(false)
-  const [error, setError] = useState("")
-  useEffect(() => {
-    if (!code) return
-    const timer = setTimeout(() => { setCode(""); setRotated(false) }, 120_000)
-    return () => clearTimeout(timer)
-  }, [code])
-  async function load(kind: "show" | "rotate") {
-    setBusy(kind)
-    setError("")
-    try {
-      setCode((await (kind === "show" ? revealPairingCode() : rotatePairingCode())).pairingCode)
-      setRotated(kind === "rotate")
-    }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível carregar o código.") }
-    finally { setBusy("") }
-  }
-  const hide = () => { setCode(""); setRotated(false) }
-  return <section className={`${managementPanel} mb-5`} aria-labelledby="pairing-title">
-    <div className={managementRow}>
-      <div>
-        <Typography variant="h2" id="pairing-title">Parear nova tela</Typography>
-      </div>
-      <div className="flex flex-wrap gap-3 max-[760px]:w-full max-[760px]:[&>button]:flex-[1_1_160px]">
-        <Button className="min-h-12" disabled={!online || !!busy} onClick={() => load("rotate")}>{busy === "rotate" ? "Trocando…" : "Trocar código"}</Button>
-        {code ? <Button className="min-h-12" onClick={hide}>Ocultar código</Button>
-          : <Button className="min-h-12" variant="contained" color="primary" disabled={!online || !!busy} onClick={() => load("show")}>{busy === "show" ? "Carregando…" : "Mostrar código"}</Button>}
-      </div>
-    </div>
-    {code && <>
-      <output aria-label="Código de pareamento" className="mt-4 block select-all bg-[#edf0eb] p-3.5 font-mono text-[clamp(2rem,7vw,3rem)] tabular-nums tracking-[.12em]">
-        {code.slice(0, 4)} {code.slice(4)}
-      </output>
-      {rotated && <p role="status" className="font-semibold text-ok">Código novo. O anterior não funciona mais.</p>}
-    </>}
-    {!online && <p role="status">Aguarde a reconexão para usar o código.</p>}
-    {error && <p role="alert" className="text-danger">{error}</p>}
-  </section>
-}
-
 export default function AccessPanel({ page, data, login, online, refresh }: Props) {
   const [prompt, ask] = useState<Prompt>()
   const [search, setSearch] = useState("")
@@ -168,7 +126,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
     {!data.events?.length && <p>Nenhuma alteração registrada.</p>}
   </section>
   return <>
-    {page === "Dispositivos" && <PairingCode online={online} />}
+    {page === "Dispositivos" && <DedicatedButton online={online} />}
     <fieldset className={managementPanel} disabled={!online}>
       {page === "Equipe" ? <>
         <div className={managementRow}>
@@ -195,7 +153,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
           </div>}
         </div>)}
       </> : <>
-        <Typography variant="h2">Telas pareadas</Typography>
+        <Typography variant="h2">Dispositivos registrados</Typography>
         {filter}
         {devices.map(device => <div key={device.id} className="border-0 border-t border-solid border-rule py-3.5">
           <div className={managementRow}>
@@ -205,14 +163,14 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
             <div className={rowActions}>
               <Button onClick={() => ask({ title: "Renomear dispositivo", description: "",
                 command: { action: "rename", id: device.id, name: device.name } })}>Renomear</Button>
-              {!device.current && <Button color="error" className="ms-2 max-[760px]:ms-0 max-[760px]:mt-1.5" onClick={() => ask({ title: "Revogar " + device.name + "?", description: "O dispositivo perderá o acesso até um novo pareamento.",
+              {!device.current && <Button color="error" className="ms-2 max-[760px]:ms-0 max-[760px]:mt-1.5" onClick={() => ask({ title: "Revogar " + device.name + "?", description: "A função dedicada será removida e todas as sessões serão encerradas. Um novo login poderá registrar a tela novamente.",
                 command: { action: "revokeDevice", id: device.id } })}>Revogar tela</Button>}
             </div>
           </div>
           {device.logins.map(session => <div key={session.id} className={`${managementRow} ml-4 text-[.94rem] max-[760px]:ml-0`}>
             <span>{session.login} · #{session.id}<small>Expira em {when(session.expiresAt)}</small></span>
             {session.current ? <b>Sessão atual</b> : <Button color="error" onClick={() => ask({ title: "Encerrar sessão de " + session.login + "?",
-              description: device.name + " continuará pareada. Será preciso entrar novamente.",
+              description: device.name + " continuará registrada. Será preciso entrar novamente.",
               command: { action: "revokeSession", id: session.id } })}>Encerrar sessão</Button>}
           </div>)}
         </div>)}

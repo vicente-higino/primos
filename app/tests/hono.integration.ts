@@ -51,6 +51,43 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     for (const path of ["manager", "manager/finance", "printers", "printers/jobs/1", "printers/alerts", "printers/windows", "inventory", "menu", "cash/history"]) {
       assert.equal((await app.request("/api/" + path, { headers: cook })).status, 403, path)
     }
+    const credentials = { login: manager.login, secret }
+    const count = await db.device.count()
+    assert.equal((await post("session", {}, { ...credentials, secret: "wrong" })).status, 403)
+    assert.equal((await post("session", { authorization: "Bearer invalid" }, credentials)).status, 401)
+    assert.equal(await db.device.count(), count)
+    const first = await post("session", {}, { ...credentials, station: "Grill", terminal: "Kiosk" })
+    assert.equal(first.status, 200)
+    const { deviceToken, token } = await first.json()
+    const enrolled = { authorization: "Bearer " + deviceToken, "x-staff-session": token }
+    assert.equal((await app.request("/api/manager", { headers: enrolled })).status, 200)
+    const setupScreen = { deviceName: "Balcão", assignment: "Cashier" }
+    assert.equal((await post("device/dedicate", cook, setupScreen)).status, 403)
+    assert.equal((await post("device/dedicate", enrolled, { ...setupScreen, assignment: "Other" })).status, 400)
+    const assigned = await post("device/dedicate", enrolled, setupScreen)
+    assert.equal(assigned.status, 200)
+    const fixed = { authorization: "Bearer " + (await assigned.json()).token }
+    assert.equal((await app.request("/api/queue", { headers: enrolled })).status, 401)
+    assert.equal((await app.request("/api/queue", { headers: { ...enrolled, ...fixed } })).status, 428)
+    const cashier = await login(fixed, manager.login, secret)
+    assert.equal((await post("device/dedicate", cashier, setupScreen)).status, 403)
+    assert.equal((await app.request("/api/manager", { headers: cashier })).status, 403)
+    for (const assignment of ["Delivery", "Kiosk", "Grill"]) {
+      const fresh = await (await post("session", {}, credentials)).json()
+      const headers = { authorization: "Bearer " + fresh.deviceToken, "x-staff-session": fresh.token }
+      const result = await post("device/dedicate", headers, { assignment, deviceName: assignment })
+      assert.equal(result.status, 200)
+      const device = { authorization: "Bearer " + (await result.json()).token }
+      const assignedHeaders = assignment === "Delivery" ? await login(device, manager.login, secret) : device
+      const snapshot = await app.request("/api/queue", { headers: assignedHeaders })
+      assert.equal(snapshot.status, 200)
+      const queue = await snapshot.json()
+      assert.equal(queue.station ?? queue.terminal, assignment)
+      assert.equal((await app.request("/api/manager", { headers: assignedHeaders })).status, 403)
+      const { id } = await db.device.findFirstOrThrow({ where: { name: assignment } })
+      assert.equal((await post("manager", staff, { action: "revokeDevice", id })).status, 200)
+      assert.equal((await app.request("/api/queue", { headers: assignedHeaders })).status, 401)
+    }
     const testPrint = { action: "test", requestId: randomUUID(), id: 1, version: 0 }
     assert.equal((await post("printers", cook, testPrint)).status, 403)
     const { id, version, ...settings } = await db.printer.findUniqueOrThrow({ where: { id: 1 } })

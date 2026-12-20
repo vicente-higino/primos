@@ -15,3 +15,8 @@ export const loginInput = z.object({
   login: z.string().regex(/^[a-z0-9._-]{2,32}$/),
   secret: z.string().max(128),
 })
+
+export const dedicatedInput = z.object({
+  deviceName: z.string().trim().min(1).max(60),
+  assignment: z.enum([...stations, ...terminals]),
+})
