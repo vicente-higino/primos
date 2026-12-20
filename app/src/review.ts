@@ -27,7 +27,7 @@ export function mayRequestCancel(access: Access) {
 export function canEditOrder(order: RestaurantOrder, access: Access) {
   return !order.canceled && order.status !== "completed"
     && (!order.delivery || ["waiting", "assigned", "returned"].includes(order.delivery.state))
-    && (access["orders.editAny"] || (access["orders.editOpen"] && order.status === "new" && !order.paid))
+    && (access["orders.editAny"] || (access["orders.editOpen"] && order.status === "new" && !order.paid && !order.receipt))
 }
 
 // Never invent selections for a historical line. Show anything that needs rebuilding.

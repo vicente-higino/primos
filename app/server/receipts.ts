@@ -1,0 +1,28 @@
+import { Prisma } from "../generated/prisma/client.ts"
+
+// Latest first, so a return unwinds the additional payment before the original.
+export const activeReceipts = {
+  where: { reversedAt: null }, orderBy: { id: "desc" },
+  select: { id: true, method: true, shiftId: true, amount: true, paidAt: true,
+    refunds: { select: { refund: true } } },
+} satisfies Prisma.PaymentFindManyArgs
+
+type ActiveReceipt = Prisma.PaymentGetPayload<typeof activeReceipts>
+
+export function receiptSummary(payments: ActiveReceipt[]) {
+  let collected = new Prisma.Decimal(0)
+  const parts = payments.map(({ id, method, amount, refunds }) => {
+    const remaining = refunds.reduce((sum, r) => sum.minus(r.refund), amount)
+    collected = collected.plus(remaining)
+    return { id, method, remaining: remaining.toNumber() }
+  })
+  const latest = parts[0]
+  const receipt = latest && { ...latest, remaining: collected.toNumber(), parts: parts.length > 1 ? parts : undefined }
+  return { collected, receipt }
+}
+
+/** Call after locking the order, in the same transaction as handoff or dispatch. */
+export async function fullyPaid(tx: Prisma.TransactionClient, orderId: string, total: Prisma.Decimal) {
+  const payments = await tx.payment.findMany({ ...activeReceipts, where: { orderId, reversedAt: null } })
+  return !!payments.length && receiptSummary(payments).collected.gte(total)
+}

@@ -36,6 +36,7 @@ const order = z.object({
 })
 const snapshot = {
   orderId, status, revision: version, paymentId: key.nullable(), deliveryVersion: version.nullable(),
+  paymentIds: z.array(key).optional(),
   reason: z.string(), shiftId: key.optional(), confirmed: z.boolean().optional(),
 }
 // A second employee's login and PIN, when the requester lacks the cancel or refund permission.

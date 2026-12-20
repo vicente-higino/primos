@@ -2,13 +2,13 @@ import { useLive } from "./live"
 import { useState } from "react"
 import { request } from "./api"
 import type { Menu } from "./catalog"
-import { cents, methods, type Method } from "./cash"
+import { amountDue, cents, methods, refundParts, type Method } from "./cash"
 import type { DeliveryPlan } from "./areas"
 import DeliveryFields from "./DeliveryFields"
 import { detailsIssue, orderDetails } from "./orderDetails"
 import type { RestaurantOrder } from "./domain"
 import { MenuPicker } from "./MenuPicker"
-import { correctedDeadline, draftTotal, previewLine } from "./recipes"
+import { additionalLines, correctedDeadline, draftTotal, previewLine } from "./recipes"
 import { money } from "./ticketLabels"
 import { reviewOrder } from "./review"
 import { TicketLine } from "./Ingredients"
@@ -55,19 +55,23 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
   const promised = Date.parse(order.promisedAt)
   const delay = itemsChanged ? correctedDeadline(promised, order.lines, lines, initial.items) - promised : 0
   const replacesPayment = action === "edit" && !!order.receipt && method !== order.receipt.method
-  const subtotal = itemsChanged ? draftTotal(lines, initial.items) : order.total - (order.delivery?.fee ?? 0)
+  const additions = itemsChanged ? additionalLines(order.lines, lines) : undefined
+  const originalSubtotal = order.total - (order.delivery?.fee ?? 0)
+  const subtotal = additions ? originalSubtotal + draftTotal(additions, initial.items)
+    : itemsChanged ? draftTotal(lines, initial.items) : originalSubtotal
   const fee = delivery ? (cents(delivery.fee) ?? 0) / 100 : 0
   const total = action === "cancel" ? 0 : action === "refund" ? order.total
     : Math.round((subtotal + fee) * 100) / 100
   const invalid = action === "edit" ? detailsIssue(details, order.delivery, subtotal, plan) : ""
+  const collected = order.receipt?.remaining ?? 0
+  const due = amountDue({ total, receipt: order.receipt })
   const refund = action === "refund" ? (cents(amount) ?? 0) / 100
-    : order.receipt ? Math.round((order.total - total) * 100) / 100 : 0
+    : Math.max(0, Math.round(collected * 100) - Math.round(total * 100)) / 100
   const cashChange = replacesPayment && method === "cash" ? (cents(cashReceived) ?? -1) - Math.round(total * 100) : null
   const issue = !online ? "Aguarde a conexão." : invalid ? invalid : itemsChanged && menu.version !== initial.version
     ? "O cardápio mudou. Feche e abra novamente."
-    : replacesPayment && (refund !== 0 || !shiftId) ? "Corrija a forma de pagamento no turno original, sem alterar o total."
+    : replacesPayment && (total !== order.total || total !== collected || !shiftId) ? "Corrija a forma de pagamento no turno original, sem alterar o total."
     : cashChange !== null && cashChange < 0 ? "Confira o valor recebido em dinheiro."
-    : refund < 0 ? "Estorne o pagamento no caixa antes de aumentar o total."
     : refund > 0 && deliveryOnly ? "Faça esta alteração no Caixa para registrar a devolução."
     : refund > 0 && !shiftId ? "Abra o caixa antes de reembolsar."
     : refund > (order.receipt?.remaining ?? 0) ? "Valor acima do saldo." : ""
@@ -79,6 +83,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       await request("/api/corrections", { method: "POST", body: JSON.stringify({
         orderId: order.id, revision: order.revision, deliveryVersion: order.delivery?.version ?? null,
         status: order.status, paymentId: order.receipt?.id ?? null, reason, action, shiftId, amount, confirmed,
+        paymentIds: order.receipt?.parts?.map(p => p.id),
         approval: needsApproval ? { login: approver.trim().toLowerCase(), pin } : undefined,
         returns: prepared ? Object.entries(returns).filter(([, quantity]) => quantity > 0).map(([lineId, quantity]) => ({ lineId, quantity })) : undefined,
         details: action === "edit" ? details : undefined, total, cashReceived: cashChange !== null ? cashReceived : undefined,
@@ -106,11 +111,15 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         detailsOnly={!itemsChanged}>
         <Field label="Nome ou identificação" value={details.customer} input={{ maxLength: 160 }}
           onChange={e => setDetails({...details,customer:e.target.value})} />
-        {delivery ? <DeliveryFields plan={plan} original={order.delivery} paid={order.paid} value={delivery}
+        {delivery ? <DeliveryFields plan={plan} original={order.delivery} paid={!!order.receipt} value={delivery}
           total={total} update={value => setDetails({...details, delivery:value, method:value.collection === "prepaid" ? method : null})} />
           : <Field label="Telefone (opcional)" type="tel" value={details.phone} input={{ maxLength: 24 }}
             onChange={e => setDetails({...details,phone:e.target.value})} />}
-        {(!delivery || delivery.collection === "prepaid") && <ChoiceGroup<Method | ""> label="Forma de pagamento" value={method ?? ""}
+        {order.receipt && (!order.paid || order.receipt.parts) ? <div>
+          <strong>Já recebido · {money(collected)}</strong>
+          {(order.receipt.parts ?? [order.receipt]).map(p => <p key={p.id}>{methods[p.method]} · {money(p.remaining)}</p>)}
+          {due > 0 && <p>Receba o saldo de {money(due)} no Caixa.</p>}
+        </div> : (!delivery || delivery.collection === "prepaid") && <ChoiceGroup<Method | ""> label="Forma de pagamento" value={method ?? ""}
           disabled={!!order.receipt && deliveryOnly}
           hint={!!order.receipt && deliveryOnly && "Altere o pagamento no Caixa ou em Pedidos."}
           change={choice => setDetails({...details, method: choice || null})}
@@ -121,16 +130,21 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
     </form> : <div className={reviewContent}>
       <Typography variant="h2" id="review-title" tabIndex={-1} autoFocus>{labels[action]} #{order.number}</Typography>
       {action === "edit" ? <>
-        <strong>{money(order.total)} → {money(total)}{itemsChanged && " · preços atuais"}</strong>
+        <strong>{money(order.total)} → {money(total)}{itemsChanged && !additions && " · preços atuais"}</strong>
+        {order.receipt && due > 0 && <p role="status">Já recebido · {money(collected)}<br />
+          <strong className="text-warning">Saldo a receber · {money(due)}</strong></p>}
         <p>{details.customer} {(delivery?.phone || details.phone) && " · " + (delivery?.phone || details.phone)}</p>
         {delivery && order.delivery && <p>{delivery.address}{delivery.reference && " · " + delivery.reference}<br />
           Entrega · {money(order.delivery.fee)} → {money(fee)}{delivery.tendered && " · Troco para " + delivery.tendered}</p>}
-        <p>{delivery && delivery.collection !== "prepaid" ? methods[delivery.collection] + " na entrega"
-          : "No caixa · " + (method ? methods[method] : "A definir")}</p>
-        {itemsChanged && <ul className="my-3 p-0">{lines.map(l => <TicketLine demo={false} key={l.id} line={{ ...l, ...previewLine(l, initial.items) }} />)}</ul>}
+        {(!order.receipt || replacesPayment) && <p>{delivery && delivery.collection !== "prepaid" ? methods[delivery.collection] + " na entrega"
+          : "No caixa · " + (method ? methods[method] : "A definir")}</p>}
+        {additions && <p>Itens acrescentados · {money(draftTotal(additions, initial.items))}</p>}
+        {itemsChanged && <ul className="my-3 p-0">{(additions ?? lines).map(l => <TicketLine demo={false} key={l.id} line={{ ...l, ...previewLine(l, initial.items) }} />)}</ul>}
         {itemsChanged && initial.warnings.length > 0 && history}
         {itemsChanged && order.status === "preparing" && <p role="alert">As estações afetadas vão conferir o preparo novamente.</p>}
-        {itemsChanged && order.status === "ready" && <p role="alert">O pedido voltará ao preparo.</p>}
+        {itemsChanged && order.status === "ready" && <p role="alert">{additions
+          ? "Só os itens acrescentados vão para a cozinha e a embalagem."
+          : "O pedido voltará ao preparo."}</p>}
         {!itemsChanged && <small className="text-muted">Itens e preparo mantidos.</small>}
         {delay > 0 && <p role="status">Novos itens · prazo {clockTime(promised)} → {clockTime(promised + delay)}
           {order.delivery && (delivery?.reschedule ? " · nova chegada calculada ao salvar"
@@ -160,7 +174,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       </label>}
       {refund > 0 && order.receipt && !issue && <label className={checkAction}>
         <Checkbox color="success" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
-        Já devolvi {money(refund)} via {methods[order.receipt.method]}. Registrar no turno #{shiftId} sem movimentar o banco.
+        Já devolvi {refundParts(order.receipt, refund).map(p => money(p.amount) + " via " + methods[p.method]).join(" + ")}. Registrar no turno #{shiftId} sem movimentar o banco.
       </label>}
       {prepared && <fieldset className="m-0 grid min-w-0 gap-2 border-0 border-t border-solid border-rule p-0 pt-3">
         <legend className="float-left mb-1 w-full font-bold">Devolver ao estoque</legend>

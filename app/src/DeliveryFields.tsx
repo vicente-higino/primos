@@ -88,7 +88,7 @@ export default function DeliveryFields({ value, update, total, plan, original, p
             onClick={() => { if (value.paid !== method) update({ ...value, paid: method, tendered: "" }) }}>{title}</Button>)}
         </div>
       </div>}
-      {paid && <small id={`${id}-paid`} className="text-muted">Pago. Para cobrar na entrega, estorne no Caixa.</small>}
+      {paid && <small id={`${id}-paid`} className="text-muted">Há recebimento registrado. Confira o saldo no Caixa antes da saída.</small>}
     </div>
     {value.paid === "cash" && <Field label="Valor recebido (R$)" placeholder="Em branco para valor exato" value={value.tendered}
       input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}

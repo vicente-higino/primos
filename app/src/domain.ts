@@ -46,7 +46,8 @@ export interface RestaurantOrder {
   revision?: number
   canceled?: boolean
   corrections?: Correction[]
-  receipt?: { id: number; method: import("./cash.ts").Method; remaining: number }
+  /** Latest receipt ID and method, net collected across all receipts, and a breakdown for split payments. */
+  receipt?: import("./cash.ts").OrderReceipt
   delivery?: Delivery
   paid?: boolean
   menuVersion?: number

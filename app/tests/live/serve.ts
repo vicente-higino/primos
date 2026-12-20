@@ -6,14 +6,16 @@ import { createInterface } from "node:readline"
 import assert from "node:assert/strict"
 import { changeOrder, saveOrder } from "../../server/orders.ts"
 import { db } from "../../server/db.ts"
-import { audit, sale, setup } from "../operations.ts"
+import { audit, manager, sale, setup } from "../operations.ts"
+import { recordCash } from "../../server/cash.ts"
 
 export const livePorts = { api: 35651, web: 5298 }
 export const sessionFile = "node_modules/.tmp/live/session.json"
 
 const secret = await setup()
-async function ready() {
+async function ready(paid = false) {
   const order = await saveOrder(await sale(), audit, false)
+  if (paid) await recordCash({ action: "pay", orderId: order.id, method: "pix", shiftId: 1 }, manager, audit.deviceId)
   for (const { station } of order.stationTasks)
     for (const status of ["preparing", "ready"] as const) assert.ok("order" in await changeOrder(order.id, { station, status }, audit))
   return order.number
@@ -23,7 +25,8 @@ await db.order.update({ where: { id: late.id }, data: { promisedAt: new Date(Dat
 const later = await saveOrder(await sale(), audit, false)
 await db.order.update({ where: { id: later.id }, data: { promisedAt: new Date(Date.now() + 90 * 60_000) } })
 // One ready, unpaid counter order for each Playwright project.
-const orders = { late: late.number, later: later.number, desktop: await ready(), phone: await ready() }
+const orders = { late: late.number, later: later.number, desktop: await ready(), phone: await ready(),
+  desktopPaid: await ready(true), phonePaid: await ready(true) }
 await db.$disconnect()
 
 const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: ["ignore", "pipe", "inherit"],

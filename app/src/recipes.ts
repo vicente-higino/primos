@@ -35,6 +35,25 @@ type Recipe = { productId?: string; quantity: number; changes?: Choices }
 const recipeKey = (line: Recipe) => (line.productId ?? "") + JSON.stringify(Object.entries(line.changes ?? {})
   .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
 
+/** A pure addition retains all accepted portions, including their instructions.
+ * Match quantities rather than IDs because the editor rebuilds draft lines. */
+export function additionalLines<T extends Recipe & { notes?: string }>(before: OrderLine[], after: T[]) {
+  if (before.some(line => !line.productId)) return undefined
+  const key = (line: Recipe & { notes?: string }) => JSON.stringify([recipeKey(line), line.notes ?? ""])
+  const remaining = new Map<string, number>()
+  for (const line of before) remaining.set(key(line), (remaining.get(key(line)) ?? 0) + line.quantity)
+  const extra: T[] = []
+  for (const line of after) {
+    const id = key(line)
+    const old = remaining.get(id) ?? 0
+    const kept = Math.min(line.quantity, old)
+    if (old > kept) remaining.set(id, old - kept)
+    else remaining.delete(id)
+    if (kept < line.quantity) extra.push({ ...line, quantity: line.quantity - kept })
+  }
+  return !remaining.size && extra.length ? extra : undefined
+}
+
 /**
  * Lines of a correction holding units the kitchen has not seen: a product or option set that is new, or more of it.
  * Matched by recipe rather than line id, because the editor gives lines new ids. Notes and fewer units add no work.

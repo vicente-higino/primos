@@ -8,7 +8,7 @@ import { LocalMap } from "./LocalMap"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { useState } from "react"
-import { cents, methods } from "./cash"
+import { amountDue, cents, methods } from "./cash"
 import { deliveryCommand } from "./api"
 import { byNextStep, courierSettlement, departedAt, nextStep, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
@@ -241,7 +241,8 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
       <b>{states[job.state]}{job.courierId && " · " + name(job.courierId)}</b>
       {left && <p>Saiu há {Math.max(0, -timeUntil(left, clock))} min</p>}
       <p>{waiting.length ? "Aguarda " + waiting.join(", ") : "Embalagem pronta"}</p>
-      <p><strong>{money(order.total)}</strong> · {order.paid ? "Pago" : order.status === "completed" ? "Estornado"
+      <p><strong>{money(order.total)}</strong> · {order.paid ? "Pago" : order.status === "completed" ? order.receipt ? "Recebido " + money(order.receipt.remaining) : "Estornado"
+        : order.receipt ? "Saldo antes da saída · " + money(amountDue(order))
         : job.collection === "prepaid" ? "Pagar antes da saída" : methods[job.collection] + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>
       {job.tendered !== null && <p>{job.state === "delivered" ? "Recebido" : "Receber"} {money(job.tendered)} · Troco {money(job.tendered - order.total)}</p>}
       {!!job.changeFloat && <p>Troco levado {money(job.changeFloat)}</p>}

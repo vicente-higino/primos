@@ -1,8 +1,10 @@
 import { consume, reserve, lockStock, returnConsumed, unavailableIngredients } from "./stock.ts"
 import { missingRemovals, usesOut } from "../src/stock.ts"
 import { isDeepStrictEqual } from "node:util"
+import { randomUUID } from "node:crypto"
 import { balance } from "./balance.ts"
-import { cents } from "../src/cash.ts"
+import { cents, refundParts } from "../src/cash.ts"
+import { activeReceipts, fullyPaid, receiptSummary } from "./receipts.ts"
 import { deliveryPlan } from "./areas.ts"
 import { quote } from "../src/areas.ts"
 import { historyPage, serviceDayHour } from "../src/orderQueue.ts"
@@ -11,7 +13,7 @@ import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { arrivalTime } from "../src/delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid, Shortage } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
-import { correctedDeadline, prepare, prepMinutes, withRemovals, type Part } from "../src/recipes.ts"
+import { additionalLines, correctedDeadline, prepare, prepMinutes, withRemovals, type Part } from "../src/recipes.ts"
 import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
 import { stations, type NewRestaurantOrder, type OrderLine, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
@@ -93,7 +95,7 @@ export async function serviceDay(now = new Date(), day?: string) {
 
 const closed = { OR: [{ canceledAt: { not: null } }, { status: "completed" }] } satisfies Prisma.OrderWhereInput
 const detailed = { ...include, delivery: deliveryDetails, corrections: { orderBy: { revision: "desc" }, omit: { before: true, deviceId: true } },
-  payments: { where: { reversedAt: null }, select: { id: true, method: true, amount: true } },
+  payments: activeReceipts,
   // An audited edit can return a ready order to preparation. Use only the latest transition.
   events: { where: { toStatus: { in: ["preparing", "ready"] } }, orderBy: { id: "desc" }, take: 1,
     select: { toStatus: true, changedAt: true } } } satisfies Prisma.OrderInclude
@@ -134,15 +136,14 @@ export async function customerOrders(customerId: number, deliveryOnly = false) {
 
 function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {
   return rows.map(row => {
-    const payment = row.payments[0]
+    const { receipt, collected } = receiptSummary(row.payments)
     const transition = row.events[0]
-    const remaining = payment && row.corrections.reduce((sum, c) => c.paymentId === payment.id ? sum.minus(c.refund) : sum, payment.amount)
     return {
-      ...present(row, !!payment),
+      ...present(row, !!receipt && collected.gte(row.total)),
       preparingAt: row.status === "preparing" && transition?.toStatus === "preparing" ? transition.changedAt.toISOString() : undefined,
       readyAt: (row.status === "ready" || row.status === "completed") && transition?.toStatus === "ready" ? transition.changedAt.toISOString() : undefined,
       delivery: row.delivery ? presentDelivery(row.delivery) : undefined,
-      receipt: payment && { id: payment.id, method: payment.method, remaining: remaining.toNumber() },
+      receipt,
       corrections: row.corrections.map(c => ({ action: c.action, actor: c.actor, approvedBy: c.approvedBy ?? undefined, reason: c.reason, at: c.createdAt.toISOString(),
         beforeTotal: c.beforeTotal.toNumber(), afterTotal: c.afterTotal.toNumber(), refund: c.refund.toNumber() })),
     }
@@ -307,7 +308,7 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
     if (!locked.length) return { error: "Order not found", statusCode: 404 }
     const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { stationTasks: { where: { active: true } } } })
     if (order.canceledAt || order.revision !== revision) return { error: "Pedido alterado. Confira a fila.", statusCode: 409 }
-    const payment = await tx.payment.findFirst({ where: { orderId: id, reversedAt: null }, select: { orderId: true } })
+    const paid = await fullyPaid(tx, id, order.total)
     let status = order.status
     if ("station" in change) {
       const { station, status: next } = change
@@ -330,7 +331,7 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
         return { error: "Order status transition is not allowed", statusCode: 409 }
       if (await tx.delivery.findUnique({ where: { orderId: id } }))
         return { error: "Finalize a entrega em Entregas e confira o acerto no caixa.", statusCode: 409 }
-      if (!payment) return { error: "Registre o pagamento antes de finalizar.", statusCode: 409 }
+      if (!paid) return { error: "Registre o pagamento antes de finalizar.", statusCode: 409 }
       status = "completed"
     }
     if (status !== order.status) {
@@ -339,13 +340,18 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
         status, events: { create: { ...audit, fromStatus: order.status, toStatus: status } },
       } })
     }
-    return { order: present(await tx.order.findUniqueOrThrow({ where: { id }, include }), Boolean(payment)) }
+    return { order: present(await tx.order.findUniqueOrThrow({ where: { id }, include }), paid) }
   })
 }
 
 export class CorrectionError extends Error {}
 
 type Operator = { actor: string; deviceId: string }
+
+function samePortion(a: OrderLine, b: OrderLine) {
+  return a.productId === b.productId && a.name === b.name && (a.notes ?? "") === (b.notes ?? "")
+    && isDeepStrictEqual(a.changes, b.changes) && isDeepStrictEqual(a.parts, b.parts) && isDeepStrictEqual(a.stations, b.stations)
+}
 
 // Retire obsolete tickets without deleting their events. Unchanged stations keep their work.
 async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: RestaurantOrder["lines"], audit: Operator) {
@@ -369,9 +375,7 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
       if (!line.stations.includes(station)) continue
       let done = 0
       for (const previous of finished) {
-        if (!previous.left || previous.line.productId !== line.productId || previous.line.name !== line.name ||
-          (previous.line.notes ?? "") !== (line.notes ?? "") || !isDeepStrictEqual(previous.line.changes, line.changes) ||
-          !isDeepStrictEqual(previous.line.parts, line.parts)) continue
+        if (!previous.left || !samePortion(previous.line, line)) continue
         const units = Math.min(previous.left, line.quantity - done)
         previous.left -= units
         done += units
@@ -401,18 +405,22 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const saved = await tx.order.findUnique({ where: { id: orderId }, include })
     const row = saved && { ...saved, delivery: await tx.delivery.findUnique({ where: { orderId } }) }
-    const payment = await tx.payment.findFirst({ where: { orderId, reversedAt: null }, include: { refunds: { select: { refund: true } } } })
+    const receipts = await tx.payment.findMany({ ...activeReceipts, where: { orderId, reversedAt: null } })
+    const payment = receipts[0]
+    const { collected, receipt } = receiptSummary(receipts)
     if (!row || (deliveryOnly && !row.delivery) || row.canceledAt || row.revision !== body.revision || (payment?.id ?? null) !== body.paymentId ||
         row.status !== body.status || (row.delivery?.version ?? null) !== body.deliveryVersion)
       throw new CorrectionError("O pedido mudou. Feche e confira a fila.")
+    if ((receipts.length > 1 || body.paymentIds !== undefined) && !isDeepStrictEqual(body.paymentIds, receipts.map(p => p.id)))
+      throw new CorrectionError("Os recebimentos mudaram. Reabra o pedido.")
     if (!manager && (payment || action !== "edit" || row.status !== "new"))
       throw new CorrectionError("Solicite a correção ao gerente.")
     if ((row.status === "completed") !== (action === "refund") ||
         (row.delivery && action !== "refund" && !["assigned","waiting","returned"].includes(row.delivery.state)))
       throw new CorrectionError("Esta etapa não permite a alteração. Verifique o preparo e a entrega.")
-    const before = present(row, !!payment)
+    const before = present(row, !!payment && collected.gte(row.total))
     let afterTotal = row.total
-    let priced
+    let priced: Pick<NewRestaurantOrder, "lines" | "total" | "menuVersion"> | undefined
     let deliveryChanges: Prisma.DeliveryUncheckedUpdateInput | undefined
     const promised = row.promisedAt.getTime()
     let deadline = promised
@@ -420,9 +428,24 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       const menu = await currentMenu(tx)
       if (menu.version !== edit.menuVersion) throw new MenuConflict()
       try {
-        priced = priceOrder({ ...edit, source: row.source }, menu.items, false, await unavailableIngredients(tx), new Set(row.lines.map(line => line.id)))
+        const additions = additionalLines(before.lines, edit.lines)
+        const out = await unavailableIngredients(tx)
+        if (additions) {
+          const extra = priceOrder({ ...edit, lines: additions, source: row.source }, menu.items, false, out)
+          // Retain earlier prices, parts and routing even after a menu publication.
+          const lines = before.lines.map(line => ({ ...line }))
+          for (const added of extra.lines) {
+            const match = lines.find(line => samePortion(line, added) && line.quantity + added.quantity <= 1000)
+            if (match) match.quantity += added.quantity
+            else lines.push({ ...added, id: randomUUID() })
+          }
+          if (lines.length > 100) throw new MenuInvalid("Limite de itens do pedido atingido.")
+          priced = { lines, menuVersion: menu.version, total: row.total.minus(row.delivery?.fee ?? 0).plus(extra.total).toNumber() }
+        } else {
+          priced = priceOrder({ ...edit, source: row.source }, menu.items, false, out, new Set(row.lines.map(line => line.id)))
+        }
       } catch (error) {
-        if (error instanceof Shortage) throw error
+        if (error instanceof Shortage || error instanceof MenuInvalid) throw error
         throw new MenuInvalid("Confira os produtos e as opções disponíveis.")
       }
       deadline = correctedDeadline(promised, before.lines, priced.lines, menu.items)
@@ -467,25 +490,27 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         throw new CorrectionError("O total ultrapassa o valor combinado para troco.")
     }
     if (action === "cancel") afterTotal = new Prisma.Decimal(0)
-    const remaining = payment?.refunds.reduce((sum, r) => sum.minus(r.refund), payment.amount)
     const refund = action === "refund" ? new Prisma.Decimal(cents(body.amount) ?? 0).div(100)
-      : payment ? row.total.minus(afterTotal) : new Prisma.Decimal(0)
-    if (refund.lt(0)) throw new CorrectionError("Estorne o pagamento no caixa antes de aumentar o total.")
-    if ((action === "refund" && refund.isZero()) || (refund.gt(0) && (!remaining || refund.gt(remaining))))
+      : Prisma.Decimal.max(0, collected.minus(afterTotal))
+    if ((action === "refund" && refund.isZero()) || refund.gt(collected))
       throw new CorrectionError("Confira o saldo para reembolso.")
+    const allocations = receipt ? refundParts(receipt, refund.toNumber()) : []
     const replaceMethod = payment && details && details.method !== payment.method
-    if (replaceMethod && (!details.method || deliveryOnly || payment.shiftId !== shiftId || payment.refunds.length || !refund.isZero()))
+    if (replaceMethod && (!details.method || deliveryOnly || payment.shiftId !== shiftId || payment.refunds.length ||
+        receipts.length !== 1 || !afterTotal.equals(collected) || !row.total.equals(afterTotal)))
       throw new CorrectionError("Altere a forma de pagamento no turno original, sem reembolso ou mudança de total.")
     if (refund.gt(0) || replaceMethod) {
       if (typeof shiftId !== "number" || !Number.isSafeInteger(shiftId) || body.confirmed !== true || !payment)
         throw new CorrectionError("Abra o caixa e confirme a operação manual.")
       const shift = await tx.cashShift.findUnique({ where: { id: shiftId } })
       if (!shift || shift.closedAt) throw new CorrectionError("Confira o turno aberto.")
-      if (payment.method === "cash") {
+      const cashOut = replaceMethod && payment.method === "cash" ? payment.amount :
+        allocations.reduce((sum, part) => part.method === "cash" ? sum.plus(part.amount) : sum, new Prisma.Decimal(0))
+      if (cashOut.gt(0)) {
         const payments = await tx.payment.findMany({ where: { shiftId } })
         const movements = await tx.cashMovement.findMany({ where: { shiftId } })
         const refunds = await tx.orderCorrection.findMany({ where: { shiftId }, select: { method: true, refund: true } })
-        if (balance(shift.opening, payments, movements, refunds).expected.lt(replaceMethod ? payment.amount : refund))
+        if (balance(shift.opening, payments, movements, refunds).expected.lt(cashOut))
           throw new CorrectionError("Dinheiro insuficiente no caixa.")
       }
       if (replaceMethod && details.method) {
@@ -499,11 +524,16 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
           deviceId: audit.deviceId, amount: payment.amount, tendered, paidAt: payment.paidAt } })
       }
     }
-    const revision = row.revision + 1
-    await tx.orderCorrection.create({ data: { ...audit, approvedBy, reason, revision, action, orderId,
-      before: JSON.parse(JSON.stringify({ ...before, delivery: row.delivery,
-        receipt: payment && { id: payment.id, method: payment.method } })), beforeTotal: row.total, afterTotal, refund,
-      ...(refund.gt(0) && typeof shiftId === "number" ? { shiftId, paymentId: payment?.id, method: payment?.method } : {}) } })
+    // One ledger entry per original receipt keeps shift totals, reversals and daily
+    // reporting accurate across methods. Only the last entry changes the order.
+    let revision = row.revision
+    const snapshot = JSON.parse(JSON.stringify({ ...before, delivery: row.delivery, receipt }))
+    for (const part of allocations.length ? allocations : [undefined]) {
+      const last = part === allocations.at(-1)
+      await tx.orderCorrection.create({ data: { ...audit, approvedBy, reason, revision: ++revision, action: last ? action : "refund", orderId,
+        before: snapshot, beforeTotal: row.total, afterTotal: last ? afterTotal : row.total, refund: part?.amount ?? 0,
+        ...(part && typeof shiftId === "number" ? { shiftId, paymentId: part.id, method: part.method } : {}) } })
+    }
     if (priced || action === "cancel") await reserve(tx,audit,orderId,priced?.lines ?? [],true)
     // Prepared units the staff marked as returned unused. Food made from them stays consumed.
     if (action === "cancel" && Array.isArray(body.returns) && body.returns.length) {
@@ -519,8 +549,8 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     if (priced) {
       const prepared = await reroute(tx, orderId, before, priced.lines, audit)
       await tx.orderLine.deleteMany({ where: { orderId } })
-      await tx.orderLine.createMany({ data: priced.lines.map(({ changes, ...line }, position) =>
-        ({ ...line, orderId, position, choices: changes, prepared: prepared[position] })) })
+      await tx.orderLine.createMany({ data: priced.lines.map(({ id, name, quantity, notes, stations, parts, productId, changes }, position) =>
+        ({ id, name, quantity, notes, stations, parts, productId, orderId, position, choices: changes, prepared: prepared[position] })) })
     }
     if (row.delivery && action !== "refund") {
       const job = row.delivery

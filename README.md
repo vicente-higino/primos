@@ -174,7 +174,7 @@ Both tabs share the same device permissions. Pair a separate KDS for server-enfo
 ## Caixa (Milestone 17)
 
 1. Sign in as a cashier or manager. In **Caixa**, enter the actual opening float under **Fundo inicial** and choose **Abrir caixa**. There is one shared drawer. The employee who opened it and any manager can register receipts. Each receipt shows who registered the payment. Logging out leaves the drawer open.
-2. In **Pedidos**, tap **Receber** or select an unpaid order in **Caixa**. The server uses the saved order total. Enter the cash tendered for **Dinheiro** and check **Troco**. For **Pix** or **Cartão**, confirm the external payment yourself first. Registration is manual. There is no payment processing, bank verification, fiscal receipt, split payment or automatic refund.
+2. In **Pedidos**, tap **Receber** or select an unpaid order in **Caixa**. The server calculates the outstanding balance from the saved total and net active receipts. Enter the cash tendered for **Dinheiro** and check **Troco**. For **Pix** or **Cartão**, confirm the external payment yourself first. Registration is manual. Each checkout collects the full outstanding balance. There is no arbitrary split tender, payment processing, bank verification, fiscal receipt or automatic refund.
 3. Record the full amount once, before or after prep. Hand off the order in **Pedidos** when it is ready and paid. Existing completed orders retain their original history. No payments are inferred from old orders.
 4. At shift end, choose **Fechar caixa**, enter the physical count, check **Diferença** and confirm. Expected cash equals the opening float plus net cash sales after change and deposits, less withdrawals. Pix and card receipts appear separately. A manager can close another employee’s drawer. Unpaid orders remain available for the next shift.
 5. The screen shows the current or most recent applicable shift. Previous shifts and payments stay in PostgreSQL. Demo reset is unavailable after the first drawer opens. Use a disposable database for repeatable checkout exercises.
@@ -183,7 +183,7 @@ Use fictional accounts, credentials and orders for HTTP tests. When offline, sig
 
 ## Cashier corrections and history (Milestone 18)
 
-Back up PostgreSQL and stop the old app before upgrading. Run `npm run db:deploy`, `npm run db:generate` and `npm run build` from `app/`. Migration 007 assigns IDs to prior receipts and enforces one active payment per order.
+Stop the old app before upgrading. Run `npm run db:deploy` (includes a backup), `npm run db:generate` and `npm run build` from `app/`. Restart the API and reload all screens. Migrations 202612200004 and 202612200005 track completed station quantities and allow additional receipts while preserving prior payments.
 
 - In **Caixa**, managers can choose **Sangria ou suprimento** during an open shift. **Sangria** removes physical cash and **Suprimento** adds float. Enter a positive amount and reason, check the projected balance and confirm. Neither changes sales.
 - Choose **Estornar** beside an active receipt to reverse its full amount. Check the order number, payment method and reason. The original remains visible alongside the manager and reversal time. Any actual refund must be handled separately. The system rejects a withdrawal or cash reversal that would leave a negative expected balance.
@@ -310,7 +310,13 @@ For unpaid orders, **Forma de pagamento** preselects the method at checkout. It 
 
 Cashiers and attendants can edit new unpaid orders. Managers can also edit paid, preparing and ready orders before handoff or departure, including after a recorded return. Changing items on a ready order sends it back to **Em preparo**. Changed stations and packing must confirm again before handoff or dispatch. Check the revised ticket against the food already prepared. Stock reservations cover only requirements above prior consumption. Record any extra ingredients discarded during a remake separately in Estoque.
 
-Increasing a paid total requires reversing the receipt first in its open shift. A decrease requires a manual refund. Use Caixa or the general board for changes requiring refunds. Dedicated Delivery devices can edit deliveries only and have no drawer access.
+For an addition, open the ticket in **Pedidos → Editar pedido**, add items or increase quantities, then choose **Revisar correção**. Check **Já recebido** and **Saldo a receber**, enter the reason and save. A pure addition preserves the accepted subtotal, prices only the added units from the current menu and sends each station only its unfinished quantities. A changed recipe or note requires a fresh check. Original items remain on the sale.
+
+For example, adding R$ 10 to a R$ 40 order paid by Pix leaves R$ 10 to collect. Choose **Receber** or, when ready at the counter, **Receber e finalizar**. Caixa records the R$ 10 in the open shift using the selected method and preserves the R$ 40 receipt in its original shift. Handoff and prepaid dispatch require full payment. Each reversal affects only that receipt. Method replacement requires one fully covering receipt.
+
+Only a decrease below the net amount collected needs a manual refund. Confirm the actual amounts shown for each method before saving. Refunds use the newest active receipts first and record each affected receipt separately. Use Caixa or the general board for changes requiring refunds. Dedicated Delivery devices can edit deliveries only and have no drawer access.
+
+Run `node --test tests/additions.integration.ts` on a fresh migrated `verify_*` database with `PRIMOS_TEST=1`. The live browser suite also checks a paid order, an extra unit and cash collection of the difference on desktop and emulated phone.
 
 Managers can **Cancelar pedido** before handoff or departure, including after a recorded return. Record the reason and confirm any full refund. For partial or full refunds after handoff, use **Pedidos → Histórico → Detalhes → Reembolsar**. Confirm the actual return of funds separately before recording it. No bank transaction runs. Refunds use the original tender, reduce sales on the refund date and appear in the current open drawer. They cannot exceed the remaining receipt or cash balance. Review the original payment and any manual refunds under **Caixa**. A refunded receipt cannot also be reversed.
 

@@ -1,4 +1,5 @@
 import { Prisma, type DispatchState } from "../generated/prisma/client.ts"
+import { fullyPaid } from "./receipts.ts"
 import { areaIssue, initialPlan, quote, type DeliveryPlan } from "../src/areas.ts"
 import { cents } from "../src/cash.ts"
 import { arrivalTime, deliveryIssue, type Delivery } from "../src/delivery.ts"
@@ -180,7 +181,7 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
   } else if (action === "depart" && job.state === "assigned") {
     const packing = await tx.stationTask.findUnique({ where: { orderId_station: { orderId, station: "Packing" } } })
     if (order.status !== "ready" || packing?.status !== "ready") throw new DeliveryError("Aguarde a embalagem.")
-    if (prepaid && !await tx.payment.findFirst({ where: { orderId, reversedAt: null } }))
+    if (prepaid && !await fullyPaid(tx, orderId, order.total))
       throw new DeliveryError("Registre o pagamento antes da saída.")
     if (body.changeFloat !== undefined && body.changeFloat !== "") {
       const units = cents(body.changeFloat)

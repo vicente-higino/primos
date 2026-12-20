@@ -14,7 +14,7 @@ const cash = z.discriminatedUnion("action", [
   z.object({ action: z.literal("reverse"), ...shift, paymentId: key, completed: z.boolean(), reason: z.string() }),
   z.object({
     action: z.literal("pay"), shiftId: key, orderId: z.string(), method,
-    revision: version.optional(), tendered: money.optional(), courierId: key.optional(),
+    revision: version.optional(), tendered: money.optional(), courierId: key.optional(), expectedDueCents: version.optional(),
   }),
   z.object({
     action: z.literal("settle"), shiftId: key, courierId: key,

@@ -8,7 +8,7 @@ import { canCollect, courierSettlement, type Courier } from "./delivery"
 import { Statement, History } from "./ShiftStatement"
 import { useState, type FormEvent } from "react"
 import { recordCash } from "./api"
-import { cents, methods, type CashCommand, type Drawer, type Method } from "./cash"
+import { amountDue, cents, methods, type CashCommand, type Drawer, type Method } from "./cash"
 import type { RestaurantOrder } from "./domain"
 import { canOperateShift, permissions, type Employee } from "./staff"
 import { money, typeLabels } from "./ticketLabels"
@@ -67,12 +67,18 @@ function CounterPayment({ order, shiftId, submit, finishing }: { order: Restaura
   const [method, setMethod] = useState<Method>(order.preferredMethod ?? "cash")
   const [received, setReceived] = useState("")
   const tendered = cents(received)
-  const change = (tendered ?? 0) - Math.round(order.total * 100)
+  const due = amountDue(order)
+  const expectedDueCents = Math.round(due * 100)
+  const change = (tendered ?? 0) - expectedDueCents
   return <form className={stack} onSubmit={e => {
     e.preventDefault()
-    void submit({ action: "pay", revision: order.revision, shiftId, orderId: order.id, method, tendered: method === "cash" ? received : undefined })
+    void submit({ action: "pay", revision: order.revision, shiftId, orderId: order.id, expectedDueCents, method, tendered: method === "cash" ? received : undefined })
   }}>
     <div className={ledgerLine}><b>Total do pedido</b><strong>{money(order.total)}</strong></div>
+    {order.receipt && <>
+      <div className={ledgerLine}><span>Já recebido</span><strong className="text-ok">{money(order.receipt.remaining)}</strong></div>
+      <div className={ledgerLine}><b>Saldo a receber</b><strong className="text-warning">{money(due)}</strong></div>
+    </>}
     <FilterGroup label="Forma de pagamento">
       {(["cash", "pix", "card"] as const).map(key => <FilterButton key={key} type="button" className="flex-auto" pressed={method === key}
         onClick={() => setMethod(key)}>{methods[key]}</FilterButton>)}
@@ -80,13 +86,13 @@ function CounterPayment({ order, shiftId, submit, finishing }: { order: Restaura
     {method === "cash" ? <>
       <Amount label="Valor recebido (R$)" value={received} update={setReceived} />
       <FilterGroup label="Preencher valor recebido" className="grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] max-[760px]:grid-cols-2">
-        <Button type="button" className="px-1.5 max-[760px]:only:col-span-full" onClick={() => setReceived(order.total.toFixed(2).replace(".", ","))}>Valor exato</Button>
-        {[10, 20, 50, 100, 200].filter(value => value > order.total).slice(0, 3).map(value =>
+        <Button type="button" className="px-1.5 max-[760px]:only:col-span-full" onClick={() => setReceived(due.toFixed(2).replace(".", ","))}>Valor exato</Button>
+        {[10, 20, 50, 100, 200].filter(value => value > due).slice(0, 3).map(value =>
           <Button type="button" className="px-1.5" key={value} onClick={() => setReceived(String(value))}>R$ {value}</Button>)}
       </FilterGroup>
       {tendered !== null && <div role="status" className={ledgerLine}><b>{change < 0 ? "Falta" : "Troco"}</b><strong>{money(Math.abs(change) / 100)}</strong></div>}
     </> : <p>Confirme o recebimento {method === "pix" ? "no banco" : "na maquininha"} antes de registrar.</p>}
-    <Button type="submit" variant="contained" color="primary" disabled={method === "cash" && (tendered === null || change < 0)}>Registrar {methods[method]}{finishing && " e finalizar"} · {money(order.total)}</Button>
+    <Button type="submit" variant="contained" color="primary" disabled={method === "cash" && (tendered === null || change < 0)}>Registrar {methods[method]}{finishing && " e finalizar"} · {money(due)}</Button>
   </form>
 }
 
@@ -230,7 +236,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                 {!unpaid.length ? <p>Nenhum recebimento disponível no caixa.</p> : <>
                   {(dedicated || search || unpaid.length > 5) && <SearchField label="Buscar por número ou nome" value={search}
                     update={value => { setSearch(value); setSelected(""); setNotice(""); setError("") }} />}
-                  <OrderList label="Pedidos a receber" orders={matches} selected={current?.id}
+                  <OrderList label="Pedidos a receber" orders={matches} selected={current?.id} amount={amountDue}
                     choose={id => { setSelected(id); setOtherId(""); setNotice(""); setError("") }} />
                   {current && <Modal aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>
                     <div className="grid gap-4">
@@ -239,7 +245,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                         <CloseButton disabled={busy} onClick={() => setSelected("")} />
                       </div>
                       <Items order={current} />
-                      <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit}
+                      <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision + ":" + amountDue(current)} order={current} shiftId={active.id} submit={submit}
                         finishing={!!afterPay?.finish && current.id === afterPay.id && finishable(current)} />
                       {error && <p className="text-danger" role="alert">{error}</p>}
                       <OrderActions order={current} access={access} disabled={busy} open={action => { setSelected(""); correct(current, action) }} />

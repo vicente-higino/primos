@@ -1,5 +1,6 @@
 import { completeDelivery } from "./delivery.ts"
 import { balance } from "./balance.ts"
+import { activeReceipts, receiptSummary } from "./receipts.ts"
 import { Prisma } from "../generated/prisma/client.ts"
 import { cents, type Drawer } from "../src/cash.ts"
 import { canOperateShift, permissions, type Employee } from "../src/staff.ts"
@@ -145,15 +146,19 @@ async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employe
     if (typeof orderId !== "string"
       || (method !== "cash" && method !== "pix" && method !== "card")) throw new CashError("Pagamento inválido.")
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
-    const order = await tx.order.findUnique({ where: { id: orderId }, include: { payments: { where: { reversedAt: null } } } })
-    if (!order || order.canceledAt || order.revision !== (body.revision ?? 0) || order.status === "completed" || order.payments.length) throw new CashError("Pedido já pago ou indisponível.")
+    const order = await tx.order.findUnique({ where: { id: orderId }, include: { payments: activeReceipts } })
+    if (!order || order.canceledAt || order.revision !== (body.revision ?? 0) || order.status === "completed") throw new CashError("Pedido já pago ou indisponível.")
+    const due = order.total.minus(receiptSummary(order.payments).collected)
+    if (due.lt(0) || (order.payments.length && due.isZero())) throw new CashError("Pedido já pago ou indisponível.")
+    if ((order.payments.length || body.expectedDueCents !== undefined) && body.expectedDueCents !== due.times(100).toNumber())
+      throw new CashError("O saldo mudou. Confira o valor a receber.")
     const job = await tx.delivery.findUnique({ where: { orderId } })
     const collection = job && job.collection !== "prepaid"
     if (collection && (job.state !== "delivered" || method !== job.collection || body.courierId !== job.courierId))
       throw new CashError("Confirme a entrega e o recebimento do motoboy antes do acerto.")
-    const tendered = method === "cash" ? amount(body.tendered) : order.total
+    const tendered = method === "cash" ? amount(body.tendered) : due
     if (collection && job.tendered && !tendered.equals(job.tendered)) throw new CashError("Valor diferente do registrado pelo motoboy.")
-    if (tendered.lt(order.total)) throw new CashError("Valor recebido menor que o total.")
-    await tx.payment.create({ data: { orderId, shiftId: id, amount: order.total, tendered, method, deviceId, recordedBy: staff.login } })
+    if (tendered.lt(due)) throw new CashError("Valor recebido menor que o saldo.")
+    await tx.payment.create({ data: { orderId, shiftId: id, amount: due, tendered, method, deviceId, recordedBy: staff.login } })
     if (collection) await completeDelivery(tx, orderId, { actor: staff.login, deviceId })
 }

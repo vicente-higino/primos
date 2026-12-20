@@ -2,6 +2,10 @@
 
 ## Current roadmap
 
+**Additions, step 2 (2026-12-20).** Paid orders accept additions before handoff. Pure additions keep earlier prices and receipts. Pedidos and Caixa show the balance, and checkout records only that amount in a separate receipt. Handoff and prepaid dispatch require full coverage. Refunds unwind the newest receipts first. Payment registration remains manual. Migration 202612200005 permits multiple receipts. Both migrations were tested only on isolated verify_* databases. Next, stop the API, deploy both migrations with the backup workflow, regenerate the client, rebuild and refresh terminals after restart.
+
+Build, lint, 48 unit tests, 28 browser checks and four live Playwright checks passed with desktop mouse and emulated phone touch. PostgreSQL tests covered concurrent checkout, additional kitchen quantities, changed menu prices, reversals, refunds, reports across day boundaries, prepaid dispatch and HTTP access. Physical terminals remain untested.
+
 **Additions, step 1 (2026-12-20).** Migration 202612200004 stores carried quantities per order line and station. Reopened kitchen tickets and ingredient counts exclude already finished portions, including packing. A reduction with nothing new prompts a check. Full sales stay intact. Both type checks, targeted lint, kitchen unit tests, inventory integration on fresh verify_* PostgreSQL and 28 desktop/emulated touch Playwright checks passed. Next step is supplemental receipts and checkout. Migration tested only on isolated data.
 
 **Pedidos elapsed status times, 2026-12-20.** Novo counts from creation and Em preparo from the latest preparation transition. The deadline or delay stays directly below. Restart the API to serve preparingAt and refresh the UI. If the transition is missing, the preparation label omits the time. No schema migration. Frontend and server type checks, targeted lint, seven queue tests, history integration on fresh verify_* PostgreSQL and twelve desktop and emulated phone Playwright checks passed.

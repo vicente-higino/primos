@@ -2,7 +2,7 @@ import { useLive } from "./live"
 import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
 import type { Access } from "./permissions"
-import { methods } from "./cash"
+import { amountDue, methods } from "./cash"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
@@ -58,7 +58,7 @@ function DeliveryDetails({ delivery, order }: { delivery: NonNullable<Restaurant
     <p>{delivery.areaName && delivery.areaName + " · "}{delivery.address}</p>
     {delivery.reference && <p>Referência · {delivery.reference}</p>}
     {delivery.phone !== order.contactPhone && <p>Telefone · {delivery.phone}</p>}
-    <p>{delivery.collection === "prepaid" ? "Pré-pago" : "Na entrega · " + methods[delivery.collection]}</p>
+    <p>{delivery.collection === "prepaid" ? order.paid ? "Pré-pago" : "Pagamento antes da saída" : "Na entrega · " + methods[delivery.collection]}</p>
     {delivery.tendered !== null && <p>Dinheiro · {money(delivery.tendered)} · Troco {money(delivery.tendered - order.total)}</p>}
     {delivery.events.map(event => <small key={event.id} className={detail}>
       {new Date(event.createdAt).toLocaleString("pt-BR")} · {states[event.state]} · {event.actor}{event.reason && " · " + event.reason}
@@ -90,11 +90,13 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     </strong>
     {dispatch && waited !== undefined && <small className={detail}>{dispatch}</small>}
   </>
+  const refunded = order.corrections?.reduce((sum, c) => c.action === "refund" ? sum + c.refund : sum, 0) ?? 0
   const paymentLabel = order.canceled ? "Cancelado"
-    : order.receipt && order.receipt.remaining < order.total ? "Reembolsado " + money(order.total - order.receipt.remaining)
+    : closed && refunded > 0 ? "Reembolsado " + money(refunded)
+    : closed && order.receipt && order.receipt.remaining < order.total ? "Recebido " + money(order.receipt.remaining)
     : closed && !order.paid ? "Sem recebimento"
     : <span className={`inline-block rounded px-2 py-0.5 font-bold ${order.paid ? "bg-green-100 text-ok" : "bg-amber-100 text-warning"}`}>
-      {order.paid ? "Pago" : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}
+      {order.paid ? "Pago" : order.receipt ? "A receber " + money(amountDue(order)) : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}
     </span>
   const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
     {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
@@ -156,13 +158,15 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
         <ul className="border-y border-rule pt-3 pb-1">{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
         <div>
           <strong>Total · {money(order.total)}</strong>
-          <p>{paymentLabel}{order.receipt && " · " + methods[order.receipt.method]}</p>
+          {order.receipt && (order.receipt.parts ?? [order.receipt]).map(part =>
+            <p key={part.id}>Recebido · {methods[part.method]} · {money(part.remaining)}</p>)}
+          <p>{paymentLabel}</p>
           {!order.receipt && order.preferredMethod && <p>Pagamento previsto · {methods[order.preferredMethod]}</p>}
         </div>
         {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas.</p>}
         {order.delivery && <DeliveryDetails order={order} delivery={order.delivery} />}
         {stations.length > 0 && <div className="border-t border-rule pt-2">{stations}</div>}
-        {order.corrections?.map(c => <p key={c.at}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
+        {order.corrections?.map((c, i) => <p key={c.at + ":" + i}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
           {c.refund > 0 && " · Devolvido " + money(c.refund)}{c.approvedBy && " · aprovado por " + c.approvedBy}</p>)}
         <div className={actionLine}>
           {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "cancel") }}>Cancelar pedido</Button>}
