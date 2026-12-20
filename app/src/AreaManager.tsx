@@ -8,7 +8,7 @@ import { areaColor } from "./mapView"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { ChoiceGroup, Field, PlainSelect } from "./ui"
+import { ChoiceGroup, Field } from "./ui"
 import { Notice } from "./Shell"
 import { checkLabel } from "./styles"
 import MeasuredHint from "./MeasuredHint"
@@ -140,29 +140,23 @@ export default function AreaManager({ plan, online, newId }: {
       <div className={area ? "min-[761px]:[grid-area:1/2/3/3]" : ""}>
         <LocalMap key={area?.id ?? "all"} areas={areas} points={points} mode={area ? "draw" : "overview"}
           editor={area && !busy ? { selected: vertex, select: setVertex, change: changePoints, previewInsert: setInserting } : undefined}
-          tools={area ? <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 @max-[320px]:[&_button]:px-2">
-            <div className="col-span-full flex items-center justify-between gap-2">
-              <p role="status" className="text-[.95rem]">
-                {inserting !== undefined ? <><b className="text-info">Novo ponto {inserting+1}</b> · Solte para inserir.</>
-                  : vertex !== -1 ? <><b className="text-info">Ponto {vertex+1}</b> · Toque no novo local ou dê dois toques no ponto para removê-lo.</> : <>
-                  <b>{points.length}/100 pontos</b> · {points.length < 3 ? "Marque pelo menos três pontos no mapa."
-                    : !limits ? <span className="text-danger">Revise cruzamentos e pontos repetidos.</span>
-                    : points.length === 100 ? "Limite atingido. Toque ou arraste um ponto para movê-lo."
-                    : "Toque ou arraste um ponto para movê-lo. Arraste o + ou toque na linha para inserir."}
-                </>}
-              </p>
-              {vertex !== -1 && <Button className="shrink-0" disabled={busy} onClick={() => setVertex(-1)}>Cancelar</Button>}
-            </div>
-            <PlainSelect label="Próximo toque no mapa" value={vertex} disabled={busy || inserting !== undefined} onChange={e => setVertex(Number(e.target.value))}>
-              <option value={-1}>Adicionar ponto</option>
-              {points.map((_,i) => <option value={i} key={i}>Mover ponto {i+1}</option>)}
-            </PlainSelect>
+          tools={area ? <div className="flex flex-wrap items-center gap-2.5 @max-[320px]:[&_button]:px-2">
+            <p role="status" className={`flex-1 text-[.95rem] ${vertex !== -1 ? "@max-[540px]:basis-full" : ""}`}>
+              {inserting !== undefined ? <><b className="text-info">Novo ponto {inserting+1}</b> · Solte para inserir.</>
+                : vertex !== -1 ? <><b className="text-info">Ponto {vertex+1}</b> · Toque no novo local ou dê dois toques no ponto para removê-lo.</> : <>
+                <b>{points.length}/100 pontos</b> · {points.length < 3 ? "Marque pelo menos três pontos no mapa."
+                  : !limits ? <span className="text-danger">Revise cruzamentos e pontos repetidos.</span>
+                  : points.length === 100 ? "Limite atingido. Toque ou arraste um ponto para movê-lo."
+                  : "Toque ou arraste um ponto para movê-lo. Arraste o + ou toque na linha para inserir."}
+              </>}
+            </p>
+            {vertex !== -1 && <Button className="@max-[540px]:flex-1" disabled={busy} onClick={() => setVertex(-1)}>Cancelar</Button>}
             <Button disabled={!undo.length || busy || inserting !== undefined} onClick={() => {
               setArea({...area,points:undo.at(-1)!})
               setUndo(undo.slice(0,-1))
               setVertex(-1)
             }}>Desfazer</Button>
-            {vertex !== -1 && <Button color="error" className="col-span-full" disabled={busy}
+            {vertex !== -1 && <Button color="error" className="w-full" disabled={busy}
               onClick={() => changePoints(points.filter((_,i) => i !== vertex))}>Remover ponto {vertex+1}</Button>}
           </div> : undefined}
           mark={point => {

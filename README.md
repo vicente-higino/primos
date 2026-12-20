@@ -308,7 +308,7 @@ Feature integration tests require a separate empty migrated local database named
 
 On a general board, a manager opens **Entregas → Áreas**. Save the store fee and travel minutes (**Trajeto**), which are added to each order's preparation time. Until the first publication the original manual fee and time fields remain available. Use **Nova área**, enter a name and tap at least three points in order around the perimeter. Leave either override empty to use the corresponding store default. The boundary closes automatically.
 
-Drag a numbered point to move it, or select it and tap the new position or enter coordinates. Double-click or double-tap a numbered point to remove it. You can also select it and choose **Remover ponto**. **Desfazer** restores a removed point in its original position.
+Drag a numbered point to move it, or select it on the map and tap the new position or enter coordinates. With a keyboard, use Tab to focus a visible point and Enter or Space to select it. Double-click or double-tap a numbered point to remove it. You can also select it and choose **Remover ponto**. **Desfazer** below the map restores a removed point in its original position.
 
 With no point selected, drag a **+** to insert and position a new point between its neighbors in one gesture. Release to place it. A tap on the **+** inserts at the midpoint, and a tap on the line inserts at the tapped location. Tap away from the boundary to append a point. Zoom in for closely spaced points. **Desfazer** reverses one edit, including a whole drag. Save to publish the boundary.
 

@@ -40,8 +40,8 @@ export default function AreaOutline({ map, points, editor }: Pick<MapProps, "poi
       startX: event.clientX, startY: event.clientY, moved: false, original: points }
   }
 
-  function startDot(event: PointerEvent<SVGSVGElement>) {
-    const rect = event.currentTarget.getBoundingClientRect()
+  function startDot(event: PointerEvent<HTMLButtonElement>) {
+    const rect = overlay.current!.getBoundingClientRect()
     // Transparent targets can overlap. Pick the closest center, independent of paint order.
     const distances = dots.map(p => Math.hypot(event.clientX - rect.left - p.x, event.clientY - rect.top - p.y))
     const index = distances.indexOf(Math.min(...distances))
@@ -104,17 +104,25 @@ export default function AreaOutline({ map, points, editor }: Pick<MapProps, "poi
       {selected && <circle r={19} fill="white" stroke="#124578" strokeWidth={2} />}
       <circle r={selected ? 16 : 13} fill={selected ? "#124578" : "#a33116"} stroke="white" strokeWidth={2} />
       <text className="fill-white text-[12px] font-bold [dominant-baseline:central] [text-anchor:middle]">{i+1}</text>
-      <circle r={24} fill="transparent" className="pointer-events-auto cursor-grab touch-none active:cursor-grabbing" />
     </g>
   }
 
   return <div ref={overlay} className="pointer-events-none absolute inset-0 touch-none select-none"
     onPointerMove={track} onPointerUp={track} onLostPointerCapture={cancel} onPointerCancel={cancel}>
-    <svg aria-hidden="true" className="h-full w-full" onPointerDown={startDot}>
+    <svg aria-hidden="true" className="h-full w-full">
       <polygon points={dots.map(p => p.x + "," + p.y).join(" ")} fill="#e34d20" fillOpacity=".12" stroke="#b8321a" strokeWidth={3} />
       {dots.map((_,i) => i === active ? null : dot(i))}
       {active !== undefined && dots[active] && dot(active)}
     </svg>
+    {editor && !preview && dots.map(({ x, y }, i) => {
+      if (x < 0 || y < 0 || x > clientWidth || y > clientHeight) return null
+      return <button key={i} type="button" aria-label={`Ponto ${i+1}`} aria-pressed={editor.selected === i}
+        className="pointer-events-auto absolute size-12 -translate-1/2 cursor-grab touch-none rounded-full bg-transparent active:cursor-grabbing"
+        style={{ left: x, top: y }} onPointerDown={startDot}
+        onClick={event => {
+          if (event.detail === 0) editor.select(editor.selected === i ? -1 : i)
+        }} />
+    })}
     {active === -1 && dots.length >= 2 && dots.length < 100 && dots.map((a, i) => {
       if (dots.length === 2 && i === 1) return null
       const next = (i+1) % dots.length

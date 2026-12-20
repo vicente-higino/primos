@@ -42,7 +42,9 @@ await browserTest(async ({ screen, button, fit }) => {
     const map = page.getByRole("group", { name: /Mapa local/ })
     const outline = map.locator("svg > polygon")
     await outline.waitFor({ state: "attached" })
-    const choice = page.getByLabel("Próximo toque no mapa")
+    assert.equal(await page.getByLabel("Próximo toque no mapa").count(), 0)
+    const selected = map.getByRole("button", { pressed: true })
+    assert.equal(await button(page, "Desfazer").isDisabled(), true)
     const place = (x: number, y: number) => device === "mobile"
       ? map.tap({ position: { x, y } }) : map.click({ position: { x, y } })
     async function doubleTap(x: number, y: number) {
@@ -74,11 +76,13 @@ await browserTest(async ({ screen, button, fit }) => {
     await doubleTap(right, 70)
     await page.getByText("3/100 pontos").waitFor()
     assert.deepEqual(await corners(), original.toSpliced(1, 1))
-    assert.equal(await choice.inputValue(), "-1")
+    assert.equal(await selected.count(), 0)
     await undo()
 
     // Starting from a point already selected with the keyboard must also work.
-    await choice.selectOption("0")
+    await button(page, "Ponto 1").press("Enter")
+    assert.equal(await button(page, "Ponto 1").getAttribute("aria-pressed"), "true")
+    assert.ok(await button(page, "Ponto 1").evaluate(el => el === document.activeElement))
     await doubleTap(60, 70)
     await page.getByText("3/100 pontos").waitFor()
     assert.deepEqual(await corners(), original.slice(1))
@@ -140,12 +144,12 @@ await browserTest(async ({ screen, button, fit }) => {
     await button(page, "Remover ponto 1").waitFor()
     await place(right, 70)
     await button(page, "Remover ponto 2").waitFor()
-    assert.equal(await choice.inputValue(), "1")
+    assert.equal(await button(page, "Ponto 2").getAttribute("aria-pressed"), "true")
     assert.deepEqual(await corners(), original)
     await map.evaluate(el => el.scrollIntoView({ block: "center" }))
     await fit(page, "area-point-" + width)
     await press("Cancelar")
-    assert.equal(await choice.inputValue(), "-1")
+    assert.equal(await selected.count(), 0)
     assert.deepEqual(await corners(), original)
 
     // Small adjustments inside the original hit target must still move the point.
