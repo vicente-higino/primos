@@ -22,6 +22,10 @@ The helper creates a dedicated cluster in `app/data/pg17` on 127.0.0.1 port 5543
 - **Upgrading from SQLite** — Stop the old API, back up the SQLite database including its WAL, and run `npm run db:import`. It reads schema version 4 from `app/data/restaurant.sqlite`, checks all six row counts and only commits to an empty database. Keep the source file for recovery. If reverting after new orders have arrived, reconcile those writes first.
 - **Fresh demonstration** — Run `npm run db:demo` instead. Only demo databases without cashier or tracked ingredient history allow the reset command. Imported databases retain their paired devices and history.
 
+### Local backup
+
+`npm run db:backup` saves the database in `DATABASE_URL` to `app/data/backups/<base>-<date>-<time>.dump` and keeps the 30 newest copies it made (other files in the folder are never deleted). `npm run db:deploy` saves one first, labelled `before-deploy`. To bring a copy back, run `npm run db:restore -- data/backups/<file>.dump`. It recreates a deleted database, or fills one that has no tables, and refuses one with tables. Add a name, for example `npm run db:restore -- data/backups/<file>.dump primos_copia`, to restore into a new database alongside. Restoring needs the admin password in `app/data/pg-admin.local`. Copies hold customer data and stay on this PC; this is a development safety net, not the off-site backup of Milestone 30.
+
 ### Staff accounts
 
 After initialization, run these commands on the server in `app/`. For an existing installation run `npm run db:deploy` and `npm run db:generate` before upgrading the API. Create one account per operator. Replace the example usernames.

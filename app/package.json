@@ -11,7 +11,9 @@
   "scripts": {
     "db:start": "pwsh -NoProfile -File scripts/local-db.ps1",
     "db:stop": "pwsh -NoProfile -File scripts/local-db.ps1 stop",
-    "db:deploy": "prisma migrate deploy",
+    "db:backup": "node scripts/db-backup.ts",
+    "db:restore": "node scripts/db-restore.ts",
+    "db:deploy": "node scripts/db-backup.ts before-deploy && prisma migrate deploy",
     "db:import": "node server/import-sqlite.ts",
     "db:menu": "node server/seed-menu.ts",
     "db:demo": "node server/demo.ts",
