@@ -21,11 +21,11 @@ const delivery = (number, state, status, extra = {}) => ({
   },
 })
 const orders = [
-  delivery(11, "dispatched", "ready", { courierId: 1, arrival: at(-5), events: [event(1, "dispatched", 1, -22)] }),
+  delivery(11, "dispatched", "ready", { courierId: 1, arrival: at(-5), events: [event(1, "dispatched", 1, -22)], latitude: -22.9, longitude: -43.2 }),
   delivery(12, "waiting", "preparing", { arrival: at(10) }),
   delivery(13, "delivered", "ready", { courierId: 2, tendered: 50, changeFloat: 10, courierPay: 6 }),
   delivery(14, "assigned", "ready", { courierId: 2, arrival: at(40) }),
-  delivery(15, "waiting", "ready", { arrival: at(50) }),
+  delivery(15, "waiting", "ready", { arrival: at(50), latitude: -22.903, longitude: -43.205 }),
   delivery(16, "assigned", "ready", { courierId: 2, arrival: at(45), version: 4, tendered: 50 }),
 ]
 

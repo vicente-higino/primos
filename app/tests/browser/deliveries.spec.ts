@@ -122,3 +122,18 @@ test("Entregas records the change float at departure and shows courier pay for t
   await activate(bruno.getByRole("button", { name: "Salvar valor" }))
   await expect.poll(() => sent.at(-1)).toEqual({ action: "pay", courierId: 2, amount: "7" })
 })
+
+test("Mapa pins open deliveries and a pin opens that order", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.route("**/api/map/**", route => route.fulfill({ status: 404, body: "" }))
+  await page.goto("/tests/browser/deliveries.html")
+  await activate(page.getByRole("button", { name: "Mapa", exact: true }))
+  const section = page.getByRole("region", { name: "Mapa das entregas em aberto" })
+  await expect(section).toContainText("2 no mapa · 4 sem ponto")
+  const late = section.getByRole("button", { name: "#11 · Em rota · Ana Teste" })
+  await expect(late).toBeVisible({ timeout: 15_000 })
+  expect((await late.boundingBox())!.width).toBeGreaterThanOrEqual(48)
+  await activate(section.getByRole("button", { name: /^#15/ }))
+  await expect(page.getByRole("article")).toHaveCount(1)
+  await expect(page.getByRole("article").getByRole("heading")).toHaveText(/^#15/)
+})

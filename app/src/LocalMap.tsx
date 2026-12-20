@@ -8,6 +8,8 @@ const VectorMap = lazy(() => import("./VectorMap"))
 export type MapProps = {
   areas: Area[]; points: Point[]; mark: (p: Point) => void
   mode?: "draw" | "overview" | "pin"; tools?: React.ReactNode
+  /** Overview only: numbered delivery pins; late ones are red. */
+  stops?: { id: string; point: Point; label: string; late: boolean; pick: () => void }[]
   editor?: {
     selected: number; select: (index: number) => void; change: (points: Point[]) => void
     previewInsert: (index: number | undefined) => void

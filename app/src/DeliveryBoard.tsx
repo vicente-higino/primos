@@ -4,6 +4,7 @@ import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, mayRequestCancel } from "./review"
 import type { Access } from "./permissions"
 import AreaManager from "./AreaManager"
+import { LocalMap } from "./LocalMap"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { useState } from "react"
@@ -266,20 +267,30 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
   for (const o of active) if (nextStep(o) === 1 && o.delivery.courierId) leaving.set(o.delivery.courierId, [...leaving.get(o.delivery.courierId) ?? [], o])
   const send = async (command: DeliveryCommand) => { if (await batch.save(command)) { setPicked([]); setTarget("") } }
   const shown = couriers.filter(c => (c.active && !c.archived) || active.some(o => o.delivery.courierId === c.id) || String(c.id) === filter)
-  const late = active.filter(o => o.delivery.state !== "delivered" && timeUntil(o.delivery.arrival, clock) < 0)
+  const isLate = (o: Job) => o.delivery.state !== "delivered" && timeUntil(o.delivery.arrival, clock) < 0
+  const late = active.filter(isLate)
+  const pinned = active.filter(o => o.delivery.state !== "delivered" && typeof o.delivery.latitude === "number" && typeof o.delivery.longitude === "number")
   return <>
     <PageHeading title="Entregas">
       <b className={late.length ? "text-danger" : ""}>{active.length} em aberto · {late.length} fora do prazo</b>
     </PageHeading>
-    {tab !== "Motoboys" && tab !== "Áreas" && <SearchField className={searchClass} label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
+    {tab !== "Motoboys" && tab !== "Áreas" && tab !== "Mapa" && <SearchField className={searchClass} label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
     <FilterGroup className="clear-both mb-5 max-[560px]:grid max-[560px]:grid-cols-2">
       {["Em aberto", "Para acerto", "Concluídas", "Motoboys"].map(label =>
         <FilterButton key={label} className="min-h-[52px]" pressed={tab === label} count={counts[label]} onClick={() => setTab(label)}>{label}</FilterButton>)}
+      <FilterButton className="min-h-[52px]" pressed={tab === "Mapa"} onClick={() => setTab("Mapa")}>Mapa</FilterButton>
       {areas && <FilterButton className="min-h-[52px]" pressed={tab === "Áreas"} onClick={() => setTab("Áreas")}>Áreas</FilterButton>}
     </FilterGroup>
-    {tab !== "Motoboys" && tab !== "Áreas" && shown.length > 0 && <ChoiceGroup className="mb-5 max-w-[960px]" label="Motoboy" value={filter} change={setFilter} maxButtons={6}
+    {tab !== "Motoboys" && tab !== "Áreas" && tab !== "Mapa" && shown.length > 0 && <ChoiceGroup className="mb-5 max-w-[960px]" label="Motoboy" value={filter} change={setFilter} maxButtons={6}
       options={[["", "Todos"], ...shown.map(c => [String(c.id), c.name] as const)]} />}
-    {tab === "Áreas" && areas ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Motoboys" ? <Roster couriers={couriers} online={online} access={access} jobs={jobs} receive={receive} /> : <>
+    {tab === "Mapa" ? <section aria-label="Mapa das entregas em aberto" className="grid max-w-[960px] gap-3">
+      <LocalMap mode="overview" areas={plan.areas} points={[]} mark={() => {}} stops={pinned.map(o => ({
+        id: o.id, point: { lat: o.delivery.latitude!, lng: o.delivery.longitude! }, late: isLate(o),
+        label: "#" + o.number + " · " + states[o.delivery.state] + (o.delivery.courierId ? " · " + (couriers.find(c => c.id === o.delivery.courierId)?.name ?? "") : ""),
+        pick: () => { setSearch("#" + o.number); setFilter(""); setTab("Em aberto") },
+      }))} />
+      <b>{pinned.length} no mapa{active.length > pinned.length && " · " + (active.length - pinned.length) + " sem ponto"}</b>
+    </section> : tab === "Áreas" && areas ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Motoboys" ? <Roster couriers={couriers} online={online} access={access} jobs={jobs} receive={receive} /> : <>
       {(filter || search) && <div className="mb-3 flex items-center justify-between gap-3">
         <span role="status">{visible.length} {visible.length === 1 ? "entrega" : "entregas"}</span>
         <Button onClick={() => { setSearch(""); setFilter("") }}>Limpar filtros</Button>

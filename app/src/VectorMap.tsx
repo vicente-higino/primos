@@ -24,7 +24,7 @@ function frame(map: Map, points: Point[]) {
   else map.fitBounds(points.reduce((b,p) => b.extend(p), new LngLatBounds()), { padding: 38, duration: 0, maxZoom: 18 })
 }
 
-export default function VectorMap({ areas, points, mark, mode = "pin", editor, tools }: MapProps) {
+export default function VectorMap({ areas, points, mark, mode = "pin", editor, tools, stops = [] }: MapProps) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<Map>()
   const [notice, setNotice] = useState("Carregando mapa…")
@@ -33,7 +33,7 @@ export default function VectorMap({ areas, points, mark, mode = "pin", editor, t
   const [lng, setLng] = useState("")
   const [center, setCenter] = useState(origin)
   const [, redraw] = useState(0)
-  const bounds = () => mode === "overview" ? areas.filter(a => a.active).flatMap(a => a.points) : points
+  const bounds = () => mode === "overview" ? [...areas.filter(a => a.active).flatMap(a => a.points), ...stops.map(s => s.point)] : points
   const [initial] = useState(bounds)
   const point = mode === "pin" ? points[0] : undefined
   const markPoint = useEffectEvent(mark)
@@ -120,6 +120,14 @@ export default function VectorMap({ areas, points, mark, mode = "pin", editor, t
         })}
       </svg>}
       {map && mode === "draw" && <AreaOutline map={map} points={points} editor={editor} />}
+      {map && stops.map(stop => {
+        const at = project(stop.point)
+        return <button key={stop.id} type="button" aria-label={stop.label} onClick={stop.pick} style={{ left: at.x - 24, top: at.y - 24 }}
+          className="absolute z-[1] grid size-12 cursor-pointer place-items-center border-0 bg-transparent p-0">
+          <span className={`grid size-8 place-items-center rounded-full border-2 border-solid border-white text-sm font-bold text-white shadow ${stop.late ? "bg-danger" : "bg-[#1f5f4a]"}`}>
+            {stop.label.split(" ")[0]}</span>
+        </button>
+      })}
       {notice && <p className="pointer-events-none absolute top-1.5 z-[2] mx-1.5 rounded bg-[#ffffffed] px-2.5 py-1.5 text-[.9rem]" role="status">{notice}</p>}
       <small className="absolute right-0 bottom-0 z-[2] bg-[#ffffffec] px-1.5 py-[3px] text-[11px] text-[#30454b]">© <a className="text-inherit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · ODbL</small>
     </div>
