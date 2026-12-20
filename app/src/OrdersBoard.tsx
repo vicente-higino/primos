@@ -6,7 +6,7 @@ import { methods } from "./cash"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
-import { awaitsCounterHandoff, byUrgency, historyPage, isLate, newestFirst, serviceDate } from "./orderQueue"
+import { awaitsCounterHandoff, byUrgency, historyPage, isLate, newestFirst, readyMinutes, readyWaitAlert, serviceDate } from "./orderQueue"
 import { ordersOnDay } from "./api"
 import { useEffect, useState } from "react"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
@@ -63,6 +63,8 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const closed = order.canceled || order.status === "completed"
   const ready = order.status === "ready"
   const late = isLate(order, clock)
+  const waited = readyMinutes(order, clock)
+  const cold = waited !== undefined && waited >= readyWaitAlert
   // Completing an order needs orders.create on the server.
   const handoff = awaitsCounterHandoff(order) && access["orders.create"]
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
@@ -76,8 +78,9 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
     {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
   </div>)
-  return <article data-ready={ready && !closed || undefined} data-late={late || undefined} className="relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_.7fr_165px] items-start gap-x-[22px] border-t border-rule bg-white px-5 pt-4 [overflow-wrap:anywhere]
+  return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined} className="relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_.7fr_165px] items-start gap-x-[22px] border-t border-rule bg-white px-5 pt-4 [overflow-wrap:anywhere]
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
+    data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
     data-late:border-l-[6px] data-late:border-l-danger data-late:pl-[14px]
     max-[1000px]:grid-cols-2 max-[1000px]:gap-x-4 max-[1000px]:gap-y-2.5 max-[1000px]:px-3.5 max-[1000px]:data-late:pl-2">
     <div>
@@ -87,7 +90,8 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     <div className="max-[1000px]:text-right">
       {status}
       {order.delivery && <small className={detail}>Entrega até {new Date(order.delivery.arrival).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}
-      {!closed && <small className={detail}>Há {elapsedMinutes(order.createdAt, clock)} min · <span className={late ? "font-bold text-danger" : ""}>
+      {waited !== undefined ? <small className={`${detail} ${cold ? "font-bold text-warning" : ""}`}>Pronto há {waited} min</small>
+        : !closed && <small className={detail}>Há {elapsedMinutes(order.createdAt, clock)} min · <span className={late ? "font-bold text-danger" : ""}>
         {late ? `${-timeUntil(order.promisedAt, clock)} min de atraso` : `${order.delivery ? "Preparo" : "Prazo"} ${due}`}
       </span></small>}
     </div>

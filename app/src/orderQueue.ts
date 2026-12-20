@@ -1,5 +1,5 @@
 import type { RestaurantOrder } from "./domain.ts"
-import { timeUntil } from "./ticketLabels.ts"
+import { elapsedMinutes, timeUntil } from "./ticketLabels.ts"
 
 /** Open orders past their deadline that the kitchen has not finished. Ready orders wait for handoff instead. */
 export function isLate(order: RestaurantOrder, clock: number) {
@@ -17,9 +17,23 @@ function rank(order: RestaurantOrder, clock: number) {
   return 2
 }
 
-/** Queue order for Pedidos: ready first, then late, then by deadline. Ties go to the earliest deadline, then the oldest order. */
+/** Minutes a ready order has waited for handoff, pickup or a courier; undefined while it is not ready. */
+export function readyMinutes(order: RestaurantOrder, clock: number) {
+  if (order.canceled || order.status !== "ready" || !order.readyAt) return undefined
+  return elapsedMinutes(order.readyAt, clock)
+}
+
+/** From this many minutes waiting, a ready order is flagged: the food is getting cold. */
+export const readyWaitAlert = 10
+
+/**
+ * Queue order for Pedidos: ready first, longest wait first, then late, then by deadline.
+ * Ties go to the earliest deadline, then the oldest order.
+ */
 export function byUrgency(orders: RestaurantOrder[], clock: number) {
+  const readySince = (order: RestaurantOrder) => order.status === "ready" && order.readyAt ? Date.parse(order.readyAt) : Infinity
   return [...orders].sort((a, b) => rank(a, clock) - rank(b, clock)
+    || (rank(a, clock) === 0 ? readySince(a) - readySince(b) || 0 : 0)
     || Date.parse(a.promisedAt) - Date.parse(b.promisedAt)
     || Date.parse(a.createdAt) - Date.parse(b.createdAt))
 }

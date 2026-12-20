@@ -53,3 +53,19 @@ test("the service day turns at 05:00 in São Paulo", async () => {
   assert.equal(serviceDate(Date.parse("2026-12-20T08:00Z")), "2026-12-20")
   assert.equal(serviceDate(Date.parse("2026-12-20T08:00Z"), 1), "2026-12-19")
 })
+
+test("ready orders count their wait and the longest wait comes first", async () => {
+  const { readyMinutes, readyWaitAlert } = await import("../src/orderQueue.ts")
+  const ready = (id: string, readyAt: string) => order(id, { status: "ready", readyAt })
+  assert.equal(readyMinutes(ready("a", "2026-01-01T12:18Z"), clock), 12)
+  assert.ok(readyMinutes(ready("a", "2026-01-01T12:18Z"), clock)! >= readyWaitAlert)
+  assert.equal(readyMinutes(order("b", { readyAt: "2026-01-01T12:18Z" }), clock), undefined)
+  assert.equal(readyMinutes({ ...ready("d", "2026-01-01T12:18Z"), canceled: true }, clock), undefined)
+  const queue = byUrgency([
+    ready("recent", "2026-01-01T12:28Z"),
+    order("late", { promisedAt: "2026-01-01T12:25Z" }),
+    ready("waiting", "2026-01-01T12:15Z"),
+    ready("unknown", ""),
+  ], clock)
+  assert.deepEqual(queue.map(o => o.id), ["waiting", "recent", "unknown", "late"])
+})

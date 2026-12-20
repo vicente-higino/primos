@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { db } from "../server/db.ts"
-import { customerOrders, listOrders, ordersOnDay, saveOrder, serviceDay } from "../server/orders.ts"
+import { changeOrder, customerOrders, listOrders, ordersOnDay, saveOrder, serviceDay } from "../server/orders.ts"
 import { serviceDate } from "../src/orderQueue.ts"
 import { audit, checkout, isolated, sale, setup } from "./operations.ts"
 
@@ -35,6 +35,15 @@ test("The live list keeps open orders and this service day; older days load on r
     await db.order.update({ where: { id: lateCancel.id }, data: { canceledAt: new Date() } })
     // Completed today.
     const today = await checkout()
+    // Ready and waiting: the live list carries when it became ready.
+    const waiting = await saveOrder(await sale(), audit, false)
+    for (const { station } of waiting.stationTasks)
+      for (const status of ["preparing", "ready"] as const) assert.ok("order" in await changeOrder(waiting.id, { station, status }, audit))
+    const listed = await listOrders()
+    const readyAt = listed.find(o => o.id === waiting.id)?.readyAt
+    assert.ok(readyAt && Math.abs(Date.parse(readyAt) - Date.now()) < 60_000, "ready time of a waiting order")
+    assert.ok(listed.find(o => o.id === today.id)?.readyAt, "ready time kept once completed")
+    assert.equal(listed.find(o => o.id === open.id)?.readyAt, undefined, "no ready time before it is ready")
 
     let live = ids(await listOrders())
     assert.ok(live.has(open.id), "open order from an earlier day")
