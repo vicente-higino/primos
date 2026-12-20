@@ -5,7 +5,7 @@ Owner checks that software tests cannot cover. Use fictional orders, or cancel t
 ## Before the first service
 
 - [ ] Restart the API and refresh every screen so menu revision 80 and today's changes load.
-- [ ] Decide how the restaurant LAN is served (see the roadmap note in PROGRESS.md) before more devices are paired.
+- [x] LAN serving: plain HTTP for now (owner decision 2026-12-20). HTTPS comes with Milestone 14. Keep the Wi-Fi password private and guests off that network.
 - [ ] Gestão → Dispositivos: revoke screens you don't recognize, then use **Trocar código** so old codes stop working.
 
 ## Menu (Milestones 48–52), on the cashier screen and one phone
