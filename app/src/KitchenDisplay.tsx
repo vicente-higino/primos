@@ -1,3 +1,4 @@
+import ThermalPrint from "./ThermalPrint"
 import FullscreenButton from "./FullscreenButton"
 import { dependencies, kitchenLines } from "./kitchen"
 import { OrderNote, TicketLine } from "./Ingredients"
@@ -64,6 +65,7 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
       {!lines.length && <li>Conferir alteração · sem novos itens para preparar.</li>}
       {lines.map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} kitchen pinned={pinned} />)}
     </ul>
+    <ThermalPrint order={order} station={station} />
     {error && <p className="text-danger" role="alert">Não foi possível atualizar. Confira a fila e tente novamente.</p>}
     {!readOnly && <Button variant="contained" color={started ? "success" : "primary"} disabled={!online || saving || waiting.length > 0}
       className="mt-3.5 min-h-[60px] text-[1.1rem] font-bold" onClick={advance}>

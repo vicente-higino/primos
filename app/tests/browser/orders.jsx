@@ -30,7 +30,8 @@ const orders = scenario === "wait"
   : scenario === "colors"
   ? [late, { ...ready, readyAt: readySince(2) }, { ...late, ...onTime, id: "cooking", number: "996" },
     { ...late, ...onTime, id: "fresh", number: "995", status: "new", stationTasks: [{ station: "Grill", status: "pending" }] }]
-  : [late, { ...ready, paid: scenario === "paid" }]
+  : [late, { ...ready, paid: scenario === "paid", receipt: scenario === "paid" ? { id: 2, method: "pix", remaining: 40,
+    parts: [{ id: 2, method: "pix", remaining: 10 }, { id: 1, method: "cash", remaining: 30 }] } : undefined }]
 
 createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>

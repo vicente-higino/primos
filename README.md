@@ -405,3 +405,7 @@ With the local map bundle installed, run `node tests/maps.browser.ts` to check o
 ### Simulated shift
 
 With the same fresh database and PRIMOS_TEST setup as `npm run test:live`, run `$env:PRIMOS_SHIFT='1'; npm run test:live -- --project=desktop` from `app` in PowerShell. Clear the switch with `Remove-Item Env:PRIMOS_SHIFT` afterwards. This run owns its drawer from opening to close and pairs its own touch phone alongside desktop Chromium. Use another fresh database for the regular suite.
+
+### Thermal printing
+
+In Pedidos open the order and choose Imprimir comprovante. On a kitchen ticket use Imprimir comanda. Choose 58 or 80 mm and confirm in the browser print dialog using the same roll, 100% scale, no margins and no page headers or footers. Content widths are 48 and 72 mm respectively. Set continuous paper and cutting in the local driver if supported. Test on actual hardware before relying on it. Repeating the action prints another copy. The prototype does not track printer status or issue fiscal documents. Receipts show quantities and the saved order total, since ticket lines have no saved unit price.

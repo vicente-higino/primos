@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Thermal printing (2026-12-20).** Manual 58/80 mm previews from Pedidos (including history) and Cozinha. Isolated print frame, device-local width, station filtering, carried units, notes, split receipts and refunds. 56 Playwright checks passed including four print checks with desktop mouse and emulated touch, type check and targeted lint passed. Print invocation stubbed. No hardware, automatic spooler, fiscal issuance or paper confirmation. Next, financial reports.
+
 **Simulated shift (2026-12-20).** New repeatable 24-order rush with two paired browser contexts, four concurrent submissions per wave, disconnect and automatic catch-up, early packing refusal, duplicate payment race, addition, cancellation, partial refund, six courier deliveries, settlement and counted close. Fresh verify_* PostgreSQL, 23 completed, one canceled, R$ 1,015.50 net and zero drawer difference. The API drives the workload, the screens verify live updates. Phone touch is emulated. Next per owner request, thermal tickets and financial reports.
 
 **Caixa history as a Back step, 2026-12-20 (owner request).** Histórico de turnos in the Caixa is now a history step: Back returns to the Caixa and a reload keeps the list open. In-page return buttons no longer pile up steps: choosing again the section or filter a step came from (Voltar ao caixa, Voltar à fila, the previous Gestão section) steps back in history, so Forward can return to where you were. Branch `codex/caixa-history`. Verified: type check, lint, all 52 Playwright checks with a new Caixa test (desktop mouse and emulated phone touch, 60 repeated runs of the history tests). Not checked: the dev server under StrictMode for this step, the API-backed app (`test:live`), physical devices.
@@ -405,7 +407,7 @@ Owner request 2026-12-20: build every improvement from the Entregas review. One 
 Keep these milestones on hold until the owner confirms readiness to continue.
 
 - [ ] **Milestone 28** — Financial reports and profitability
-- [ ] **Milestone 29** — Thermal printers and receipt printing
+- [x] **Milestone 29** — Browser thermal printing released for prototype testing by owner request. Physical calibration pending.
 - [ ] **Milestone 30** — Backup, recovery and offline resilience
 - [ ] **Milestone 31** — iFood integration
 - [ ] **Milestone 32** — Automated WhatsApp ordering

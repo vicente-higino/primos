@@ -1,3 +1,4 @@
+import ThermalPrint from "./ThermalPrint"
 import { useLive } from "./live"
 import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
@@ -170,6 +171,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
         {stations.length > 0 && <div className="border-t border-rule pt-2">{stations}</div>}
         {order.corrections?.map((c, i) => <p key={c.at + ":" + i}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
           {c.refund > 0 && " · Devolvido " + money(c.refund)}{c.approvedBy && " · aprovado por " + c.approvedBy}</p>)}
+        <ThermalPrint order={order} />
         <div className={actionLine}>
           {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "cancel") }}>Cancelar pedido</Button>}
           {closed && !order.customerId && <Button disabled={!online} onClick={() => { close(); reorder(order) }}>Repetir pedido</Button>}
