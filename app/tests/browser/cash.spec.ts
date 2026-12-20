@@ -62,3 +62,27 @@ test("Caixa lists pending settlements per courier and receipt details load outsi
   await expect(receipt.getByText("Itens indisponíveis nesta tela.")).toHaveCount(0)
   expect(await receipt.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
+
+test("Histórico de turnos is a Back step, and Voltar ao caixa steps back rather than adding one", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.route("**/api/cash/history**", route => route.fulfill({ json: { shifts: [], more: false } }))
+  await page.goto("/tests/browser/cash.html?order=")
+  const heading = page.getByRole("heading", { level: 1 })
+  await expect(heading).toHaveText("Caixa")
+  const start = await page.evaluate(() => history.length)
+  await activate(page.getByRole("button", { name: "Histórico de turnos" }))
+  await expect(heading).toHaveText("Histórico de turnos")
+  await page.reload()
+  await expect(heading).toHaveText("Histórico de turnos")
+  await page.goBack()
+  await expect(heading).toHaveText("Caixa")
+  await page.goForward()
+  await expect(heading).toHaveText("Histórico de turnos")
+
+  await activate(page.getByRole("button", { name: "Voltar ao caixa" }))
+  await expect(heading).toHaveText("Caixa")
+  expect(await page.evaluate(() => history.length)).toBe(start + 1)
+  // Forward returns to the list Voltar left, as the browser's own Back would allow.
+  await page.goForward()
+  await expect(heading).toHaveText("Histórico de turnos")
+})
