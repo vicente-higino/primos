@@ -25,7 +25,11 @@ const scenario = new URLSearchParams(location.search).get("scenario")
 const readySince = minutes => new Date(clock - minutes * 60_000).toISOString()
 // ?scenario=colors: one ticket per row colour, plus a new one that gets none.
 const onTime = { promisedAt: new Date(clock + 20 * 60_000).toISOString() }
-const orders = scenario === "wait"
+// ?scenario=just: a new and a ready ticket under a minute old, which show no minutes.
+const orders = scenario === "just"
+  ? [{ ...late, ...onTime, id: "just-new", number: "994", status: "new", createdAt: readySince(0), stationTasks: [{ station: "Grill", status: "pending" }] },
+    { ...ready, ...onTime, id: "just-ready", number: "993", readyAt: readySince(0) }]
+  : scenario === "wait"
   ? [late, { ...ready, id: "recent", number: "998", readyAt: readySince(3) }, { ...ready, id: "cold", number: "997", readyAt: readySince(14) }]
   : scenario === "colors"
   ? [late, { ...ready, readyAt: readySince(2) }, { ...late, ...onTime, id: "cooking", number: "996" },

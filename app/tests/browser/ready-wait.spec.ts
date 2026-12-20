@@ -9,13 +9,13 @@ test("Pedidos shows how long ready tickets have waited and flags the long wait",
   await expect(rows.getByRole("heading")).toHaveText(["#997", "#998", /^#/])
   const [cold, recent] = [rows.nth(0), rows.nth(1)]
 
-  const coldWait = cold.getByText("Pronto há 14 min")
+  const coldWait = cold.getByText("Pronto (14 min)")
   await expect(coldWait).toBeVisible()
   await expect(coldWait).toHaveCSS("font-weight", "700")
   await expect(cold).toHaveCSS("border-left-width", "6px")
   await expect(cold).not.toHaveCSS("border-left-color", await colorOf(coldWait))
 
-  const recentWait = recent.getByText("Pronto há 3 min")
+  const recentWait = recent.getByText("Pronto (3 min)")
   await expect(recentWait).toBeVisible()
   await expect(recentWait).toHaveCSS("font-weight", "700")
   await expect(recent).toHaveCSS("border-left-color", await colorOf(recentWait))
@@ -31,7 +31,7 @@ test("Pedidos shows how long ready tickets have waited and flags the long wait",
   await (hasTouch ? details.tap(heading) : details.click(heading))
   const dialog = page.getByRole("dialog")
   await expect(dialog).toContainText("Chapa")
-  await expect(dialog).toContainText("Pronto há 3 min")
+  await expect(dialog).toContainText("Pronto (3 min)")
   await expect(dialog.getByText("Pronto", { exact: true })).toHaveCount(0)
   await page.keyboard.press("Escape")
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

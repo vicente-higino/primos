@@ -88,7 +88,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
   const status = <>
     <strong className={order.status === "new" && !closed ? "text-new" : stateTone[order.status]}>
-      {order.canceled ? "Cancelado" : minutes !== undefined ? `${statusLabels[order.status]} há ${minutes}\u00a0min` : dispatch ?? statusLabels[order.status]}
+      {order.canceled ? "Cancelado" : minutes ? `${statusLabels[order.status]} (${minutes}\u00a0min)` : dispatch ?? statusLabels[order.status]}
     </strong>
     {dispatch && waited !== undefined && <small className={detail}>{dispatch}</small>}
   </>
