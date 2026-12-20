@@ -28,6 +28,18 @@ function digest(token: string) {
   return createHash("sha256").update(token).digest("hex")
 }
 
+const sessionWindow = 12 * 3600_000
+
+// Recheck expiry at the write. A concurrent logout or revocation must win.
+export async function renewSession(deviceId: string, hash: string) {
+  const now = Date.now()
+  const { count } = await db.staffSession.updateMany({
+    where: { deviceId, hash, expiresAt: { gt: new Date(now) }, staff: { enabled: true } },
+    data: { expiresAt: new Date(now + sessionWindow) },
+  })
+  return count === 1
+}
+
 export async function signIn(existingId: string | null, login: string, secret: string, terminal: Terminal | null) {
   const user = await db.staff.findUnique({ where: { login }, include: { role: { select: { permissions: true, system: true } } } })
   const [salt, stored] = user?.secretHash.split(".") ?? ["unknown", ""]
@@ -36,7 +48,7 @@ export async function signIn(existingId: string | null, login: string, secret: s
   const token = randomBytes(32).toString("base64url")
   const deviceId = existingId ?? randomUUID()
   const deviceToken = existingId ? undefined : randomBytes(32).toString("base64url")
-  const expiresAt = new Date(Date.now() + 12 * 3600_000)
+  const expiresAt = new Date(Date.now() + sessionWindow)
   await db.$transaction(async tx => {
     const rows = await tx.$queryRaw<{ secretHash: string }[]>`SELECT "secretHash" FROM "Staff"
       WHERE login = ${login} AND enabled FOR UPDATE`

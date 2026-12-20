@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test"
-import { session } from "./session"
+import { session, signIn } from "./session"
 
 test("staff first, switch screens and dedicate this browser", async ({ page, hasTouch }, info) => {
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
@@ -35,4 +35,26 @@ test("staff first, switch screens and dedicate this browser", async ({ page, has
   await page.reload()
   await expect(station).toBeVisible()
   await expect(button("Gestão")).toHaveCount(0)
+})
+
+test("only staff interaction renews the session and repeated input is throttled", async ({ page, hasTouch }) => {
+  let requests = 0
+  page.on("request", req => { if (req.url().endsWith("/api/session/renew")) requests++ })
+  await page.clock.install()
+  await signIn(page)
+  await page.clock.fastForward(65_000)
+  expect(requests).toBe(0)
+  const kitchen = page.getByRole("button", { name: "Cozinha", exact: true })
+  const renewed = () => page.waitForResponse(res => res.url().endsWith("/api/session/renew"))
+  const first = renewed()
+  if (hasTouch) await kitchen.tap()
+  else await kitchen.click()
+  expect((await first).status()).toBe(200)
+  await page.keyboard.press("Tab")
+  expect(requests).toBe(1)
+  await page.clock.fastForward(65_000)
+  const again = renewed()
+  await page.keyboard.press("Tab")
+  expect((await again).status()).toBe(200)
+  expect(requests).toBe(2)
 })

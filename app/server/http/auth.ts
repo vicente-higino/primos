@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { stations } from "../../src/domain.ts"
 import { canSignIn, terminals } from "../../src/terminals.ts"
 import { permissions } from "../../src/staff.ts"
-import { employee, signIn, signOut } from "../access.ts"
+import { employee, renewSession, signIn, signOut } from "../access.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { terminalAllows } from "../terminals.ts"
@@ -121,6 +121,14 @@ export function registerAccess(app: Api, pairing: PairingCode) {
     c.set("audit", { actor: staff?.login, deviceId: id })
     await next()
   })
+
+  app.post("/api/session/renew", async c => {
+    if (!c.var.staff) forbidden()
+    if (!await renewSession(c.var.device.id, c.var.sessionHash))
+      return c.json({ error: "Entre com sua conta de funcionário." }, 428)
+    return c.json({ ok: true })
+  })
+
   app.post("/api/device/dedicate", async c => {
     const { actor, deviceId } = operator(c, "devices.manage", true)
     const { deviceName, assignment } = parse(dedicatedInput, await readJson(c))

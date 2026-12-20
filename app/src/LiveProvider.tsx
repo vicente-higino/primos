@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
-import { clearDeviceToken, getServerHealth, watchOrders, type QueueSnapshot } from "./api"
+import { ApiError, request, clearDeviceToken, getServerHealth, watchOrders, type QueueSnapshot } from "./api"
 import { initialPlan } from "./areas"
 import { LiveContext } from "./live"
 import type { ConnectionState } from "./Shell"
@@ -53,6 +53,30 @@ export default function LiveProvider({ unpaired, children }: { unpaired: () => v
     const interval = window.setInterval(() => setClock(Date.now()), 30_000)
     return () => window.clearInterval(interval)
   }, [])
+
+  // Only intentional input extends the session. SSE, polling, reconnects and
+  // background tabs must never count as an operator at the screen.
+  const signedIn = !!snapshot?.staff && !locked
+  useEffect(() => {
+    if (!signedIn) return
+    let nextAttempt = 0
+    const controller = new AbortController()
+    const activity = (event: Event) => {
+      if (!event.isTrusted || document.hidden || Date.now() < nextAttempt) return
+      nextAttempt = Date.now() + 60_000
+      void request("/api/session/renew", {
+        method: "POST", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+      }).catch(reason => {
+        if (controller.signal.aborted) return
+        if (reason instanceof ApiError && reason.status === 428) setLocked(true)
+        else if (reason instanceof ApiError && reason.status === 401) retry()
+        else nextAttempt = Date.now() + 5_000
+      })
+    }
+    for (const type of ["pointerdown", "keydown", "input", "wheel"])
+      window.addEventListener(type, activity, { capture: true, passive: true, signal: controller.signal })
+    return () => controller.abort()
+  }, [signedIn, retry])
 
   const live = useMemo(() => snapshot && {
     ...snapshot, plan: snapshot.plan ?? initialPlan,

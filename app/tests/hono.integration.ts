@@ -35,6 +35,14 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     assert.equal(failure.headers.get("strict-transport-security"), "max-age=31536000")
     const device = await pair()
     const staff = await login(device, manager.login, secret)
+    const nearlyExpired = new Date(Date.now() + 30_000)
+    await db.staffSession.updateMany({ data: { expiresAt: nearlyExpired } })
+    assert.equal((await app.request("/api/queue", { headers: staff })).status, 200)
+    assert.equal((await db.staffSession.findFirstOrThrow()).expiresAt.getTime(), nearlyExpired.getTime())
+    const start = Date.now()
+    assert.equal((await post("session/renew", staff, {})).status, 200)
+    const renewed = (await db.staffSession.findFirstOrThrow()).expiresAt.getTime()
+    assert.ok(renewed >= start + 12 * 3600_000 && renewed <= Date.now() + 12 * 3600_000)
     const finance = (query: string) => app.request("/api/manager/finance?" + query, { headers: staff })
     assert.equal((await finance("from=2025-02-01&to=2025-02-28")).status, 200)
     for (const query of ["", "from=2025-02-29&to=2025-03-02", "from=2025-02-01&to=2025-01-31",
@@ -42,6 +50,10 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
       assert.equal((await finance(query)).status, 400)
     const other = await pair()
     const stolen = { ...staff, ...other }
+    assert.equal((await post("session/renew", stolen, {})).status, 428)
+    const ended = await login(other, manager.login, secret)
+    await app.request("/api/session", { method: "DELETE", headers: ended })
+    assert.equal((await post("session/renew", ended, {})).status, 428)
     assert.equal((await app.request("/api/queue", { headers: stolen })).status, 428)
     assert.equal((await app.request("/api/events", { method: "HEAD", headers: staff })).status, 404)
     assert.equal((await post("menu", { ...staff, "x-forwarded-for": "127.0.0.1" }, {})).status, 403)
@@ -70,6 +82,7 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     assert.equal((await app.request("/api/queue", { headers: enrolled })).status, 401)
     assert.equal((await app.request("/api/queue", { headers: { ...enrolled, ...fixed } })).status, 428)
     const cashier = await login(fixed, manager.login, secret)
+    assert.equal((await post("session/renew", cashier, {})).status, 200)
     assert.equal((await post("device/dedicate", cashier, setupScreen)).status, 403)
     assert.equal((await app.request("/api/manager", { headers: cashier })).status, 403)
     for (const assignment of ["Delivery", "Kiosk", "Grill"]) {
@@ -79,6 +92,7 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
       assert.equal(result.status, 200)
       const device = { authorization: "Bearer " + (await result.json()).token }
       const assignedHeaders = assignment === "Delivery" ? await login(device, manager.login, secret) : device
+      assert.equal((await post("session/renew", assignedHeaders, {})).status, assignment === "Delivery" ? 200 : 403)
       const snapshot = await app.request("/api/queue", { headers: assignedHeaders })
       assert.equal(snapshot.status, 200)
       const queue = await snapshot.json()
@@ -134,6 +148,7 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     for (let i = 0; i < 6; i++)
       assert.equal((await post("session", blocked, { login: manager.login, secret: "wrong" })).status, i === 5 ? 429 : 403)
     await db.staffSession.updateMany({ data: { expiresAt: new Date(0) } })
+    assert.equal((await post("session/renew", staff, {})).status, 428)
     assert.equal((await app.request("/api/queue", { headers: staff })).status, 428)
   } finally {
     await db.$disconnect()
