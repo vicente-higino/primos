@@ -22,7 +22,7 @@ export function Connection({ state }: { state: ConnectionState }) {
 export function TopBar({ terminal = false, children }: { terminal?: boolean, children: ReactNode }) {
   return <header className={`flex flex-wrap items-center justify-between border-b border-rule bg-white px-[4%] ${terminal
     ? "gap-4 py-2.5 max-[760px]:gap-2"
-    : "gap-x-[2vw] gap-y-1.5 max-[1180px]:pt-2"}`}>
+    : "gap-x-[2vw] gap-y-1.5 max-[1180px]:pt-2 [&>[role=status]]:ml-auto"}`}>
     {children}
   </header>
 }
@@ -50,7 +50,7 @@ export function ViewNav<View extends string>({ items, active, select }: {
   const [ownRow, rowButton] = items.length > 5
     ? ["max-[1180px]:order-3 max-[1180px]:w-full max-[1180px]:gap-2", "max-[1180px]:flex-auto max-[1180px]:px-2 max-[1180px]:py-2.5"]
     : ["max-[940px]:order-3 max-[940px]:w-full max-[940px]:gap-2", "max-[940px]:flex-auto max-[940px]:px-2 max-[940px]:py-2.5"]
-  return <nav aria-label="Visualização" className={`mr-auto flex flex-wrap items-center gap-1 ${ownRow} max-[540px]:grid max-[540px]:pb-2 ${phoneColumns(items.length)}`}>
+  return <nav aria-label="Visualização" className={`flex flex-wrap items-center gap-1 ${ownRow} max-[540px]:grid max-[540px]:pb-2 ${phoneColumns(items.length)}`}>
     {items.map((item, index) => <Button key={item.view} variant="text" aria-pressed={active === item.view}
       onClick={() => { item.open?.(); select(item.view) }}
       className={`rounded-none px-3 py-[18px] text-muted aria-pressed:text-accent aria-pressed:shadow-[inset_0_-3px_var(--color-accent)] ${rowButton}
@@ -74,7 +74,7 @@ export function Operator({ name, role, logout, children }: { name: string, role:
     document.addEventListener("pointerdown", outside)
     return () => document.removeEventListener("pointerdown", outside)
   }, [open])
-  return <div ref={wrapper} className="relative ml-auto"
+  return <div ref={wrapper} className="relative"
     onKeyDown={event => {
       // Escape inside an account dialog (PIN) belongs to that dialog.
       if (event.key !== "Escape" || !open || (event.target as Element).closest("dialog")) return

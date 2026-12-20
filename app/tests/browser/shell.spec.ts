@@ -13,6 +13,11 @@ test("top bar keeps every view one tap away and the account actions apart", asyn
     expect(box.height).toBeGreaterThanOrEqual(48)
     expect(box.width).toBeGreaterThanOrEqual(48)
   }
+  // The connection status sits right beside the account button.
+  const status = (await header.getByRole("status").boundingBox())!
+  const accountBox = (await account.boundingBox())!
+  expect(accountBox.x - (status.x + status.width)).toBeLessThan(40)
+  expect(Math.abs(status.y + status.height / 2 - (accountBox.y + accountBox.height / 2))).toBeLessThan(4)
   const bar = (await header.boundingBox())!.height
   if (hasTouch) expect(bar).toBeLessThan(180)
   else {
