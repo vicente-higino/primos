@@ -95,7 +95,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const paymentActions = <>
     {!handoff && !closed && !order.paid && canCollect(order.delivery) && receive &&
       <Button variant="contained" color="success" disabled={!online} onClick={() => { close(); receive(order.id) }}>Receber</Button>}
-    {handoff && !order.paid && receive && <Button variant="contained" color="primary" disabled={!online}
+    {handoff && !order.paid && receive && <Button variant="contained" color="success" disabled={!online}
       onClick={() => { close(); receive(order.id, true) }}>Receber e finalizar</Button>}
     {handoff && order.paid && <Button variant="contained" color="primary" disabled={!online || saving} onClick={async () => {
       close()

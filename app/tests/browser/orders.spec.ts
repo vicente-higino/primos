@@ -74,12 +74,15 @@ for (const paid of [false, true]) {
       await expect(page.getByText("A receber", { exact: true })).not.toHaveCSS("background-color", background)
     }
     const receive = page.getByRole("button", { name: "Receber", exact: true })
+    const handoffColor = paid ? "rgb(187, 53, 29)" : await receive.evaluate(el => getComputedStyle(el).backgroundColor)
+    await expect(handoff).toHaveCSS("background-color", handoffColor)
     const rightEdge = (button: Locator) => button.evaluate(el => el.getBoundingClientRect().right)
     expect(await rightEdge(handoff)).toBeLessThan(await price.evaluate(el => el.getBoundingClientRect().left))
     expect(await rightEdge(handoff)).toBeCloseTo(await rightEdge(receive))
     const heading = { position: { x: 35, y: 28 } }
     const openDetails = () => hasTouch ? details.tap(heading) : details.click(heading)
     await openDetails()
+    await expect(dialog.getByRole("button", { name })).toHaveCSS("background-color", handoffColor)
     expect(await rightEdge(dialog.getByRole("button", { name }))).toBeGreaterThan(
       await rightEdge(dialog.getByRole("button", { name: "Editar pedido" })))
     await expect(dialog.getByText(paid ? "Pago" : "A receber", { exact: true })).toHaveCSS("background-color", background)
