@@ -164,8 +164,11 @@ const modalVariants = {
  * The browser sends Escape only to the topmost dialog, but React would pass its cancel event on to a dialog
  * that contains this one and close that too; it stops here.
  */
-export function Modal({ variant = "card", className = "", children, onCancel, ...props }: ModalProps) {
+export function Modal({ variant = "card", className = "", children, onCancel, onClose, ...props }: ModalProps) {
   return <dialog ref={openDialog} {...props} onCancel={event => { event.stopPropagation(); onCancel?.(event) }}
+    // The close event comes after the fact. React development mode detaches and reattaches the ref, so openDialog
+    // closes and reopens the dialog at once; its late close event finds the dialog open again and is not a real close.
+    onClose={event => { if (!event.currentTarget.open) onClose?.(event) }}
     className={`${modalBase} ${modalVariants[variant]} ${className}`}>
     {children}
   </dialog>
