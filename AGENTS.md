@@ -41,6 +41,8 @@
 - If scopes overlap, agree on ownership or split the work before touching the disputed files. Continue independent work meanwhile. Use distinct test ports and database names. Never stash, discard, stage or commit another agent's edits.
 - Recheck status and review the staged diff before committing. Stage only your own files or hunks. Preserve concurrent entries in `PROGRESS.md`. At handoff, update the claim to paused, blocked or complete and report the branch, commits, checks and remaining work. Leave other agents' branches and worktrees intact.
 
+- After committing and verifying the task, merge your branch into the local default branch (currently `master`). Confirm the target with `git symbolic-ref --short refs/remotes/origin/HEAD`. Coordinate with the owner of its checkout, review incoming commits and check for overlapping edits before merging. If integration would disturb other work, keep the branch and report the blocker. Verify the merged result before marking the task complete. Push only when requested.
+
 ## Development workflow
 
 - Always use this project's Playwright installation (`@playwright/test` in `app/package.json`) for browser tests. Run `npm run test:browser` from `app/`. If dependencies or browsers are missing, follow the setup in `README.md`. Never use a global Playwright installation, a temporary copy or another project's dependencies.

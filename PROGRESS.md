@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Concurrent agent workflow, 2026-12-20.** `AGENTS.md` now covers task ownership, separate branches and worktrees, overlapping edits and handoffs. Git branch descriptions share claims within one clone only.
+**Concurrent agent workflow, 2026-12-20.** `AGENTS.md` now covers task ownership, separate branches and worktrees, overlapping edits, merging verified work into the local default branch and handoffs. Git branch descriptions share claims within one clone only.
 
 **Clearer courier buttons in Motoboys, 2026-12-20 (owner request).** “Por entrega · R$ X” is now “Valor por entrega · R$ X” (plain “Valor por entrega” when unset), and “Ligar login” / “Login · nome” is now “Login no celular” / “Login no celular · nome”. All 10 Entregas Playwright checks passed on desktop mouse and phone touch emulation.
 
