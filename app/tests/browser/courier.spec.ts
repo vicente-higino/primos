@@ -24,6 +24,12 @@ test("courier screen records delivery and failure for the courier's own stops", 
   const call = road.getByRole("link", { name: "Ligar · (21) 98888-0032" })
   await expect(call).toHaveAttribute("href", "tel:21988880032")
   expect((await box(call)).height).toBeGreaterThanOrEqual(48)
+  // Orders that came in by WhatsApp open the chat with the customer; others offer only the call.
+  const chat = road.getByRole("link", { name: "WhatsApp" })
+  await expect(chat).toHaveAttribute("href", "https://wa.me/5521988880032")
+  expect((await box(chat)).height).toBeGreaterThanOrEqual(48)
+  expect((await box(chat)).width).toBeGreaterThanOrEqual(48)
+  await expect(stops.filter({ hasText: "#33" }).getByRole("link", { name: "WhatsApp" })).toHaveCount(0)
   const deliver = road.getByRole("button", { name: "Registrar entrega" })
   const fail = road.getByRole("button", { name: "Tentativa falhou" })
   expect((await box(deliver)).height).toBeGreaterThanOrEqual(48)
