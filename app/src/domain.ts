@@ -55,6 +55,8 @@ export interface RestaurantOrder {
   number: string
   source: OrderSource
   customer: string
+  /** Note for the whole order, shown on every station ticket. */
+  notes?: string
   orderType: "Dine in" | "Pickup" | "Delivery"
   lines: OrderLine[]
   status: OrderStatus

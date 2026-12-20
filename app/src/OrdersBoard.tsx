@@ -10,7 +10,7 @@ import { awaitsCounterHandoff, byUrgency, historyPage, isLate, newestFirst, read
 import { ordersOnDay } from "./api"
 import { useEffect, useState } from "react"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
-import { TicketLine } from "./Ingredients"
+import { OrderNote, TicketLine } from "./Ingredients"
 import { elapsedMinutes, money, sourceLabels, stationNames, timeUntil } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -156,6 +156,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
           {order.contactPhone && <p>Telefone · {order.contactPhone}</p>}
         </div>
         <ul className="border-y border-rule pt-3 pb-1">{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
+        <OrderNote notes={order.notes} />
         <div>
           <strong>Total · {money(order.total)}</strong>
           {order.receipt && (order.receipt.parts ?? [order.receipt]).map(part =>

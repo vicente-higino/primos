@@ -21,7 +21,9 @@ const delivery = z.object({
 })
 
 // Price, recipe parts and station tasks are computed again inside the transaction.
+export const orderNote = z.string().max(200)
 const order = z.object({
+  notes: orderNote.optional(),
   id: orderId, number: z.string().min(1).max(30).optional(), source, customer: z.string().max(160),
   customerId: key.optional(), customerVersion: version.optional(), menuVersion: version.optional(),
   orderType: z.enum(["Dine in", "Pickup", "Delivery"]), status: z.literal("new"),
@@ -49,7 +51,7 @@ const correction = z.discriminatedUnion("action", [
   z.object({
     ...snapshot, action: z.literal("edit"), order: order.optional(), total: z.number().optional(),
     cashReceived: money.optional(), details: z.object({
-      customer: z.string(), phone: z.string(), method: method.nullable(), delivery: delivery.optional(),
+      customer: z.string(), phone: z.string(), method: method.nullable(), delivery: delivery.optional(), notes: orderNote.optional(),
     }).optional(),
   }),
 ])

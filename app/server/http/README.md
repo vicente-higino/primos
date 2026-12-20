@@ -48,6 +48,8 @@ The group editor may also send `product.groupQuantities` with one entry per othe
 
 For `POST /api/orders` and corrections, groups with `max > 1` use `#<optionId>` keys in line changes with positive decimal integer strings as values. Omit zero counts. Ordinary groups still accept only `"1"`. Single choices still use the group label and selected option label.
 
+`POST /api/orders` accepts an optional order-wide `notes` (up to 200 characters, trimmed, empty stored as none). Edit corrections accept `details.notes`; leaving it out keeps the saved note. The note is returned with orders and on station tickets.
+
 ### Access and validation
 
 After pairing, preserve Authorization Bearer device authentication, X-Staff-Session, terminalAllows and station restrictions. Never accept actor identity from a payload. Preserve JSON error envelopes, no-store headers, the 1,000,000-byte streamed body cap, authentication failures (401/403/428), throttling (429), invalid inputs (400), missing resources (404), state conflicts (409) and service failures (500/503). Keep authorization and business checks in the existing services. Each route has a single body reader and emits live changes only after commit.

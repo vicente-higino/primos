@@ -83,3 +83,21 @@ test("Completar item outlines every required choice still missing", async ({ pag
   await expect(page.locator("[data-missing]")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Completar item" })).toHaveCount(0)
 })
+
+test("Observação do pedido sits below the items and counts up to 200 characters", async ({ page, hasTouch }, info) => {
+  await page.goto("/tests/browser/picker.html?complete")
+  const note = page.getByLabel("Observação do pedido")
+  await note.scrollIntoViewIfNeeded()
+  if (hasTouch) await note.tap(); else await note.click()
+  await page.keyboard.type("Entregar tudo junto")
+  await expect(page.getByText("19/200")).toBeVisible()
+  expect(await note.getAttribute("maxlength")).toBe("200")
+  // Below the last item, and still visible above the footer once focused.
+  const item = (await page.locator("#o1").boundingBox())!
+  const box = (await note.boundingBox())!
+  expect(box.y).toBeGreaterThan(item.y + item.height - 1)
+  const footer = (await page.getByRole("button", { name: "Completar item" }).boundingBox())!
+  expect(box.y).toBeLessThan(footer.y)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("picker-order-note.png") })
+})

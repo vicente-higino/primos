@@ -1,6 +1,6 @@
 import FullscreenButton from "./FullscreenButton"
 import { dependencies, kitchenLines } from "./kitchen"
-import { TicketLine } from "./Ingredients"
+import { OrderNote, TicketLine } from "./Ingredients"
 import KitchenIngredients from "./KitchenIngredients"
 import { pinnedFor, useIngredientList } from "./queuePicks"
 import { useState, type ReactNode } from "react"
@@ -59,6 +59,7 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
       <b>{waiting.length ? "Aguardando" : started ? "Em preparo" : "Na fila"}</b>
       <span>Há {elapsedMinutes(order.createdAt, clock)} min</span>
     </div>
+    <OrderNote notes={order.notes} kitchen />
     <ul className="mt-3 mb-auto border-0 border-t border-dashed border-rule p-0 py-3.5">
       {!lines.length && <li>Conferir alteração · sem novos itens para preparar.</li>}
       {lines.map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} kitchen pinned={pinned} />)}

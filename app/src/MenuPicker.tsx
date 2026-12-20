@@ -205,7 +205,9 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
 
 type Page = "menu" | "cart" | "details"
 
-export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, blocked, notice, receiveLabel }: {
+export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, blocked, notice, receiveLabel }: {
+  /** Note for the whole order, edited below the items. */
+  note?: { value: string; change: (value: string) => void }
   /** Second submit button, named "receive", beside the main one. */
   receiveLabel?: string
   menuItems: MenuItem[]
@@ -344,7 +346,11 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
             {open && <Options flag={flag} menuItems={menuItems} line={line} update={replace} />}
           </section>
         })}
-        <Button className="hidden max-[759px]:inline-flex" type="button" onClick={() => setPage("menu")}>+ Mais itens</Button>
+        {note && lines.length > 0 && <Field className="border-0 border-t-2 border-solid border-ok pt-3" multiline minRows={2} maxRows={4}
+          label={<span className="flex items-baseline justify-between gap-2">Observação do pedido
+            {note.value && <small className="font-normal tabular-nums text-muted">{note.value.length}/200</small>}</span>}
+          input={{ maxLength: 200, enterKeyHint: "done" }} value={note.value} onChange={event => note.change(event.target.value)} />}
+        <Button className="mt-3 hidden max-[759px]:inline-flex" type="button" onClick={() => setPage("menu")}>+ Mais itens</Button>
       </section>
     </div>
     <div className="max-h-[calc(var(--visible-height,100dvh)*.42)] overflow-y-auto bg-white border-0 border-t border-solid border-rule px-[var(--space)] pt-2 pb-[max(8px,env(safe-area-inset-bottom))] short:py-1">

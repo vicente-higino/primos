@@ -87,6 +87,8 @@ model Order {
   number       String        @unique
   source       Source
   customer     String
+  /** Free-text note for the whole order, shown on every station ticket. */
+  notes        String?
   contactPhone String?
   preferredMethod Method?
   orderType    String

@@ -26,8 +26,9 @@ const open = { ...item, id: "open-test", name: "X-teste", groups: [{ ...item.gro
 const orderItems = [...items, open]
 function Order() {
   const [lines, setLines] = useState([{ id: "o1", productId: open.id, name: open.name, quantity: 1, changes: {} }])
+  const [notes, setNotes] = useState("")
   return <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto]">
-    <MenuPicker menuItems={orderItems} lines={lines} update={setLines} newId={() => "o" + Date.now()} close={() => {}}
+    <MenuPicker note={{ value: notes, change: setNotes }} menuItems={orderItems} lines={lines} update={setLines} newId={() => "o" + Date.now()} close={() => {}}
       summary="Balcão · Consumo no local" total={0} issue="" fee={null} saving={false} blocked={false} notice={null}>Dados</MenuPicker>
   </div>
 }

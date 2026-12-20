@@ -132,7 +132,7 @@ function Workspace() {
   const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load,
     connection, online, error: apiError, setError: setApiError, clock, demo, retry } = useLive()
   const [sale, updateSale] = useReducer(saleReducer, blankSale)
-  const { customer, profile, remember, source, orderType, delivery, draft, cartMenu } = sale
+  const { customer, profile, remember, source, orderType, delivery, draft, notes, cartMenu } = sale
   const [selectedOrder, setSelectedOrder] = useState("")
   const [change, setChange] = useState<{ order: RestaurantOrder; action: CorrectionAction }>()
   const [doneMessage, setDoneMessage] = useState("")
@@ -351,6 +351,7 @@ function Workspace() {
       customer: customer.trim() || (orderType === "Dine in" ? "Mesa sem identificação" : "Cliente"),
       orderType,
       lines,
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
       status: "new",
       createdAt: now.toISOString(),
       promisedAt: new Date(now.getTime() + prep * 60_000).toISOString(),
@@ -456,6 +457,7 @@ function Workspace() {
         <MenuPicker startDetails={dispatch || !!profile} key={(cartMenu ?? menu).version} menuItems={items} lines={draft}
           update={lines => updateSale({ draft: lines, cartMenu: lines.length ? cartMenu ?? menu : null })} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
           summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", draft.length > 0 && busy > 0 && "Cozinha cheia +" + busy + " min", !shipping && draft.length > 0 && "Pronto ~" + readyAt, shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
+          note={{ value: notes, change: notes => updateSale({ notes }) }}
           issue={issue} saving={savingOrder} blocked={!online || stale} receiveLabel={canReceiveNow ? "Salvar e receber" : undefined}
           close={() => setShowNewOrder(false)}
           notice={<>

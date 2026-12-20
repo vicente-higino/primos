@@ -72,7 +72,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
   if (orderType !== "Dine in" && orderType !== "Pickup" && orderType !== "Delivery") throw new Error("Invalid order type")
   return {
     id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
-    contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined,
+    contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined, ...(row.notes ? { notes: row.notes } : {}),
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
     lines: row.lines.map(({ id, name, quantity, notes, stations, parts, productId, choices, prepared }) =>
       ({ id, name, quantity, stations, prepared: prepared as OrderLine["prepared"] ?? undefined,
@@ -181,7 +181,7 @@ async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?:
   const routed = new Set(order.lines.flatMap(line => line.stations))
   return present(await tx.order.create({
     data: {
-      id, customer, customerId: order.customerId, contactPhone: order.contactPhone, orderType, source, status, total, number, menuVersion: order.menuVersion,
+      id, customer, notes: order.notes?.trim() || null, customerId: order.customerId, contactPhone: order.contactPhone, orderType, source, status, total, number, menuVersion: order.menuVersion,
       createdAt: new Date(order.createdAt), promisedAt: new Date(order.promisedAt),
       lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts, productId, changes }, position) =>
         ({ id, name, notes, quantity, stations, position, productId, choices: changes, ...(parts ? { parts } : {}) })) },
@@ -571,6 +571,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     }
     await tx.order.update({ where: { id: orderId }, data: {
       revision, canceledAt: action === "cancel" ? new Date() : undefined,
+      ...(details && typeof details.notes === "string" ? { notes: details.notes.trim() || null } : {}),
       ...(details ? { customer: details.customer.trim(), contactPhone: row.delivery ? null : details.phone.trim() || null,
         preferredMethod: details.delivery && details.delivery.collection !== "prepaid" ? null : details.method } : {}),
       ...(action === "edit" ? { total: afterTotal, menuVersion: priced?.menuVersion } : {}),

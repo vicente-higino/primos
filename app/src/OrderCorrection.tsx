@@ -108,6 +108,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         summary={"#" + order.number + " · " + details.customer + " · " + money(order.total)} fee={order.delivery ? fee : null}
         notice={initial.warnings.length ? <p className="mb-2 text-danger">Confira itens e opções em Dados antes de salvar.</p> : null}
         newId={newId} update={setLines} total={total} issue={invalid} saving={false} blocked={!online} close={() => close()}
+        note={{ value: details.notes ?? "", change: notes => setDetails({ ...details, notes }) }}
         detailsOnly={!itemsChanged}>
         <Field label="Nome ou identificação" value={details.customer} input={{ maxLength: 160 }}
           onChange={e => setDetails({...details,customer:e.target.value})} />
@@ -133,6 +134,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         <strong>{money(order.total)} → {money(total)}{itemsChanged && !additions && " · preços atuais"}</strong>
         {order.receipt && due > 0 && <p role="status">Já recebido · {money(collected)}<br />
           <strong className="text-warning">Saldo a receber · {money(due)}</strong></p>}
+        {(details.notes ?? "").trim() !== (order.notes ?? "") && <p>Obs. do pedido · {order.notes || "sem observação"} → {details.notes?.trim() || "sem observação"}</p>}
         <p>{details.customer} {(delivery?.phone || details.phone) && " · " + (delivery?.phone || details.phone)}</p>
         {delivery && order.delivery && <p>{delivery.address}{delivery.reference && " · " + delivery.reference}<br />
           Entrega · {money(order.delivery.fee)} → {money(fee)}{delivery.tendered && " · Troco para " + delivery.tendered}</p>}

@@ -28,6 +28,12 @@ function Modifiers({ line, station, note, pinned }: { line: OrderLine; station?:
   </>
 }
 
+/** The note for the whole order, highlighted like line notes on kitchen tickets. */
+export function OrderNote({ notes, kitchen = false }: { notes?: string; kitchen?: boolean }) {
+  return notes ? <p className={`m-0 font-semibold text-warning ${kitchen ? "mt-3 bg-[#fff0cd] px-[7px] py-[3px]" : ""}`}>
+    <span className="font-normal">Obs. do pedido · </span>{notes}</p> : null
+}
+
 /** One order line. Kitchen tickets highlight notes so cooks spot them at a glance. */
 export function TicketLine({ line, station, demo, kitchen = false, pinned }: {
   line: OrderLine; station?: Station; demo: boolean; kitchen?: boolean

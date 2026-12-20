@@ -13,6 +13,8 @@ export type Sale = {
   orderType: RestaurantOrder["orderType"]
   delivery: DeliveryInput
   draft: Draft[]
+  /** Note for the whole order. */
+  notes: string
   /** Menu revision the draft was priced against; null while the draft is empty. */
   cartMenu: Menu | null
 }
@@ -22,7 +24,7 @@ export const blankDelivery: DeliveryInput = {
   address: "", reference: "", phone: "", minutes: 45, fee: "0", collection: "prepaid", tendered: "",
 }
 export const blankSale: Sale = {
-  customer: "", remember: blankRemember, source: "Counter", orderType: "Dine in", delivery: blankDelivery, draft: [], cartMenu: null,
+  customer: "", remember: blankRemember, source: "Counter", orderType: "Dine in", delivery: blankDelivery, draft: [], notes: "", cartMenu: null,
 }
 
 /** "sent" empties the sale after it is saved but keeps the channel and order type for the next one. */

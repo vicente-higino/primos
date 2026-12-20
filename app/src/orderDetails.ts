@@ -8,12 +8,14 @@ export type OrderDetails = {
   phone: string
   method: Method | null
   delivery?: DeliveryInput
+  /** Note for the whole order; older clients leave it out, which keeps the saved one. */
+  notes?: string
 }
 
 export function orderDetails(order: RestaurantOrder): OrderDetails {
   const job = order.delivery
   return {
-    customer: order.customer, phone: order.contactPhone ?? "",
+    customer: order.customer, phone: order.contactPhone ?? "", notes: order.notes ?? "",
     method: order.receipt?.method ?? order.preferredMethod ?? null,
     delivery: job && {
       draft: job.draft,

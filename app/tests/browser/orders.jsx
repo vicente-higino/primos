@@ -38,7 +38,7 @@ createRoot(document.getElementById("root")).render(
     <ThemeProvider theme={theme}>
       <LiveContext.Provider value={{ online: true, clock, couriers: [] }}>
         {scenario === "kitchen" ? <Ticket station="Packing" clock={clock} online readOnly order={{
-          ...late, revision: 1, stationTasks: [{ station: "Packing", status: "pending" }],
+          ...late, revision: 1, notes: "Tudo sem sal", stationTasks: [{ station: "Packing", status: "pending" }],
           lines: late.lines.map((line, i) => ({ ...line, quantity: line.quantity + (i === 0 ? 1 : 0), prepared: { Packing: line.quantity } })),
         }} /> : <OrdersBoard orders={orders} history={[{ ...late, status: "completed" }]}
           access={{ "orders.create": true, "orders.editAny": true }}
