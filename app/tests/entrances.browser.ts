@@ -23,7 +23,7 @@ await browserTest(async ({screen,button,fit}) => {
     return p
   }
   const phone=await open(390,844)
-  await button(phone,"Ajustar entrada").tap()
+  await button(phone,"Corrigir no mapa").tap()
   await phone.getByRole("img",{name:/Mapa local/}).tap({position:{x:90,y:125}})
   await phone.getByText(/Entrada ajustada/).waitFor()
   await button(phone,"Confirmar ponto").tap()
@@ -34,7 +34,7 @@ await browserTest(async ({screen,button,fit}) => {
   await fit(phone,"entrance37")
   const tablet=await open(768,1024)
   await tablet.getByText("Entrada confirmada pela equipe · Portão azul").waitFor()
-  await button(tablet,"Ajustar entrada").tap()
+  await button(tablet,"Corrigir no mapa").tap()
   await tablet.getByRole("img",{name:/Mapa local/}).tap({position:{x:80,y:90}})
   await tablet.getByText(/Entrada ajustada/).waitFor()
   await button(tablet,"Confirmar ponto").tap()
@@ -53,6 +53,8 @@ await browserTest(async ({screen,button,fit}) => {
   await button(pc,"Entrada · Portão azul").tap()
   await button(pc,"Confirmar ponto").tap()
   await button(pc,"Ver pedido").tap()
+  await button(pc,"Continuar").tap()
+  await button(pc,"Já pago").tap()
   await button(pc,"Adicionar à fila").tap()
   await pc.locator("dialog").waitFor({state:"detached"})
   const saved=await db.delivery.findFirstOrThrow({where:{address:{contains:"12A"}}})

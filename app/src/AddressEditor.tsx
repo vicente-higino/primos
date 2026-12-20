@@ -55,7 +55,8 @@ export function AddressEditor({ value, update, plan }: {
   value: DeliveryInput; update: (d: DeliveryInput) => void; plan: DeliveryPlan
 }) {
   const [searching, setSearching] = useState(false)
-  const [adjust, setAdjust] = useState(false)
+  // Map tools stay hidden until the operator corrects or marks the point.
+  const [correcting, setCorrecting] = useState(false)
   const draft = value.draft ?? savedDraft(value.address, value.point)
   const { text, number, extra, match, pending, review } = draft
   const point = value.point
@@ -115,8 +116,7 @@ export function AddressEditor({ value, update, plan }: {
   }
   function mark(p: Point) {
     setSearching(false)
-    if (adjust && match) {
-      setAdjust(false)
+    if (correcting && match) {
       save({text,number,extra,match,correctionLabel:draft.label ?? draft.correctionLabel,
         review:adjusted},p)
       return
@@ -133,56 +133,61 @@ export function AddressEditor({ value, update, plan }: {
     save({ ...draft, cep, ...(lookUp ? { pending: "number" as const } : {}) }, point, false)
   }
   function changeNumber(next:string) {
-    setAdjust(false)
     save({ text, number:next, extra, match, pending:match && numberKey(next)!=="S/N" ? "number" : undefined,
       review:point && (!match || numberKey(next)==="S/N") ? approximate : undefined },
       match && numberKey(next)!=="S/N" ? undefined : point)
   }
+  const noNumber = numberKey(number) === "S/N"
+  const estimated = review === estimate || review === approximate
+  // The CEP is filled from the map or earlier orders. Ask for it only when it can place an estimated number.
+  const showCep = correcting || estimated || (!!draft.cep && !cepPattern.test(draft.cep)) || (!match && !!text.trim())
+  const confirm = () => save({ ...draft, review: undefined }, point, false)
   return <>
     <div className="relative min-w-0" onBlur={e => {
       if (!e.currentTarget.contains(e.relatedTarget)) setSearching(false)
     }}>
       <Field label="Endereço" required placeholder="Rua e bairro ou endereço completo" autoComplete="off" value={text}
           input={{ maxLength: 240 }} onFocus={() => setSearching(!match)}
+          hint={match && ([match.district, match.city].filter(Boolean).join(" · ") || "Bairro não identificado")}
           onKeyDown={e => {
             if (e.key === "Escape" && searching) { e.preventDefault(); setSearching(false) }
           }}
           onChange={e => {
             setSearching(true)
-            setAdjust(false)
             save({ text: e.target.value, number: match ? "" : number, extra })
           }} />
       {searching && query.length >= 3 && <Suggestions compact key={query + "|" + requested} query={query} number={requested}
         choose={select} close={() => setSearching(false)} />}
     </div>
-    {match && <strong>{[match.district, match.city].filter(Boolean).join(" · ") || "Bairro não identificado"}</strong>}
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(76px,20%)_minmax(116px,24%)_minmax(0,1fr)]">
-      <Field label="Número" placeholder="12A" value={number} input={{ maxLength: 24 }}
+    <div className="grid grid-cols-[minmax(76px,26%)_56px_minmax(0,1fr)] items-end gap-2">
+      <Field label="Número" placeholder="12A" value={noNumber ? "S/N" : number} readOnly={noNumber} input={{ maxLength: 24 }}
         onChange={e => changeNumber(e.target.value)} />
-      <Field label="CEP" placeholder="00000-000" autoComplete="postal-code" value={draft.cep ?? ""}
-        error={!!draft.cep && !cepPattern.test(draft.cep)}
-        input={{ maxLength: 9, inputMode: "numeric", enterKeyHint: "next" }}
-        onChange={e => changeCep(e.target.value)} />
-      <Field className="col-span-2 sm:col-span-1" label="Complemento" placeholder="Apto, bloco…" value={extra} input={{ maxLength: 80 }}
+      <Button type="button" aria-label="Sem número" aria-pressed={noNumber} className="min-h-14 min-w-0 px-0 aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
+        onClick={()=>changeNumber(noNumber ? "" : "S/N")}>S/N</Button>
+      <Field label="Complemento" placeholder="Apto, bloco…" value={extra} input={{ maxLength: 80 }}
         onChange={e => save({ ...draft, extra: e.target.value }, point, false)} />
     </div>
-    <div className="flex flex-wrap gap-2 [&_button]:flex-[1_1_130px] [&_button]:aria-pressed:border-ok [&_button]:aria-pressed:bg-ok [&_button]:aria-pressed:text-white">
-      <Button type="button" aria-pressed={numberKey(number)==="S/N"} onClick={()=>changeNumber(numberKey(number)==="S/N" ? "" : "S/N")}>Sem número</Button>
-      {match && !pending && <Button type="button" aria-pressed={adjust} onClick={()=>setAdjust(!adjust)}>{adjust ? "Cancelar ajuste" : "Ajustar entrada"}</Button>}
-    </div>
-    {adjust && <p role="status">Toque na entrada no mapa.</p>}
+    {showCep && <Field label="CEP" placeholder="00000-000" autoComplete="postal-code" value={draft.cep ?? ""}
+      error={!!draft.cep && !cepPattern.test(draft.cep)}
+      input={{ maxLength: 9, inputMode: "numeric", enterKeyHint: "next" }}
+      onChange={e => changeCep(e.target.value)} />}
     {draft.entrances?.map(row => <Button type="button" key={row.label} onClick={()=>select(row)}>Entrada · {row.label}</Button>)}
-    <LocalMap areas={plan.areas} points={point ? [point] : []} mark={mark} />
-    {pending ? <p role="status">Localizando…</p> : review ?
-      <div className="grid gap-2 [overflow-wrap:anywhere]">
-        <p role="status">{review}</p><b>{value.address}</b>
-        {point && <Button type="button" variant="contained" color="success" disabled={text.trim().length < 3} onClick={() => save({ ...draft, review: undefined }, point, false)}>Confirmar ponto</Button>}
-      </div> : point && <strong role="status">Ponto marcado · {value.address}</strong>}
-    {draft.label && !review && <strong role="status">Entrada da equipe · {draft.label}</strong>}
-    {point && match?.city && match.district && !pending && !review && number.trim() && numberKey(number)!=="S/N" &&
-      <Entrance key={value.address+point.lat+":"+point.lng} match={match} point={point} number={number} previous={draft.label ?? draft.correctionLabel}
-        saved={label=>{if(latest.current.draft===draft) save({...draft,label},point,false)}} />}
-    {(point || draft.entrances) && <Button type="button" onClick={() => { setAdjust(false); save({text,number,extra,match}) }}>
-      Remover ponto e escolher manualmente</Button>}
+    {pending ? <p role="status">Localizando…</p> : review ? <div className="grid gap-2 [overflow-wrap:anywhere]">
+        <p role="status" className="m-0">{review}</p>
+        {point && <Button type="button" variant="contained" color="success" disabled={text.trim().length < 3} onClick={confirm}>Confirmar ponto</Button>}
+      </div>
+      : draft.label && <strong role="status">Entrada da equipe · {draft.label}</strong>}
+    {(point || correcting) && <LocalMap areas={plan.areas} points={point ? [point] : []} controls={correcting}
+      mark={correcting ? mark : () => setCorrecting(true)} />}
+    {correcting && <>
+      <p role="status" className="m-0">{match ? "Toque na entrada no mapa." : "Toque no local da entrega no mapa."}</p>
+      {point && match?.city && match.district && !pending && !review && number.trim() && !noNumber &&
+        <Entrance key={value.address+point.lat+":"+point.lng} match={match} point={point} number={number} previous={draft.label ?? draft.correctionLabel}
+          saved={label=>{if(latest.current.draft===draft) save({...draft,label},point,false)}} />}
+      {(point || draft.entrances) && <Button type="button" color="error" onClick={() => save({text,number,extra,match})}>
+        Remover ponto</Button>}
+    </>}
+    <Button type="button" aria-expanded={correcting} onClick={() => setCorrecting(!correcting)}>
+      {correcting ? "Fechar mapa" : point ? "Corrigir no mapa" : "Marcar no mapa"}</Button>
   </>
 }

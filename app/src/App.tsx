@@ -9,8 +9,8 @@ import Kiosk from "./Kiosk"
 import { terminals, terminalLabels, type Terminal } from "./terminals"
 import DeliveryBoard from "./DeliveryBoard"
 import { areaIssue, locate } from "./areas"
-import DeliveryFields from "./DeliveryFields"
-import { arrivalTime, deliveryIssue } from "./delivery"
+import DeliveryFields, { Collection } from "./DeliveryFields"
+import { arrivalTime, collectionIssue, placeIssue } from "./delivery"
 import { cents } from "./cash"
 import StockBoard from "./StockBoard"
 import ManagerPanel from "./ManagerPanel"
@@ -306,8 +306,10 @@ function Workspace() {
     : saveMode !== "update" && usedLabels.includes(addressLabel.toLowerCase()) ? "Já existe um endereço com este nome no cadastro. Escolha outro nome."
     : ""
   // New deliveries start with no payment choice: "prepaid" without Já pago means none was made.
-  const unpaidChoice = shipping && delivery.collection === "prepaid" && !delivery.paid ? "Escolha o recebimento: já pago ou na entrega." : ""
-  const issue = shipping ? deliveryIssue(delivery, subtotal) || areaIssue(plan,delivery) || rememberIssue || unpaidChoice : ""
+  const unpaidChoice = shipping && delivery.collection === "prepaid" && !delivery.paid ? "Escolha o recebimento." : ""
+  // Recebimento is the last step, so its problems stay there instead of sending the operator back to the address.
+  const issue = shipping ? placeIssue(delivery) || areaIssue(plan,delivery) || rememberIssue : ""
+  const paymentIssue = shipping ? unpaidChoice || collectionIssue(delivery, subtotal) : ""
   // Preview of the server's rule: Preparo plus the open work at the busiest station on the order's route, capped.
   const busy = kitchenDelay(load, draft.flatMap(line => { try { return previewLine(line, items).stations } catch { return [] } }))
   const prep = prepMinutes(draft, items) + busy
@@ -341,7 +343,7 @@ function Workspace() {
     const lines = draft.map(line => ({
       ...line, stations: previewLine(line, items).stations,
     }))
-    if (issue) { setApiError(issue); return }
+    if (issue || paymentIssue) { setApiError(issue || paymentIssue); return }
     if (incomplete || submitting.current || savingOrder || !online || !lines.length) return
 
     const now = new Date()
@@ -462,6 +464,8 @@ function Workspace() {
           note={{ value: notes, change: notes => updateSale({ notes }) }}
           issue={issue} saving={savingOrder} blocked={!online || stale} receiveLabel={canReceiveNow ? "Salvar e receber" : undefined}
           close={() => setShowNewOrder(false)}
+          checkout={shipping ? { title: "Recebimento", issue: paymentIssue, content: <Collection value={delivery}
+            update={delivery => updateSale({ delivery })} total={total} takesCash={cashier} /> } : undefined}
           notice={<>
             {stale && <Notice severity="warning" role="alert"
               action={<Button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</Button>}>O cardápio mudou. Confira o total após atualizar.</Notice>}
@@ -476,7 +480,7 @@ function Workspace() {
             options={channels.filter(id => !dispatch || id !== "Kiosk").map(id => [id, sourceLabels[id]] as const)} />}
           {!dispatch && <ChoiceGroup label="Tipo" value={orderType} change={orderType => updateSale({ orderType })} disabled={savingOrder}
             options={orderTypes.map(id => [id, typeLabels[id]] as const)} />}
-          {shipping && <DeliveryFields plan={plan} value={delivery} update={delivery => updateSale({ delivery })} total={total} takesCash={cashier}
+          {shipping && <DeliveryFields plan={plan} value={delivery} update={delivery => updateSale({ delivery })} total={total}
             customer={profile ? <SavedAddresses title={`Endereços de ${profile.name}`} addresses={profile.addresses} disabled={savingOrder}
                 selected={a => sameAddress(a.address, delivery.address)} choose={a => linkCustomer(profile, a)}
                 other={{ pressed: !!delivery.address.trim() && !savedAddress(profile, delivery.address), choose: otherAddress }} />

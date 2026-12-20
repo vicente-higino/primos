@@ -41,6 +41,11 @@ export function arrivalTime(readyAt: number, travelMinutes: number, now = Date.n
 }
 
 export function deliveryIssue(input: DeliveryInput, subtotal: number) {
+  return placeIssue(input) || collectionIssue(input, subtotal)
+}
+
+/** Phone, address, route and fee: the delivery form before payment. */
+export function placeIssue(input: DeliveryInput) {
   if (input.draft?.pending) return "Aguarde a localização do endereço."
   if (input.draft?.review) return "Confira o endereço e confirme o ponto de entrega."
   if (input.draft?.cep && !cepPattern.test(input.draft.cep)) return "Confira o CEP: são 8 números."
@@ -49,10 +54,16 @@ export function deliveryIssue(input: DeliveryInput, subtotal: number) {
   if (typeof input.address !== "string" || input.address.trim().length < 4 || input.address.length > 240
     || typeof input.reference !== "string" || input.reference.length > 160) return "Confira o endereço e a referência."
   if (!Number.isInteger(input.minutes) || input.minutes < 1 || input.minutes > 1440) return "Informe um trajeto de 1 a 1440 minutos."
-  if (input.paid !== undefined && (input.collection !== "prepaid" || !["cash", "pix", "card"].includes(input.paid)))
-    return "Escolha como o pedido foi pago."
   const fee = cents(input.fee)
   if (fee === null || fee > 999999) return "Confira a taxa de entrega."
+  return ""
+}
+
+/** Already paid, or collected on delivery with optional change. */
+export function collectionIssue(input: DeliveryInput, subtotal: number) {
+  if (input.paid !== undefined && (input.collection !== "prepaid" || !["cash", "pix", "card"].includes(input.paid)))
+    return "Escolha como o pedido foi pago."
+  const fee = cents(input.fee) ?? 0
   if (!["prepaid", "cash", "pix", "card"].includes(input.collection)) return "Escolha a forma de recebimento."
   if ((input.collection === "cash" || input.paid === "cash") && (typeof input.tendered !== "string" || (input.tendered !== "" && (cents(input.tendered) ?? -1) < Math.round(subtotal * 100) + fee)))
     return input.paid ? "O valor recebido deve cobrir o pedido e a taxa." : "O valor para troco deve cobrir o pedido e a taxa."

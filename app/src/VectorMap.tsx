@@ -24,7 +24,7 @@ function frame(map: Map, points: Point[]) {
   else map.fitBounds(points.reduce((b,p) => b.extend(p), new LngLatBounds()), { padding: 38, duration: 0, maxZoom: 18 })
 }
 
-export default function VectorMap({ areas, points, mark, mode = "pin", editor, tools, stops = [] }: MapProps) {
+export default function VectorMap({ areas, points, mark, mode = "pin", editor, tools, stops = [], controls = true }: MapProps) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<Map>()
   const [notice, setNotice] = useState("Carregando mapa…")
@@ -81,14 +81,14 @@ export default function VectorMap({ areas, points, mark, mode = "pin", editor, t
   const x = point?.lng, y = point?.lat
   useEffect(() => {
     if (!map || x === undefined || y === undefined) return
-    const marker = new Marker({ color: "#bb341c", draggable: true }).setLngLat([x,y]).addTo(map)
+    const marker = new Marker({ color: "#bb341c", draggable: controls }).setLngLat([x,y]).addTo(map)
     marker.on("dragend", () => {
       const p = marker.getLngLat()
       markPoint({ lat: round(p.lat), lng: round(p.lng) })
     })
     map.jumpTo({ center: [x,y], zoom: Math.max(16, map.getZoom()) })
     return () => { marker.remove() }
-  }, [map, x, y])
+  }, [map, x, y, controls])
 
   const position = { lat: Number(lat.replace(",",".")), lng: Number(lng.replace(",",".")) }
   const project = (p: Point) => map!.project(p)
@@ -96,7 +96,7 @@ export default function VectorMap({ areas, points, mark, mode = "pin", editor, t
   const query = street.trim()
   const pin = mode === "pin"
   return <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2.5">
-    <div className="relative grid grid-cols-[minmax(0,1fr)_48px_48px] gap-1.5">
+    {controls && <div className="relative grid grid-cols-[minmax(0,1fr)_48px_48px] gap-1.5">
       {pin ? <Button type="button" className="p-0 text-base" onClick={() => map && frame(map, bounds())}>
         {point ? "Ver ponto" : "Jardim América"}</Button>
         : <OutlinedInput type="search" value={street} placeholder="Buscar rua"
@@ -105,9 +105,9 @@ export default function VectorMap({ areas, points, mark, mode = "pin", editor, t
       <Button type="button" className={iconButton} aria-label="Ampliar" onClick={() => map?.zoomIn()}>+</Button>
       {query.length >= 3 && <Suggestions key={query} query={query} close={() => setStreet("")}
         choose={row => { map?.jumpTo({ center: row.point, zoom: 16 }); setStreet("") }} />}
-    </div>
+    </div>}
     <div className="relative overflow-hidden rounded-lg bg-[#e7ece9] [&_.maplibregl-marker]:z-[1] [&_.maplibregl-marker:active]:cursor-grabbing [&_.maplibregl-marker_svg]:h-auto [&_.maplibregl-marker_svg]:w-auto" role={mode === "draw" ? "group" : "img"} aria-label="Mapa local com áreas de entrega">
-      <div ref={container} className={`block w-full cursor-crosshair touch-none select-none active:cursor-grabbing [&_.maplibregl-canvas]:cursor-crosshair ${pin
+      <div ref={container} className={`block w-full cursor-crosshair touch-none select-none active:cursor-grabbing [&_.maplibregl-canvas]:cursor-crosshair ${!controls ? "h-[clamp(140px,22dvh,190px)]" : pin
         ? "h-[clamp(230px,34dvh,350px)]" : "h-[clamp(360px,54dvh,620px)] max-[760px]:h-[clamp(270px,48dvh,440px)]"}`} />
       {map && <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
         {areas.map((area,i) => {
@@ -132,6 +132,7 @@ export default function VectorMap({ areas, points, mark, mode = "pin", editor, t
       <small className="absolute right-0 bottom-0 z-[2] bg-[#ffffffec] px-1.5 py-[3px] text-[11px] text-[#30454b]">© <a className="text-inherit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · ODbL</small>
     </div>
     {tools}
+    {controls && <>
     <div className="grid grid-cols-[minmax(98px,1fr)_repeat(4,48px)] gap-1.5 @max-[320px]:grid-cols-4">
       <Button type="button" className="p-0 text-[.95rem] @max-[320px]:col-span-full" onClick={() => map && frame(map,bounds())}>Enquadrar</Button>
       {([[-1,0,"←","Oeste"],[0,-1,"↑","Norte"],[0,1,"↓","Sul"],[1,0,"→","Leste"]] as const).map(([dx,dy,label,name]) =>
@@ -150,5 +151,6 @@ export default function VectorMap({ areas, points, mark, mode = "pin", editor, t
         onClick={() => { map?.jumpTo({ center: position }); if (mode !== "overview") mark(position) }}>
         {mode === "overview" ? "Localizar coordenadas" : "Marcar coordenadas"}</Button>
     </details>
+    </>}
   </div>
 }

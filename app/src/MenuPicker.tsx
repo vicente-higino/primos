@@ -203,9 +203,11 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
   </div>
 }
 
-type Page = "menu" | "cart" | "details"
+type Page = "menu" | "cart" | "details" | "checkout"
 
-export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, blocked, notice, receiveLabel }: {
+export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, blocked, notice, receiveLabel, checkout }: {
+  /** Last step before saving, such as Recebimento for deliveries. Its issue keeps the order from being saved. */
+  checkout?: { title: string; content: ReactNode; issue: string }
   /** Note for the whole order, edited below the items. */
   note?: { value: string; change: (value: string) => void }
   /** Second submit button, named "receive", beside the main one. */
@@ -323,7 +325,14 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
         {children}
         {issue && <p className="text-danger">{issue}</p>}
       </section>
-      <section className={`${section} ${page === "details" ? "hidden" : page === "menu" ? "max-[759px]:hidden" : ""}`} aria-label="Itens do pedido">
+      {checkout && page === "checkout" && <section className={`${section} grid content-start gap-4`} aria-label={checkout.title}>
+        <Button type="button" variant="text" className="flex w-full items-center justify-between gap-2.5 text-left" onClick={() => setPage("cart")}>
+          {count} {count === 1 ? "item" : "itens"} · {summary} <small className="shrink-0 font-[650] text-ok">Ver pedido</small>
+        </Button>
+        {checkout.content}
+        {checkout.issue && <p role="status" className="m-0">{checkout.issue}</p>}
+      </section>}
+      <section className={`${section} ${page === "details" || (page === "checkout" && checkout) ? "hidden" : page === "menu" ? "max-[759px]:hidden" : ""}`} aria-label="Itens do pedido">
         <Button type="button" variant="text" className="mb-4 flex w-full items-center justify-between gap-2.5 text-left" onClick={() => setPage("details")}>
           {summary} <small className="shrink-0 font-[650] text-ok">{kiosk ? "Alterar" : "Editar dados"}</small>
         </Button>
@@ -372,9 +381,10 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
           <Button type="button" variant="contained" color="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</Button>
           : missingLine ? <Button type="button" onClick={() => complete(missingLine.id)}>Completar item</Button>
           : issue && lines.length ? <Button type="button" onClick={() => setPage("details")}>{detailsOnly !== undefined ? "Revisar dados" : "Revisar entrega"}</Button>
+          : checkout && page !== "checkout" && lines.length ? <Button type="button" variant="contained" color="primary" onClick={() => setPage("checkout")}>Continuar</Button>
           : <>
             {receiveLabel && <Button key="receive" type="submit" name="receive" disabled={blocked || saving || !lines.length}>{receiveLabel}</Button>}
-            <Button key="submit" type="submit" variant="contained" color="primary" disabled={blocked || saving || !lines.length}>
+            <Button key="submit" type="submit" variant="contained" color="primary" disabled={blocked || saving || !lines.length || !!checkout?.issue}>
               {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : submitLabel ?? "Adicionar à fila"}
             </Button>
           </>}

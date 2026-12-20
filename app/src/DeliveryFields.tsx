@@ -23,10 +23,8 @@ const collections: [DeliveryInput["collection"], string, string][] = [
   ["card", "Cartão", "Na entrega"],
 ]
 
-export default function DeliveryFields({ value, update, total, plan, original, paid, customer, save, takesCash }: {
+export default function DeliveryFields({ value, update, total, plan, original, paid, customer, save }: {
   plan: DeliveryPlan
-  /** New orders: the operator may record cash already received into the open drawer. */
-  takesCash?: boolean
   /** Profile match and saved addresses, shown under the phone. */
   customer?: ReactNode
   /** Option to save the customer, shown after the address. */
@@ -35,8 +33,6 @@ export default function DeliveryFields({ value, update, total, plan, original, p
   paid?: boolean
   value: DeliveryInput; update: (fields: DeliveryInput) => void; total: number
 }) {
-  const id = useId()
-  const change = (cents(value.tendered) ?? 0) - Math.round(total * 100)
   const newAddress = !original || moved(value, original)
   const suggested = quote(plan, value.point, value.areaId)
   const fee = <Field label="Taxa de entrega (R$)" required value={value.fee} input={{ inputMode: "decimal" }}
@@ -67,6 +63,21 @@ export default function DeliveryFields({ value, update, total, plan, original, p
       <Field label="Trajeto (min)" required type="number" value={value.minutes || ""} input={{ inputMode: "numeric", min: 1, max: 1440 }}
         onChange={e => update({ ...value, minutes: Number(e.target.value) })} />
     </div>}
+    {original && <Collection value={value} update={update} total={total} original={original} paid={paid} />}
+  </fieldset>
+}
+
+/** Recebimento: already paid, or collected on delivery. New orders choose it as the last step. */
+export function Collection({ value, update, total, original, paid, takesCash }: {
+  value: DeliveryInput; update: (fields: DeliveryInput) => void; total: number
+  original?: Delivery
+  paid?: boolean
+  /** New orders: the operator may record cash already received into the open drawer. */
+  takesCash?: boolean
+}) {
+  const id = useId()
+  const change = (cents(value.tendered) ?? 0) - Math.round(total * 100)
+  return <>
     <div role="group" aria-labelledby={`${id}-collection`} aria-describedby={paid ? `${id}-paid` : undefined} className="grid gap-2">
       <span id={`${id}-collection`} className="font-semibold">Recebimento</span>
       <div className="grid grid-cols-2 gap-2 max-[340px]:grid-cols-1">
@@ -96,5 +107,5 @@ export default function DeliveryFields({ value, update, total, plan, original, p
     {value.collection === "cash" && <Field label="Troco para (R$)" placeholder="Em branco para valor exato" value={value.tendered}
       input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}
       hint={change >= 0 && value.tendered && `Levar ${money(change / 100)} de troco`} />}
-  </fieldset>
+  </>
 }

@@ -19,6 +19,8 @@ await browserTest(async ({screen,button,fit}) => {
   await button(p,"Escolher itens").tap()
   const line = (await sale()).lines[0]
   await button(p,"Adicionar "+line.name).tap()
+  await button(p,"Continuar").tap()
+  await button(p,"Já pago").tap()
   await button(p,"Adicionar à fila").tap()
   await p.locator(".order-row").filter({hasText:"José Exemplo"}).waitFor()
   const menu = await currentMenu()
@@ -36,6 +38,8 @@ await browserTest(async ({screen,button,fit}) => {
   await fit(p,"history27")
   await button(p,"Repetir pedido").tap()
   await button(p,"Revisar no pedido").tap()
+  await button(p,"Continuar").tap()
+  await button(p,"Já pago").tap()
   await button(p,"Adicionar à fila").tap()
   await p.locator(".order-row").filter({hasText:"José Exemplo"}).nth(1).waitFor()
   const linked = (await listOrders()).filter(o => o.customerId)
