@@ -7,7 +7,7 @@ test("Entregas lists the next action first and filters by courier with buttons",
   await expect(rows.getByRole("heading")).toHaveText([/^#15/, /^#14/, /^#16/, /^#12/, /^#11/, /^#13/])
   await expect(page.getByRole("button", { name: /Em aberto/ })).toContainText("6")
   await expect(page.getByRole("button", { name: /Para acerto/ })).toContainText("1")
-  await expect(rows.nth(4)).toContainText(/Saiu há 2[12] min/)
+  await expect(rows.nth(4)).toContainText(/Saiu \(2[12]\s*min\)/)
 
   const phone = rows.first().getByRole("link", { name: "(21) 99999-0015" })
   await expect(phone).toHaveAttribute("href", "tel:21999990015")

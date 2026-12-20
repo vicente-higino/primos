@@ -66,7 +66,7 @@ Build, lint, 48 unit tests, 28 browser checks and four live Playwright checks pa
 
 **Novo in plum, 2026-12-20 (owner request).** The owner found the violet ugly. Novo now uses a muted plum `--color-new` (#74325e, 8.9:1 on white) for the filter, label and left border, in line with the terracotta, teal and forest tones; the `violet` pressed tone became `new`. The status-colour Playwright check passed with desktop mouse and emulated phone touch; not seen on physical screens.
 
-**Status minutes in parentheses, 2026-12-20 (owner request).** Pedidos status reads “Pronto (2 min)”, “Em preparo (5 min)”, “Novo (15 min)” instead of “… há N min”, and under a minute shows the status alone. Entregas still says “Saiu há N min”. New fixture scenario `just` and a Playwright check for the sub-minute case; all 66 checks passed with desktop mouse and emulated phone touch, plus the client type check.
+**Status minutes in parentheses, 2026-12-20 (owner request).** Pedidos status reads “Pronto (2 min)”, “Em preparo (5 min)”, “Novo (15 min)” instead of “… há N min”, and under a minute shows the status alone. Entregas matches with “Saiu (N min)”, or “Saiu” under a minute. New fixture scenario `just` and a Playwright check for the sub-minute case; all 66 checks passed with desktop mouse and emulated phone touch, plus the client type check.
 
 **Pedidos collection buttons, 2026-12-20.** Receber and Receber e finalizar use solid green backgrounds with white text on tickets and in details. Finalizar pedido stays red. Frontend type checks, targeted lint and twelve Playwright checks passed on desktop and emulated phone, including both handoff colors.
 

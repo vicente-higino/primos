@@ -226,6 +226,7 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
   const remaining = timeUntil(job.arrival, clock)
   const late = job.state !== "delivered" && remaining < 0
   const left = job.state === "dispatched" ? departedAt(job) : undefined
+  const gone = left ? Math.max(0, -timeUntil(left, clock)) : 0
   const waiting = order.stationTasks.filter(t => t.status !== "ready").map(t => stationNames[t.station])
   return <article className={`${row} grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(290px,.9fr)] [&_p]:mt-1`}>
     <div>
@@ -239,7 +240,7 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
     </div>
     <div>
       <b>{states[job.state]}{job.courierId && " · " + name(job.courierId)}</b>
-      {left && <p>Saiu há {Math.max(0, -timeUntil(left, clock))} min</p>}
+      {left && <p>{gone > 0 ? `Saiu (${gone}\u00a0min)` : "Saiu"}</p>}
       <p>{waiting.length ? "Aguarda " + waiting.join(", ") : "Embalagem pronta"}</p>
       <p><strong>{money(order.total)}</strong> · {order.paid ? "Pago" : order.status === "completed" ? order.receipt ? "Recebido " + money(order.receipt.remaining) : "Estornado"
         : order.receipt ? "Saldo antes da saída · " + money(amountDue(order))
