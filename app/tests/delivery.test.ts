@@ -27,3 +27,27 @@ test("cashier collects prepaid orders before dispatch and courier payments only 
     assert.ok(canCollect({ ...delivery, collection, state: "delivered" }))
   }
 })
+
+test("open deliveries list the dispatcher's next action first", async () => {
+  const { byNextStep, nextStep, departedAt } = await import("../src/delivery.ts")
+  const job = (state: Delivery["state"], status: string, arrival: string, extra: object = {}) =>
+    ({ status, paid: false, delivery: { state, collection: "cash" as const, arrival, events: [] }, ...extra })
+  const list = [
+    job("dispatched", "ready", "2026-12-20T10:00:00Z"),
+    job("waiting", "preparing", "2026-12-20T09:00:00Z"),
+    job("assigned", "ready", "2026-12-20T11:00:00Z"),
+    job("failed", "ready", "2026-12-20T11:00:00Z"),
+    job("waiting", "ready", "2026-12-20T12:00:00Z"),
+    job("returned", "ready", "2026-12-20T11:30:00Z"),
+    job("delivered", "ready", "2026-12-20T08:00:00Z"),
+  ]
+  assert.deepEqual(list.sort(byNextStep).map(o => o.delivery.state + "/" + o.status),
+    ["returned/ready", "waiting/ready", "assigned/ready", "failed/ready", "waiting/preparing", "dispatched/ready", "delivered/ready"])
+  const prepaid = job("assigned", "ready", "2026-12-20T11:00:00Z")
+  prepaid.delivery = { ...prepaid.delivery, collection: "prepaid" as never }
+  assert.equal(nextStep(prepaid), 3)
+  assert.equal(nextStep({ ...prepaid, paid: true }), 1)
+  const event = (state: Delivery["state"], createdAt: string) => ({ id: 1, state, courierId: 1, actor: "", reason: null, createdAt })
+  assert.equal(departedAt({ events: [event("dispatched", "a"), event("failed", "b"), event("dispatched", "c")] }), "c")
+  assert.equal(departedAt({ events: [] }), undefined)
+})

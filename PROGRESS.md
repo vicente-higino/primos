@@ -353,6 +353,18 @@ Owner request (2026-12-19): only the base recipe could mark ingredients as remov
 - [x] Build, lint, 39 unit tests, linked-group, Hono and pizza integration tests passed. Chrome desktop mouse and portrait and landscape emulated phone touch covered saving and reopening defaults, replacing both patties, mixing and adding extras on isolated fictional data.
 - Next, the owner will restart the app before sales and review on physical devices. No automatic menu conversion or database migration.
 
+### Milestone 53 — Entregas workflow (in progress)
+
+Owner request 2026-12-20: build every improvement from the Entregas review. One commit per step.
+
+- [x] Quick fixes and next-action order. The open list now shows, in order: packed orders without a courier, assigned orders ready to leave, failed attempts, orders waiting for the kitchen or a prepaid payment, orders on the road, then deliveries waiting for settlement; ties by promised time (`nextStep` and `byNextStep` in `src/delivery.ts`). Em aberto and Para acerto show counts. The courier filter is a `ChoiceGroup` (select above six) listing available couriers plus any holding an open order. Phones are `tel:` links at 48 px. On-road rows show "Saiu há X min" from the latest departure event. Tentativa falhou and Cancelar pedido sit further from frequent actions, the latter behind a dashed rule. Checks: unit ordering test, Playwright `tests/browser/deliveries.spec.ts` on desktop and emulated phone with fictional orders.
+- [ ] Courier rename and archive.
+- [ ] Settle all of a courier's delivered orders in one step.
+- [ ] Assign and dispatch several orders at once.
+- [ ] Change float handed to the courier and courier pay per delivery.
+- [ ] Map of open deliveries.
+- [ ] Courier phone screen.
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.

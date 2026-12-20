@@ -56,3 +56,25 @@ export function deliveryIssue(input: DeliveryInput, subtotal: number) {
 export function canCollect(delivery?: Delivery) {
   return !delivery || delivery.collection === "prepaid" || delivery.state === "delivered"
 }
+
+type Job = { status: string; paid?: boolean; delivery: Pick<Delivery, "state" | "collection" | "arrival" | "events"> }
+
+/** What the dispatcher does next: 0 needs a courier, 1 can leave, 2 failed attempt, 3 waits for the kitchen, 4 on the road, 5 settlement. */
+export function nextStep({ status, paid, delivery: job }: Job) {
+  const packed = status === "ready"
+  if (job.state === "delivered") return 5
+  if (job.state === "dispatched") return 4
+  if (job.state === "failed") return 2
+  if (!packed) return 3
+  if (job.state === "assigned") return job.collection === "prepaid" && !paid ? 3 : 1
+  return 0
+}
+
+export function byNextStep<T extends Job>(a: T, b: T) {
+  return nextStep(a) - nextStep(b) || Date.parse(a.delivery.arrival) - Date.parse(b.delivery.arrival)
+}
+
+/** When the courier last left with the order. */
+export function departedAt(job: Pick<Delivery, "events">) {
+  return job.events.findLast(event => event.state === "dispatched")?.createdAt
+}

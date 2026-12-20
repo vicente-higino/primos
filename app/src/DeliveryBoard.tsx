@@ -9,12 +9,12 @@ import { normalize } from "./search"
 import { useState } from "react"
 import { cents, methods } from "./cash"
 import { deliveryCommand } from "./api"
-import { states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
+import { byNextStep, departedAt, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
 import { money, stationNames, timeUntil } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading, PlainSelect } from "./ui"
+import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading } from "./ui"
 import { Notice } from "./Shell"
 import { summaryClass } from "./styles"
 
@@ -123,7 +123,7 @@ function DispatchControls({ order, couriers, online, receive, access, correct }:
     </Button>}
     {dispatcher && job.state === "dispatched" && !mode && <>
       <Button variant="contained" color="primary" onClick={() => setMode("deliver")}>Registrar entrega</Button>
-      <Button color="error" className="mt-2" onClick={() => setMode("fail")}>Tentativa falhou</Button>
+      <Button color="error" className="mt-4" onClick={() => setMode("fail")}>Tentativa falhou</Button>
     </>}
     {dispatcher && job.state === "failed" && !mode && <Button onClick={() => setMode("return")}>Registrar retorno</Button>}
     {mode && <form className="flex flex-wrap items-end gap-3 border-0 border-t-2 border-solid border-rule pt-3 [&_button]:flex-auto" onSubmit={e => {
@@ -144,7 +144,9 @@ function DispatchControls({ order, couriers, online, receive, access, correct }:
       <Button onClick={() => receive(order.id)}>{prepaid ? "Receber no caixa" : "Acertar no caixa"}</Button>}
     {canEditOrder(order, access) && <Button onClick={() => correct(order, "edit")}>Editar pedido</Button>}
     {mayRequestCancel(access) && canCancelOrder(order) && !mode &&
-      <Button color="error" className="mt-2" onClick={() => correct(order, "cancel")}>Cancelar pedido</Button>}
+      <div className="mt-3 grid border-0 border-t border-dashed border-rule pt-4">
+        <Button color="error" onClick={() => correct(order, "cancel")}>Cancelar pedido</Button>
+      </div>}
     {error && <p role="alert" className="text-danger">{error}</p>}
   </fieldset>
 }
@@ -155,6 +157,7 @@ function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
   const name = (id: number | null) => couriers.find(c => c.id === id)?.name
   const remaining = timeUntil(job.arrival, clock)
   const late = job.state !== "delivered" && remaining < 0
+  const left = job.state === "dispatched" ? departedAt(job) : undefined
   const waiting = order.stationTasks.filter(t => t.status !== "ready").map(t => stationNames[t.station])
   return <article className={`${row} grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(290px,.9fr)] [&_p]:mt-1`}>
     <div>
@@ -163,10 +166,11 @@ function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
       <p>{job.address}</p>
       {job.draft?.label && <p>Entrada · {job.draft.label}</p>}
       {job.reference && <p>{job.reference}</p>}
-      <p>{job.phone}</p>
+      <p><a className="inline-flex min-h-12 items-center font-bold" href={"tel:" + job.phone.replace(/[^\d+]/g, "")}>{job.phone}</a></p>
     </div>
     <div>
       <b>{states[job.state]}{job.courierId && " · " + name(job.courierId)}</b>
+      {left && <p>Saiu há {Math.max(0, -timeUntil(left, clock))} min</p>}
       <p>{waiting.length ? "Aguarda " + waiting.join(", ") : "Embalagem pronta"}</p>
       <p><strong>{money(order.total)}</strong> · {order.paid ? "Pago" : order.status === "completed" ? "Estornado"
         : job.collection === "prepaid" ? "Pagar antes da saída" : methods[job.collection] + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>
@@ -192,7 +196,10 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
     : tab === "Para acerto" ? o.status !== "completed" && o.delivery.state === "delivered"
     : o.status !== "completed") && (!filter || o.delivery.courierId === Number(filter))
     && normalize(["#" + o.number, o.customer, o.delivery.address, o.delivery.phone].join(" ")).includes(normalize(search)))
-  if (tab !== "Concluídas") visible.sort((a, b) => Date.parse(a.delivery.arrival) - Date.parse(b.delivery.arrival))
+  if (tab !== "Concluídas") visible.sort(byNextStep)
+  const settle = active.filter(o => o.delivery.state === "delivered").length
+  const counts: Record<string, number | undefined> = { "Em aberto": active.length, "Para acerto": settle }
+  const shown = couriers.filter(c => c.active || active.some(o => o.delivery.courierId === c.id) || String(c.id) === filter)
   const late = active.filter(o => o.delivery.state !== "delivered" && timeUntil(o.delivery.arrival, clock) < 0)
   return <>
     <PageHeading title="Entregas">
@@ -201,13 +208,11 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
     {tab !== "Motoboys" && tab !== "Áreas" && <SearchField className={searchClass} label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
     <FilterGroup className="clear-both mb-5 max-[560px]:grid max-[560px]:grid-cols-2">
       {["Em aberto", "Para acerto", "Concluídas", "Motoboys"].map(label =>
-        <FilterButton key={label} className="min-h-[52px]" pressed={tab === label} onClick={() => setTab(label)}>{label}</FilterButton>)}
+        <FilterButton key={label} className="min-h-[52px]" pressed={tab === label} count={counts[label]} onClick={() => setTab(label)}>{label}</FilterButton>)}
       {areas && <FilterButton className="min-h-[52px]" pressed={tab === "Áreas"} onClick={() => setTab("Áreas")}>Áreas</FilterButton>}
-      {tab !== "Motoboys" && tab !== "Áreas" && <PlainSelect className="ml-auto w-[min(100%,250px)] max-[560px]:col-span-full max-[560px]:w-full" label="Filtrar por motoboy" value={filter} onChange={e => setFilter(e.target.value)}>
-        <option value="">Todos os motoboys</option>
-        {couriers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </PlainSelect>}
     </FilterGroup>
+    {tab !== "Motoboys" && tab !== "Áreas" && shown.length > 0 && <ChoiceGroup className="mb-5 max-w-[960px]" label="Motoboy" value={filter} change={setFilter} maxButtons={6}
+      options={[["", "Todos"], ...shown.map(c => [String(c.id), c.name] as const)]} />}
     {tab === "Áreas" && areas ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Motoboys" ? <Roster couriers={couriers} online={online} access={access} jobs={jobs} /> : <>
       {(filter || search) && <div className="mb-3 flex items-center justify-between gap-3">
         <span role="status">{visible.length} {visible.length === 1 ? "entrega" : "entregas"}</span>
