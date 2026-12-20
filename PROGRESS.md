@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Concurrent agent workflow, 2026-12-20.** `AGENTS.md` now covers task ownership, separate branches and worktrees, overlapping edits and handoffs. Git branch descriptions share claims within one clone only.
+
 **Clearer courier buttons in Motoboys, 2026-12-20 (owner request).** “Por entrega · R$ X” is now “Valor por entrega · R$ X” (plain “Valor por entrega” when unset), and “Ligar login” / “Login · nome” is now “Login no celular” / “Login no celular · nome”. All 10 Entregas Playwright checks passed on desktop mouse and phone touch emulation.
 
 **Novo pedido ready time in minutes, 2026-12-20 (owner request).** The order summary shows “Pronto em ~N min” (preparation plus any Cozinha cheia delay) instead of a clock time. Delivery orders show “Chegada em ~N min” (preparation, any kitchen delay and travel time) the same way. Type check and lint passed; not checked in a browser.

@@ -33,6 +33,14 @@
 - Kitchen work is stored as per-order station tickets with `pending → preparing → ready` states. Packing cannot start before other assigned prep stations are ready; preserve that server-side check and audit station transitions.
 - Node.js 26 is the current documented runtime requirement. PostgreSQL with Prisma ORM is the durable data layer. Use Prisma Migrate for schema changes and check current official documentation before implementing the migration or changing the database layer.
 
+## Concurrent agents
+
+- Assume other agents are working in this repository. Before editing, check `git status --short --branch`, `git worktree list` and `git config --local --get-regexp '^branch\..*\.description$'` for existing work and task owners.
+- Give each task one owner. Use a dedicated `codex/<short-task>` branch and a separate Git worktree by default. Reuse your own assigned worktree when resuming. Never switch branches in another agent's checkout.
+- Claim the task before editing. For example, run `git config --local branch.codex/order-notes.description "Active | agent A | add order notes | order form and ticket tests"` with your actual branch, agent or session identifier, task and expected files or areas. These claims are visible across worktrees in one clone. For separate clones, use the shared task tracker or coordination thread.
+- If scopes overlap, agree on ownership or split the work before touching the disputed files. Continue independent work meanwhile. Use distinct test ports and database names. Never stash, discard, stage or commit another agent's edits.
+- Recheck status and review the staged diff before committing. Stage only your own files or hunks. Preserve concurrent entries in `PROGRESS.md`. At handoff, update the claim to paused, blocked or complete and report the branch, commits, checks and remaining work. Leave other agents' branches and worktrees intact.
+
 ## Development workflow
 
 - Always use this project's Playwright installation (`@playwright/test` in `app/package.json`) for browser tests. Run `npm run test:browser` from `app/`. If dependencies or browsers are missing, follow the setup in `README.md`. Never use a global Playwright installation, a temporary copy or another project's dependencies.
