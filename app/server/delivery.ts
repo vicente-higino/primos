@@ -143,7 +143,7 @@ export function dispatch(body: Record<string, unknown>, audit: Actor, own?: stri
 }
 
 /** Assign or dispatch several orders together; one refusal changes none of them. */
-export function dispatchMany(body: Record<string, unknown>, audit: Actor) {
+export async function dispatchMany(body: Record<string, unknown>, audit: Actor) {
   const { step, orders, courierId } = body
   if ((step !== "assign" && step !== "depart") || !Array.isArray(orders) || !orders.length || orders.length > 20
     || new Set(orders.map(o => o?.orderId)).size !== orders.length) throw new DeliveryError("Seleção inválida.")
