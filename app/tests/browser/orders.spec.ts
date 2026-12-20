@@ -48,6 +48,14 @@ test("Pedidos prioritizes ready tickets and keeps actions separate from details"
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
   await activate(page.getByText("Histórico", { exact: true }))
+  // On one row, the search, day buttons and date field share a bottom edge and height.
+  const controls = [page.getByRole("searchbox"), page.getByRole("button", { name: "Hoje" }),
+    page.getByRole("button", { name: "Ontem" }), page.getByLabel("Outro dia")]
+  const boxes = await Promise.all(controls.map(async control => (await control.boundingBox())!))
+  if (boxes.every(box => Math.abs(box.y - boxes[1].y) < 20)) for (const box of boxes) {
+    expect(Math.abs(box.y + box.height - (boxes[0].y + boxes[0].height))).toBeLessThan(1)
+    expect(Math.abs(box.height - boxes[0].height)).toBeLessThan(1)
+  }
   await activate(first.getByRole("button", { name: /Detalhes/ }))
   await expect(dialog.getByText("Repetir pedido")).toBeVisible()
   await expect(dialog.getByRole("button", { name: /editar|finalizar/i })).toHaveCount(0)

@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Histórico toolbar, 2026-12-20.** Search, Hoje, Ontem and Outro dia now share one height and bottom edge; the day buttons match the 48 px inputs. The orders fixture checks the alignment on wide screens; all 36 desktop and emulated phone Playwright checks passed.
+
 **Item editor taps and note, 2026-12-20.** Tapping a chosen meat that already holds every unit adds one more, up to the maximum; other names still swap. Add-on names add one, like their + button. Observação is a 2–4 line field without a repeated placeholder, with a character count beside its label while typing; multiline fields no longer double their padding. The picker fixture now has a fictional Carnes group, and all 36 desktop and emulated phone Playwright checks passed. `tests/quantities.browser.ts` was updated for the new meat label but not rerun, since it needs a fresh verify_* database.
 
 **Item editor sections, 2026-12-20.** Retirar ingredientes and Adicionais share one header: name left, chosen/limit right, filled once something is chosen, with an arrow that turns when open. New Vite fixture `tests/browser/picker.*` covers it; all 34 desktop and emulated phone Playwright checks passed.

@@ -232,7 +232,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
         {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={!online} onClick={create}>Novo pedido</Button>}
       </div>
     </PageHeading>
-    <div className="mb-[18px] flex flex-wrap gap-2.5">
+    <div className={`mb-[18px] flex flex-wrap gap-2.5 ${closed ? "items-end" : ""}`}>
       <SearchField className="flex-[1_1_280px] max-w-[460px] max-[540px]:max-w-none" label="Buscar pedido" placeholder="Número, nome, mesa ou telefone" value={query} update={setQuery} />
       {!closed && <FilterGroup label="Situação do pedido" className="max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2 max-[540px]:[&>:last-child]:col-span-full">
         {(["", "late", "new", "preparing", "ready"] as const).map(value =>
@@ -245,7 +245,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
       {closed && <div className="flex flex-wrap items-end gap-2.5 max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2">
         <FilterGroup label="Dia do histórico" className="max-[540px]:contents">
           {([[today, "Hoje"], [yesterday, "Ontem"]] as const).map(([value, label]) =>
-            <FilterButton key={label} tone="muted" className="min-h-[52px] min-w-[96px] bg-kitchen" pressed={chosen === value} onClick={() => { setDay(value === today ? "" : value); setTyped("") }}>{label}</FilterButton>)}
+            <FilterButton key={label} tone="muted" className="min-h-12 min-w-[96px] bg-kitchen" pressed={chosen === value} onClick={() => { setDay(value === today ? "" : value); setTyped("") }}>{label}</FilterButton>)}
         </FilterGroup>
         <Field type="date" label="Outro dia" className="w-[190px] max-[540px]:col-span-full max-[540px]:w-full" value={typed}
           input={{ min: "2020-01-01", max: today, "aria-label": "Outro dia" }}
