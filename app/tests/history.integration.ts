@@ -26,6 +26,7 @@ test("The live list keeps open orders and this service day; older days load on r
     // Still open after two days.
     const open = await saveOrder(await sale(), audit, false)
     await backdate(open.id)
+    assert.ok("order" in await changeOrder(open.id, { station: "Grill", status: "preparing" }, audit))
     // Canceled two days ago, and one placed two days ago but canceled now.
     const canceled = await saveOrder(await sale(), audit, false)
     await backdate(canceled.id)
@@ -40,6 +41,9 @@ test("The live list keeps open orders and this service day; older days load on r
     for (const { station } of waiting.stationTasks)
       for (const status of ["preparing", "ready"] as const) assert.ok("order" in await changeOrder(waiting.id, { station, status }, audit))
     const listed = await listOrders()
+    const preparingAt = listed.find(o => o.id === open.id)?.preparingAt
+    assert.ok(preparingAt && Math.abs(Date.parse(preparingAt) - Date.now()) < 60_000, "preparation started today despite an older order")
+    assert.equal(listed.find(o => o.id === waiting.id)?.preparingAt, undefined)
     const readyAt = listed.find(o => o.id === waiting.id)?.readyAt
     assert.ok(readyAt && Math.abs(Date.parse(readyAt) - Date.now()) < 60_000, "ready time of a waiting order")
     assert.ok(listed.find(o => o.id === today.id)?.readyAt, "ready time kept once completed")

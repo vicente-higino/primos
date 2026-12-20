@@ -92,8 +92,9 @@ export async function serviceDay(now = new Date(), day?: string) {
 const closed = { OR: [{ canceledAt: { not: null } }, { status: "completed" }] } satisfies Prisma.OrderWhereInput
 const detailed = { ...include, delivery: deliveryDetails, corrections: { orderBy: { revision: "desc" }, omit: { before: true, deviceId: true } },
   payments: { where: { reversedAt: null }, select: { id: true, method: true, amount: true } },
-  // The latest ready transition: an order an audited edit sent back to preparation counts from when it was ready again.
-  events: { where: { toStatus: "ready" }, orderBy: { id: "desc" }, take: 1, select: { changedAt: true } } } satisfies Prisma.OrderInclude
+  // An audited edit can return a ready order to preparation. Use only the latest transition.
+  events: { where: { toStatus: { in: ["preparing", "ready"] } }, orderBy: { id: "desc" }, take: 1,
+    select: { toStatus: true, changedAt: true } } } satisfies Prisma.OrderInclude
 
 /**
  * The live list every paired screen reloads: open orders of any day, plus orders closed in this service day
@@ -132,9 +133,12 @@ export async function customerOrders(customerId: number, deliveryOnly = false) {
 function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {
   return rows.map(row => {
     const payment = row.payments[0]
+    const transition = row.events[0]
     const remaining = payment && row.corrections.reduce((sum, c) => c.paymentId === payment.id ? sum.minus(c.refund) : sum, payment.amount)
     return {
-      ...present(row, !!payment), readyAt: row.status !== "new" && row.status !== "preparing" ? row.events[0]?.changedAt.toISOString() : undefined,
+      ...present(row, !!payment),
+      preparingAt: row.status === "preparing" && transition?.toStatus === "preparing" ? transition.changedAt.toISOString() : undefined,
+      readyAt: (row.status === "ready" || row.status === "completed") && transition?.toStatus === "ready" ? transition.changedAt.toISOString() : undefined,
       delivery: row.delivery ? presentDelivery(row.delivery) : undefined,
       receipt: payment && { id: payment.id, method: payment.method, remaining: remaining.toNumber() },
       corrections: row.corrections.map(c => ({ action: c.action, actor: c.actor, approvedBy: c.approvedBy ?? undefined, reason: c.reason, at: c.createdAt.toISOString(),

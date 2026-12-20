@@ -72,6 +72,8 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const ready = order.status === "ready"
   const late = isLate(order, clock)
   const waited = readyMinutes(order, clock)
+  const since = order.status === "new" ? order.createdAt : order.status === "preparing" ? order.preparingAt : undefined
+  const minutes = since ? elapsedMinutes(since, clock) : waited
   const cold = waited !== undefined && waited >= readyWaitAlert
   // Completing an order needs orders.create on the server.
   const handoff = awaitsCounterHandoff(order) && access["orders.create"]
@@ -84,7 +86,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
   const status = <>
     <strong className={order.status === "new" && !closed ? "text-violet-800" : stateTone[order.status]}>
-      {order.canceled ? "Cancelado" : waited !== undefined ? `Pronto há ${waited} min` : dispatch ?? statusLabels[order.status]}
+      {order.canceled ? "Cancelado" : minutes !== undefined ? `${statusLabels[order.status]} há ${minutes}\u00a0min` : dispatch ?? statusLabels[order.status]}
     </strong>
     {dispatch && waited !== undefined && <small className={detail}>{dispatch}</small>}
   </>
@@ -121,12 +123,12 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
       <Typography variant="h2" className="text-[1.14rem]">{title}</Typography>
       <small className={detail}>{channel} <span className="whitespace-nowrap">· {count} {count === 1 ? "item" : "itens"}</span></small>
     </div>
-    <div className={`max-[1000px]:text-right ${ready ? "min-[1000px]:col-span-2" : ""}`}>
+    <div className={`max-[1000px]:text-right max-[420px]:text-sm ${ready ? "min-[1000px]:col-span-2" : ""}`}>
       {status}
-      {order.delivery && <small className={detail}>Entrega até {new Date(order.delivery.arrival).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}
-      {!ready && !closed && <small className={detail}>Há {elapsedMinutes(order.createdAt, clock)} min · <span className={late ? "font-bold text-danger" : ""}>
+      {!ready && !closed && <small className={late ? "block text-[.92rem] font-bold text-danger" : detail}>
         {late ? `${-timeUntil(order.promisedAt, clock)} min de atraso` : `${order.delivery ? "Preparo" : "Prazo"} ${due}`}
-      </span></small>}
+      </small>}
+      {order.delivery && <small className={detail}>Entrega até {new Date(order.delivery.arrival).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}
     </div>
     {!ready && <div className="text-[.9em] text-muted max-[1000px]:col-span-full border-0 border-dashed max-[1000px]:border-t max-[1000px]:border-rule max-[1000px]:pt-1.5">
       {!closed && stations}

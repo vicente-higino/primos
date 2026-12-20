@@ -11,6 +11,7 @@ const clock = Date.now()
 const late = {
   ...fixture[0], source: "Counter", orderType: "Dine in",
   createdAt: new Date(clock - 900_000).toISOString(), promisedAt: new Date(clock - 600_000).toISOString(),
+  preparingAt: new Date(clock - 300_000).toISOString(),
   stationTasks: [{ station: "Grill", status: "preparing" }],
 }
 const ready = {

@@ -59,6 +59,8 @@ export interface RestaurantOrder {
   promisedAt: string
   /** When the order last became ready; sent with the live list and history while it is ready or closed. */
   readyAt?: string
+  /** Start of the current preparation, including a restart after a manager edit. */
+  preparingAt?: string
   total: number
   stationTasks: StationTask[]
 }

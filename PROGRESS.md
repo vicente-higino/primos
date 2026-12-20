@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Pedidos elapsed status times, 2026-12-20.** Novo counts from creation and Em preparo from the latest preparation transition. The deadline or delay stays directly below. Restart the API to serve preparingAt and refresh the UI. If the transition is missing, the preparation label omits the time. No schema migration. Frontend and server type checks, targeted lint, seven queue tests, history integration on fresh verify_* PostgreSQL and twelve desktop and emulated phone Playwright checks passed.
+
 **Pedidos status colors, 2026-12-20.** Tickets and details show a single green “Pronto há N min” when the ready time is known. At ten minutes the border turns amber while the text stays green. Novo uses violet for the filter, label and left border. Late tickets retain red borders. Frontend type checks, targeted lint, seven queue tests and twelve Playwright checks passed with desktop mouse and emulated phone touch.
 
 **Pedidos collection buttons, 2026-12-20.** Receber and Receber e finalizar use solid green backgrounds with white text on tickets and in details. Finalizar pedido stays red. Frontend type checks, targeted lint and twelve Playwright checks passed on desktop and emulated phone, including both handoff colors.
