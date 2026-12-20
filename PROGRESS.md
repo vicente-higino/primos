@@ -8,45 +8,9 @@
 
 **Overnight session 2026-12-19: Milestone 46 steps 1–3 (Gestão → Tempos, data-quality flags, measured-time hints in Cardápio and Áreas) are built and browser-checked on test data. The owner should review Tempos with real orders and the provisional defaults recorded under Milestone 46.** **Milestone 43 (Ingredientes tab with availability) is software verified and its migration is applied to the restaurant database. Restart the API to use it.** **Milestone 42 (ingredient catalog and merged pizza toppings) is software verified and its migration is applied to the restaurant database. The next API start adds the one-time menu upgrade revision.** **Milestone 41 (delivery customer lookup and saving) is software verified.** Restart the API, then review it on the real Delivery and Caixa screens. Milestones 39 (manager-defined roles) and 40 (counter PIN approval) are software verified and their migrations are applied to the restaurant database.** Restart the API, then review Funções and the approval flow in a browser and on site. Milestone 38 (Tailwind CSS 4 and MUI interface) is migrated and awaits operator review on real cashier, kitchen and phone screens. Milestones 35–37 are software verified and await on-site operator review of address entry and delivery entrances. Milestones 26, 25, 27 and 24 are software verified. Milestones 28–34 and 14 remain on hold for owner review. Milestone 46 (times from real order data) is planned and waits for the owner's answers to its open questions. Milestone 47 (Google Maps fallback for missing house numbers) works with the owner’s key and stays off where no key is set. Physical restaurant Wi-Fi testing remains open.
 
-### Earlier milestones
+**Session 2026-12-20 (owner present):** committed the Grupos rows by quantity rule, **Trocar código** in Gestão, and together-taps left out of station work times. Archived finished milestones. Still open: the owner's uncommitted `app/server/dev.ts` and `app/server/index.ts` (API on 0.0.0.0 with the TLS check commented out, and `API_HOST=0.0.0.0` in `app/.env`) await an owner decision on how the restaurant LAN is served before Milestone 14. Next owner steps: the on-site checks in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md), then a week of real service before judging Tempos.
 
-- [x] Initialize Git repository.
-- [x] Add a React + TypeScript + Vite app in `app/`.
-- [x] Define the first order and station workflow.
-- [x] Build the local order board and entry form.
-- [x] Add kitchen station views and order-time indicators.
-- [x] Add a local HTTP API and SQLite-backed order records.
-- [x] Store one demo fixture in JSON and seed the API; start the API and Vite with `npm run dev`.
-- [x] Connect browser screens to the API and remove browser order storage.
-- [x] Require a paired device token for order API routes.
-- [x] Add schema-versioned migrations and a terminal pairing code.
-- [x] Serve the built interface and API from one local process.
-- [x] Require TLS files for non-loopback binding.
-- [x] Add command-line inspection and revocation for paired devices.
-- [x] Track kitchen station tickets separately from the overall order.
-- [x] Gate Packing until the other routed stations finish.
-- [x] Move an order to ready only after all station tickets are ready.
-- [x] Convert the API, dev runner, and device CLI to TypeScript with strict server type-checking.
-- [x] Replace unsupported SQLite transaction calls with explicit atomic transactions.
-- [x] Add inventory in a separate milestone. Provider integrations remain deferred.
-
-### Milestone 10 — PostgreSQL cutover (complete)
-
-- [x] Replace the prototype's SQLite persistence with the PostgreSQL architecture specified in `RESTAURANT_SYSTEM_PLAN.md`.
-- [x] Preserve existing runtime data while migrating orders, order lines, devices, order events, station tickets, and station events.
-- [x] Adopt Prisma ORM with versioned PostgreSQL migrations.
-- [x] Configure local PostgreSQL through DATABASE_URL and ignore credentials.
-- [x] Keep the current API and browser order contract working over PostgreSQL.
-- [x] Use parameterized ORM operations by default; keep any necessary raw SQL narrowly scoped and documented.
-- [x] Document local setup and check build, lint, migration status and imported reads.
-- [x] Verify API writes, concurrent kitchen transitions, pairing, revocation and demo reset in a separate demo database.
-
-### Milestone 11 — Live order updates (complete)
-
-- [x] Add an authenticated SSE endpoint that notifies connected screens about order and kitchen-ticket changes.
-- [x] Replace five-second client polling with event-driven refreshes while retaining snapshot reload on connect/reconnect so missed events are recovered.
-- [x] Handle heartbeats, disconnects, reconnects, and multiple connected devices; keep order mutations on the existing HTTP API.
-- [x] Verify order create, status, station-ticket, and demo-reset updates arrive on other connected screens.
+Finished milestones and change-log entries before 2026-12-18 are in [PROGRESS-archive.md](PROGRESS-archive.md).
 
 ### Milestone 12 — Dedicated KDS station screens
 
@@ -69,63 +33,9 @@
 - [x] Replace the seven-item prototype with the 29 visible iFood products and use the same catalog in order entry and the API.
 - [ ] Confirm portion weights, in-store pricing, repeated extras and inferred station assignments with the restaurant. Recheck demand when cancellation and inventory posting are introduced.
 
-### Menu management
-
-- [x] Use Prisma Migrate to store the menu in PostgreSQL with stable product and option IDs. Import the current 29 products once, preserving existing orders and subsequent menu edits.
-- [x] Add a Portuguese editor for simple products, categories, availability, archiving, channel prices and prep times.
-- [x] Add combo composition and creation of new modifier groups.
-- [x] Edit base recipes, quantities, units, primary station and existing option prices, including pizza halves.
-- [x] Edit required choices, option ingredients, secondary routing and selection limits.
-- [x] Load the published menu from the local API. Use it for server-side validation, pricing, routing and demand. Remove runtime dependencies on hardcoded menu data.
-- [x] Preview and publish versioned changes, record revisions and notify screens via SSE. Require review of stale carts and preserve accepted orders’ prices, recipes and tickets.
-- [x] Verify price changes, sold-out status and new products across independent desktop and phone-sized browser sessions without restarting.
-- [x] Exercise a phone-sized browser on the private LAN listener with external browser requests blocked. Verify live publication, combo order entry, routing, demand and sold-out propagation.
-
 ### Pre-rollout device check
 
 - [ ] Repeat on the physical PC and phone over restaurant Wi-Fi with external internet disconnected.
-
-### Order management and kitchen supervision
-
-- [x] Prioritize actionable tickets by deadline, defer blocked packing and exclude finished prep from ingredient demand. All 9 Node tests passed.
-- [x] Make **Pedidos** the attendant view for order entry, customer details, totals, fulfillment status and finalizing ready orders. Show station progress read-only. Move preparation controls and ingredient demand to the kitchen views.
-- [x] Make **Cozinha** the supervisor view across all stations. Show workload, bottlenecks, overdue tickets, preparation priorities, timing, modifiers and ingredient demand. Allow starting and completing station tasks. Hide prices, order entry and finalization.
-- [x] Keep **KDS** locked to one station with its own queue and local demand. Preserve server-side station restrictions and Packing dependencies.
-- [x] Verify the same order across three screens from entry through preparation to handoff. Check live updates, reconnects and the controls visible on each screen.
-
-### Milestone 17 — Staff roles and cashier workflows
-
-- [x] Add account tooling and an additive Prisma migration for staff, audit fields, shifts and payments.
-- [x] Require staff sign-in on general devices and restrict actions by role. Preserve separate KDS pairing.
-- [x] Open, reconcile and close a drawer. Record manual payments against accepted totals and require payment for handoff.
-- [x] Verify permissions, concurrency, financial totals, restart persistence and UI workflows.
-
-### Milestone 18 — Cashier corrections and history
-
-- [x] Preserve original payments and order events. Add manager reversal, withdrawal and deposit APIs, net drawer totals and scoped history.
-- [x] Add correction forms and a read-only shift history browser.
-- [x] Verify permissions, balancing, re-payment, races, restart and existing workflows. Deploy the verified migration.
-
-### Milestone 19 — Manager panel (Painel do gerente)
-
-- [x] Add manager-only APIs, daily receipt totals, public session IDs and a durable log for access changes.
-
-- [x] Show daily sales by payment method, open orders, overdue kitchen tickets and current drawer status.
-- [x] Let managers review shift history, discrepancies, reversals, withdrawals and adjustments using the records from Milestone 18. Link each entry to its operator and timestamp.
-- [x] Manage staff accounts, roles and paired devices, including session and device revocation. Record who made each change.
-- [x] Enforce manager access on the server. Verify that other roles and KDS devices cannot access the panel or its API, and reconcile displayed totals against the cashier history.
-
-### Milestone 20 — Delivery and motoboy dispatch (Entregas)
-
-Scope for the restaurant's own delivery team
-
-- [x] Add dispatch and courier tables, role checks, order locking, delivery events and cashier settlement guards.
-
-- [x] Capture the customer's phone, delivery address, reference point, delivery fee and promised arrival time in Pedidos. Include the fee in the order total.
-- [x] Show preparation progress and late deliveries in Entregas. Assign or reassign a motoboy and record departure only after Embalagem finishes.
-- [x] Track dispatch, delivery, failed attempts and returns separately from kitchen status. Record the operator, courier, time and reason for exceptions.
-- [x] Distinguish prepaid orders from payment on delivery. Track change and money collected by each courier, reconcile with Caixa and prevent duplicate payments.
-- [x] Verify prepaid, cash-on-delivery and failed deliveries across Pedidos, Cozinha, Entregas and Caixa, including reconnects and restart recovery. Keep dispatch usable on-site without external provider integrations.
 
 ### Milestone 21 — Touch-friendly order entry (Novo pedido)
 
@@ -138,15 +48,6 @@ Scope for the restaurant's own delivery team
 
 - [ ] Follow up on site with physical touchscreens, native mobile keyboards and restaurant Wi-Fi.
 
-### Milestone 22 — Dedicated order stations (Caixa, Delivery and Totem)
-
-- [x] Extend device pairing with three dedicated full-screen modes. Like a KDS, each device opens directly into its assigned workflow after reload or restart, without general dashboard tabs. Keep general staff screens and existing kitchen assignments available. Require manager authorization to change modes.
-- [x] **Caixa** — Let staff take counter orders, customize items, choose dine-in, pickup or delivery, find unpaid orders, record payments and change, and manage the current shift. Return to the counter screen after each sale.
-- [x] **Delivery** — Open directly into delivery order entry with phone, address, reference, fee, arrival estimate and payment or change details. Show the delivery queue, kitchen progress, courier assignment, dispatch and collection status on the same station.
-- [x] **Totem de autoatendimento** — Let customers choose dine-in or pickup, browse and customize items, review the total and confirm once. Use kiosk pricing and show an order number with instructions to pay at Caixa. Keep the order unpaid until staff record payment. Clear customer data after completion, cancellation or inactivity.
-- [x] Enforce device permissions on the server. Require staff login for Caixa and Delivery, and restrict Totem to the public menu and its own order submission and confirmation. Block access to other orders, staff controls and private data.
-- [x] Use the same local orders, menu, pricing rules, kitchen routing and live updates across all devices. Verify concurrent orders, KDS instructions, payment reconciliation, reconnects, duplicate prevention, kiosk privacy and station reassignment with emulated touch displays.
-
 ### Milestone 23 — Touch-friendly controls across the remaining screens
 
 - [x] Rework device pairing, staff login, navigation, filters, dialogs and error recovery for touch.
@@ -157,32 +58,6 @@ Scope for the restaurant's own delivery team
 - [x] Verify representative tasks in portrait and landscape on phone, tablet and cashier layouts. Check 48 × 48 CSS pixel targets, spacing, keyboard focus, on-screen keyboard clearance, long lists, rapid taps and visible feedback. Record physical-device results separately from emulation.
 
 - [ ] Check tap comfort, native keyboards and Wi-Fi on the restaurant’s physical devices.
-
-### Milestone 26 — Order editing, cancellations and refunds (software verified)
-
-- [x] Let authorized staff correct items, quantities and customizations or cancel an order. Show the revised total before confirmation and notify affected kitchen and delivery stations.
-- [x] Record reasons, staff attribution and before-and-after totals. Reconcile manual refunds with Caixa and preserve the original payment history.
-
-### Milestone 25 — Delivery areas, fees and time estimates (Áreas de entrega) (software verified)
-
-- [x] Let managers set the restaurant's default delivery fee in reais and default time to arrival in minutes.
-- [x] Let managers draw, name, edit and disable delivery areas on a map. Each area can override the fee and time independently or use the restaurant defaults.
-- [x] In Pedidos, match the delivery location to an area and show the selected area, fee, estimated arrival and updated total before submission. Flag ambiguous or out-of-area locations for review.
-- [x] Keep saved areas and defaults available on-site for manual selection when maps or address lookup are offline. Preserve the accepted fee and promised arrival on existing orders when settings change.
-- [x] Verify default and area-specific pricing, boundary addresses, offline selection and reconciliation with Caixa.
-
-### Milestone 27 — Customer database and order history (software verified)
-
-- [x] Find returning customers by name or phone, maintain delivery addresses and review previous orders.
-- [x] Let staff start a new order from a previous one and review current prices, customizations and availability before submitting.
-
-### Milestone 24 — Inventory management (Estoque) (software verified)
-
-- [x] Register ingredients, units, costs, minimum stock, suppliers, purchases and receipts.
-- [x] Track available and reserved stock. Calculate consumption from recipes and customizations, accounting for edits and cancellations.
-- [x] Alert staff to low stock and automatically mark products unavailable when ingredients run out.
-- [x] Record waste, spoilage and manual adjustments. Reconcile physical counts and report discrepancies.
-- [x] Calculate product costs and estimated profit margins.
 
 ### Milestone 36 — Hono server and Zod 4 validation (software verified)
 
@@ -198,28 +73,6 @@ Replace manual HTTP dispatch and unchecked request casts in `app/server/index.ts
 **Verification plan** — When verification is requested, compare old and new responses using isolated fixtures, Hono CLI or `app.request()` for handler checks and actual listeners for network checks. Cover malformed, oversized and stale submissions, denied device/role combinations, duplicate writes, concurrent kitchen and cash operations, SSE reconnects, PostgreSQL reporting boundaries and existing browser workflows. Use disposable databases and record outcomes per phase.
 
 References for implementation include the [Hono Node adapter](https://hono.dev/docs/getting-started/nodejs), [Hono agent guidance](https://hono.dev/docs/agents/), [Zod parsing and type inference](https://zod.dev/basics) and [Zod skill](https://github.com/anivar/zod-skill).
-
-### Milestone 35 — Offline maps and delivery order entry (software verified)
-
-- [x] Replace the fixed Jardim América map with MapLibre GL JS and locally hosted vector tiles covering metropolitan Rio de Janeiro. Load tiles as users pan and zoom. Bundle styles, fonts, icons and attribution locally. Include streets, buildings, parks, waterways and landmarks where data permits. Document map data imports and updates.
-- [x] Build a local address index for search and reverse geocoding. Keep customer addresses and coordinates on the restaurant network. Support accent-insensitive search and distinguish duplicate street names by neighborhood and municipality.
-- [x] Rework **Novo pedido** and **Editar pedido → Dados** across Pedidos, Caixa and Delivery, including dedicated terminals. Show the address and map together with touch-friendly controls. Reuse the map for managing delivery areas.
-- [x] **Map to address** — Tapping the map or moving the pin fills the street, neighborhood and municipality. Suggest the house number only when supported by the data. Flag approximate matches and let staff confirm or correct the address, number, complement and reference.
-- [x] **Address to map** — Typing an address offers local matches. Selecting one centers the map and moves the pin. Refine the pin when the number changes. Clear stale coordinates when the street changes, ignore outdated search results and preserve manually entered complements and references.
-- [x] Recalculate the delivery area, fee, ETA, total and cash change after either input changes. Flag overlaps, addresses outside coverage and conflicts with a manual fee or promised time before saving. Keep manual entry and area selection available if a match is missing.
-- [x] Preserve existing area boundaries, rates, saved profiles and historical orders. Save the confirmed address and coordinates together. Reopening or repeating an order must show the correct location without silently changing the original.
-- [x] Verify both directions in Chrome phone, tablet and PC layouts with external network requests blocked. Pan beyond the old map, check ambiguous and missing addresses, cross a fee boundary, save and reopen on another device, and confirm delivery details stay off kitchen screens.
-
-### Milestone 37 — House numbers and delivery entrances (software verified)
-
-Pedidos, Caixa and Delivery share the same offline address editor. Jardim América has only one mapped number in this extract. Use manual placement and save numbered gates locally. Physical devices and real-world accuracy still need on-site review.
-
-- [x] Extend the local import and lookup to retain available numbered buildings, entrances and address ranges. Assess coverage around the restaurant and document source limitations. Keep customer addresses and searches on the restaurant network.
-- [x] Locate a selected street and house number within its neighborhood and municipality. Where explicit source ranges support interpolation, offer an estimated position with a clear label and confirmation. Keep manual placement available when a number is missing or ambiguous.
-- [x] Support numbers with suffixes, such as 12A, and addresses marked sem número. Keep number, complement and reference separate when editing, reopening and repeating an order. Preserve existing free-text addresses during any structured-data migration.
-- [x] Let authorized staff save and correct a confirmed delivery entrance for reuse by street, number and locality. Store these confirmations locally, audit changes and preserve them across map imports. Keep private locations out of public base tiles and kitchen screens.
-- [x] Display available house numbers at close zoom with touch-friendly selection of an entrance. Show whether a location comes from a mapped number, an estimate or a staff confirmation. Changing the street or number must invalidate stale lookup results and require review where needed. Recalculate the area, fee, ETA and cash change while preserving explicit fee overrides and the original promised time until staff choose otherwise.
-- [x] Verify exact and missing numbers, suffixes, sem número, duplicate streets, ambiguous entrances, supported ranges, rapid typing, manual corrections and map refreshes. Cover offline phone, tablet and PC layouts, saving and reopening on another device, repeated orders and historical snapshots.
 
 ### Milestone 38 — Tailwind CSS 4 and MUI interface (migrated, device review pending)
 
@@ -355,44 +208,6 @@ Owner request: show the pairing code in the manager panel so a new screen can be
 - [x] Verification: 32 unit tests and all 15 integration suites passed, each on its own fresh migrated `verify_` database. Type check, lint and build passed (existing Vite chunk size warning). Browser pane on a disposable demo database at 1024×768 and 375×812: the revealed code matched the server's, Ocultar hides it, Registro lists the reveal, buttons are 48 px tall and nothing overflows. From the same screen, a Caixa account got 403 without the code, no staff session 428 and no device token 401. All test databases were dropped.
 - [ ] Not checked: the 2-minute auto-hide, a Caixa or Delivery terminal calling the route (the general-screen check covers it), keyboard-only navigation, physical devices.
 - Known limits: the code still changes on every API restart. Since 2026-12-20 **Trocar código** replaces it from Gestão. Anyone who sees the current code can pair a general screen until it is replaced. Revoke unknown screens in Dispositivos.
-
-### Milestone 43 — Ingredientes tab with availability (software verified, migration applied)
-
-Owner request: an **Ingredientes** list in Cardápio, like Produtos. It should be searchable and editable, with Disponível / Esgotado. Marking an ingredient Esgotado blocks the products that depend on it, with exceptions. Owner decisions (2026-12-18):
-- Block a product only where the ingredient can't be left out: in its fixed recipe and not removable, or needed by every option of a required choice. Extras and choices that use it are greyed out. Where it is removable, the product stays on sale and goes out "Sem <ingrediente>" automatically.
-- The kitchen can mark ingredients too: a new permission, `ingredients.availability`, plus assigned KDS screens.
-
-Steps, one commit each:
-- [x] Server. Migration `202612180005_ingredient_availability`. Additive migration adds `Ingredient.available` (default true) and grants `ingredients.availability` to roles holding `kitchen.advance` or `menu.edit`. Add the permission in `src/permissions.ts`. `withAvailability` takes the set of ingredients marked Esgotado and lists missing removable ingredients on the item instead of blocking it. A shared `applyShortages` adds the "-name" removals, used by `priceOrder` and `previewLine`. New orders using an Esgotado ingredient are refused; edits check only new lines. `GET/POST /api/ingredients` handles availability (permission or assigned KDS) and edit (name, plus unit while untracked; `menu.edit` on loopback; publishes a menu revision with the new name). Writes are audited in `managementEvent`, then `bumpStock` and `ordersChanged` run after commit. Update the HTTP README.
-- [x] Cardápio: **Produtos | Ingredientes** tabs. New `src/IngredientBoard.tsx` with search, rows (name tap and Editar open the editor, unit, "Usado em N produtos", Estoque tag, green Disponível / red Esgotado), and an editor dialog (name, unit buttons disabled when tracked, products using it). The same pending and version guard as product rows.
-- [x] Kitchen and order entry: a collapsible **Ingredientes em falta (N)** panel with search and toggles in KitchenBoard and KDS. MenuPicker and the Totem show missing removable ingredients as removed, disabled and labelled "em falta".
-- [x] Verification: type check, lint, build, 32 unit tests, and the inventory, catalog, http and hono suites on fresh databases. Browser checks at 375×812 and 1280×800: Cebola out keeps X-tudo on sale "Sem cebola"; Calabresa out greys out the half and refuses the order; Hambúrguer out hides burgers; rename; toggling from a kitchen login and from KDS; 403 without the permission. Applying the migration to the restaurant database waits for the owner.
-- Known limits to record: combos stay blocked when a component's ingredient is out even if it is removable there. Esgotado doesn't change Estoque balances. Renaming changes the removal key, so repeat orders with the old removal get flagged.
-
-Server step verified: type check, lint, 32 unit tests, and the inventory, catalog, corrections, returns, hono and http suites on fresh databases. A scratch check on a fresh database confirmed four rules. Cebola crua out keeps X-tudo on sale and saves the line with "-Cebola crua". Hambúrguer out blocks burgers and refuses the order. Calabresa out greys out that pizza half, refuses it and still sells other halves. A rename republishes the menu with the new name and removal label, and refuses a clashing name. Each change is audited. KDS screens may GET and POST `/api/ingredients` (auth allowlist). The migration is not applied to the restaurant database. Cardápio tab: type check, lint and build passed; not yet checked in the browser. Browser check (2026-12-19, disposable database, 375×812 and 1280×800):
-- Ingredientes tab: search ("cebola" → 2 of 78), the in-falta count, and green/red states (read with animations off, because a hidden browser pane freezes them).
-- Editor: lists the 9 products using Cebola crua. Renaming Alho picado to Alho triturado republished the menu with the new name. After Mussarela was opened in Estoque, its units were locked with "Controlado no estoque" and the Estoque tag showed.
-- Cebola crua Esgotado: X-tudo stayed sellable, its removal chip was selected, disabled and labelled "em falta" (counter 1/14), and order #1052 saved with "-Cebola crua" and the ticket line "Sem cebola crua".
-- Hambúrguer Esgotado: Sanduíches showed only Cachorro quente and Misto quente.
-- Calabresa Esgotado: Calabresa and the other flavours containing it were disabled "esgotado" in the pizza halves, and the pizza stayed on sale.
-- Cozinha panel: no Editar; restored Hambúrguer. A KDS screen paired to Chapa restored Calabresa, and its rename attempt got 403. Without pairing: 401. An Atendente account got 403 on read and toggle. The migration granted the permission to the Cozinha role.
-- 48 px targets, no horizontal overflow, no console errors. Test databases dropped.
-
-Fixed during the check: the "em falta" label sat inline after the name and was struck through. It now sits under the name without strike-through.
-
-Not checked: the Totem (it shares MenuPicker and kioskMenu passes `missing`), physical devices, keyboard-only use. Migration applied 2026-12-19. Next action: restart the API and review the Ingredientes tab, the kitchen panel and order entry on site.
-
-### Milestone 44 — Add, merge and hide ingredients (software verified, migration applied)
-
-Owner request: add ingredients from the Ingredientes tab, merge duplicates and hide unused ones. Defaults chosen in the session, since the owner gave no specific rules:
-- **Novo ingrediente:** name and unit, refused if that name and unit exist (case and accents ignored). A hidden ingredient with that name is shown again instead.
-- **Juntar:** same unit only, and the source must have no Estoque balance or reservations. Active orders holding a reservation block the merge until they finish. Recipes move to the target, amounts are added where one list used both, and removal labels follow. The source is hidden and remembered as merged, so typing its old name later links to the target.
-- **Ocultar:** only when no published recipe uses the ingredient. Hidden ingredients leave the recipe suggestions. "Ocultos" lists them with **Mostrar**, and using the name in a recipe shows it again.
-
-- [x] Server. Migration `202612190001_ingredient_archive` (additive) adds `archivedAt` and `mergedIntoId`. `resolveIngredients` follows merges and un-hides reused names. New `createIngredient`, `setIngredientHidden` and `mergeIngredient` in `server/menu.ts`, routed as `create`, `hide` and `merge` on POST `/api/ingredients` (`menu.edit` on loopback), audited, with a stock version bump. Estoque refuses opening a merged name. Verified: type check, lint, 32 unit tests, and the inventory, catalog, corrections, hono and http suites on fresh databases. A scratch check covered every rule above, including the reservation refusal, a merge adding 1 + 0.5 porção and the old name resolving to the target.
-- [x] Ingredientes tab: **Novo ingrediente** button and dialog, **Ocultos** filter with **Mostrar**, and in the editor **Juntar com…** and **Ocultar ingrediente**, kept apart from frequent controls.
-- [x] Browser check (2026-12-19, disposable database, 375×812 and 1280×800). Created Rúcula; "rucula" was refused with "Já existe…" in the dialog. Hid Rúcula from the editor (Ocultar appears only when unused): "Ocultos 1" listed it with Mostrar, which restored it. The list returns to Ativos once nothing is hidden (fixed during the check; it stayed on an empty Ocultos view). Merged Ovo ralado into Ovo after the confirmation: the Juntar list offered only the 34 other porção ingredients, and Ovo ralado left the list. The editor keeps Juntar and Ocultar below Publicar behind a divider. 48 px targets, no overflow; on desktop the button sits beside the search. Test databases dropped.
-- [x] Migration `202612190001_ingredient_archive` applied to the restaurant database on 2026-12-19.
 
 ### Milestone 46 — Times from real order data (all four steps built and checked on test data; owner review with real orders pending)
 
@@ -809,159 +624,3 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 - 2026-12-18 — GET /api/health runs through the Hono factory and Node adapter. Pairing and staff login use Zod 4 input schemas in the existing Node dispatcher. Build and lint passed. Runtime parity and automated tests remain unverified. Next, extract shared authentication and body handling and move pairing and session routes to Hono.
 
 - 2026-12-18 — Moved Milestone 36 before 35, inventoried the HTTP surface and pinned Hono 5.0.3, @hono/node-server 2.1.13 and Zod 4.6.7. Next, switch health to the Hono adapter.
-
-- 2026-12-17 — Installed the Hono skill bundle and Zod skill locally and planned Milestone 36. Milestone 35 remains next. No runtime dependencies or server code changed in this planning step.
-
-- 2026-12-17 — Scheduled Milestone 35 next for metropolitan offline maps and two-way map and address selection in delivery orders. Preserved the existing deferred milestone numbers. Planning only.
-
-- 2026-12-17 — Refined the shared delivery map with layered roads, screen-sized labels, a distance scale, matching area colors and a delivery pin. Added pan, pinch, fit, direct area selection and numbered boundary editing with undo. Existing saved areas and local street data are unchanged. Build, lint and diff checks passed. Reviewed Chrome previews of fictional areas and pins at phone and desktop sizes. Automated scenarios and physical touch gestures were not tested.
-
-- 2026-12-17 — Caixa accepts Entrega under Novo pedido → Dados → Tipo on dedicated and general screens. Consumo no local stays the default. Counter-origin deliveries use the regular delivery validation and queue. The general Caixa tab stays open after entry. Build, lint and diff checks passed. Browser and automated tests were not run for this change.
-
-- 2026-12-17 — Editar pedido → Dados now supports order-specific customer contact, delivery address, reference, area, fee, collection, cash change and payment preferences. Confirmed paid corrections preserve an audit trail and validate cash tender. Build, lint, 26 unit tests, six PostgreSQL scenarios and eight Chrome suites passed on disposable data. Chrome verified phone, tablet and desktop layouts, live updates, reloads, ready-state preservation, changed items, price overrides, receipt replacements and change. Physical device and external payment processing checks were not performed.
-
-- 2026-12-17 — Applied the additive order contact and preferred payment migration. Details-only corrections preserve kitchen, inventory and original food prices. A confirmed manager payment method correction reverses and replaces an unrefunded receipt in its open shift, preserving the payment date. Build and six isolated PostgreSQL scenarios passed, including reporting day boundaries. Next, connect the shared editor and check browser workflows.
-
-- 2026-12-17 — Editar pedido opens the shared new-order cart directly from Pedidos, Caixa and Entregas, including dedicated terminals. Paid orders remain accessible to managers and revised totals clear stale cash tender. Customer and delivery details stay fixed. Build, lint, 26 unit tests, isolated inventory and corrections integration checks and all seven Chrome suites passed. Verified ready edits, blocked handoff until repacking, live kitchen updates, cash amount reset, ingredient removal, delivery fee and tender, and paid increase protection. Browser viewports covered 320–1366 px. Physical devices remain untested.
-
-- 2026-12-17 — Managers can reopen ready orders for preparation. Packing and affected stations reset, and prior consumption offsets new reservations. Cashier and Delivery terminals accept item edits only, with delivery-only scope and no drawer adjustments on Delivery. Build, 26 unit checks and isolated PostgreSQL inventory and correction scenarios passed. Next, expose the shared editor and exercise it in Chrome.
-
-- 2026-12-17 — Gestão → Equipe now accepts manual passwords (8–128 characters) or editable random passwords on creation, reset and reactivation. Blank fields and CLI requests retain server generation. Manual passwords are hashed without returning them or logging them in access events. Build, lint and diff checks passed. Browser and sign-in tests were not run.
-
-- 2026-12-17 — Managers can receive payments and settle courier collections on any open shift. Caixa and the API share the same owner-or-manager rule. Receipts identify the signed-in operator and use the opener for historical records. Applied the additive payment recorder migration to local PostgreSQL and regenerated Prisma Client. Build, lint and diff checks passed. A live cashier-to-manager payment was not exercised.
-
-- 2026-12-17 — Added frame-by-frame ingredient regression checks. Chrome measured no change in the monitored controls’ positions or sizes across 312 taps and clicks in the cart, corrections, costing, kiosk and a combo crossing R$100. Tested 320×568, 390×844, 844×390, 768×1024, 1024×768 and 1366×768 using browser emulation, without physical devices. Build, lint, 26 unit tests and six browser suites passed.
-
-- 2026-12-17 — Shared dialogs now dismiss on outside clicks and taps with a fallback for older browsers. Kiosk cancellation and inactivity prompts return to the order. Required recovery prompts and in-progress saves remain protected. Chrome checks passed for mouse, touch, inside clicks, dragging out, Escape, the fallback and a delayed save.
-
-- 2026-12-17 — Stabilized ingredient removal across order entry, corrections, combos, kiosk and stock costing. Buttons keep their names and use a strike-through for removed ingredients. The editor shows a removal count and the collapsed line retains the kitchen summary. Unified pressed and hover feedback across selection controls. Source review and Git whitespace check only. Browser behavior remains unverified.
-
-- 2026-12-17 — Final upgrade check for 26 → 25 → 27 → 24. Captured a private backup under ignored app/data, restored it to an isolated PostgreSQL 17 cluster and verified original column checksums and row counts before and after migrations 012–015. Applied the same migrations to the idle local database and repeated the comparison. All 17 original tables matched. Prisma reports all 15 migrations current. Application reads returned 19 orders and 29 products. Removed the temporary cluster. No test orders or accounts were added to the shared database. No development remains in the authorized milestones. Next is owner review of correction policy, delivery boundaries, recipe units and real starting balances before physical device testing. Deferred work remains on hold.
-
-- 2026-12-17 — Milestone 24 software verified. Managers can register and count stock, buy and receive partial quantities, review movements and estimate product margins including chosen options. Fixed a mobile filter overflow and kept the receiving field visible on rotation. Corrected a browser assertion to await each screen’s independent refresh. Final build, lint, 26 unit tests, all four isolated integration and Chrome scenarios and the São Paulo reporting cutoff passed. Touch emulation covered 320–1280 px including reduced height. Physical hardware remains unverified. Upgrade preservation check pending.
-
-- 2026-12-17 — Milestone 24 inventory checkpoint. Migration 015, stock movements, reservations through packing, receipt costing, low-stock manager alerts, menu availability, suppliers, purchasing and counts are implemented. Build, lint, 26 unit checks, PostgreSQL day cutoff and isolated last-unit race, customization, edit, cancellation, receipt and discrepancy checks passed. Next implement the Estoque workspace, verify in Chrome and rerun regression checks. The shared database is untouched.
-
-- 2026-12-17 — Milestone 27 verified. Added opt-in profile linking, normalized phone and name search, multiple addresses and immutable order contact snapshots. Repeat orders use current channel prices and flag changed or unavailable choices. No automatic merging of historical orders. Build, lint, 24 unit tests, two isolated PostgreSQL checks and Chrome profile, history, repeat, price and address changes and KDS exclusion passed. Migration 014 tested in isolation. Next is inventory.
-
-- 2026-12-17 — Milestone 25 verified. Added immutable delivery plans, local street search, tap and coordinate polygons, explicit coverage review and authoritative quotes. The bundled ODbL extract covers Jardim América and surroundings only. House numbers require a pin or manual choice. Manual pricing remains until first publication. Build, lint, 22 unit tests, isolated PostgreSQL day cutoff, plan race and cashier reconciliation checks passed. Chrome verified 1130 px drawing, 375 px pin matching and manual selection with the map blocked, disable and retained order details. Migration 013 tested in isolation. Next is Milestone 27.
-
-- 2026-12-17 — Milestone 26 verified. General boards support edits with current pricing, cancellations, partial and full manual refunds and order history. Manager approval is required after prep starts or for paid orders, cancellation and refunds. Ready orders cannot be edited. Build, lint, 20 unit tests, isolated PostgreSQL corrections and reporting tests and Chrome touch checks (375, 1024 and 1280 px) passed. Verified live KDS correction and cancellation notices, shift statement and refund. Shared database remains unchanged. Next is Milestone 25.
-
-- 2026-12-17 — Milestone 26 API checkpoint. Added correction snapshots, version guards, transactionally rerouted tickets, cancellation and manager refunds in the current shift. Build, lint, 20 unit checks, an isolated PostgreSQL corrections test and the São Paulo cutoff check passed. Migration 012 applied only in isolation. Next implement Pedidos controls and verify in Chrome.
-
-- 2026-12-17 — Preserved milestone numbers and reordered the next work to 26, 25, 27, then 24. Saved the remaining roadmap for owner review after inventory. Milestone 14 stays at final rollout.
-
-- 2026-12-17 — Made touch-first design a repository guideline and scheduled the remaining interface work for Milestone 23. Moved inventory to Milestone 24 and delivery areas to Milestone 25.
-
-- 2026-12-17 — Scheduled dedicated Caixa, Delivery and self-service Totem screens for Milestone 22. Moved inventory and delivery areas to Milestones 23 and 24. Planning only.
-
-- 2026-12-16 — Started Milestone 10. Generated the Prisma 7 client and deployed the initial schema on an isolated PostgreSQL 17 cluster. Import and API cutover follow.
-- 2026-12-16 — Imported a read-only SQLite snapshot into empty PostgreSQL tables in one transaction. Matched 5 orders, 9 lines, 5 devices, 17 tickets, 13 order events and 34 station events. Original file retained.
-
-- 2026-12-13 — Initialized Git and scaffolded `app/` with React, TypeScript, and Vite. Dependencies are installed. No tests have been added or run.
-- 2026-12-13 — Added the canonical order, line item, status, channel, and prep-station types; demo menu/orders; and browser-local persistence. Next: build the order board and entry flow.
-- 2026-12-13 — Added the Portuguese operator dashboard, manual order form, station filters, order lifecycle actions, elapsed/promised-time indicators, and local persistence. All remain single-browser prototype behavior. No tests have been added or run.
-- 2026-12-13 — Added root run instructions and a clear list of prototype boundaries. Next milestone: shared local backend and database.
-- 2026-12-14 — Added SQLite tables for orders, lines, and status history plus local health/list/create/advance API routes. API currently binds to loopback and is not connected to the dashboard; LAN exposure waits for access control. Node's built-in SQLite is a release-candidate API in current Node docs. No tests have been added or run.
-- 2026-12-14 — Added first-run demo seeding, a reset-demo route, a Vite API proxy, and one command to start the API and browser app. Next: switch order screens from local storage to the API. No tests have been added or run.
-- 2026-12-14 — Added root `AGENTS.md` with the product direction, data boundaries, LAN safety constraint, and incremental Git/progress workflow requested. Continuing the API-to-UI connection next.
-- 2026-12-14 — Hardened order creation for concurrent clients by allocating order numbers on the API; demo fixture numbers remain fixed during seeding/reset. Next: switch the dashboard to API reads and writes.
-- 2026-12-14 — Switched the dashboard to API-backed loads, order creation, status changes, demo reset, and five-second refresh. Browser order storage is removed; connection failures are shown and writes are disabled. Next: add safe device pairing before LAN access. No tests have been added or run.
-- 2026-12-14 — Added connection health/error UI, disabled writes when the API is offline, and removed the browser-only order store. New order IDs have a fallback for non-secure LAN browser origins. Next: device pairing/access control. No tests or build have been run.
-- 2026-12-14 — Added schema-versioned device storage, an eight-digit session pairing code, per-device bearer tokens, pairing UI, and basic attempt throttling. API data routes now require a paired token. LAN bind remains disabled by default; HTTPS and device revocation remain open. No tests or build have been run.
-- 2026-12-14 — Added local `devices` commands to list or revoke paired browser tokens. Next: serve the built interface over TLS for a controlled LAN deployment. No tests or build have been run.
-- 2026-12-14 — Added production static serving, TLS certificate/key configuration, non-loopback TLS enforcement, and basic response security headers. Documented build/start and tablet pairing. No build or tests have been run.
-- 2026-12-14 — Added versioned station-ticket and station-event tables, per-station start/ready actions, Packing dependency enforcement, and aggregate order-ready handling. The kitchen filters now show pending work and station progress. No build or tests have been run.
-- 2026-12-14 — Updated the run guide to reflect the current local-first, multi-screen architecture and the next milestone. No build or tests have been run.
-- 2026-12-14 — Fixed the existing frontend build error caused by a TypeScript parameter property under `erasableSyntaxOnly`; server TypeScript migration follows separately.
-- 2026-12-14 — Converted the local API, development runner, and device CLI from JavaScript modules to strict TypeScript. Added a dedicated server TypeScript project and updated Node entry scripts. Replaced unsupported `DatabaseSync.transaction()` calls with explicit nested-safe transactions, including atomic demo restore. Verified production build, lint (four existing React warnings), and API health/pair/order-list smoke flow on Node 26.4.0; no test suite is configured.
-- 2026-12-14 — Corrected the upcoming roadmap: replace prototype SQLite with PostgreSQL, preserving existing operational records, before beginning staff roles or cashier features. SQLite remains the current prototype database until that milestone is implemented.
-- 2026-12-14 — Added authenticated Server-Sent Events as Milestone 11 after PostgreSQL, to replace five-second screen polling with reconnect-safe live order and kitchen updates.
-- 2026-12-14 — Added Milestone 12 for a full-screen, touch-friendly KDS mode that binds each paired kitchen device to one station and uses the SSE update stream.
-- 2026-12-14 — Added Milestone 13 for product recipes, ingredient-aware customization options, active-order demand totals, and clear modifier display on kitchen tickets.
-- 2026-12-16 — Applied anti-ui-slop to pairing, the order board, station tickets and manual entry. Consolidated navigation and filters, clarified timing and packing dependencies, and inspected desktop and tablet renders with demo data. Station locking and SSE remain planned.
-- 2026-12-16 — Localized sample menu labels, demo customer descriptions and the onion removal note while preserving stored data. Kept order actions in reach when scrolling the menu.
-- 2026-12-16 — Switched the API and device CLI to Prisma, protected imported orders from demo reset, and serialized station updates per order. Build, lint and migration status passed. Read back 5 orders, 9 lines, 17 tickets and 5 devices through Prisma. Pinned the migration CLI's Effect dependency to a patched version. No API workflow tests run.
-- 2026-12-16 — Verified Milestone 10 on a disposable PostgreSQL database migrated from scratch. Two paired devices exercised order creation, duplicate conflicts, concurrent station updates with and without Packing, completion, event counts, demo reset and CLI revocation. Removed the temporary database.
-- 2026-12-16 — Added paired GET /api/events streams and post-commit order notifications. Heartbeats recheck device access every 15 seconds. Browser migration and multi-screen checks pending.
-- 2026-12-16 — Completed Milestone 11. Paired screens use authenticated SSE with snapshot recovery, a 40-second silence timeout and bounded retry delays. Build and lint passed. Two simulated devices running the frontend stream client against a disposable PostgreSQL API verified creation, station changes, completion, reset, missed-order recovery and active stream revocation. Physical tablet and LAN checks remain outstanding.
-- 2026-12-16 — Added optional Windows phone testing via `npm run phone` on one private LAN address with a 30-day test certificate. Confirmed startup on port 8443. Phone trust, pairing and real-device SSE checks remain pending.
-- 2026-12-16 — Added certificate-free HTTP phone testing on a private subnet using a disposable PostgreSQL demo database. The LAN health endpoint reported demo mode and a connected database. Phone pairing and SSE on physical devices remain unverified.
-- 2026-12-16 — Opened Milestone 12 and scheduled Caddy with local HTTPS for Milestone 14. Retained certificate-free testing with the disposable HTTP demo.
-- 2026-12-16 — Applied the additive device-station migration and regenerated Prisma. Added station assignment at pairing, scoped queue snapshots, server-side write restrictions and station labels in the device CLI. Existing devices remain general boards. KDS interface and device verification pending.
-- 2026-12-16 — Added KDS pairing, deadline-ordered tickets with notes and elapsed time, full-screen control where supported, and offline recovery through SSE. Station transitions now require starting before marking ready. Frontend and server build passed. Physical display and end-to-end checks are outstanding.
-- 2026-12-16 — Changed phone:http to serve both loopback and private LAN from one API process, sharing PostgreSQL, pairing and SSE. Removed the disposable database lifecycle. Existing PC test records persist.
-- 2026-12-16 — Added Cachorro-quente and Pizza to the shared station model, pairing, filters, KDS and menu. Each sample item routes to its dedicated station and Packing. Applied the additive PostgreSQL migration and built the app. End-to-end phone checks pending.
-- 2026-12-16 — Verified Milestone 12 in four independent Chrome sessions at 390, 768, 1024 and 1280 px. Fixed offline detection and rechecked missed-order recovery, reload, notes, timing, fullscreen, station isolation, Packing gates and live completion. Physical device verification is outstanding.
-- 2026-12-16 — Added sample portions to seven products, server-side validation, pricing and routing, and a nullable JSONB ingredient snapshot for each new line. Existing orders retain their stored totals. Legacy quantities are estimated from the sample catalog. Applied Prisma migration and built successfully.
-- 2026-12-16 — Added line variants, grouped customization options, KDS instructions and live demand by queue. Build and lint passed. Chrome checks covered different burgers on one ticket, persisted choices, server pricing and validation, per-line patty counts, seven double combos adding 14 patties, and demand removal on station readiness and checkout. No inventory writes or cancellation workflow.
-- 2026-12-16 — Recorded the 29 visible Primos Lanches iFood products in a local catalog with all 48 pizza half-prices, ingredient portions, option groups and station mappings. Direct listing review only. No live provider connection. Order entry cutover follows.
-- 2026-12-16 — Switched order entry, server pricing, demo fixtures and KDS tickets to the local iFood snapshot. Added search, variants, 140-character notes, half-pizza placement, required choices and limits. Pizza drinks route to Bebidas with multiplied quantities. Preserved existing orders. TypeScript/Vite build passed. No automated or real-device tests run for this cutover.
-- 2026-12-16 — Moved Milestone 14 to pre-launch preparation. Staff roles and cashier workflows follow Milestone 13. Shared HTTP testing remains available during development.
-- 2026-12-16 — Scheduled Milestone 15 for database-backed menu management immediately after Milestone 13. Milestone 14 remains deferred until pre-launch.
-- 2026-12-16 — Added five-hour usage-limit guidance to AGENTS.md with frequent checkpoints and a handoff for unfinished work.
-- 2026-12-16 — Verified Milestone 13 against the captured iFood catalog. Corrected the optional drink on medium pizzas. Node checks cover all 29 prices and routes, 768 half combinations, extras, removals and demand. A disposable database and Chrome sessions verified stored orders, mixed pizza pricing, beverage quantity, packing and checkout. Build and lint passed. Physical portions and in-store policies remain for restaurant review.
-- 2026-12-16 — Applied the versioned menu migration and imported 29 products into PostgreSQL as revision 1. The idempotent seed assigns product and option IDs. Added validated single-product revisions with publishing device and time. API and UI cutover pending.
-- 2026-12-16 — Cut over order entry and pricing to published PostgreSQL revisions. Added loopback general-board publication, SSE menu refresh, product IDs, channel pricing, stale order guards and historical snapshots. Repeated full catalog and Chrome pizza checks on a disposable database. Editor UI pending.
-- 2026-12-16 — Added the local general-board Cardápio editor. Build, lint, catalog checks and disposable Chrome/PostgreSQL workflows passed. Verified stale carts, channel prices, sold-out enforcement, new recipe routing, historical snapshots, restart persistence and conflicting edits. Loopback publishing is temporary pending staff roles.
-- 2026-12-16 — Extended menu revision validation, pricing and route generation for bounded group choices, quantity-based combos and ingredient/option destinations. Standard component choices are included and upgrades multiply by quantity. Sold-out components disable combos. Build, lint and five Node checks passed. Editing and ordering controls follow.
-- 2026-12-16 — Added Portuguese combo, route and choice editors with ingredient controls and new checkout controls for multi-select groups and component-specific customizations. Existing database/Chrome workflows passed, including restart and conflicting publishers. Dedicated combo and routing browser checks follow.
-- 2026-12-16 — Completed Milestone 15 software checks. Verified custom options, multi-station combos, ingredient removal, quantity limits, blocked invalid submissions, offline browser operation over the LAN listener, preserved accepted orders and all six station transitions. Adjusted checkout to distinguish included amounts from upgrades. Test products stayed in disposable databases. Physical restaurant phone and Wi-Fi checks remain pending.
-- 2026-12-16 — Scheduled the Pedidos and Cozinha split as Milestone 16, ahead of staff roles and cashier work. Dedicated KDS screens remain station-specific.
-
-- 2026-12-16 — Completed Milestone 16. Build, lint, 9 Node tests and Chrome checks against disposable PostgreSQL databases passed. Verified entry, search, filters, read-only progress, station-specific lines, packing restrictions, KDS authorization, reconnection after a missed update and ready handoff. Checked 320–1280 px layouts, all 29 products, six routes, combos, menu conflicts and restart persistence. A physical restaurant Wi-Fi check remains open.
-
-- 2026-12-16 — Milestone 17 database and CLI checkpoint. Applied migrations on disposable PostgreSQL, initialized demo orders, created and listed all four roles. Server type check passed. Shared database deployment pending.
-
-- 2026-12-16 — Enabled device-bound employee sessions, server-side role checks and order event attribution. Build, lint and disposable Chrome/API tests passed for all roles, restricted KDS, session binding and kitchen data isolation. Drawer and payments pending.
-
-- 2026-12-16 — Implemented a single drawer with one owner, manager close, one full manual payment per order, tendered cash, change and closing differences. Eleven Node tests and browser checks passed, including concurrent openings, duplicate collection, stale closes, paid handoff, role revocation and menu/KDS regressions. Pending shared upgrade, restart check and investigation of a pg deprecation warning.
-
-- 2026-12-16 — Completed Milestone 17 software verification. Separated the payment lookup in transactional order updates and confirmed the pg driver warning no longer appears. Restart retained the employee session, drawer, payment and handoff audit. Shared PostgreSQL migration 006 preserved 15 orders, 48 order events, 104 station events, 8 devices and 3 menu revisions. No test accounts or payments were seeded on the shared database. Create personal accounts with the server CLI. Physical phone and restaurant Wi-Fi verification is still pending.
-
-- 2026-12-16 — Milestone 18 API checkpoint. Build, lint and 11 Node tests passed. Upgraded an isolated pre-007 database with an existing cash receipt and checked exact preservation and active payment uniqueness. Shared upgrade and browser verification pending.
-
-- 2026-12-16 — Added Portuguese correction controls and paginated shift history. The order lock checks the handoff state again before reversal. Build, lint, 13 Node tests and isolated Chrome/PostgreSQL checks passed for audited reversals, cash-to-Pix re-payment, completed orders, balance differences, withdrawals, simultaneous writes, staff access, 11 closed shifts, mobile layouts and restart persistence. Shared upgrade pending.
-
-- 2026-12-16 — Completed Milestone 18 verification. Backed up the shared local database under ignored app/data, checked the backup catalog, deployed migration 007 and compared row counts and checksums for all original payment fields, shifts, orders, order and station events, devices, menu revisions and staff. All matched, including the three existing receipts. Existing browser checks passed for accounts, checkout, 29 menu products, combos, six stations, KDS and SSE recovery. No physical restaurant Wi-Fi or payment-provider test was performed.
-
-- 2026-12-16 — Milestone 19 API checkpoint. Migration 008 applied to isolated PostgreSQL. Build, lint, manager snapshot and permissions checks passed for all four staff roles and KDS. Checked self-lockout protection and credential exclusion. Interface and shared deployment pending.
-
-- 2026-12-16 — Found a three-hour receipt drift near the local day boundary. Migration 009 converts earlier PostgreSQL timestamp values to the instants the Prisma adapter exposed. New connections use UTC. Restored an isolated backup, applied 008 and 009, then verified identical application-level checksums for all original fields across 13 models. Daily reporting matched R$101 over two shifts and excluded the prior-day payment.
-
-- 2026-12-16 — Built Gestão with Hoje, Turnos, Equipe, Dispositivos and Registro. Verified manager-only access, secret exclusion, payment breakdowns, open orders, late work, staff changes, session expiry display, live revocation, device renaming, pairing revocation, audit attribution and 320–1280 px layouts. Build, lint, 13 Node tests, the PostgreSQL cutoff test and all five earlier Chrome suites passed. Shared deployment pending.
-
-- 2026-12-16 — Completed Milestone 19 software verification. Restored a private test copy first, backed up the idle shared PostgreSQL database, deployed migrations 008 and 009, and confirmed all pre-existing app-visible values across 13 models matched, including timestamps. Reconciled the three shared test receipts against daily totals by method. Physical restaurant Wi-Fi verification remains open.
-
-- 2026-12-17 — Milestone 20 API checkpoint. Build, lint, 15 Node tests and isolated PostgreSQL/API checks passed for fee validation, courier availability, kitchen privacy, packing, prepaid dispatch, failed attempts, returns, retry, settlement and concurrent collection. UI and shared deployment pending.
-
-- 2026-12-17 — Added Entregas, order entry, courier management, shift breakdown and dashboard counts. Walked a cash delivery through independent Chrome profiles, including failed attempt, return, reassignment, missed update, restart, settlement and audit history. Verified 320–1280 px layouts. A restored copy retained the same app-visible checksums across all 14 existing models. Shared database upgrade pending.
-
-- 2026-12-17 — Completed Milestone 20 software verification. Build, lint, 15 Node tests, the PostgreSQL reporting check, both delivery suites and six existing browser suites passed. Prepaid, cash, Pix and card deliveries reconciled with no closing difference. Backed up the shared test database, deployed 202612170001_delivery and verified checksums across all 14 original models. Earlier deliveries retain manual handoff. Physical phone and restaurant Wi-Fi verification remain pending.
-
-- 2026-12-17 — Started Milestone 21. Guarded rapid submissions, reused the order ID on retry and accepted stream confirmation after response loss. Prevented Enter in text fields from sending an order. Layout and verification pending.
-
-- 2026-12-17 — Replaced the small order dialog with a full-screen catalog and cart, compact phone navigation, customer and delivery details, touch quantity and extra controls, and undo for the last removed line. Build, lint and 15 unit tests passed. Browser verification is in progress.
-
-- 2026-12-17 — Touch checks exposed an undo bug that restored zero units. Fixed it by retaining the original cart line and added tests for independent versions, quantity, position and capacity. Shared channel labels with Pedidos and fixed search sizing. Build, lint and 17 tests passed. Final browser rerun pending.
-
-- 2026-12-17 — Verified Milestone 21. Build, lint, 17 unit tests and the PostgreSQL reporting check passed. Nine Chrome scenarios used disposable databases across 320–1280 px. Confirmed a R$75 pickup with two customized and one plain burger after undo, reconnect and a lost response, R$88.50 pizza, R$98 combo and R$26.75 delivery. Checked KDS instructions, stale and unavailable products, permission boundaries, manager reports, cashier shifts, dispatch, restarts and handoff. Physical devices and native keyboards remain unverified. Drafts are in memory only.
-
-- 2026-12-17 — Migrated local PostgreSQL with an optional order terminal assignment independent of KDS routing. Restricted terminal API operations, isolated kiosk menu and receipt data, and added mode labels to device management. Build passed. Pairing UI, dedicated screens and browser verification follow.
-
-- 2026-12-17 — Added Caixa and Delivery pairing and dedicated staff views without dashboard navigation. Caixa filters unpaid orders and selects the new sale for payment. Delivery opens a delivery-only form and dispatch queue. Build passed. Kiosk UI and end-to-end tests pending.
-
-- 2026-12-17 — Added the customer kiosk flow for dine-in or pickup, public menu customization, cash-desk payment instructions, receipt and inactivity resets. Added tests for device permissions, pricing and kiosk data isolation. Build, lint and unit checks passed. Browser checks running.
-
-- 2026-12-17 — Completed Milestone 22 with a shared full-screen control and documented pairing, access and reset behavior. Local schema is current. Build, lint, 19 unit tests, PostgreSQL reporting and ten isolated Chrome scenarios passed. Tested simultaneous counter, delivery and kiosk submissions, a dropped kiosk response and retry, payment, kitchen notes, device permissions, cancellation, inactivity, 320–1280 px layouts, restart, revocation and reassignment to Delivery. Physical hardware, Wi-Fi and OS kiosk lockdown remain unverified. The pre-existing dev API on port 3301 needs a restart to serve the new pairing functions.
-
-- 2026-12-17 — Started Milestone 23 with shared 48 px controls, grouped pairing choices, staff password visibility, responsive navigation and a reusable search field with a full-size clear action. Build passed. Workflow updates and browser checks follow.
-
-- 2026-12-17 — Reworked Pedidos search and filter reset, kitchen station targets, ingredient lookup, and KDS layout on short screens. A brief action lock prevents a second tap from instantly completing a started task. Build passed. Browser checks pending.
-
-- 2026-12-17 — Added cash amount shortcuts with explicit payment confirmation, searchable payments and a return control for shift history. Delivery staff can search by number, customer, address or phone and reset filters. Separated high-impact controls. Build passed, running cashier and dispatch browser checks.
-
-- 2026-12-17 — Replaced sticky product editor actions with a scrollable form between the heading and publish bar. Enlarged recipe and routing labels, added appropriate numeric keyboards, confirmed group deletion, and added search to staff, device and audit lists. Changed the shift-history return control to a navigation link. Build, lint, 19 unit checks and the PostgreSQL reporting test passed. Browser verification continues.
-
-- 2026-12-17 — Milestone 23 verified. Build, lint, 19 unit tests, PostgreSQL reporting and ten Chrome regression scenarios passed using disposable browser test databases. Extra touch checks measured visible controls and checkbox labels from 320 to 1280 px, tested keyboard focus and reduced-height recipe editing, and exercised searches, cash shortcuts and navigation. The shift-history return link passed the read-only check. A second click 100 ms after starting prep left the ticket in preparing. No physical touchscreen or native software keyboard was available.
