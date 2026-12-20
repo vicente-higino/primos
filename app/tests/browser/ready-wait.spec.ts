@@ -13,13 +13,14 @@ test("Pedidos shows how long ready tickets have waited and flags the long wait",
   await expect(coldWait).toBeVisible()
   await expect(coldWait).toHaveCSS("font-weight", "700")
   await expect(cold).toHaveCSS("border-left-width", "6px")
-  await expect(cold).toHaveCSS("border-left-color", await colorOf(coldWait))
+  await expect(cold).not.toHaveCSS("border-left-color", await colorOf(coldWait))
 
   const recentWait = recent.getByText("Pronto há 3 min")
   await expect(recentWait).toBeVisible()
-  await expect(recentWait).not.toHaveCSS("font-weight", "700")
-  await expect(recent).toHaveCSS("border-left-color", await colorOf(recent.getByText("Pronto", { exact: true })))
-  expect(await colorOf(coldWait)).not.toBe(await colorOf(recent.getByText("Pronto", { exact: true })))
+  await expect(recentWait).toHaveCSS("font-weight", "700")
+  await expect(recent).toHaveCSS("border-left-color", await colorOf(recentWait))
+  await expect(coldWait).toHaveCSS("color", await colorOf(recentWait))
+  await expect(rows.getByText("Pronto", { exact: true })).toHaveCount(0)
 
   await expect(rows.nth(2)).toContainText("min de atraso")
   await expect(rows.nth(2)).toContainText("Chapa")
@@ -31,6 +32,7 @@ test("Pedidos shows how long ready tickets have waited and flags the long wait",
   const dialog = page.getByRole("dialog")
   await expect(dialog).toContainText("Chapa")
   await expect(dialog).toContainText("Pronto há 3 min")
+  await expect(dialog.getByText("Pronto", { exact: true })).toHaveCount(0)
   await page.keyboard.press("Escape")
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 

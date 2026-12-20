@@ -53,6 +53,7 @@ const pressedTones = {
   ok: "aria-pressed:border-ok aria-pressed:bg-ok",
   danger: "aria-pressed:border-danger aria-pressed:bg-danger",
   warning: "aria-pressed:border-warning aria-pressed:bg-warning",
+  violet: "aria-pressed:border-violet-800 aria-pressed:bg-violet-800",
   info: "aria-pressed:border-info aria-pressed:bg-info",
   muted: "aria-pressed:border-muted aria-pressed:bg-muted",
 }

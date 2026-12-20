@@ -22,7 +22,7 @@ const detail = "block text-[.92rem] text-muted"
 const filterTone = {
   "": { tone: "muted", className: "bg-kitchen text-muted" },
   late: { tone: "danger", className: "bg-danger/10 text-danger" },
-  new: { tone: "warning", className: "bg-warning/10 text-warning" },
+  new: { tone: "violet", className: "bg-violet-100 text-violet-800" },
   preparing: { tone: "info", className: "bg-info/10 text-info" },
   ready: { tone: "ok", className: "bg-ok/10 text-ok" },
 } as const
@@ -73,7 +73,6 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const late = isLate(order, clock)
   const waited = readyMinutes(order, clock)
   const cold = waited !== undefined && waited >= readyWaitAlert
-  const readyTime = waited !== undefined && <small className={`${detail} ${cold ? "font-bold text-warning" : ""}`}>Pronto há {waited} min</small>
   // Completing an order needs orders.create on the server.
   const handoff = awaitsCounterHandoff(order) && access["orders.create"]
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
@@ -82,7 +81,13 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const close = () => setExpanded(false)
   const title = [`#${order.number}`, identification(order)].filter(Boolean).join(" ")
   const channel = <>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</>
-  const status = <strong className={stateTone[order.status]}>{order.canceled ? "Cancelado" : order.delivery && ready ? states[order.delivery.state] : statusLabels[order.status]}</strong>
+  const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
+  const status = <>
+    <strong className={order.status === "new" && !closed ? "text-violet-800" : stateTone[order.status]}>
+      {order.canceled ? "Cancelado" : waited !== undefined ? `Pronto há ${waited} min` : dispatch ?? statusLabels[order.status]}
+    </strong>
+    {dispatch && waited !== undefined && <small className={detail}>{dispatch}</small>}
+  </>
   const paymentLabel = order.canceled ? "Cancelado"
     : order.receipt && order.receipt.remaining < order.total ? "Reembolsado " + money(order.total - order.receipt.remaining)
     : closed && !order.paid ? "Sem recebimento"
@@ -104,8 +109,10 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     }}>{saving ? "Finalizando…" : "Finalizar pedido"}</Button>}
   </>
   return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
+    data-new={order.status === "new" && !closed && !late || undefined}
     data-preparing={order.status === "preparing" && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_190px_120px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
+    data-new:border-l-[6px] data-new:border-l-violet-800 data-new:pl-[14px] max-[1000px]:data-new:pl-2
     data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
     data-late:border-l-[6px] data-late:border-l-danger data-late:pl-[14px]
     data-preparing:border-l-[6px] data-preparing:border-l-info data-preparing:pl-[14px] max-[1000px]:data-preparing:pl-2
@@ -117,7 +124,6 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     <div className={`max-[1000px]:text-right ${ready ? "min-[1000px]:col-span-2" : ""}`}>
       {status}
       {order.delivery && <small className={detail}>Entrega até {new Date(order.delivery.arrival).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}
-      {readyTime}
       {!ready && !closed && <small className={detail}>Há {elapsedMinutes(order.createdAt, clock)} min · <span className={late ? "font-bold text-danger" : ""}>
         {late ? `${-timeUntil(order.promisedAt, clock)} min de atraso` : `${order.delivery ? "Preparo" : "Prazo"} ${due}`}
       </span></small>}
@@ -139,7 +145,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
         <CloseButton onClick={close} />
       </header>
       <div className="grid gap-3 p-4">
-        <div>{status}{readyTime}<small className={detail}>{channel}</small></div>
+        <div>{status}<small className={detail}>{channel}</small></div>
         <div>
           <p>Entrada · {new Date(order.createdAt).toLocaleString("pt-BR")}</p>
           <p>Prazo de preparo · {new Date(order.promisedAt).toLocaleString("pt-BR")}</p>

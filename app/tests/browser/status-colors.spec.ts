@@ -21,12 +21,15 @@ test("Pedidos rows carry their status colour on the left border, and late wins o
 
   // Pronto: green, the colour of its status text.
   const ready = row("999")
-  await expect(ready).toHaveCSS("border-left-color", await colorOf(ready.getByText("Pronto", { exact: true })))
+  const readyLabel = ready.getByText("Pronto há 2 min", { exact: true })
+  await expect(ready).toHaveCSS("border-left-color", await colorOf(readyLabel))
   expect(await ready.evaluate(el => getComputedStyle(el).borderLeftColor)).not.toBe(blue)
 
-  // Novo: no coloured border.
-  await expect(row("995")).toHaveCSS("border-left-width", "0px")
-  const labels = [ready.getByText("Pronto", { exact: true }), preparing, row("995").getByText("Novo", { exact: true })]
+  const fresh = row("995").getByText("Novo", { exact: true })
+  await expect(row("995")).toHaveCSS("border-left-width", "6px")
+  await expect(row("995")).toHaveCSS("border-left-color", await colorOf(fresh))
+  await expect(fresh).toHaveCSS("color", await colorOf(page.getByRole("button", { name: /^Novo\s*1/ })))
+  const labels = [readyLabel, preparing, fresh]
   const edges = await Promise.all(labels.map(label => label.evaluate(el => {
     const rect = el.getBoundingClientRect()
     return getComputedStyle(el).textAlign === "right" ? rect.right : rect.left
