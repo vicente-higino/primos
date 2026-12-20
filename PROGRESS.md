@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Pedidos collection button, 2026-12-20.** Receber uses a solid green background and white text on tickets and in details. The combined handoff button keeps its existing color. Frontend type checks, targeted lint and twelve Playwright checks passed on desktop and emulated phone.
+
 **Pedidos button alignment, 2026-12-20.** Receber, Receber e finalizar and Finalizar pedido share a right-aligned column immediately before the total. In details the payment action sits to the right of Editar pedido. Frontend type checks, targeted lint and twelve Playwright checks passed on desktop and emulated phone, including button placement.
 
 **Pedidos payment actions, 2026-12-20.** Pago now has a green highlight matching the amber A receber treatment in tickets and details. Receber is available in both places when collection is allowed. Ready counter orders keep Receber e finalizar or Finalizar pedido. Editar pedido is now in details only. Frontend type checks, targeted lint and twelve project Playwright tests passed with fictional orders and stubbed callbacks on desktop and emulated phone. Live collection and physical devices were not tested in this change.

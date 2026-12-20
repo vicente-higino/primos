@@ -30,11 +30,16 @@ test("Pedidos prioritizes ready tickets and keeps actions separate from details"
   await expect(dialog).toBeHidden()
 
   const preparing = page.getByRole("article").last()
-  await expect(preparing.getByRole("button", { name: "Receber" })).toBeVisible()
+  const green = await first.getByText("Pronto").evaluate(el => getComputedStyle(el).color)
+  const receive = preparing.getByRole("button", { name: "Receber", exact: true })
+  await expect(receive).toHaveCSS("background-color", green)
+  await expect(receive).toHaveCSS("color", "rgb(255, 255, 255)")
   const details = preparing.getByRole("button", { name: /Detalhes/ })
   const heading = { position: { x: 35, y: 28 } }
   await (hasTouch ? details.tap(heading) : details.click(heading))
-  await activate(dialog.getByRole("button", { name: "Receber", exact: true }))
+  const modalReceive = dialog.getByRole("button", { name: "Receber", exact: true })
+  await expect(modalReceive).toHaveCSS("background-color", green)
+  await activate(modalReceive)
   await expect(dialog).toBeHidden()
   await expect(page).toHaveTitle(/^collect /)
 
