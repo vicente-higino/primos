@@ -104,7 +104,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     }}>{saving ? "Finalizando…" : "Finalizar pedido"}</Button>}
   </>
   return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
-    data-preparing={order.status === "preparing" && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_165px_minmax(110px,.7fr)] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
+    data-preparing={order.status === "preparing" && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_190px_120px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
     data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
     data-late:border-l-[6px] data-late:border-l-danger data-late:pl-[14px]
@@ -114,7 +114,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
       <Typography variant="h2" className="text-[1.14rem]">{title}</Typography>
       <small className={detail}>{channel} <span className="whitespace-nowrap">· {count} {count === 1 ? "item" : "itens"}</span></small>
     </div>
-    <div className="max-[1000px]:text-right">
+    <div className={`max-[1000px]:text-right ${ready ? "min-[1000px]:col-span-2" : ""}`}>
       {status}
       {order.delivery && <small className={detail}>Entrega até {new Date(order.delivery.arrival).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}
       {readyTime}
@@ -125,7 +125,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     {!ready && <div className="text-[.9em] text-muted max-[1000px]:col-span-full border-0 border-dashed max-[1000px]:border-t max-[1000px]:border-rule max-[1000px]:pt-1.5">
       {!closed && stations}
     </div>}
-    <div className={`grid grid-cols-[repeat(auto-fit,minmax(min(160px,100%),1fr))] gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5 ${ready ? "min-[1000px]:col-span-2 min-[1000px]:[&>button:only-child]:w-[220px] min-[1000px]:[&>button:only-child]:justify-self-end" : ""}`}>
+    <div className="grid w-full max-w-[190px] justify-self-end gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5">
       {paymentActions}
       {!closed && ready && order.delivery && <Button onClick={openDelivery}>Ver em Entregas</Button>}
     </div>
@@ -163,9 +163,9 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
             <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "refund") }}>Reembolsar</Button>}
         </div>
       </div>
-      <footer className="sticky bottom-0 grid grid-cols-[repeat(auto-fit,minmax(min(160px,100%),1fr))] gap-2 border-t border-rule bg-white px-4 py-3 empty:hidden [&_button]:min-h-[52px]">
-        {paymentActions}
+      <footer className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-rule bg-white px-4 py-3 empty:hidden [&_button]:min-h-[52px] [&_button]:min-w-[min(140px,100%)] max-[540px]:[&_button]:flex-1 max-[540px]:[&_button]:px-1.5">
         {canEditOrder(order, access) && <Button disabled={!online || saving} onClick={() => { close(); correct(order, "edit") }}>Editar pedido</Button>}
+        {paymentActions}
       </footer>
     </Modal>}
   </article>

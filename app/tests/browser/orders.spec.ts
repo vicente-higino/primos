@@ -68,11 +68,15 @@ for (const paid of [false, true]) {
       await expect(payment).toHaveCSS("color", await ticket.getByText("Pronto").evaluate(el => getComputedStyle(el).color))
       await expect(page.getByText("A receber", { exact: true })).not.toHaveCSS("background-color", background)
     }
-    expect(await handoff.evaluate(el => el.getBoundingClientRect().right)).toBeLessThan(
-      await price.evaluate(el => el.getBoundingClientRect().left))
+    const receive = page.getByRole("button", { name: "Receber", exact: true })
+    const rightEdge = (button: Locator) => button.evaluate(el => el.getBoundingClientRect().right)
+    expect(await rightEdge(handoff)).toBeLessThan(await price.evaluate(el => el.getBoundingClientRect().left))
+    expect(await rightEdge(handoff)).toBeCloseTo(await rightEdge(receive))
     const heading = { position: { x: 35, y: 28 } }
     const openDetails = () => hasTouch ? details.tap(heading) : details.click(heading)
     await openDetails()
+    expect(await rightEdge(dialog.getByRole("button", { name }))).toBeGreaterThan(
+      await rightEdge(dialog.getByRole("button", { name: "Editar pedido" })))
     await expect(dialog.getByText(paid ? "Pago" : "A receber", { exact: true })).toHaveCSS("background-color", background)
     await activate(dialog.getByRole("button", { name: "Editar pedido" }))
     await expect(dialog).toBeHidden()
