@@ -95,6 +95,13 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
         ...(!next.length ? ["SEM ITENS NESTA ESTAÇÃO"] : remaining.length ? itemLines(remaining, station) : ["Sem novos itens. Conferir."])] })
     }
   }
+  // Pending revisions superseded by a replacement or cancellation must not print after recovery.
+  const replaced = tickets.filter(t => t.kind === "correction" || t.kind === "cancel").map(t => t.station!)
+  if (replaced.length) await tx.printJob.updateMany({
+    where: { orderId, station: { in: replaced }, status: { in: ["pending", "retry", "failed"] },
+      kind: { in: ["kitchen", "addition", "correction", "packing"] } },
+    data: { status: "obsolete", note: "Substituído pela revisão " + revision },
+  })
   await enqueue(tx, tickets)
 }
 

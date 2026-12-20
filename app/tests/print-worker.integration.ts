@@ -1,0 +1,49 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { randomUUID } from "node:crypto"
+import { db } from "../server/db.ts"
+import { processOne, recoverJobs } from "../server/printing/worker.ts"
+import { isolated } from "./operations.ts"
+
+test("virtual captures, FIFO, competing workers, recovery and bounded fallback", { skip: !isolated }, async () => {
+  try {
+    const other = await db.printer.create({ data: { name: "Reserva", stations: [], triggers: [] } })
+    const create = (printerId = 1) => db.printJob.create({ data: { printerId, kind: "test", target: "virtual",
+      event: randomUUID(), label: "Teste", content: "Feijão" } })
+    const read = (id: number) => db.printJob.findUniqueOrThrow({ where: { id } })
+    const first = await create()
+    let sends = 0
+    await Promise.all(Array.from({ length: 6 }, () => processOne(async () => {
+      sends++
+      await new Promise(resolve => setTimeout(resolve, 50))
+      return { status: "captured", note: "Teste", output: "Uma vez" }
+    })))
+    assert.equal(sends, 1)
+    assert.equal((await read(first.id)).attempts, 1)
+    await db.printer.update({ where: { id: 1 }, data: { simulation: "paper", backupId: other.id } })
+    const jam = await create()
+    const blocked = await create()
+    const independent = await create(other.id)
+    await processOne()
+    assert.equal((await read(jam.id)).status, "retry")
+    await processOne()
+    assert.equal((await read(independent.id)).output, "Feijão")
+    assert.equal((await read(blocked.id)).attempts, 0)
+    for (let i = 0; i < 2; i++) {
+      await db.printJob.update({ where: { id: jam.id }, data: { availableAt: new Date(0) } })
+      await processOne()
+    }
+    assert.equal((await read(jam.id)).status, "redirected")
+    await db.printer.update({ where: { id: 1 }, data: { simulation: "unknown" } })
+    await processOne()
+    await processOne()
+    assert.equal((await read(blocked.id)).status, "uncertain")
+    assert.equal((await db.printJob.findFirstOrThrow({ where: { event: "backup:" + jam.id } })).output, "Feijão")
+    const crashed = await create()
+    await db.printJob.update({ where: { id: crashed.id }, data: { status: "sending", updatedAt: new Date(0) } })
+    await recoverJobs()
+    assert.equal((await read(crashed.id)).status, "uncertain")
+    assert.equal(await processOne(), false)
+    assert.equal(await db.printJob.count(), 6)
+  } finally { await db.$disconnect() }
+})

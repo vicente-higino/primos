@@ -1,4 +1,5 @@
 import type { ServerResponse } from "node:http"
+import { stopPrinting } from "./printing/worker.ts"
 import { db } from "./db.ts"
 
 const screens = new Map<ServerResponse, { deviceId: string; session?: string }>()
@@ -54,6 +55,7 @@ const timer = setInterval(() => void heartbeat(), 15_000)
 timer.unref()
 
 export function closeStreams() {
+  stopPrinting()
   closing = true
   clearInterval(timer)
   for (const response of screens.keys()) response.end()

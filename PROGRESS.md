@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Automatic printing, step 2 (2026-12-20).** A local worker claims jobs per printer, retries confirmed pre-send failures at 3 and 6 seconds, uses one optional backup after three failures and holds uncertain sends for review. Virtual captures, offline, paper-out, failure and uncertain simulations, private LAN ESC/POS and Windows driver adapters. Server checks, worker integration on verify_workers, layout and TCP loopback tests passed. Windows missing-queue path returned the expected refusal. No physical printing tested. Next, controls for routing and job review.
+
 **Automatic printing, step 1 (2026-12-20).** Additive migration 202612200007_print_queue seeds a single shared virtual printer. Orders, edits, cancellation, refunds, payments, packing, departure and closing now queue immutable slips in the business transaction. Dedicated station/event routes override the shared fallback. No output until the worker is installed. Server type check and print-events.integration.ts passed on fresh verify_print_events PostgreSQL including a payment race, stale edit and one-unit additions. Next, adapters, worker and management UI. No restaurant migration applied.
 
 **Mixed shift verification (2026-12-20).** The final rush adds fryer and drink items, six dine-in orders, concurrent prep stations, a touch-driven fryer ticket, a station-specific print preview and packing blocked until drinks finish. Passed on a new verify_* database. R$ 432 cash + R$ 293 Pix + R$ 487.50 card = R$ 1,212.50 net. R$ 100 float, R$ 532 counted, no difference. All six courier charges totaled R$ 39. Desktop and phone emulation only. Next, calibrate the physical printers and review costs.

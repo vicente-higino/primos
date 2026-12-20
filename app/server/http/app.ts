@@ -6,6 +6,7 @@ import { CashError } from "../cash.ts"
 import { CustomerError } from "../customers.ts"
 import { DeliveryError } from "../delivery.ts"
 import { InventoryError } from "../inventory.ts"
+import { startPrinting } from "../printing/worker.ts"
 import { subscribe } from "../live.ts"
 import { ManagementError } from "../manager.ts"
 import { ApprovalError } from "../approval.ts"
@@ -41,6 +42,8 @@ const duplicates = new Map([
 export function createApp(options: {
   demo: boolean; tls: boolean; pairingCode: string; checkDatabase: () => Promise<unknown>
 }) {
+  // The listening service owns the queue. In-process node:test handlers use explicit worker steps.
+  if (!process.env.NODE_TEST_CONTEXT) startPrinting()
   const app = new Hono<Env>()
   const headers = jsonHeaders(options.tls)
   app.notFound(c => c.json({ error: "Not found" }, 404))
