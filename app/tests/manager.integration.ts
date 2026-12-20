@@ -1,3 +1,5 @@
+import { financeReport } from "../server/finance.ts"
+import { contribution, sumDays } from "../src/finance.ts"
 import assert from "node:assert/strict"
 import test from "node:test"
 import { db } from "../server/db.ts"
@@ -31,6 +33,30 @@ test("daily sales use the local receipt day, ignore reversals and retain centavo
         day: empty.day, total: 18.75,
         sales: { cash: { amount: 8.70, count: 1 }, pix: { amount: 10.05, count: 2 }, card: { amount: 0, count: 0 } },
       })
+      await tx.$executeRaw`ALTER TABLE pg_temp."Payment" ADD COLUMN "orderId" text DEFAULT 'one'`
+      await tx.$executeRaw`CREATE TEMP TABLE "StockMovement" (
+        "orderId" text, kind text, delta numeric, "unitCost" numeric, "createdAt" timestamptz
+      ) ON COMMIT DROP`
+      await tx.$executeRaw`CREATE TEMP TABLE "Delivery" ("orderId" text, "courierPay" numeric) ON COMMIT DROP`
+      await tx.$executeRaw`CREATE TEMP TABLE "DeliveryEvent" ("orderId" text, state text, "createdAt" timestamptz) ON COMMIT DROP`
+      await tx.$executeRaw`INSERT INTO pg_temp."StockMovement" VALUES
+        ('one', 'consume', -3, 1.555, ${midnight}), ('one', 'return', 2, 1.555, ${midnight}),
+        (NULL, 'waste', -2, 0.01, ${midnight}), (NULL, 'spoilage', -1, 1, ${midnight}),
+        (NULL, 'waste', -1, 0, ${midnight}), (NULL, 'receipt', 100, 5, ${midnight}),
+        (NULL, 'waste', -1, 9, ${midnight}::timestamptz - interval '1 ms')`
+      await tx.$executeRaw`INSERT INTO pg_temp."Delivery" VALUES ('one', 5.05), ('two', NULL)`
+      await tx.$executeRaw`INSERT INTO pg_temp."DeliveryEvent" VALUES
+        ('one', 'assigned', ${midnight}), ('one', 'delivered', ${midnight}), ('two', 'delivered', ${midnight})`
+      const { days } = await financeReport(empty.day, empty.day, tx)
+      assert.deepEqual(days, [{ day: empty.day, gross: 2000, refunds: 125, cash: 870, pix: 1005, card: 0,
+        receipts: 3, ingredients: 156, waste: 102, couriers: 505, withoutStock: 0, uncosted: 1, unrated: 1 }])
+      assert.equal(contribution(sumDays(days)), 1112)
+      const yesterday = new Date(+midnight - 86400000).toISOString().slice(0, 10)
+      const period = await financeReport(yesterday, empty.day, tx)
+      assert.equal(period.days[1].withoutStock, 0)
+      assert.equal(period.days[1].waste, 900)
+      assert.equal(sumDays(period.days).refunds, 925)
+      assert.equal(sumDays(period.days).pix, 50205)
     })
   } finally {
     await db.$disconnect()

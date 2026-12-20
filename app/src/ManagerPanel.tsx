@@ -11,6 +11,7 @@ import { kitchenQueue } from "./kitchen"
 import { money, stationNames, timeUntil } from "./ticketLabels"
 import { History, Statement } from "./ShiftStatement"
 import AccessPanel from "./AccessPanel"
+import FinancePanel from "./FinancePanel"
 import TimesPanel from "./TimesPanel"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -28,8 +29,8 @@ type Props = {
   open: (view: "orders" | "kitchen" | "cash") => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Registro"] as const
-const needs = { Hoje: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Registro: "audit.view" } as const
+const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Registro"] as const
+const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, clock, open }: Props & { clock: number; data: NonNullable<ManagerData["report"]> }) {
   const queue = kitchenQueue(orders)
@@ -108,11 +109,12 @@ export default function ManagerPanel(props: Props) {
       <Button className="max-[760px]:w-full" disabled={!online} onClick={() => setRetry(n => n + 1)}>Atualizar painel</Button>
     </PageHeading>
     <FilterGroup label="Seções da gestão" className="mb-[22px] max-[760px]:grid max-[760px]:grid-cols-2">
-      {available.map((name, index) => <FilterButton key={name} className={index === 0 ? "max-[760px]:col-span-full" : ""} pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
+      {available.map((name, index) => <FilterButton key={name} className={index === 0 && available.length % 2 === 1 ? "max-[760px]:col-span-full" : ""} pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
     </FilterGroup>
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && <p role="status">Carregando painel…</p>}
     {data?.report && page === "Hoje" && <Overview {...props} clock={clock} data={data.report} />}
+    {page === "Financeiro" && <FinancePanel refresh={retry} />}
     {page === "Turnos" && <>
       {props.drawer && !props.drawer.closedAt && <details className="mb-[18px]">
         <summary className={summaryClass}>Turno aberto #{props.drawer.id} · {props.drawer.openedBy}</summary>

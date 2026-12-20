@@ -1,0 +1,40 @@
+import { readFileSync } from "node:fs"
+import { expect, test, type Locator } from "@playwright/test"
+import { signIn } from "./session"
+
+test("financial report reconciles with the manager overview, exports and handles an empty period", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page)
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  const { report } = await (await page.request.get("/api/manager", { headers })).json()
+  await tap(button("Gestão"))
+  await tap(button("Financeiro"))
+  await tap(button("Hoje").last())
+  const panel = page.getByRole("region", { name: "Relatório financeiro" })
+  await expect(panel.getByRole("heading", { name: "Receita líquida" })).toBeVisible()
+  await expect(panel.locator("section").first().locator("strong").first()).toHaveText(
+    report.total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }))
+  await expect(panel).toContainText("Custos incompletos")
+  await expect(panel).toContainText("Margem indisponível")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await panel.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath("financial.png"), fullPage: true })
+  const download = page.waitForEvent("download")
+  await tap(panel.getByRole("link", { name: "Baixar CSV" }))
+  const file = await download
+  expect(file.suggestedFilename()).toBe("primos-" + report.day + "-" + report.day + ".csv")
+  const csv = readFileSync(await file.path(), "utf8")
+  expect(csv.split("\r\n")[1].split(";")[4]).toBe(report.total.toFixed(2).replace(".", ","))
+  await tap(button("7 dias"))
+  await tap(button("Escolher datas"))
+  await panel.getByLabel("Até", { exact: true }).fill("2024-02-29")
+  await expect(panel).toContainText("Escolha até 366 dias")
+  await panel.getByLabel("De", { exact: true }).fill("2024-02-01")
+  await expect(panel).toContainText("Sem movimentação")
+  await expect(panel.getByRole("link")).toHaveCount(0)
+  await page.route("**/api/manager/finance?*", route => route.abort(), { times: 1 })
+  await tap(button("Este mês"))
+  await expect(panel).toContainText("Falha ao consultar")
+  await tap(button("Atualizar painel"))
+  await expect(panel.getByText("Resultado parcial", { exact: true }).first()).toBeVisible()
+})

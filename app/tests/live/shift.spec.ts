@@ -22,6 +22,7 @@ test("24 orders from opening float through courier settlement and counted close"
   expect((await queue()).cash.expected).toBe(100)
   await api("delivery", { action: "add", name: "Ana Simulada" })
   const courierId = (await queue()).couriers.find(c => c.name === "Ana Simulada")!.id
+  await api("delivery", { action: "pay", courierId, amount: "6.50" })
   const drafts = Array.from({ length: 24 }, (_, i) => ({
     ...session.draft, id: randomUUID(), customer: "Teste " + i, notes: "Turno simulado " + i,
     lines: session.draft.lines.map(line => ({ ...line, id: randomUUID(), quantity: 1 + i % 3 })),
@@ -107,6 +108,14 @@ test("24 orders from opening float through courier settlement and counted close"
   expect((await request("cash", { ...close, paymentCount: 24 })).ok()).toBe(false)
   await api("cash", close)
   expect((await queue()).cash).toMatchObject({ counted: Number(counted), difference: 0, closedBy: session.login })
+  const { report } = await api("manager")
+  const financial = await api("manager/finance?from=" + report.day + "&to=" + report.day)
+  const { cash, pix, card } = totals
+  expect(financial.days).toHaveLength(1)
+  expect(financial.days[0]).toMatchObject({ receipts: 25, cash, pix, card, couriers: 3900, unrated: 0,
+    refunds: Math.round(orders[1].total * 100) + 150 })
+  expect(financial.days[0].gross - financial.days[0].refunds).toBe(cash + pix + card)
+  expect(report.total).toBe((cash + pix + card) / 100)
   console.log("Simulated shift", snapshot.cash.totals, "Counted", counted)
   await phone.close()
 })

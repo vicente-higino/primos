@@ -31,7 +31,7 @@ export const catalog = {
   "cash.correct": { area: "cash", label: "Corrigir o caixa", description: "Estornar recebimentos e registrar sangrias e suprimentos.", sensitive: true },
   "menu.edit": { area: "catalog", label: "Editar o cardápio", description: "Publicar produtos e preços no computador do servidor." },
   "stock.manage": { area: "catalog", label: "Gerenciar o estoque", description: "Saldos, compras, fornecedores, contagens e custos." },
-  "reports.view": { area: "management", label: "Ver o painel do gerente", description: "Vendas do dia, situação da operação e turnos fechados." },
+  "reports.view": { area: "management", label: "Ver o painel do gerente", description: "Vendas, custos agregados, resultado parcial, situação da operação e turnos fechados." },
   "staff.manage": { area: "management", label: "Gerenciar equipe e funções", description: "Criar contas, redefinir senhas e definir o que cada função pode fazer.", sensitive: true },
   "devices.manage": { area: "management", label: "Gerenciar telas pareadas", description: "Renomear e revogar telas e encerrar sessões.", sensitive: true },
   "audit.view": { area: "management", label: "Ver o registro de alterações", description: "Histórico de alterações de acesso." },

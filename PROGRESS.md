@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Financial reports (2026-12-20).** Gestão → Financeiro includes calendar ranges and daily CSV. General screens with reports.view receive aggregate amounts only. The margin uses recorded movements, can omit untracked ingredients and overhead, and is hidden for known cost gaps. No schema change. Build, both type checks, 49 unit checks, PostgreSQL day boundaries and Hono authorization passed, plus 56 fixture and six live Playwright checks (desktop mouse and emulated phone touch). Lint has five existing warnings. The shift reconciles 25 receipts, cancellations and refunds, including six courier fees of R$ 6.50. Next, check both paper sizes and touch controls on real hardware and review ingredient coverage before using margins. Milestones 30–34 remain deferred.
+
 **Thermal printing (2026-12-20).** Manual 58/80 mm previews from Pedidos (including history) and Cozinha. Isolated print frame, device-local width, station filtering, carried units, notes, split receipts and refunds. 56 Playwright checks passed including four print checks with desktop mouse and emulated touch, type check and targeted lint passed. Print invocation stubbed. No hardware, automatic spooler, fiscal issuance or paper confirmation. Next, financial reports.
 
 **Simulated shift (2026-12-20).** New repeatable 24-order rush with two paired browser contexts, four concurrent submissions per wave, disconnect and automatic catch-up, early packing refusal, duplicate payment race, addition, cancellation, partial refund, six courier deliveries, settlement and counted close. Fresh verify_* PostgreSQL, 23 completed, one canceled, R$ 1,015.50 net and zero drawer difference. The API drives the workload, the screens verify live updates. Phone touch is emulated. Next per owner request, thermal tickets and financial reports.
@@ -402,12 +404,15 @@ Owner request 2026-12-20: build every improvement from the Entregas review. One 
 - [x] Courier phone screen. Migration `202612200003_courier_login` adds `Courier.login` (unique, references `Staff.login`, cleared if the account is deleted); **Ligar login** in Motoboys sets it (`delivery.couriers`, audited, unknown logins refused; logins are only sent to screens with `delivery.couriers`). New permission `delivery.own` (Entregas → "Registrar as próprias entregas"). A role with it and without `orders.view` gets `src/CourierScreen.tsx` instead of the kitchen fallback: the queue sends only that courier's assigned, on-road and failed deliveries through `courierView` (no items, station tasks, delivery events, receipts, customer links or pay) and only the courier's own roster entry. Stops list on-road first, then failed, then waiting to leave; each has a `tel:` link, **Registrar entrega** (cash received and change) and, further down, **Tentativa falhou**; failed stops get **Registrar retorno**. The server allows only `deliver`, `fail` and `return`, and checks the delivery belongs to that courier before and again under the order lock. Departure, assignment and settlement stay with dispatchers. Known limits: the change notices list still covers all orders' numbers (no customer data); no route ordering beyond state and promised time. Checks: Playwright courier test on desktop and emulated 375 px phone with a stubbed API; ownership scenario added to `tests/couriers.integration.ts`.
 - Verification status: type checks, lint, unit tests and 24 Playwright checks (desktop and emulated phone, stubbed APIs) pass, now 26. `tests/couriers.integration.ts` (5 PostgreSQL scenarios: rename/archive, settle, batch, pay/float, courier ownership) passed on 2026-12-20, each on its own fresh migrated `verify_*` database in a throwaway local PostgreSQL 17 instance; the run caught `dispatchMany` throwing synchronously, now fixed. The prepaid, returns, roles, hono and corrections suites also passed there. Migrations `202612200001`, `202612200002` and `202612200003` were applied to the local `primos` database with `npm run db:deploy` (backup taken first). Not checked on physical devices or with real map tiles.
 
+## Financial reports and thermal printing (owner approved)
+
+- [x] **Milestone 28** — Financial reports and partial profitability based on recorded costs.
+- [x] **Milestone 29** — Browser thermal printing released for prototype testing by owner request. Physical calibration pending.
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
 
-- [ ] **Milestone 28** — Financial reports and profitability
-- [x] **Milestone 29** — Browser thermal printing released for prototype testing by owner request. Physical calibration pending.
 - [ ] **Milestone 30** — Backup, recovery and offline resilience
 - [ ] **Milestone 31** — iFood integration
 - [ ] **Milestone 32** — Automated WhatsApp ordering

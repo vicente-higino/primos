@@ -35,6 +35,11 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     assert.equal(failure.headers.get("strict-transport-security"), "max-age=31536000")
     const device = await pair()
     const staff = await login(device, manager.login, secret)
+    const finance = (query: string) => app.request("/api/manager/finance?" + query, { headers: staff })
+    assert.equal((await finance("from=2025-02-01&to=2025-02-28")).status, 200)
+    for (const query of ["", "from=2025-02-29&to=2025-03-02", "from=2025-02-01&to=2025-01-31",
+      "from=2024-01-01&to=2025-01-01", "from=2099-01-01&to=2099-01-02"])
+      assert.equal((await finance(query)).status, 400)
     const other = await pair()
     const stolen = { ...staff, ...other }
     assert.equal((await app.request("/api/queue", { headers: stolen })).status, 428)
@@ -43,7 +48,7 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     const account = await post("manager", staff, { action: "add", login: "cook", roleId: await roleByName("Cozinha") })
     assert.equal(account.status, 200)
     const cook = await login(other, "cook", (await account.json()).secret)
-    for (const path of ["manager", "inventory", "menu", "cash/history"]) {
+    for (const path of ["manager", "manager/finance", "inventory", "menu", "cash/history"]) {
       assert.equal((await app.request("/api/" + path, { headers: cook })).status, 403, path)
     }
     assert.equal((await post("orders", cook, await sale())).status, 403)
