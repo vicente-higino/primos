@@ -20,7 +20,7 @@ type Shell = {
 }
 
 function FieldShell({ id, label, hint, hintId, action, className = "", error = false, children }: Shell & { id: string, hintId: string, error?: boolean, children: ReactNode }) {
-  return <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1.5 ${className}`}>
+  return <div data-missing={error || undefined} className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1.5 ${className}`}>
     <label htmlFor={id} className={labelClass}>{label}</label>
     <div className={action ? "min-w-0" : "col-span-full min-w-0"}>{children}</div>
     {action}
@@ -64,24 +64,28 @@ const pressedTones = {
  * With maxButtons, longer lists (couriers, areas, flavours) fall back to a native select.
  * Keep SelectField for long or open-ended lists and settings changed rarely.
  */
-export function ChoiceGroup<T extends string>({ label, options, value, change, disabled, hint, placeholder, maxButtons = Infinity, compact, className = "" }: {
+export function ChoiceGroup<T extends string>({ label, options, value, change, disabled, hint, placeholder, maxButtons = Infinity, compact, error, className = "" }: {
   label: string; options: readonly ChoiceOption<T>[]; value: T | ""; change: (value: T) => void
   disabled?: boolean; hint?: ReactNode; maxButtons?: number; className?: string
+  /** A missing required choice: shown in red in place of the hint, with the label and buttons outlined. */
+  error?: string
   /** Narrower buttons, so four short options share one row on a phone. */
   compact?: boolean
   /** Select fallback only: the prompt shown while nothing is chosen. */
   placeholder?: string
 }) {
   const labelId = useId()
-  if (options.length > maxButtons) return <SelectField label={label} value={value} disabled={disabled} hint={hint} className={className}
+  if (options.length > maxButtons) return <SelectField label={label} value={value} disabled={disabled} hint={error || hint} error={!!error} className={className}
     onChange={event => change(event.target.value as T)}>
     {!options.some(([option]) => option === value) && <option value="" disabled>{placeholder ?? "Escolha uma opção"}</option>}
     {options.map(([option, text, extra]) => <option key={option} value={option} disabled={extra?.disabled}>
       {text}{extra?.detail ? " · " + extra.detail : ""}</option>)}
   </SelectField>
-  return <div role="group" aria-labelledby={labelId} className={`grid min-w-0 gap-1.5 ${className}`}>
-    <span id={labelId} className={labelClass}>{label}</span>
-    <div className={`flex flex-wrap gap-2 [&>button]:min-h-12 ${compact ? "[&>button]:flex-[1_1_64px] [&>button]:px-1.5" : "[&>button]:flex-[1_1_96px] [&>button]:px-3"}`}>
+  const errorId = labelId + "-error"
+  return <div role="group" aria-labelledby={labelId} aria-describedby={error ? errorId : undefined} data-missing={error ? true : undefined}
+    className={`grid min-w-0 gap-1.5 ${className}`}>
+    <span id={labelId} className={`${labelClass} ${error ? "text-danger" : ""}`}>{label}</span>
+    <div className={`flex flex-wrap gap-2 [&>button]:min-h-12 ${error ? "[&>button:enabled]:border-danger [&>button:enabled]:shadow-[inset_0_0_0_1px_var(--color-danger)]" : ""} ${compact ? "[&>button]:flex-[1_1_64px] [&>button]:px-1.5" : "[&>button]:flex-[1_1_96px] [&>button]:px-3"}`}>
       {options.map(([option, text, extra]) => <Button type="button" key={option} disabled={disabled || extra?.disabled}
         aria-pressed={value === option}
         className={`flex-col gap-0 normal-case leading-tight [overflow-wrap:break-word] ${pressedTones[extra?.tone ?? "neutral"]} aria-pressed:text-white disabled:aria-pressed:opacity-100 disabled:aria-pressed:text-white!`}
@@ -89,7 +93,7 @@ export function ChoiceGroup<T extends string>({ label, options, value, change, d
         <span>{text}</span>{extra?.detail && <small className="font-normal">{extra.detail}</small>}
       </Button>)}
     </div>
-    {hint && <small className="text-muted">{hint}</small>}
+    {error ? <small id={errorId} className="font-semibold text-danger">{error}</small> : hint && <small className="text-muted">{hint}</small>}
   </div>
 }
 
@@ -98,7 +102,7 @@ export function SelectField({ label, hint, action, className, id, children, ...p
   const fallback = useId()
   const selectId = id ?? fallback
   const hintId = `${selectId}-hint`
-  return <FieldShell id={selectId} hintId={hintId} label={label} hint={hint} action={action} className={className}>
+  return <FieldShell id={selectId} hintId={hintId} label={label} hint={hint} action={action} className={className} error={props.error}>
     <NativeSelect fullWidth variant="outlined" input={<OutlinedInput />} {...props}
       inputProps={{ ...props.inputProps, id: selectId, "aria-describedby": hint ? hintId : undefined }}>
       {children}

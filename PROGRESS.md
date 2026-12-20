@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Completar item marks each missing choice, 2026-12-20.** Tapping Completar item (or a collapsed item’s Escolha: line) opens the first incomplete item and outlines every required choice still missing in red: single-choice groups get a red label, red-bordered buttons and “Escolha uma opção” (a red select for long lists), quantity groups a red frame with “Escolha N opções”, pizza flavours “Escolha um sabor”, combo components included. Focus and scroll go to the first missing group, and each mark clears as its choice is made. Nothing is marked before the tap; adding a product resets it. New picker fixture scenario `?complete` and Playwright check; all 40 desktop mouse and emulated phone touch checks passed, plus type check and lint. Not checked on a physical device.
+
 **Histórico toolbar, 2026-12-20.** Search, Hoje, Ontem and Outro dia now share one height and bottom edge; the day buttons match the 48 px inputs. The orders fixture checks the alignment on wide screens; all 36 desktop and emulated phone Playwright checks passed.
 
 **Item editor taps and note, 2026-12-20.** Tapping a chosen meat that already holds every unit adds one more, up to the maximum; other names still swap. Add-on names add one, like their + button. Observação is a 2–4 line field without a repeated placeholder, with a character count beside its label while typing; multiline fields no longer double their padding. The picker fixture now has a fictional Carnes group, and all 36 desktop and emulated phone Playwright checks passed. `tests/quantities.browser.ts` was updated for the new meat label but not rerun, since it needs a fresh verify_* database.

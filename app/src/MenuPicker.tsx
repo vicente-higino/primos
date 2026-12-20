@@ -24,14 +24,14 @@ const description = (item: Product) => item.parts.map(p =>
 const splits = [["whole", "Inteira"], ["split", "Meio a meio"]] as const
 
 /** Pizza flavours: one flavour for the whole pizza, or one per half. Stored under the half keys either way. */
-function Halves({ group, changes, set }: { group: Group; changes: Choices; set: (values: Choices) => void }) {
+function Halves({ group, changes, set, flag }: { group: Group; changes: Choices; set: (values: Choices) => void; flag?: boolean }) {
   const [first, second] = halfKeys.map(key => changes[key] ?? group.defaultLabel ?? "")
   const [split, setSplit] = useState(!!first && !!second && first !== second)
   const flavours = (halves: number) => group.options.map(option => [option.label, option.label, { disabled: option.stockOut,
     detail: [option.stockOut && "esgotado", option.price ? money(option.price * halves) : ""].filter(Boolean).join(" · ") }] as const)
   const toppings = (label: string) => group.options.find(o => o.label === label)?.parts.map(part => part.name.split(" · ")[0]).join(", ")
-  return <fieldset className="my-3 min-w-0 border border-solid border-rule px-3 py-2">
-    <legend className="px-[5px] font-bold">{group.label}</legend>
+  return <fieldset data-missing={flag || undefined} className={`my-3 min-w-0 border border-solid px-3 py-2 ${flag ? "border-danger" : "border-rule"}`}>
+    <legend className={`px-[5px] font-bold ${flag ? "text-danger" : ""}`}>{group.label}</legend>
     <ChoiceGroup compact label="Pizza" value={split ? "split" : "whole"} options={splits} change={choice => {
       setSplit(choice === "split")
       if (choice === "whole" && first) set({ [halfKeys[0]]: first, [halfKeys[1]]: first })
@@ -39,9 +39,9 @@ function Halves({ group, changes, set }: { group: Group; changes: Choices; set: 
     {split ? halfKeys.map((key, index) => {
       const value = index ? second : first
       return <ChoiceGroup key={key} className={optionRow} label={key} value={value} maxButtons={6} placeholder="Escolha um sabor"
-        change={choice => set({ [key]: choice })} hint={value && toppings(value)} options={flavours(1)} />
+        change={choice => set({ [key]: choice })} hint={value && toppings(value)} error={flag && !value ? "Escolha um sabor" : undefined} options={flavours(1)} />
     }) : <ChoiceGroup className={optionRow} label="Sabor" value={first === second ? first : ""} maxButtons={6} placeholder="Escolha um sabor"
-      change={choice => set({ [halfKeys[0]]: choice, [halfKeys[1]]: choice })} hint={first === second && first && toppings(first)} options={flavours(2)} />}
+      change={choice => set({ [halfKeys[0]]: choice, [halfKeys[1]]: choice })} hint={first === second && first && toppings(first)} error={flag && !(first && first === second) ? "Escolha um sabor" : undefined} options={flavours(2)} />}
   </fieldset>
 }
 
@@ -56,9 +56,15 @@ function Section({ label, detail, count, limit }: { label: string; detail?: stri
   </summary>
 }
 
-export function Options({ line, update, menuItems, child = false, hideNotes = false }: { hideNotes?: boolean; menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void; child?: boolean }) {
+export function Options({ line, update, menuItems, child = false, hideNotes = false, flag = false }: {
+  hideNotes?: boolean; menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void; child?: boolean
+  /** Mark every required choice still missing, after "Completar item". */
+  flag?: boolean
+}) {
   const item = productFor(menuItems, line.productId)
-  const { extraTotal } = previewLine(line, menuItems)
+  const preview = previewLine(line, menuItems)
+  const { extraTotal } = preview
+  const unanswered = (label: string) => flag && preview.missing.includes(label)
   const pizza = usesHalves(item)
   const missing = item.missing ?? []
   // Base removals plus those of the options and add-ons chosen on this line.
@@ -85,7 +91,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       return <fieldset key={product.id} className="my-3 min-w-0 border border-solid border-rule px-3 py-2">
         <legend className="px-[5px] font-bold">{component.quantity}× {product.name}</legend>
         <small className={hint}>Escolhas por unidade · +{money((prepare({ ...product, base: 0 }, childLine.changes, true).price - product.groups.reduce((sum, group) => sum + minimumCharge(group), 0)) * component.quantity)} no combo</small>
-        <Options child line={childLine} menuItems={menuItems} update={edited => {
+        <Options child flag={flag} line={childLine} menuItems={menuItems} update={edited => {
           const changes = Object.fromEntries(Object.entries(line.changes).filter(([key]) => !key.startsWith(prefix)))
           for (const [key, value] of Object.entries(edited.changes)) changes[prefix + key] = value
           update({ ...line, changes })
@@ -93,14 +99,16 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       </fieldset>
     })}
     {item.groups.map(group => {
-      if (group.halves) return <Halves key={group.label} group={group} changes={line.changes} set={chooseAll} />
+      if (group.halves) return <Halves key={group.label} group={group} changes={line.changes} set={chooseAll} flag={unanswered(group.label)} />
       const min = group.min ?? 1
       const max = group.max ?? 1
       const included = child ? minimumCharge(group) : 0
       if (max > 1) {
         const count = group.options.reduce((sum, option) => sum + Number(line.changes["#" + option.id] ?? 0), 0)
-        return <fieldset key={group.label} className="my-3 min-w-0 border border-solid border-rule px-3 py-2">
+        const short = unanswered(group.label)
+        return <fieldset key={group.label} data-missing={short || undefined} className={`my-3 min-w-0 border border-solid px-3 py-2 ${short ? "border-danger" : "border-rule"}`}>
           <legend className={`px-[5px] font-bold ${count < min ? "text-danger" : ""}`} aria-live="polite">{group.label} · {count}/{max} {min > 0 ? "(mín. " + min + ")" : "(opcional)"}</legend>
+          {short && <small className="block font-semibold text-danger">Escolha {min - count} {min - count === 1 ? "opção" : "opções"}</small>}
           {group.extraPrice !== undefined && max > min && <small className={hint}>
             {min > 0 && (min + (min === 1 ? " incluso" : " inclusos") + " · ")}+{money(group.extraPrice)} por unidade extra
           </small>}
@@ -143,7 +151,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       }
       // Buttons for short groups; long ones such as pizza flavours stay a select.
       return <ChoiceGroup key={group.label} className={optionRow} label={group.label} disabled={fixed} value={value} maxButtons={6}
-        placeholder="Escolha uma opção" change={choice => choose(group.label, choice)}
+        placeholder="Escolha uma opção" change={choice => choose(group.label, choice)} error={unanswered(group.label) ? "Escolha uma opção" : undefined}
         hint={pizza && selected && group.label !== "Refrigerante" && selected.parts.map(part => part.name.split(" · ")[0]).join(", ")}
         options={[...(min === 0 ? [["", "Nenhuma"] as const] : []), ...group.options.map(option => [option.label, option.label,
           { disabled: option.stockOut, detail: [option.stockOut && "esgotado", price(option)].filter(Boolean).join(" · ") }] as const)]} />
@@ -227,6 +235,8 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
   const [category, setCategory] = useState(categories[0])
   const [search, setSearch] = useState("")
   const [editing, setEditing] = useState("")
+  // Set by "Completar item": open editors outline each required choice still missing.
+  const [flag, setFlag] = useState(false)
   const query = normalize(search.trim())
   const products = menuItems.filter(item => query ? normalize(item.name + " " + item.category).includes(query) : item.category === (categories.includes(category) ? category : categories[0]))
 
@@ -235,9 +245,15 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
     setEditing(id)
     requestAnimationFrame(() => {
       const row = document.getElementById(id)
-      row?.querySelector("button")?.focus({ preventScroll: true })
-      row?.scrollIntoView({ block: "start" })
+      // With choices flagged, go to the first one still missing.
+      const gap = row?.querySelector("[data-missing]")
+      ;(gap?.querySelector<HTMLElement>("button:enabled, select:enabled") ?? row?.querySelector("button"))?.focus({ preventScroll: true })
+      ;(gap ?? row)?.scrollIntoView({ block: gap ? "center" : "start" })
     })
+  }
+  function complete(id: string) {
+    setFlag(true)
+    edit(id)
   }
 
   function replace(line: Draft) {
@@ -252,6 +268,7 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
       return
     }
     const id = newId()
+    setFlag(false)
     update([...lines, { id, productId: item.id, name: item.name, quantity: 1, changes }])
     edit(id)
   }
@@ -323,8 +340,8 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
             </div>
             {!open && instructions && <p className="text-warning">{instructions}</p>}
             {!open && line.notes && <p>{line.notes}</p>}
-            {!open && missing.length > 0 && <Button variant="text" color="error" className="block px-0 py-1 text-left" type="button" onClick={() => edit(line.id)}>Escolha: {missing.join(", ")}</Button>}
-            {open && <Options menuItems={menuItems} line={line} update={replace} />}
+            {!open && missing.length > 0 && <Button variant="text" color="error" className="block px-0 py-1 text-left" type="button" onClick={() => complete(line.id)}>Escolha: {missing.join(", ")}</Button>}
+            {open && <Options flag={flag} menuItems={menuItems} line={line} update={replace} />}
           </section>
         })}
         <Button className="hidden max-[759px]:inline-flex" type="button" onClick={() => setPage("menu")}>+ Mais itens</Button>
@@ -347,7 +364,7 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
         {page === "details" && detailsOnly ? <Button key="review-details" type="submit" variant="contained" color="primary" disabled={blocked || saving || !!issue}>{submitLabel}</Button>
           : page === "details" || (page === "menu" && lines.length > 0) ?
           <Button type="button" variant="contained" color="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</Button>
-          : missingLine ? <Button type="button" onClick={() => edit(missingLine.id)}>Completar item</Button>
+          : missingLine ? <Button type="button" onClick={() => complete(missingLine.id)}>Completar item</Button>
           : issue && lines.length ? <Button type="button" onClick={() => setPage("details")}>{detailsOnly !== undefined ? "Revisar dados" : "Revisar entrega"}</Button>
           : <>
             {receiveLabel && <Button key="receive" type="submit" name="receive" disabled={blocked || saving || !lines.length}>{receiveLabel}</Button>}
