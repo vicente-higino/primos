@@ -171,7 +171,9 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
 
 type Page = "menu" | "cart" | "details"
 
-export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, blocked, notice }: {
+export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, blocked, notice, receiveLabel }: {
+  /** Second submit button, named "receive", beside the main one. */
+  receiveLabel?: string
   menuItems: MenuItem[]
   lines: Draft[]
   update: (lines: Draft[]) => void
@@ -308,7 +310,8 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
         <span>{removed.line.name} removido</span>
         <Button type="button" disabled={saving || lines.length >= lineLimit} onClick={restore}>Desfazer</Button>
       </div>}
-      <div className="flex items-center justify-end gap-6 max-[759px]:justify-between max-[759px]:gap-2 [&_button]:min-h-[54px] [&_button]:min-w-[200px] max-[759px]:[&_button]:max-w-[52%] max-[759px]:[&_button]:min-w-0 max-[759px]:[&_button]:px-2.5 short:[&_button]:min-h-12">
+      <div className={`flex items-center justify-end gap-6 max-[759px]:justify-between max-[759px]:gap-2 [&_button]:min-h-[54px] [&_button]:min-w-[200px] max-[759px]:[&_button]:min-w-0 max-[759px]:[&_button]:px-2.5 short:[&_button]:min-h-12
+        ${receiveLabel ? "flex-wrap max-[759px]:[&>div:first-child]:basis-full max-[759px]:[&_button]:flex-1" : "max-[759px]:[&_button]:max-w-[52%]"}`}>
         {kiosk && <span className="mr-auto text-muted max-[759px]:hidden">Pague no caixa</span>}
         <div className="grid leading-tight" aria-live="polite">
           <small className="text-sm font-normal text-muted">{missingLine ? "A partir de" : "Total"}{fee !== null && " · inclui " + money(fee) + " de entrega"}</small>
@@ -320,9 +323,12 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
           <Button type="button" variant="contained" color="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</Button>
           : missingLine ? <Button type="button" onClick={() => edit(missingLine.id)}>Completar item</Button>
           : issue && lines.length ? <Button type="button" onClick={() => setPage("details")}>{detailsOnly !== undefined ? "Revisar dados" : "Revisar entrega"}</Button>
-          : <Button key="submit" type="submit" variant="contained" color="primary" disabled={blocked || saving || !lines.length}>
-            {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : submitLabel ?? "Adicionar à fila"}
-          </Button>}
+          : <>
+            {receiveLabel && <Button key="receive" type="submit" name="receive" disabled={blocked || saving || !lines.length}>{receiveLabel}</Button>}
+            <Button key="submit" type="submit" variant="contained" color="primary" disabled={blocked || saving || !lines.length}>
+              {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : submitLabel ?? "Adicionar à fila"}
+            </Button>
+          </>}
       </div>
     </div>
   </>

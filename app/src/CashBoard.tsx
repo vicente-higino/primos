@@ -1,3 +1,4 @@
+import { awaitsCounterHandoff as finishable } from "./orderQueue"
 import { useLive } from "./live"
 import SearchField from "./SearchField"
 import type { Correct } from "./OrderCorrection"
@@ -125,10 +126,10 @@ function OrderList({ label, orders, selected, choose, detail, amount = o => o.to
   </div>
 }
 
-export default function CashBoard({ dedicated, couriers, orders, finished, drawer, staff, initialOrder, correct, finishAfter, finishPaid }: {
+export default function CashBoard({ dedicated, couriers, orders, finished, drawer, staff, initialOrder, correct, afterPay, paid }: {
   correct: Correct
-  /** Order to complete right after its payment is recorded (Receber e finalizar in Pedidos). */
-  finishAfter?: string; finishPaid?: (id: string) => Promise<void>
+  /** Order sent from Pedidos: once paid, hand back to Pedidos, completing it first when finish is set (Receber e finalizar). */
+  afterPay?: { id: string; finish: boolean }; paid?: (id: string, finish: boolean) => Promise<void>
   /** Completed orders, for refunds. */
   finished: RestaurantOrder[]
   dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; staff: Employee; initialOrder: string
@@ -165,8 +166,8 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
         setNotice("Pagamento registrado · #" + current?.number)
         setSearch("")
         setSelected("")
-        // On failure App shows the error and the order stays in Pedidos with Finalizar pedido.
-        if (finishPaid && command.orderId === finishAfter && current?.status === "ready" && !current.delivery) await finishPaid(command.orderId)
+        // Back to Pedidos. If completing fails, App shows the error and the row keeps Finalizar pedido.
+        if (paid && current && command.orderId === afterPay?.id) await paid(current.id, afterPay.finish && finishable(current))
       } else if (command.action === "reverse" || command.action === "move") {
         setNotice(command.action === "reverse" ? "Estorno registrado." : "Movimentação registrada.")
       } else {
@@ -217,7 +218,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                       </div>
                       <Items order={current} />
                       <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit}
-                        finishing={!!finishAfter && current.id === finishAfter && current.status === "ready" && !current.delivery} />
+                        finishing={!!afterPay?.finish && current.id === afterPay.id && finishable(current)} />
                       {error && <p className="text-danger" role="alert">{error}</p>}
                       <OrderActions order={current} access={access} disabled={busy} open={action => { setSelected(""); correct(current, action) }} />
                     </div>

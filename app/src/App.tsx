@@ -15,7 +15,7 @@ import { cents } from "./cash"
 import StockBoard from "./StockBoard"
 import ManagerPanel from "./ManagerPanel"
 import CashBoard from "./CashBoard"
-import { permissions } from "./staff"
+import { canOperateShift, permissions } from "./staff"
 import { canOpenManagement } from "./permissions"
 import PinButton from "./PinDialog"
 import MenuManager from "./MenuManager"
@@ -135,8 +135,8 @@ function Workspace() {
   const [selectedOrder, setSelectedOrder] = useState("")
   const [change, setChange] = useState<{ order: RestaurantOrder; action: CorrectionAction }>()
   const [doneMessage, setDoneMessage] = useState("")
-  // Set when Pedidos opened the Caixa with Receber e finalizar: this order is completed once paid.
-  const [finishAfterPay, setFinishAfterPay] = useState("")
+  // Set when Pedidos sent this order to the Caixa (Receber e finalizar, Salvar e receber): once paid, return to Pedidos, completing it first if asked.
+  const [afterPay, setAfterPay] = useState<{ id: string; finish: boolean }>()
   const correct: Correct = (order, action) => { setDoneMessage(""); setChange({ order, action }) }
   useEffect(() => {
     if (!doneMessage) return
@@ -152,16 +152,21 @@ function Workspace() {
   const repeat = proposal?.previous
   const submitting = useRef(false)
   const pendingId = useRef("")
+  // Salvar e receber: open the Caixa on the order once its save is confirmed.
+  const receiveAfterSave = useRef(false)
 
   function confirmOrder(id: string) {
     if (pendingId.current !== id) return
     pendingId.current = ""
+    const receive = receiveAfterSave.current
+    receiveAfterSave.current = false
+    if (receive) setAfterPay({ id, finish: false })
     setLastCreated(id)
     setShowNewOrder(false)
     setProposal(undefined)
     updateSale("sent")
     setSelectedOrder(id)
-    setActiveView(view => view === "cash" ? "cash" : "orders")
+    setActiveView(view => view === "cash" || receive ? "cash" : "orders")
     setApiError("")
   }
   // The stream can confirm a committed sale even if its POST response was lost.
@@ -192,12 +197,12 @@ function Workspace() {
       return false
     }
   }
-  // Receber e finalizar: recording the payment leaves the revision unchanged, so the order can be completed right after.
-  async function finishPaid(id: string) {
-    setFinishAfterPay("")
+  // Recording the payment leaves the revision unchanged, so the order can be completed right after.
+  async function returnAfterPay(id: string, finish: boolean) {
+    setAfterPay(undefined)
     const number = orders.find(order => order.id === id)?.number
-    if (!await advanceOrder(id)) return
-    setDoneMessage("Pagamento registrado e pedido finalizado · #" + number)
+    if (finish && !await advanceOrder(id)) return
+    setDoneMessage((finish ? "Pagamento registrado e pedido finalizado · #" : "Pagamento registrado · #") + number)
     setSelectedOrder("")
     setActiveView("orders")
     // Back at the top of the queue, where the confirmation shows.
@@ -285,6 +290,8 @@ function Workspace() {
     .map(item => ({ ...item, base: item.prices[source] ?? item.base }))
   const subtotal = draftTotal(draft, items)
   const shipping = orderType === "Delivery"
+  // Salvar e receber: counter, pickup and table orders saved outside the Caixa by whoever runs the open drawer.
+  const canReceiveNow = !terminal && activeView !== "cash" && !shipping && !!cash && !cash.closedAt && canOperateShift(staff, cash.openedBy)
   const total = (Math.round(subtotal * 100) + (shipping ? cents(delivery.fee) ?? 0 : 0)) / 100
   const saveMode = shipping ? rememberMode(profile, delivery, phoneMatch) : null
   const usedLabels = (profile?.addresses ?? []).map(a => a.label.trim().toLowerCase())
@@ -351,6 +358,7 @@ function Workspace() {
     }
     submitting.current = true
     pendingId.current = order.id
+    receiveAfterSave.current = canReceiveNow && (event.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "receive"
     setSavingOrder(true)
     try {
       await createOrderRequest(order)
@@ -379,7 +387,7 @@ function Workspace() {
     { view: "orders", label: "Pedidos" },
     access["kitchen.view"] && { view: "kitchen", label: "Cozinha" },
     { view: "delivery", label: "Entregas" },
-    cashier && { view: "cash", label: "Caixa", open: () => { setSelectedOrder(""); setFinishAfterPay("") } },
+    cashier && { view: "cash", label: "Caixa", open: () => { setSelectedOrder(""); setAfterPay(undefined) } },
     menu.canEdit && { view: "menu", label: "Cardápio" },
     access["stock.manage"] && { view: "stock", label: "Estoque" },
     canOpenManagement(access) && { view: "manager", label: "Gestão" },
@@ -421,12 +429,12 @@ function Workspace() {
           : counter || (cashier && activeView === "cash")
           ? <CashBoard correct={correct} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}
               finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder}
-              finishAfter={!counter && finishAfterPay === selectedOrder ? finishAfterPay : undefined} finishPaid={finishPaid} />
+              afterPay={!counter && afterPay?.id === selectedOrder ? afterPay : undefined} paid={returnAfterPay} />
           : access["kitchen.view"] && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
           : <OrdersBoard correct={correct} reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} access={access}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
-              receive={cashier ? (id, finish) => { setSelectedOrder(id); setFinishAfterPay(finish ? id : ""); setActiveView("cash") } : undefined}
+              receive={cashier ? (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setActiveView("cash") } : undefined}
               openDelivery={() => setActiveView("delivery")}
               create={() => { if (plan.version && delivery.areaVersion === undefined) updateSale({ delivery: locate(plan,delivery) }); setShowNewOrder(true) }} finish={advanceOrder} />}
         <PageFooter>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
@@ -446,7 +454,7 @@ function Workspace() {
         <MenuPicker startDetails={dispatch || !!profile} key={(cartMenu ?? menu).version} menuItems={items} lines={draft}
           update={lines => updateSale({ draft: lines, cartMenu: lines.length ? cartMenu ?? menu : null })} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
           summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", draft.length > 0 && busy > 0 && "Cozinha cheia +" + busy + " min", !shipping && draft.length > 0 && "Pronto ~" + readyAt, shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
-          issue={issue} saving={savingOrder} blocked={!online || stale}
+          issue={issue} saving={savingOrder} blocked={!online || stale} receiveLabel={canReceiveNow ? "Salvar e receber" : undefined}
           close={() => setShowNewOrder(false)}
           notice={<>
             {stale && <Notice severity="warning" role="alert"
