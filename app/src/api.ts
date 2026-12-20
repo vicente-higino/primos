@@ -26,7 +26,7 @@ export function logout() {
 }
 
 import type { Menu, IngredientEntry } from "./catalog"
-import type { NewRestaurantOrder, RestaurantOrder, OrderStatus, Station, StationTaskStatus } from "./domain"
+import type { NewRestaurantOrder, OrderLine, RestaurantOrder, OrderStatus, Station, StationTaskStatus } from "./domain"
 
 const deviceTokenKey = "primos-device-token-v1"
 
@@ -226,6 +226,10 @@ export function publishProduct(version: number, product: unknown) {
 
 export function recordCash(command: CashCommand) {
   return request("/api/cash", { method: "POST", body: JSON.stringify(command) })
+}
+
+export function receiptItems(id: number, signal?: AbortSignal) {
+  return request<{ lines: OrderLine[]; demo: boolean }>("/api/cash/receipts/" + id + "/items", { signal })
 }
 
 export function shiftHistory(before?: number) {

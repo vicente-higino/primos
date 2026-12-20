@@ -1,11 +1,12 @@
 import { z } from "zod"
-import { history, recordCash } from "../cash.ts"
+import { history, receiptItems, recordCash } from "../cash.ts"
 import { dispatch, dispatchMany, manageCourier } from "../delivery.ts"
 import { ordersChanged } from "../live.ts"
 import { cursor, key, method, money, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 
 const historyQuery = z.object({ before: cursor })
+const receiptPath = z.object({ id: z.string().regex(/^\d{1,10}$/).transform(Number).pipe(key) })
 const shift = { shiftId: key, correctionCount: version.optional() }
 const cash = z.discriminatedUnion("action", [
   z.object({ action: z.literal("open"), opening: money }),
@@ -55,6 +56,12 @@ export function registerSettlement(app: Api) {
     const { staff, access } = operator(c, ["cash.operate", "reports.view"])
     const { before } = parse(historyQuery, c.req.query(), "Turno inválido.")
     return c.json(await history(staff, before, access["reports.view"]))
+  })
+  app.get("/api/cash/receipts/:id/items", async c => {
+    const { staff, access } = operator(c, ["cash.operate", "reports.view"])
+    const { id } = parse(receiptPath, c.req.param(), "Recebimento inválido.")
+    const items = await receiptItems(staff, id, access["reports.view"])
+    return items ? c.json(items) : c.json({ error: "Recebimento indisponível." }, 404)
   })
   app.post("/api/cash", async c => {
     const { staff, deviceId, access } = operator(c, ["cash.operate", "cash.allShifts"])

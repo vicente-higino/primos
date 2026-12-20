@@ -2,7 +2,7 @@ import { balance } from "../server/balance.ts"
 import { Prisma } from "../generated/prisma/client.ts"
 import assert from "node:assert/strict"
 import test from "node:test"
-import { cents } from "../src/cash.ts"
+import { cents, courierTotals } from "../src/cash.ts"
 import { permissions } from "../src/staff.ts"
 import { permissionList, resolvePermissions } from "../src/permissions.ts"
 
@@ -61,4 +61,19 @@ test("refunds affect only their original tender and increment the close guard", 
   assert.equal(result.expected.toString(), "90.95")
   assert.equal(result.totals.pix.toString(), "-10.95")
   assert.equal(result.correctionCount, 2)
+})
+
+test("courier totals group settled receipts per courier and method, leaving out reversals and counter receipts", () => {
+  const receipt = (id: number, courier: string | undefined, method: "cash" | "pix" | "card", amount: number, reversed = false) => ({
+    id, orderId: "o" + id, number: String(id), courier, method, amount, tendered: amount, recordedBy: "caixa", refunded: false,
+    completed: true, paidAt: "2026-12-20T20:00:00.000Z", reversal: reversed ? { actor: "gerente", reason: "teste", at: "2026-12-20T21:00:00.000Z" } : null,
+  })
+  const totals = courierTotals([
+    receipt(1, "Ana", "cash", 10.1), receipt(2, "Ana", "pix", 20.2), receipt(3, "Bruno", "cash", 45),
+    receipt(4, "Ana", "cash", 0.1), receipt(5, "Bruno", "card", 5, true), receipt(6, undefined, "cash", 99),
+  ])
+  assert.deepEqual(totals, [
+    { courier: "Bruno", count: 1, total: 4500, methods: { cash: 4500 } },
+    { courier: "Ana", count: 3, total: 3040, methods: { cash: 1020, pix: 2020 } },
+  ])
 })

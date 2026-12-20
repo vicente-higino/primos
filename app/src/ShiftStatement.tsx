@@ -1,10 +1,10 @@
 import SearchField from "./SearchField"
 import { useEffect, useState } from "react"
-import { shiftHistory } from "./api"
-import { cents, methods, type CashCommand, type Drawer, type MovementKind, type Receipt } from "./cash"
+import { receiptItems, shiftHistory } from "./api"
+import { cents, courierTotals, methods, type CashCommand, type Drawer, type MovementKind, type Receipt } from "./cash"
 import { money } from "./ticketLabels"
 import { TicketLine } from "./Ingredients"
-import type { RestaurantOrder } from "./domain"
+import type { OrderLine, RestaurantOrder } from "./domain"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
@@ -14,6 +14,29 @@ const note = "block font-normal text-muted mt-1"
 
 const time = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 const labels = { deposit: "Suprimento", withdrawal: "Sangria" }
+
+const itemList = "m-0 max-h-[30dvh] overflow-auto overscroll-contain border-0 border-y border-solid border-rule p-0 py-2"
+
+function Lines({ lines, demo }: { lines: OrderLine[]; demo: boolean }) {
+  return <ul className={itemList} aria-label="Itens do pedido">{lines.map(l => <TicketLine key={l.id} line={l} demo={demo} />)}</ul>
+}
+
+/** Items of a receipt's order that is no longer in the live list, read from the server. */
+function StoredItems({ id }: { id: number }) {
+  const [items, setItems] = useState<{ lines: OrderLine[]; demo: boolean } | "loading" | "failed">("loading")
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const request = new AbortController()
+    receiptItems(id, request.signal).then(setItems, () => { if (!request.signal.aborted) setItems("failed") })
+    return () => request.abort()
+  }, [id, attempt])
+  if (items === "loading") return <p role="status" className="text-muted">Carregando itens…</p>
+  if (items === "failed") return <div className="flex flex-wrap items-center justify-between gap-3">
+    <p role="alert" className="text-danger">Não foi possível carregar os itens.</p>
+    <Button onClick={() => { setItems("loading"); setAttempt(n => n + 1) }}>Tentar novamente</Button>
+  </div>
+  return <Lines {...items} />
+}
 
 type Edit = { submit: (command: CashCommand) => Promise<boolean>; disabled: boolean }
 
@@ -67,16 +90,13 @@ export function Statement({ drawer, edit, historical, orders = [] }: { drawer: D
   const cancel = () => setTarget(undefined)
   const [opened, setOpened] = useState<number>()
   const open = drawer.receipts.find(row => row.id === opened)
-  const paid = open && orders.find(o => o.number === open.number)
+  const paid = open && orders.find(o => o.id === open.orderId)
   const close = () => { setOpened(undefined); setTarget(undefined) }
   const effective = drawer.receipts.filter(r => !r.reversal)
   const count = effective.length
-  const collected = new Map<string, number>()
-  for (const row of effective) {
-    if (!row.courier) continue
-    const key = row.courier + " · " + methods[row.method]
-    collected.set(key, (collected.get(key) ?? 0) + Math.round(row.amount * 100))
-  }
+  const couriers = courierTotals(drawer.receipts)
+  const [courier, setCourier] = useState<string>()
+  const listed = courier ? receipts.filter(r => r.courier === courier) : receipts
   const row = (tone = "") => `${ledgerLine} ${tone}`
   return <section className={`${panel} scroll-mt-3`} id="statement" tabIndex={-1}>
     {historical && <a className="mb-3.5 hidden min-h-12 items-center font-semibold text-ok max-[760px]:flex" href={"#turno-" + drawer.id}>Voltar à lista de turnos</a>}
@@ -106,19 +126,27 @@ export function Statement({ drawer, edit, historical, orders = [] }: { drawer: D
     {drawer.refunds.map((r, index) => <div key={index} className={ledgerLine}>
       <div>#{r.number} · {methods[r.method]} · {r.reason}<small className={note}>{r.actor} · {time(r.at)}</small></div><b>− {money(r.amount)}</b>
     </div>)}
-    {collected.size > 0 && <>
+    {couriers.length > 0 && <>
       <h3>Acertos por motoboy</h3>
-      {[...collected].map(([label, amount]) => <div className={ledgerLine} key={label}>
-        <span>{label}</span><b>{money(amount / 100)}</b>
-      </div>)}
+      <div role="group" aria-label="Filtrar recebimentos por motoboy" className="grid gap-1.5">
+        {couriers.map(row => <Button key={row.courier} type="button" aria-pressed={row.courier === courier}
+          className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere] aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
+          onClick={() => setCourier(row.courier === courier ? undefined : row.courier)}>
+          <span>{row.courier} · {row.count} {row.count === 1 ? "entrega" : "entregas"}
+            <small className="block font-normal opacity-80">{(["cash", "pix", "card"] as const).filter(m => row.methods[m])
+              .map(m => methods[m] + " " + money(row.methods[m]! / 100)).join(" · ")}</small></span>
+          <strong className="whitespace-nowrap">{money(row.total / 100)}</strong>
+        </Button>)}
+      </div>
     </>}
-    <h3>Recebimentos ({count})</h3>
+    <h3>{courier ? `Recebimentos · ${courier} (${listed.length})` : `Recebimentos (${count})`}</h3>
+    {courier && <Button className="mb-3" onClick={() => setCourier(undefined)}>Mostrar todos</Button>}
     {!drawer.receipts.length && <p>Nenhum recebimento registrado.</p>}
     {(drawer.receipts.length > 5 || search) && target === undefined &&
       <SearchField className="mb-3" label="Buscar recebimento por pedido" value={search} update={setSearch} />}
-    {search && !receipts.length && <p role="status">Nenhum recebimento encontrado.</p>}
+    {search && !listed.length && <p role="status">Nenhum recebimento encontrado.</p>}
     <div className="grid gap-1.5">
-      {receipts.map(row => <Button key={row.id} type="button" onClick={() => setOpened(row.id)}
+      {listed.map(row => <Button key={row.id} type="button" onClick={() => setOpened(row.id)}
         className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere]">
         <span>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}
           <small className="block font-normal text-muted">{row.reversal ? "Estornado · " + row.reversal.reason : row.refunded ? "Com reembolso" : row.recordedBy + " · " + time(row.paidAt)}</small></span>
@@ -137,9 +165,7 @@ export function Statement({ drawer, edit, historical, orders = [] }: { drawer: D
           {open.method === "cash" && " · Recebido " + money(open.tendered) + " · Troco " + money(open.tendered - open.amount)}</p>
         {open.reversal && <p className="text-accent">Estornado · {open.reversal.reason}<small className={note}>{open.reversal.actor} · {time(open.reversal.at)}</small></p>}
         {open.refunded && <p className="text-muted">Com reembolso registrado.</p>}
-        {paid ? <ul className="m-0 max-h-[30dvh] overflow-auto overscroll-contain border-0 border-y border-solid border-rule p-0 py-2">
-          {paid.lines.map(l => <TicketLine key={l.id} line={l} demo={paid.id.startsWith("demo-")} />)}</ul>
-          : <p className="text-muted">Itens indisponíveis nesta tela.</p>}
+        {paid ? <Lines lines={paid.lines} demo={paid.id.startsWith("demo-")} /> : <StoredItems key={open.id} id={open.id} />}
         {edit && !open.reversal && !open.refunded && (target === open.id
           ? <Correction key={String(open.completed)} drawer={drawer} receipt={open} edit={edit} cancel={close} />
           : <Button color="error" className="justify-self-end" disabled={edit.disabled || target !== undefined}

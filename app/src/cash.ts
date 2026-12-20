@@ -35,6 +35,7 @@ export type Receipt = {
   refunded: boolean
   courier?: string
   id: number
+  orderId: string
   completed: boolean
   reversal: { actor: string; reason: string; at: string } | null
   number: string
@@ -42,6 +43,23 @@ export type Receipt = {
   amount: number
   tendered: number
   paidAt: string
+}
+
+export type CourierTotal = { courier: string; count: number; total: number; methods: Partial<Record<Method, number>> }
+
+/** Settled courier collections in a shift, per courier, in centavos. Reversed receipts are left out. */
+export function courierTotals(receipts: Receipt[]): CourierTotal[] {
+  const rows = new Map<string, CourierTotal>()
+  for (const row of receipts) {
+    if (!row.courier || row.reversal) continue
+    const units = Math.round(row.amount * 100)
+    const entry = rows.get(row.courier) ?? { courier: row.courier, count: 0, total: 0, methods: {} }
+    entry.count++
+    entry.total += units
+    entry.methods[row.method] = (entry.methods[row.method] ?? 0) + units
+    rows.set(row.courier, entry)
+  }
+  return [...rows.values()].sort((a, b) => b.total - a.total || a.courier.localeCompare(b.courier, "pt-BR"))
 }
 
 export type Drawer = {

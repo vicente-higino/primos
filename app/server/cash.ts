@@ -5,6 +5,7 @@ import { Prisma } from "../generated/prisma/client.ts"
 import { cents, type Drawer } from "../src/cash.ts"
 import { canOperateShift, permissions, type Employee } from "../src/staff.ts"
 import { db } from "./db.ts"
+import { orderItems } from "./orders.ts"
 
 export class CashError extends Error {}
 
@@ -28,7 +29,7 @@ function statement(shift: Statement): Drawer {
   const receipts = shift.payments.map(row => ({
     recordedBy: row.recordedBy ?? shift.openedBy,
     refunded: row._count.refunds > 0, courier: row.order.delivery?.collection !== "prepaid" ? row.order.delivery?.courier?.name : undefined,
-    id: row.id, number: row.order.number, completed: row.order.status === "completed",
+    id: row.id, orderId: row.orderId, number: row.order.number, completed: row.order.status === "completed",
     reversal: row.reversedAt && row.reversedBy && row.reversalReason
       ? { actor: row.reversedBy, reason: row.reversalReason, at: row.reversedAt.toISOString() } : null,
     method: row.method, amount: row.amount.toNumber(), tendered: row.tendered.toNumber(), paidAt: row.paidAt.toISOString(),
@@ -64,6 +65,20 @@ export async function history(staff: Employee, before?: number, reports = false)
     orderBy: { id: "desc" }, take: 11, include: details,
   })
   return { shifts: rows.slice(0, 10).map(statement), more: rows.length > 10 }
+}
+
+/**
+ * Items of the order behind one receipt, for the shifts this employee may already read:
+ * any shift with cash.allShifts or reports.view, otherwise the open shift and their own.
+ */
+export async function receiptItems(staff: Employee, paymentId: number, reports = false) {
+  const row = await db.payment.findUnique({ where: { id: paymentId },
+    select: { orderId: true, shift: { select: { openedBy: true, closedAt: true } } } })
+  if (!row) return null
+  const all = reports || permissions(staff)["cash.allShifts"]
+  if (!all && row.shift.closedAt && row.shift.openedBy !== staff.login) return null
+  const lines = await orderItems(row.orderId)
+  return lines && { lines, demo: row.orderId.startsWith("demo-") }
 }
 
 export async function recordCash(body: Record<string, unknown>, staff: Employee, deviceId: string) {

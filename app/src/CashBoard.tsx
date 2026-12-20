@@ -35,8 +35,13 @@ function Payment({ order, shiftId, submit, couriers, finishing, unpaid }: { cour
     const batch = courierSettlement(unpaid, courierId)
     const total = batch.reduce((sum, o) => sum + Math.round(o.total * 100), 0) / 100
     const floats = batch.reduce((sum, o) => sum + Math.round((o.delivery!.changeFloat ?? 0) * 100), 0)
+    const cash = batch.filter(o => o.delivery!.collection === "cash").reduce((sum, o) => sum + Math.round(o.total * 100), 0)
     const single = <Button type="submit" variant={batch.length > 1 ? "outlined" : "contained"} color="primary">
       {batch.length > 1 ? "Acertar só #" + order.number : "Confirmar acerto"} · {money(order.total)}</Button>
+    const handed = (o: RestaurantOrder) => [
+      o.delivery!.tendered != null && "Recebido " + money(o.delivery!.tendered) + " · Troco " + money(o.delivery!.tendered - o.total),
+      !!o.delivery!.changeFloat && "Troco levado " + money(o.delivery!.changeFloat),
+    ].filter(Boolean).join(" · ")
     return <form className={stack} onSubmit={e => {
       e.preventDefault()
       void submit({ action: "pay", revision: order.revision, orderId: order.id, method: collection, courierId, shiftId, tendered: tendered?.toFixed(2) })
@@ -48,11 +53,14 @@ function Payment({ order, shiftId, submit, couriers, finishing, unpaid }: { cour
       {batch.length > 1 ? <>
         <div className="grid gap-1 border-0 border-t border-solid border-rule pt-3" aria-label="Entregas para acerto">
           <b>{batch.length} entregas para acerto</b>
-          {batch.map(o => <div key={o.id} className={ledgerLine}><span>#{o.number} · {methods[o.delivery!.collection as Method]}</span><span>{money(o.total)}</span></div>)}
+          {batch.map(o => <div key={o.id} className={ledgerLine}>
+            <span>#{o.number} · {methods[o.delivery!.collection as Method]} · {o.customer}{handed(o) && <small className="block text-muted">{handed(o)}</small>}</span>
+            <span>{money(o.total)}</span></div>)}
           {(["cash", "pix", "card"] as const).map(method => {
             const sum = batch.filter(o => o.delivery!.collection === method).reduce((s, o) => s + Math.round(o.total * 100), 0)
             return sum > 0 && <div key={method} className={ledgerLine}><b>{methods[method]}</b><b>{money(sum / 100)}</b></div>
           })}
+          {cash + floats > 0 && <div className={ledgerLine}><b>Dinheiro a conferir com o motoboy</b><strong>{money((cash + floats) / 100)}</strong></div>}
         </div>
         <Button type="button" variant="contained" color="primary" onClick={() => void submit({ action: "settle", shiftId, courierId,
           orders: batch.map(o => ({ orderId: o.id, revision: o.revision ?? 0 })) })}>Acertar todas · {money(total)}</Button>
@@ -118,6 +126,18 @@ function Items({ order }: { order: RestaurantOrder }) {
 }
 
 /** Edit and cancel for one order; cancel is kept apart as a destructive action. */
+type Pending = { courierId: number; name: string; batch: RestaurantOrder[]; total: number }
+
+/** Delivered orders each courier still has to settle, largest first. */
+function pendingSettlements(unpaid: RestaurantOrder[], couriers: Courier[]): Pending[] {
+  const ids = new Set(unpaid.flatMap(o => o.delivery?.courierId ? [o.delivery.courierId] : []))
+  return [...ids].map(courierId => {
+    const batch = courierSettlement(unpaid, courierId)
+    return { courierId, batch, name: couriers.find(c => c.id === courierId)?.name ?? "Motoboy " + courierId,
+      total: batch.reduce((sum, o) => sum + Math.round(o.total * 100), 0) }
+  }).filter(p => p.batch.length).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"))
+}
+
 function OrderActions({ order, access, open, disabled = false }: {
   order: RestaurantOrder; access: Access; open: (action: CorrectionAction) => void; disabled?: boolean
 }) {
@@ -142,7 +162,7 @@ function OrderList({ label, orders, selected, choose, detail, amount = o => o.to
         className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere] aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
         onClick={() => choose(order.id === selected ? "" : order.id)}>
         <span>#{order.number} · {order.customer}
-          <small className="block font-normal opacity-80">{typeLabels[order.orderType]}{detail && " · " + detail(order)}</small></span>
+          <small className="block font-normal opacity-80">{typeLabels[order.orderType]}{detail?.(order) && " · " + detail(order)}</small></span>
         <strong className="whitespace-nowrap">{money(amount(order))}</strong>
       </Button>)}
       {!orders.length && <p className="text-muted">Nenhum pedido encontrado.</p>}
@@ -170,6 +190,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
   const unpaid = orders.filter(order => !order.paid && canCollect(order.delivery))
   const matches = unpaid.filter(order => normalize("#" + order.number + " " + order.customer).includes(normalize(search)))
   const current = unpaid.find(order => order.id === selected)
+  const pending = pendingSettlements(unpaid, couriers)
   const active = drawer && !drawer.closedAt ? drawer : null
   const access = permissions(staff)
   const canOperate = active && canOperateShift(staff, active.openedBy)
@@ -234,9 +255,26 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
               : canOperate ? <>
                 <Typography variant="h2">Receber pedido</Typography>
                 {!unpaid.length ? <p>Nenhum recebimento disponível no caixa.</p> : <>
+                  {pending.length > 0 && <div className="grid gap-1.5">
+                    <p className="text-[.94rem] font-semibold">Acertos pendentes</p>
+                    <div role="group" aria-label="Acertos pendentes" className="grid gap-1.5">
+                      {pending.map(p => <Button type="button" key={p.courierId}
+                        className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere]"
+                        onClick={() => { setSelected(p.batch[0].id); setOtherId(""); setNotice(""); setError("") }}>
+                        <span>{p.name} · {p.batch.length} {p.batch.length === 1 ? "entrega" : "entregas"}
+                          <small className="block font-normal opacity-80">{(["cash", "pix", "card"] as const).flatMap(m => {
+                            const sum = p.batch.filter(o => o.delivery!.collection === m).reduce((s, o) => s + Math.round(o.total * 100), 0)
+                            return sum ? [methods[m] + " " + money(sum / 100)] : []
+                          }).join(" · ")}</small></span>
+                        <strong className="whitespace-nowrap">{money(p.total / 100)}</strong>
+                      </Button>)}
+                    </div>
+                  </div>}
                   {(dedicated || search || unpaid.length > 5) && <SearchField label="Buscar por número ou nome" value={search}
                     update={value => { setSearch(value); setSelected(""); setNotice(""); setError("") }} />}
                   <OrderList label="Pedidos a receber" orders={matches} selected={current?.id} amount={amountDue}
+                    detail={o => o.delivery?.courierId && o.delivery.collection !== "prepaid"
+                      ? "Acerto · " + (couriers.find(c => c.id === o.delivery!.courierId)?.name ?? "motoboy") : ""}
                     choose={id => { setSelected(id); setOtherId(""); setNotice(""); setError("") }} />
                   {current && <Modal aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>
                     <div className="grid gap-4">

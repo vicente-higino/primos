@@ -17,8 +17,13 @@ const delivered = (number, collection, total, state = "delivered") => ({
     state, version: 3, courierId: 1, tendered: collection === "cash" ? total + 10 : null, events: [] },
 })
 const orders = [delivered(21, "cash", 40), delivered(22, "pix", 30), delivered(23, "card", 25), delivered(24, "cash", 50, "dispatched")]
+// Settled earlier in the shift: two by Ana, one reversed, and a counter sale. Order "old" is not in the live list.
+const receipt = (id, orderId, method, amount, courier, reversal = null) => ({ id, orderId, number: String(id), method, amount, tendered: amount, courier,
+  recordedBy: "caixa", refunded: false, completed: true, paidAt: new Date(clock).toISOString(), reversal })
+const receipts = [receipt(11, "old", "cash", 42.5, "Ana Teste"), receipt(12, "old2", "pix", 18, "Ana Teste"),
+  receipt(13, "old3", "card", 9, "Ana Teste", { actor: "gerente", reason: "Teste", at: new Date(clock).toISOString() }), receipt(14, "old4", "cash", 12)]
 const drawer = { id: 7, openedBy: "caixa", openedAt: new Date(clock).toISOString(), opening: 100, totals: { cash: 0, pix: 0, card: 0 },
-  expected: 100, refunds: [], receipts: [], correctionCount: 0, movements: [], deposits: 0, withdrawals: 0 }
+  expected: 100, refunds: [], receipts, correctionCount: 0, movements: [], deposits: 0, withdrawals: 0, closedAt: null, closedBy: null, counted: null, difference: null }
 const staff = { login: "caixa", role: { id: 1, name: "Gerente" }, permissions: permissionList }
 
 createRoot(document.getElementById("root")).render(
@@ -26,7 +31,7 @@ createRoot(document.getElementById("root")).render(
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
     <ThemeProvider theme={theme}>
       <LiveContext.Provider value={{ online: true, clock, couriers }}>
-        <CashBoard couriers={couriers} orders={orders} finished={[]} drawer={drawer} staff={staff} initialOrder="d22"
+        <CashBoard couriers={couriers} orders={orders} finished={[]} drawer={drawer} staff={staff} initialOrder={new URLSearchParams(location.search).get("order") ?? "d22"}
           correct={() => {}} />
       </LiveContext.Provider>
     </ThemeProvider>

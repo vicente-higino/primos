@@ -129,6 +129,12 @@ export async function ordersOnDay(day: string, deliveryOnly = false, offset = 0)
   return { orders: listed(rows.slice(0, historyPage)), more: rows.length > historyPage }
 }
 
+/** The items of one order, as the ticket shows them. Caixa reads them for receipts outside the live list. */
+export async function orderItems(id: string) {
+  const row = await db.order.findUnique({ where: { id }, include })
+  return row ? present(row).lines : null
+}
+
 /** A customer's most recent orders, for Clientes and Repetir pedido. */
 export async function customerOrders(customerId: number, deliveryOnly = false) {
   return listed(await db.order.findMany({ where: { customerId, ...(deliveryOnly ? { delivery: { isNot: null } } : {}) }, include: detailed, orderBy: newest, take: 30 }))
