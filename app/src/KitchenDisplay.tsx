@@ -1,5 +1,5 @@
 import FullscreenButton from "./FullscreenButton"
-import { dependencies } from "./kitchen"
+import { dependencies, kitchenLines } from "./kitchen"
 import { TicketLine } from "./Ingredients"
 import KitchenIngredients from "./KitchenIngredients"
 import { pinnedFor, useIngredientList } from "./queuePicks"
@@ -25,6 +25,7 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
   const task = order.stationTasks.find(item => item.station === station)
   if (!task || task.status === "ready") return null
   const started = task.status === "preparing"
+  const lines = kitchenLines(order.lines, station)
   const waiting = dependencies(order, station).map(name => stationNames[name])
   const remaining = timeUntil(order.promisedAt, clock)
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
@@ -59,7 +60,8 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
       <span>Há {elapsedMinutes(order.createdAt, clock)} min</span>
     </div>
     <ul className="mt-3 mb-auto border-0 border-t border-dashed border-rule p-0 py-3.5">
-      {order.lines.filter(line => line.stations.includes(station)).map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} kitchen pinned={pinned} />)}
+      {!lines.length && <li>Conferir alteração · sem novos itens para preparar.</li>}
+      {lines.map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} kitchen pinned={pinned} />)}
     </ul>
     {error && <p className="text-danger" role="alert">Não foi possível atualizar. Confira a fila e tente novamente.</p>}
     {!readOnly && <Button variant="contained" color={started ? "success" : "primary"} disabled={!online || saving || waiting.length > 0}

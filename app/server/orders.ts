@@ -19,6 +19,7 @@ import { db } from "./db.ts"
 import { rememberCustomer } from "./customers.ts"
 import { learn, partsOf } from "./entrances.ts"
 import { kitchenLoad } from "./load.ts"
+import { kitchenLines } from "../src/kitchen.ts"
 import { kitchenDelay } from "../src/times.ts"
 import type { Access } from "../src/permissions.ts"
 
@@ -71,8 +72,9 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
     id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined,
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
-    lines: row.lines.map(({ id, name, quantity, notes, stations, parts, productId, choices }) =>
-      ({ id, name, quantity, stations, changes: choices as Record<string, string> | undefined ?? undefined, productId: productId ?? undefined, ...(Array.isArray(parts) ? { parts: parts.filter(isPart) } : {}), ...(notes === null ? {} : { notes }) })),
+    lines: row.lines.map(({ id, name, quantity, notes, stations, parts, productId, choices, prepared }) =>
+      ({ id, name, quantity, stations, prepared: prepared as OrderLine["prepared"] ?? undefined,
+        changes: choices as Record<string, string> | undefined ?? undefined, productId: productId ?? undefined, ...(Array.isArray(parts) ? { parts: parts.filter(isPart) } : {}), ...(notes === null ? {} : { notes }) })),
   }
 }
 
@@ -150,7 +152,7 @@ function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {
 export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
   return {
     ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined,
-    lines: order.lines.filter(line => line.stations.includes(station)),
+    lines: kitchenLines(order.lines, station),
     stationTasks: order.stationTasks.filter(task => station === "Packing" || task.station === station),
   }
 }
@@ -348,6 +350,7 @@ type Operator = { actor: string; deviceId: string }
 // Retire obsolete tickets without deleting their events. Unchanged stations keep their work.
 async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: RestaurantOrder["lines"], audit: Operator) {
   const tickets = await tx.stationTask.findMany({ where: { orderId } })
+  const prepared: Partial<Record<Station, number>>[] = lines.map(() => ({}))
   for (const station of stations) {
     const old = tickets.find(t => t.station === station)
     const work = (items: RestaurantOrder["lines"]) => items.filter(l => l.stations.includes(station))
@@ -357,11 +360,31 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
       if (old?.active) await tx.stationTask.update({ where: { orderId_station: { orderId, station } }, data: { active: false } })
       continue
     }
+    // Edits can rebuild line IDs, split a line or combine identical portions. Match
+    // the accepted recipe and instructions, spending each finished unit at most once.
+    const finished = before.lines.filter(l => l.stations.includes(station)).map(line => ({
+      line, left: old?.active && old.status === "ready" ? line.quantity : line.prepared?.[station] ?? 0,
+    }))
+    for (const [index, line] of lines.entries()) {
+      if (!line.stations.includes(station)) continue
+      let done = 0
+      for (const previous of finished) {
+        if (!previous.left || previous.line.productId !== line.productId || previous.line.name !== line.name ||
+          (previous.line.notes ?? "") !== (line.notes ?? "") || !isDeepStrictEqual(previous.line.changes, line.changes) ||
+          !isDeepStrictEqual(previous.line.parts, line.parts)) continue
+        const units = Math.min(previous.left, line.quantity - done)
+        previous.left -= units
+        done += units
+        if (done === line.quantity) break
+      }
+      if (done) prepared[index][station] = done
+    }
     if (old?.active && isDeepStrictEqual(work(before.lines), next) && station !== "Packing") continue
     const data = { active: true, status: "pending" as const,
       events: { create: { ...audit, fromStatus: old?.status, toStatus: "pending" as const } } }
     await tx.stationTask.upsert({ where: { orderId_station: { orderId, station } }, update: data, create: { orderId, station, ...data } })
   }
+  return prepared
 }
 
 export function correctOrder(body: Record<string, unknown> & { details?: OrderDetails }, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false, approvedBy?: string) {
@@ -494,10 +517,10 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       await returnConsumed(tx, audit, orderId, units, "Devolvido no cancelamento · " + reason)
     }
     if (priced) {
-      await reroute(tx, orderId, before, priced.lines, audit)
+      const prepared = await reroute(tx, orderId, before, priced.lines, audit)
       await tx.orderLine.deleteMany({ where: { orderId } })
       await tx.orderLine.createMany({ data: priced.lines.map(({ changes, ...line }, position) =>
-        ({ ...line, orderId, position, choices: changes })) })
+        ({ ...line, orderId, position, choices: changes, prepared: prepared[position] })) })
     }
     if (row.delivery && action !== "refund") {
       const job = row.delivery

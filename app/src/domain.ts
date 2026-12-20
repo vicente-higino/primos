@@ -14,6 +14,8 @@ export interface StationTask {
 }
 
 export interface OrderLine {
+  /** Units carried over from earlier revisions, never part of a new order request. */
+  prepared?: Partial<Record<Station, number>>
   productId?: string
   id: string
   name: string

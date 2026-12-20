@@ -2,7 +2,9 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { audit, isolated, setup, sale } from "./operations.ts"
 import { db } from "../server/db.ts"
-import { saveOrder, correctOrder, changeOrder, restoreDemoOrders } from "../server/orders.ts"
+import { saveOrder, correctOrder, changeOrder, restoreDemoOrders, stationQueue, listOrders } from "../server/orders.ts"
+import { kitchenLines } from "../src/kitchen.ts"
+import { demand } from "../src/recipes.ts"
 import { changeInventory, inventory } from "../server/inventory.ts"
 import { stockMenu } from "../server/stock.ts"
 import { available } from "../src/recipes.ts"
@@ -43,6 +45,14 @@ test("reservations, last unit race, corrections, consumption, receipts and count
     await assert.rejects(correctOrder(ready,audit,false,await sale(2)))
     await assert.rejects(correctOrder(ready,audit,true,await sale(2),true))
     await correctOrder(ready,audit,true,await sale(2))
+    const reopened = (await listOrders()).find(o => o.id === prev.id)!
+    assert.equal(reopened.lines[0].quantity, 2)
+    for (const { station } of prev.stationTasks) {
+      const ticket = (await stationQueue(station)).find(o => o.id === prev.id)!
+      assert.deepEqual(ticket.lines.map(l => l.quantity), [1])
+      assert.deepEqual(kitchenLines(reopened.lines, station).map(l => l.quantity), [1])
+      assert.deepEqual(demand([reopened], station), demand([ticket], station))
+    }
     assert.equal((await item()).reserved,initial)
     assert.equal((await db.order.findUniqueOrThrow({where:{id:prev.id}})).status,"preparing")
     await correctOrder({...ready,status:"preparing",revision:1},audit,true,await sale())

@@ -1,4 +1,5 @@
 import type { RestaurantOrder } from "../../src/domain.ts"
+import { kitchenLines } from "../../src/kitchen.ts"
 import { kitchenLoad } from "../load.ts"
 import { deliveryPlan } from "../areas.ts"
 import { drawer } from "../cash.ts"
@@ -7,7 +8,7 @@ import { listOrders, stationQueue } from "../orders.ts"
 import type { Api } from "./context.ts"
 
 export function kitchenView(order: RestaurantOrder) {
-  return { ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined }
+  return { ...order, lines: kitchenLines(order.lines), contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined }
 }
 
 export function courierView(order: RestaurantOrder): RestaurantOrder {

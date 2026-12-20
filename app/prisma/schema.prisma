@@ -104,6 +104,7 @@ model Order {
 }
 
 model OrderLine {
+  prepared Json?
   choices Json?
   productId String?
   id       String    @id

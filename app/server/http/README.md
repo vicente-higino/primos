@@ -50,3 +50,5 @@ For `POST /api/orders` and corrections, groups with `max > 1` use `#<optionId>` 
 ### Access and validation
 
 After pairing, preserve Authorization Bearer device authentication, X-Staff-Session, terminalAllows and station restrictions. Never accept actor identity from a payload. Preserve JSON error envelopes, no-store headers, the 1,000,000-byte streamed body cap, authentication failures (401/403/428), throttling (429), invalid inputs (400), missing resources (404), state conflicts (409) and service failures (500/503). Keep authorization and business checks in the existing services. Each route has a single body reader and emits live changes only after commit.
+
+Order snapshots may carry `lines[].prepared` quantities by station for revised orders. Station devices receive only outstanding units at their station. The server computes carried quantities, ignoring any such fields in order drafts.

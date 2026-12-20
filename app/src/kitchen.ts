@@ -1,4 +1,17 @@
-import type { RestaurantOrder, Station } from "./domain.ts"
+import type { OrderLine, RestaurantOrder, Station } from "./domain.ts"
+
+/** Keep the sale intact. Kitchen projections exclude units finished before the last edit. */
+export function kitchenLines(lines: OrderLine[], station?: Station): OrderLine[] {
+  return lines.flatMap(line => {
+    if (station && !line.stations.includes(station)) return []
+    if (!line.prepared) return [line]
+    const done = station ? line.prepared[station] ?? 0
+      : Math.min(...line.stations.map(s => line.prepared?.[s] ?? 0))
+    if (done >= line.quantity) return []
+    const prepared = station ? undefined : Object.fromEntries(line.stations.map(s => [s, (line.prepared?.[s] ?? 0) - done]))
+    return [{ ...line, quantity: line.quantity - done, prepared }]
+  })
+}
 
 export function dependencies(order: RestaurantOrder, station: Station) {
   return station === "Packing"

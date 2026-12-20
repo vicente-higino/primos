@@ -326,8 +326,10 @@ export function demand(orders: RestaurantOrder[], station?: Station) {
         if (!part.amount || (station && station !== "Packing" && part.station !== station)) continue
         // Packing checks the full contents. Production counts only unfinished work.
         if (station !== "Packing" && finished.has(part.station)) continue
+        const quantity = line.quantity - (line.prepared?.[station ?? part.station] ?? 0)
+        if (quantity <= 0) continue
         const key = part.name + " (" + part.unit + ")"
-        totals.set(key, (totals.get(key) ?? 0) + part.amount * line.quantity)
+        totals.set(key, (totals.get(key) ?? 0) + part.amount * quantity)
       }
     }
   }
