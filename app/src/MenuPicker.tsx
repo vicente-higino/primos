@@ -87,7 +87,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       if (max > 1) {
         const count = group.options.reduce((sum, option) => sum + Number(line.changes["#" + option.id] ?? 0), 0)
         return <fieldset key={group.label} className="my-3 min-w-0 border border-solid border-rule px-3 py-2">
-          <legend className="px-[5px] font-bold" aria-live="polite">{group.label} · {count}/{max} {min > 0 ? "(mín. " + min + ")" : "(opcional)"}</legend>
+          <legend className={`px-[5px] font-bold ${count < min ? "text-danger" : ""}`} aria-live="polite">{group.label} · {count}/{max} {min > 0 ? "(mín. " + min + ")" : "(opcional)"}</legend>
           {group.extraPrice !== undefined && max > min && <small className={hint}>
             {min > 0 && (min + (min === 1 ? " incluso" : " inclusos") + " · ")}+{money(group.extraPrice)} por unidade extra
           </small>}
@@ -96,10 +96,15 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
             const key = "#" + option.id
             if (group.extraPrice !== undefined) {
               const units = Number(line.changes[key] ?? 0)
+              // Tapping the name moves every unit of the group to this option, so a swap is one tap instead of − then +.
+              const target = Math.min(max, Math.max(count, min, 1))
+              const swap = () => chooseAll(Object.fromEntries(group.options.map(other => ["#" + other.id, other === option ? String(target) : ""])))
               return <div className={`${optionRow} flex flex-wrap items-center justify-between gap-2 font-semibold`} key={key}>
-                <span>{option.label}{option.stockOut && " · esgotado"}
+                <button type="button" aria-label={"Trocar para " + option.label} disabled={option.stockOut || units === target && count === target}
+                  onClick={swap} className="-my-1 min-h-12 min-w-0 flex-[1_1_120px] cursor-pointer touch-manipulation rounded-md border-0 bg-transparent px-0 py-1 text-left font-[inherit] text-[inherit] disabled:cursor-default">
+                  {option.label}{option.stockOut && " · esgotado"}
                   {option.price > 0 && <small className={hint}>+{money(option.price)} por unidade</small>}
-                </span>
+                </button>
                 <Stepper className="ml-auto" value={units} name={option.label} canDecrease={units > 0} canIncrease={!option.stockOut && count < max}
                   decrease={() => choose(key, units > 1 ? String(units - 1) : "")} increase={() => choose(key, String(units + 1))} />
               </div>
@@ -297,7 +302,7 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
             </div>
             {!open && instructions && <p className="text-warning">{instructions}</p>}
             {!open && line.notes && <p>{line.notes}</p>}
-            {missing.length > 0 && <Button variant="text" color="error" className="block px-0 py-1 text-left" type="button" onClick={() => edit(line.id)}>Escolha: {missing.join(", ")}</Button>}
+            {!open && missing.length > 0 && <Button variant="text" color="error" className="block px-0 py-1 text-left" type="button" onClick={() => edit(line.id)}>Escolha: {missing.join(", ")}</Button>}
             {open && <Options menuItems={menuItems} line={line} update={replace} />}
           </section>
         })}
