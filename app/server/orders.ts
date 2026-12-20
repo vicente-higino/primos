@@ -3,7 +3,7 @@ import { missingRemovals, usesOut } from "../src/stock.ts"
 import { isDeepStrictEqual } from "node:util"
 import { randomUUID } from "node:crypto"
 import { balance } from "./balance.ts"
-import { cents, refundParts } from "../src/cash.ts"
+import { cents, methods, refundParts } from "../src/cash.ts"
 import { activeReceipts, fullyPaid, receiptSummary } from "./receipts.ts"
 import { deliveryPlan } from "./areas.ts"
 import { quote } from "../src/areas.ts"
@@ -24,6 +24,9 @@ import { kitchenLoad } from "./load.ts"
 import { kitchenLines } from "../src/kitchen.ts"
 import { kitchenDelay } from "../src/times.ts"
 import type { Access } from "../src/permissions.ts"
+
+import { enqueue, kitchenTickets, packingTicket, receiptTicket } from "./printing/tickets.ts"
+import { money } from "../src/ticketLabels.ts"
 
 type Audit = { actor?: string; deviceId: string }
 type Tx = Prisma.TransactionClient
@@ -78,6 +81,10 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
       ({ id, name, quantity, stations, prepared: prepared as OrderLine["prepared"] ?? undefined,
         changes: choices as Record<string, string> | undefined ?? undefined, productId: productId ?? undefined, ...(Array.isArray(parts) ? { parts: parts.filter(isPart) } : {}), ...(notes === null ? {} : { notes }) })),
   }
+}
+
+export async function printableOrder(tx: Tx, id: string) {
+  return present(await tx.order.findUniqueOrThrow({ where: { id }, include }))
 }
 
 const newest = [{ createdAt: "desc" }, { number: "desc" }] satisfies Prisma.OrderOrderByWithRelationInput[]
@@ -211,8 +218,9 @@ async function payOnCreate(tx: Tx, order: RestaurantOrder, payment: NonNullable<
   const total = new Prisma.Decimal(Math.round(order.total * 100)).div(100)
   const tendered = cash && payment.tendered ? new Prisma.Decimal(cents(payment.tendered) ?? -1).div(100) : total
   if (tendered.lt(total)) throw new MenuInvalid("O valor recebido deve cobrir o pedido e a taxa.")
-  await tx.payment.create({ data: { orderId: order.id, shiftId: shift.id, amount: total, tendered, method: payment.method,
+  const paymentRow = await tx.payment.create({ data: { orderId: order.id, shiftId: shift.id, amount: total, tendered, method: payment.method,
     deviceId: audit.deviceId, recordedBy: audit.actor } })
+  await receiptTicket(tx, order, paymentRow)
 }
 
 export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access) {
@@ -270,6 +278,7 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       await payOnCreate(tx, saved, order.payment, audit, access)
       saved.paid = true
     }
+    await kitchenTickets(tx, saved)
     return saved
   })
 }
@@ -291,6 +300,7 @@ export function restoreDemoOrders() {
     if (state.origin !== "demo") throw new Error("Protected database")
     // Untracked catalog rows only name recipe ingredients and hold no stock ledger.
     if (await tx.ingredient.count({ where: { tracked: true } }) || await tx.cashShift.count()) throw new Error("Protected ledger")
+    await tx.printJob.deleteMany()
     await tx.order.deleteMany()
     const now = Date.now()
     for (const order of fixture) {
@@ -346,7 +356,9 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
         status, events: { create: { ...audit, fromStatus: order.status, toStatus: status } },
       } })
     }
-    return { order: present(await tx.order.findUniqueOrThrow({ where: { id }, include }), paid) }
+    const current = present(await tx.order.findUniqueOrThrow({ where: { id }, include }), paid)
+    if (status === "ready" && status !== order.status) await packingTicket(tx, current)
+    return { order: current }
   })
 }
 
@@ -501,6 +513,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     if ((action === "refund" && refund.isZero()) || refund.gt(collected))
       throw new CorrectionError("Confira o saldo para reembolso.")
     const allocations = receipt ? refundParts(receipt, refund.toNumber()) : []
+    let replacement: import("../generated/prisma/client.ts").Payment | undefined
     const replaceMethod = payment && details && details.method !== payment.method
     if (replaceMethod && (!details.method || deliveryOnly || payment.shiftId !== shiftId || payment.refunds.length ||
         receipts.length !== 1 || !afterTotal.equals(collected) || !row.total.equals(afterTotal)))
@@ -526,7 +539,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         await tx.payment.update({ where: { id: payment.id }, data: {
           reversedAt: new Date(), reversedBy: audit.actor, reversalDevice: audit.deviceId, reversalReason: reason,
         } })
-        await tx.payment.create({ data: { orderId, shiftId, method: details.method, recordedBy: audit.actor,
+        replacement = await tx.payment.create({ data: { orderId, shiftId, method: details.method, recordedBy: audit.actor,
           deviceId: audit.deviceId, amount: payment.amount, tendered, paidAt: payment.paidAt } })
       }
     }
@@ -581,5 +594,12 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         events: { create: { ...audit, fromStatus: "ready", toStatus: "preparing" } },
       } : {}),
     } })
+    if (action !== "refund") {
+      const current = await printableOrder(tx, orderId)
+      await kitchenTickets(tx, current, before)
+      if (replacement) await receiptTicket(tx, current, replacement)
+    }
+    if (refund.gt(0)) await enqueue(tx, [{ kind: "refund", orderId, number: row.number, token: revision,
+      lines: ["Devolvido " + money(refund.toNumber()), ...allocations.map(p => money(p.amount) + " · " + methods[p.method])] }])
   })
 }

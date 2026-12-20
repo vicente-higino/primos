@@ -1,0 +1,43 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { db } from "../server/db.ts"
+import { changeOrder, correctOrder, saveOrder } from "../server/orders.ts"
+import { recordCash } from "../server/cash.ts"
+import { audit, isolated, manager, sale, setup } from "./operations.ts"
+
+test("order changes commit their station slips and receipts exactly once", { skip: !isolated }, async () => {
+  try {
+    await setup()
+    assert.equal(await db.printJob.count(), 0)
+    const grill = await db.printer.create({ data: { name: "Chapa", stations: ["Grill"],
+      triggers: ["kitchen", "addition", "correction", "cancel"] } })
+    const input = { ...await sale(), notes: "Separar", customer: "Cliente reservado" }
+    const order = await saveOrder(input, audit, false)
+    const orderId = order.id
+    const list = () => db.printJob.findMany({ where: { orderId }, orderBy: { id: "asc" } })
+    const initial = await list()
+    assert.deepEqual(initial.map(j => [j.kind, j.station, j.printerId]), [["kitchen", "Grill", grill.id], ["kitchen", "Packing", 1]])
+    for (const job of initial) {
+      assert.match(job.content, /Separar/)
+      assert.doesNotMatch(job.content, /Cliente reservado|R\$/)
+    }
+    const pay = () => recordCash({ action: "pay", orderId, method: "pix", shiftId: 1 }, manager, audit.deviceId)
+    const race = await Promise.allSettled([pay(), pay()])
+    assert.equal(race.filter(r => r.status === "fulfilled").length, 1)
+    assert.equal((await list()).filter(j => j.kind === "receipt").length, 1)
+    const paymentId = (await db.payment.findFirstOrThrow({ where: { orderId } })).id
+    const edit = { orderId, revision: 0, status: "new", deliveryVersion: null, action: "edit", reason: "Mais", paymentId }
+    await correctOrder(edit, audit, true, await sale(2))
+    await assert.rejects(correctOrder(edit, audit, true, await sale(2)))
+    const extra = (await list()).filter(j => j.kind === "addition")
+    assert.equal(extra.length, 2)
+    assert.match(extra[0].content, /1x /)
+    assert.doesNotMatch(extra[0].content, /2x /)
+    await correctOrder({ ...edit, revision: 1, action: "cancel", shiftId: 1, confirmed: true }, audit, true)
+    const final = await list()
+    assert.equal(final.filter(j => j.kind === "cancel").length, 2)
+    assert.equal(final.filter(j => j.kind === "refund").length, 1)
+    assert.ok("error" in await changeOrder(orderId, { station: "Grill", status: "preparing" }, audit, 2))
+    assert.equal((await list()).length, final.length)
+  } finally { await db.$disconnect() }
+})
