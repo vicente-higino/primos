@@ -8,6 +8,7 @@ import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
 import { awaitsCounterHandoff, byUrgency, historyPage, isLate, newestFirst, readyMinutes, readyWaitAlert, serviceDate } from "./orderQueue"
 import { ordersOnDay } from "./api"
+import { useHistoryState } from "./navigation"
 import { useEffect, useState } from "react"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
 import { OrderNote, TicketLine } from "./Ingredients"
@@ -204,15 +205,29 @@ function useDayHistory(day: string | undefined, reload: unknown, online: boolean
   return { orders: current?.orders, more: !!current?.more, error: current?.error, next: () => setPages({ day, count: count + 1 }) }
 }
 
+type Filters = { closed: boolean, status: OrderStatus | "late" | "", day: string, field: string }
+const noFilters: Filters = { closed: false, status: "", day: "", field: "" }
+const statusFilters = ["", "late", "new", "preparing", "ready"] as const
+const isDate = (value: unknown) => value === "" || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value))
+const isFilters = (value: unknown): value is Filters => !!value && typeof value === "object"
+  && "closed" in value && typeof value.closed === "boolean" && "status" in value && statusFilters.some(s => s === value.status)
+  && "day" in value && isDate(value.day) && "field" in value && isDate(value.field)
+
 export default function OrdersBoard({ customers, orders, history, create, ...actions }: Actions & { customers: () => void; history: RestaurantOrder[]; orders: RestaurantOrder[]; create: () => void }) {
   const { online, clock } = useLive()
-  const [closed, setClosed] = useState(false)
+  // Histórico, status and day are history steps (Back undoes them); the search text stays out of history.
+  // An empty day follows the current service day; the live list already holds it. field is the date picked in Outro dia.
+  const [filters, filter] = useHistoryState("pedidos", noFilters, isFilters)
+  const { closed, status, day } = filters
   const [query, setQuery] = useState("")
-  const [status, setStatus] = useState<OrderStatus | "late" | "">("")
-  // Empty follows the current service day; the live list already holds it.
-  const [day, setDay] = useState("")
   // What the date field shows, kept apart from the day so a date still being typed is never reset.
-  const [typed, setTyped] = useState("")
+  // Back and Forward bring the field back to the date of their step.
+  const [typed, setTyped] = useState(filters.field)
+  const [shownField, setShownField] = useState(filters.field)
+  if (shownField !== filters.field) {
+    setShownField(filters.field)
+    setTyped(filters.field)
+  }
   const today = serviceDate(clock)
   const yesterday = serviceDate(clock, 1)
   const chosen = day || today
@@ -229,15 +244,15 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
     <PageHeading title={closed ? "Histórico de pedidos" : "Pedidos"}>
       <div className="flex flex-wrap gap-3">
         {actions.access["orders.create"] && <Button disabled={!online} onClick={customers}>Clientes</Button>}
-        <Button aria-pressed={closed} onClick={() => { setClosed(!closed); setStatus(""); setQuery(""); setDay(""); setTyped("") }}>{closed ? "Voltar à fila" : "Histórico"}</Button>
+        <Button aria-pressed={closed} onClick={() => { filter({ ...noFilters, closed: !closed }); setQuery("") }}>{closed ? "Voltar à fila" : "Histórico"}</Button>
         {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={!online} onClick={create}>Novo pedido</Button>}
       </div>
     </PageHeading>
     <div className={`mb-[18px] flex flex-wrap gap-2.5 ${closed ? "items-end" : ""}`}>
       <SearchField className="flex-[1_1_280px] max-w-[460px] max-[540px]:max-w-none" label="Buscar pedido" placeholder="Número, nome, mesa ou telefone" value={query} update={setQuery} />
       {!closed && <FilterGroup label="Situação do pedido" className="max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2 max-[540px]:[&>:last-child]:col-span-full">
-        {(["", "late", "new", "preparing", "ready"] as const).map(value =>
-          <FilterButton key={value} pressed={status === value} onClick={() => setStatus(value)}
+        {statusFilters.map(value =>
+          <FilterButton key={value} pressed={status === value} onClick={() => filter({ ...filters, status: value })}
             tone={filterTone[value].tone} className={`min-h-[52px] ${filterTone[value].className}`}
             count={value === "late" ? lateCount : orders.filter(o => fits(o, value)).length}>
             {value === "late" ? "Atrasados" : value ? statusLabels[value] : "Todos"}
@@ -246,16 +261,18 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
       {closed && <div className="flex flex-wrap items-end gap-2.5 max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2">
         <FilterGroup label="Dia do histórico" className="max-[540px]:contents">
           {([[today, "Hoje"], [yesterday, "Ontem"]] as const).map(([value, label]) =>
-            <FilterButton key={label} tone="muted" className="min-h-12 min-w-[96px] bg-kitchen" pressed={chosen === value} onClick={() => { setDay(value === today ? "" : value); setTyped("") }}>{label}</FilterButton>)}
+            <FilterButton key={label} tone="muted" className="min-h-12 min-w-[96px] bg-kitchen" pressed={chosen === value} onClick={() => filter({ ...filters, day: value === today ? "" : value, field: "" })}>{label}</FilterButton>)}
         </FilterGroup>
         <Field type="date" label="Outro dia" className="w-[190px] max-[540px]:col-span-full max-[540px]:w-full" value={typed}
           input={{ min: "2020-01-01", max: today, "aria-label": "Outro dia" }}
-          onChange={event => { const value = event.target.value; setTyped(value); if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "2020-01-01" && value <= today) setDay(value === today ? "" : value) }} />
+          onChange={event => { const value = event.target.value; setTyped(value)
+            // Changing a date already picked here replaces its step rather than adding one per edit.
+            if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "2020-01-01" && value <= today) filter({ ...filters, day: value === today ? "" : value, field: value }, !!filters.field) }} />
       </div>}
     </div>
     {(search || status) && <div className="mb-3 flex items-center justify-between gap-3">
       <span role="status">{visible.length} de {shown.length} pedidos</span>
-      <Button onClick={() => { setStatus(""); setQuery("") }}>Ver todos</Button>
+      <Button onClick={() => { if (status) filter({ ...filters, status: "" }); setQuery("") }}>Ver todos</Button>
     </div>}
     <section aria-label="Pedidos da fila">
       {visible.map(order => <OrderRow key={order.id} order={order} online={online} clock={clock} {...actions} />)}

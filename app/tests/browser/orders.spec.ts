@@ -103,3 +103,33 @@ for (const paid of [false, true]) {
     await expect(page).toHaveTitle(paid ? "finish ready" : "payment ready")
   })
 }
+
+test("Back undoes Pedidos filter steps, and a reload keeps them; search text stays out of history", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.route("**/api/orders/history**", route => route.fulfill({ json: { orders: [], more: false } }))
+  await page.goto("/tests/browser/orders.html")
+  const status = page.getByRole("group", { name: "Situação do pedido" })
+  const heading = page.getByRole("heading", { level: 1 })
+  await activate(status.getByRole("button", { name: /Atrasados/ }))
+  await expect(status.getByRole("button", { name: /Atrasados/ })).toHaveAttribute("aria-pressed", "true")
+  await activate(page.getByRole("button", { name: "Histórico" }))
+  await expect(heading).toHaveText("Histórico de pedidos")
+  const ontem = page.getByRole("button", { name: "Ontem" })
+  await activate(ontem)
+  await expect(ontem).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("searchbox").fill("Mesa")
+
+  await page.reload()
+  await expect(heading).toHaveText("Histórico de pedidos")
+  await expect(ontem).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("searchbox")).toHaveValue("")
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain("Mesa")
+
+  await page.goBack()
+  await expect(page.getByRole("button", { name: "Hoje" })).toHaveAttribute("aria-pressed", "true")
+  await page.goBack()
+  await expect(heading).toHaveText("Pedidos")
+  await expect(status.getByRole("button", { name: /Atrasados/ })).toHaveAttribute("aria-pressed", "true")
+  await page.goBack()
+  await expect(status.getByRole("button", { name: /Todos/ })).toHaveAttribute("aria-pressed", "true")
+})

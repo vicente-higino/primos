@@ -3,12 +3,14 @@ import { useEffect, useEffectEvent, useState, type Dispatch, type RefObject, typ
 /*
  * Browser history for the workspace, so Back and Forward (Alt+←, the mouse back button, the touch back gesture) work:
  * - each view is an entry, with its name in the address hash so a reload stays on it;
+ * - a section or filter choice inside a view (useHistoryState) is an entry too, kept across a reload;
  * - an open dialog adds an entry, so Back closes the dialog before it leaves the view;
  * - each entry keeps its scroll position, also across a reload.
- * Entries hold only view names, random ids and scroll offsets: never customer data.
+ * Entries hold only view names, section and filter choices, random ids and scroll offsets: never customer data,
+ * so keep search text out of useHistoryState.
  */
 
-type Entry = { id: string, view?: string, overlays: string[] }
+type Entry = { id: string, view?: string, overlays: string[], params?: Record<string, unknown> }
 
 const scrollKey = "primos.scroll"
 const keptScrolls = 50
@@ -26,7 +28,8 @@ function current(): Entry {
   const state: unknown = history.state
   if (state && typeof state === "object" && "id" in state && typeof state.id === "string") {
     const entry = state as Partial<Entry> & { id: string }
-    return { id: entry.id, view: typeof entry.view === "string" ? entry.view : undefined, overlays: Array.isArray(entry.overlays) ? entry.overlays : [] }
+    return { id: entry.id, view: typeof entry.view === "string" ? entry.view : undefined, overlays: Array.isArray(entry.overlays) ? entry.overlays : [],
+      params: entry.params && typeof entry.params === "object" ? entry.params : undefined }
   }
   return { id: "", overlays: [] }
 }
@@ -148,6 +151,45 @@ export function useHistoryView<View extends string>(paths: Record<View, string>,
   }, [enabled])
 
   return [view, setView]
+}
+
+/**
+ * State inside a view kept in its history entry, such as a section or a filter: each change is a step Back undoes,
+ * and a reload keeps it. A change with replace (a date still being typed, say) updates the entry without a step.
+ * Stored values that fail valid fall back to initial. Never store customer data here.
+ */
+export function useHistoryState<T>(key: string, initial: T, valid: (value: unknown) => value is T): [T, (next: T, replace?: boolean) => void] {
+  const read = (entry: Entry) => {
+    const value = entry.params?.[key]
+    return valid(value) ? value : initial
+  }
+  const [value, setValue] = useState<T>(() => {
+    setup()
+    return read(current())
+  })
+  const popped = useEffectEvent(() => setValue(read(current())))
+  useEffect(() => {
+    window.addEventListener("popstate", popped)
+    return () => window.removeEventListener("popstate", popped)
+  }, [])
+  const change = (next: T, replace = false) => {
+    setValue(next)
+    settled(() => {
+      const entry = current()
+      if (JSON.stringify(read(entry)) === JSON.stringify(next)) return
+      const params = { ...entry.params, [key]: next }
+      if (replace || !entry.id) history.replaceState({ ...entry, id: entry.id || newId(), params } satisfies Entry, "")
+      else {
+        keepScroll()
+        // A new step leaves open dialogs behind: they belong to the entry they were opened on.
+        const id = newId()
+        // The page stays where it is, so the new step starts at the same scroll position.
+        scrolls.set(id, window.scrollY)
+        history.pushState({ id, view: entry.view, overlays: [], params } satisfies Entry, "")
+      }
+    })
+  }
+  return [value, change]
 }
 
 /**

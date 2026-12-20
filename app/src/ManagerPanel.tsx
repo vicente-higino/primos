@@ -1,6 +1,7 @@
 import { useLive } from "./live"
 import { useEffect, useState } from "react"
 import { getManagement } from "./api"
+import { useHistoryState } from "./navigation"
 import { methods, type Drawer } from "./cash"
 import { stations, type RestaurantOrder } from "./domain"
 import { permissions, type Employee } from "./staff"
@@ -83,7 +84,8 @@ export default function ManagerPanel(props: Props) {
   const { online, clock } = useLive()
   const access = permissions(props.staff)
   const available = pages.filter(name => access[needs[name]])
-  const [page, setPage] = useState<typeof pages[number]>(available[0] ?? "Hoje")
+  // Each section is a history step, so Back returns to the previous one.
+  const [page, setPage] = useHistoryState("gestao", available[0] ?? "Hoje", (value): value is typeof pages[number] => available.some(name => name === value))
   const [data, setData] = useState<ManagerData>()
   const [retry, setRetry] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -106,7 +108,7 @@ export default function ManagerPanel(props: Props) {
       <Button className="max-[760px]:w-full" disabled={!online} onClick={() => setRetry(n => n + 1)}>Atualizar painel</Button>
     </PageHeading>
     <FilterGroup label="Seções da gestão" className="mb-[22px] max-[760px]:grid max-[760px]:grid-cols-2">
-      {available.map((name, index) => <FilterButton key={name} className={index === 0 ? "max-[760px]:col-span-full" : ""} pressed={name === page} onClick={() => setPage(name)}>{name}</FilterButton>)}
+      {available.map((name, index) => <FilterButton key={name} className={index === 0 ? "max-[760px]:col-span-full" : ""} pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
     </FilterGroup>
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && <p role="status">Carregando painel…</p>}
