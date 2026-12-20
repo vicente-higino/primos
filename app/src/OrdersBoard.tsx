@@ -102,10 +102,12 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
   const { online, clock } = useLive()
   const [closed, setClosed] = useState(false)
   const [query, setQuery] = useState("")
-  const [status, setStatus] = useState<OrderStatus | "">("")
+  const [status, setStatus] = useState<OrderStatus | "late" | "">("")
   const search = normalize(query)
   const shown = closed ? history : orders
-  const matching = shown.filter(order => (!status || order.status === status)
+  const fits = (order: RestaurantOrder, value: typeof status) => !value || (value === "late" ? isLate(order, clock) : order.status === value)
+  const lateCount = orders.filter(order => isLate(order, clock)).length
+  const matching = shown.filter(order => fits(order, status)
     && normalize("#" + order.number + " " + identification(order) + " " + (order.delivery?.phone ?? order.contactPhone ?? "")).includes(search))
   const visible = closed ? newestFirst(matching) : byUrgency(matching, clock)
   return <>
@@ -118,11 +120,12 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
     </PageHeading>
     <div className="mb-[18px] flex flex-wrap gap-2.5">
       <SearchField className="flex-[1_1_280px] max-w-[460px] max-[540px]:max-w-none" label="Buscar pedido" placeholder="Número, nome, mesa ou telefone" value={query} update={setQuery} />
-      {!closed && <FilterGroup label="Situação do pedido" className="max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2">
-        {(["", "new", "preparing", "ready"] as const).map(value =>
-          <FilterButton key={value} className="min-h-[52px]" pressed={status === value} onClick={() => setStatus(value)}
-            count={orders.filter(o => !value || o.status === value).length}>
-            {value ? statusLabels[value] : "Todos"}
+      {!closed && <FilterGroup label="Situação do pedido" className="max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2 max-[540px]:[&>:last-child]:col-span-full">
+        {(["", "late", "new", "preparing", "ready"] as const).map(value =>
+          <FilterButton key={value} pressed={status === value} onClick={() => setStatus(value)}
+            className={`min-h-[52px] ${value === "late" && lateCount ? "text-danger" : ""}`}
+            count={value === "late" ? lateCount : orders.filter(o => fits(o, value)).length}>
+            {value === "late" ? "Atrasados" : value ? statusLabels[value] : "Todos"}
           </FilterButton>)}
       </FilterGroup>}
     </div>
