@@ -13,8 +13,9 @@ export const deliveryDetails = {
 } satisfies Prisma.DeliveryDefaultArgs
 
 export function presentDelivery(row: Prisma.DeliveryGetPayload<typeof deliveryDetails>): Delivery {
-  const { orderId: _id, arrival, fee, tendered, events, addressParts: parts, ...details } = row
+  const { orderId: _id, arrival, fee, tendered, changeFloat, courierPay, events, addressParts: parts, ...details } = row
   return { ...details, draft:addressParts.safeParse(parts).data, arrival: arrival.toISOString(), fee: fee.toNumber(), tendered: tendered?.toNumber() ?? null,
+    changeFloat: changeFloat?.toNumber() ?? null, courierPay: courierPay?.toNumber() ?? null,
     events: events.map(event => ({ ...event, createdAt: event.createdAt.toISOString() })) }
 }
 
@@ -85,6 +86,13 @@ export async function manageCourier(body: Record<string, unknown>, audit: Actor)
           courier = await tx.courier.update({ where: { id }, data: { name } })
           action = "Motoboy renomeado"
           detail = current.name + " → " + name
+        } else if (body.action === "pay") {
+          const units = body.amount === "" ? null : cents(body.amount)
+          if (units === null && body.amount !== "" || (units !== null && units > 100000)) throw new DeliveryError("Informe um valor de até R$ 1.000,00.")
+          const pay = units === null ? null : new Prisma.Decimal(units).div(100)
+          courier = await tx.courier.update({ where: { id }, data: { payPerDelivery: pay } })
+          action = "Pagamento por entrega"
+          detail = pay ? "R$ " + pay.toFixed(2) : "Sem valor"
         } else if (body.action === "archive") {
           if (typeof body.archived !== "boolean") throw new DeliveryError("Operação inválida.")
           if (body.archived && await tx.delivery.count({ where: openWork(id) }))
@@ -138,6 +146,8 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
   let state: DispatchState
   let courierId = job.courierId
   let tendered = job.tendered
+  let changeFloat = job.changeFloat
+  let courierPay = job.courierPay
   const reason = typeof body.reason === "string" ? body.reason.trim() : ""
   if (reason.length > 240) throw new DeliveryError("Use até 240 caracteres para o motivo.")
   const prepaid = job.collection === "prepaid"
@@ -152,6 +162,11 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
     if (order.status !== "ready" || packing?.status !== "ready") throw new DeliveryError("Aguarde a embalagem.")
     if (prepaid && !await tx.payment.findFirst({ where: { orderId, reversedAt: null } }))
       throw new DeliveryError("Registre o pagamento antes da saída.")
+    if (body.changeFloat !== undefined && body.changeFloat !== "") {
+      const units = cents(body.changeFloat)
+      if (job.collection !== "cash" || units === null || units > 100000) throw new DeliveryError("Confira o troco levado.")
+      changeFloat = units ? new Prisma.Decimal(units).div(100) : null
+    }
     state = "dispatched"
   } else if (action === "deliver" && job.state === "dispatched") {
     if (job.collection === "cash") {
@@ -160,12 +175,13 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
       tendered = new Prisma.Decimal(units).div(100)
     }
     state = "delivered"
+    courierPay = job.courierId ? (await tx.courier.findUnique({ where: { id: job.courierId } }))?.payPerDelivery ?? null : null
     if (prepaid) await completeDelivery(tx, orderId, audit)
   } else if (action === "fail" && job.state === "dispatched" && reason) {
     state = "failed"
   } else if (action === "return" && job.state === "failed" && reason) {
     state = "returned"
   } else throw new DeliveryError("Confira a etapa da entrega e o motivo da ocorrência.")
-  await tx.delivery.update({ where: { orderId }, data: { state, courierId, tendered, version: { increment: 1 },
+  await tx.delivery.update({ where: { orderId }, data: { state, courierId, tendered, changeFloat, courierPay, version: { increment: 1 },
     events: { create: { state, courierId, ...audit, reason: reason || null } } } })
 }

@@ -108,3 +108,26 @@ test("batch assignment and departure change every order or none", { skip: !isola
     await assert.rejects(dispatchMany({ step: "depart", orders: [] }, audit), /Seleção/)
   } finally { await db.$disconnect() }
 })
+
+test("courier pay is copied at delivery and the change float is kept for cash orders only", { skip: !isolated }, async () => {
+  try {
+    await setup()
+    await manageCourier({ action: "add", name: "Eva Fictícia" }, audit)
+    const eva = await db.courier.findUniqueOrThrow({ where: { name: "Eva Fictícia" } })
+    await assert.rejects(manageCourier({ action: "pay", courierId: eva.id, amount: "1000.01" }, audit), /1\.000/)
+    await manageCourier({ action: "pay", courierId: eva.id, amount: "6.50" }, audit)
+    const cash = await packedDelivery()
+    const pix = await packedDelivery({ collection: "pix" })
+    for (const order of [cash, pix]) await step(order.id, "assign", { courierId: eva.id })
+    await assert.rejects(step(pix.id, "depart", { changeFloat: "10.00" }), /troco/)
+    await step(cash.id, "depart", { changeFloat: "10.00" })
+    await manageCourier({ action: "pay", courierId: eva.id, amount: "8.00" }, audit)
+    await step(cash.id, "deliver", { tendered: String(cash.total) })
+    const row = await db.delivery.findUniqueOrThrow({ where: { orderId: cash.id } })
+    assert.equal(row.changeFloat?.toNumber(), 10)
+    assert.equal(row.courierPay?.toNumber(), 8)
+    await manageCourier({ action: "pay", courierId: eva.id, amount: "" }, audit)
+    assert.equal((await db.courier.findUniqueOrThrow({ where: { id: eva.id } })).payPerDelivery, null)
+    assert.equal(await db.managementEvent.count({ where: { action: "Pagamento por entrega" } }), 3)
+  } finally { await db.$disconnect() }
+})

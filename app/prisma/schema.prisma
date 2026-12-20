@@ -321,6 +321,8 @@ model Courier {
   active     Boolean         @default(true)
   /// Archived couriers leave the roster and filters; their past deliveries keep the name.
   archivedAt DateTime?
+  /// What the restaurant pays the courier per completed delivery; copied to each delivery when it is delivered.
+  payPerDelivery Decimal? @db.Decimal(14, 2)
   deliveries Delivery[]
   events     DeliveryEvent[]
 }
@@ -362,6 +364,10 @@ model Delivery {
   arrival    DateTime        @db.Timestamptz(3)
   collection Collection
   tendered   Decimal?        @db.Decimal(14, 2)
+  /// Change money the courier took from the restaurant at departure; recorded for the settlement, not a drawer movement.
+  changeFloat Decimal?       @db.Decimal(14, 2)
+  /// The courier's pay for this delivery, copied from Courier.payPerDelivery when delivered.
+  courierPay Decimal?        @db.Decimal(14, 2)
   state      DispatchState   @default(waiting)
   version    Int             @default(0)
   courierId  Int?

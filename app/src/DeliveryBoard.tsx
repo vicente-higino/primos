@@ -56,14 +56,23 @@ function useDispatch() {
 function CourierRow({ courier, jobs, manage, online, receive }: { courier: Courier; jobs: Job[]; manage: boolean; online: boolean; receive?: (id: string) => void }) {
   const { busy, error, save } = useDispatch()
   const [renaming, setRenaming] = useState(false)
+  const [pricing, setPricing] = useState(false)
+  const [pay, setPay] = useState(courier.pay ? courier.pay.toFixed(2).replace(".", ",") : "")
+  const today = jobs.filter(o => o.delivery.courierId === courier.id && o.delivery.state === "delivered")
+  const earned = today.reduce((sum, o) => sum + Math.round((o.delivery.courierPay ?? 0) * 100), 0)
+
   const [name, setName] = useState(courier.name)
   const assigned = jobs.filter(o => o.delivery.courierId === courier.id && o.status !== "completed")
   const pending = assigned.filter(o => o.delivery.state === "delivered" && !o.paid)
   const onRoad = assigned.filter(o => ["dispatched", "failed"].includes(o.delivery.state))
   const open = assigned.filter(o => o.delivery.state !== "waiting" && o.delivery.state !== "returned").length
+  const floats = assigned.filter(o => o.delivery.courierId === courier.id && ["dispatched", "failed", "delivered"].includes(o.delivery.state))
+    .reduce((sum, o) => sum + Math.round((o.delivery.changeFloat ?? 0) * 100), 0)
   return <div role="group" aria-label={courier.name} className={`${row} grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center`}>
     <div><b>{courier.name}</b> · {courier.active ? "Disponível" : "Indisponível"}
       <p className="mt-1 text-muted">{onRoad.length} em rota · {pending.length} para acerto</p>
+      <p className="mt-1 text-muted">Hoje · {today.length} {today.length === 1 ? "entrega" : "entregas"}{earned > 0 && <> · a pagar <b>{money(earned / 100)}</b></>}</p>
+      {floats > 0 && <p className="mt-1 text-muted">Troco levado · <b>{money(floats / 100)}</b></p>}
     </div>
     <div>{(["cash", "pix", "card"] as const).map(method => {
       const total = pending.filter(o => o.delivery.collection === method).reduce((sum, o) => sum + Math.round(o.total * 100), 0)
@@ -75,6 +84,7 @@ function CourierRow({ courier, jobs, manage, online, receive }: { courier: Couri
       {manage && <><Button disabled={!online || busy} onClick={() => void save({ action: "availability", courierId: courier.id, active: !courier.active })}>
         {courier.active ? "Marcar indisponível" : "Marcar disponível"}</Button>
       {!renaming && <Button disabled={!online || busy} onClick={() => setRenaming(true)}>Renomear</Button>}
+      {!pricing && <Button disabled={!online || busy} onClick={() => setPricing(true)}>{courier.pay ? "Por entrega · " + money(courier.pay) : "Valor por entrega"}</Button>}
       {!courier.active && !open && !renaming && <div className="mt-2 grid border-0 border-t border-dashed border-rule pt-3">
         <Button color="error" disabled={!online || busy} onClick={() => void save({ action: "archive", courierId: courier.id, archived: true })}>Arquivar</Button>
       </div>}</>}
@@ -86,6 +96,15 @@ function CourierRow({ courier, jobs, manage, online, receive }: { courier: Couri
       <Field className="min-w-0 flex-1 max-[560px]:basis-full" label="Novo nome" value={name} onChange={e => setName(e.target.value)} required input={{ maxLength: 60 }} />
       <Button type="button" onClick={() => { setRenaming(false); setName(courier.name) }}>Cancelar</Button>
       <Button type="submit" variant="contained" color="primary" disabled={!online || busy || !name.trim() || name.trim() === courier.name}>Salvar nome</Button>
+    </form>}
+    {pricing && <form className="col-span-full flex flex-wrap items-end gap-2" onSubmit={async e => {
+      e.preventDefault()
+      if (await save({ action: "pay", courierId: courier.id, amount: pay })) setPricing(false)
+    }}>
+      <Field className="min-w-0 flex-1 max-[560px]:basis-full" label="Valor por entrega (R$)" value={pay} onChange={e => setPay(e.target.value)}
+        input={{ inputMode: "decimal", maxLength: 15 }} error={!!pay && cents(pay) === null} />
+      <Button type="button" onClick={() => setPricing(false)}>Cancelar</Button>
+      <Button type="submit" variant="contained" color="primary" disabled={!online || busy || (!!pay && cents(pay) === null)}>Salvar valor</Button>
     </form>}
     {error && <p role="alert" className="col-span-full text-danger">{error}</p>}
   </div>
@@ -133,6 +152,9 @@ function DispatchControls({ order, couriers, online, receive, access, correct }:
   const [reason, setReason] = useState("")
   const [amount, setAmount] = useState(job.tendered?.toFixed(2).replace(".", ",") ?? "")
   const change = (cents(amount) ?? -1) - Math.round(order.total * 100)
+  const owed = job.tendered !== null ? Math.round(job.tendered * 100) - Math.round(order.total * 100) : 0
+  const [float, setFloat] = useState(owed > 0 ? (owed / 100).toFixed(2).replace(".", ",") : "")
+  const floatInvalid = !!float && cents(float) === null
   const base = { orderId: order.id, version: job.version }
   const prepaid = job.collection === "prepaid"
   const packed = order.status === "ready"
@@ -147,8 +169,11 @@ function DispatchControls({ order, couriers, online, receive, access, correct }:
           placeholder="Escolher motoboy" options={available.map(c => [String(c.id), c.name] as const)} />
         <Button type="submit" className="ml-auto max-[560px]:basis-full" disabled={!available.some(c => c.id === Number(selected))}>{job.state === "assigned" ? "Reatribuir" : "Atribuir"}</Button>
       </form>}
-    {dispatcher && job.state === "assigned" && <Button variant="contained" color="primary" disabled={!packed || (prepaid && !order.paid)}
-      onClick={() => void save({ ...base, action: "depart" })}>
+    {dispatcher && job.state === "assigned" && job.collection === "cash" && packed &&
+      <Field label="Troco levado (R$)" value={float} onChange={e => setFloat(e.target.value)} input={{ inputMode: "decimal", maxLength: 15 }}
+        error={floatInvalid} hint={floatInvalid && "Use reais e até duas casas decimais."} />}
+    {dispatcher && job.state === "assigned" && <Button variant="contained" color="primary" disabled={!packed || (prepaid && !order.paid) || floatInvalid}
+      onClick={() => void save({ ...base, action: "depart", ...job.collection === "cash" ? { changeFloat: float } : {} })}>
       {!packed ? "Aguarda embalagem" : prepaid && !order.paid ? "Aguarda pagamento" : "Registrar saída"}
     </Button>}
     {dispatcher && job.state === "dispatched" && !mode && <>
@@ -206,6 +231,7 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
       <p><strong>{money(order.total)}</strong> · {order.paid ? "Pago" : order.status === "completed" ? "Estornado"
         : job.collection === "prepaid" ? "Pagar antes da saída" : methods[job.collection] + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>
       {job.tendered !== null && <p>{job.state === "delivered" ? "Recebido" : "Receber"} {money(job.tendered)} · Troco {money(job.tendered - order.total)}</p>}
+      {!!job.changeFloat && <p>Troco levado {money(job.changeFloat)}</p>}
       <details className="mt-2 [&_p]:text-[.92rem]"><summary className={summaryClass}>Histórico da entrega</summary>
         <p>{job.areaName && job.areaName + " · "}Taxa incluída · {money(job.fee)}{job.estimatedMinutes && " · " + job.estimatedMinutes + " min de trajeto"}</p>
         {job.events.map(event => <p key={event.id}>{dateTime(event.createdAt)} · {states[event.state]} · {name(event.courierId)} · {event.actor}

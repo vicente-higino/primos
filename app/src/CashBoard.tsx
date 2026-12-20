@@ -34,6 +34,7 @@ function Payment({ order, shiftId, submit, couriers, finishing, unpaid }: { cour
     const { collection, courierId, tendered } = job
     const batch = courierSettlement(unpaid, courierId)
     const total = batch.reduce((sum, o) => sum + Math.round(o.total * 100), 0) / 100
+    const floats = batch.reduce((sum, o) => sum + Math.round((o.delivery!.changeFloat ?? 0) * 100), 0)
     const single = <Button type="submit" variant={batch.length > 1 ? "outlined" : "contained"} color="primary">
       {batch.length > 1 ? "Acertar só #" + order.number : "Confirmar acerto"} · {money(order.total)}</Button>
     return <form className={stack} onSubmit={e => {
@@ -43,6 +44,7 @@ function Payment({ order, shiftId, submit, couriers, finishing, unpaid }: { cour
       <h3 className="m-0">Acerto · {couriers.find(c => c.id === courierId)?.name}</h3>
       <div className={ledgerLine}><b>{methods[collection]}</b><strong>{money(order.total)}</strong></div>
       {tendered !== null && <p>Recebido {money(tendered)} · Troco {money(tendered - order.total)}</p>}
+      {floats > 0 && <p>Devolver troco levado · <b>{money(floats / 100)}</b> (fora do total)</p>}
       {batch.length > 1 ? <>
         <div className="grid gap-1 border-0 border-t border-solid border-rule pt-3" aria-label="Entregas para acerto">
           <b>{batch.length} entregas para acerto</b>

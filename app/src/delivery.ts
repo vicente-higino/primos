@@ -6,7 +6,7 @@ export const states = {
   failed: "Tentativa falhou", returned: "Retornou", delivered: "Entregue",
 }
 export type DispatchState = keyof typeof states
-export type Courier = { id: number; name: string; active: boolean; archived?: boolean }
+export type Courier = { id: number; name: string; active: boolean; archived?: boolean; pay?: number | null }
 export type DeliveryInput = {
   manualFee?: boolean
   draft?: import("./addresses.ts").AddressDraft
@@ -21,6 +21,7 @@ export type Delivery = Pick<DeliveryInput, "phone" | "address" | "reference" | "
   areaVersion?: number | null; areaId?: string | null; areaName?: string | null; latitude?: number | null; longitude?: number | null; estimatedMinutes?: number | null
   fee: number; arrival: string; state: DispatchState; version: number
   courierId: number | null; tendered: number | null
+  changeFloat?: number | null; courierPay?: number | null
   events: { id: number; state: DispatchState; courierId: number | null; actor: string; reason: string | null; createdAt: string }[]
 }
 export type DeliveryCommand =
@@ -28,9 +29,10 @@ export type DeliveryCommand =
   | { action: "availability"; courierId: number; active: boolean }
   | { action: "rename"; courierId: number; name: string }
   | { action: "archive"; courierId: number; archived: boolean }
+  | { action: "pay"; courierId: number; amount: string }
   | { action: "batch"; step: "assign" | "depart"; courierId?: number; orders: { orderId: string; version: number }[] }
   | { action: "assign" | "depart" | "deliver" | "fail" | "return"; orderId: string; version: number;
-      courierId?: number; reason?: string; tendered?: string }
+      courierId?: number; reason?: string; tendered?: string; changeFloat?: string }
 
 /** The courier leaves when the order is due (or now, if that has passed), then travels the area's minutes. */
 export function arrivalTime(readyAt: number, travelMinutes: number, now = Date.now()) {

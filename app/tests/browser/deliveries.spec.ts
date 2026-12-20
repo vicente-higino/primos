@@ -95,3 +95,30 @@ test("Entregas assigns selected orders together and dispatches a courier's ready
     orders: [{ orderId: "d12", version: 1 }, { orderId: "d15", version: 1 }] })
   await expect(bar).toBeHidden()
 })
+
+test("Entregas records the change float at departure and shows courier pay for the day", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: Record<string, unknown>[] = []
+  await page.route("**/api/delivery", async route => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.goto("/tests/browser/deliveries.html")
+  const row = page.getByRole("article").filter({ hasText: "#16" })
+  const float = row.getByLabel("Troco levado (R$)")
+  await expect(float).toHaveValue("10,00")
+  await expect(float).toHaveAttribute("inputmode", "decimal")
+  await float.fill("12,50")
+  await activate(row.getByRole("button", { name: "Registrar saída", exact: true }))
+  await expect.poll(() => sent.at(-1)).toEqual({ orderId: "d16", version: 4, action: "depart", changeFloat: "12,50" })
+  await expect(page.getByRole("article").filter({ hasText: "#13" })).toContainText("Troco levado R$ 10,00")
+
+  await activate(page.getByRole("button", { name: "Motoboys" }))
+  const bruno = page.getByRole("group", { name: "Bruno Teste" })
+  await expect(bruno).toContainText("Hoje · 1 entrega · a pagar R$ 6,00")
+  await expect(bruno).toContainText("Troco levado · R$ 10,00")
+  await activate(bruno.getByRole("button", { name: "Por entrega · R$ 6,00" }))
+  await bruno.getByLabel("Valor por entrega (R$)").fill("7")
+  await activate(bruno.getByRole("button", { name: "Salvar valor" }))
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "pay", courierId: 2, amount: "7" })
+})

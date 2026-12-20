@@ -28,7 +28,8 @@ const delivery = z.discriminatedUnion("action", [
   z.object({ action: z.literal("rename"), courierId: key, name: z.string() }),
   z.object({ action: z.literal("archive"), courierId: key, archived: z.boolean() }),
   z.object({ action: z.literal("assign"), ...job, courierId: key }),
-  z.object({ action: z.literal("depart"), ...job }),
+  z.object({ action: z.literal("depart"), ...job, changeFloat: z.union([money, z.literal("")]).optional() }),
+  z.object({ action: z.literal("pay"), courierId: key, amount: z.union([money, z.literal("")]) }),
   z.object({ action: z.literal("deliver"), ...job, tendered: z.union([money, z.literal("")]).optional() }),
   z.object({ action: z.enum(["fail", "return"]), ...job, reason: z.string() }),
   z.object({ action: z.literal("batch"), step: z.enum(["assign", "depart"]), courierId: key.optional(),
@@ -39,7 +40,7 @@ export function registerSettlement(app: Api) {
   app.post("/api/delivery", async c => {
     const { actor, deviceId, access } = operator(c, ["delivery.dispatch", "delivery.couriers"])
     const body = parse(delivery, await readJson(c))
-    if (body.action === "add" || body.action === "availability" || body.action === "rename" || body.action === "archive") {
+    if (body.action === "add" || body.action === "availability" || body.action === "rename" || body.action === "archive" || body.action === "pay") {
       if (!access["delivery.couriers"]) forbidden()
       await manageCourier(body, { actor, deviceId })
     } else if (access["delivery.dispatch"]) await (body.action === "batch" ? dispatchMany : dispatch)(body, { actor, deviceId })

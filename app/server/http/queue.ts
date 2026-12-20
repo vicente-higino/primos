@@ -26,7 +26,7 @@ export function registerQueue(app: Api) {
     })).version
     const cash = terminal !== "Delivery" && (access?.["cash.operate"] || access?.["cash.allShifts"]) && staff ? await drawer(staff) : null
     const couriers = access?.["orders.view"] ? (await db.courier.findMany({ orderBy: { name: "asc" } }))
-      .map(({ archivedAt, ...courier }) => ({ ...courier, archived: archivedAt !== null })) : []
+      .map(({ archivedAt, payPerDelivery, ...courier }) => ({ ...courier, archived: archivedAt !== null, pay: payPerDelivery?.toNumber() ?? null })) : []
     const changes = await db.orderCorrection.findMany({
       where: { action: { in: ["cancel", "edit"] }, createdAt: { gt: new Date(Date.now() - 300000) },
         order: assigned ? { stationTasks: { some: { station: assigned } } } : terminal === "Delivery" ? { delivery: { isNot: null } } : {} },
