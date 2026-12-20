@@ -117,4 +117,35 @@ test("linked option groups share structure, keep prices per product and unlink c
   assert.equal(groupOf(b, shared.label).options.length, gb.options.length, "unlinked group untouched")
   assert.equal(groupOf(await byName(third.name), shared.label).options.length, 2, "remaining link member follows")
   assert.equal(groupOf(await byName(third.name), shared.label).options[0].price, prices(a)[0], "and keeps its prices")
+
+  // A linked quantity group can repeat one recipe more times than it has options.
+  a = await byName(source.name)
+  const c = await byName(third.name)
+  const regular = groupOf(a, shared.label)
+  const double = { ...groupOf(c, shared.label), min: 2, max: 4, extraPrice: 6.5, defaultLabel: undefined }
+  await save({ ...c, groups: c.groups.map(g => g.linkId === linkId ? double : g) })
+  assert.deepEqual(groupOf(await byName(source.name), shared.label), regular)
+  const renamed = { ...regular, samePrices: true, options: regular.options.map(o => ({ ...o, label: o.label + " nova", price: 2 })) }
+  const publication = { ...a, groups: a.groups.map(g => g.linkId === linkId ? renamed : g) }
+  await save(publication)
+  const after = await byName(third.name)
+  const retained = groupOf(after, shared.label)
+  assert.deepEqual([retained.min, retained.max, retained.extraPrice], [2, 4, 6.5])
+  assert.deepEqual(retained.options, renamed.options)
+  const key = "#" + retained.options[0].id
+  assert.equal((await order(after, { [key]: "3" })).total, after.base + 6 + 6.5)
+  await assert.rejects(order(after, { [key]: "5" }))
+  await assert.rejects(order(after, { [key]: "1" }))
+  const edit = { linkId, productId: c.id, min: 2, max: 3, extraPrice: 0 }
+  const revision = (await currentMenu()).version
+  await refused({ ...publication, groupQuantities: [{ ...edit, productId: b.id }] }, /vinculados/)
+  await refused({ ...publication, groupQuantities: [{ ...edit, max: 1 }] }, /quantidade/)
+  await refused({ ...publication, groupQuantities: [{ ...edit, extraPrice: -1 }] }, /Preço/)
+  await refused({ ...publication, groupQuantities: [edit, edit] }, /vinculados/)
+  await refused({ ...publication, groups: [{ ...renamed, halves: true, extraPrice: 0 }] }, /Meio a meio/)
+  assert.equal((await currentMenu()).version, revision)
+  await save({ ...publication, groupQuantities: [edit] })
+  const free = await byName(third.name)
+  assert.equal((await order(free, { [key]: "3" })).total, free.base + 6)
+  assert.ok(!("groupQuantities" in await byName(source.name)))
 })

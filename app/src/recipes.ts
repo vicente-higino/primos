@@ -65,7 +65,7 @@ export function removableNames(item: Product, changes: Choices = {}) {
     const single = group.options.length === 1 && (group.min ?? 1) === 1 ? group.options[0].label : undefined
     const labels = group.halves ? halfKeys.map(key => changes[key] ?? group.defaultLabel)
       : (group.max ?? 1) > 1 ? undefined : [changes[group.label] ?? group.defaultLabel ?? single]
-    for (const option of group.options) if (labels ? labels.includes(option.label) : changes["#" + option.id] === "1") chosen(option)
+    for (const option of group.options) if (labels ? labels.includes(option.label) : changes["#" + option.id]) chosen(option)
   }
   for (const extra of item.extras) if (changes["+" + extra.label]) chosen(extra)
   return [...names]
@@ -92,8 +92,13 @@ export function available(item: MenuItem, items: MenuItem[]) {
 }
 
 export function minimumCharge(group: Group) {
+  if (group.extraPrice !== undefined) return (group.min ?? 1) * (cheapestOption(group)?.price ?? 0)
   const lowest = group.options.map(o => o.price).sort((a,b) => a-b).slice(0, group.min ?? 1).reduce((a,b) => a+b, 0)
   return group.halves ? lowest * 2 : lowest
+}
+
+export function cheapestOption(group: Group) {
+  return group.options.reduce<Option | undefined>((best, o) => !best || o.price < best.price ? o : best, undefined)
 }
 
 export function componentChoices(changes: Choices, id: string) {
@@ -180,31 +185,37 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
     }
     const min = group.min ?? 1
     const max = group.max ?? 1
-    const selected = group.options.filter(option => {
+    const selected = new Map<Option, number>()
+    for (const option of group.options) {
       if (max > 1) {
         const key = "#" + option.id
-        if (!pending.has(key)) return false
-        if (changes[key] !== "1") throw new Error("Seleção inválida")
-        pending.delete(key)
-        return true
+        if (!pending.delete(key)) continue
+        const value = changes[key]
+        if (typeof value !== "string" || !/^[1-9]\d?$/.test(value) || (group.extraPrice === undefined && value !== "1"))
+          throw new Error("Seleção inválida")
+        selected.set(option, Number(value))
+      } else {
+        const value = changes[group.label] ?? group.defaultLabel ??
+          (min === 1 && group.options.length === 1 ? group.options[0].label : undefined)
+        if (option.label !== value) continue
+        pending.delete(group.label)
+        selected.set(option, 1)
       }
-      const value = changes[group.label] ?? group.defaultLabel ??
-        (min === 1 && group.options.length === 1 ? group.options[0].label : undefined)
-      if (option.label !== value) return false
-      pending.delete(group.label)
-      return true
-    })
-    if (selected.length > max) throw new Error("Limite do grupo excedido")
-    if (selected.length < min) {
+    }
+    const total = [...selected.values()].reduce((sum, count) => sum + count, 0)
+    if (total > max) throw new Error("Limite do grupo excedido")
+    if (total < min) {
       if (!preview) throw new Error("Seleção obrigatória")
-      price += minimumCharge({ ...group, options: group.options.filter(o => !selected.includes(o)), min: min - selected.length })
+      const options = group.extraPrice !== undefined ? group.options : group.options.filter(o => !selected.has(o))
+      price += minimumCharge({ ...group, options, min: min - total })
       missing.push(group.label)
     }
-    for (const choice of selected) {
-      price += choice.price
+    price += Math.max(0, total - min) * (group.extraPrice ?? 0)
+    for (const [choice, count] of selected) {
+      price += choice.price * count
       const targets = new Set([choice.station ?? choice.parts[0]?.station ?? item.station, ...choice.parts.map(p => p.station)])
-      for (const target of targets) instruction(group.label + ": " + choice.label, target)
-      parts.push(...kept(choice.parts))
+      for (const target of targets) instruction(group.label + ": " + (count > 1 ? count + "× " : "") + choice.label, target)
+      for (const p of kept(choice.parts)) parts.push(count === 1 ? p : { ...p, amount: p.amount * count })
     }
   }
   let extraTotal = 0

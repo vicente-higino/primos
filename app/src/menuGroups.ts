@@ -1,6 +1,15 @@
 import type { Group, MenuItem, Option, Portion } from "./catalog.ts"
 import type { Station } from "./domain.ts"
 import { usesHalves } from "./recipes.ts"
+import { money } from "./ticketLabels.ts"
+import { linkedRules } from "./groupRules.ts"
+
+export function groupLimits(group: Group) {
+  if (group.halves) return "Meio a meio"
+  const min = group.min ?? 1, max = group.max ?? 1
+  if (group.extraPrice === undefined) return min + " a " + max
+  return min + (min === 1 ? " incluso" : " inclusos") + (max > min ? " · até " + max + " · +" + money(group.extraPrice) + " cada extra" : "")
+}
 
 /** A free name for a copy: “Molho (cópia)”, then “Molho (cópia 2)”. */
 export function copyLabel(label: string, taken: string[]) {
@@ -79,10 +88,11 @@ export function linkExtras(item: MenuItem, source: MenuItem): Option[] {
  * Asks before publishing `item` when its linked groups would change other products.
  * Returns whether to go ahead.
  */
-export function confirmLinked(item: MenuItem, items: MenuItem[]) {
+export function confirmLinked(item: MenuItem, items: MenuItem[], quantityChanges: string[] = []) {
   const extraPrices = (p: MenuItem) => JSON.stringify(p.extras.map(o => [o.id, o.price]))
-  const reached = [...new Set([...item.groups.flatMap(group => linkedProducts(group, item, items)
-    .filter(link => linkedShape(link.group) !== linkedShape(group) || (group.samePrices && optionPrices(link.group) !== optionPrices(group)))
+  const reached = [...new Set([...quantityChanges, ...item.groups.flatMap(group => linkedProducts(group, item, items)
+    .filter(link => linkedShape(link.group) !== linkedShape({ ...group, ...linkedRules(group, link.group) })
+      || (group.samePrices && optionPrices(link.group) !== optionPrices(group)))
     .map(link => link.product.name)),
     ...linkedExtras(item, items).filter(p => extrasShape(p) !== extrasShape(item) || (item.extrasSamePrices && extraPrices(p) !== extraPrices(item)))
       .map(p => p.name)])]

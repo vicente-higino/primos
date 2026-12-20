@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import type { Prisma } from "../generated/prisma/client.ts"
 import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group } from "../src/catalog.ts"
 import { ingredientKey } from "../src/stock.ts"
+import { linkedRules } from "../src/groupRules.ts"
 import { stations, type OrderSource, type Station } from "../src/domain.ts"
 import { db } from "./db.ts"
 
@@ -219,17 +220,22 @@ function positive(item: Pick<MenuItem, "base" | "prices" | "groups">) {
 
 /**
  * Carries the published product's linked groups to every other product in the same link, or to the unlinked group
- * whose options it took. Options, recipes, limits and the default follow the source; each product keeps its prices,
+ * whose options it took. Options and recipes follow the source. Each product keeps its quantity rules and prices,
  * except for links in `samePrices`, where the source's prices apply to all.
  */
-function relink(item: MenuItem, source: MenuItem, sync: Set<string>): MenuItem {
+function relink(item: MenuItem, source: MenuItem, sync: Set<string>, edit?: QuantityEdit): MenuItem {
   let changed = false
   const groups = item.groups.map(group => {
     const origin = source.groups.find(g => g.linkId && (g.linkId === group.linkId
       || (group.linkId === undefined && g.options.some(o => group.options.some(m => m.id === o.id)))))
     if (!origin) return group
-    const { min, max, defaultLabel, linkId, label, halves } = origin
-    const next: Group = { label, min, max, ...(defaultLabel ? { defaultLabel } : {}), ...(halves ? { halves } : {}), linkId,
+    const { linkId, label, halves } = origin
+    const target = edit && edit.linkId === linkId ? { ...group, ...edit } : group
+    const { min, max, extraPrice, defaultLabel } = linkedRules(origin, target)
+    check(extraPrice !== undefined || (max ?? 1) <= origin.options.length,
+      `O grupo ${label} de ${item.name} precisa de pelo menos ${max} opções distintas.`)
+    const next: Group = { label, min, max, ...(extraPrice !== undefined ? { extraPrice } : {}),
+      ...(defaultLabel ? { defaultLabel } : {}), ...(halves ? { halves } : {}), linkId,
       options: origin.options.map(o => sync.has(linkId!) ? o : { ...o, price: group.options.find(m => m.id === o.id)?.price ?? o.price }) }
     changed ||= JSON.stringify(next) !== JSON.stringify(group)
     return next
@@ -376,11 +382,14 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
     check(raw.halves === undefined || typeof raw.halves === "boolean", "Grupo inválido.")
     const halves = raw.halves === true
     // A halves group is chosen once per half, always one flavour each.
-    const max = halves ? 1 : bounded(raw.max ?? 1, 1, choices.length)
+    check(!halves || raw.extraPrice === undefined, "Meio a meio não permite repetição por quantidade.")
+    const extraPrice = raw.extraPrice === undefined ? undefined : price(raw.extraPrice)
+    const max = halves ? 1 : bounded(raw.max ?? 1, 1, extraPrice === undefined ? choices.length : 80)
     const min = halves ? 1 : bounded(raw.min ?? 1, 0, max)
     const defaultLabel = raw.defaultLabel === undefined ? undefined : text(raw.defaultLabel)
     check(!defaultLabel || (max === 1 && choices.some(o => o.label === defaultLabel)), "Opção padrão inválida.")
-    return { label, options: choices, min, max, ...(defaultLabel ? { defaultLabel } : {}), ...(linkId ? { linkId } : {}), ...(halves ? { halves } : {}) }
+    return { label, options: choices, min, max, ...(extraPrice !== undefined ? { extraPrice } : {}),
+      ...(defaultLabel ? { defaultLabel } : {}), ...(linkId ? { linkId } : {}), ...(halves ? { halves } : {}) }
   })
   // Halves are stored on order lines under these keys, so they cannot also name another group.
   check(groups.filter(g => g.halves).length <= 1, "Use um só grupo meio a meio por produto.")
@@ -439,6 +448,24 @@ function samePrices(groups: unknown) {
   return new Set(Array.isArray(groups) ? groups.flatMap(g => record(g) && g.samePrices === true && typeof g.linkId === "string" ? [g.linkId] : []) : [])
 }
 
+type QuantityEdit = { linkId: string; min: number; max: number; extraPrice: number }
+
+/** The group editor can set serving sizes for siblings in the same revision. These instructions never enter the snapshot. */
+function quantityEdits(raw: unknown, source: MenuItem, items: MenuItem[]) {
+  const edits = new Map<string, QuantityEdit>()
+  for (const entry of list(raw ?? [], items.length)) {
+    check(record(entry), "Quantidade de grupo inválida.")
+    const { linkId, productId } = entry
+    const target = items.find(i => i.id === productId)
+    check(typeof linkId === "string" && target && target.id !== source.id && !edits.has(target.id)
+      && source.groups.some(g => g.linkId === linkId && !g.halves)
+      && target.groups.some(g => g.linkId === linkId && !g.halves), "Confira os produtos vinculados ao grupo.")
+    const max = bounded(entry.max, 1, 80)
+    edits.set(target.id, { linkId, max, min: bounded(entry.min, 0, max), extraPrice: price(entry.extraPrice) })
+  }
+  return edits
+}
+
 export async function publish(input: unknown, deviceId: string) {
   if (!record(input) || !record(input.product)) throw new MenuInvalid("Produto inválido.")
   const product = input.product
@@ -454,8 +481,9 @@ export async function publish(input: unknown, deviceId: string) {
     for (const list of lists(next)) unique(list.map(p => String(p.ingredientId)))
     check(!items.some(item => item !== previous && item.name.toLowerCase() === next.name.toLowerCase()), "Nome de produto já utilizado.")
     const sync = samePrices(product.groups)
+    const quantities = quantityEdits(product.groupQuantities, next, items)
     const updated = (previous ? items.map(item => item === previous ? next : item) : [...items, next])
-      .map(item => item === next ? item : relinkExtras(relink(item, next, sync), next, product.extrasSamePrices === true))
+      .map(item => item === next ? item : relinkExtras(relink(item, next, sync, quantities.get(item.id)), next, product.extrasSamePrices === true))
     for (const parent of updated) {
       for (const component of parent.components ?? []) {
         const child = updated.find(i => i.id === component.productId)

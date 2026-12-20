@@ -85,12 +85,25 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       const max = group.max ?? 1
       const included = child ? minimumCharge(group) : 0
       if (max > 1) {
-        const count = group.options.filter(option => line.changes["#" + option.id]).length
+        const count = group.options.reduce((sum, option) => sum + Number(line.changes["#" + option.id] ?? 0), 0)
         return <fieldset key={group.label} className="my-3 min-w-0 border border-solid border-rule px-3 py-2">
-          <legend className="px-[5px] font-bold">{group.label} · {count}/{max} {min > 0 ? "(mín. " + min + ")" : "(opcional)"}</legend>
+          <legend className="px-[5px] font-bold" aria-live="polite">{group.label} · {count}/{max} {min > 0 ? "(mín. " + min + ")" : "(opcional)"}</legend>
+          {group.extraPrice !== undefined && max > min && <small className={hint}>
+            {min > 0 && (min + (min === 1 ? " incluso" : " inclusos") + " · ")}+{money(group.extraPrice)} por unidade extra
+          </small>}
           {included > 0 && <small className={hint}>Inclui {money(included)} por unidade neste grupo. Só o excedente é cobrado.</small>}
           {group.options.map(option => {
             const key = "#" + option.id
+            if (group.extraPrice !== undefined) {
+              const units = Number(line.changes[key] ?? 0)
+              return <div className={`${optionRow} flex flex-wrap items-center justify-between gap-2 font-semibold`} key={key}>
+                <span>{option.label}{option.stockOut && " · esgotado"}
+                  {option.price > 0 && <small className={hint}>+{money(option.price)} por unidade</small>}
+                </span>
+                <Stepper className="ml-auto" value={units} name={option.label} canDecrease={units > 0} canIncrease={!option.stockOut && count < max}
+                  decrease={() => choose(key, units > 1 ? String(units - 1) : "")} increase={() => choose(key, String(units + 1))} />
+              </div>
+            }
             const checked = line.changes[key] === "1"
             return <label key={key} className={`${optionRow} flex min-h-12 cursor-pointer touch-manipulation items-center gap-1 font-semibold has-checked:bg-[#e5f4e9] has-disabled:cursor-default has-disabled:bg-[#eee] has-disabled:text-muted`}>
               <Checkbox color="success" checked={checked} disabled={!checked && (count >= max || option.stockOut)}
@@ -103,8 +116,11 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       const fixed = min === 1 && group.options.length === 1
       const value = fixed ? group.options[0].label : line.changes[group.label] ?? group.defaultLabel ?? ""
       const selected = group.options.find(option => option.label === value)
-      const price = (option: Option) => child && option.price === included ? "incluso"
-        : option.price ? (child || item.base || group.label === "Refrigerante" ? "+" : "") + money(option.price - included) : ""
+      const price = (option: Option) => {
+        const amount = option.price + (min === 0 ? group.extraPrice ?? 0 : 0)
+        return child && amount === included ? "incluso"
+          : amount ? (child || item.base || group.label === "Refrigerante" ? "+" : "") + money(amount - included) : ""
+      }
       // Buttons for short groups; long ones such as pizza flavours stay a select.
       return <ChoiceGroup key={group.label} className={optionRow} label={group.label} disabled={fixed} value={value} maxButtons={6}
         placeholder="Escolha uma opção" change={choice => choose(group.label, choice)}
@@ -251,7 +267,8 @@ export function MenuPicker({ title, submitLabel, lines, update, newId, menuItems
             className="grid grid-rows-[auto_1fr_auto_auto] items-start justify-start justify-items-start gap-1 p-3.5 text-left leading-tight max-[759px]:p-2.5">
             <strong>{item.name}</strong>
             <small className="font-normal text-muted">{!kiosk && stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationNames[s]).join(" + ")}</small>
-            <span className="mt-2.5">{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)) && "A partir de "}
+            <span className="mt-2.5">{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)
+              || (group.extraPrice !== undefined && (group.max ?? 1) > (group.min ?? 1) && (group.extraPrice || group.options[0].price))) && "A partir de "}
               {money(price)}</span>
             <small className="font-[650] text-ok">{same ? `+ Mais um · ${same.quantity} no pedido`
               : lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}</small>

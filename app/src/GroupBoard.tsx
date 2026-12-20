@@ -5,7 +5,7 @@ import { normalize } from "./search"
 import type { Menu, MenuItem, Option } from "./catalog"
 import GroupEditor, { type Use } from "./GroupEditor"
 import ExtrasEditor from "./ExtrasEditor"
-import { optionPrices } from "./menuGroups"
+import { groupLimits, optionPrices } from "./menuGroups"
 import { usesHalves } from "./recipes"
 import { stationNames } from "./ticketLabels"
 import { ChoiceGroup, Summary } from "./ui"
@@ -36,7 +36,7 @@ function groupEntries(items: MenuItem[]): Entry[] {
     if (shared) { shared.uses!.push({ item, group }); shared.products.push(item); shared.prices.push(group.options); continue }
     const count = group.options.length + (group.options.length === 1 ? " opção" : " opções")
     const entry: Entry = { key: "g" + (group.linkId ?? item.id + "\u0000" + group.label), title: group.label, options: group.options,
-      summary: (group.halves ? "Meio a meio" : (group.min ?? 1) + " a " + (group.max ?? 1)) + " · " + count,
+      summary: count,
       linked: !!group.linkId, products: [item], prices: [group.options], halves: !!group.halves, uses: [{ item, group }] }
     if (group.linkId) links.set(group.linkId, entry)
     list.push(entry)
@@ -108,18 +108,21 @@ export default function GroupBoard({ menu, online, open }: {
       const { key, title, summary, options, linked, products, uses } = entry
       const hits = found(entry)
       const name = uses ? "grupo " + title : "adicionais"
+      const limits = uses?.map(u => groupLimits(u.group))
+      const varied = new Set(limits).size > 1
       return <article key={key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[760px]:grid-cols-1 max-[660px]:px-1">
         <div>
           <strong>{title}</strong>{linked && <span className="ml-2 rounded bg-[#eef3f8] px-1.5 py-0.5 text-[.85rem] font-semibold">Vinculado · {products.length}</span>}
-          <small className="block text-muted">{summary}{range(entry)}</small>
+          <small className="block text-muted">{limits && (varied ? "Quantidades por produto" : limits[0]) + " · "}{summary}{range(entry)}</small>
           <small className="block">{options.map(o => o.label).join(" · ")}</small>
           {hits.length > 0 && <small className="block font-semibold text-ok">Encontrado em: {hits.slice(0, 6).join(", ")}{hits.length > 6 && " e mais " + (hits.length - 6)}</small>}
         </div>
         <div className="flex flex-wrap gap-2 max-[760px]:justify-start">
           <Button type="button" variant="contained" color="primary" className="min-h-12" disabled={!online}
             aria-label={"Editar " + name + (linked ? "" : " de " + products[0].name)} onClick={() => setEditing(key)}>{uses ? "Editar grupo" : "Editar adicionais"}</Button>
-          {products.map(item => <Button key={item.id} type="button" className="min-h-12" disabled={!online} aria-label={`Editar ${name} em ${item.name}`}
-            onClick={() => open(item, uses ? title : "")}>{item.name}{item.availability === "archived" && " (arquivado)"}</Button>)}
+          {products.map((item, i) => <Button key={item.id} type="button" className="min-h-12 flex-col gap-0" disabled={!online} aria-label={`Editar ${name} em ${item.name}`}
+            onClick={() => open(item, uses ? title : "")}>{item.name}{item.availability === "archived" && " (arquivado)"}
+            {varied && <small className="font-normal">{limits?.[i]}</small>}</Button>)}
         </div>
       </article>
     })}

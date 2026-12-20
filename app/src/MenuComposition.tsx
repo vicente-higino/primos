@@ -4,13 +4,13 @@ import { normalize } from "./search"
 import { stations, type Station } from "./domain"
 import { stationNames } from "./ticketLabels"
 import { usesHalves } from "./recipes"
-import { copyGroup, copyOptions, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
+import { copyGroup, copyOptions, groupLimits, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
 import SourcePicker, { type SourceSection } from "./SourcePicker"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
 import { Field, PlainInput, PlainSelect, SelectField } from "./ui"
-import { checkLabel, editorSummary, formRow } from "./styles"
+import { checkLabel, editorSummary } from "./styles"
 
 const removeButton = "w-12 min-w-12 p-0 text-[1.3rem]"
 
@@ -129,20 +129,29 @@ export function ExtrasFields({ item, patch, children }: {
 }
 
 /** Name, limits, default and options of one group: used in the product editor and in Grupos. */
-export function GroupFields({ group, edit, primary }: { group: Group; edit: (fields: Partial<Group>) => void; primary: Station }) {
+export function GroupFields({ group, edit, primary, lockHalves }: { group: Group; edit: (fields: Partial<Group>) => void; primary: Station; lockHalves?: boolean }) {
+  const repeat = group.extraPrice !== undefined
+  const min = group.min ?? 1, max = group.max ?? 1
   return <>
     <Field label="Nome do grupo" required value={group.label} input={{ maxLength: 100 }} onChange={e => edit({ label: e.target.value })} />
     {/* Meio a meio: one flavour per half, prices per half. Each half is always one choice. */}
-    <label className={checkLabel}><Checkbox color="success" checked={!!group.halves}
-      onChange={e => edit(e.target.checked ? { halves: true, min: 1, max: 1 } : { halves: undefined })} />Meio a meio · preço por metade</label>
-    {!group.halves && <div className={`${formRow} my-2.5`}>
-      <Field label="Mínimo" required type="number" value={group.min ?? 1} input={{ inputMode: "numeric", min: 0, max: 80 }} onChange={e => edit({ min: Number(e.target.value) })} />
-      <Field label="Máximo" required type="number" value={group.max ?? 1} input={{ inputMode: "numeric", min: 1, max: 80 }} onChange={e => edit({ max: Number(e.target.value), defaultLabel: undefined })} />
-    </div>}
+    <label className={checkLabel}><Checkbox color="success" checked={!!group.halves} disabled={lockHalves}
+      onChange={e => edit(e.target.checked ? { halves: true, min: 1, max: 1, extraPrice: undefined } : { halves: undefined })} />Meio a meio · preço por metade</label>
+    {!group.halves && <>
+      <label className={checkLabel}><Checkbox color="success" checked={repeat}
+        onChange={e => edit({ extraPrice: e.target.checked ? 0 : undefined })} />Permitir repetir e misturar opções neste produto</label>
+      <div className="my-2.5 grid grid-cols-2 gap-3">
+        <Field label={repeat ? "Quantidade inclusa" : "Mínimo"} required type="number" value={min} input={{ inputMode: "numeric", min: 0, max: 80 }} onChange={e => edit({ min: Number(e.target.value) })} />
+        <Field label={repeat ? "Máximo total" : "Máximo"} required type="number" value={max} input={{ inputMode: "numeric", min: Math.max(1, min), max: 80 }} onChange={e => edit({ max: Number(e.target.value), defaultLabel: undefined })} />
+      </div>
+      {repeat && max > min && <Field label="Preço por unidade extra (R$)" required type="number" value={group.extraPrice}
+        input={{ inputMode: "decimal", min: 0, max: 99999, step: "0.01" }} onChange={e => edit({ extraPrice: Number(e.target.value) })} />}
+    </>}
     {(group.max ?? 1) === 1 && <SelectField label="Opção padrão" value={group.defaultLabel ?? ""} onChange={e => edit({ defaultLabel: e.target.value || undefined })}>
       <option value="">Nenhuma</option>
       {group.options.map((o,i) => o.label && <option key={i}>{o.label}</option>)}
     </SelectField>}
+    {repeat && <strong className="mt-3 block">Acréscimo por opção, também nas unidades inclusas</strong>}
     <OptionList primary={primary} options={group.options} update={options =>
       edit({ options, defaultLabel: options.some(o => o.label === group.defaultLabel) ? group.defaultLabel : undefined })} />
   </>
@@ -258,7 +267,7 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
       const here = groups.some(h => h.linkId && (h.linkId === g.linkId || h.options.some(o => o.id && g.options.some(m => m.id === o.id))))
       const clash = !here && taken(g.label)
       return { key: String(i), label: g.label,
-        detail: [g.halves ? "Meio a meio" : (g.min ?? 1) + " a " + (g.max ?? 1), optionCount(g.options.length), g.linkId && "Vinculado"].filter(Boolean).join(" · "),
+        detail: [groupLimits(g), optionCount(g.options.length), g.linkId && "Vinculado"].filter(Boolean).join(" · "),
         note: here ? "Já vinculado neste produto" : clash ? "Nome já usado neste produto: só copiar" : undefined,
         search: g.options.flatMap(o => [o.label, ...o.parts.map(part => part.name)]).join(" "),
         actions: [{ label: "Copiar", disabled: full, run: () => copyGroups(p, [g]) }, { label: "Vincular", disabled: full || here || clash, run: () => linkGroup(g) }] }
@@ -277,12 +286,12 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
       const name = group.label || "Novo grupo"
       const shared = linkedProducts(group, item, items).map(link => link.product)
       return <details key={keys[index]} data-group={keys[index]} className="my-2 scroll-mt-2 [&[open]]:pb-2.5" open={group.options.every(o => !o.id) || (focus !== undefined && group.label === focus) || undefined}>
-        <summary className={editorSummary}>{name} · {group.halves ? "Meio a meio" : (group.min ?? 1) + " a " + (group.max ?? 1)} · {optionCount(group.options.length)}{shared.length > 0 && " · Vinculado"}</summary>
+        <summary className={editorSummary}>{name} · {groupLimits(group)} · {optionCount(group.options.length)}{shared.length > 0 && " · Vinculado"}</summary>
         {shared.length > 0 && <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#eef3f8] p-2.5">
           <span className="[overflow-wrap:anywhere]">Vinculado a {shared.map(p => p.name).join(", ")}</span>
           <Button type="button" className={groupAction} onClick={() => edit(copyGroup(group, item.station, item.station, []))}>Desvincular</Button>
           <label className={`${checkLabel} basis-full`}><Checkbox color="success" checked={!!group.samePrices}
-            onChange={e => edit({ samePrices: e.target.checked || undefined })} />Mesmo preço em todos</label>
+            onChange={e => edit({ samePrices: e.target.checked || undefined })} />Mesmo preço das opções em todos</label>
         </div>}
         <GroupFields group={group} edit={edit} primary={item.station} />
         <div className="mt-3 mb-2 flex flex-wrap items-center gap-2 border-0 border-t border-solid border-rule pt-3">

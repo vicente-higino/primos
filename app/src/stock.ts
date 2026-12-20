@@ -1,6 +1,6 @@
 import type { CatalogIngredient, MenuItem, Portion, Option } from "./catalog.ts"
 import type { OrderLine } from "./domain.ts"
-import { halfKeys, prepare, type Choices } from "./recipes.ts"
+import { cheapestOption, halfKeys, prepare, type Choices } from "./recipes.ts"
 import { normalize } from "./search.ts"
 
 export const units = ["un", "g", "ml", "porção"] as const
@@ -107,6 +107,29 @@ export function withAvailability(items: MenuItem[], balances: Map<string,number>
       const min = group.min ?? 1
       if (!min) continue
       const usable = group.options.filter(o => !shortage([...base,...needed(o.parts)]))
+      if (group.extraPrice !== undefined && min > 1) {
+        // One available type may cover the whole group. Count capacity before considering mixed choices.
+        const used = requirements([{ quantity: 1, parts: base }])
+        const recipes = usable.map(o => needed(o.parts))
+        let capacity = 0
+        for (const parts of recipes) {
+          let units = min
+          for (const [key, amount] of requirements([{ quantity: 1, parts }])) {
+            const balance = balances.get(key)
+            if (balance !== undefined) units = Math.min(units, Math.floor((Math.round(balance * 1000) - (used.get(key) ?? 0)) / amount))
+          }
+          capacity += units
+          if (capacity >= min) break
+        }
+        if (capacity < min) { stockOut = true; break }
+        // Reserve the common minimum, even when several options use the same ingredient.
+        for (const p of recipes[0]) {
+          const key = stockRef(p)
+          const least = Math.min(...recipes.map(parts => parts.find(q => stockRef(q) === key)?.amount ?? 0))
+          if (least) base.push({ ...p, amount: least * min })
+        }
+        continue
+      }
       if (usable.length < min) { stockOut = true; break }
       if (usable.length === min) base.push(...usable.flatMap(o => needed(o.parts)))
     }
@@ -120,6 +143,11 @@ export function standardChoices(item: MenuItem, items: MenuItem[]): Choices {
   const choices: Choices = {}
   for (const group of item.groups) {
     if (group.defaultLabel) continue
+    if (group.extraPrice !== undefined && (group.max ?? 1) > 1) {
+      const option = cheapestOption(group)
+      if (option && (group.min ?? 1) > 0) choices["#" + option.id] = String(group.min ?? 1)
+      continue
+    }
     const options = [...group.options].sort((a,b) => a.price-b.price).slice(0,group.min ?? 1)
     if (group.halves) { for (const key of halfKeys) choices[key] = options[0]?.label; continue }
     for (const o of options) {
