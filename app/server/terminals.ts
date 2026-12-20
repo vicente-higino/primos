@@ -12,7 +12,8 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if (method === "POST" && path === "/api/corrections") return true
   if (method === "GET" && path === "/api/orders") return true
   if (terminal === "Delivery") return method === "POST" && path === "/api/delivery"
-  return (method === "GET" && path === "/api/cash/history") || (method === "POST" && path === "/api/cash")
+  return (method === "GET" && (path === "/api/cash/history" || /^\/api\/cash\/receipts\/\d+\/items$/.test(path)))
+    || (method === "POST" && path === "/api/cash")
 }
 
 // Provide ingredient names for customization without publishing stock quantities,
