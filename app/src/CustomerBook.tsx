@@ -1,6 +1,6 @@
 import { useLive } from "./live"
 import { useEffect, useState } from "react"
-import { request } from "./api"
+import { customerOrders, request } from "./api"
 import { TicketLine } from "./Ingredients"
 import { type Address, type Customer, type ProfileInput, type SearchResult, profileIssue } from "./customers"
 import type { RestaurantOrder } from "./domain"
@@ -33,7 +33,17 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
-  const history = current ? orders.filter(o => o.customerId === current.id) : []
+  // The live list only holds today's closed orders, so past orders load from the server, again whenever the list reloads.
+  const [loaded, setLoaded] = useState<{ id: number; orders: RestaurantOrder[] }>()
+  const history = current && loaded?.id === current.id ? loaded.orders : []
+  useEffect(() => {
+    if (!current || !online) return
+    const controller = new AbortController()
+    void customerOrders(current.id, controller.signal)
+      .then(rows => { if (!controller.signal.aborted) setLoaded({ id: current.id, orders: rows }) })
+      .catch(e => { if (!controller.signal.aborted) setError(e.message) })
+    return () => controller.abort()
+  }, [current, online, orders])
   const selected = current?.addresses[index]
   useEffect(() => {
     if (current || profile || !online) return
@@ -105,8 +115,8 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
         </div>
         <SavedAddresses title="Endereço para entrega" addresses={current.addresses} selected={(_,i) => i === index} choose={(_,i) => setIndex(i)} />
         {!current.addresses.length && <p>Nenhum endereço salvo.</p>}
-        <h3 className="m-0">Pedidos anteriores ({history.length})</h3>
-        {!history.length && <p>Nenhum pedido vinculado.</p>}
+        <h3 className="m-0">Pedidos anteriores{loaded?.id === current.id && ` (${history.length === 30 ? "últimos 30" : history.length})`}</h3>
+        {loaded?.id !== current.id ? <p role="status">Carregando pedidos…</p> : !history.length && <p>Nenhum pedido vinculado.</p>}
         {history.map(o => <details key={o.id} className="border-0 border-t border-solid border-rule pt-3">
           <summary className={summaryClass}>#{o.number} · {new Date(o.createdAt).toLocaleDateString("pt-BR")} · {money(o.total)} · {o.canceled ? "Cancelado" : o.status === "completed" ? "Concluído" : "Em aberto"}</summary>
           <p>{typeLabels[o.orderType]} {o.delivery?.address}</p>

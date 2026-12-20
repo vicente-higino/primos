@@ -2,7 +2,7 @@ import { z } from "zod"
 import { addressParts } from "../entrances.ts"
 import { acceptsOrder } from "../../src/terminals.ts"
 import { ordersChanged } from "../live.ts"
-import { changeOrder, correctOrder, saveOrder, stationView } from "../orders.ts"
+import { changeOrder, correctOrder, customerOrders, ordersOnDay, saveOrder, stationView } from "../orders.ts"
 import { key, method, money, point, source, station, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
@@ -56,8 +56,25 @@ const orderPath = z.object({ id: orderId })
 const stationPath = orderPath.extend({ station })
 const orderUpdate = z.object({ status, revision: version.optional() })
 const ticketUpdate = orderUpdate.extend({ status: z.enum(["preparing", "ready"]) })
+const historyQuery = z.object({
+  day: z.iso.date().refine(day => day >= "2020-01-01" && Date.parse(day) <= Date.now(), "out of range"),
+  offset: z.coerce.number().int().nonnegative().max(1_000_000).optional(),
+})
+const customerPath = z.object({ id: z.coerce.number().pipe(key) })
 
 export function registerOrders(app: Api) {
+  // Closed orders of an earlier service day; the live list only carries the current one.
+  app.get("/api/orders/history", async c => {
+    operator(c, "orders.view")
+    const { day, offset } = parse(historyQuery, c.req.query(), "Escolha um dia válido.")
+    return c.json(await ordersOnDay(day, c.var.device.terminal === "Delivery", offset ?? 0))
+  })
+  // Same scope as the customer lookup in POST /api/customers.
+  app.get("/api/customers/:id/orders", async c => {
+    operator(c, "orders.create")
+    const { id } = parse(customerPath, c.req.param(), "Cliente inválido.")
+    return c.json(await customerOrders(id, c.var.device.terminal === "Delivery"))
+  })
   app.post("/api/orders", async c => {
     const { device: { terminal }, audit, access } = c.var
     const kiosk = terminal === "Kiosk"

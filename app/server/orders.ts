@@ -5,6 +5,7 @@ import { balance } from "./balance.ts"
 import { cents } from "../src/cash.ts"
 import { deliveryPlan } from "./areas.ts"
 import { quote } from "../src/areas.ts"
+import { historyPage, serviceDayHour } from "../src/orderQueue.ts"
 import { detailsIssue, moved, type OrderDetails } from "../src/orderDetails.ts"
 import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { arrivalTime } from "../src/delivery.ts"
@@ -77,12 +78,56 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
 
 const newest = [{ createdAt: "desc" }, { number: "desc" }] satisfies Prisma.OrderOrderByWithRelationInput[]
 
-export async function listOrders(deliveryOnly = false) {
+
+/** Start of the service day containing `now`, and of the next one: 05:00 America/Sao_Paulo. */
+export async function serviceDay(now = new Date(), day?: string) {
+  const [row] = await db.$queryRaw<{ start: Date; end: Date }[]>`
+    WITH d AS (SELECT COALESCE(${day ?? null}::date,
+      ((${now}::timestamptz AT TIME ZONE 'America/Sao_Paulo') - make_interval(hours => ${serviceDayHour}))::date) AS day)
+    SELECT ((day + make_time(${serviceDayHour}, 0, 0)) AT TIME ZONE 'America/Sao_Paulo') AS start,
+      ((day + 1 + make_time(${serviceDayHour}, 0, 0)) AT TIME ZONE 'America/Sao_Paulo') AS "end" FROM d`
+  return row
+}
+
+const closed = { OR: [{ canceledAt: { not: null } }, { status: "completed" }] } satisfies Prisma.OrderWhereInput
+const detailed = { ...include, delivery: deliveryDetails, corrections: { orderBy: { revision: "desc" }, omit: { before: true, deviceId: true } },
+  payments: { where: { reversedAt: null }, select: { id: true, method: true, amount: true } } } satisfies Prisma.OrderInclude
+
+/**
+ * The live list every paired screen reloads: open orders of any day, plus orders closed in this service day
+ * and orders paid in a drawer that is still open (a shift can run past the day boundary). Older ones load on request.
+ */
+export async function listOrders(deliveryOnly = false, now = new Date()) {
+  const { start } = await serviceDay(now)
+  return listed(await db.order.findMany({
+    where: { AND: [deliveryOnly ? { delivery: { isNot: null } } : {}, { OR: [
+      { canceledAt: null, status: { not: "completed" } },
+      { createdAt: { gte: start } }, { canceledAt: { gte: start } },
+      { events: { some: { toStatus: "completed", changedAt: { gte: start } } } },
+      { payments: { some: { shift: { closedAt: null } } } },
+    ] }] },
+    include: detailed, orderBy: newest,
+  }))
+}
+
+
+
+/** Closed orders placed in one service day (YYYY-MM-DD), newest first. */
+export async function ordersOnDay(day: string, deliveryOnly = false, offset = 0) {
+  const { start, end } = await serviceDay(undefined, day)
   const rows = await db.order.findMany({
-    where: deliveryOnly ? { delivery: { isNot: null } } : {},
-    include: { ...include, delivery: deliveryDetails, corrections: { orderBy: { revision: "desc" }, omit: { before: true, deviceId: true } },
-      payments: { where: { reversedAt: null }, select: { id: true, method: true, amount: true } } }, orderBy: newest,
+    where: { AND: [closed, deliveryOnly ? { delivery: { isNot: null } } : {}, { createdAt: { gte: start, lt: end } }] },
+    include: detailed, orderBy: newest, skip: offset, take: historyPage + 1,
   })
+  return { orders: listed(rows.slice(0, historyPage)), more: rows.length > historyPage }
+}
+
+/** A customer's most recent orders, for Clientes and Repetir pedido. */
+export async function customerOrders(customerId: number, deliveryOnly = false) {
+  return listed(await db.order.findMany({ where: { customerId, ...(deliveryOnly ? { delivery: { isNot: null } } : {}) }, include: detailed, orderBy: newest, take: 30 }))
+}
+
+function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {
   return rows.map(row => {
     const payment = row.payments[0]
     const remaining = payment && row.corrections.reduce((sum, c) => c.paymentId === payment.id ? sum.minus(c.refund) : sum, payment.amount)

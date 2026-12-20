@@ -267,3 +267,13 @@ export function submitKioskOrder(order: NewRestaurantOrder) {
 export function findAddress(input: AddressRequest, signal: AbortSignal) {
   return request<AddressMatch[] | null>("/api/addresses", { method: "POST", signal, body: JSON.stringify(input) })
 }
+
+/** Closed orders of an earlier service day (YYYY-MM-DD), newest first, in pages. */
+export function ordersOnDay(day: string, offset = 0, signal?: AbortSignal) {
+  return request<{ orders: RestaurantOrder[]; more: boolean }>(`/api/orders/history?day=${day}&offset=${offset}`, { signal })
+}
+
+/** A customer's 30 most recent orders. */
+export function customerOrders(id: number, signal?: AbortSignal) {
+  return request<RestaurantOrder[]>(`/api/customers/${id}/orders`, { signal })
+}

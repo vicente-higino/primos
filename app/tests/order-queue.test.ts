@@ -46,3 +46,10 @@ test("history shows the newest order first", () => {
   const list = newestFirst([order("old", {}), order("new", { createdAt: "2026-01-01T12:20Z" })])
   assert.deepEqual(list.map(o => o.id), ["new", "old"])
 })
+
+test("the service day turns at 05:00 in São Paulo", async () => {
+  const { serviceDate } = await import("../src/orderQueue.ts")
+  assert.equal(serviceDate(Date.parse("2026-12-20T07:59Z")), "2026-12-19")
+  assert.equal(serviceDate(Date.parse("2026-12-20T08:00Z")), "2026-12-20")
+  assert.equal(serviceDate(Date.parse("2026-12-20T08:00Z"), 1), "2026-12-19")
+})

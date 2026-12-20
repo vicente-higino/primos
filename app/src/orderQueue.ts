@@ -28,3 +28,16 @@ export function byUrgency(orders: RestaurantOrder[], clock: number) {
 export function newestFirst(orders: RestaurantOrder[]) {
   return [...orders].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 }
+
+/** Hour, in America/Sao_Paulo, when one service day ends and the next begins, so a late service stays on its own day. */
+export const serviceDayHour = 5
+
+const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" })
+
+/** The service day (YYYY-MM-DD) containing `clock`, or `daysBack` days before it. */
+export function serviceDate(clock: number, daysBack = 0) {
+  return localDate.format(new Date(clock - serviceDayHour * 3_600_000 - daysBack * 86_400_000))
+}
+
+/** Closed orders per page of an earlier day in Histórico. */
+export const historyPage = 100

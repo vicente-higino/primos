@@ -6,14 +6,15 @@ import { methods } from "./cash"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
-import { awaitsCounterHandoff, byUrgency, isLate, newestFirst } from "./orderQueue"
-import { useState } from "react"
+import { awaitsCounterHandoff, byUrgency, historyPage, isLate, newestFirst, serviceDate } from "./orderQueue"
+import { ordersOnDay } from "./api"
+import { useEffect, useState } from "react"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
 import { TicketLine } from "./Ingredients"
 import { elapsedMinutes, money, sourceLabels, stationNames, timeUntil } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { CloseButton, Empty, FilterButton, FilterGroup, Modal, PageHeading } from "./ui"
+import { CloseButton, Empty, Field, FilterButton, FilterGroup, Modal, PageHeading } from "./ui"
 import { actionLine, stateTone } from "./styles"
 
 const detail = "block text-[.92rem] text-muted"
@@ -143,13 +144,42 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   </article>
 }
 
+/**
+ * Closed orders of an earlier service day, loaded in pages. Reloads, keeping the pages already shown,
+ * whenever the live list does, so refunds and corrections show up.
+ */
+function useDayHistory(day: string | undefined, reload: unknown, online: boolean) {
+  const [pages, setPages] = useState({ day, count: 1 })
+  const count = pages.day === day ? pages.count : 1
+  const [loaded, setLoaded] = useState<{ day: string; orders: RestaurantOrder[]; more: boolean; error?: string }>()
+  useEffect(() => {
+    if (!day || !online) return
+    const controller = new AbortController()
+    Promise.all(Array.from({ length: count }, (_, page) => ordersOnDay(day, page * historyPage, controller.signal)))
+      .then(results => { if (!controller.signal.aborted) setLoaded({ day, orders: results.flatMap(r => r.orders), more: !!results.at(-1)?.more }) })
+      .catch((e: Error) => { if (!controller.signal.aborted) setLoaded({ day, orders: [], more: false, error: e.message }) })
+    return () => controller.abort()
+  }, [day, count, reload, online])
+  const current = day && loaded?.day === day ? loaded : undefined
+  return { orders: current?.orders, more: !!current?.more, error: current?.error, next: () => setPages({ day, count: count + 1 }) }
+}
+
 export default function OrdersBoard({ customers, orders, history, create, ...actions }: Actions & { customers: () => void; history: RestaurantOrder[]; orders: RestaurantOrder[]; create: () => void }) {
   const { online, clock } = useLive()
   const [closed, setClosed] = useState(false)
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<OrderStatus | "late" | "">("")
+  // Empty follows the current service day; the live list already holds it.
+  const [day, setDay] = useState("")
+  // What the date field shows, kept apart from the day so a date still being typed is never reset.
+  const [typed, setTyped] = useState("")
+  const today = serviceDate(clock)
+  const yesterday = serviceDate(clock, 1)
+  const chosen = day || today
+  const past = useDayHistory(closed && chosen !== today ? chosen : undefined, history, online)
+  const loading = closed && chosen !== today && !past.orders
   const search = normalize(query)
-  const shown = closed ? history : orders
+  const shown = !closed ? orders : chosen === today ? history : past.orders ?? []
   const fits = (order: RestaurantOrder, value: typeof status) => !value || (value === "late" ? isLate(order, clock) : order.status === value)
   const lateCount = orders.filter(order => isLate(order, clock)).length
   const matching = shown.filter(order => fits(order, status)
@@ -159,7 +189,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
     <PageHeading title={closed ? "Histórico de pedidos" : "Pedidos"}>
       <div className="flex flex-wrap gap-3">
         {actions.access["orders.create"] && <Button disabled={!online} onClick={customers}>Clientes</Button>}
-        <Button aria-pressed={closed} onClick={() => { setClosed(!closed); setStatus(""); setQuery("") }}>{closed ? "Voltar à fila" : "Histórico"}</Button>
+        <Button aria-pressed={closed} onClick={() => { setClosed(!closed); setStatus(""); setQuery(""); setDay(""); setTyped("") }}>{closed ? "Voltar à fila" : "Histórico"}</Button>
         {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={!online} onClick={create}>Novo pedido</Button>}
       </div>
     </PageHeading>
@@ -173,15 +203,25 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
             {value === "late" ? "Atrasados" : value ? statusLabels[value] : "Todos"}
           </FilterButton>)}
       </FilterGroup>}
+      {closed && <div className="flex flex-wrap items-end gap-2.5 max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2">
+        <FilterGroup label="Dia do histórico" className="max-[540px]:contents">
+          {([[today, "Hoje"], [yesterday, "Ontem"]] as const).map(([value, label]) =>
+            <FilterButton key={label} className="min-h-[52px] min-w-[96px]" pressed={chosen === value} onClick={() => { setDay(value === today ? "" : value); setTyped("") }}>{label}</FilterButton>)}
+        </FilterGroup>
+        <Field type="date" label="Outro dia" className="w-[190px] max-[540px]:col-span-full max-[540px]:w-full" value={typed}
+          input={{ min: "2020-01-01", max: today, "aria-label": "Outro dia" }}
+          onChange={event => { const value = event.target.value; setTyped(value); if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "2020-01-01" && value <= today) setDay(value === today ? "" : value) }} />
+      </div>}
     </div>
     {(search || status) && <div className="mb-3 flex items-center justify-between gap-3">
-      <span role="status">{visible.length} de {closed ? history.length : orders.length} pedidos</span>
+      <span role="status">{visible.length} de {shown.length} pedidos</span>
       <Button onClick={() => { setStatus(""); setQuery("") }}>Ver todos</Button>
     </div>}
     <section aria-label="Pedidos da fila">
       {visible.map(order => <OrderRow key={order.id} order={order} online={online} clock={clock} {...actions} />)}
-      {!visible.length && <Empty>{!online ? "Fila indisponível" :
+      {!visible.length && <Empty>{!online ? "Fila indisponível" : loading ? "Carregando…" : closed && past.error ? past.error :
         shown.length ? "Nenhum pedido encontrado." : closed ? "Nenhum pedido concluído." : "Nenhum pedido pendente."}</Empty>}
+      {closed && past.more && <Button className="mt-3 min-h-[52px] w-full" disabled={!online} onClick={past.next}>Carregar mais</Button>}
     </section>
   </>
 }
