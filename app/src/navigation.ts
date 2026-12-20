@@ -10,7 +10,9 @@ import { useEffect, useEffectEvent, useState, type Dispatch, type RefObject, typ
  * so keep search text out of useHistoryState.
  */
 
-type Entry = { id: string, view?: string, overlays: string[], params?: Record<string, unknown> }
+type Params = Record<string, unknown>
+// from: the params of the step this one was pushed from, in the same view.
+type Entry = { id: string, view?: string, overlays: string[], params?: Params, from?: Params }
 
 const scrollKey = "primos.scroll"
 const keptScrolls = 50
@@ -29,7 +31,8 @@ function current(): Entry {
   if (state && typeof state === "object" && "id" in state && typeof state.id === "string") {
     const entry = state as Partial<Entry> & { id: string }
     return { id: entry.id, view: typeof entry.view === "string" ? entry.view : undefined, overlays: Array.isArray(entry.overlays) ? entry.overlays : [],
-      params: entry.params && typeof entry.params === "object" ? entry.params : undefined }
+      params: entry.params && typeof entry.params === "object" ? entry.params : undefined,
+      from: entry.from && typeof entry.from === "object" ? entry.from : undefined }
   }
   return { id: "", overlays: [] }
 }
@@ -153,13 +156,16 @@ export function useHistoryView<View extends string>(paths: Record<View, string>,
   return [view, setView]
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
 /**
  * State inside a view kept in its history entry, such as a section or a filter: each change is a step Back undoes,
  * and a reload keeps it. A change with replace (a date still being typed, say) updates the entry without a step.
+ * Going back to the choice this step came from (a Voltar button, say) steps back instead of adding a step, as Back would.
  * Stored values that fail valid fall back to initial. Never store customer data here.
  */
 export function useHistoryState<T>(key: string, initial: T, valid: (value: unknown) => value is T): [T, (next: T, replace?: boolean) => void] {
-  const read = (entry: Entry) => {
+  const read = (entry: Pick<Entry, "params">) => {
     const value = entry.params?.[key]
     return valid(value) ? value : initial
   }
@@ -176,16 +182,20 @@ export function useHistoryState<T>(key: string, initial: T, valid: (value: unkno
     setValue(next)
     settled(() => {
       const entry = current()
-      if (JSON.stringify(read(entry)) === JSON.stringify(next)) return
+      if (same(read(entry), next)) return
       const params = { ...entry.params, [key]: next }
-      if (replace || !entry.id) history.replaceState({ ...entry, id: entry.id || newId(), params } satisfies Entry, "")
+      if (!replace && entry.from && !entry.overlays.length && same(read({ params: entry.from }), next)) {
+        keepScroll()
+        goBack(1)
+        settled(() => restoreScroll(scrolls.get(current().id) ?? 0))
+      } else if (replace || !entry.id) history.replaceState({ ...entry, id: entry.id || newId(), params } satisfies Entry, "")
       else {
         keepScroll()
         // A new step leaves open dialogs behind: they belong to the entry they were opened on.
         const id = newId()
         // The page stays where it is, so the new step starts at the same scroll position.
         scrolls.set(id, window.scrollY)
-        history.pushState({ id, view: entry.view, overlays: [], params } satisfies Entry, "")
+        history.pushState({ id, view: entry.view, overlays: [], params, from: entry.params ?? {} } satisfies Entry, "")
       }
     })
   }

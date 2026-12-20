@@ -7,6 +7,7 @@ import { normalize } from "./search"
 import { canCollect, courierSettlement, type Courier } from "./delivery"
 import { Statement, History } from "./ShiftStatement"
 import { useState, type FormEvent } from "react"
+import { useHistoryState } from "./navigation"
 import { recordCash } from "./api"
 import { amountDue, cents, methods, type CashCommand, type Drawer, type Method } from "./cash"
 import type { RestaurantOrder } from "./domain"
@@ -179,7 +180,8 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
   dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; staff: Employee; initialOrder: string
 }) {
   const { online } = useLive()
-  const [history, setHistory] = useState(false)
+  // Histórico de turnos is a history step: Back returns to the Caixa, and a reload keeps the list open.
+  const [history, setHistory] = useHistoryState("caixa", false, (value): value is boolean => typeof value === "boolean")
   const [search, setSearch] = useState("")
   const [selected, setSelected] = useState(initialOrder)
   const [opening, setOpening] = useState("")
