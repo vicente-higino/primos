@@ -80,3 +80,10 @@ export function byNextStep<T extends Job>(a: T, b: T) {
 export function departedAt(job: Pick<Delivery, "events">) {
   return job.events.findLast(event => event.state === "dispatched")?.createdAt
 }
+
+/** Delivered, unpaid orders a courier still has to hand over, oldest promise first. */
+export function courierSettlement<T extends { paid?: boolean; status: string; canceled?: boolean; delivery?: Pick<Delivery, "state" | "collection" | "courierId" | "arrival"> }>(orders: T[], courierId: number) {
+  return orders.filter(o => o.delivery && !o.paid && !o.canceled && o.status !== "completed" && o.delivery.courierId === courierId
+    && o.delivery.state === "delivered" && o.delivery.collection !== "prepaid")
+    .sort((a, b) => Date.parse(a.delivery!.arrival) - Date.parse(b.delivery!.arrival))
+}

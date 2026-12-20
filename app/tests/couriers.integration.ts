@@ -57,3 +57,36 @@ test("couriers can be renamed and archived only without open work", { skip: !iso
     assert.equal(await db.managementEvent.count({ where: { action: { in: ["Motoboy arquivado", "Motoboy restaurado"] } } }), 2)
   } finally { await db.$disconnect() }
 })
+
+test("settling a courier records every delivered order at once, or none", { skip: !isolated }, async () => {
+  try {
+    await setup()
+    const { recordCash } = await import("../server/cash.ts")
+    await manageCourier({ action: "add", name: "Caio Fictício" }, audit)
+    const caio = await db.courier.findUniqueOrThrow({ where: { name: "Caio Fictício" } })
+    const cash = await packedDelivery({ tendered: "" })
+    const pix = await packedDelivery({ collection: "pix" })
+    const road = await packedDelivery()
+    for (const order of [cash, pix, road]) {
+      await step(order.id, "assign", { courierId: caio.id })
+      await step(order.id, "depart")
+    }
+    await step(cash.id, "deliver", { tendered: String(cash.total + 10) })
+    await step(pix.id, "deliver")
+    const list = (ids: string[]) => ids.map(orderId => ({ orderId, revision: 0 }))
+
+    // One order still on the road: refused, nothing recorded.
+    await assert.rejects(recordCash({ action: "settle", shiftId: 1, courierId: caio.id, orders: list([cash.id, road.id]) }, manager, audit.deviceId))
+    assert.equal(await db.payment.count({ where: { orderId: { in: [cash.id, pix.id, road.id] } } }), 0)
+    // Wrong courier or a repeated order: refused.
+    await assert.rejects(recordCash({ action: "settle", shiftId: 1, courierId: caio.id + 1, orders: list([cash.id]) }, manager, audit.deviceId), /mudou/)
+    await assert.rejects(recordCash({ action: "settle", shiftId: 1, courierId: caio.id, orders: list([cash.id, cash.id]) }, manager, audit.deviceId), /inválido/)
+
+    await recordCash({ action: "settle", shiftId: 1, courierId: caio.id, orders: list([cash.id, pix.id]) }, manager, audit.deviceId)
+    const receipts = await db.payment.findMany({ where: { orderId: { in: [cash.id, pix.id] } }, orderBy: { id: "asc" } })
+    assert.deepEqual(receipts.map(r => r.method), ["cash", "pix"])
+    assert.equal(receipts[0].tendered.toNumber(), cash.total + 10)
+    for (const order of [cash, pix]) assert.equal((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status, "completed")
+    await assert.rejects(recordCash({ action: "settle", shiftId: 1, courierId: caio.id, orders: list([cash.id]) }, manager, audit.deviceId), /já pago/)
+  } finally { await db.$disconnect() }
+})

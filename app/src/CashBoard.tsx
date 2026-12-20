@@ -4,7 +4,7 @@ import SearchField from "./SearchField"
 import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
 import { normalize } from "./search"
-import { canCollect, type Courier } from "./delivery"
+import { canCollect, courierSettlement, type Courier } from "./delivery"
 import { Statement, History } from "./ShiftStatement"
 import { useState, type FormEvent } from "react"
 import { recordCash } from "./api"
@@ -28,10 +28,14 @@ function Amount({ label, value, update }: { label: string; value: string; update
     input={{ inputMode: "decimal", maxLength: 15 }} error={invalid} hint={invalid && "Use reais e até duas casas decimais."} />
 }
 
-function Payment({ order, shiftId, submit, couriers, finishing }: { couriers: Courier[]; order: RestaurantOrder; shiftId: number; submit: Submit; finishing?: boolean }) {
+function Payment({ order, shiftId, submit, couriers, finishing, unpaid }: { couriers: Courier[]; order: RestaurantOrder; shiftId: number; submit: Submit; finishing?: boolean; unpaid: RestaurantOrder[] }) {
   const job = order.delivery
   if (job && job.collection !== "prepaid" && job.state === "delivered" && job.courierId) {
     const { collection, courierId, tendered } = job
+    const batch = courierSettlement(unpaid, courierId)
+    const total = batch.reduce((sum, o) => sum + Math.round(o.total * 100), 0) / 100
+    const single = <Button type="submit" variant={batch.length > 1 ? "outlined" : "contained"} color="primary">
+      {batch.length > 1 ? "Acertar só #" + order.number : "Confirmar acerto"} · {money(order.total)}</Button>
     return <form className={stack} onSubmit={e => {
       e.preventDefault()
       void submit({ action: "pay", revision: order.revision, orderId: order.id, method: collection, courierId, shiftId, tendered: tendered?.toFixed(2) })
@@ -39,7 +43,19 @@ function Payment({ order, shiftId, submit, couriers, finishing }: { couriers: Co
       <h3 className="m-0">Acerto · {couriers.find(c => c.id === courierId)?.name}</h3>
       <div className={ledgerLine}><b>{methods[collection]}</b><strong>{money(order.total)}</strong></div>
       {tendered !== null && <p>Recebido {money(tendered)} · Troco {money(tendered - order.total)}</p>}
-      <Button type="submit" variant="contained" color="primary">Confirmar acerto · {money(order.total)}</Button>
+      {batch.length > 1 ? <>
+        <div className="grid gap-1 border-0 border-t border-solid border-rule pt-3" aria-label="Entregas para acerto">
+          <b>{batch.length} entregas para acerto</b>
+          {batch.map(o => <div key={o.id} className={ledgerLine}><span>#{o.number} · {methods[o.delivery!.collection as Method]}</span><span>{money(o.total)}</span></div>)}
+          {(["cash", "pix", "card"] as const).map(method => {
+            const sum = batch.filter(o => o.delivery!.collection === method).reduce((s, o) => s + Math.round(o.total * 100), 0)
+            return sum > 0 && <div key={method} className={ledgerLine}><b>{methods[method]}</b><b>{money(sum / 100)}</b></div>
+          })}
+        </div>
+        <Button type="button" variant="contained" color="primary" onClick={() => void submit({ action: "settle", shiftId, courierId,
+          orders: batch.map(o => ({ orderId: o.id, revision: o.revision ?? 0 })) })}>Acertar todas · {money(total)}</Button>
+        {single}
+      </> : single}
     </form>
   }
   return <CounterPayment order={order} shiftId={shiftId} submit={submit} finishing={finishing} />
@@ -162,7 +178,11 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
     try {
       await recordCash(command)
       setClosing(undefined)
-      if (command.action === "pay") {
+      if (command.action === "settle") {
+        setNotice("Acerto registrado · " + command.orders.length + " pedidos")
+        setSearch("")
+        setSelected("")
+      } else if (command.action === "pay") {
         setNotice("Pagamento registrado · #" + current?.number)
         setSearch("")
         setSelected("")
@@ -217,7 +237,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                         <CloseButton disabled={busy} onClick={() => setSelected("")} />
                       </div>
                       <Items order={current} />
-                      <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit}
+                      <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit}
                         finishing={!!afterPay?.finish && current.id === afterPay.id && finishable(current)} />
                       {error && <p className="text-danger" role="alert">{error}</p>}
                       <OrderActions order={current} access={access} disabled={busy} open={action => { setSelected(""); correct(current, action) }} />

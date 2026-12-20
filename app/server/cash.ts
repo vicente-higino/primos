@@ -122,8 +122,27 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       } })
       return
     }
+    if (body.action === "settle") {
+      const { courierId, orders } = body
+      if (!Array.isArray(orders) || !orders.length || orders.length > 50 || typeof courierId !== "number"
+        || new Set(orders.map(o => o?.orderId)).size !== orders.length) throw new CashError("Acerto inválido.")
+      // Each order passes the single-payment checks; one refusal records nothing.
+      for (const { orderId, revision } of orders as { orderId: unknown; revision: unknown }[]) {
+        const job = typeof orderId === "string" ? await tx.delivery.findUnique({ where: { orderId } }) : null
+        if (!job || job.collection === "prepaid" || job.courierId !== courierId)
+          throw new CashError("A lista de acerto mudou. Confira as entregas do motoboy.")
+        await payOrder(tx, id, staff, deviceId, { orderId, revision, courierId, method: job.collection, tendered: job.tendered?.toFixed(2) })
+      }
+      return
+    }
+    if (body.action !== "pay") throw new CashError("Pagamento inválido.")
+    await payOrder(tx, id, staff, deviceId, body)
+  })
+}
+
+async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employee, deviceId: string, body: Record<string, unknown>) {
     const { method, orderId } = body
-    if (body.action !== "pay" || typeof orderId !== "string"
+    if (typeof orderId !== "string"
       || (method !== "cash" && method !== "pix" && method !== "card")) throw new CashError("Pagamento inválido.")
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { payments: { where: { reversedAt: null } } } })
@@ -137,5 +156,4 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
     if (tendered.lt(order.total)) throw new CashError("Valor recebido menor que o total.")
     await tx.payment.create({ data: { orderId, shiftId: id, amount: order.total, tendered, method, deviceId, recordedBy: staff.login } })
     if (collection) await completeDelivery(tx, orderId, { actor: staff.login, deviceId })
-  })
 }

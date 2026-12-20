@@ -64,7 +64,7 @@ For schema development use Prisma Migrate on a separate development database wit
 
 ## Browser tests
 
-From `app`, run `npx playwright install chromium --only-shell` once after installing dependencies and again after Playwright upgrades. Run `npm run test:browser` to check Pedidos (ticket order, details, handoff, the ready-wait display and row status colours) with desktop mouse and emulated phone touch. The tests start Vite on loopback port 5297 and use fictional orders without the API or PostgreSQL. `npm run test:live` runs flows that need the API: point `DATABASE_URL` at a fresh, migrated `verify_*` database and set `PRIMOS_TEST=1`. It seeds fictional orders, starts the API on loopback port 35651 and a production build on 5298, and checks Receber e finalizar from Pedidos through the Caixa with desktop mouse and phone touch. Use a new database for each run.
+From `app`, run `npx playwright install chromium --only-shell` once after installing dependencies and again after Playwright upgrades. Run `npm run test:browser` to check Pedidos (ticket order, details, handoff, the ready-wait display and row status colours), Entregas (next-action order, courier filter and roster) and courier settlement in the Caixa with desktop mouse and emulated phone touch. The tests start Vite on loopback port 5297 and use fictional orders without the API or PostgreSQL. `npm run test:live` runs flows that need the API: point `DATABASE_URL` at a fresh, migrated `verify_*` database and set `PRIMOS_TEST=1`. It seeds fictional orders, starts the API on loopback port 35651 and a production build on 5298, and checks Receber e finalizar from Pedidos through the Caixa with desktop mouse and phone touch. Use a new database for each run.
 
 ## Run the built app on-site
 

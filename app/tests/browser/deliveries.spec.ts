@@ -57,6 +57,9 @@ test("Motoboys renames, archives and restores couriers away from frequent action
   await expect.poll(() => sent.at(-1)).toEqual({ action: "rename", courierId: 3, name: "Caio Novo" })
   await expect(field).toBeHidden()
 
+  await activate(page.getByRole("group", { name: "Bruno Teste" }).getByRole("button", { name: "Acertar no caixa · 1" }))
+  await expect(page).toHaveTitle("receive d13")
+
   await activate(page.getByText("Arquivados · 1"))
   await activate(page.getByRole("button", { name: "Restaurar" }))
   await expect.poll(() => sent.at(-1)).toEqual({ action: "archive", courierId: 4, archived: false })

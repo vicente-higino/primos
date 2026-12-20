@@ -51,3 +51,13 @@ test("open deliveries list the dispatcher's next action first", async () => {
   assert.equal(departedAt({ events: [event("dispatched", "a"), event("failed", "b"), event("dispatched", "c")] }), "c")
   assert.equal(departedAt({ events: [] }), undefined)
 })
+
+test("courier settlement lists only that courier's delivered, unpaid collections", async () => {
+  const { courierSettlement } = await import("../src/delivery.ts")
+  const o = (id: string, courierId: number, state: Delivery["state"], extra: object = {}, collection = "cash") =>
+    ({ id, status: "ready", paid: false, delivery: { courierId, state, collection: collection as "cash", arrival: "2026-12-20T1" + id + ":00:00Z" }, ...extra })
+  const list = [o("3", 1, "delivered"), o("1", 1, "delivered", {}, "pix"), o("2", 2, "delivered"), o("4", 1, "dispatched"),
+    o("5", 1, "delivered", { paid: true }), o("6", 1, "delivered", {}, "prepaid"), o("7", 1, "delivered", { canceled: true }),
+    o("8", 1, "delivered", { status: "completed" })]
+  assert.deepEqual(courierSettlement(list, 1).map(x => x.id), ["1", "3"])
+})

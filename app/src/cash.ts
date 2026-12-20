@@ -10,6 +10,7 @@ export type CashCommand =
   | { action: "reverse"; shiftId: number; paymentId: number; completed: boolean; reason: string; correctionCount: number }
   | { action: "open"; opening: string }
   | { action: "pay"; revision?: number; shiftId: number; orderId: string; method: Method; tendered?: string; courierId?: number }
+  | { action: "settle"; shiftId: number; courierId: number; orders: { orderId: string; revision: number }[] }
   | { action: "close"; shiftId: number; counted: string; paymentCount: number; correctionCount: number }
 
 export type Receipt = {

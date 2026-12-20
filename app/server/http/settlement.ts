@@ -16,6 +16,10 @@ const cash = z.discriminatedUnion("action", [
     action: z.literal("pay"), shiftId: key, orderId: z.string(), method,
     revision: version.optional(), tendered: money.optional(), courierId: key.optional(),
   }),
+  z.object({
+    action: z.literal("settle"), shiftId: key, courierId: key,
+    orders: z.array(z.object({ orderId: z.string(), revision: version })).min(1).max(50),
+  }),
 ])
 const job = { orderId: z.string(), version }
 const delivery = z.discriminatedUnion("action", [
