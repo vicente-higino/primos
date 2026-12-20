@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { pairingCode as pairingHolder } from "./pairing.ts"
 import { Hono } from "hono"
 import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response"
 import { terminals } from "../../src/terminals.ts"
@@ -82,7 +82,8 @@ export function createApp(options: {
     return c.json({ ok: true, database: "connected", demo: options.demo, terminals })
   })
   registerBaseMap(app)
-  registerAccess(app, createHash("sha256").update(options.pairingCode).digest())
+  const pairing = pairingHolder(options.pairingCode)
+  registerAccess(app, pairing)
   // Hono otherwise maps HEAD to GET, including the long-lived stream.
   app.use("/api/*", async (c, next) => {
     if (c.req.method === "HEAD") return c.notFound()
@@ -98,6 +99,6 @@ export function createApp(options: {
   registerCatalog(app)
   registerOrders(app)
   registerSettlement(app)
-  registerManagement(app, options.demo, options.pairingCode)
+  registerManagement(app, options.demo, pairing)
   return app
 }

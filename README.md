@@ -110,7 +110,7 @@ After upgrading, run `npm run db:generate`, `npm run db:deploy` and `npm run bui
 2. On the kitchen device choose **Função desta tela** and select **KDS · Chapa**, **Fritura**, **Bebidas**, **Cachorro-quente**, **Pizza** or **Embalagem**. Enter the terminal pairing code. Use **Tela cheia** where supported. Browser fullscreen may require another tap after reload.
 3. Work from the earliest deadline. Tap **Iniciar preparo**, then **Marcar como pronto**. Packing shows which stations must finish first. Offline screens pause actions and reload the queue after reconnecting.
 
-The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke it under **Gestão → Dispositivos** or from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system. Anyone with the server pairing code can register a new general board.
+The station is stored with the device token on the server. Reloading retains it. Existing devices remain general boards. To change a persistent device, revoke it under **Gestão → Dispositivos** or from the server CLI and pair again. The assignment restricts API actions for that token. It does not lock the operating system. Anyone with the server pairing code can register a new general board. A manager can show it under **Gestão → Dispositivos → Mostrar código**, and **Trocar código** replaces it at once until the next restart. Screens already paired keep working.
 
 ## Dedicated order screens (Milestone 22)
 

@@ -2,7 +2,7 @@ import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { terminalLabels } from "./terminals"
 import { useEffect, useState, type FormEvent } from "react"
-import { changeAccess, revealPairingCode } from "./api"
+import { changeAccess, revealPairingCode, rotatePairingCode } from "./api"
 import type { ManagementCommand, ManagerData, RoleSummary } from "./manager"
 import { stationNames } from "./ticketLabels"
 import Button from "@mui/material/Button"
@@ -96,37 +96,46 @@ function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "on
   </Modal>
 }
 
-// The code stays on screen for two minutes at most. Each reveal is recorded in Registro.
+// The code stays on screen for two minutes at most. Each reveal and each new code is recorded in Registro.
 function PairingCode({ online }: { online: boolean }) {
   const [code, setCode] = useState("")
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<"show" | "rotate" | "">("")
+  const [rotated, setRotated] = useState(false)
   const [error, setError] = useState("")
   useEffect(() => {
     if (!code) return
-    const timer = setTimeout(() => setCode(""), 120_000)
+    const timer = setTimeout(() => { setCode(""); setRotated(false) }, 120_000)
     return () => clearTimeout(timer)
   }, [code])
-  async function show() {
-    setBusy(true)
+  async function load(kind: "show" | "rotate") {
+    setBusy(kind)
     setError("")
-    try { setCode((await revealPairingCode()).pairingCode) }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível mostrar o código.") }
-    finally { setBusy(false) }
+    try {
+      setCode((await (kind === "show" ? revealPairingCode() : rotatePairingCode())).pairingCode)
+      setRotated(kind === "rotate")
+    }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível carregar o código.") }
+    finally { setBusy("") }
   }
+  const hide = () => { setCode(""); setRotated(false) }
   return <section className={`${managementPanel} mb-5`} aria-labelledby="pairing-title">
     <div className={managementRow}>
       <div>
         <Typography variant="h2" id="pairing-title">Parear nova tela</Typography>
       </div>
-      {code ? <Button onClick={() => setCode("")}>Ocultar código</Button>
-        : <Button variant="contained" color="primary" disabled={!online || busy} onClick={show}>{busy ? "Carregando…" : "Mostrar código"}</Button>}
+      <div className="flex flex-wrap gap-3 max-[760px]:w-full max-[760px]:[&>button]:flex-[1_1_160px]">
+        <Button className="min-h-12" disabled={!online || !!busy} onClick={() => load("rotate")}>{busy === "rotate" ? "Trocando…" : "Trocar código"}</Button>
+        {code ? <Button className="min-h-12" onClick={hide}>Ocultar código</Button>
+          : <Button className="min-h-12" variant="contained" color="primary" disabled={!online || !!busy} onClick={() => load("show")}>{busy === "show" ? "Carregando…" : "Mostrar código"}</Button>}
+      </div>
     </div>
     {code && <>
       <output aria-label="Código de pareamento" className="mt-4 block select-all bg-[#edf0eb] p-3.5 font-mono text-[clamp(2rem,7vw,3rem)] tabular-nums tracking-[.12em]">
         {code.slice(0, 4)} {code.slice(4)}
       </output>
+      {rotated && <p role="status" className="font-semibold text-ok">Código novo. O anterior não funciona mais.</p>}
     </>}
-    {!online && <p role="status">Aguarde a reconexão para mostrar o código.</p>}
+    {!online && <p role="status">Aguarde a reconexão para usar o código.</p>}
     {error && <p role="alert" className="text-danger">{error}</p>}
   </section>
 }

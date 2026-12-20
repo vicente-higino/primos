@@ -250,6 +250,10 @@ export function revealPairingCode() {
   return request<{ pairingCode: string }>("/api/manager/pairing", { method: "POST" })
 }
 
+export function rotatePairingCode() {
+  return request<{ pairingCode: string }>("/api/manager/pairing/rotate", { method: "POST" })
+}
+
 export function deliveryCommand(command: DeliveryCommand) {
   return request("/api/delivery", { method: "POST", body: JSON.stringify(command) })
 }

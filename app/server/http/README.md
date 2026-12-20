@@ -22,6 +22,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | POST areas | General screen, delivery.areas, versioned plan | Save acknowledgment |
 | GET / POST manager | General screen with reports.view, staff.manage, devices.manage or audit.view. Account and role actions re-check staff.manage, device actions devices.manage, inside the transaction | Sections allowed by the role / action result |
 | POST manager/pairing | General screen, devices.manage. Each reveal is audited in Registro | `{ pairingCode }` for this server session |
+| POST manager/pairing/rotate | General screen, devices.manage. Audited in Registro without the code | New `{ pairingCode }`. The old code stops working; paired devices are unaffected |
 | GET manager/times | General screen, reports.view, menu.edit or delivery.areas. Query `days` (7, 28, 90), `part` (all, lunch, dinner), `week` (all, weekdays, weekends), all optional | Planned against actual minutes per station, single-product order and delivery area, with sample sizes. No customer data |
 | POST delivery | delivery.dispatch; courier administration requires delivery.couriers | Dispatch acknowledgment |
 | GET cash/history, POST cash | cash.operate, cash.allShifts or (history only) reports.view, before cursor / drawer action; move and reverse require cash.correct | Shift history / acknowledgment |

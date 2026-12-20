@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { canSignIn } from "../../src/terminals.ts"
 import { permissions } from "../../src/staff.ts"
 import { employee, signIn, signOut } from "../access.ts"
@@ -6,6 +6,7 @@ import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { terminalAllows } from "../terminals.ts"
 import { assignmentInput, loginInput, pairingCodeInput } from "./access.ts"
+import type { PairingCode } from "./pairing.ts"
 import { forbidden, InputError, parse, peer, readJson, type Api } from "./context.ts"
 
 function hashToken(token: string): Buffer {
@@ -36,14 +37,14 @@ function throttle() {
   return { pairingRateLimit, recordPairingFailure, clear: (key: string) => pairingAttempts.delete(key) }
 }
 
-export function registerAccess(app: Api, pairingCodeHash: Buffer) {
+export function registerAccess(app: Api, pairing: PairingCode) {
   const { pairingRateLimit, recordPairingFailure, clear } = throttle()
   app.post("/api/pair", async c => {
     const ip = peer(c)
     if (pairingRateLimit(ip)) return c.json({ error: "Muitas tentativas. Aguarde alguns minutos antes de tentar novamente." }, 429)
     const body = await readJson(c)
     const code = pairingCodeInput.safeParse(body)
-    if (!timingSafeEqual(hashToken(code.success ? code.data.pairingCode : ""), pairingCodeHash)) {
+    if (!pairing.matches(code.success ? code.data.pairingCode : "")) {
       recordPairingFailure(ip)
       return c.json({ error: "Código de pareamento inválido" }, 401)
     }

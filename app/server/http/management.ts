@@ -11,6 +11,7 @@ import { dayParts, periods, weekParts } from "../../src/times.ts"
 import { restoreDemoOrders } from "../orders.ts"
 import { cursor, key, version } from "./common.ts"
 import { operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
+import type { PairingCode } from "./pairing.ts"
 
 const login = z.string()
 const password = z.string().optional()
@@ -63,7 +64,7 @@ function manager(c: RequestContext) {
   return { identity: { login: actor, deviceId, hash: c.var.sessionHash }, access }
 }
 
-export function registerManagement(app: Api, demo: boolean, pairingCode: string) {
+export function registerManagement(app: Api, demo: boolean, pairing: PairingCode) {
   app.get("/api/manager", async c => {
     const { identity, access } = manager(c)
     return c.json(await managerData(identity, access))
@@ -85,6 +86,14 @@ export function registerManagement(app: Api, demo: boolean, pairingCode: string)
   app.post("/api/manager/pairing", async c => {
     const { actor, deviceId } = operator(c, "devices.manage", true)
     await db.managementEvent.create({ data: { actor, deviceId, action: "Código de pareamento exibido", target: "Pareamento", detail: "Gestão · Dispositivos" } })
+    ordersChanged()
+    return c.json({ pairingCode: pairing.current() })
+  })
+  // Replaces the code until the next restart. Screens already paired keep working; the old code stops at once.
+  app.post("/api/manager/pairing/rotate", async c => {
+    const { actor, deviceId } = operator(c, "devices.manage", true)
+    await db.managementEvent.create({ data: { actor, deviceId, action: "Código de pareamento trocado", target: "Pareamento", detail: "Gestão · Dispositivos" } })
+    const pairingCode = pairing.rotate()
     ordersChanged()
     return c.json({ pairingCode })
   })
