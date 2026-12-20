@@ -19,7 +19,7 @@ async function workMinutes() {
   if (measured && Date.now() - measured.at < refreshMs) return measured.work
   try {
     const { stations } = await timesReport({ days: 28, part: "all", week: "all" })
-    const work = new Map(stations.filter(row => row.count >= minimumSample && row.bursts < doubtfulBursts && row.work > 0)
+    const work = new Map(stations.filter(row => row.worked >= minimumSample && row.bursts < doubtfulBursts && row.work > 0)
       .map(row => [row.station, row.work / row.parallel]))
     measured = { at: Date.now(), work }
   } catch {

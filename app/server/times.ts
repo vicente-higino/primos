@@ -1,6 +1,6 @@
 import { Prisma } from "../generated/prisma/client.ts"
 import type { Station } from "../src/domain.ts"
-import { burstSeconds, dinnerFrom, outlierMinutes, type TimeFigure, type TimesFilter, type TimesReport } from "../src/times.ts"
+import { burstSeconds, dinnerFrom, outlierMinutes, type TimeFigure, type TimesFilter, type TimesReport, quickSeconds } from "../src/times.ts"
 import { db } from "./db.ts"
 
 const zone = Prisma.sql`'America/Sao_Paulo'`
@@ -68,7 +68,7 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
         FROM base WHERE ready IS NOT NULL
       )
       SELECT ${aggregate} FROM rows HAVING count(*) FILTER (WHERE actual <= ${cap}) > 0`,
-    db.$queryRaw<{ station: Station; count: number; wait: number; work: number; p90: number; late: number; dropped: number; bursts: number; parallel: number | null }[]>`
+    db.$queryRaw<{ station: Station; count: number; wait: number; work: number; p90: number; late: number; dropped: number; bursts: number; worked: number; together: number; parallel: number | null }[]>`
       WITH ${scope},
       tasks AS (
         SELECT e.station, b."promisedAt",
@@ -83,14 +83,15 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
       -- A Pronto tapped within a few seconds of another at the same station counts as marked in a burst.
       rows AS (
         SELECT station, created, started, done, "promisedAt", extract(epoch FROM done - created) AS actual,
+          done - started < make_interval(secs => ${quickSeconds}) AS quick,
           coalesce(done - lag(done) OVER w < make_interval(secs => ${burstSeconds}), false)
             OR coalesce(lead(done) OVER w - done < make_interval(secs => ${burstSeconds}), false) AS burst
         FROM tasks WHERE started IS NOT NULL AND done >= started
         WINDOW w AS (PARTITION BY station ORDER BY done)
       ),
       -- Tickets in preparation at the same station at the midpoint of each ticket's work, itself included.
-      -- Forgotten tickets (over the outlier cap) neither count nor are counted.
-      worked AS (SELECT station, started, done, started + (done - started) / 2 AS mid FROM rows WHERE actual <= ${cap}),
+      -- Forgotten tickets (over the outlier cap) and tickets started and marked ready together neither count nor are counted.
+      worked AS (SELECT station, started, done, started + (done - started) / 2 AS mid FROM rows WHERE actual <= ${cap} AND NOT quick),
       together AS (
         SELECT w.station, (SELECT count(*) FROM worked o WHERE o.station = w.station AND o.started <= w.mid AND o.done > w.mid)::int AS n
         FROM worked w WHERE w.done > w.started
@@ -98,9 +99,11 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
       parallel AS (SELECT station, percentile_disc(0.5) WITHIN GROUP (ORDER BY n) AS parallel FROM together GROUP BY station)
       SELECT station::text AS station, (SELECT p.parallel FROM parallel p WHERE p.station = rows.station)::int AS parallel, (count(*) ${kept})::int AS count,
         (count(*) FILTER (WHERE actual > ${cap}))::int AS dropped,
+        (count(*) FILTER (WHERE actual <= ${cap} AND NOT quick))::int AS worked,
+        (count(*) FILTER (WHERE actual <= ${cap} AND quick))::int AS together,
         (avg(burst::int))::float8 AS bursts,
         (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM started - created)::float8) ${kept} / 60)::float8 AS wait,
-        (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM done - started)::float8) ${kept} / 60)::float8 AS work,
+        (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM done - started)::float8) FILTER (WHERE actual <= ${cap} AND NOT quick) / 60)::float8 AS work,
         (percentile_cont(0.9) WITHIN GROUP (ORDER BY actual::float8) ${kept} / 60)::float8 AS p90,
         (avg((done > "promisedAt")::int) ${kept})::float8 AS late
       FROM rows GROUP BY station ORDER BY station`,
