@@ -117,7 +117,7 @@ test("Entregas records the change float at departure and shows courier pay for t
   const bruno = page.getByRole("group", { name: "Bruno Teste" })
   await expect(bruno).toContainText("Hoje · 1 entrega · a pagar R$ 6,00")
   await expect(bruno).toContainText("Troco levado · R$ 10,00")
-  await activate(bruno.getByRole("button", { name: "Por entrega · R$ 6,00" }))
+  await activate(bruno.getByRole("button", { name: "Valor por entrega · R$ 6,00" }))
   await bruno.getByLabel("Valor por entrega (R$)").fill("7")
   await activate(bruno.getByRole("button", { name: "Salvar valor" }))
   await expect.poll(() => sent.at(-1)).toEqual({ action: "pay", courierId: 2, amount: "7" })

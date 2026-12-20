@@ -87,8 +87,8 @@ function CourierRow({ courier, jobs, manage, online, receive }: { courier: Couri
       {manage && <><Button disabled={!online || busy} onClick={() => void save({ action: "availability", courierId: courier.id, active: !courier.active })}>
         {courier.active ? "Marcar indisponível" : "Marcar disponível"}</Button>
       {!renaming && <Button disabled={!online || busy} onClick={() => setRenaming(true)}>Renomear</Button>}
-      {!pricing && <Button disabled={!online || busy} onClick={() => setPricing(true)}>{courier.pay ? "Por entrega · " + money(courier.pay) : "Valor por entrega"}</Button>}
-      {!linking && <Button disabled={!online || busy} onClick={() => setLinking(true)}>{courier.login ? "Login · " + courier.login : "Ligar login"}</Button>}
+      {!pricing && <Button disabled={!online || busy} onClick={() => setPricing(true)}>{"Valor por entrega" + (courier.pay ? " · " + money(courier.pay) : "")}</Button>}
+      {!linking && <Button disabled={!online || busy} onClick={() => setLinking(true)}>{"Login no celular" + (courier.login ? " · " + courier.login : "")}</Button>}
       {!courier.active && !open && !renaming && <div className="mt-2 grid border-0 border-t border-dashed border-rule pt-3">
         <Button color="error" disabled={!online || busy} onClick={() => void save({ action: "archive", courierId: courier.id, archived: true })}>Arquivar</Button>
       </div>}</>}
