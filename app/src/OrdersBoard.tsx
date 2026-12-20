@@ -19,6 +19,14 @@ import { actionLine, stateTone } from "./styles"
 
 const detail = "block text-[.92rem] text-muted"
 
+const filterTone = {
+  "": "bg-kitchen",
+  late: "bg-danger/10 text-danger",
+  new: "bg-warning/10 text-warning",
+  preparing: "bg-info/10 text-info",
+  ready: "bg-ok/10 text-ok",
+}
+
 const statusLabels: Record<OrderStatus, string> = {
   new: "Novo",
   preparing: "Em preparo",
@@ -210,7 +218,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
       {!closed && <FilterGroup label="Situação do pedido" className="max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2 max-[540px]:[&>:last-child]:col-span-full">
         {(["", "late", "new", "preparing", "ready"] as const).map(value =>
           <FilterButton key={value} pressed={status === value} onClick={() => setStatus(value)}
-            className={`min-h-[52px] ${value === "late" && lateCount ? "text-danger" : value === "ready" && orders.some(o => o.status === "ready") ? "text-ok" : ""}`}
+            className={`min-h-[52px] ${filterTone[value]}`}
             count={value === "late" ? lateCount : orders.filter(o => fits(o, value)).length}>
             {value === "late" ? "Atrasados" : value ? statusLabels[value] : "Todos"}
           </FilterButton>)}
@@ -218,7 +226,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
       {closed && <div className="flex flex-wrap items-end gap-2.5 max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2">
         <FilterGroup label="Dia do histórico" className="max-[540px]:contents">
           {([[today, "Hoje"], [yesterday, "Ontem"]] as const).map(([value, label]) =>
-            <FilterButton key={label} className="min-h-[52px] min-w-[96px]" pressed={chosen === value} onClick={() => { setDay(value === today ? "" : value); setTyped("") }}>{label}</FilterButton>)}
+            <FilterButton key={label} className="min-h-[52px] min-w-[96px] bg-kitchen" pressed={chosen === value} onClick={() => { setDay(value === today ? "" : value); setTyped("") }}>{label}</FilterButton>)}
         </FilterGroup>
         <Field type="date" label="Outro dia" className="w-[190px] max-[540px]:col-span-full max-[540px]:w-full" value={typed}
           input={{ min: "2020-01-01", max: today, "aria-label": "Outro dia" }}

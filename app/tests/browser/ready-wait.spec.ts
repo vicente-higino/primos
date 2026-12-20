@@ -38,3 +38,18 @@ test("Pedidos shows how long ready tickets have waited and flags the long wait",
   await (hasTouch ? handoff.tap() : handoff.click())
   await expect(page).toHaveTitle("payment cold")
 })
+
+test("Pedidos keeps the selected filter distinct from the status backgrounds", async ({ page, hasTouch }) => {
+  await page.goto("/tests/browser/orders.html?scenario=wait")
+  const filters = page.getByRole("group", { name: "Situação do pedido" })
+  const all = filters.getByRole("button", { name: /Todos/ })
+  const ready = filters.getByRole("button", { name: /Pronto/ })
+  await expect(all).toHaveAttribute("aria-pressed", "true")
+  const selected = await all.evaluate(el => getComputedStyle(el).backgroundColor)
+  const colors = await filters.getByRole("button").evaluateAll(nodes => nodes.map(el => getComputedStyle(el).backgroundColor))
+  expect(new Set(colors).size).toBe(5)
+  await (hasTouch ? ready.tap() : ready.click())
+  await expect(ready).toHaveCSS("background-color", selected)
+  await expect(ready).toHaveCSS("color", "rgb(255, 255, 255)")
+  await expect(page.getByRole("article")).toHaveCount(2)
+})
