@@ -1,0 +1,38 @@
+import { useState } from "react"
+import { createRoot } from "react-dom/client"
+import GlobalStyles from "@mui/material/GlobalStyles"
+import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles"
+import "../../src/index.css"
+import { theme } from "../../src/theme"
+import { Connection, Operator, Page, TopBar, ViewNav } from "../../src/Shell"
+import { Brand } from "../../src/ui"
+import PinButton from "../../src/PinDialog"
+
+// A fictional manager who sees every view. ?views=3 trims the list, ?state=offline changes the connection.
+const params = new URLSearchParams(location.search)
+const all = [
+  { view: "orders", label: "Pedidos" }, { view: "kitchen", label: "Cozinha" }, { view: "delivery", label: "Entregas" },
+  { view: "cash", label: "Caixa" }, { view: "menu", label: "Cardápio" }, { view: "stock", label: "Estoque" }, { view: "manager", label: "Gestão" },
+]
+const views = all.slice(0, Number(params.get("views") ?? all.length))
+
+function Fixture() {
+  const [active, setActive] = useState("orders")
+  const [loggedOut, setLoggedOut] = useState(false)
+  return <>
+    <TopBar>
+      <Brand />
+      <ViewNav items={views} active={active} select={setActive} />
+      <Connection state={params.get("state") ?? "online"} />
+      <Operator name="ana.teste" role="Gerente" logout={() => setLoggedOut(true)}><PinButton /></Operator>
+    </TopBar>
+    <Page><h1>{all.find(v => v.view === active).label}</h1>{loggedOut && <p>Saiu</p>}</Page>
+  </>
+}
+
+createRoot(document.getElementById("root")).render(
+  <StyledEngineProvider enableCssLayer>
+    <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
+    <ThemeProvider theme={theme}><Fixture /></ThemeProvider>
+  </StyledEngineProvider>
+)

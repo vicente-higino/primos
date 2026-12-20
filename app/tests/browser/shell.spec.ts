@@ -1,0 +1,62 @@
+import { expect, test, type Locator } from "@playwright/test"
+
+test("top bar keeps every view one tap away and the account actions apart", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.goto("/tests/browser/shell.html")
+  const header = page.locator("header")
+  const nav = page.getByRole("navigation", { name: "Visualização" })
+  const account = header.getByRole("button", { name: /ana\.teste/ })
+  await expect(nav.getByRole("button")).toHaveCount(7)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const button of await header.getByRole("button").all()) {
+    const box = (await button.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(48)
+    expect(box.width).toBeGreaterThanOrEqual(48)
+  }
+  const bar = (await header.boundingBox())!.height
+  if (hasTouch) expect(bar).toBeLessThan(180)
+  else {
+    // Seven views, the connection and the account share one row at 1280 px.
+    expect(bar).toBeLessThan(80)
+    expect(Math.abs((await account.boundingBox())!.y - (await nav.boundingBox())!.y)).toBeLessThan(12)
+  }
+
+  // Sair and PIN stay out of the bar until the account is opened.
+  await expect(header.getByRole("button", { name: "Sair" })).toHaveCount(0)
+  await expect(account).toHaveAttribute("aria-expanded", "false")
+  await activate(account)
+  const panel = page.getByRole("group", { name: "Conta" })
+  await expect(panel).toContainText("Gerente")
+  await expect(panel.getByRole("button", { name: "PIN" })).toBeVisible()
+  const panelBox = (await panel.boundingBox())!
+  expect(panelBox.x).toBeGreaterThanOrEqual(0)
+  expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  // The PIN dialog opens over the panel; closing it leaves the panel as it was.
+  await activate(panel.getByRole("button", { name: "PIN" }))
+  const pin = page.getByRole("dialog", { name: "PIN de aprovação" })
+  await expect(pin).toBeVisible()
+  if (hasTouch) await activate(pin.getByRole("button", { name: "Cancelar" }))
+  else await page.keyboard.press("Escape")
+  await expect(pin).toBeHidden()
+  await expect(panel).toBeVisible()
+  if (!hasTouch) {
+    await page.keyboard.press("Escape")
+    await expect(panel).toBeHidden()
+    await expect(account).toBeFocused()
+    await activate(account)
+  }
+  await activate(header.getByText("PRIMOS"))
+  await expect(panel).toBeHidden()
+  await activate(account)
+  await activate(panel.getByRole("button", { name: "Sair" }))
+  await expect(page.getByText("Saiu")).toBeVisible()
+
+  await activate(nav.getByRole("button", { name: "Gestão" }))
+  await expect(nav.getByRole("button", { name: "Gestão" })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("heading", { name: "Gestão" })).toBeVisible()
+})
+
+test("connection state stays readable on narrow screens", async ({ page, hasTouch }) => {
+  await page.goto("/tests/browser/shell.html?state=offline")
+  await expect(page.getByRole("status").getByText(hasTouch ? "Sem servidor" : "Servidor indisponível", { exact: true })).toBeVisible()
+})

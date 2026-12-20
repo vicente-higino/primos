@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Top bar, 2026-12-20.** Name, role, PIN and Sair sit behind one account button; Sair is separated in its panel. With seven views the bar stays on one row from 1181 px and moves views to a full-width row below that, rather than wrapping midway. On phones the header falls from 212 px to under 180 px and the connection label is shortened. Type checks, Shell lint and 32 Playwright checks passed on desktop mouse and emulated phone touch, including a new top bar fixture with the PIN dialog. Physical devices and the live app with a real session remain unchecked.
+
 **Additions, step 2 (2026-12-20).** Paid orders accept additions before handoff. Pure additions keep earlier prices and receipts. Pedidos and Caixa show the balance, and checkout records only that amount in a separate receipt. Handoff and prepaid dispatch require full coverage. Refunds unwind the newest receipts first. Payment registration remains manual. Migration 202612200005 permits multiple receipts. Both migrations were tested only on isolated verify_* databases. Next, stop the API, deploy both migrations with the backup workflow, regenerate the client, rebuild and refresh terminals after restart.
 
 Build, lint, 48 unit tests, 28 browser checks and four live Playwright checks passed with desktop mouse and emulated phone touch. PostgreSQL tests covered concurrent checkout, additional kitchen quantities, changed menu prices, reversals, refunds, reports across day boundaries, prepaid dispatch and HTTP access. Physical terminals remain untested.

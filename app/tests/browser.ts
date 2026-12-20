@@ -46,7 +46,7 @@ export async function browserTest(scenario: (helpers: {
       }, [token, login && (await login.json()).token])
       await page.reload()
       if (station === "Kiosk") await page.locator(".kiosk").waitFor()
-      else await page.getByText("Servidor conectado", { exact: true }).first().waitFor()
+      else await page.getByText(/^(Servidor conectado|Conectado)$/).filter({ visible: true }).first().waitFor()
       return page
     }
     await scenario({ screen, button: (p, name) => p.getByRole("button", { name, exact: true }),
