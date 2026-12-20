@@ -84,6 +84,9 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const channel = <>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</>
   const status = <strong className={stateTone[order.status]}>{order.canceled ? "Cancelado" : order.delivery && ready ? states[order.delivery.state] : statusLabels[order.status]}</strong>
   const payment = order.canceled ? "Cancelado" : order.receipt && order.receipt.remaining < order.total ? "Reembolsado " + money(order.total - order.receipt.remaining) : order.paid ? "Pago" : closed ? "Sem recebimento" : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"
+  const paymentLabel = !closed && !order.paid && !order.receipt
+    ? <span className="inline-block rounded bg-amber-100 px-2 py-0.5 font-bold text-warning">{payment}</span>
+    : payment
   const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
     {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
   </div>)
@@ -97,9 +100,8 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     }}>{saving ? "Finalizando…" : "Finalizar pedido"}</Button>}
     {canEditOrder(order, access) && <Button disabled={!online || saving} onClick={() => { close(); correct(order, "edit") }}>Editar pedido</Button>}
   </>
-  const columns = ready ? "grid-cols-[1.3fr_1fr_.7fr_350px]" : "grid-cols-[1.3fr_1fr_minmax(210px,1fr)_.7fr_165px]"
   return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
-    data-preparing={order.status === "preparing" && !closed && !late || undefined} className={`relative grid ${columns} items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
+    data-preparing={order.status === "preparing" && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_165px_minmax(110px,.7fr)] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
     data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
     data-late:border-l-[6px] data-late:border-l-danger data-late:pl-[14px]
@@ -120,12 +122,12 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     {!ready && <div className="text-[.9em] text-muted max-[1000px]:col-span-full border-0 border-dashed max-[1000px]:border-t max-[1000px]:border-rule max-[1000px]:pt-1.5">
       {!closed && stations}
     </div>}
-    <div className="text-right text-[1.14rem] max-[1000px]:self-center max-[1000px]:text-left"><strong>{money(order.total)}</strong><small className={`${detail} ${order.paid ? "text-ok" : ""}`}>{payment}</small></div>
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(160px,100%),1fr))] gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5">
+    <div className={`grid grid-cols-[repeat(auto-fit,minmax(min(160px,100%),1fr))] gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5 ${ready ? "min-[1000px]:col-span-2" : ""}`}>
       {!handoff && !closed && !order.paid && canCollect(order.delivery) && receive && <Button disabled={!online} onClick={() => receive(order.id)}>Receber</Button>}
       {!closed && ready && order.delivery && <Button onClick={openDelivery}>Ver em Entregas</Button>}
       {orderActions}
     </div>
+    <div className="text-right text-[1.14rem] max-[1000px]:self-center"><strong>{money(order.total)}</strong><small className={`${detail} ${order.paid ? "text-ok" : ""}`}>{paymentLabel}</small></div>
     <button type="button" aria-haspopup="dialog" aria-label={`Detalhes do pedido ${order.number}`} onClick={() => setExpanded(true)}
       className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2" />
     {expanded && <Modal aria-label={`Pedido ${order.number}`} onClose={close} onCancel={close} variant="panel"
@@ -144,7 +146,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
         <ul className="border-y border-rule pt-3 pb-1">{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
         <div>
           <strong>Total · {money(order.total)}</strong>
-          <p>{payment}{order.receipt && " · " + methods[order.receipt.method]}</p>
+          <p>{paymentLabel}{order.receipt && " · " + methods[order.receipt.method]}</p>
           {!order.receipt && order.preferredMethod && <p>Pagamento previsto · {methods[order.preferredMethod]}</p>}
         </div>
         {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas.</p>}

@@ -26,5 +26,11 @@ test("Pedidos rows carry their status colour on the left border, and late wins o
 
   // Novo: no coloured border.
   await expect(row("995")).toHaveCSS("border-left-width", "0px")
+  const labels = [ready.getByText("Pronto", { exact: true }), preparing, row("995").getByText("Novo", { exact: true })]
+  const edges = await Promise.all(labels.map(label => label.evaluate(el => {
+    const rect = el.getBoundingClientRect()
+    return getComputedStyle(el).textAlign === "right" ? rect.right : rect.left
+  })))
+  expect(Math.max(...edges) - Math.min(...edges)).toBeLessThan(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

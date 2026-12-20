@@ -26,7 +26,8 @@ test("Pedidos shows how long ready tickets have waited and flags the long wait",
   await expect(cold).not.toContainText("Chapa")
   await expect(recent).not.toContainText("Chapa")
   const details = recent.getByRole("button", { name: /Detalhes/ })
-  await (hasTouch ? details.tap() : details.click())
+  const heading = { position: { x: 35, y: 28 } }
+  await (hasTouch ? details.tap(heading) : details.click(heading))
   const dialog = page.getByRole("dialog")
   await expect(dialog).toContainText("Chapa")
   await expect(dialog).toContainText("Pronto há 3 min")

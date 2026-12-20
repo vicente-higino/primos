@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Pedidos alignment and payment reminders, 2026-12-20.** All tickets share the status column and show actions before the right-aligned total. Open orders awaiting payment show an amber label in the queue and details. Frontend type checks, targeted lint and all twelve Playwright checks passed with fictional orders on desktop and emulated phone. Physical screens remain unverified.
+
 **Pedidos filters, 2026-12-20.** Each selected status uses its own darker background with white text. Todos and the history day filters use muted gray-green. Frontend type checks, targeted lint and twelve Playwright checks passed on desktop and emulated phone, including selecting all five queue filters.
 
 **Pedidos modal actions, 2026-12-20.** Editing and ready counter handoff are available on the ticket and in the modal under the same permission and payment rules. Frontend type checks, targeted lint and eight Playwright checks passed with fictional orders and stubbed callbacks on desktop and emulated phone. Live payments and physical screens remain unverified.
