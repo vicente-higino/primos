@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 import type { RestaurantOrder } from "../../src/domain"
+import type { PrintPanel, QueueEntry } from "../../src/printing"
 import type { MenuItem } from "../../src/catalog"
 import type { Drawer, Method } from "../../src/cash"
 import { session, signIn } from "./session"
@@ -31,6 +32,12 @@ test("24 orders from opening float through courier settlement and counted close"
     ...(i < 18 ? {} : { source: "Phone", orderType: "Delivery", delivery: { phone: "(21) 97777-0002",
       address: "Rua Fictícia, 20", reference: "", fee: "5.00", minutes: 30, collection: i % 2 ? "cash" : "pix", tendered: "" } }),
   }))
+  const initialPrinters: PrintPanel = await api("printers")
+  expect(initialPrinters.printers).toHaveLength(1)
+  const { id: shared, version, ...defaults } = initialPrinters.printers[0]
+  expect(defaults.target).toBe("virtual")
+  const { id: grill } = await api("printers", { action: "save", id: null, version,
+    settings: { ...defaults, name: "Chapa", stations: ["Grill"], triggers: ["kitchen", "addition", "correction", "cancel"] } })
   const { items }: { items: MenuItem[] } = await api("menu")
   const sides = ["Fryer", "Drinks"].map(station => items.find(item => item.station === station && !item.groups.length)!)
   for (const [i, draft] of drafts.entries()) {
@@ -149,6 +156,36 @@ test("24 orders from opening float through courier settlement and counted close"
     refunds: Math.round(orders[1].total * 100) + 150 })
   expect(financial.days[0].gross - financial.days[0].refunds).toBe(cash + pix + card)
   expect(report.total).toBe((cash + pix + card) / 100)
+  await expect.poll(async () => (await api("printers")).pending, { timeout: 30000 }).toBe(0)
+  const jobs: QueueEntry[] = []
+  let batch: PrintPanel = await api("printers")
+  for (;;) {
+    jobs.push(...batch.jobs)
+    if (!batch.more) break
+    batch = await api("printers?before=" + jobs.at(-1)!.id)
+  }
+  expect(jobs.every(job => ["captured", "obsolete"].includes(job.status))).toBe(true)
+  const count = (label: string) => jobs.filter(job => job.label.startsWith(label))
+  expect(count("Comanda")).toHaveLength(orders.reduce((sum, row) => sum + row.stationTasks.length, 0))
+  expect(count("Acréscimo")).toHaveLength(2)
+  expect(count("Cancelamento")).toHaveLength(2)
+  expect(count("Comprovante")).toHaveLength(25)
+  expect(count("Conferência")).toHaveLength(24)
+  expect(count("Saída")).toHaveLength(6)
+  expect(count("Fechamento")).toHaveLength(1)
+  expect(count("Devolução")).toHaveLength(2)
+  for (const job of jobs) {
+    expect(job.printerId).toBe(job.label.includes("Chapa") ? grill : shared)
+    if (job.status !== "captured") continue
+    const slip = await api("printers/jobs/" + job.id)
+    expect(slip.captured).toBe(true)
+    expect(slip.text).toContain("SEM VALOR FISCAL")
+    if (job.label.startsWith("Saída")) expect(slip.text).toContain("Rua Fictícia")
+    else expect(slip.text).not.toContain("Rua Fictícia")
+    if (job.label.includes("Chapa")) expect(slip.text).not.toContain("R$")
+    if (job.label.startsWith("Fechamento")) expect(slip.text).toMatch(/Diferença R\$\s0,00/)
+  }
+  console.log("Virtual jobs", jobs.length, "Captured", jobs.filter(j => j.status === "captured").length)
   console.log("Simulated shift", snapshot.cash.totals, "Counted", counted)
   await phone.close()
 })

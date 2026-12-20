@@ -11,6 +11,7 @@ import { kitchenQueue } from "./kitchen"
 import { money, stationNames, timeUntil } from "./ticketLabels"
 import { History, Statement } from "./ShiftStatement"
 import AccessPanel from "./AccessPanel"
+import PrinterPanel from "./PrinterPanel"
 import FinancePanel from "./FinancePanel"
 import TimesPanel from "./TimesPanel"
 import Button from "@mui/material/Button"
@@ -29,8 +30,8 @@ type Props = {
   open: (view: "orders" | "kitchen" | "cash") => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Registro"] as const
-const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Registro: "audit.view" } as const
+const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Impressoras", "Registro"] as const
+const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Impressoras: "printers.manage", Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, clock, open }: Props & { clock: number; data: NonNullable<ManagerData["report"]> }) {
   const queue = kitchenQueue(orders)
@@ -114,6 +115,7 @@ export default function ManagerPanel(props: Props) {
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && <p role="status">Carregando painel…</p>}
     {data?.report && page === "Hoje" && <Overview {...props} clock={clock} data={data.report} />}
+    {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
     {page === "Financeiro" && <FinancePanel refresh={retry} />}
     {page === "Turnos" && <>
       {props.drawer && !props.drawer.closedAt && <details className="mb-[18px]">

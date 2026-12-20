@@ -18,6 +18,7 @@ import { InputError, type Env } from "./context.ts"
 import { registerManagement } from "./management.ts"
 import { registerAddresses, registerBaseMap } from "./maps.ts"
 import { registerOrders } from "./orders.ts"
+import { registerPrinters } from "./printers.ts"
 import { registerQueue } from "./queue.ts"
 import { registerSettlement } from "./settlement.ts"
 
@@ -36,6 +37,7 @@ const duplicates = new Map([
   ["/api/orders", "An order with this id or number already exists"],
   ["/api/inventory", "Cadastro já existente."],
   ["/api/delivery", "Motoboy já cadastrado."],
+  ["/api/printers", "Nome de impressora ou solicitação já registrada."],
   ["/api/cash", "Caixa já aberto ou pagamento já registrado."],
 ])
 
@@ -102,6 +104,7 @@ export function createApp(options: {
   registerCatalog(app)
   registerOrders(app)
   registerSettlement(app)
+  registerPrinters(app)
   registerManagement(app, options.demo, pairing)
   return app
 }

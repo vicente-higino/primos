@@ -1,5 +1,6 @@
 import type { Station } from "./domain.ts"
 
+export const targetName = (target: string) => target === "virtual" ? "Virtual" : target.replace("tcp:", "Rede · ").replace("windows:", "Windows · ")
 export const triggers = ["kitchen", "addition", "correction", "cancel", "packing", "receipt", "refund", "delivery", "closing"] as const
 export type Trigger = typeof triggers[number]
 export const printLabels = {
@@ -23,6 +24,5 @@ export type QueueEntry = {
   note: string; attempts: number; createdAt: string; updatedAt: string
 }
 export type PrintPanel = {
-  printers: PrinterConfig[]; targets: string[]; jobs: QueueEntry[]; problems: number; pending: number
+  printers: PrinterConfig[]; targets: string[]; jobs: QueueEntry[]; problems: number; pending: number; more: boolean
 }
-

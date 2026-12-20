@@ -13,6 +13,7 @@ import DeliveryFields from "./DeliveryFields"
 import { arrivalTime, deliveryIssue } from "./delivery"
 import { cents } from "./cash"
 import StockBoard from "./StockBoard"
+import { PrinterAlert } from "./PrinterPanel"
 import ManagerPanel from "./ManagerPanel"
 import CashBoard from "./CashBoard"
 import { canOperateShift, permissions } from "./staff"
@@ -411,6 +412,7 @@ function Workspace() {
       {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} /> : <Page>
         {apiError && (activeView !== "kitchen" || connection === "offline") && <Notice severity="error"
           action={<Button onClick={retry}>Tentar novamente</Button>}>{apiError}</Notice>}
+        {!terminal && online && access["printers.manage"] && activeView !== "manager" && <PrinterAlert />}
         {!terminal && lowStock > 0 && activeView !== "stock" && <Notice severity="warning"
           action={access["stock.manage"] && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>
           Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
