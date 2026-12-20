@@ -61,6 +61,8 @@ export const theme = createTheme({
         },
         // 23px line + 25px padding = 48px field height.
         input: { paddingBlock: 12.5, paddingInline: 14 },
+        // The textarea carries the padding above, so the multiline wrapper adds none.
+        multiline: { padding: 0 },
       },
     },
     MuiNativeSelect: { styleOverrides: { select: { paddingBlock: 12.5 } } },

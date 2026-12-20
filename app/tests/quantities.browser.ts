@@ -77,7 +77,7 @@ await browserTest(async ({ screen, button, fit }) => {
     await press("Trocar para Premium")
     await dialog.getByText("Carnes · 2/3 (mín. 2)").waitFor()
     assert.ok(await button(page, "Diminuir Bovina").isDisabled())
-    assert.ok(await button(page, "Trocar para Premium").isDisabled())
+    assert.equal(await button(page, "Mais 1 · Premium").count(), 1)
     await press("Trocar para Bovina")
     assert.ok(await button(page, "Diminuir Premium").isDisabled())
     await dialog.getByText("Carnes · 2/3 (mín. 2)").waitFor()

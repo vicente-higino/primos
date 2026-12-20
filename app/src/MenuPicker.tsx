@@ -13,6 +13,8 @@ import { summaryClass } from "./styles"
 
 const hint = "block font-normal text-muted"
 const optionRow = "border-0 border-t border-solid border-rule py-2"
+/** An option's name as a tap target beside its stepper. */
+const nameTap = "-my-1 min-h-12 min-w-0 flex-[1_1_120px] cursor-pointer touch-manipulation rounded-md border-0 bg-transparent px-0 py-1 text-left font-[inherit] text-[inherit] disabled:cursor-default"
 const pressed = "aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white"
 
 const money = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
@@ -107,12 +109,14 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
             const key = "#" + option.id
             if (group.extraPrice !== undefined) {
               const units = Number(line.changes[key] ?? 0)
-              // Tapping the name moves every unit of the group to this option, so a swap is one tap instead of − then +.
+              // Tapping the name moves every unit of the group here; once it holds them all, it adds one more.
+              const holdsAll = units > 0 && units === count
               const target = Math.min(max, Math.max(count, min, 1))
-              const swap = () => chooseAll(Object.fromEntries(group.options.map(other => ["#" + other.id, other === option ? String(target) : ""])))
+              const swap = () => holdsAll ? choose(key, String(units + 1))
+                : chooseAll(Object.fromEntries(group.options.map(other => ["#" + other.id, other === option ? String(target) : ""])))
               return <div className={`${optionRow} flex flex-wrap items-center justify-between gap-2 font-semibold`} key={key}>
-                <button type="button" aria-label={"Trocar para " + option.label} disabled={option.stockOut || units === target && count === target}
-                  onClick={swap} className="-my-1 min-h-12 min-w-0 flex-[1_1_120px] cursor-pointer touch-manipulation rounded-md border-0 bg-transparent px-0 py-1 text-left font-[inherit] text-[inherit] disabled:cursor-default">
+                <button type="button" aria-label={(holdsAll ? "Mais 1 · " : "Trocar para ") + option.label}
+                  disabled={option.stockOut || holdsAll && count >= max} onClick={swap} className={nameTap}>
                   {option.label}{option.stockOut && " · esgotado"}
                   {option.price > 0 && <small className={hint}>+{money(option.price)} por unidade</small>}
                 </button>
@@ -166,7 +170,11 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
         if (!pizza) {
           const count = Number(value)
           return <div className={`${optionRow} flex flex-wrap items-center justify-between gap-2.5`} key={key}>
-            <span>{extra.label}{extra.stockOut && " · esgotado"}<small className={hint}>+{money(extra.price)} cada</small></span>
+            {/* The name adds one too; the stepper stays the keyboard route. */}
+            <button type="button" tabIndex={-1} aria-label={"Mais 1 · " + extra.label} disabled={extra.stockOut || count >= available}
+              onClick={() => choose(key, String(count + 1))} className={nameTap}>
+              {extra.label}{extra.stockOut && " · esgotado"}<small className={hint}>+{money(extra.price)} cada</small>
+            </button>
             <Stepper className="ml-auto" value={count} name={extra.label} canDecrease={!!count} canIncrease={!extra.stockOut && count < available}
               increaseLabel={"Acrescentar " + extra.label}
               decrease={() => choose(key, count > 1 ? String(count - 1) : "")} increase={() => choose(key, String(count + 1))} />
@@ -179,8 +187,10 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
           })]} />
       })}
     </details>}
-    {!child && !hideNotes && <Field className={optionRow} label="Observação para a cozinha" placeholder="Observação para a cozinha"
-      input={{ "aria-label": "Observação · " + line.name, maxLength: 140 }}
+    {!child && !hideNotes && <Field className={`${optionRow} pt-3`} multiline minRows={2} maxRows={4}
+      label={<span className="flex items-baseline justify-between gap-2">Observação para a cozinha
+        {line.notes && <small className="font-normal tabular-nums text-muted">{line.notes.length}/140</small>}</span>}
+      input={{ "aria-label": "Observação · " + line.name, maxLength: 140, enterKeyHint: "done" }}
       value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} />}
   </div>
 }

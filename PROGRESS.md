@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Item editor taps and note, 2026-12-20.** Tapping a chosen meat that already holds every unit adds one more, up to the maximum; other names still swap. Add-on names add one, like their + button. Observação is a 2–4 line field without a repeated placeholder, with a character count beside its label while typing; multiline fields no longer double their padding. The picker fixture now has a fictional Carnes group, and all 36 desktop and emulated phone Playwright checks passed. `tests/quantities.browser.ts` was updated for the new meat label but not rerun, since it needs a fresh verify_* database.
+
 **Item editor sections, 2026-12-20.** Retirar ingredientes and Adicionais share one header: name left, chosen/limit right, filled once something is chosen, with an arrow that turns when open. New Vite fixture `tests/browser/picker.*` covers it; all 34 desktop and emulated phone Playwright checks passed.
 
 **Quantity groups in the order editor, 2026-12-20.** Tapping an option's name moves every unit of the group to it, so a swap is one tap instead of − then +. Steppers still mix options. While an item is open, a group below its minimum turns its legend red instead of showing "Escolha:" above the editor, so the steppers no longer jump. The warning still shows on collapsed items. Client type check, targeted lint, build and `tests/quantities.browser.ts` on a fresh verify_* database passed with desktop mouse and emulated phone touch in both orientations. Physical devices remain unchecked.
