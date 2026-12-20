@@ -538,3 +538,45 @@ model StockMovement {
   @@index([ingredientId,id])
   @@index([purchaseId])
 }
+
+model Printer {
+  id Int @id @default(autoincrement())
+  version Int @default(0)
+  name String @unique
+  enabled Boolean @default(true)
+  target String @default("virtual")
+  width Int @default(80)
+  copies Int @default(1)
+  large Boolean @default(false)
+  spacing Int @default(0)
+  cut Boolean @default(true)
+  stations Station[]
+  triggers String[]
+  backupId Int?
+  simulation String @default("normal")
+  jobs PrintJob[]
+}
+
+model PrintJob {
+  id Int @id @default(autoincrement())
+  event String
+  orderId String?
+  kind String
+  station Station?
+  label String
+  content String
+  printerId Int
+  printer Printer @relation(fields: [printerId], references: [id], onDelete: Restrict)
+  target String
+  status String @default("pending")
+  attempts Int @default(0)
+  note String @default("")
+  output String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  availableAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([event, printerId])
+  @@index([status, availableAt])
+  @@index([orderId])
+}

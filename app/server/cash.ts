@@ -5,7 +5,9 @@ import { Prisma } from "../generated/prisma/client.ts"
 import { cents, type Drawer } from "../src/cash.ts"
 import { canOperateShift, permissions, type Employee } from "../src/staff.ts"
 import { db } from "./db.ts"
-import { orderItems } from "./orders.ts"
+import { orderItems, printableOrder } from "./orders.ts"
+import { enqueue, receiptTicket, timestamp } from "./printing/tickets.ts"
+import { money } from "../src/ticketLabels.ts"
 
 export class CashError extends Error {}
 
@@ -100,14 +102,20 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       const payments = await tx.payment.findMany({ where: { shiftId: id } })
       const movements = await tx.cashMovement.findMany({ where: { shiftId: id } })
       const refunds = await tx.orderCorrection.findMany({ where: { shiftId: id }, select: { method: true, refund: true } })
-      const { expected, correctionCount } = balance(shift.opening, payments, movements, refunds)
+      const { expected, correctionCount, totals, deposits, withdrawals } = balance(shift.opening, payments, movements, refunds)
       if ((body.correctionCount ?? 0) !== correctionCount)
         throw new CashError("O caixa mudou. Confira as movimentações novamente.")
       if (body.action === "close") {
         if (payments.length !== body.paymentCount) throw new CashError("Os recebimentos mudaram. Confira o caixa novamente.")
-        await tx.cashShift.update({ where: { id }, data: {
+        const closed = await tx.cashShift.update({ where: { id }, data: {
           closedAt: new Date(), closedBy: staff.login, counted: amount(body.counted), expected,
         } })
+        const brl = (n: Prisma.Decimal) => money(n.toNumber())
+        await enqueue(tx, [{ kind: "closing", number: String(id), token: id,
+          lines: [timestamp(closed.closedAt!), "Fundo " + brl(shift.opening), "Dinheiro " + brl(totals.cash),
+            "Pix " + brl(totals.pix), "Cartão " + brl(totals.card), "Suprimentos " + brl(deposits),
+            "Sangrias " + brl(withdrawals), "Esperado " + brl(expected), "Contado " + brl(closed.counted!),
+            "Diferença " + brl(closed.counted!.minus(expected))] }])
         return
       }
       if (!permissions(staff)["cash.correct"]) throw new CashError("Sua função não permite corrigir o caixa.")
@@ -136,6 +144,9 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       await tx.payment.update({ where: { id: receipt.id }, data: {
         reversedAt: new Date(), reversedBy: staff.login, reversalReason: reason, reversalDevice: deviceId,
       } })
+      const sale = await tx.order.findUniqueOrThrow({ where: { id: receipt.orderId } })
+      await enqueue(tx, [{ kind: "refund", token: "reverse-" + receipt.id, orderId: sale.id, number: sale.number,
+        lines: ["ESTORNO · Recebimento " + receipt.id, money(receipt.amount.toNumber())] }])
       return
     }
     if (body.action === "settle") {
@@ -174,6 +185,7 @@ async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employe
     const tendered = method === "cash" ? amount(body.tendered) : due
     if (collection && job.tendered && !tendered.equals(job.tendered)) throw new CashError("Valor diferente do registrado pelo motoboy.")
     if (tendered.lt(due)) throw new CashError("Valor recebido menor que o saldo.")
-    await tx.payment.create({ data: { orderId, shiftId: id, amount: due, tendered, method, deviceId, recordedBy: staff.login } })
+    const payment = await tx.payment.create({ data: { orderId, shiftId: id, amount: due, tendered, method, deviceId, recordedBy: staff.login } })
+    await receiptTicket(tx, await printableOrder(tx, orderId), payment)
     if (collection) await completeDelivery(tx, orderId, { actor: staff.login, deviceId })
 }

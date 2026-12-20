@@ -1,7 +1,9 @@
 import { Prisma, type DispatchState } from "../generated/prisma/client.ts"
 import { fullyPaid } from "./receipts.ts"
 import { areaIssue, initialPlan, quote, type DeliveryPlan } from "../src/areas.ts"
-import { cents } from "../src/cash.ts"
+import { enqueue, timestamp } from "./printing/tickets.ts"
+import { money } from "../src/ticketLabels.ts"
+import { cents, methods } from "../src/cash.ts"
 import { arrivalTime, deliveryIssue, type Delivery } from "../src/delivery.ts"
 import type { NewRestaurantOrder } from "../src/domain.ts"
 import { db } from "./db.ts"
@@ -205,4 +207,14 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
   } else throw new DeliveryError("Confira a etapa da entrega e o motivo da ocorrência.")
   await tx.delivery.update({ where: { orderId }, data: { state, courierId, tendered, changeFloat, courierPay, version: { increment: 1 },
     events: { create: { state, courierId, ...audit, reason: reason || null } } } })
+  if (state === "dispatched") {
+    const courier = courierId && await tx.courier.findUnique({ where: { id: courierId } })
+    await enqueue(tx, [{ kind: "delivery", number: order.number, orderId, token: job.version,
+      lines: [order.customer, job.phone, job.address, job.reference, "Até " + timestamp(job.arrival),
+        "Taxa inclusa " + money(job.fee.toNumber()), "Total " + money(order.total.toNumber()),
+        job.collection === "prepaid" ? "PAGO" : "Cobrar · " + methods[job.collection],
+        ...(job.collection === "cash" && tendered ? ["Dinheiro " + money(tendered.toNumber()),
+          "Troco " + money(tendered.minus(order.total).toNumber())] : []),
+        ...(courier ? ["Motoboy · " + courier.name] : [])] }])
+  }
 }

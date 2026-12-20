@@ -406,9 +406,31 @@ With the local map bundle installed, run `node tests/maps.browser.ts` to check o
 
 With the same fresh database and PRIMOS_TEST setup as `npm run test:live`, run `$env:PRIMOS_SHIFT='1'; npm run test:live -- --project=desktop` from `app` in PowerShell. Clear the switch with `Remove-Item Env:PRIMOS_SHIFT` afterwards. This run owns its drawer from opening to close and pairs its own touch phone alongside desktop Chromium. Use another fresh database for the regular suite.
 
-### Thermal printing
+### Automatic thermal printing
 
-In Pedidos open the order and choose Imprimir comprovante. On a kitchen ticket use Imprimir comanda. Choose 58 or 80 mm and confirm in the browser print dialog using the same roll, 100% scale, no margins and no page headers or footers. Content widths are 48 and 72 mm respectively. Set continuous paper and cutting in the local driver if supported. Test on actual hardware before relying on it. Repeating the action prints another copy. The prototype does not track printer status or issue fiscal documents. Receipts show quantities and the saved order total, since ticket lines have no saved unit price.
+With the API stopped, run `npm run db:deploy` from `app` (backs up first), then `npm run db:generate` and `npm run build` before restarting the upgraded service. Migration `202612200007_print_queue` adds the printer configuration and queue and seeds one virtual 80 mm printer named Compartilhada. Existing orders are not replayed. Start the normal API to run the worker. No browser has to stay open for the queue to drain.
+
+On a general paired screen, use **Gestão → Impressoras** as Gerente or grant the sensitive `printers.manage` permission. Holders can read and repeat financial and customer delivery slips. Print jobs, including virtual output, persist locally in PostgreSQL and its backups. Protect them as customer data. The queue list contains summaries only. Open **Ver via** to inspect a capture. A physical job shows a preview using the current layout. No fiscal document or payment is issued.
+
+1. Start with **Testar** on Compartilhada. Check **Simulado** and **Ver via**. The virtual device sends nothing to paper.
+2. For a dedicated grill printer, choose **Nova impressora**, give it a name, choose Chapa and select Comanda, Acréscimo, Correção and Cancelamento. Save and test. All active dedicated matches receive a job. When none match, the shared printer takes the station and event if enabled on it. Pausing a printer excludes it from new routing and holds its pending jobs. With no matching route the event generates no job. Only station events need a station selection. Conferência uses Embalagem.
+3. Choose 58 or 80 mm, one to three copies, letter size, spacing and optionally an active backup trusted with the same data. A new printer without triggers can serve as backup only. Changing the target holds old jobs for review instead of sending them to a different device.
+4. The queue covers station tickets, additions, revised or canceled work, a full packing checklist on ready, a receipt per payment, refunds and reversals, delivery slips on departure, and cash counts on closing. Queued replacements supersede older pending station work. The original browser print controls remain available separately.
+5. Exercise **Sem rede**, **Sem papel**, **Falha** or **Envio incerto** on a virtual destination. Restore **Normal** afterwards. An offline or paper-out job retries after three and six seconds. After the third confirmed failure it goes once to the configured active backup, otherwise to **Falha**. Jobs left in progress by a crash become **Conferir impressão** after the 90-second timeout and the next recovery scan. Check the paper before requesting a marked **2ª via**. Confirmed failures allow **Tentar novamente** or **Redirecionar**. Manual actions require a reason and are recorded in Gestão → Registro.
+
+**Physical targets (unverified).** Configure the server PC only. The optional `PRIMOS_PRINT_TARGETS` entry in `app/.env` is a JSON array of exact Windows queue names prefixed with `windows:` and/or private IPv4 addresses prefixed with `tcp:`. For example, replace both fictitious values before enabling a device.
+
+```dotenv
+PRIMOS_PRINT_TARGETS='["windows:Primos Caixa","tcp:192.168.1.50"]'
+```
+
+Restart the API, choose the authorized destination under **Configurar** and test before assigning any automatic triggers. A Windows queue requires a locally installed driver visible to the API account, Windows PowerShell and permission to run `server/printing/windows.ps1`. Configure continuous paper, width, margins and cutting in the driver. USB and shared devices use this route. Direct ESC/POS targets use unencrypted TCP 9100 on a trusted private network, plain ASCII with Portuguese accents transliterated, 32 or 48 columns and optional partial cutting. Keep printers off public networks. Verify the actual model, text width, paper feed, cut, offline behavior and accepted character set with fictional data. **Enviado** means the local spooler or socket accepted the job. Hardware completion, paper sensors and battery status are not confirmed. Before restoring a database, disconnect physical destinations and reconcile pending jobs to avoid duplicate output.
+
+**Checks.** `node --test tests/printers.test.ts` exercises layout and an ESC/POS loopback receiver. Run `tests/print-events.integration.ts`, `tests/print-worker.integration.ts` and `tests/hono.integration.ts` separately with `node --test`, each on a fresh migrated verify_* database with PRIMOS_TEST=1. This flag disables physical destinations. The live suite covers configuration, capture, uncertainty and reprints. The mixed shift also verifies dedicated routing, privacy and closing totals.
+
+### Browser thermal printing
+
+In Pedidos open the order and choose Imprimir comprovante. On a kitchen ticket use Imprimir comanda. Choose 58 or 80 mm and confirm in the browser print dialog using the same roll, 100% scale, no margins and no page headers or footers. Content widths are 48 and 72 mm respectively. Set continuous paper and cutting in the local driver if supported. Test on actual hardware before relying on it. Repeating the action prints another copy. This browser dialog is independent of the server queue and has no delivery confirmation or fiscal issuance. Receipts show quantities and the saved order total, since ticket lines have no saved unit price.
 
 ### Financial reports
 

@@ -1,0 +1,119 @@
+import type { Prisma, Payment } from "../../generated/prisma/client.ts"
+import type { RestaurantOrder, Station, OrderLine } from "../../src/domain.ts"
+import { printLabels, type Trigger } from "../../src/printing.ts"
+import { methods } from "../../src/cash.ts"
+import { menuLabel, stationNames, typeLabels, money } from "../../src/ticketLabels.ts"
+import { kitchenLines } from "../../src/kitchen.ts"
+import { isDeepStrictEqual } from "node:util"
+
+type Tx = Prisma.TransactionClient
+type Ticket = { kind: Trigger; number: string; orderId?: string; token: string | number; station?: Station; lines: string[] }
+export const timestamp = (date: Date | string) => new Date(date).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
+
+// The route and immutable text are recorded with the sale. The worker never reads a later order to build a slip.
+export async function enqueue(tx: Tx, tickets: Ticket[]) {
+  if (!tickets.length) return
+  const printers = await tx.printer.findMany({ where: { enabled: true } })
+  const jobs = tickets.flatMap(({ kind, number, orderId, token, station, lines }) => {
+    const matches = printers.filter(p => p.triggers.includes(kind) && (!station || p.stations.includes(station)))
+    const dedicated = matches.filter(p => p.id !== 1)
+    const label = [printLabels[kind], station && stationNames[station], "#" + number].filter(Boolean).join(" · ")
+    const content = ["PRIMOS", label.toUpperCase(), ...lines, "DEMONSTRAÇÃO · SEM VALOR FISCAL"].join("\n")
+    return (dedicated.length ? dedicated : matches).map(p => ({
+      event: JSON.stringify([kind, orderId, token, station]), kind, orderId, station, printerId: p.id, target: p.target, label, content,
+    }))
+  })
+  if (jobs.length) await tx.printJob.createMany({ data: jobs, skipDuplicates: true })
+}
+
+function itemLines(lines: OrderLine[], station?: Station) {
+  return lines.flatMap(line => {
+    const instructions = new Set<string>()
+    const parts = line.parts ?? []
+    const drink = station === "Drinks" && line.stations.includes("Pizza") && !parts.some(p => p.component)
+      && parts.filter(p => p.station === "Drinks" && p.amount > 0).length === 1
+      ? parts.find(p => p.station === "Drinks" && p.amount > 0) : undefined
+    if (drink) instructions.add("Com " + line.name)
+    else for (const part of parts) {
+      if (station && station !== "Packing" && part.station !== station) continue
+      const text = part.instruction ?? (part.change && ({ add: "Com ", remove: "Sem ", extra: "Extra de " })[part.change] + part.name)
+      if (text) instructions.add(text)
+    }
+    return [line.quantity * (drink?.amount ?? 1) + "x " + (drink?.name ?? menuLabel(line.name)),
+      ...[...instructions].map(text => "  " + text), ...(line.notes ? ["  OBS: " + line.notes] : [])]
+  })
+}
+
+function header(order: RestaurantOrder) {
+  return [typeLabels[order.orderType], "Entrada " + timestamp(order.createdAt), "Prazo " + timestamp(order.promisedAt),
+    ...(order.revision ? ["Revisão " + order.revision] : []), ...(order.notes ? ["OBS: " + order.notes] : [])]
+}
+
+function sameItem(a: OrderLine, b: OrderLine) {
+  return a.name === b.name && a.productId === b.productId && (a.notes ?? "") === (b.notes ?? "")
+    && isDeepStrictEqual(a.parts, b.parts) && isDeepStrictEqual(a.changes, b.changes)
+}
+
+// Match the previous order even while it is still in preparation. Printing the whole revised ticket
+// as an addition could make the station prepare its previous quantities twice.
+function difference(next: OrderLine[], previous: OrderLine[]) {
+  const left = previous.map(line => ({ ...line }))
+  return next.flatMap(line => {
+    let quantity = line.quantity
+    for (const old of left) if (quantity && old.quantity && sameItem(line, old)) {
+      const used = Math.min(quantity, old.quantity)
+      old.quantity -= used
+      quantity -= used
+    }
+    return quantity ? [{ ...line, quantity }] : []
+  })
+}
+
+export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: RestaurantOrder) {
+  const tickets: Ticket[] = []
+  const { id: orderId, number, revision = 0 } = order
+  const stations = new Set([...order.stationTasks, ...before?.stationTasks ?? []].map(t => t.station))
+  for (const station of stations) {
+    const base = { station, number, orderId, token: revision }
+    if (order.canceled) {
+      tickets.push({ ...base, kind: "cancel", lines: ["CANCELADO · NÃO PREPARAR", "Revisão " + revision] })
+      continue
+    }
+    const next = order.lines.filter(l => l.stations.includes(station))
+    if (!before) {
+      tickets.push({ ...base, kind: "kitchen", lines: [...header(order), ...itemLines(next, station)] })
+      continue
+    }
+    const old = before.lines.filter(l => l.stations.includes(station))
+    const added = difference(next, old)
+    const removed = difference(old, next)
+    if (!removed.length && added.length && order.notes === before.notes) {
+      tickets.push({ ...base, kind: "addition", lines: [...header(order), "ACRESCENTAR SOMENTE", ...itemLines(added, station)] })
+    } else if (removed.length || added.length || order.notes !== before.notes || station === "Packing") {
+      const remaining = kitchenLines(next, station)
+      tickets.push({ ...base, kind: "correction", lines: [...header(order), "SUBSTITUI A COMANDA ANTERIOR",
+        ...(!next.length ? ["SEM ITENS NESTA ESTAÇÃO"] : remaining.length ? itemLines(remaining, station) : ["Sem novos itens. Conferir."])] })
+    }
+  }
+  // Pending revisions superseded by a replacement or cancellation must not print after recovery.
+  const replaced = tickets.filter(t => t.kind === "correction" || t.kind === "cancel").map(t => t.station!)
+  if (replaced.length) await tx.printJob.updateMany({
+    where: { orderId, station: { in: replaced }, status: { in: ["pending", "retry", "failed"] },
+      kind: { in: ["kitchen", "addition", "correction", "packing"] } },
+    data: { status: "obsolete", note: "Substituído pela revisão " + revision },
+  })
+  await enqueue(tx, tickets)
+}
+
+export function packingTicket(tx: Tx, order: RestaurantOrder) {
+  return enqueue(tx, [{ kind: "packing", orderId: order.id, number: order.number, token: order.revision ?? 0, station: "Packing",
+    lines: [...header(order), "CONFERIR · NÃO PREPARAR", ...itemLines(order.lines)] }])
+}
+
+export function receiptTicket(tx: Tx, order: RestaurantOrder, payment: Payment) {
+  return enqueue(tx, [{ kind: "receipt", orderId: order.id, number: order.number, token: payment.id,
+    lines: ["Recebimento " + payment.id, timestamp(payment.paidAt), ...itemLines(order.lines),
+      "Total do pedido " + money(order.total), "Nesta via · " + methods[payment.method] + " " + money(payment.amount.toNumber()),
+      ...(payment.method === "cash" ? ["Dinheiro " + money(payment.tendered.toNumber()),
+        "Troco " + money(payment.tendered.minus(payment.amount).toNumber())] : [])] }])
+}

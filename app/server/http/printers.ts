@@ -1,0 +1,120 @@
+import { z } from "zod"
+import { db } from "../db.ts"
+import { simulations, triggers } from "../../src/printing.ts"
+import { targets, formatSlip } from "../printing/adapters.ts"
+import { pendingStates } from "../printing/worker.ts"
+import { cursor, key, station, version } from "./common.ts"
+import { InputError, operator, parse, readJson, type Api } from "./context.ts"
+
+const settings = z.strictObject({
+  name: z.string().trim().min(1).max(48), enabled: z.boolean(), width: z.union([z.literal(58), z.literal(80)]),
+  copies: z.int().min(1).max(3), large: z.boolean(), cut: z.boolean(), spacing: z.int().min(0).max(1),
+  backupId: key.nullable(), simulation: z.enum(simulations),
+  target: z.string().refine(value => targets().includes(value)),
+  stations: z.array(station).max(6), triggers: z.array(z.enum(triggers)).max(triggers.length),
+})
+const job = { id: key, updatedAt: z.iso.datetime(), requestId: z.uuid(), reason: z.string().trim().min(1).max(120) }
+const command = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("save"), id: key.nullable(), version, settings }),
+  z.strictObject({ action: z.literal("test"), id: key, requestId: z.uuid(), version }),
+  z.strictObject({ action: z.literal("dismiss"), ...job }),
+  z.strictObject({ action: z.literal("retry"), ...job }),
+  z.strictObject({ action: z.literal("redirect"), ...job, printerId: key }),
+  z.strictObject({ action: z.literal("reprint"), ...job, printerId: key }),
+])
+const query = z.strictObject({ before: cursor, filter: z.enum(["all", "problems", "pending"]).default("all") })
+const problems = ["retry", "failed", "uncertain"]
+const conflict = () => new InputError("A fila ou a configuração mudou. Atualize e confira.", 409)
+const actions = { test: "Teste de impressão", save: "Configuração de impressora", dismiss: "Impressão encerrada",
+  retry: "Nova tentativa de impressão", redirect: "Impressão redirecionada", reprint: "Segunda via" }
+
+export function registerPrinters(app: Api) {
+  app.get("/api/printers/alerts", async c => {
+    operator(c, "printers.manage", true)
+    return c.json({ problems: await db.printJob.count({ where: { status: { in: problems } } }) })
+  })
+  app.get("/api/printers", async c => {
+    operator(c, "printers.manage", true)
+    const { filter, before } = parse(query, c.req.query())
+    const states = filter === "problems" ? problems : filter === "pending" ? pendingStates : undefined
+    const [printers, jobs, pending, attention] = await Promise.all([
+      db.printer.findMany({ orderBy: { id: "asc" } }),
+      db.printJob.findMany({ where: { id: before ? { lt: before } : undefined, status: states ? { in: states } : undefined },
+        select: { id: true, printerId: true, target: true, status: true, attempts: true, label: true, note: true, createdAt: true, updatedAt: true },
+        orderBy: { id: "desc" }, take: 31 }),
+      db.printJob.count({ where: { status: { in: pendingStates } } }),
+      db.printJob.count({ where: { status: { in: problems } } }),
+    ])
+    return c.json({ printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, targets: targets() })
+  })
+  app.get("/api/printers/jobs/:id", async c => {
+    operator(c, "printers.manage", true)
+    const id = parse(z.string().regex(/^\d{1,10}$/).transform(Number).pipe(key), c.req.param("id"))
+    const row = await db.printJob.findUnique({ where: { id }, include: { printer: true } })
+    if (!row) return c.notFound()
+    return c.json({ text: row.output ?? formatSlip(row.content, row.printer).join("\n---\n"), captured: row.output !== null })
+  })
+  app.post("/api/printers", async c => {
+    const { actor, deviceId } = operator(c, "printers.manage", true)
+    const body = parse(command, await readJson(c), "Confira os dados da impressora e o destino disponível.")
+    const result = await db.$transaction(async tx => {
+      const audit = (target: string, detail: string) => tx.managementEvent.create({ data: {
+        actor, deviceId, action: actions[body.action], target, detail,
+      } })
+      if (body.action === "save") {
+        const { settings: data, id } = body
+        const printers = await tx.printer.findMany()
+        if (printers.some(p => p.id !== id && p.name.toLowerCase() === data.name.toLowerCase()))
+          throw new InputError("Já existe uma impressora com este nome.", 409)
+        if (data.backupId !== null && !printers.some(p => p.id === data.backupId && p.id !== id && p.enabled))
+          throw new InputError("Escolha outra impressora ativa para reserva.", 409)
+        if (!id && printers.length >= 32) throw new InputError("Limite de 32 impressoras.", 409)
+        if (id && !(await tx.printer.updateMany({ where: { id, version: body.version },
+          data: { ...data, version: { increment: 1 } } })).count) throw conflict()
+        const printerId = id ?? (await tx.printer.create({ data })).id
+        await audit("Impressora " + printerId, [data.name, data.enabled ? "ativa" : "pausada", data.target,
+          data.width + " mm", "Vias " + data.copies, "Reserva " + (data.backupId ?? "nenhuma"),
+          data.stations.join(", "), data.triggers.join(", ")].filter(Boolean).join(" · "))
+        return { id: printerId }
+      }
+      const event = "manual:" + body.requestId
+      const printerId = "printerId" in body ? body.printerId : body.id
+      if (body.action === "test") {
+        const printer = await tx.printer.findFirst({ where: { id: printerId, enabled: true, version: body.version } })
+        if (!printer) throw conflict()
+        const label = "Teste · " + printer.name
+        await tx.printJob.create({ data: { event, printerId, target: printer.target, kind: "test", label,
+          content: ["PRIMOS · TESTE", printer.name, printer.width + " mm", "Ação · pão de queijo", "1234567890", "SEM VALOR FISCAL"].join("\n") } })
+        await audit("Impressora " + printerId, label)
+        return { ok: true }
+      }
+      await tx.$queryRaw`SELECT id FROM "PrintJob" WHERE id = ${body.id} FOR UPDATE`
+      const row = await tx.printJob.findUnique({ where: { id: body.id } })
+      if (!row || row.updatedAt.toISOString() !== body.updatedAt) throw conflict()
+      const target = "Impressão " + row.id
+      if (body.action === "dismiss") {
+        if (!["pending", "retry", "failed", "uncertain"].includes(row.status)) throw conflict()
+        await tx.printJob.update({ where: { id: row.id }, data: { status: "dismissed", note: body.reason } })
+      } else if (body.action === "retry") {
+        if (row.status !== "failed") throw conflict()
+        const printer = await tx.printer.findFirst({ where: { id: row.printerId, enabled: true, target: row.target } })
+        if (!printer) throw new InputError("Ative a impressora ou redirecione a impressão.", 409)
+        await tx.printJob.update({ where: { id: row.id }, data: { status: "pending", attempts: 0, availableAt: new Date(), note: "" } })
+      } else {
+        const copy = body.action === "reprint"
+        if (!(copy ? ["captured", "sent", "uncertain"] : ["pending", "retry", "failed"]).includes(row.status)) throw conflict()
+        const printer = await tx.printer.findFirst({ where: { id: body.printerId, enabled: true } })
+        if (!printer) throw conflict()
+        if (!copy || row.status === "uncertain") await tx.printJob.update({ where: { id: row.id },
+          data: { status: copy ? "dismissed" : "redirected", note: "Destino · " + printer.name } })
+        const prefix = copy && !row.content.startsWith("2ª VIA") ? "2ª VIA\n" : ""
+        await tx.printJob.create({ data: { event, printerId: printer.id, target: printer.target,
+          content: prefix + row.content, label: (prefix ? "2ª via · " : "") + row.label,
+          kind: row.kind, station: row.station, orderId: row.orderId } })
+      }
+      await audit(target, body.reason + ("printerId" in body ? " · Impressora " + body.printerId : ""))
+      return { ok: true }
+    })
+    return c.json(result)
+  })
+}

@@ -2,6 +2,14 @@
 
 ## Current roadmap
 
+**Automatic printing, step 3 (2026-12-20).** Gestão → Impressoras on general screens with the sensitive printers.manage permission. Configure enabled routes, paper, copies, spacing, letter size, simulation and backup. View captured output, see alerts, retry confirmed failures, redirect or explicitly request a second copy. Reviewed in desktop Chromium and emulated phone touch. The live 24-order shift captured all 133 jobs across shared and dedicated virtual printers, validated kitchen privacy, deliveries and closing. All 8 live tests, 56 fixture checks, 51 unit tests, type checks, build and 14 isolated integration cases passed. Run each courier case on a different fresh database. Five existing lint warnings. Next, stop the old API, use the backup/deploy and generate steps in README, then bench-test roll widths, driver, cut and failure feedback before any physical use. No migration applied to restaurant data.
+
+**Print recovery checks (2026-12-20).** A process exited after claiming a job. A replacement worker recovered the expired claim as uncertain and captured the next ticket once. Offline reconnection, older pending slips superseded by reductions or cancellation, and normalized currency spaces for ESC/POS passed on isolated PostgreSQL and TCP loopback. Windows line height uses printer page units. Physical head, cutter and driver pagination still need a bench test.
+
+**Automatic printing, step 2 (2026-12-20).** A local worker claims jobs per printer, retries confirmed pre-send failures at 3 and 6 seconds, uses one optional backup after three failures and holds uncertain sends for review. Virtual captures, offline, paper-out, failure and uncertain simulations, private LAN ESC/POS and Windows driver adapters. Server checks, worker integration on verify_workers, layout and TCP loopback tests passed. Windows missing-queue path returned the expected refusal. No physical printing tested. Next, controls for routing and job review.
+
+**Automatic printing, step 1 (2026-12-20).** Additive migration 202612200007_print_queue seeds a single shared virtual printer. Orders, edits, cancellation, refunds, payments, packing, departure and closing now queue immutable slips in the business transaction. Dedicated station/event routes override the shared fallback. No output until the worker is installed. Server type check and print-events.integration.ts passed on fresh verify_print_events PostgreSQL including a payment race, stale edit and one-unit additions. Next, adapters, worker and management UI. No restaurant migration applied.
+
 **Mixed shift verification (2026-12-20).** The final rush adds fryer and drink items, six dine-in orders, concurrent prep stations, a touch-driven fryer ticket, a station-specific print preview and packing blocked until drinks finish. Passed on a new verify_* database. R$ 432 cash + R$ 293 Pix + R$ 487.50 card = R$ 1,212.50 net. R$ 100 float, R$ 532 counted, no difference. All six courier charges totaled R$ 39. Desktop and phone emulation only. Next, calibrate the physical printers and review costs.
 
 **Financial reports (2026-12-20).** Gestão → Financeiro includes calendar ranges and daily CSV. General screens with reports.view receive aggregate amounts only. The margin uses recorded movements, can omit untracked ingredients and overhead, and is hidden for known cost gaps. No schema change. Build, both type checks, 49 unit checks, PostgreSQL day boundaries and Hono authorization passed, plus 56 fixture and six live Playwright checks (desktop mouse and emulated phone touch). Lint has five existing warnings. The shift reconciles 25 receipts, cancellations and refunds, including six courier fees of R$ 6.50. Next, check both paper sizes and touch controls on real hardware and review ingredient coverage before using margins. Milestones 30–34 remain deferred.
@@ -411,7 +419,7 @@ Owner request 2026-12-20: build every improvement from the Entregas review. One 
 ## Financial reports and thermal printing (owner approved)
 
 - [x] **Milestone 28** — Financial reports and partial profitability based on recorded costs.
-- [x] **Milestone 29** — Browser thermal printing released for prototype testing by owner request. Physical calibration pending.
+- [x] **Milestone 29** — Automatic thermal queue and manual browser printing in prototype. Physical verification pending.
 
 ## Deferred until the owner is satisfied with core functionality
 
