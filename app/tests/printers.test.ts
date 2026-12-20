@@ -2,7 +2,39 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { createServer } from "node:net"
 import { once } from "node:events"
+import { parseQueues } from "../server/printing/discovery.ts"
+import { validTarget } from "../server/printing/adapters.ts"
 import { formatSlip, escpos, sendTcp } from "../server/printing/adapters.ts"
+
+test("only literal private IPv4 destinations and safe Windows queue names are accepted", () => {
+  for (const ip of ["192.168.1.5", "172.16.0.1", "172.31.1.2", "10.2.3.4"]) assert.ok(validTarget("tcp:" + ip))
+  for (const value of ["172.15.0.1", "172.32.1.2", "192.168.2.256", "10.0.0.01", "10.1.1.1:80", "10.0.0.1\n",
+    "localhost", "127.0.0.1", "::1", "169.254.169.254", "8.8.8.8"]) assert.equal(validTarget("tcp:" + value), false)
+  assert.equal(validTarget("windows:Caixa\n"), false)
+  const queues = parseQueues(JSON.stringify([
+    { Name: "Balcão", PortName: "USB001", DriverName: "Thermal" },
+    { Name: "Salvar", PortName: "USB002", DriverName: "Microsoft Print to PDF" },
+    { Name: "Arquivo", PortName: "FILE:", DriverName: "Generic" },
+  ]))
+  assert.deepEqual(queues, [{ name: "Balcão", supported: true }, { name: "Salvar", supported: false },
+    { name: "Arquivo", supported: false }])
+})
+
+test("checking connectivity sends no print data", async () => {
+  const device = createServer()
+  device.listen(0, "127.0.0.1")
+  await once(device, "listening")
+  try {
+    const address = device.address()
+    assert.ok(address && typeof address !== "string")
+    const incoming = once(device, "connection")
+    assert.equal((await sendTcp("127.0.0.1", Buffer.alloc(0), address.port)).status, "sent")
+    const [socket] = await incoming
+    socket.resume()
+    await once(socket, "end")
+    assert.equal(socket.bytesRead, 0)
+  } finally { device.close() }
+})
 
 test("paper width, copies and line spacing are applied before output", () => {
   for (const width of [58, 80]) for (const large of [false, true]) {

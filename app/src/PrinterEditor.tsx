@@ -3,7 +3,8 @@ import Button from "@mui/material/Button"
 import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
 import { stationNames } from "./ticketLabels"
 import { stations } from "./domain"
-import { targetName, printLabels, triggers, type PrintPanel, type PrinterConfig, type PrinterSettings } from "./printing"
+import PrinterDestination from "./PrinterDestination"
+import { privateIPv4, printLabels, triggers, type PrintPanel, type PrinterConfig, type PrinterSettings } from "./printing"
 import { Notice } from "./Shell"
 
 const initial: PrinterSettings = {
@@ -25,9 +26,13 @@ type Props = {
 export default function PrinterEditor({ data, printer, close, busy, error, submit }: Props) {
   const { id, version, ...saved } = printer ?? { ...initial, id: null, version: 0 }
   const [form, set] = useState<PrinterSettings>(saved)
+  const [submitted, setSubmitted] = useState<PrinterSettings>()
   const patch = (changes: Partial<PrinterSettings>) => set(current => ({ ...current, ...changes }))
   const available = data.printers.filter(p => p.enabled && p.id !== id)
-  const save = () => submit({ action: "save", id, version, settings: form })
+  const save = () => {
+    setSubmitted(form)
+    submit({ action: "save", id, version, settings: form })
+  }
   return <Modal aria-label="Configurar impressora" variant="panel" onClose={close} onCancel={e => { if (busy) e.preventDefault() }}
     className="max-h-[min(94dvh,var(--visible-height,100dvh))] w-[min(640px,96vw)] scroll-py-24 [overflow-wrap:anywhere]">
     <header className="flex items-center justify-between px-4 pt-3">
@@ -38,9 +43,7 @@ export default function PrinterEditor({ data, printer, close, busy, error, submi
       <Field label="Nome da impressora" value={form.name} input={{ maxLength: 48 }} onChange={e => patch({ name: e.target.value })} />
       <ChoiceGroup label="Funcionamento" options={[["on", "Ativa"], ["off", "Pausada"]]} value={form.enabled ? "on" : "off"}
         change={value => patch({ enabled: value === "on" })} />
-      <ChoiceGroup label="Destino" value={form.target} change={target => patch({ target })} maxButtons={6}
-        options={data.targets.map(t => [t, targetName(t)])}
-        hint={form.target === "virtual" ? "Simula a impressão no servidor. Para usar papel, cadastre o destino no PC." : "Confirme a impressora antes de enviar dados de clientes."} />
+      <PrinterDestination target={form.target} original={saved.target} local={data.localSetup} change={target => patch({ target })} />
       {form.target === "virtual" && <ChoiceGroup label="Simulação" value={form.simulation} options={simulations}
         change={simulation => patch({ simulation })} />}
       <div>
@@ -76,8 +79,8 @@ export default function PrinterEditor({ data, printer, close, busy, error, submi
         hint="Após três falhas confirmadas, envia para a reserva. Verifique se ela pode receber os mesmos dados." />
     </div>
     <footer className="sticky bottom-0 border-t border-rule bg-white p-4">
-      {error && <Notice severity="error">{error}</Notice>}
-      <Button variant="contained" color="success" className="min-h-12 w-full" disabled={busy || !form.name.trim() || !data.targets.includes(form.target)}
+      {error && submitted === form && <Notice severity="error">{error}</Notice>}
+      <Button variant="contained" color="success" className="min-h-12 w-full" disabled={busy || !form.name.trim() || form.target === "windows:" || (form.target.startsWith("tcp:") && !privateIPv4(form.target.slice(4)))}
         onClick={save}>{busy ? "Salvando…" : "Salvar impressora"}</Button>
     </footer>
   </Modal>

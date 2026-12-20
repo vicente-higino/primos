@@ -1,5 +1,6 @@
+import { privateIPv4 } from "../../src/printing.ts"
 import { spawn } from "node:child_process"
-import { createConnection, isIPv4 } from "node:net"
+import { createConnection } from "node:net"
 import { fileURLToPath } from "node:url"
 import type { Printer } from "../../generated/prisma/client.ts"
 
@@ -8,21 +9,9 @@ const unknown: Outcome = { status: "uncertain", note: "Confirme no papel antes d
 const failed = (note: string): Outcome => ({ status: "failed", note })
 const sent: Outcome = { status: "sent", note: "Envio concluído. Papel não confirmado." }
 
-// Only the server operator can expose physical queues. No hosts, command lines or raw bytes supplied by browsers.
-export function targets() {
-  const allowed = ["virtual"]
-  if (process.env.PRIMOS_TEST === "1" || !process.env.PRIMOS_PRINT_TARGETS) return allowed
-  try {
-    const values: unknown = JSON.parse(process.env.PRIMOS_PRINT_TARGETS)
-    if (Array.isArray(values)) for (const entry of values) {
-      if (typeof entry !== "string") continue
-      if (entry.startsWith("tcp:") && isIPv4(entry.slice(4)) &&
-        /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(entry.slice(4))) allowed.push(entry)
-      if (process.platform === "win32" && /^windows:[^\r\n]{1,150}$/.test(entry)
-        && !/print to pdf|xps document writer|onenote|fax/i.test(entry)) allowed.push(entry)
-    }
-  } catch { /* malformed settings never enable physical printing */ }
-  return [...new Set(allowed)]
+export function validTarget(value: string) {
+  return value === "virtual" || (value.startsWith("tcp:") && privateIPv4(value.slice(4))) ||
+    (/^windows:[^\p{Cc}]{1,150}$/u.test(value) && !/pdf|xps|onenote|\bfax\b/i.test(value))
 }
 
 export function formatSlip(content: string, printer: Pick<Printer, "width" | "large" | "spacing" | "copies">) {
@@ -88,7 +77,7 @@ function windows(queue: string, slips: string[], large: boolean): Promise<Outcom
 }
 
 export async function sendToPrinter(printer: Printer, content: string): Promise<Outcome> {
-  if (!targets().includes(printer.target)) return failed("Destino não autorizado no servidor.")
+  if (!validTarget(printer.target) || (printer.target !== "virtual" && process.env.PRIMOS_TEST === "1")) return failed("Destino não autorizado no servidor.")
   const slips = formatSlip(content, printer)
   if (printer.target === "virtual") {
     switch (printer.simulation) {
@@ -99,6 +88,9 @@ export async function sendToPrinter(printer: Printer, content: string): Promise<
       default: return { status: "captured", note: "Impressora virtual · sem papel físico.", output: slips.join("\n---\n") }
     }
   }
-  if (printer.target.startsWith("windows:")) return windows(printer.target.slice(8), slips, printer.large)
+  if (printer.target.startsWith("windows:")) {
+    if (process.platform !== "win32") return failed("A fila exige um servidor Windows.")
+    return windows(printer.target.slice(8), slips, printer.large)
+  }
   return sendTcp(printer.target.slice(4), escpos(slips, printer.large, printer.cut))
 }

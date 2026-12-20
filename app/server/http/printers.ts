@@ -1,16 +1,17 @@
 import { z } from "zod"
 import { db } from "../db.ts"
-import { simulations, triggers } from "../../src/printing.ts"
-import { targets, formatSlip } from "../printing/adapters.ts"
+import { installedPrinters } from "../printing/discovery.ts"
+import { privateIPv4, simulations, triggers } from "../../src/printing.ts"
+import { sendTcp, validTarget, formatSlip } from "../printing/adapters.ts"
 import { pendingStates } from "../printing/worker.ts"
 import { cursor, key, station, version } from "./common.ts"
-import { InputError, operator, parse, readJson, type Api } from "./context.ts"
+import { InputError, loopbackHosts, peer, operator, parse, readJson, type Api } from "./context.ts"
 
 const settings = z.strictObject({
   name: z.string().trim().min(1).max(48), enabled: z.boolean(), width: z.union([z.literal(58), z.literal(80)]),
   copies: z.int().min(1).max(3), large: z.boolean(), cut: z.boolean(), spacing: z.int().min(0).max(1),
   backupId: key.nullable(), simulation: z.enum(simulations),
-  target: z.string().refine(value => targets().includes(value)),
+  target: z.string().max(158).refine(validTarget),
   stations: z.array(station).max(6), triggers: z.array(z.enum(triggers)).max(triggers.length),
 })
 const job = { id: key, updatedAt: z.iso.datetime(), requestId: z.uuid(), reason: z.string().trim().min(1).max(120) }
@@ -28,7 +29,27 @@ const conflict = () => new InputError("A fila ou a configuração mudou. Atualiz
 const actions = { test: "Teste de impressão", save: "Configuração de impressora", dismiss: "Impressão encerrada",
   retry: "Nova tentativa de impressão", redirect: "Impressão redirecionada", reprint: "Segunda via" }
 
+async function queues() {
+  if (process.platform !== "win32") throw new InputError("O servidor precisa estar no Windows para listar impressoras.", 409)
+  try { return await installedPrinters() }
+  catch { throw new InputError("Não foi possível consultar as impressoras. Confira o serviço de impressão do Windows.", 409) }
+}
+
+const localOnly = () => new InputError("Configure novos destinos no computador do servidor.", 403)
 export function registerPrinters(app: Api) {
+  app.get("/api/printers/windows", async c => {
+    operator(c, "printers.manage", true)
+    if (!loopbackHosts.has(peer(c))) throw localOnly()
+    return c.json({ queues: await queues() })
+  })
+  app.post("/api/printers/check", async c => {
+    operator(c, "printers.manage", true)
+    if (!loopbackHosts.has(peer(c))) throw localOnly()
+    const { ip } = parse(z.strictObject({ ip: z.string().max(15).refine(privateIPv4) }), await readJson(c))
+    if (process.env.PRIMOS_TEST === "1") throw new InputError("Conexões físicas desativadas no ambiente de teste.", 403)
+    const result = await sendTcp(ip, Buffer.alloc(0))
+    return c.json({ connected: result.status === "sent" })
+  })
   app.get("/api/printers/alerts", async c => {
     operator(c, "printers.manage", true)
     return c.json({ problems: await db.printJob.count({ where: { status: { in: problems } } }) })
@@ -45,7 +66,7 @@ export function registerPrinters(app: Api) {
       db.printJob.count({ where: { status: { in: pendingStates } } }),
       db.printJob.count({ where: { status: { in: problems } } }),
     ])
-    return c.json({ printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, targets: targets() })
+    return c.json({ printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, localSetup: loopbackHosts.has(peer(c)) })
   })
   app.get("/api/printers/jobs/:id", async c => {
     operator(c, "printers.manage", true)
@@ -57,6 +78,14 @@ export function registerPrinters(app: Api) {
   app.post("/api/printers", async c => {
     const { actor, deviceId } = operator(c, "printers.manage", true)
     const body = parse(command, await readJson(c), "Confira os dados da impressora e o destino disponível.")
+    const local = loopbackHosts.has(peer(c))
+    // Keep PowerShell outside the transaction. An existing offline queue can still be paused.
+    if (local && body.action === "save" && body.settings.target.startsWith("windows:")) {
+      const target = body.settings.target
+      const previous = body.id && await db.printer.findUnique({ where: { id: body.id } })
+      if ((!previous || previous.target !== target) && !(await queues()).some(q => q.supported && q.name === target.slice(8)))
+        throw new InputError("Selecione uma impressora instalada e compatível no servidor.", 400)
+    }
     const result = await db.$transaction(async tx => {
       const audit = (target: string, detail: string) => tx.managementEvent.create({ data: {
         actor, deviceId, action: actions[body.action], target, detail,
@@ -64,6 +93,7 @@ export function registerPrinters(app: Api) {
       if (body.action === "save") {
         const { settings: data, id } = body
         const printers = await tx.printer.findMany()
+        if (!local && data.target !== (printers.find(p => p.id === id)?.target ?? "virtual")) throw localOnly()
         if (printers.some(p => p.id !== id && p.name.toLowerCase() === data.name.toLowerCase()))
           throw new InputError("Já existe uma impressora com este nome.", 409)
         if (data.backupId !== null && !printers.some(p => p.id === data.backupId && p.id !== id && p.enabled))
@@ -84,7 +114,7 @@ export function registerPrinters(app: Api) {
         if (!printer) throw conflict()
         const label = "Teste · " + printer.name
         await tx.printJob.create({ data: { event, printerId, target: printer.target, kind: "test", label,
-          content: ["PRIMOS · TESTE", printer.name, printer.width + " mm", "Ação · pão de queijo", "1234567890", "SEM VALOR FISCAL"].join("\n") } })
+          content: ["PRIMOS · TESTE", printer.name, printer.width + " mm", "Ação · pão de queijo", "1234567890".repeat(5).slice(0, (printer.width === 58 ? 32 : 48) / (printer.large ? 2 : 1)), "SEM VALOR FISCAL"].join("\n") } })
         await audit("Impressora " + printerId, label)
         return { ok: true }
       }

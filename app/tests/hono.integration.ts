@@ -48,14 +48,16 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     const account = await post("manager", staff, { action: "add", login: "cook", roleId: await roleByName("Cozinha") })
     assert.equal(account.status, 200)
     const cook = await login(other, "cook", (await account.json()).secret)
-    for (const path of ["manager", "manager/finance", "printers", "printers/jobs/1", "printers/alerts", "inventory", "menu", "cash/history"]) {
+    for (const path of ["manager", "manager/finance", "printers", "printers/jobs/1", "printers/alerts", "printers/windows", "inventory", "menu", "cash/history"]) {
       assert.equal((await app.request("/api/" + path, { headers: cook })).status, 403, path)
     }
     const testPrint = { action: "test", requestId: randomUUID(), id: 1, version: 0 }
     assert.equal((await post("printers", cook, testPrint)).status, 403)
     const { id, version, ...settings } = await db.printer.findUniqueOrThrow({ where: { id: 1 } })
     const save = { action: "save", id, version, settings }
-    for (const invalid of [{ target: "tcp:127.0.0.1" }, { copies: 0 }, { width: 100 }, { stations: ["Other"] }])
+    assert.equal((await post("printers/check", cook, { ip: "192.168.1.50" })).status, 403)
+    assert.equal((await post("printers", staff, { ...save, settings: { ...settings, target: "tcp:192.168.1.50" } })).status, 403)
+    for (const invalid of [{ target: "tcp:8.8.8.8" }, { target: "windows:Microsoft Print to PDF" }, { target: "tcp:127.0.0.1" }, { copies: 0 }, { width: 100 }, { stations: ["Other"] }])
       assert.equal((await post("printers", staff, { ...save, settings: { ...settings, ...invalid } })).status, 400)
     assert.equal((await post("printers", staff, testPrint)).status, 200)
     assert.equal((await post("printers", staff, testPrint)).status, 409)

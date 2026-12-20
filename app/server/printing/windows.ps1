@@ -2,6 +2,8 @@
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 $job = [Console]::In.ReadToEnd() | ConvertFrom-Json
+$queue = Get-Printer | Where-Object { $_.Name -ceq $job.queue }
+if (!$queue -or $queue.DriverName -match 'pdf|xps|onenote|\bfax\b' -or $queue.PortName -match '^(file|portprompt|nul):?$') { exit 2 }
 Add-Type -AssemblyName System.Drawing
 $document = [System.Drawing.Printing.PrintDocument]::new()
 $document.PrinterSettings.PrinterName = $job.queue

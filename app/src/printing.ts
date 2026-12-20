@@ -23,6 +23,15 @@ export type QueueEntry = {
   id: number; printerId: number; target: string; label: string; status: keyof typeof printStates
   note: string; attempts: number; createdAt: string; updatedAt: string
 }
+export function privateIPv4(ip: string) {
+  const parts = ip.split(".")
+  if (parts.length !== 4 || parts.some(v => !/^(0|[1-9]\d{0,2})$/.test(v) || Number(v) > 255)) return false
+  const [a, b] = parts.map(Number)
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)
+}
+
+export type WindowsQueue = { name: string; supported: boolean }
 export type PrintPanel = {
-  printers: PrinterConfig[]; targets: string[]; jobs: QueueEntry[]; problems: number; pending: number; more: boolean
+  localSetup: boolean
+  printers: PrinterConfig[]; jobs: QueueEntry[]; problems: number; pending: number; more: boolean
 }
