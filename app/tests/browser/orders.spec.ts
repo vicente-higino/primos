@@ -5,6 +5,8 @@ test("Pedidos prioritizes ready tickets and keeps actions separate from details"
   await page.goto("/tests/browser/orders.html")
   const first = page.getByRole("article").first()
   await expect(first.getByRole("heading")).toHaveText("#999")
+  await expect(first.getByText("3 itens", { exact: true })).toBeVisible()
+  await expect(first).not.toContainText("Detalhes")
   await expect(first).toHaveCSS("border-left-width", "6px")
   await expect(first).toHaveCSS("border-left-color", await first.getByText("Pronto").evaluate(el => getComputedStyle(el).color))
   await expect(page.getByRole("article").last()).toContainText("min de atraso")

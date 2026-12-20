@@ -78,7 +78,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
     {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
   </div>)
-  return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined} className="relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_.7fr_165px] items-start gap-x-[22px] border-t border-rule bg-white px-5 pt-4 [overflow-wrap:anywhere]
+  return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined} className="relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_.7fr_165px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
     data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
     data-late:border-l-[6px] data-late:border-l-danger data-late:pl-[14px]
@@ -86,6 +86,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     <div>
       <Typography variant="h2" className="text-[1.14rem]">{title}</Typography>
       {channel}
+      <small className={detail}>{count} {count === 1 ? "item" : "itens"}</small>
     </div>
     <div className="max-[1000px]:text-right">
       {status}
@@ -110,9 +111,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
       {canEditOrder(order, access) && <Button disabled={!online || saving} onClick={() => correct(order, "edit")}>Editar pedido</Button>}
     </div>
     <button type="button" aria-haspopup="dialog" aria-label={`Detalhes do pedido ${order.number}`} onClick={() => setExpanded(true)}
-      className="col-span-full min-h-12 cursor-pointer text-left font-semibold text-ok after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2">
-      {count} {count === 1 ? "item" : "itens"} · Detalhes
-    </button>
+      className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2" />
     {expanded && <Modal aria-label={`Pedido ${order.number}`} onClose={close} onCancel={close} variant="panel"
       className="max-h-[94dvh] w-[min(540px,95vw)] [overflow-wrap:anywhere]">
       <header className="sticky top-0 flex items-center justify-between gap-3 border-b border-rule bg-white px-4 py-2">

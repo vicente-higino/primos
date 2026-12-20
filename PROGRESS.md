@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Pedidos ticket layout, 2026-12-20.** The item count now appears below the order channel. The separate Detalhes footer is gone. The entire ticket still opens the modal by mouse, touch or keyboard. Frontend type checks, targeted lint and four project Playwright checks passed on desktop and emulated phone layouts.
+
 **Browser testing, 2026-12-20.** AGENTS.md now requires the project's own Playwright installation for all browser tests.
 
 **Pedidos, 2026-12-20.** Ready tickets lead the queue with a green left border. Unidentified tables show the order number alone. Clicking or tapping a ticket opens its details in the queue and history. The existing payment and edit actions remain separate. Queue tests, frontend type checks, targeted lint and Playwright Chromium checks passed with desktop mouse and emulated phone touch. Run `npm run test:browser` in `app` after the browser setup in README. The fixture uses fictional data and stubbed actions. Live payment, delivery data and physical devices remain for on-site review.
