@@ -122,10 +122,12 @@ test("linked option groups share structure, keep prices per product and unlink c
   a = await byName(source.name)
   const c = await byName(third.name)
   const regular = groupOf(a, shared.label)
-  const double = { ...groupOf(c, shared.label), min: 2, max: 4, extraPrice: 6.5, defaultLabel: undefined }
+  const double = { ...groupOf(c, shared.label), min: 2, max: 4, extraPrice: 6.5, defaultLabel: undefined,
+    options: groupOf(c, shared.label).options.map(o => ({ ...o, price: 2 })) }
   await save({ ...c, groups: c.groups.map(g => g.linkId === linkId ? double : g) })
   assert.deepEqual(groupOf(await byName(source.name), shared.label), regular)
-  const renamed = { ...regular, samePrices: true, options: regular.options.map(o => ({ ...o, label: o.label + " nova", price: 2 })) }
+  // Without the sync flag, the sibling keeps its own serving size, fee and prices.
+  const renamed = { ...regular, options: regular.options.map(o => ({ ...o, label: o.label + " nova", price: 2 })) }
   const publication = { ...a, groups: a.groups.map(g => g.linkId === linkId ? renamed : g) }
   await save(publication)
   const after = await byName(third.name)
@@ -165,4 +167,12 @@ test("linked option groups share structure, keep prices per product and unlink c
   await save({ ...updated, groupQuantities: [{ ...edit, defaultLabel: null }] })
   assert.equal(groupOf(await byName(third.name), shared.label).defaultLabel, undefined)
   assert.equal(groupOf(await byName(source.name), shared.label).defaultLabel, firstChoice)
+
+  // Mesmos preços e quantidades em todos: a quantity group's limits, fee, default and prices reach every product in the link.
+  const owner = await byName(source.name)
+  await save({ ...owner, groups: owner.groups.map(g => g.linkId === linkId ? { ...g, samePrices: true, options: g.options.map(o => ({ ...o, price: 3 })) } : g) })
+  const own = groupOf(await byName(source.name), shared.label), synced = groupOf(await byName(third.name), shared.label)
+  assert.deepEqual([synced.min, synced.max, synced.extraPrice, synced.defaultLabel], [1, 3, 6, firstChoice])
+  assert.deepEqual(synced, own, "same rules and prices")
+  assert.equal(synced.samePrices, undefined, "flag not stored")
 })

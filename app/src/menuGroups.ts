@@ -102,13 +102,15 @@ export function confirmLinked(item: MenuItem, items: MenuItem[], quantityChanges
   const extraPrices = (p: MenuItem) => JSON.stringify(p.extras.map(o => [o.id, o.price]))
   const reached = [...new Set([...quantityChanges, ...item.groups.flatMap(group => linkedProducts(group, item, items)
     .filter(link => linkedShape(link.group) !== linkedShape({ ...group, ...linkedRules(group, link.group) })
-      || (group.samePrices && optionPrices(link.group) !== optionPrices(group)))
+      || (group.samePrices && (optionPrices(link.group) !== optionPrices(group) || linkedShape(link.group) !== linkedShape(group)
+        || link.group.extraPrice !== group.extraPrice)))
     .map(link => link.product.name)),
     ...linkedExtras(item, items).filter(p => extrasShape(p) !== extrasShape(item) || (item.extrasSamePrices && extraPrices(p) !== extraPrices(item)))
       .map(p => p.name)])]
-  const prices = item.groups.some(group => group.samePrices && linkedProducts(group, item, items).length)
-    || (!!item.extrasSamePrices && linkedExtras(item, items).length > 0)
-  return !reached.length || window.confirm((prices ? "Itens vinculados e seus preços também mudam em: " : "Itens vinculados também mudam em: ")
+  const groupSync = item.groups.some(group => group.samePrices && linkedProducts(group, item, items).length)
+  const prices = !!item.extrasSamePrices && linkedExtras(item, items).length > 0
+  return !reached.length || window.confirm((groupSync ? "Itens vinculados, seus preços e quantidades também mudam em: "
+    : prices ? "Itens vinculados e seus preços também mudam em: " : "Itens vinculados também mudam em: ")
     + reached.join(", ") + ".")
 }
 

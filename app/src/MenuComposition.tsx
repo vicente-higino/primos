@@ -293,7 +293,7 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
           <span className="[overflow-wrap:anywhere]">Vinculado a {shared.map(p => p.name).join(", ")}</span>
           <Button type="button" className={groupAction} onClick={() => edit(copyGroup(group, item.station, item.station, []))}>Desvincular</Button>
           <label className={`${checkLabel} basis-full`}><Checkbox color="success" checked={!!group.samePrices}
-            onChange={e => edit({ samePrices: e.target.checked || undefined })} />Mesmo preço das opções em todos</label>
+            onChange={e => edit({ samePrices: e.target.checked || undefined })} />Mesmos preços e quantidades em todos</label>
         </div>}
         <GroupFields group={group} edit={edit} primary={item.station} />
         <div className="mt-3 mb-2 flex flex-wrap items-center gap-2 border-0 border-t border-solid border-rule pt-3">

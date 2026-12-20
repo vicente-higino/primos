@@ -96,9 +96,9 @@ export default function GroupEditor({ uses, menu, online, close }: { uses: Use[]
       <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto overscroll-contain px-[18px] py-3.5 scroll-p-3 max-[660px]:p-3">
         {linked && <div className="grid gap-2 bg-[#eef3f8] p-2.5">
           <ChoiceGroup label="Preços e quantidades de" value={source} change={settingsOf} maxButtons={6} disabled={saving}
-            options={uses.map(u => [u.item.id, u.item.name, { detail: groupLimits(u === use ? group : { ...u.group, ...quantities.get(u.item.id) }) }] as const)} />
+            options={uses.map(u => [u.item.id, u.item.name, { detail: groupLimits(u === use || group.samePrices ? group : { ...u.group, ...quantities.get(u.item.id) }) }] as const)} />
           <label className={checkLabel}><Checkbox color="success" checked={!!group.samePrices} disabled={saving}
-            onChange={e => edit({ samePrices: e.target.checked || undefined })} />Mesmo preço das opções em todos</label>
+            onChange={e => edit({ samePrices: e.target.checked || undefined })} />Mesmos preços e quantidades em todos</label>
         </div>}
         <IngredientCatalog ingredients={menu.ingredients ?? []}>
           <GroupFields group={group} edit={edit} primary={use.item.station} lockHalves={quantities.size > 0} />
