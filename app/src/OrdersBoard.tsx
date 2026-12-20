@@ -72,7 +72,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const [expanded, setExpanded] = useState(false)
   const close = () => setExpanded(false)
   const title = [`#${order.number}`, identification(order)].filter(Boolean).join(" ")
-  const channel = <small className={detail}>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</small>
+  const channel = <>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</>
   const status = <strong className={stateTone[order.status]}>{order.canceled ? "Cancelado" : order.delivery && ready ? states[order.delivery.state] : statusLabels[order.status]}</strong>
   const payment = order.canceled ? "Cancelado" : order.receipt && order.receipt.remaining < order.total ? "Reembolsado " + money(order.total - order.receipt.remaining) : order.paid ? "Pago" : closed ? "Sem recebimento" : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"
   const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
@@ -82,11 +82,10 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
     data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
     data-late:border-l-[6px] data-late:border-l-danger data-late:pl-[14px]
-    max-[1000px]:grid-cols-2 max-[1000px]:gap-x-4 max-[1000px]:gap-y-2.5 max-[1000px]:px-3.5 max-[1000px]:data-late:pl-2">
+    max-[1000px]:grid-cols-[1.15fr_1fr] max-[1000px]:gap-x-3 max-[1000px]:gap-y-2.5 max-[1000px]:px-3.5 max-[1000px]:data-late:pl-2">
     <div>
       <Typography variant="h2" className="text-[1.14rem]">{title}</Typography>
-      {channel}
-      <small className={detail}>{count} {count === 1 ? "item" : "itens"}</small>
+      <small className={detail}>{channel} <span className="whitespace-nowrap">· {count} {count === 1 ? "item" : "itens"}</span></small>
     </div>
     <div className="max-[1000px]:text-right">
       {status}
@@ -119,7 +118,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
         <CloseButton onClick={close} />
       </header>
       <div className="grid gap-3 p-4">
-        <div>{status}{channel}</div>
+        <div>{status}<small className={detail}>{channel}</small></div>
         <div>
           <p>Entrada · {new Date(order.createdAt).toLocaleString("pt-BR")}</p>
           <p>Prazo de preparo · {new Date(order.promisedAt).toLocaleString("pt-BR")}</p>

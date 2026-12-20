@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Pedidos ticket layout, 2026-12-20.** The item count now appears below the order channel. The separate Detalhes footer is gone. The entire ticket still opens the modal by mouse, touch or keyboard. Frontend type checks, targeted lint and four project Playwright checks passed on desktop and emulated phone layouts.
+**Pedidos ticket layout, 2026-12-20.** Tickets show “Balcão · No local · 3 itens” on one line. The separate Detalhes footer is gone. The entire ticket still opens the modal by mouse, touch or keyboard. Frontend type checks, targeted lint and four project Playwright checks passed, including a single-line check on desktop and a 375 px emulated phone.
 
 **Browser testing, 2026-12-20.** AGENTS.md now requires the project's own Playwright installation for all browser tests.
 
