@@ -37,4 +37,25 @@ test("Pedidos prioritizes ready tickets and keeps actions separate from details"
   await activate(page.getByText("Histórico", { exact: true }))
   await activate(first.getByRole("button", { name: /Detalhes/ }))
   await expect(dialog.getByText("Repetir pedido")).toBeVisible()
+  await expect(dialog.getByRole("button", { name: /editar|finalizar/i })).toHaveCount(0)
 })
+
+for (const paid of [false, true]) {
+  test(`Pedidos offers editing and handoff on the ticket and in details (paid=${paid})`, async ({ page, hasTouch }) => {
+    const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+    await page.goto("/tests/browser/orders.html?scenario=" + (paid ? "paid" : "unpaid"))
+    const ticket = page.getByRole("article").first()
+    const dialog = page.getByRole("dialog")
+    const details = ticket.getByRole("button", { name: /Detalhes/ })
+    const name = paid ? "Finalizar pedido" : "Receber e finalizar"
+    await expect(ticket.getByRole("button", { name })).toBeVisible()
+    await activate(details)
+    await activate(dialog.getByRole("button", { name: "Editar pedido" }))
+    await expect(dialog).toBeHidden()
+    await expect(page).toHaveTitle("edit ready")
+    await activate(details)
+    await activate(dialog.getByRole("button", { name }))
+    await expect(dialog).toBeHidden()
+    await expect(page).toHaveTitle(paid ? "finish ready" : "payment ready")
+  })
+}

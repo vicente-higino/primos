@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Pedidos modal actions, 2026-12-20.** Editing and ready counter handoff are available on the ticket and in the modal under the same permission and payment rules. Frontend type checks, targeted lint and eight Playwright checks passed with fictional orders and stubbed callbacks on desktop and emulated phone. Live payments and physical screens remain unverified.
+
 **Compact ready tickets, 2026-12-20.** Pedidos hides station progress on ready rows and puts actions side by side when space allows. The modal retains station details. Both views show the wait since the latest recorded ready event. Orders missing that timestamp omit the timer. Frontend type checks, targeted lint, seven queue tests and four Playwright checks passed on desktop and emulated phone layouts. Physical cashier and phone review remains open.
 
 **Pedidos ticket layout, 2026-12-20.** Tickets show “Balcão · No local · 3 itens” on one line. The separate Detalhes footer is gone. The entire ticket still opens the modal by mouse, touch or keyboard. Frontend type checks, targeted lint and four project Playwright checks passed, including a single-line check on desktop and a 375 px emulated phone.

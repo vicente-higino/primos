@@ -19,11 +19,11 @@ const ready = {
 }
 
 // ?scenario=wait: two ready tickets, one waiting past the alert, beside the late one.
-const waiting = new URLSearchParams(location.search).get("scenario") === "wait"
+const scenario = new URLSearchParams(location.search).get("scenario")
 const readySince = minutes => new Date(clock - minutes * 60_000).toISOString()
-const orders = waiting
+const orders = scenario === "wait"
   ? [late, { ...ready, id: "recent", number: "998", readyAt: readySince(3) }, { ...ready, id: "cold", number: "997", readyAt: readySince(14) }]
-  : [late, ready]
+  : [late, { ...ready, paid: scenario === "paid" }]
 
 createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
@@ -32,7 +32,8 @@ createRoot(document.getElementById("root")).render(
       <LiveContext.Provider value={{ online: true, clock, couriers: [] }}>
         <OrdersBoard orders={orders} history={[{ ...late, status: "completed" }]}
           access={{ "orders.create": true, "orders.editAny": true }}
-          receive={id => { document.title = "payment " + id }}
+          receive={(id, finish) => { document.title = (finish ? "payment " : "collect ") + id }}
+          finish={async id => { document.title = "finish " + id }}
           correct={(order, action) => { document.title = action + " " + order.id }} />
       </LiveContext.Provider>
     </ThemeProvider>
