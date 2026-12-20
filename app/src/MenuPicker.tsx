@@ -43,6 +43,17 @@ function Halves({ group, changes, set }: { group: Group; changes: Choices; set: 
   </fieldset>
 }
 
+/** Disclosure row for an optional section: name on the left, chosen/limit on the right, highlighted once something is chosen. */
+function Section({ label, detail, count, limit }: { label: string; detail?: string; count: number; limit: number }) {
+  return <summary className={`${summaryClass} ${optionRow} flex list-none items-center gap-2 [&::-webkit-details-marker]:hidden`}>
+    <span aria-hidden className="w-4 shrink-0 text-center text-[.8em] transition-transform group-open/section:rotate-90">▶</span>
+    <span className="min-w-0 flex-1">{label}{detail && <small className="ml-1.5 font-normal text-muted">{detail}</small>}</span>
+    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm tabular-nums ${count ? "bg-ok text-white" : "font-normal text-muted"}`}>
+      {count}/{limit}
+    </span>
+  </summary>
+}
+
 export function Options({ line, update, menuItems, child = false, hideNotes = false }: { hideNotes?: boolean; menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void; child?: boolean }) {
   const item = productFor(menuItems, line.productId)
   const { extraTotal } = previewLine(line, menuItems)
@@ -133,8 +144,8 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
         options={[...(min === 0 ? [["", "Nenhuma"] as const] : []), ...group.options.map(option => [option.label, option.label,
           { disabled: option.stockOut, detail: [option.stockOut && "esgotado", price(option)].filter(Boolean).join(" · ") }] as const)]} />
     })}
-    {removable.length > 0 && <details>
-      <summary className={`${summaryClass} ${optionRow}`}>Retirar ingredientes <span className="inline-block min-w-[5ch] text-right tabular-nums">{removedCount}/{removable.length}</span></summary>
+    {removable.length > 0 && <details className="group/section">
+      <Section label="Retirar ingredientes" count={removedCount} limit={removable.length} />
       <div className="mb-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,128px),1fr))] gap-2">{removable.map(name => {
         const key = "-" + name
         // Ingredients marked Esgotado go out removed and cannot be added back.
@@ -146,8 +157,8 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
         </Button>
       })}</div>
     </details>}
-    {item.extras.length > 0 && <details>
-      <summary className={`${summaryClass} ${optionRow}`}>Adicionais · {extraTotal}/{item.limit}{pizza && " · por metade"}</summary>
+    {item.extras.length > 0 && <details className="group/section">
+      <Section label="Adicionais" detail={pizza ? "por metade" : undefined} count={extraTotal} limit={item.limit} />
       {item.extras.map(extra => {
         const key = "+" + extra.label
         const value = line.changes[key] ?? ""

@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Item editor sections, 2026-12-20.** Retirar ingredientes and Adicionais share one header: name left, chosen/limit right, filled once something is chosen, with an arrow that turns when open. New Vite fixture `tests/browser/picker.*` covers it; all 34 desktop and emulated phone Playwright checks passed.
+
 **Quantity groups in the order editor, 2026-12-20.** Tapping an option's name moves every unit of the group to it, so a swap is one tap instead of − then +. Steppers still mix options. While an item is open, a group below its minimum turns its legend red instead of showing "Escolha:" above the editor, so the steppers no longer jump. The warning still shows on collapsed items. Client type check, targeted lint, build and `tests/quantities.browser.ts` on a fresh verify_* database passed with desktop mouse and emulated phone touch in both orientations. Physical devices remain unchecked.
 
 **Top bar, 2026-12-20.** Name, role, PIN and Sair sit behind one account button; Sair is separated in its panel. With seven views the bar stays on one row from 1181 px and moves views to a full-width row below that, rather than wrapping midway. On phones the header falls from 212 px to under 180 px and the connection label is shortened. Type checks, Shell lint and 32 Playwright checks passed on desktop mouse and emulated phone touch, including a new top bar fixture with the PIN dialog. Physical devices and the live app with a real session remain unchecked.
