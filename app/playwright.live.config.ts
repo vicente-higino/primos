@@ -3,6 +3,7 @@ import { defineConfig } from "@playwright/test"
 // Flows that need the API and PostgreSQL. Point DATABASE_URL at a fresh, migrated verify_* database and set
 // PRIMOS_TEST=1; tests/live/serve.ts refuses anything else. Projects share one database, so they run one at a time.
 export default defineConfig({
+  ...(process.env.PRIMOS_SHIFT === "1" ? { testMatch: "**/shift.spec.ts" } : { testIgnore: "**/shift.spec.ts" }),
   testDir: "./tests/live",
   outputDir: "./node_modules/.tmp/playwright-live-results",
   workers: 1,

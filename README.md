@@ -401,3 +401,7 @@ Run `node --test tests/remember.integration.ts` for saving delivery customers wi
 Run `node tests/area-points.browser.ts` to check delivery area editing in desktop Chrome and emulated touch phones in portrait and landscape. It covers selecting nearby points, tapping and dragging to move them, inserting points on edges, keyboard insertion, undo, saving and reopening an area.
 
 With the local map bundle installed, run `node tests/maps.browser.ts` to check offline lookup, cross-area quotes and reopening on another screen. Run `node --test tests/pins.integration.ts` separately for point-only changes. Use a fresh migrated `verify_*` database per script. The address scenario uses sample OSM street and house data from the December 2026 extract. Recheck those fixtures after a map refresh.
+
+### Simulated shift
+
+With the same fresh database and PRIMOS_TEST setup as `npm run test:live`, run `$env:PRIMOS_SHIFT='1'; npm run test:live -- --project=desktop` from `app` in PowerShell. Clear the switch with `Remove-Item Env:PRIMOS_SHIFT` afterwards. This run owns its drawer from opening to close and pairs its own touch phone alongside desktop Chromium. Use another fresh database for the regular suite.

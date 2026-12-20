@@ -20,13 +20,18 @@ async function ready(paid = false) {
     for (const status of ["preparing", "ready"] as const) assert.ok("order" in await changeOrder(order.id, { station, status }, audit))
   return order.number
 }
-const late = await saveOrder(await sale(), audit, false)
-await db.order.update({ where: { id: late.id }, data: { promisedAt: new Date(Date.now() - 12 * 60_000) } })
-const later = await saveOrder(await sale(), audit, false)
-await db.order.update({ where: { id: later.id }, data: { promisedAt: new Date(Date.now() + 90 * 60_000) } })
-// One ready, unpaid counter order for each Playwright project.
-const orders = { late: late.number, later: later.number, desktop: await ready(), phone: await ready(),
-  desktopPaid: await ready(true), phonePaid: await ready(true) }
+async function handoffOrders() {
+  const late = await saveOrder(await sale(), audit, false)
+  await db.order.update({ where: { id: late.id }, data: { promisedAt: new Date(Date.now() - 12 * 60_000) } })
+  const later = await saveOrder(await sale(), audit, false)
+  await db.order.update({ where: { id: later.id }, data: { promisedAt: new Date(Date.now() + 90 * 60_000) } })
+  // One ready, unpaid counter order for each Playwright project.
+  return { late: late.number, later: later.number, desktop: await ready(), phone: await ready(),
+    desktopPaid: await ready(true), phonePaid: await ready(true) }
+}
+
+const orders = process.env.PRIMOS_SHIFT === "1" ? {} : await handoffOrders()
+const draft = await sale()
 await db.$disconnect()
 
 const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: ["ignore", "pipe", "inherit"],
@@ -44,7 +49,7 @@ const pairingCode = await new Promise<string>((found, fail) => {
 assert.ok(pairingCode, "API did not print a pairing code")
 mkdirSync("node_modules/.tmp/live", { recursive: true })
 // Test credentials for this disposable database only; the folder is ignored by Git.
-writeFileSync(sessionFile, JSON.stringify({ pairingCode, secret, login: audit.actor, orders }))
+writeFileSync(sessionFile, JSON.stringify({ pairingCode, secret, login: audit.actor, orders, draft }))
 
 // A production build served by `vite preview`, as staff would run it. The dev server's dependency optimizer held
 // requests for about a minute on a cold cache. Vite runs in its own processes, apart from the server modules.
