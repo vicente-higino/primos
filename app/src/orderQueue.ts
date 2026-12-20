@@ -12,12 +12,12 @@ export function awaitsCounterHandoff(order: RestaurantOrder) {
 }
 
 function rank(order: RestaurantOrder, clock: number) {
-  if (isLate(order, clock)) return 0
-  if (order.status === "ready") return 1
+  if (order.status === "ready") return 0
+  if (isLate(order, clock)) return 1
   return 2
 }
 
-/** Queue order for Pedidos: late first, then ready for handoff, then by deadline. Ties go to the earliest deadline, then the oldest order. */
+/** Queue order for Pedidos: ready first, then late, then by deadline. Ties go to the earliest deadline, then the oldest order. */
 export function byUrgency(orders: RestaurantOrder[], clock: number) {
   return [...orders].sort((a, b) => rank(a, clock) - rank(b, clock)
     || Date.parse(a.promisedAt) - Date.parse(b.promisedAt)

@@ -1,0 +1,8 @@
+import { build, preview } from "vite"
+
+const buildOptions = {
+  outDir: "node_modules/.tmp/browser-fixtures",
+  rolldownOptions: { input: "tests/browser/orders.html" },
+}
+await build({ build: buildOptions })
+await preview({ build: buildOptions, preview: { host: "127.0.0.1", port: 5297, strictPort: true } })

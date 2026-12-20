@@ -62,6 +62,10 @@ Open the address printed by Vite. Pair new screens with the eight-digit code pri
 
 For schema development use Prisma Migrate on a separate development database with shadow database access. Commit reviewed migrations and run `npm run db:generate` after schema changes. On-site, back up PostgreSQL before deploying pending migrations with `npm run db:deploy`.
 
+## Browser tests
+
+From `app`, run `npx playwright install chromium --only-shell` once after installing dependencies and again after Playwright upgrades. Run `npm run test:browser` to check Pedidos with desktop mouse and emulated phone touch. The tests start Vite on loopback port 5297 and use fictional orders without the API or PostgreSQL.
+
 ## Run the built app on-site
 
 Build the frontend, then start the local server:

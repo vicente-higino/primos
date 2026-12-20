@@ -13,8 +13,8 @@ import { TicketLine } from "./Ingredients"
 import { elapsedMinutes, money, sourceLabels, stationNames, timeUntil } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Empty, FilterButton, FilterGroup, PageHeading } from "./ui"
-import { actionLine, stateTone, summaryClass } from "./styles"
+import { CloseButton, Empty, FilterButton, FilterGroup, Modal, PageHeading } from "./ui"
+import { actionLine, stateTone } from "./styles"
 
 const detail = "block text-[.92rem] text-muted"
 
@@ -28,6 +28,7 @@ const statusLabels: Record<OrderStatus, string> = {
 const taskStatusLabels: Record<StationTaskStatus, string> = { pending: "Aguardando", preparing: "Em preparo", ready: "Concluída" }
 
 function identification(order: RestaurantOrder) {
+  if (order.customer === "Mesa sem identificação") return ""
   if (!order.id.startsWith("demo-")) return order.customer
   return order.customer === "Walk-in" ? "Balcão" : order.customer.replace(/^Table /, "Mesa ")
 }
@@ -39,6 +40,23 @@ type Actions = {
   openDelivery: () => void
 }
 
+function DeliveryDetails({ delivery, order }: { delivery: NonNullable<RestaurantOrder["delivery"]>; order: RestaurantOrder }) {
+  const { couriers } = useLive()
+  const courier = couriers.find(c => c.id === delivery.courierId)
+  return <section className="border-t border-rule pt-2">
+    <strong>Entrega · {states[delivery.state]}{courier && " · " + courier.name}</strong>
+    <p>Até {new Date(delivery.arrival).toLocaleString("pt-BR")} · Taxa {money(delivery.fee)}</p>
+    <p>{delivery.areaName && delivery.areaName + " · "}{delivery.address}</p>
+    {delivery.reference && <p>Referência · {delivery.reference}</p>}
+    {delivery.phone !== order.contactPhone && <p>Telefone · {delivery.phone}</p>}
+    <p>{delivery.collection === "prepaid" ? "Pré-pago" : "Na entrega · " + methods[delivery.collection]}</p>
+    {delivery.tendered !== null && <p>Dinheiro · {money(delivery.tendered)} · Troco {money(delivery.tendered - order.total)}</p>}
+    {delivery.events.map(event => <small key={event.id} className={detail}>
+      {new Date(event.createdAt).toLocaleString("pt-BR")} · {states[event.state]} · {event.actor}{event.reason && " · " + event.reason}
+    </small>)}
+  </section>
+}
+
 function OrderRow({ order, online, clock, finish, receive, access, correct, reorder, openDelivery }: Actions & { order: RestaurantOrder; online: boolean; clock: number }) {
   const [saving, setSaving] = useState(false)
   const closed = order.canceled || order.status === "completed"
@@ -48,27 +66,35 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const handoff = awaitsCounterHandoff(order) && access["orders.create"]
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
   const count = order.lines.reduce((total, line) => total + line.quantity, 0)
-  return <article data-late={late || undefined} className="grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_.7fr_165px] items-start gap-x-[22px] border-t border-rule bg-white px-5 pt-4 [overflow-wrap:anywhere]
+  const [expanded, setExpanded] = useState(false)
+  const close = () => setExpanded(false)
+  const title = [`#${order.number}`, identification(order)].filter(Boolean).join(" ")
+  const channel = <small className={detail}>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</small>
+  const status = <strong className={stateTone[order.status]}>{order.canceled ? "Cancelado" : order.delivery && ready ? states[order.delivery.state] : statusLabels[order.status]}</strong>
+  const payment = order.canceled ? "Cancelado" : order.receipt && order.receipt.remaining < order.total ? "Reembolsado " + money(order.total - order.receipt.remaining) : order.paid ? "Pago" : closed ? "Sem recebimento" : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"
+  const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
+    {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
+  </div>)
+  return <article data-ready={ready && !closed || undefined} data-late={late || undefined} className="relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_.7fr_165px] items-start gap-x-[22px] border-t border-rule bg-white px-5 pt-4 [overflow-wrap:anywhere]
+    data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
     data-late:border-l-[6px] data-late:border-l-danger data-late:pl-[14px]
     max-[1000px]:grid-cols-2 max-[1000px]:gap-x-4 max-[1000px]:gap-y-2.5 max-[1000px]:px-3.5 max-[1000px]:data-late:pl-2">
     <div>
-      <Typography variant="h2" className="text-[1.14rem]">#{order.number} {identification(order)}</Typography>
-      <small className={detail}>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</small>
+      <Typography variant="h2" className="text-[1.14rem]">{title}</Typography>
+      {channel}
     </div>
     <div className="max-[1000px]:text-right">
-      <strong className={stateTone[order.status]}>{order.canceled ? "Cancelado" : order.delivery && ready ? states[order.delivery.state] : statusLabels[order.status]}</strong>
+      {status}
       {order.delivery && <small className={detail}>Entrega até {new Date(order.delivery.arrival).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}
       {!closed && <small className={detail}>Há {elapsedMinutes(order.createdAt, clock)} min · <span className={late ? "font-bold text-danger" : ""}>
         {late ? `${-timeUntil(order.promisedAt, clock)} min de atraso` : `${order.delivery ? "Preparo" : "Prazo"} ${due}`}
       </span></small>}
     </div>
     <div className="text-[.9em] text-muted max-[1000px]:col-span-full border-0 border-dashed max-[1000px]:border-t max-[1000px]:border-rule max-[1000px]:pt-1.5">
-      {!closed && order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
-        {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
-      </div>)}
+      {!closed && stations}
     </div>
-    <div className="text-right text-[1.14rem] max-[1000px]:self-center max-[1000px]:text-left"><strong>{money(order.total)}</strong><small className={`${detail} ${order.paid ? "text-ok" : ""}`}>{order.canceled ? "Cancelado" : order.receipt && order.receipt.remaining < order.total ? "Reembolsado " + money(order.total - order.receipt.remaining) : order.paid ? "Pago" : closed ? "Sem recebimento" : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}</small></div>
-    <div className="grid gap-2 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5">
+    <div className="text-right text-[1.14rem] max-[1000px]:self-center max-[1000px]:text-left"><strong>{money(order.total)}</strong><small className={`${detail} ${order.paid ? "text-ok" : ""}`}>{payment}</small></div>
+    <div className="grid gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5">
       {handoff && !order.paid && receive ? <Button variant="contained" color="primary" disabled={!online} onClick={() => receive(order.id, true)}>Receber e finalizar</Button>
         : !closed && !order.paid && canCollect(order.delivery) && receive && <Button disabled={!online} onClick={() => receive(order.id)}>Receber</Button>}
       {!closed && ready && order.delivery && <Button onClick={openDelivery}>Ver em Entregas</Button>}
@@ -78,23 +104,42 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
       }}>{saving ? "Finalizando…" : "Finalizar pedido"}</Button>}
       {canEditOrder(order, access) && <Button disabled={!online || saving} onClick={() => correct(order, "edit")}>Editar pedido</Button>}
     </div>
-    <details className="col-span-full">
-      <summary className={summaryClass}>{count} {count === 1 ? "item" : "itens"} · Detalhes</summary>
-      {order.contactPhone && <p>Telefone · {order.contactPhone}</p>}
-      {order.receipt ? <p>Pago · {methods[order.receipt.method]}</p>
-        : order.preferredMethod && <p>Pagamento previsto · {methods[order.preferredMethod]}</p>}
-      {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas.</p>}
-      {order.delivery && <p>{order.delivery.areaName && order.delivery.areaName + " · "}{order.delivery.address} · {order.delivery.phone} · Taxa {money(order.delivery.fee)}</p>}
-      <ul className="m-0 mb-[18px] p-0">{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
-      {order.corrections?.map(c => <p key={c.at}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
-        {c.refund > 0 && " · Devolvido " + money(c.refund)}{c.approvedBy && " · aprovado por " + c.approvedBy}</p>)}
-      <div className={actionLine}>
-        {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => correct(order, "cancel")}>Cancelar pedido</Button>}
-        {closed && !order.customerId && <Button disabled={!online} onClick={() => reorder(order)}>Repetir pedido</Button>}
-        {mayRequestRefund(access) && canRefundOrder(order) &&
-          <Button disabled={!online} color="error" onClick={() => correct(order, "refund")}>Reembolsar</Button>}
+    <button type="button" aria-haspopup="dialog" aria-label={`Detalhes do pedido ${order.number}`} onClick={() => setExpanded(true)}
+      className="col-span-full min-h-12 cursor-pointer text-left font-semibold text-ok after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2">
+      {count} {count === 1 ? "item" : "itens"} · Detalhes
+    </button>
+    {expanded && <Modal aria-label={`Pedido ${order.number}`} onClose={close} onCancel={close} variant="panel"
+      className="max-h-[94dvh] w-[min(540px,95vw)] [overflow-wrap:anywhere]">
+      <header className="sticky top-0 flex items-center justify-between gap-3 border-b border-rule bg-white px-4 py-2">
+        <Typography variant="h2">{title}</Typography>
+        <CloseButton onClick={close} />
+      </header>
+      <div className="grid gap-3 p-4">
+        <div>{status}{channel}</div>
+        <div>
+          <p>Entrada · {new Date(order.createdAt).toLocaleString("pt-BR")}</p>
+          <p>Prazo de preparo · {new Date(order.promisedAt).toLocaleString("pt-BR")}</p>
+          {order.contactPhone && <p>Telefone · {order.contactPhone}</p>}
+        </div>
+        <ul className="border-y border-rule pt-3 pb-1">{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
+        <div>
+          <strong>Total · {money(order.total)}</strong>
+          <p>{payment}{order.receipt && " · " + methods[order.receipt.method]}</p>
+          {!order.receipt && order.preferredMethod && <p>Pagamento previsto · {methods[order.preferredMethod]}</p>}
+        </div>
+        {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas.</p>}
+        {order.delivery && <DeliveryDetails order={order} delivery={order.delivery} />}
+        {stations.length > 0 && <div className="border-t border-rule pt-2">{stations}</div>}
+        {order.corrections?.map(c => <p key={c.at}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
+          {c.refund > 0 && " · Devolvido " + money(c.refund)}{c.approvedBy && " · aprovado por " + c.approvedBy}</p>)}
+        <div className={actionLine}>
+          {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "cancel") }}>Cancelar pedido</Button>}
+          {closed && !order.customerId && <Button disabled={!online} onClick={() => { close(); reorder(order) }}>Repetir pedido</Button>}
+          {mayRequestRefund(access) && canRefundOrder(order) &&
+            <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "refund") }}>Reembolsar</Button>}
+        </div>
       </div>
-    </details>
+    </Modal>}
   </article>
 }
 

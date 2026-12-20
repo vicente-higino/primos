@@ -10,7 +10,7 @@ const base: RestaurantOrder = {
 }
 const order = (id: string, extra: Partial<RestaurantOrder>): RestaurantOrder => ({ ...base, id, ...extra })
 
-test("late orders come first, then ready ones, then by deadline", () => {
+test("ready orders come first, then late ones, then by deadline", () => {
   const queue = byUrgency([
     order("later", { promisedAt: "2026-01-01T12:50Z" }),
     order("ready", { status: "ready", promisedAt: "2026-01-01T12:20Z" }),
@@ -18,7 +18,7 @@ test("late orders come first, then ready ones, then by deadline", () => {
     order("late", { promisedAt: "2026-01-01T12:25Z" }),
     order("very-late", { status: "new", promisedAt: "2026-01-01T12:10Z" }),
   ], clock)
-  assert.deepEqual(queue.map(o => o.id), ["very-late", "late", "ready", "soon", "later"])
+  assert.deepEqual(queue.map(o => o.id), ["ready", "very-late", "late", "soon", "later"])
 })
 
 test("same deadline falls back to the oldest order", () => {
