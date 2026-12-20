@@ -22,6 +22,15 @@ test("Pedidos shows how long ready tickets have waited and flags the long wait",
   expect(await colorOf(coldWait)).not.toBe(await colorOf(recent.getByText("Pronto", { exact: true })))
 
   await expect(rows.nth(2)).toContainText("min de atraso")
+  await expect(rows.nth(2)).toContainText("Chapa")
+  await expect(cold).not.toContainText("Chapa")
+  await expect(recent).not.toContainText("Chapa")
+  const details = recent.getByRole("button", { name: /Detalhes/ })
+  await (hasTouch ? details.tap() : details.click())
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("Chapa")
+  await expect(dialog).toContainText("Pronto há 3 min")
+  await page.keyboard.press("Escape")
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
   // The handoff still works from the flagged ticket.

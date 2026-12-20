@@ -65,6 +65,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const late = isLate(order, clock)
   const waited = readyMinutes(order, clock)
   const cold = waited !== undefined && waited >= readyWaitAlert
+  const readyTime = waited !== undefined && <small className={`${detail} ${cold ? "font-bold text-warning" : ""}`}>Pronto há {waited} min</small>
   // Completing an order needs orders.create on the server.
   const handoff = awaitsCounterHandoff(order) && access["orders.create"]
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
@@ -78,11 +79,12 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
     {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
   </div>)
-  return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined} className="relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_.7fr_165px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
+  const columns = ready ? "grid-cols-[1.3fr_1fr_.7fr_350px]" : "grid-cols-[1.3fr_1fr_minmax(210px,1fr)_.7fr_165px]"
+  return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined} className={`relative grid ${columns} items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
     data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
     data-late:border-l-[6px] data-late:border-l-danger data-late:pl-[14px]
-    max-[1000px]:grid-cols-[1.15fr_1fr] max-[1000px]:gap-x-3 max-[1000px]:gap-y-2.5 max-[1000px]:px-3.5 max-[1000px]:data-late:pl-2">
+    max-[1000px]:grid-cols-[1.15fr_1fr] max-[1000px]:gap-x-3 max-[1000px]:gap-y-2.5 max-[1000px]:px-3.5 max-[1000px]:data-late:pl-2`}>
     <div>
       <Typography variant="h2" className="text-[1.14rem]">{title}</Typography>
       <small className={detail}>{channel} <span className="whitespace-nowrap">· {count} {count === 1 ? "item" : "itens"}</span></small>
@@ -90,16 +92,16 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     <div className="max-[1000px]:text-right">
       {status}
       {order.delivery && <small className={detail}>Entrega até {new Date(order.delivery.arrival).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}
-      {waited !== undefined ? <small className={`${detail} ${cold ? "font-bold text-warning" : ""}`}>Pronto há {waited} min</small>
-        : !closed && <small className={detail}>Há {elapsedMinutes(order.createdAt, clock)} min · <span className={late ? "font-bold text-danger" : ""}>
+      {readyTime}
+      {!ready && !closed && <small className={detail}>Há {elapsedMinutes(order.createdAt, clock)} min · <span className={late ? "font-bold text-danger" : ""}>
         {late ? `${-timeUntil(order.promisedAt, clock)} min de atraso` : `${order.delivery ? "Preparo" : "Prazo"} ${due}`}
       </span></small>}
     </div>
-    <div className="text-[.9em] text-muted max-[1000px]:col-span-full border-0 border-dashed max-[1000px]:border-t max-[1000px]:border-rule max-[1000px]:pt-1.5">
+    {!ready && <div className="text-[.9em] text-muted max-[1000px]:col-span-full border-0 border-dashed max-[1000px]:border-t max-[1000px]:border-rule max-[1000px]:pt-1.5">
       {!closed && stations}
-    </div>
+    </div>}
     <div className="text-right text-[1.14rem] max-[1000px]:self-center max-[1000px]:text-left"><strong>{money(order.total)}</strong><small className={`${detail} ${order.paid ? "text-ok" : ""}`}>{payment}</small></div>
-    <div className="grid gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(160px,100%),1fr))] gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5">
       {handoff && !order.paid && receive ? <Button variant="contained" color="primary" disabled={!online} onClick={() => receive(order.id, true)}>Receber e finalizar</Button>
         : !closed && !order.paid && canCollect(order.delivery) && receive && <Button disabled={!online} onClick={() => receive(order.id)}>Receber</Button>}
       {!closed && ready && order.delivery && <Button onClick={openDelivery}>Ver em Entregas</Button>}
@@ -118,7 +120,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
         <CloseButton onClick={close} />
       </header>
       <div className="grid gap-3 p-4">
-        <div>{status}<small className={detail}>{channel}</small></div>
+        <div>{status}{readyTime}<small className={detail}>{channel}</small></div>
         <div>
           <p>Entrada · {new Date(order.createdAt).toLocaleString("pt-BR")}</p>
           <p>Prazo de preparo · {new Date(order.promisedAt).toLocaleString("pt-BR")}</p>
