@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 import type { RestaurantOrder } from "../../src/domain"
+import type { MenuItem } from "../../src/catalog"
 import type { Drawer, Method } from "../../src/cash"
 import { session, signIn } from "./session"
 
@@ -30,6 +31,16 @@ test("24 orders from opening float through courier settlement and counted close"
     ...(i < 18 ? {} : { source: "Phone", orderType: "Delivery", delivery: { phone: "(21) 97777-0002",
       address: "Rua Fictícia, 20", reference: "", fee: "5.00", minutes: 30, collection: i % 2 ? "cash" : "pix", tendered: "" } }),
   }))
+  const { items }: { items: MenuItem[] } = await api("menu")
+  const sides = ["Fryer", "Drinks"].map(station => items.find(item => item.station === station && !item.groups.length)!)
+  for (const [i, draft] of drafts.entries()) {
+    if (i >= 12 && i < 18) draft.orderType = "Dine in"
+    if (i < 2) continue // keep the addition and cancellation easy to reconcile
+    for (const side of sides.slice(0, i % 3)) {
+      draft.lines.push({ id: randomUUID(), quantity: 1, name: side.name, productId: side.id, stations: [side.station] })
+      draft.total += side.base
+    }
+  }
   const orders: RestaurantOrder[] = []
   await phone.context().setOffline(true)
   await expect(phone.getByText("Sem servidor", { exact: true })).toBeVisible({ timeout: 15000 })
@@ -51,8 +62,30 @@ test("24 orders from opening float through courier settlement and counted close"
     expect(total).toBe(drafts[i].total + (i >= 18 ? 5 : 0))
     const stationPath = (station: string) => "orders/" + orderId + "/stations/" + station
     async function prep(revision: number) {
-      for (const { station } of order.stationTasks)
+      const advance = async (station: string) => {
         for (const status of ["preparing", "ready"]) await api(stationPath(station), { status, revision }, other)
+      }
+      const stations = order.stationTasks.map(task => task.station).filter(station => station !== "Packing")
+      if (i === 2) {
+        expect(stations.sort()).toEqual(["Drinks", "Fryer", "Grill"])
+        const ticket = (name: string) => phone.getByRole("article").filter({
+          has: phone.getByRole("heading", { name: name + " #" + order.number, exact: true }),
+        })
+        const fryer = ticket("Fritura")
+        await fryer.getByRole("button", { name: "Imprimir comanda" }).tap()
+        const preview = phone.frameLocator("iframe").locator("main")
+        await expect(preview).toContainText(sides[0].name)
+        await expect(preview).not.toContainText(sides[1].name)
+        await phone.getByRole("dialog").getByRole("button", { name: "Fechar" }).tap()
+        await fryer.getByRole("button", { name: "Iniciar preparo" }).tap()
+        await fryer.getByRole("button", { name: "Marcar como pronto" }).tap()
+        await expect(fryer).toHaveCount(0)
+        await advance("Grill")
+        await expect(ticket("Embalagem").getByRole("button", { name: /Aguarda Bebidas/ })).toBeDisabled()
+        await advance("Drinks")
+        await expect(ticket("Embalagem").getByRole("button", { name: "Iniciar preparo" })).toBeEnabled()
+      } else await Promise.all(stations.map(advance))
+      await advance("Packing")
     }
     const pay = { action: "pay", shiftId: 1, orderId, method: (["pix", "cash", "card"] as const)[i % 3],
       ...(i % 3 === 1 && { tendered: "500" }) }

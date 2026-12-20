@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Mixed shift verification (2026-12-20).** The final rush adds fryer and drink items, six dine-in orders, concurrent prep stations, a touch-driven fryer ticket, a station-specific print preview and packing blocked until drinks finish. Passed on a new verify_* database. R$ 432 cash + R$ 293 Pix + R$ 487.50 card = R$ 1,212.50 net. R$ 100 float, R$ 532 counted, no difference. All six courier charges totaled R$ 39. Desktop and phone emulation only. Next, calibrate the physical printers and review costs.
+
 **Financial reports (2026-12-20).** Gestão → Financeiro includes calendar ranges and daily CSV. General screens with reports.view receive aggregate amounts only. The margin uses recorded movements, can omit untracked ingredients and overhead, and is hidden for known cost gaps. No schema change. Build, both type checks, 49 unit checks, PostgreSQL day boundaries and Hono authorization passed, plus 56 fixture and six live Playwright checks (desktop mouse and emulated phone touch). Lint has five existing warnings. The shift reconciles 25 receipts, cancellations and refunds, including six courier fees of R$ 6.50. Next, check both paper sizes and touch controls on real hardware and review ingredient coverage before using margins. Milestones 30–34 remain deferred.
 
 **Thermal printing (2026-12-20).** Manual 58/80 mm previews from Pedidos (including history) and Cozinha. Isolated print frame, device-local width, station filtering, carried units, notes, split receipts and refunds. 56 Playwright checks passed including four print checks with desktop mouse and emulated touch, type check and targeted lint passed. Print invocation stubbed. No hardware, automatic spooler, fiscal issuance or paper confirmation. Next, financial reports.

@@ -413,3 +413,7 @@ In Pedidos open the order and choose Imprimir comprovante. On a kitchen ticket u
 ### Financial reports
 
 On a general screen with `reports.view`, open Gestão → Financeiro. Choose today, seven days including today, this month to date or an inclusive period of up to 366 days from 2020. Baixar CSV exports days with activity in BRL with decimal commas. Each receipt counts separately. Revenue uses São Paulo payment dates, excludes reversals and deducts refunds on their own dates. The result subtracts recorded ingredient consumption less returns, waste and spoilage at the stored movement cost, plus each courier rate saved at delivery. Stock costs round to cents per day. No purchase double counting. Deposits, withdrawals, untracked ingredients, payroll, rent, processing fees and taxes are outside the calculation. A missing-consumption warning counts distinct paid orders per day without any recorded consumption, so split payments on different dates can count twice. Zero-cost movements and missing courier rates also suppress the margin percentage. Partial ingredient coverage may go undetected. This is an operational estimate.
+
+### Mixed shift verification
+
+The 24-order scenario uses 12 pickups, six dine-in orders and six deliveries. It verifies live updates, reconnect, touch preparation, station print filtering, packing interlocks, a duplicate charge race, an addition, a paid cancellation, a partial refund, settlement, counted close and agreement between both reports. It is a correctness simulation with API-driven submissions, not a capacity benchmark.
