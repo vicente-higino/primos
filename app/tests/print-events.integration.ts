@@ -39,5 +39,15 @@ test("order changes commit their station slips and receipts exactly once", { ski
     assert.equal(final.filter(j => j.kind === "refund").length, 1)
     assert.ok("error" in await changeOrder(orderId, { station: "Grill", status: "preparing" }, audit, 2))
     assert.equal((await list()).length, final.length)
+    assert.ok(final.filter(j => ["kitchen", "addition"].includes(j.kind)).every(j => j.status === "obsolete"))
+
+    const revised = await saveOrder(await sale(3), audit, false)
+    await correctOrder({ ...edit, orderId: revised.id, paymentId: null }, audit, true, await sale(1))
+    const changed = await db.printJob.findMany({ where: { orderId: revised.id } })
+    assert.equal(changed.filter(j => j.kind === "correction").length, 2)
+    for (const j of changed.filter(j => j.kind === "correction")) {
+      assert.match(j.content, /SUBSTITUI/)
+      assert.match(j.content, /1x /)
+    }
   } finally { await db.$disconnect() }
 })

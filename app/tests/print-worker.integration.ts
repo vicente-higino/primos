@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { db } from "../server/db.ts"
 import { processOne, recoverJobs } from "../server/printing/worker.ts"
@@ -45,5 +46,31 @@ test("virtual captures, FIFO, competing workers, recovery and bounded fallback",
     assert.equal((await read(crashed.id)).status, "uncertain")
     assert.equal(await processOne(), false)
     assert.equal(await db.printJob.count(), 6)
+
+    // Simulate process termination after the claim was committed but before acknowledgement.
+    const interrupted = await create(other.id)
+    const pending = await create(other.id)
+    const run = (source: string) => spawnSync(process.execPath, ["--input-type=module", "-e",
+      'import { processOne, recoverJobs } from "./server/printing/worker.ts";' + source],
+      { windowsHide: true, timeout: 15000, encoding: "utf8" })
+    const crashedWorker = run("await processOne(async () => process.exit(17))")
+    assert.equal(crashedWorker.status, 17, crashedWorker.stderr)
+    assert.equal((await read(interrupted.id)).status, "sending")
+    await db.printJob.update({ where: { id: interrupted.id }, data: { updatedAt: new Date(0) } })
+    const replacement = run("await recoverJobs(); await processOne(); process.exit(0)")
+    assert.equal(replacement.status, 0, replacement.stderr)
+    assert.equal((await read(interrupted.id)).status, "uncertain")
+    assert.equal((await read(interrupted.id)).attempts, 1)
+    assert.equal((await read(pending.id)).output, "Feijão")
+
+    await db.printer.update({ where: { id: 1 }, data: { simulation: "offline", backupId: null } })
+    const offline = await create()
+    await processOne()
+    assert.match((await read(offline.id)).note, /desconectada/)
+    await db.printer.update({ where: { id: 1 }, data: { simulation: "normal" } })
+    await db.printJob.update({ where: { id: offline.id }, data: { availableAt: new Date(0) } })
+    await processOne()
+    assert.equal((await read(offline.id)).output, "Feijão")
+    assert.equal((await read(offline.id)).attempts, 2)
   } finally { await db.$disconnect() }
 })

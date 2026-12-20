@@ -16,7 +16,7 @@ $document.add_PrintPage({
   param($sender, $page)
   $g = $page.Graphics
   # Page units on a printer are hundredths of an inch, independent of head DPI.
-  $height = [Math]::Ceiling($font.GetHeight(100.0))
+  $height = [Math]::Ceiling($font.GetHeight([single]100))
   $y = 0
   while ($script:offset -lt $script:lines.Count -and $y + $height -le $area.Height) {
     $line = $script:lines[$script:offset]

@@ -30,7 +30,7 @@ export function formatSlip(content: string, printer: Pick<Printer, "width" | "la
   const lines: string[] = []
   // Keep LF for our layout. Strip ESC/POS commands, control characters and bidirectional overrides from free text.
   for (const raw of content.normalize("NFC").split("\n")) {
-    let line = raw.replace(/[\p{Cc}\p{Cf}]/gu, " ").trimEnd()
+    let line = raw.replace(/[\p{Cc}\p{Cf}\p{Zs}]/gu, " ").trimEnd()
     while (line.length > columns) {
       const end = line.lastIndexOf(" ", columns)
       const cut = end < columns / 2 ? columns : end
