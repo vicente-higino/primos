@@ -20,12 +20,12 @@ import { actionLine, stateTone } from "./styles"
 const detail = "block text-[.92rem] text-muted"
 
 const filterTone = {
-  "": "bg-kitchen",
-  late: "bg-danger/10 text-danger",
-  new: "bg-warning/10 text-warning",
-  preparing: "bg-info/10 text-info",
-  ready: "bg-ok/10 text-ok",
-}
+  "": { tone: "muted", className: "bg-kitchen text-muted" },
+  late: { tone: "danger", className: "bg-danger/10 text-danger" },
+  new: { tone: "warning", className: "bg-warning/10 text-warning" },
+  preparing: { tone: "info", className: "bg-info/10 text-info" },
+  ready: { tone: "ok", className: "bg-ok/10 text-ok" },
+} as const
 
 const statusLabels: Record<OrderStatus, string> = {
   new: "Novo",
@@ -98,10 +98,12 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     {canEditOrder(order, access) && <Button disabled={!online || saving} onClick={() => { close(); correct(order, "edit") }}>Editar pedido</Button>}
   </>
   const columns = ready ? "grid-cols-[1.3fr_1fr_.7fr_350px]" : "grid-cols-[1.3fr_1fr_minmax(210px,1fr)_.7fr_165px]"
-  return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined} className={`relative grid ${columns} items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
+  return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
+    data-preparing={order.status === "preparing" && !closed && !late || undefined} className={`relative grid ${columns} items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
     data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
     data-late:border-l-[6px] data-late:border-l-danger data-late:pl-[14px]
+    data-preparing:border-l-[6px] data-preparing:border-l-info data-preparing:pl-[14px] max-[1000px]:data-preparing:pl-2
     max-[1000px]:grid-cols-[1.15fr_1fr] max-[1000px]:gap-x-3 max-[1000px]:gap-y-2.5 max-[1000px]:px-3.5 max-[1000px]:data-late:pl-2`}>
     <div>
       <Typography variant="h2" className="text-[1.14rem]">{title}</Typography>
@@ -218,7 +220,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
       {!closed && <FilterGroup label="Situação do pedido" className="max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2 max-[540px]:[&>:last-child]:col-span-full">
         {(["", "late", "new", "preparing", "ready"] as const).map(value =>
           <FilterButton key={value} pressed={status === value} onClick={() => setStatus(value)}
-            className={`min-h-[52px] ${filterTone[value]}`}
+            tone={filterTone[value].tone} className={`min-h-[52px] ${filterTone[value].className}`}
             count={value === "late" ? lateCount : orders.filter(o => fits(o, value)).length}>
             {value === "late" ? "Atrasados" : value ? statusLabels[value] : "Todos"}
           </FilterButton>)}
@@ -226,7 +228,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
       {closed && <div className="flex flex-wrap items-end gap-2.5 max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2">
         <FilterGroup label="Dia do histórico" className="max-[540px]:contents">
           {([[today, "Hoje"], [yesterday, "Ontem"]] as const).map(([value, label]) =>
-            <FilterButton key={label} className="min-h-[52px] min-w-[96px] bg-kitchen" pressed={chosen === value} onClick={() => { setDay(value === today ? "" : value); setTyped("") }}>{label}</FilterButton>)}
+            <FilterButton key={label} tone="muted" className="min-h-[52px] min-w-[96px] bg-kitchen" pressed={chosen === value} onClick={() => { setDay(value === today ? "" : value); setTyped("") }}>{label}</FilterButton>)}
         </FilterGroup>
         <Field type="date" label="Outro dia" className="w-[190px] max-[540px]:col-span-full max-[540px]:w-full" value={typed}
           input={{ min: "2020-01-01", max: today, "aria-label": "Outro dia" }}

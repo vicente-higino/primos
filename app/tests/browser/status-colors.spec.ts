@@ -1,0 +1,30 @@
+import { expect, test, type Locator } from "@playwright/test"
+
+const colorOf = (locator: Locator) => locator.evaluate(el => getComputedStyle(el).color)
+
+test("Pedidos rows carry their status colour on the left border, and late wins over Em preparo", async ({ page }) => {
+  await page.goto("/tests/browser/orders.html?scenario=colors")
+  const row = (number: string) => page.getByRole("article").filter({ has: page.getByRole("heading", { name: new RegExp(`^#${number}\\b`) }) })
+
+  // Em preparo and on time: blue, the colour of its status text.
+  const cooking = row("996")
+  const preparing = cooking.getByText("Em preparo", { exact: true }).first()
+  await expect(cooking).toHaveCSS("border-left-width", "6px")
+  await expect(cooking).toHaveCSS("border-left-color", await colorOf(preparing))
+
+  // Em preparo and late: red, the colour of the delay.
+  const late = page.locator("article[data-late]")
+  await expect(late).toHaveCount(1)
+  const blue = await colorOf(preparing)
+  await expect(late).toHaveCSS("border-left-color", await colorOf(late.getByText(/min de atraso/)))
+  expect(await late.evaluate(el => getComputedStyle(el).borderLeftColor)).not.toBe(blue)
+
+  // Pronto: green, the colour of its status text.
+  const ready = row("999")
+  await expect(ready).toHaveCSS("border-left-color", await colorOf(ready.getByText("Pronto", { exact: true })))
+  expect(await ready.evaluate(el => getComputedStyle(el).borderLeftColor)).not.toBe(blue)
+
+  // Novo: no coloured border.
+  await expect(row("995")).toHaveCSS("border-left-width", "0px")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
