@@ -9,7 +9,7 @@ import { normalize } from "./search"
 import { useState } from "react"
 import { cents, methods } from "./cash"
 import { deliveryCommand } from "./api"
-import { byNextStep, courierSettlement, departedAt, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
+import { byNextStep, courierSettlement, departedAt, nextStep, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
 import { money, stationNames, timeUntil } from "./ticketLabels"
 import Button from "@mui/material/Button"
@@ -181,7 +181,7 @@ function DispatchControls({ order, couriers, online, receive, access, correct }:
   </fieldset>
 }
 
-function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
+function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: number; picked?: boolean; toggle?: () => void }) {
   const { order, couriers } = props
   const job = order.delivery
   const name = (id: number | null) => couriers.find(c => c.id === id)?.name
@@ -197,6 +197,7 @@ function DeliveryRow({ clock, ...props }: RowProps & { clock: number }) {
       {job.draft?.label && <p>Entrada · {job.draft.label}</p>}
       {job.reference && <p>{job.reference}</p>}
       <p><a className="inline-flex min-h-12 items-center font-bold" href={"tel:" + job.phone.replace(/[^\d+]/g, "")}>{job.phone}</a></p>
+      {toggle && <FilterButton className="mt-2 min-h-12" pressed={!!picked} onClick={toggle}>{picked ? "Selecionado" : "Selecionar"}</FilterButton>}
     </div>
     <div>
       <b>{states[job.state]}{job.courierId && " · " + name(job.courierId)}</b>
@@ -229,6 +230,15 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
   if (tab !== "Concluídas") visible.sort(byNextStep)
   const settle = active.filter(o => o.delivery.state === "delivered").length
   const counts: Record<string, number | undefined> = { "Em aberto": active.length, "Para acerto": settle }
+  const dispatcher = access["delivery.dispatch"]
+  const [picked, setPicked] = useState<string[]>([])
+  const [target, setTarget] = useState("")
+  const batch = useDispatch()
+  const selectable = (o: Job) => dispatcher && o.status !== "completed" && ["waiting", "assigned", "returned"].includes(o.delivery.state)
+  const chosen = active.filter(o => picked.includes(o.id) && selectable(o))
+  const leaving = new Map<number, Job[]>()
+  for (const o of active) if (nextStep(o) === 1 && o.delivery.courierId) leaving.set(o.delivery.courierId, [...leaving.get(o.delivery.courierId) ?? [], o])
+  const send = async (command: DeliveryCommand) => { if (await batch.save(command)) { setPicked([]); setTarget("") } }
   const shown = couriers.filter(c => (c.active && !c.archived) || active.some(o => o.delivery.courierId === c.id) || String(c.id) === filter)
   const late = active.filter(o => o.delivery.state !== "delivered" && timeUntil(o.delivery.arrival, clock) < 0)
   return <>
@@ -249,7 +259,27 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
         <Button onClick={() => { setSearch(""); setFilter("") }}>Limpar filtros</Button>
       </div>}
       {tab === "Em aberto" && !couriers.some(c => c.active) && <Notice severity="warning">Nenhum motoboy disponível. Confira a aba Motoboys.</Notice>}
-      {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} correct={correct} access={access} />)}
+      {tab === "Em aberto" && dispatcher && [...leaving].filter(([, list]) => list.length > 1).map(([courierId, list]) =>
+        <div key={courierId} className="mb-3 flex flex-wrap items-center justify-between gap-3 border border-solid border-rule bg-white p-3">
+          <b>{couriers.find(c => c.id === courierId)?.name} · {list.length} pedidos prontos para sair</b>
+          <Button variant="contained" color="primary" disabled={!online || batch.busy} onClick={() => void send({ action: "batch", step: "depart",
+            orders: list.map(o => ({ orderId: o.id, version: o.delivery.version })) })}>Registrar saída de todos</Button>
+        </div>)}
+      {batch.error && <Notice severity="error">{batch.error}</Notice>}
+      {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} correct={correct} access={access}
+        picked={picked.includes(order.id)} toggle={selectable(order) ? () => setPicked(list => list.includes(order.id) ? list.filter(id => id !== order.id) : [...list, order.id]) : undefined} />)}
+      {chosen.length > 0 && <form aria-label="Pedidos selecionados" className="sticky bottom-0 z-10 grid gap-3 border-0 border-t-2 border-solid border-rule bg-white p-3 shadow-lg" onSubmit={e => {
+        e.preventDefault()
+        void send({ action: "batch", step: "assign", courierId: Number(target), orders: chosen.map(o => ({ orderId: o.id, version: o.delivery.version })) })
+      }}>
+        <b>{chosen.length} {chosen.length === 1 ? "pedido selecionado" : "pedidos selecionados"}</b>
+        <ChoiceGroup label="Atribuir a" value={target} change={setTarget} maxButtons={6} placeholder="Escolher motoboy"
+          options={couriers.filter(c => c.active && !c.archived).map(c => [String(c.id), c.name] as const)} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={() => setPicked([])}>Limpar seleção</Button>
+          <Button type="submit" variant="contained" color="primary" className="flex-auto" disabled={!online || batch.busy || !target}>Atribuir {chosen.length}</Button>
+        </div>
+      </form>}
       {!visible.length && <Empty>Nenhuma entrega nesta lista.</Empty>}
     </>}
   </>

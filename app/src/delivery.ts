@@ -28,6 +28,7 @@ export type DeliveryCommand =
   | { action: "availability"; courierId: number; active: boolean }
   | { action: "rename"; courierId: number; name: string }
   | { action: "archive"; courierId: number; archived: boolean }
+  | { action: "batch"; step: "assign" | "depart"; courierId?: number; orders: { orderId: string; version: number }[] }
   | { action: "assign" | "depart" | "deliver" | "fail" | "return"; orderId: string; version: number;
       courierId?: number; reason?: string; tendered?: string }
 

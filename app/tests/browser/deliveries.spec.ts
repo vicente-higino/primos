@@ -4,10 +4,10 @@ test("Entregas lists the next action first and filters by courier with buttons",
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   await page.goto("/tests/browser/deliveries.html")
   const rows = page.getByRole("article")
-  await expect(rows.getByRole("heading")).toHaveText([/^#15/, /^#14/, /^#12/, /^#11/, /^#13/])
-  await expect(page.getByRole("button", { name: /Em aberto/ })).toContainText("5")
+  await expect(rows.getByRole("heading")).toHaveText([/^#15/, /^#14/, /^#16/, /^#12/, /^#11/, /^#13/])
+  await expect(page.getByRole("button", { name: /Em aberto/ })).toContainText("6")
   await expect(page.getByRole("button", { name: /Para acerto/ })).toContainText("1")
-  await expect(rows.nth(3)).toContainText(/Saiu há 2[12] min/)
+  await expect(rows.nth(4)).toContainText(/Saiu há 2[12] min/)
 
   const phone = rows.first().getByRole("link", { name: "(21) 99999-0015" })
   await expect(phone).toHaveAttribute("href", "tel:21999990015")
@@ -17,9 +17,9 @@ test("Entregas lists the next action first and filters by courier with buttons",
   await expect(filter.getByRole("button")).toHaveText(["Todos", "Ana Teste", "Bruno Teste"])
   await expect(page.getByRole("combobox")).toHaveCount(0)
   await activate(filter.getByRole("button", { name: "Bruno Teste" }))
-  await expect(rows.getByRole("heading")).toHaveText([/^#14/, /^#13/])
+  await expect(rows.getByRole("heading")).toHaveText([/^#14/, /^#16/, /^#13/])
   await activate(page.getByRole("button", { name: "Limpar filtros" }))
-  await expect(rows).toHaveCount(5)
+  await expect(rows).toHaveCount(6)
 
   const cancel = rows.first().getByRole("button", { name: "Cancelar pedido" })
   const edit = rows.first().getByRole("button", { name: "Editar pedido" })
@@ -63,4 +63,35 @@ test("Motoboys renames, archives and restores couriers away from frequent action
   await activate(page.getByText("Arquivados · 1"))
   await activate(page.getByRole("button", { name: "Restaurar" }))
   await expect.poll(() => sent.at(-1)).toEqual({ action: "archive", courierId: 4, archived: false })
+})
+
+test("Entregas assigns selected orders together and dispatches a courier's ready orders at once", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: Record<string, unknown>[] = []
+  await page.route("**/api/delivery", async route => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.goto("/tests/browser/deliveries.html")
+  const rows = page.getByRole("article")
+  // On the road and delivered orders cannot be selected.
+  await expect(rows.getByRole("button", { name: "Selecionar" })).toHaveCount(4)
+  await activate(page.getByRole("button", { name: "Registrar saída de todos" }))
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "batch", step: "depart",
+    orders: [{ orderId: "d14", version: 1 }, { orderId: "d16", version: 4 }] })
+
+  await activate(rows.filter({ hasText: "#15" }).getByRole("button", { name: "Selecionar" }))
+  await activate(rows.filter({ hasText: "#12" }).getByRole("button", { name: "Selecionar" }))
+  const bar = page.getByRole("form", { name: "Pedidos selecionados" })
+  await expect(bar).toContainText("2 pedidos selecionados")
+  const submit = bar.getByRole("button", { name: "Atribuir 2" })
+  await expect(submit).toBeDisabled()
+  await activate(bar.getByRole("button", { name: "Ana Teste" }))
+  // The bar stays on screen while the list scrolls.
+  await page.mouse.wheel(0, 2000)
+  await expect(submit).toBeInViewport()
+  await activate(submit)
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "batch", step: "assign", courierId: 1,
+    orders: [{ orderId: "d12", version: 1 }, { orderId: "d15", version: 1 }] })
+  await expect(bar).toBeHidden()
 })

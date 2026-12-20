@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { history, recordCash } from "../cash.ts"
-import { dispatch, manageCourier } from "../delivery.ts"
+import { dispatch, dispatchMany, manageCourier } from "../delivery.ts"
 import { ordersChanged } from "../live.ts"
 import { cursor, key, method, money, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
@@ -31,6 +31,8 @@ const delivery = z.discriminatedUnion("action", [
   z.object({ action: z.literal("depart"), ...job }),
   z.object({ action: z.literal("deliver"), ...job, tendered: z.union([money, z.literal("")]).optional() }),
   z.object({ action: z.enum(["fail", "return"]), ...job, reason: z.string() }),
+  z.object({ action: z.literal("batch"), step: z.enum(["assign", "depart"]), courierId: key.optional(),
+    orders: z.array(z.object(job)).min(1).max(20) }),
 ])
 
 export function registerSettlement(app: Api) {
@@ -40,7 +42,7 @@ export function registerSettlement(app: Api) {
     if (body.action === "add" || body.action === "availability" || body.action === "rename" || body.action === "archive") {
       if (!access["delivery.couriers"]) forbidden()
       await manageCourier(body, { actor, deviceId })
-    } else if (access["delivery.dispatch"]) await dispatch(body, { actor, deviceId })
+    } else if (access["delivery.dispatch"]) await (body.action === "batch" ? dispatchMany : dispatch)(body, { actor, deviceId })
     else forbidden()
     ordersChanged()
     return c.json({ ok: true })

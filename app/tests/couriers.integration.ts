@@ -90,3 +90,21 @@ test("settling a courier records every delivered order at once, or none", { skip
     await assert.rejects(recordCash({ action: "settle", shiftId: 1, courierId: caio.id, orders: list([cash.id]) }, manager, audit.deviceId), /já pago/)
   } finally { await db.$disconnect() }
 })
+
+test("batch assignment and departure change every order or none", { skip: !isolated }, async () => {
+  try {
+    await setup()
+    const { dispatchMany } = await import("../server/delivery.ts")
+    await manageCourier({ action: "add", name: "Duda Fictícia" }, audit)
+    const duda = await db.courier.findUniqueOrThrow({ where: { name: "Duda Fictícia" } })
+    const [a, b] = [await packedDelivery(), await packedDelivery()]
+    const versions = async () => Promise.all([a, b].map(async o => ({ orderId: o.id, version: (await db.delivery.findUniqueOrThrow({ where: { orderId: o.id } })).version })))
+    const stale = (await versions()).map((o, i) => i ? { ...o, version: o.version + 1 } : o)
+    await assert.rejects(dispatchMany({ step: "assign", courierId: duda.id, orders: stale }, audit), /alterada/)
+    assert.equal(await db.delivery.count({ where: { courierId: duda.id } }), 0)
+    await dispatchMany({ step: "assign", courierId: duda.id, orders: await versions() }, audit)
+    await dispatchMany({ step: "depart", orders: await versions() }, audit)
+    assert.deepEqual((await db.delivery.findMany({ where: { orderId: { in: [a.id, b.id] } } })).map(d => d.state), ["dispatched", "dispatched"])
+    await assert.rejects(dispatchMany({ step: "depart", orders: [] }, audit), /Seleção/)
+  } finally { await db.$disconnect() }
+})

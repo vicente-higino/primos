@@ -26,6 +26,7 @@ const orders = [
   delivery(13, "delivered", "ready", { courierId: 2, tendered: 50 }),
   delivery(14, "assigned", "ready", { courierId: 2, arrival: at(40) }),
   delivery(15, "waiting", "ready", { arrival: at(50) }),
+  delivery(16, "assigned", "ready", { courierId: 2, arrival: at(45), version: 4 }),
 ]
 
 createRoot(document.getElementById("root")).render(
