@@ -6,7 +6,7 @@ export const states = {
   failed: "Tentativa falhou", returned: "Retornou", delivered: "Entregue",
 }
 export type DispatchState = keyof typeof states
-export type Courier = { id: number; name: string; active: boolean }
+export type Courier = { id: number; name: string; active: boolean; archived?: boolean }
 export type DeliveryInput = {
   manualFee?: boolean
   draft?: import("./addresses.ts").AddressDraft
@@ -26,6 +26,8 @@ export type Delivery = Pick<DeliveryInput, "phone" | "address" | "reference" | "
 export type DeliveryCommand =
   | { action: "add"; name: string }
   | { action: "availability"; courierId: number; active: boolean }
+  | { action: "rename"; courierId: number; name: string }
+  | { action: "archive"; courierId: number; archived: boolean }
   | { action: "assign" | "depart" | "deliver" | "fail" | "return"; orderId: string; version: number;
       courierId?: number; reason?: string; tendered?: string }
 

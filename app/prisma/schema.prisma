@@ -319,6 +319,8 @@ model Courier {
   id         Int             @id @default(autoincrement())
   name       String          @unique
   active     Boolean         @default(true)
+  /// Archived couriers leave the roster and filters; their past deliveries keep the name.
+  archivedAt DateTime?
   deliveries Delivery[]
   events     DeliveryEvent[]
 }

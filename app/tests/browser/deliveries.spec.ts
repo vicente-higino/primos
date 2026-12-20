@@ -26,3 +26,38 @@ test("Entregas lists the next action first and filters by courier with buttons",
   const gap = (await cancel.boundingBox())!.y - ((await edit.boundingBox())!.y + (await edit.boundingBox())!.height)
   expect(gap).toBeGreaterThanOrEqual(24)
 })
+
+test("Motoboys renames, archives and restores couriers away from frequent actions", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: Record<string, unknown>[] = []
+  await page.route("**/api/delivery", async route => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.goto("/tests/browser/deliveries.html")
+  await expect(page.getByRole("group", { name: "Motoboy", exact: true }).getByRole("button")).toHaveText(["Todos", "Ana Teste", "Bruno Teste"])
+  await activate(page.getByRole("button", { name: "Motoboys" }))
+  await expect(page.getByText("Dora Arquivada")).toBeHidden()
+
+  // Caio is unavailable with no open work: Arquivar shows, below a rule. Ana has work: no Arquivar.
+  const caio = page.getByRole("group", { name: "Caio Antigo" })
+  const ana = page.getByRole("group", { name: "Ana Teste" })
+  await expect(ana.getByRole("button", { name: "Arquivar" })).toHaveCount(0)
+  const archive = caio.getByRole("button", { name: "Arquivar" })
+  const toggle = caio.getByRole("button", { name: "Marcar disponível" })
+  const gap = (await archive.boundingBox())!.y - ((await toggle.boundingBox())!.y + (await toggle.boundingBox())!.height)
+  expect(gap).toBeGreaterThanOrEqual(56)
+  await activate(archive)
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "archive", courierId: 3, archived: true })
+
+  await activate(caio.getByRole("button", { name: "Renomear" }))
+  const field = page.getByLabel("Novo nome")
+  await field.fill("Caio Novo")
+  await activate(page.getByRole("button", { name: "Salvar nome" }))
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "rename", courierId: 3, name: "Caio Novo" })
+  await expect(field).toBeHidden()
+
+  await activate(page.getByText("Arquivados · 1"))
+  await activate(page.getByRole("button", { name: "Restaurar" }))
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "archive", courierId: 4, archived: false })
+})

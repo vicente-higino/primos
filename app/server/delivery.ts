@@ -54,26 +54,60 @@ function courierKey(value: unknown) {
   return value
 }
 
-export function manageCourier(body: Record<string, unknown>, audit: Actor) {
-  return db.$transaction(async tx => {
-    let courier
-    if (body.action === "add") {
-      const name = typeof body.name === "string" ? body.name.trim().replace(/\s+/g, " ") : ""
-      if (!name || name.length > 60) throw new DeliveryError("Informe um nome de até 60 caracteres.")
-      courier = await tx.courier.create({ data: { name } })
-    } else {
-      const id = courierKey(body.courierId)
-      const active = body.active
-      if (typeof active !== "boolean") throw new DeliveryError("Disponibilidade inválida.")
-      await tx.$queryRaw`SELECT id FROM "Courier" WHERE id = ${id} FOR UPDATE`
-      if (!await tx.courier.findUnique({ where: { id } })) throw new DeliveryError("Motoboy não encontrado.")
-      if (!active && await tx.delivery.count({ where: { courierId: id, state: { in: ["assigned", "dispatched", "failed"] } } }))
-        throw new DeliveryError("Reatribua ou conclua as entregas deste motoboy primeiro.")
-      courier = await tx.courier.update({ where: { id }, data: { active } })
-    }
-    await tx.managementEvent.create({ data: { ...audit, target: courier.name, detail: "Motoboy #" + courier.id,
-      action: body.action === "add" ? "Motoboy cadastrado" : courier.active ? "Motoboy disponível" : "Motoboy indisponível" } })
-  })
+function courierName(value: unknown) {
+  const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : ""
+  if (!name || name.length > 60) throw new DeliveryError("Informe um nome de até 60 caracteres.")
+  return name
+}
+
+/** Open work that keeps a courier on the roster: on the road, or delivered and not yet settled. */
+const openWork = (courierId: number) => ({ courierId, OR: [
+  { state: { in: ["assigned", "dispatched", "failed"] as DispatchState[] } },
+  { state: "delivered" as const, order: { status: { not: "completed" as const }, canceledAt: null } },
+] })
+
+export async function manageCourier(body: Record<string, unknown>, audit: Actor) {
+  try {
+    await db.$transaction(async tx => {
+      let courier
+      let action
+      let detail = ""
+      if (body.action === "add") {
+        courier = await tx.courier.create({ data: { name: courierName(body.name) } })
+        action = "Motoboy cadastrado"
+      } else {
+        const id = courierKey(body.courierId)
+        await tx.$queryRaw`SELECT id FROM "Courier" WHERE id = ${id} FOR UPDATE`
+        const current = await tx.courier.findUnique({ where: { id } })
+        if (!current) throw new DeliveryError("Motoboy não encontrado.")
+        if (body.action === "rename") {
+          const name = courierName(body.name)
+          courier = await tx.courier.update({ where: { id }, data: { name } })
+          action = "Motoboy renomeado"
+          detail = current.name + " → " + name
+        } else if (body.action === "archive") {
+          if (typeof body.archived !== "boolean") throw new DeliveryError("Operação inválida.")
+          if (body.archived && await tx.delivery.count({ where: openWork(id) }))
+            throw new DeliveryError("Conclua e acerte as entregas deste motoboy antes de arquivar.")
+          courier = await tx.courier.update({ where: { id }, data: body.archived ? { archivedAt: new Date(), active: false } : { archivedAt: null } })
+          action = body.archived ? "Motoboy arquivado" : "Motoboy restaurado"
+        } else {
+          const active = body.active
+          if (typeof active !== "boolean") throw new DeliveryError("Disponibilidade inválida.")
+          if (active && current.archivedAt) throw new DeliveryError("Restaure o motoboy antes de marcá-lo disponível.")
+          if (!active && await tx.delivery.count({ where: { courierId: id, state: { in: ["assigned", "dispatched", "failed"] } } }))
+            throw new DeliveryError("Reatribua ou conclua as entregas deste motoboy primeiro.")
+          courier = await tx.courier.update({ where: { id }, data: { active } })
+          action = active ? "Motoboy disponível" : "Motoboy indisponível"
+        }
+      }
+      await tx.managementEvent.create({ data: { ...audit, target: courier.name, detail: detail || "Motoboy #" + courier.id, action } })
+    })
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+      throw new DeliveryError("Já existe um motoboy com este nome.")
+    throw error
+  }
 }
 
 export function dispatch(body: Record<string, unknown>, audit: Actor) {

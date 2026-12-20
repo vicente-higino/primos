@@ -53,10 +53,48 @@ function useDispatch() {
   return { busy, error, save }
 }
 
+function CourierRow({ courier, jobs, manage, online }: { courier: Courier; jobs: Job[]; manage: boolean; online: boolean }) {
+  const { busy, error, save } = useDispatch()
+  const [renaming, setRenaming] = useState(false)
+  const [name, setName] = useState(courier.name)
+  const assigned = jobs.filter(o => o.delivery.courierId === courier.id && o.status !== "completed")
+  const pending = assigned.filter(o => o.delivery.state === "delivered" && !o.paid)
+  const onRoad = assigned.filter(o => ["dispatched", "failed"].includes(o.delivery.state))
+  const open = assigned.filter(o => o.delivery.state !== "waiting" && o.delivery.state !== "returned").length
+  return <div role="group" aria-label={courier.name} className={`${row} grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center`}>
+    <div><b>{courier.name}</b> · {courier.active ? "Disponível" : "Indisponível"}
+      <p className="mt-1 text-muted">{onRoad.length} em rota · {pending.length} para acerto</p>
+    </div>
+    <div>{(["cash", "pix", "card"] as const).map(method => {
+      const total = pending.filter(o => o.delivery.collection === method).reduce((sum, o) => sum + Math.round(o.total * 100), 0)
+      return total > 0 && <p className="mt-1 text-muted" key={method}>{methods[method]} · <b>{money(total / 100)}</b></p>
+    })}</div>
+    {manage && <div className="grid gap-2 max-[900px]:col-span-full">
+      <Button disabled={!online || busy} onClick={() => void save({ action: "availability", courierId: courier.id, active: !courier.active })}>
+        {courier.active ? "Marcar indisponível" : "Marcar disponível"}</Button>
+      {!renaming && <Button disabled={!online || busy} onClick={() => setRenaming(true)}>Renomear</Button>}
+      {!courier.active && !open && !renaming && <div className="mt-2 grid border-0 border-t border-dashed border-rule pt-3">
+        <Button color="error" disabled={!online || busy} onClick={() => void save({ action: "archive", courierId: courier.id, archived: true })}>Arquivar</Button>
+      </div>}
+    </div>}
+    {renaming && <form className="col-span-full flex flex-wrap items-end gap-2" onSubmit={async e => {
+      e.preventDefault()
+      if (await save({ action: "rename", courierId: courier.id, name })) setRenaming(false)
+    }}>
+      <Field className="min-w-0 flex-1 max-[560px]:basis-full" label="Novo nome" value={name} onChange={e => setName(e.target.value)} required input={{ maxLength: 60 }} />
+      <Button type="button" onClick={() => { setRenaming(false); setName(courier.name) }}>Cancelar</Button>
+      <Button type="submit" variant="contained" color="primary" disabled={!online || busy || !name.trim() || name.trim() === courier.name}>Salvar nome</Button>
+    </form>}
+    {error && <p role="alert" className="col-span-full text-danger">{error}</p>}
+  </div>
+}
+
 function Roster({ couriers, online, access, jobs }: Pick<Props, "couriers" | "access"> & { online: boolean } & { jobs: Job[] }) {
   const manage = access["delivery.couriers"]
   const [query, setQuery] = useState("")
-  const visible = couriers.filter(person => normalize(person.name).includes(normalize(query)))
+  const current = couriers.filter(person => !person.archived)
+  const archived = couriers.filter(person => person.archived)
+  const visible = current.filter(person => normalize(person.name).includes(normalize(query)))
   const [name, setName] = useState("")
   const { busy, error, save } = useDispatch()
   return <section className="max-w-[960px]">
@@ -69,26 +107,16 @@ function Roster({ couriers, online, access, jobs }: Pick<Props, "couriers" | "ac
       <Button type="submit" variant="contained" color="primary" className="max-[560px]:w-full" disabled={!online || busy || !name.trim()}>Cadastrar motoboy</Button>
     </form>}
     {error && <Notice severity="error">{error}</Notice>}
-    {!couriers.length && <p>Nenhum motoboy cadastrado.</p>}
-    {(couriers.length > 4 || query) && <SearchField className={searchClass} label="Buscar motoboy" value={query} update={setQuery} />}
+    {!current.length && <p>Nenhum motoboy cadastrado.</p>}
+    {(current.length > 4 || query) && <SearchField className={searchClass} label="Buscar motoboy" value={query} update={setQuery} />}
     {query && !visible.length && <p role="status">Nenhum motoboy encontrado.</p>}
-    {visible.map(courier => {
-      const assigned = jobs.filter(o => o.delivery.courierId === courier.id && o.status !== "completed")
-      const pending = assigned.filter(o => o.delivery.state === "delivered" && !o.paid)
-      const onRoad = assigned.filter(o => ["dispatched", "failed"].includes(o.delivery.state))
-      return <div key={courier.id} className={`${row} grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center`}>
-        <div><b>{courier.name}</b> · {courier.active ? "Disponível" : "Indisponível"}
-          <p className="mt-1 text-muted">{onRoad.length} em rota · {pending.length} para acerto</p>
-        </div>
-        <div>{(["cash", "pix", "card"] as const).map(method => {
-          const total = pending.filter(o => o.delivery.collection === method).reduce((sum, o) => sum + Math.round(o.total * 100), 0)
-          return total > 0 && <p className="mt-1 text-muted" key={method}>{methods[method]} · <b>{money(total / 100)}</b></p>
-        })}</div>
-        {manage && <Button className="max-[900px]:col-span-full" disabled={!online || busy} onClick={() => void save({
-          action: "availability", courierId: courier.id, active: !courier.active,
-        })}>{courier.active ? "Marcar indisponível" : "Marcar disponível"}</Button>}
-      </div>
-    })}
+    {visible.map(courier => <CourierRow key={courier.id + courier.name} courier={courier} jobs={jobs} manage={manage} online={online} />)}
+    {archived.length > 0 && <details className="mt-6"><summary className={summaryClass}>Arquivados · {archived.length}</summary>
+      {archived.map(courier => <div key={courier.id} className={`${row} grid-cols-[minmax(0,1fr)_auto] items-center`}>
+        <b>{courier.name}</b>
+        {manage && <Button disabled={!online || busy} onClick={() => void save({ action: "archive", courierId: courier.id, archived: false })}>Restaurar</Button>}
+      </div>)}
+    </details>}
   </section>
 }
 
@@ -199,7 +227,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
   if (tab !== "Concluídas") visible.sort(byNextStep)
   const settle = active.filter(o => o.delivery.state === "delivered").length
   const counts: Record<string, number | undefined> = { "Em aberto": active.length, "Para acerto": settle }
-  const shown = couriers.filter(c => c.active || active.some(o => o.delivery.courierId === c.id) || String(c.id) === filter)
+  const shown = couriers.filter(c => (c.active && !c.archived) || active.some(o => o.delivery.courierId === c.id) || String(c.id) === filter)
   const late = active.filter(o => o.delivery.state !== "delivered" && timeUntil(o.delivery.arrival, clock) < 0)
   return <>
     <PageHeading title="Entregas">
