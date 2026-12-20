@@ -47,11 +47,14 @@ export function Field({ label, hint, action, className, id, input, error, ...pro
 type SelectFieldProps = Shell & Omit<NativeSelectProps, "input" | "className" | "id"> & { id?: string }
 
 export type ChoiceOption<T extends string> = readonly [value: T, label: string, extra?: { detail?: string; disabled?: boolean; tone?: keyof typeof pressedTones }]
-// Pressed colours: neutral by default, green or red where the choice is a good or bad state.
+// Shared selected backgrounds for choice and filter buttons.
 const pressedTones = {
   neutral: "aria-pressed:border-pressed aria-pressed:bg-pressed",
   ok: "aria-pressed:border-ok aria-pressed:bg-ok",
   danger: "aria-pressed:border-danger aria-pressed:bg-danger",
+  warning: "aria-pressed:border-warning aria-pressed:bg-warning",
+  info: "aria-pressed:border-info aria-pressed:bg-info",
+  muted: "aria-pressed:border-muted aria-pressed:bg-muted",
 }
 
 /**
@@ -127,9 +130,9 @@ export function FilterGroup({ label, className = "", children }: { label?: strin
   return <div role="group" aria-label={label} className={`flex flex-wrap gap-2 ${className}`}>{children}</div>
 }
 
-export function FilterButton({ pressed, count, className = "", children, ...props }: Omit<ButtonProps, "aria-pressed"> & { pressed: boolean, count?: number }) {
+export function FilterButton({ pressed, count, tone = "neutral", className = "", children, ...props }: Omit<ButtonProps, "aria-pressed"> & { pressed: boolean, count?: number, tone?: keyof typeof pressedTones }) {
   return <Button aria-pressed={pressed} {...props}
-    className={`aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white max-[660px]:flex-auto max-[660px]:px-2.5 max-[660px]:text-[.9rem] ${className}`}>
+    className={`${pressedTones[tone]} aria-pressed:text-white max-[660px]:flex-auto max-[660px]:px-2.5 max-[660px]:text-[.9rem] ${className}`}>
     {children}{count !== undefined && <b className="ml-1.5">{count}</b>}
   </Button>
 }

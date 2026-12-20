@@ -45,11 +45,13 @@ test("Pedidos keeps the selected filter distinct from the status backgrounds", a
   const all = filters.getByRole("button", { name: /Todos/ })
   const ready = filters.getByRole("button", { name: /Pronto/ })
   await expect(all).toHaveAttribute("aria-pressed", "true")
-  const selected = await all.evaluate(el => getComputedStyle(el).backgroundColor)
   const colors = await filters.getByRole("button").evaluateAll(nodes => nodes.map(el => getComputedStyle(el).backgroundColor))
   expect(new Set(colors).size).toBe(5)
-  await (hasTouch ? ready.tap() : ready.click())
-  await expect(ready).toHaveCSS("background-color", selected)
-  await expect(ready).toHaveCSS("color", "rgb(255, 255, 255)")
+  for (const button of [filters.getByText(/Atrasados/), filters.getByText(/Novo/), filters.getByText(/Em preparo/), all, ready]) {
+    const tone = await colorOf(button)
+    await (hasTouch ? button.tap() : button.click())
+    await expect(button).toHaveCSS("background-color", tone)
+    await expect(button).toHaveCSS("color", "rgb(255, 255, 255)")
+  }
   await expect(page.getByRole("article")).toHaveCount(2)
 })

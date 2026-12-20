@@ -2,7 +2,7 @@
 
 ## Current roadmap
 
-**Pedidos filters, 2026-12-20.** Status filters now use tinted backgrounds and retain the dark selected state. History day filters use a neutral tint. Frontend type checks, targeted lint and ten Playwright checks passed on desktop and emulated phone, including selecting Pronto and verifying the filtered list.
+**Pedidos filters, 2026-12-20.** Each selected status uses its own darker background with white text. Todos and the history day filters use muted gray-green. Frontend type checks, targeted lint and twelve Playwright checks passed on desktop and emulated phone, including selecting all five queue filters.
 
 **Pedidos modal actions, 2026-12-20.** Editing and ready counter handoff are available on the ticket and in the modal under the same permission and payment rules. Frontend type checks, targeted lint and eight Playwright checks passed with fictional orders and stubbed callbacks on desktop and emulated phone. Live payments and physical screens remain unverified.
 
