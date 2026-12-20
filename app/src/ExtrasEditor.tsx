@@ -67,7 +67,7 @@ export default function ExtrasEditor({ products, menu, online, close }: { produc
           <ChoiceGroup label="Preços e quantidades de" value={source} change={valuesOf} maxButtons={6} disabled={saving}
             options={products.map(p => [p.id, p.name] as const)} />
           <label className={checkLabel}><Checkbox color="success" checked={!!fields.extrasSamePrices} disabled={saving}
-            onChange={e => patch({ extrasSamePrices: e.target.checked || undefined })} />Mesmo preço em todos</label>
+            onChange={e => patch({ extrasSamePrices: e.target.checked || undefined })} />Mesmos preços e quantidades em todos</label>
         </div>}
         <IngredientCatalog ingredients={menu.ingredients ?? []}>
           <ExtrasFields item={{ ...item, ...fields }} patch={patch} />

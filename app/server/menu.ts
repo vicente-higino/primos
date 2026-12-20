@@ -251,8 +251,8 @@ function relink(item: MenuItem, source: MenuItem, sync: Set<string>, edit?: Quan
 
 /**
  * Carries the published product's linked add-ons to every other product in the link, or to the unlinked product whose
- * add-ons it took. Names, ingredients, stations, limit and half pricing follow the source. Each product keeps its prices,
- * unless `sync`, and its quantity of each ingredient it already had on that add-on.
+ * add-ons it took. Names, ingredients, stations, limit and half pricing follow the source. Each product keeps its prices
+ * and its quantity of each ingredient it already had on that add-on, unless `sync`, where the source's apply to all.
  */
 function relinkExtras(item: MenuItem, source: MenuItem, sync: boolean): MenuItem {
   const linkId = source.extrasLinkId
@@ -264,7 +264,7 @@ function relinkExtras(item: MenuItem, source: MenuItem, sync: boolean): MenuItem
   const extras = source.extras.map(o => {
     const mine = item.extras.find(m => m.id === o.id)
     return { ...o, price: sync || !mine ? o.price : mine.price,
-      parts: o.parts.map(p => { const own = mine?.parts.find(q => same(q, p)); return own ? { ...p, amount: own.amount } : p }) }
+      parts: sync ? o.parts : o.parts.map(p => { const own = mine?.parts.find(q => same(q, p)); return own ? { ...p, amount: own.amount } : p }) }
   })
   const next = { ...item, extras, limit: source.limit, halfExtras: source.halfExtras, extrasLinkId: linkId }
   return JSON.stringify(next) === JSON.stringify(item) ? item : next

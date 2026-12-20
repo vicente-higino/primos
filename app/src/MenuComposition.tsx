@@ -5,7 +5,7 @@ import { stations, type Station } from "./domain"
 import { stationNames } from "./ticketLabels"
 import { usesHalves } from "./recipes"
 import { allowsDefault } from "./groupRules"
-import { copyGroup, copyOptions, editedDefault, groupLimits, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
+import { copyGroup, copyLabel, copyOptions, editedDefault, groupLimits, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
 import SourcePicker, { type SourceSection } from "./SourcePicker"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
@@ -115,6 +115,13 @@ export function Components({ item, patch, items }: Props & { items: MenuItem[] }
 
 const blankOption = (): Option => ({ label: "", price: 0, parts: [] })
 
+/** A copy of one option right after it, with a free name and no ID, so it is published as a new option. */
+function duplicateOption(options: Option[], index: number): Option[] {
+  const { id: _id, stockOut: _stock, ...option } = options[index]
+  const copy = { ...option, label: copyLabel(option.label, options.map(o => o.label)), parts: option.parts.map(p => ({ ...p })) }
+  return [...options.slice(0, index + 1), copy, ...options.slice(index + 1)]
+}
+
 /** Limit, half pricing and the add-on list: used in the product editor and in Grupos. `children` sits above the list. */
 export function ExtrasFields({ item, patch, children }: {
   item: Pick<MenuItem, "extras" | "limit" | "halfExtras" | "station" | "groups" | "removable" | "parts" | "name" | "category" | "base">
@@ -177,12 +184,17 @@ function OptionList({ options, update, primary }: {
             input={{ inputMode: "decimal", min: 0, max: 99999, step: "0.01" }} onChange={e => change({ price: Number(e.target.value) })} /></label>
           <Button type="button" color="error" className={removeButton} aria-label={`Excluir opção ${i+1}`} onClick={() => update(options.filter((_, n) => n !== i))}>×</Button>
         </div>
-        <details>
-          <summary className="min-h-12 cursor-pointer py-3 text-[.94rem] font-[650] text-ok [overflow-wrap:anywhere]">{stationNames[target]} · Receita e destino ({option.parts.length})</summary>
-          <StationPicker label="Estação da opção" value={target} onChange={station =>
-            change({ station, parts: option.parts.map(p => p.station === target ? { ...p, station } : p) })} />
-          <RecipeEditor station={target} parts={option.parts} update={parts => change({ parts })} removals />
-        </details>
+        {/* Duplicar sits on the recipe line, away from the delete button above. */}
+        <div className="relative mt-3">
+          <details>
+            <summary className="min-h-12 cursor-pointer py-3 pr-[120px] text-[.94rem] font-[650] text-ok [overflow-wrap:anywhere]">{stationNames[target]} · Receita e destino ({option.parts.length})</summary>
+            <StationPicker label="Estação da opção" value={target} onChange={station =>
+              change({ station, parts: option.parts.map(p => p.station === target ? { ...p, station } : p) })} />
+            <RecipeEditor station={target} parts={option.parts} update={parts => change({ parts })} removals />
+          </details>
+          <Button type="button" className="absolute top-0 right-0 min-h-12 min-w-[108px]" aria-label={`Duplicar opção ${i+1}`}
+            onClick={() => update(duplicateOption(options, i))}>Duplicar</Button>
+        </div>
       </div>
     })}
     {/* A new option starts where the group's first option is made, so a linked or drinks group keeps its station. */}
@@ -321,7 +333,7 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
         <Button type="button" className={groupAction} onClick={() =>
           patch({ extrasLinkId: undefined, extrasSamePrices: undefined, extras: copyOptions(item.extras, item.station, item.station) })}>Desvincular</Button>
         <label className={`${checkLabel} basis-full`}><Checkbox color="success" checked={!!item.extrasSamePrices}
-          onChange={e => patch({ extrasSamePrices: e.target.checked || undefined })} />Mesmo preço em todos</label>
+          onChange={e => patch({ extrasSamePrices: e.target.checked || undefined })} />Mesmos preços e quantidades em todos</label>
       </div>}
       </ExtrasFields>
       {withExtras.length > 0 && <Button type="button" className="mt-2 min-h-12" onClick={() => setPicking("extras")}>Usar de outro produto</Button>}

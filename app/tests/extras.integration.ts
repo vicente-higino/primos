@@ -54,11 +54,12 @@ test("linked add-ons keep prices and quantities per product; removable option in
   assert.equal(g.limit, 12)
   assert.equal(extra(g, "Bacon").parts[0].removable, true, "removable flag follows the link")
 
-  // Mesmo preço em todos: Família's prices reach Gigante once; the flag is not stored.
+  // Mesmos preços e quantidades em todos: Família's prices and ingredient quantities reach Gigante once; the flag is not stored.
   await save({ ...f, extrasSamePrices: true })
   g = await byName(G); f = await byName(F)
   assert.equal(extra(g, "Cheddar").price, 8)
-  assert.equal(amount(extra(g, "Cheddar"), "Cheddar"), 2.25, "quantities still per product")
+  assert.equal(amount(extra(g, "Cheddar"), "Cheddar"), 1.778, "quantities follow too")
+  assert.deepEqual(g.extras, f.extras, "same add-ons, prices and quantities")
   assert.equal(g.extrasSamePrices, undefined)
   assert.equal(f.extrasSamePrices, undefined)
 
