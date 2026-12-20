@@ -1,0 +1,20 @@
+import { defineConfig } from "@playwright/test"
+
+// Flows that need the API and PostgreSQL. Point DATABASE_URL at a fresh, migrated verify_* database and set
+// PRIMOS_TEST=1; tests/live/serve.ts refuses anything else. Projects share one database, so they run one at a time.
+export default defineConfig({
+  testDir: "./tests/live",
+  outputDir: "./node_modules/.tmp/playwright-live-results",
+  workers: 1,
+  timeout: 30_000,
+  webServer: {
+    command: "node tests/live/serve.ts",
+    // Ready once Vite answers and proxies to the API, not merely when the port opens.
+    url: "http://127.0.0.1:5298/api/health", timeout: 180_000, stdout: "pipe", reuseExistingServer: false,
+  },
+  use: { screenshot: "on", baseURL: "http://127.0.0.1:5298" },
+  projects: [
+    { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },
+    { name: "phone", use: { viewport: { width: 375, height: 720 }, isMobile: true, hasTouch: true } },
+  ],
+})
