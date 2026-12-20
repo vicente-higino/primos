@@ -123,7 +123,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
       {!closed && <FilterGroup label="Situação do pedido" className="max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2 max-[540px]:[&>:last-child]:col-span-full">
         {(["", "late", "new", "preparing", "ready"] as const).map(value =>
           <FilterButton key={value} pressed={status === value} onClick={() => setStatus(value)}
-            className={`min-h-[52px] ${value === "late" && lateCount ? "text-danger" : ""}`}
+            className={`min-h-[52px] ${value === "late" && lateCount ? "text-danger" : value === "ready" && orders.some(o => o.status === "ready") ? "text-ok" : ""}`}
             count={value === "late" ? lateCount : orders.filter(o => fits(o, value)).length}>
             {value === "late" ? "Atrasados" : value ? statusLabels[value] : "Todos"}
           </FilterButton>)}
