@@ -131,3 +131,30 @@ test("courier pay is copied at delivery and the change float is kept for cash or
     assert.equal(await db.managementEvent.count({ where: { action: "Pagamento por entrega" } }), 3)
   } finally { await db.$disconnect() }
 })
+
+test("a courier's own screen acts only on their deliveries and sees no other customers", { skip: !isolated }, async () => {
+  try {
+    await setup()
+    const { courierView } = await import("../server/http/queue.ts")
+    const { listOrders } = await import("../server/orders.ts")
+    await manageCourier({ action: "add", name: "Fábio Fictício" }, audit)
+    await manageCourier({ action: "add", name: "Gil Fictício" }, audit)
+    const [fabio, gil] = await Promise.all(["Fábio Fictício", "Gil Fictício"].map(name => db.courier.findUniqueOrThrow({ where: { name } })))
+    await assert.rejects(manageCourier({ action: "login", courierId: fabio.id, login: "ninguem" }, audit), /não encontrado/)
+    await manageCourier({ action: "login", courierId: fabio.id, login: audit.actor }, audit)
+    const mine = await packedDelivery()
+    const other = await packedDelivery()
+    await step(mine.id, "assign", { courierId: fabio.id })
+    await step(other.id, "assign", { courierId: gil.id })
+    const version = async (orderId: string) => (await db.delivery.findUniqueOrThrow({ where: { orderId } })).version
+    // Departure stays with the dispatcher; another courier's order is refused.
+    await assert.rejects(dispatch({ orderId: mine.id, version: await version(mine.id), action: "depart" }, audit, audit.actor), /não permitida/)
+    await step(mine.id, "depart")
+    await step(other.id, "depart")
+    await assert.rejects(dispatch({ orderId: other.id, version: await version(other.id), action: "deliver", tendered: "999" }, audit, audit.actor), /outro motoboy/)
+    await dispatch({ orderId: mine.id, version: await version(mine.id), action: "fail", reason: "Portão fechado" }, audit, audit.actor)
+    assert.equal((await db.delivery.findUniqueOrThrow({ where: { orderId: mine.id } })).state, "failed")
+    const view = courierView((await listOrders(false)).find(o => o.id === mine.id)!)
+    assert.deepEqual([view.lines, view.stationTasks, view.delivery?.events, view.receipt, view.contactPhone], [[], [], [], undefined, undefined])
+  } finally { await db.$disconnect() }
+})

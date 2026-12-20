@@ -24,6 +24,7 @@ export const catalog = {
   "ingredients.availability": { area: "kitchen", label: "Marcar ingredientes em falta", description: "Marcar ingredientes como esgotados ou disponíveis, o que bloqueia os produtos que dependem deles." },
   "delivery.dispatch": { area: "delivery", label: "Despachar entregas", description: "Atribuir motoboy e registrar saída, entrega, falha e retorno." },
   "delivery.couriers": { area: "delivery", label: "Gerenciar motoboys", description: "Cadastrar motoboys e alterar a disponibilidade." },
+  "delivery.own": { area: "delivery", label: "Registrar as próprias entregas", description: "Tela do motoboy: só as entregas atribuídas ao seu cadastro, para registrar entrega, falha e retorno." },
   "delivery.areas": { area: "delivery", label: "Gerenciar áreas de entrega", description: "Alterar limites, taxas e prazos de entrega." },
   "cash.operate": { area: "cash", label: "Operar o próprio caixa", description: "Abrir, receber e fechar o próprio turno." },
   "cash.allShifts": { area: "cash", label: "Operar todos os caixas", description: "Receber e fechar turnos de outros e ver todo o histórico." },

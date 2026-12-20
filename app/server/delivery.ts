@@ -93,6 +93,12 @@ export async function manageCourier(body: Record<string, unknown>, audit: Actor)
           courier = await tx.courier.update({ where: { id }, data: { payPerDelivery: pay } })
           action = "Pagamento por entrega"
           detail = pay ? "R$ " + pay.toFixed(2) : "Sem valor"
+        } else if (body.action === "login") {
+          const login = typeof body.login === "string" ? body.login.trim() : ""
+          if (login && !await tx.staff.findUnique({ where: { login } })) throw new DeliveryError("Login da equipe não encontrado.")
+          courier = await tx.courier.update({ where: { id }, data: { login: login || null } })
+          action = "Login do motoboy"
+          detail = login || "Sem login"
         } else if (body.action === "archive") {
           if (typeof body.archived !== "boolean") throw new DeliveryError("Operação inválida.")
           if (body.archived && await tx.delivery.count({ where: openWork(id) }))
@@ -118,8 +124,22 @@ export async function manageCourier(body: Record<string, unknown>, audit: Actor)
   }
 }
 
-export function dispatch(body: Record<string, unknown>, audit: Actor) {
-  return db.$transaction(tx => dispatchStep(tx, body, audit))
+/** own: a courier's staff login. Then only that courier's deliver, fail and return steps are allowed. */
+export function dispatch(body: Record<string, unknown>, audit: Actor, own?: string) {
+  return db.$transaction(async tx => {
+    if (own !== undefined) {
+      if (!["deliver", "fail", "return"].includes(String(body.action))) throw new DeliveryError("Ação não permitida na tela do motoboy.")
+      const courier = await tx.courier.findUnique({ where: { login: own } })
+      const job = typeof body.orderId === "string" ? await tx.delivery.findUnique({ where: { orderId: body.orderId } }) : null
+      if (!courier || courier.archivedAt || !job || job.courierId !== courier.id) throw new DeliveryError("Entrega de outro motoboy ou indisponível.")
+    }
+    await dispatchStep(tx, body, audit)
+    // Recheck under the order lock: the delivery may have been reassigned meanwhile.
+    if (own !== undefined) {
+      const job = await tx.delivery.findUniqueOrThrow({ where: { orderId: String(body.orderId) }, include: { courier: true } })
+      if (job.courier?.login !== own) throw new DeliveryError("Entrega de outro motoboy ou indisponível.")
+    }
+  })
 }
 
 /** Assign or dispatch several orders together; one refusal changes none of them. */

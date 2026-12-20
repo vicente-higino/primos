@@ -192,6 +192,7 @@ model Staff {
   legacyRole StaffRole? @map("role")
   roleId Int
   role Role @relation(fields: [roleId], references: [id])
+  courier Courier?
   secretHash String
   enabled Boolean @default(true)
   // Personal counter-approval PIN (Milestone 40), separate from the password.
@@ -323,6 +324,9 @@ model Courier {
   archivedAt DateTime?
   /// What the restaurant pays the courier per completed delivery; copied to each delivery when it is delivered.
   payPerDelivery Decimal? @db.Decimal(14, 2)
+  /// The staff account this courier signs in with on the courier screen (delivery.own).
+  login      String?         @unique
+  staff      Staff?          @relation(fields: [login], references: [login], onDelete: SetNull)
   deliveries Delivery[]
   events     DeliveryEvent[]
 }

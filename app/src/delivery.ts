@@ -6,7 +6,7 @@ export const states = {
   failed: "Tentativa falhou", returned: "Retornou", delivered: "Entregue",
 }
 export type DispatchState = keyof typeof states
-export type Courier = { id: number; name: string; active: boolean; archived?: boolean; pay?: number | null }
+export type Courier = { id: number; name: string; active: boolean; archived?: boolean; pay?: number | null; login?: string | null }
 export type DeliveryInput = {
   manualFee?: boolean
   draft?: import("./addresses.ts").AddressDraft
@@ -30,6 +30,7 @@ export type DeliveryCommand =
   | { action: "rename"; courierId: number; name: string }
   | { action: "archive"; courierId: number; archived: boolean }
   | { action: "pay"; courierId: number; amount: string }
+  | { action: "login"; courierId: number; login: string }
   | { action: "batch"; step: "assign" | "depart"; courierId?: number; orders: { orderId: string; version: number }[] }
   | { action: "assign" | "depart" | "deliver" | "fail" | "return"; orderId: string; version: number;
       courierId?: number; reason?: string; tendered?: string; changeFloat?: string }

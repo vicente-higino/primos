@@ -10,6 +10,12 @@ export function kitchenView(order: RestaurantOrder) {
   return { ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined }
 }
 
+export function courierView(order: RestaurantOrder): RestaurantOrder {
+  const { delivery } = order
+  return { ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined,
+    lines: [], stationTasks: [], delivery: delivery && { ...delivery, events: [], courierPay: undefined } }
+}
+
 export function registerQueue(app: Api) {
   app.on("GET", ["/api/orders", "/api/queue"], async c => {
     const { device: { station: assigned, terminal }, staff, access } = c.var
@@ -19,14 +25,20 @@ export function registerQueue(app: Api) {
       return c.json({ terminal, version, stockVersion })
     }
     const rows = assigned ? await stationQueue(assigned) : await listOrders(terminal === "Delivery")
-    const orders = staff && !access?.["orders.view"] ? rows.filter(o => !o.canceled && (o.status === "new" || o.status === "preparing")).map(kitchenView) : rows
+    // Courier screen: only this courier's open deliveries, without order history, receipts or other customers.
+    const own = staff && !access?.["orders.view"] && access?.["delivery.own"]
+      ? await db.courier.findUnique({ where: { login: staff.login } }) : null
+    const orders = own ? rows.filter(o => !o.canceled && o.status !== "completed" && o.delivery?.courierId === own.id
+        && ["assigned", "dispatched", "failed"].includes(o.delivery.state)).map(courierView)
+      : staff && !access?.["orders.view"] ? rows.filter(o => !o.canceled && (o.status === "new" || o.status === "preparing")).map(kitchenView) : rows
     if (c.req.path === "/api/orders") return c.json(orders)
     const version = assigned || !access?.["orders.view"] ? null : (await db.menuRevision.findFirstOrThrow({
       orderBy: { version: "desc" }, select: { version: true },
     })).version
     const cash = terminal !== "Delivery" && (access?.["cash.operate"] || access?.["cash.allShifts"]) && staff ? await drawer(staff) : null
-    const couriers = access?.["orders.view"] ? (await db.courier.findMany({ orderBy: { name: "asc" } }))
-      .map(({ archivedAt, payPerDelivery, ...courier }) => ({ ...courier, archived: archivedAt !== null, pay: payPerDelivery?.toNumber() ?? null })) : []
+    const couriers = own ? [{ id: own.id, name: own.name, active: own.active }] : access?.["orders.view"] ? (await db.courier.findMany({ orderBy: { name: "asc" } }))
+      .map(({ archivedAt, payPerDelivery, login, ...courier }) => ({ ...courier, archived: archivedAt !== null, pay: payPerDelivery?.toNumber() ?? null,
+        login: access["delivery.couriers"] ? login : undefined })) : []
     const changes = await db.orderCorrection.findMany({
       where: { action: { in: ["cancel", "edit"] }, createdAt: { gt: new Date(Date.now() - 300000) },
         order: assigned ? { stationTasks: { some: { station: assigned } } } : terminal === "Delivery" ? { delivery: { isNot: null } } : {} },

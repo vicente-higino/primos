@@ -1,0 +1,30 @@
+import { createRoot } from "react-dom/client"
+import GlobalStyles from "@mui/material/GlobalStyles"
+import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles"
+import "../../src/index.css"
+import { theme } from "../../src/theme"
+import CourierScreen from "../../src/CourierScreen"
+import { LiveContext } from "../../src/live"
+import fixture from "../../shared/demo-orders.json"
+
+// What the server sends a courier: only their own open deliveries, fictional data.
+const clock = Date.now()
+const at = minutes => new Date(clock + minutes * 60_000).toISOString()
+const stop = (number, state, collection, extra = {}) => ({
+  ...fixture[0], id: "c" + number, number: String(number), customer: "Cliente " + number, orderType: "Delivery", status: "ready", total: 40,
+  lines: [], stationTasks: [],
+  delivery: { phone: "(21) 98888-00" + number, address: "Rua Fictícia, " + number, reference: "Portão azul", collection, fee: 5, arrival: at(15),
+    state, version: 2, courierId: 1, tendered: null, events: [], ...extra },
+})
+const orders = [stop(31, "assigned", "pix"), stop(32, "dispatched", "cash", { tendered: 50, changeFloat: 10 }), stop(33, "failed", "card", { arrival: at(-4) })]
+
+createRoot(document.getElementById("root")).render(
+  <StyledEngineProvider enableCssLayer>
+    <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
+    <ThemeProvider theme={theme}>
+      <LiveContext.Provider value={{ online: true, clock, couriers: [{ id: 1, name: "Ana Teste", active: true }] }}>
+        <CourierScreen orders={orders} />
+      </LiveContext.Provider>
+    </ThemeProvider>
+  </StyledEngineProvider>,
+)

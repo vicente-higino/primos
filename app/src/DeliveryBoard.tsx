@@ -58,6 +58,8 @@ function CourierRow({ courier, jobs, manage, online, receive }: { courier: Couri
   const { busy, error, save } = useDispatch()
   const [renaming, setRenaming] = useState(false)
   const [pricing, setPricing] = useState(false)
+  const [linking, setLinking] = useState(false)
+  const [login, setLogin] = useState(courier.login ?? "")
   const [pay, setPay] = useState(courier.pay ? courier.pay.toFixed(2).replace(".", ",") : "")
   const today = jobs.filter(o => o.delivery.courierId === courier.id && o.delivery.state === "delivered")
   const earned = today.reduce((sum, o) => sum + Math.round((o.delivery.courierPay ?? 0) * 100), 0)
@@ -86,6 +88,7 @@ function CourierRow({ courier, jobs, manage, online, receive }: { courier: Couri
         {courier.active ? "Marcar indisponível" : "Marcar disponível"}</Button>
       {!renaming && <Button disabled={!online || busy} onClick={() => setRenaming(true)}>Renomear</Button>}
       {!pricing && <Button disabled={!online || busy} onClick={() => setPricing(true)}>{courier.pay ? "Por entrega · " + money(courier.pay) : "Valor por entrega"}</Button>}
+      {!linking && <Button disabled={!online || busy} onClick={() => setLinking(true)}>{courier.login ? "Login · " + courier.login : "Ligar login"}</Button>}
       {!courier.active && !open && !renaming && <div className="mt-2 grid border-0 border-t border-dashed border-rule pt-3">
         <Button color="error" disabled={!online || busy} onClick={() => void save({ action: "archive", courierId: courier.id, archived: true })}>Arquivar</Button>
       </div>}</>}
@@ -97,6 +100,15 @@ function CourierRow({ courier, jobs, manage, online, receive }: { courier: Couri
       <Field className="min-w-0 flex-1 max-[560px]:basis-full" label="Novo nome" value={name} onChange={e => setName(e.target.value)} required input={{ maxLength: 60 }} />
       <Button type="button" onClick={() => { setRenaming(false); setName(courier.name) }}>Cancelar</Button>
       <Button type="submit" variant="contained" color="primary" disabled={!online || busy || !name.trim() || name.trim() === courier.name}>Salvar nome</Button>
+    </form>}
+    {linking && <form className="col-span-full flex flex-wrap items-end gap-2" onSubmit={async e => {
+      e.preventDefault()
+      if (await save({ action: "login", courierId: courier.id, login })) setLinking(false)
+    }}>
+      <Field className="min-w-0 flex-1 max-[560px]:basis-full" label="Login da equipe" value={login} onChange={e => setLogin(e.target.value)}
+        input={{ maxLength: 60, autoCapitalize: "none", autoComplete: "off" }} />
+      <Button type="button" onClick={() => setLinking(false)}>Cancelar</Button>
+      <Button type="submit" variant="contained" color="primary" disabled={!online || busy || login.trim() === (courier.login ?? "")}>Salvar login</Button>
     </form>}
     {pricing && <form className="col-span-full flex flex-wrap items-end gap-2" onSubmit={async e => {
       e.preventDefault()

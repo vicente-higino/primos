@@ -23,6 +23,7 @@ import type { Menu } from "./catalog"
 import OrdersBoard from "./OrdersBoard"
 import { money, stationNames, sourceLabels, typeLabels } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
+import CourierScreen from "./CourierScreen"
 import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { ApiError, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, getServerHealth, hasDeviceToken, pairDevice, resetDemoOrders } from "./api"
@@ -222,7 +223,8 @@ function Workspace() {
     <Page>
       {!online && <Notice severity="error">{apiError}</Notice>}
       {updates()}
-      {access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
+      {access["delivery.own"] ? <CourierScreen orders={activeOrders} />
+        : access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
         : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}
       <PageFooter />
     </Page>
