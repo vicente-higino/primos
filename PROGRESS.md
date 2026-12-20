@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Browser testing, 2026-12-20.** AGENTS.md now requires the project's own Playwright installation for all browser tests.
+
 **Pedidos, 2026-12-20.** Ready tickets lead the queue with a green left border. Unidentified tables show the order number alone. Clicking or tapping a ticket opens its details in the queue and history. The existing payment and edit actions remain separate. Queue tests, frontend type checks, targeted lint and Playwright Chromium checks passed with desktop mouse and emulated phone touch. Run `npm run test:browser` in `app` after the browser setup in README. The fixture uses fictional data and stubbed actions. Live payment, delivery data and physical devices remain for on-site review.
 
 **Milestone 52 — Linked groups with per-product quantities and defaults** is software verified. Restaurant menu revision 80 preselects regular beef for all eight burgers. The owner will restart the API and refresh screens before sales, then review a single and a double on site.

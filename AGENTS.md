@@ -35,6 +35,8 @@
 
 ## Development workflow
 
+- Always use this project's Playwright installation (`@playwright/test` in `app/package.json`) for browser tests. Run `npm run test:browser` from `app/`. If dependencies or browsers are missing, follow the setup in `README.md`. Never use a global Playwright installation, a temporary copy or another project's dependencies.
+
 - Make one coherent, reviewable change at a time. Commit each completed milestone with a clear conventional commit message; do not bundle unrelated modules into one large commit.
 - Update `PROGRESS.md` in the same commit as the work it describes. Keep the next milestone and known limits current.
 - Plan for the five-hour usage limit. Check available usage indicators before long tasks and at each checkpoint. If the remaining allowance is unavailable, track elapsed time and save progress frequently. Usage can run out before five hours elapse.
