@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { StrictMode, useState } from "react"
+import { useHistoryView } from "../../src/navigation"
 import { createRoot } from "react-dom/client"
 import GlobalStyles from "@mui/material/GlobalStyles"
 import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles"
@@ -8,16 +9,18 @@ import { Connection, Operator, Page, TopBar, ViewNav } from "../../src/Shell"
 import { Brand } from "../../src/ui"
 import PinButton from "../../src/PinDialog"
 
-// A fictional manager who sees every view. ?views=3 trims the list, ?state=offline changes the connection.
+// A fictional manager who sees every view. ?views=3 trims the list, ?state=offline changes the connection,
+// ?tall=1 makes each view long enough to scroll.
 const params = new URLSearchParams(location.search)
 const all = [
   { view: "orders", label: "Pedidos" }, { view: "kitchen", label: "Cozinha" }, { view: "delivery", label: "Entregas" },
   { view: "cash", label: "Caixa" }, { view: "menu", label: "Cardápio" }, { view: "stock", label: "Estoque" }, { view: "manager", label: "Gestão" },
 ]
 const views = all.slice(0, Number(params.get("views") ?? all.length))
+const paths = Object.fromEntries(all.map(v => [v.view, v.label.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase()]))
 
 function Fixture() {
-  const [active, setActive] = useState("orders")
+  const [active, setActive] = useHistoryView(paths, "orders", true)
   const [loggedOut, setLoggedOut] = useState(false)
   return <>
     <TopBar>
@@ -26,13 +29,15 @@ function Fixture() {
       <Connection state={params.get("state") ?? "online"} />
       <Operator name="ana.teste" role="Gerente" logout={() => setLoggedOut(true)}><PinButton /></Operator>
     </TopBar>
-    <Page><h1>{all.find(v => v.view === active).label}</h1>{loggedOut && <p>Saiu</p>}</Page>
+    <Page><h1>{all.find(v => v.view === active).label}</h1>{loggedOut && <p>Saiu</p>}
+      {params.has("tall") && Array.from({ length: 80 }, (_, i) => <p key={i}>Linha {i + 1}</p>)}</Page>
   </>
 }
 
-createRoot(document.getElementById("root")).render(
+// StrictMode, as in main.tsx: under the Vite dev server effects mount twice, which history entries must survive.
+createRoot(document.getElementById("root")).render(<StrictMode>
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
     <ThemeProvider theme={theme}><Fixture /></ThemeProvider>
   </StyledEngineProvider>
-)
+</StrictMode>)

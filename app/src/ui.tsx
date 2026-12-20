@@ -1,5 +1,6 @@
-import { useId, type DialogHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react"
+import { useCallback, useId, useRef, type DialogHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react"
 import { openDialog } from "./dialog"
+import { useBackCancels } from "./navigation"
 import Button, { type ButtonProps } from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import NativeSelect, { type NativeSelectProps } from "@mui/material/NativeSelect"
@@ -168,12 +169,19 @@ const modalVariants = {
 
 /**
  * Native modal dialog. openDialog keeps fields visible above the on-screen keyboard and
- * closes on a backdrop tap; Escape fires onCancel.
+ * closes on a backdrop tap; Escape and Back fire onCancel.
  * The browser sends Escape only to the topmost dialog, but React would pass its cancel event on to a dialog
  * that contains this one and close that too; it stops here.
  */
 export function Modal({ variant = "card", className = "", children, onCancel, onClose, ...props }: ModalProps) {
-  return <dialog ref={openDialog} {...props} onCancel={event => { event.stopPropagation(); onCancel?.(event) }}
+  const dialog = useRef<HTMLDialogElement>(null)
+  // Back (touch gesture, mouse button, Alt+←) cancels the dialog like Escape.
+  useBackCancels(dialog)
+  const attach = useCallback((element: HTMLDialogElement | null) => {
+    dialog.current = element
+    return openDialog(element)
+  }, [])
+  return <dialog ref={attach} {...props} onCancel={event => { event.stopPropagation(); onCancel?.(event) }}
     // The close event comes after the fact. React development mode detaches and reattaches the ref, so openDialog
     // closes and reopens the dialog at once; its late close event finds the dialog open again and is not a real close.
     onClose={event => { if (!event.currentTarget.open) onClose?.(event) }}

@@ -65,3 +65,57 @@ test("connection state stays readable on narrow screens", async ({ page, hasTouc
   await page.goto("/tests/browser/shell.html?state=offline")
   await expect(page.getByRole("status").getByText(hasTouch ? "Sem servidor" : "Servidor indisponível", { exact: true })).toBeVisible()
 })
+
+test("Back and Forward move between views, close dialogs first and keep each scroll position", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.goto("/tests/browser/shell.html?tall=1")
+  const nav = page.getByRole("navigation", { name: "Visualização" })
+  const heading = page.getByRole("heading", { level: 1 })
+  const scrollY = () => page.evaluate(() => scrollY)
+  await expect(page).toHaveURL(/#\/pedidos$/)
+
+  await activate(nav.getByRole("button", { name: "Caixa" }))
+  await expect(page).toHaveURL(/#\/caixa$/)
+  await page.evaluate(() => scrollTo(0, 900))
+  await expect.poll(scrollY).toBe(900)
+  // A tap would first scroll the phone header back into view; this step is about history, so click in place.
+  await nav.getByRole("button", { name: "Gestão" }).dispatchEvent("click")
+  await expect(heading).toHaveText("Gestão")
+  await expect.poll(scrollY).toBe(0)
+
+  await page.goBack()
+  await expect(heading).toHaveText("Caixa")
+  await expect(nav.getByRole("button", { name: "Caixa" })).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(scrollY).toBe(900)
+  await page.goForward()
+  await expect(heading).toHaveText("Gestão")
+  await expect.poll(scrollY).toBe(0)
+
+  // A reload stays on the view and its scroll position.
+  await page.evaluate(() => scrollTo(0, 500))
+  await page.reload()
+  await expect(heading).toHaveText("Gestão")
+  await expect.poll(scrollY).toBe(500)
+
+  // Back closes an open dialog and stays on the view; the next Back leaves it.
+  const account = page.locator("header").getByRole("button", { name: /ana\.teste/ })
+  const pin = page.getByRole("dialog", { name: "PIN de aprovação" })
+  await activate(account)
+  await activate(page.getByRole("group", { name: "Conta" }).getByRole("button", { name: "PIN" }))
+  await expect(pin).toBeVisible()
+  await page.goBack()
+  await expect(pin).toBeHidden()
+  await expect(heading).toHaveText("Gestão")
+  await expect(page).toHaveURL(/#\/gestao$/)
+
+  // A dialog closed by its own button leaves no extra step behind.
+  await activate(page.getByRole("group", { name: "Conta" }).getByRole("button", { name: "PIN" }))
+  await expect(pin).toBeVisible()
+  await activate(pin.getByRole("button", { name: "Cancelar" }))
+  await expect(pin).toBeHidden()
+  await page.goBack()
+  await expect(heading).toHaveText("Caixa")
+  await page.goBack()
+  await expect(heading).toHaveText("Pedidos")
+  await expect(page).toHaveURL(/#\/pedidos$/)
+})

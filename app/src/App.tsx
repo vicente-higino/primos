@@ -42,6 +42,7 @@ import { Brand, ChoiceGroup, Field, Modal, ScreenCard, SelectField } from "./ui"
 import { actionLine, entryForm, reviewContent } from "./styles"
 import { Connection, Notice, Operator, Page, PageFooter, TerminalTitle, TopBar, ViewNav, type ConnectionState, type NavItem } from "./Shell"
 import KitchenDisplay from "./KitchenDisplay"
+import { useHistoryView } from "./navigation"
 
 function createLocalId(): string {
   return typeof crypto.randomUUID === "function"
@@ -120,6 +121,8 @@ function DevicePairing({ onPaired }: { onPaired: () => void }) {
 // Most frequent first. Totem stays available on general screens for orders keyed in on behalf of the kiosk.
 const channels = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk"] as const
 const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
+// Addresses of the workspace views, as in #/caixa.
+const viewPaths = { orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", manager: "gestao" } as const
 
 function App() {
   const [paired, setPaired] = useState(hasDeviceToken)
@@ -146,7 +149,7 @@ function Workspace() {
   }, [doneMessage])
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
-  const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu" | "manager" | "delivery" | "stock">("orders")
+  const [activeView, setActiveView] = useHistoryView(viewPaths, "orders", !terminal && !assigned)
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [book, setBook] = useState(false)
   const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
@@ -400,7 +403,7 @@ function Workspace() {
       <TopBar terminal={!!terminal}>
         <Brand />
         {terminal ? <TerminalTitle>{terminalLabels[terminal]}</TerminalTitle>
-          : <ViewNav items={views} active={activeView} select={setActiveView} />}
+          : <ViewNav items={views} active={views.some(item => item.view === activeView) ? activeView : "orders"} select={setActiveView} />}
         {terminal && <FullscreenButton />}
         <Connection state={connection} />
         {operator}
