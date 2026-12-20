@@ -83,14 +83,18 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const title = [`#${order.number}`, identification(order)].filter(Boolean).join(" ")
   const channel = <>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</>
   const status = <strong className={stateTone[order.status]}>{order.canceled ? "Cancelado" : order.delivery && ready ? states[order.delivery.state] : statusLabels[order.status]}</strong>
-  const payment = order.canceled ? "Cancelado" : order.receipt && order.receipt.remaining < order.total ? "Reembolsado " + money(order.total - order.receipt.remaining) : order.paid ? "Pago" : closed ? "Sem recebimento" : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"
-  const paymentLabel = !closed && !order.paid && !order.receipt
-    ? <span className="inline-block rounded bg-amber-100 px-2 py-0.5 font-bold text-warning">{payment}</span>
-    : payment
+  const paymentLabel = order.canceled ? "Cancelado"
+    : order.receipt && order.receipt.remaining < order.total ? "Reembolsado " + money(order.total - order.receipt.remaining)
+    : closed && !order.paid ? "Sem recebimento"
+    : <span className={`inline-block rounded px-2 py-0.5 font-bold ${order.paid ? "bg-green-100 text-ok" : "bg-amber-100 text-warning"}`}>
+      {order.paid ? "Pago" : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}
+    </span>
   const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
     {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
   </div>)
-  const orderActions = <>
+  const paymentActions = <>
+    {!handoff && !closed && !order.paid && canCollect(order.delivery) && receive &&
+      <Button disabled={!online} onClick={() => { close(); receive(order.id) }}>Receber</Button>}
     {handoff && !order.paid && receive && <Button variant="contained" color="primary" disabled={!online}
       onClick={() => { close(); receive(order.id, true) }}>Receber e finalizar</Button>}
     {handoff && order.paid && <Button variant="contained" color="primary" disabled={!online || saving} onClick={async () => {
@@ -98,7 +102,6 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
       setSaving(true)
       try { await finish(order.id) } finally { setSaving(false) }
     }}>{saving ? "Finalizando…" : "Finalizar pedido"}</Button>}
-    {canEditOrder(order, access) && <Button disabled={!online || saving} onClick={() => { close(); correct(order, "edit") }}>Editar pedido</Button>}
   </>
   return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
     data-preparing={order.status === "preparing" && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_165px_minmax(110px,.7fr)] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
@@ -122,12 +125,11 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     {!ready && <div className="text-[.9em] text-muted max-[1000px]:col-span-full border-0 border-dashed max-[1000px]:border-t max-[1000px]:border-rule max-[1000px]:pt-1.5">
       {!closed && stations}
     </div>}
-    <div className={`grid grid-cols-[repeat(auto-fit,minmax(min(160px,100%),1fr))] gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5 ${ready ? "min-[1000px]:col-span-2" : ""}`}>
-      {!handoff && !closed && !order.paid && canCollect(order.delivery) && receive && <Button disabled={!online} onClick={() => receive(order.id)}>Receber</Button>}
+    <div className={`grid grid-cols-[repeat(auto-fit,minmax(min(160px,100%),1fr))] gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5 ${ready ? "min-[1000px]:col-span-2 min-[1000px]:[&>button:only-child]:w-[220px] min-[1000px]:[&>button:only-child]:justify-self-end" : ""}`}>
+      {paymentActions}
       {!closed && ready && order.delivery && <Button onClick={openDelivery}>Ver em Entregas</Button>}
-      {orderActions}
     </div>
-    <div className="text-right text-[1.14rem] max-[1000px]:self-center"><strong>{money(order.total)}</strong><small className={`${detail} ${order.paid ? "text-ok" : ""}`}>{paymentLabel}</small></div>
+    <div className="text-right text-[1.14rem] max-[1000px]:self-center"><strong>{money(order.total)}</strong><small className={detail}>{paymentLabel}</small></div>
     <button type="button" aria-haspopup="dialog" aria-label={`Detalhes do pedido ${order.number}`} onClick={() => setExpanded(true)}
       className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2" />
     {expanded && <Modal aria-label={`Pedido ${order.number}`} onClose={close} onCancel={close} variant="panel"
@@ -162,7 +164,8 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
         </div>
       </div>
       <footer className="sticky bottom-0 grid grid-cols-[repeat(auto-fit,minmax(min(160px,100%),1fr))] gap-2 border-t border-rule bg-white px-4 py-3 empty:hidden [&_button]:min-h-[52px]">
-        {orderActions}
+        {paymentActions}
+        {canEditOrder(order, access) && <Button disabled={!online || saving} onClick={() => { close(); correct(order, "edit") }}>Editar pedido</Button>}
       </footer>
     </Modal>}
   </article>

@@ -26,9 +26,17 @@ test("Pedidos prioritizes ready tickets and keeps actions separate from details"
   await activate(dialog.getByRole("button", { name: "Fechar" }))
   await activate(first.getByText("Receber e finalizar"))
   await expect(page).toHaveTitle("payment ready")
-  await activate(first.getByText("Editar pedido"))
-  await expect(page).toHaveTitle("edit ready")
+  await expect(page.getByRole("button", { name: "Editar pedido" })).toHaveCount(0)
   await expect(dialog).toBeHidden()
+
+  const preparing = page.getByRole("article").last()
+  await expect(preparing.getByRole("button", { name: "Receber" })).toBeVisible()
+  const details = preparing.getByRole("button", { name: /Detalhes/ })
+  const heading = { position: { x: 35, y: 28 } }
+  await (hasTouch ? details.tap(heading) : details.click(heading))
+  await activate(dialog.getByRole("button", { name: "Receber", exact: true }))
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveTitle(/^collect /)
 
   await first.getByRole("button", { name: /Detalhes/ }).press("Enter")
   await expect(dialog).toBeVisible()
@@ -41,7 +49,7 @@ test("Pedidos prioritizes ready tickets and keeps actions separate from details"
 })
 
 for (const paid of [false, true]) {
-  test(`Pedidos offers editing and handoff on the ticket and in details (paid=${paid})`, async ({ page, hasTouch }) => {
+  test(`Pedidos highlights payment and keeps editing in details (paid=${paid})`, async ({ page, hasTouch }) => {
     const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
     await page.goto("/tests/browser/orders.html?scenario=" + (paid ? "paid" : "unpaid"))
     const ticket = page.getByRole("article").first()
@@ -53,14 +61,19 @@ for (const paid of [false, true]) {
     const price = ticket.getByText(/R\$/)
     const payment = ticket.getByText(paid ? "Pago" : "A receber", { exact: true })
     await expect(payment).toBeVisible()
-    if (paid) await expect(payment).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
-    else await expect(payment).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+    await expect(payment).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+    await expect(payment).toHaveCSS("font-weight", "700")
+    const background = await payment.evaluate(el => getComputedStyle(el).backgroundColor)
+    if (paid) {
+      await expect(payment).toHaveCSS("color", await ticket.getByText("Pronto").evaluate(el => getComputedStyle(el).color))
+      await expect(page.getByText("A receber", { exact: true })).not.toHaveCSS("background-color", background)
+    }
     expect(await handoff.evaluate(el => el.getBoundingClientRect().right)).toBeLessThan(
       await price.evaluate(el => el.getBoundingClientRect().left))
     const heading = { position: { x: 35, y: 28 } }
     const openDetails = () => hasTouch ? details.tap(heading) : details.click(heading)
     await openDetails()
-    if (!paid) await expect(dialog.getByText("A receber", { exact: true })).toHaveCSS("font-weight", "700")
+    await expect(dialog.getByText(paid ? "Pago" : "A receber", { exact: true })).toHaveCSS("background-color", background)
     await activate(dialog.getByRole("button", { name: "Editar pedido" }))
     await expect(dialog).toBeHidden()
     await expect(page).toHaveTitle("edit ready")

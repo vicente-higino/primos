@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Pedidos payment actions, 2026-12-20.** Pago now has a green highlight matching the amber A receber treatment in tickets and details. Receber is available in both places when collection is allowed. Ready counter orders keep Receber e finalizar or Finalizar pedido. Editar pedido is now in details only. Frontend type checks, targeted lint and twelve project Playwright tests passed with fictional orders and stubbed callbacks on desktop and emulated phone. Live collection and physical devices were not tested in this change.
+
 **Pedidos alignment and payment reminders, 2026-12-20.** All tickets share the status column and show actions before the right-aligned total. Open orders awaiting payment show an amber label in the queue and details. Frontend type checks, targeted lint and all twelve Playwright checks passed with fictional orders on desktop and emulated phone. Physical screens remain unverified.
 
 **Pedidos filters, 2026-12-20.** Each selected status uses its own darker background with white text. Todos and the history day filters use muted gray-green. Frontend type checks, targeted lint and twelve Playwright checks passed on desktop and emulated phone, including selecting all five queue filters.
