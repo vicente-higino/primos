@@ -42,6 +42,7 @@
 - Recheck status and review the staged diff before committing. Stage only your own files or hunks. Preserve concurrent entries in `PROGRESS.md`. At handoff, update the claim to paused, blocked or complete and report the branch, commits, checks and remaining work. Leave other agents' branches and worktrees intact.
 
 - After committing and verifying the task, merge your branch into the local default branch (currently `master`). Confirm the target with `git symbolic-ref --short refs/remotes/origin/HEAD`. Coordinate with the owner of its checkout, review incoming commits and check for overlapping edits before merging. If integration would disturb other work, keep the branch and report the blocker. Verify the merged result before marking the task complete. Push only when requested.
+- Always clean up after a merged and verified task: remove your own worktree with `git worktree remove`, delete the merged branch with `git branch -d` and unset its `branch.<name>.description` claim. If you linked `node_modules` or `generated` into the worktree, delete those links first so removal cannot touch the main checkout. Never remove other agents' worktrees or branches. Keep a worktree only when its branch is blocked or unmerged, and say so in the handoff.
 
 ## Development workflow
 
