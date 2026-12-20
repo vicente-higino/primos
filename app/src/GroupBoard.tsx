@@ -5,7 +5,7 @@ import { normalize } from "./search"
 import type { Menu, MenuItem, Option } from "./catalog"
 import GroupEditor, { type Use } from "./GroupEditor"
 import ExtrasEditor from "./ExtrasEditor"
-import { groupLimits, optionPrices } from "./menuGroups"
+import { groupLimitParts, optionPrices } from "./menuGroups"
 import { usesHalves } from "./recipes"
 import { stationNames } from "./ticketLabels"
 import { ChoiceGroup, Summary } from "./ui"
@@ -26,6 +26,19 @@ function range(entry: Pick<Entry, "options" | "prices" | "halves">) {
   if (entry.prices.some(list => optionPrices({ label: "", options: list }) !== optionPrices({ label: "", options: entry.prices[0] }))) return " · Preços diferentes por produto"
   const prices = entry.options.map(o => o.price), low = Math.min(...prices), high = Math.max(...prices)
   return " · " + (low === high ? money(low) : money(low) + " a " + money(high)) + (entry.halves ? " por metade" : "")
+}
+
+/** Keep product order within each set of shared serving sizes and extra charges. */
+function productRows(entry: Entry) {
+  const rows = new Map<string, { label: string; detail?: string; items: MenuItem[] }>()
+  for (const { group, item } of entry.uses ?? []) {
+    const parts = groupLimitParts(group)
+    const key = parts.join(" · ")
+    const row = rows.get(key)
+    if (row) row.items.push(item)
+    else rows.set(key, { label: parts[0], detail: parts[1], items: [item] })
+  }
+  return [...rows]
 }
 
 function groupEntries(items: MenuItem[]): Entry[] {
@@ -108,22 +121,38 @@ export default function GroupBoard({ menu, online, open }: {
       const { key, title, summary, options, linked, products, uses } = entry
       const hits = found(entry)
       const name = uses ? "grupo " + title : "adicionais"
-      const limits = uses?.map(u => groupLimits(u.group))
-      const varied = new Set(limits).size > 1
-      return <article key={key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[760px]:grid-cols-1 max-[660px]:px-1">
-        <div>
-          <strong>{title}</strong>{linked && <span className="ml-2 rounded bg-[#eef3f8] px-1.5 py-0.5 text-[.85rem] font-semibold">Vinculado · {products.length}</span>}
-          <small className="block text-muted">{limits && (varied ? "Quantidades por produto" : limits[0]) + " · "}{summary}{range(entry)}</small>
+      const rows = productRows(entry)
+      const varied = rows.length > 1
+      const compact = !varied && products.length <= 3
+      const productGrid = "grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-2 min-[1024px]:grid-cols-5"
+      const productButton = (item: MenuItem) => <Button key={item.id} type="button" className="min-h-12 min-w-0 px-2 [overflow-wrap:anywhere]" disabled={!online}
+        aria-label={`Editar ${name} em ${item.name}`} onClick={() => open(item, uses ? title : "")}>
+        {item.name}{item.availability === "archived" && " (arquivado)"}
+      </Button>
+      return <article key={key} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-0 border-b border-solid border-rule p-4 [overflow-wrap:anywhere] max-[660px]:px-1 ${compact ? "min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : ""}`}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <strong className="text-[1.1rem]">{title}</strong>{linked && <span className="rounded bg-[#eef3f8] px-1.5 py-0.5 text-[.85rem] font-semibold">Vinculado · {products.length}</span>}
+        </div>
+        <Button type="button" variant="contained" color="primary" className="col-[-2/-1] row-start-1 min-h-12 max-[660px]:px-2.5 min-[660px]:row-span-2" disabled={!online}
+          aria-label={"Editar " + name + (linked ? "" : " de " + products[0].name)} onClick={() => setEditing(key)}>{uses ? "Editar grupo" : "Editar adicionais"}</Button>
+        <div className="col-start-1 row-start-2 max-[660px]:col-span-full">
+          <small className="block text-muted">{rows.length === 1 && rows[0][0] + " · "}{summary}{range(entry)}</small>
           <small className="block">{options.map(o => o.label).join(" · ")}</small>
           {hits.length > 0 && <small className="block font-semibold text-ok">Encontrado em: {hits.slice(0, 6).join(", ")}{hits.length > 6 && " e mais " + (hits.length - 6)}</small>}
         </div>
-        <div className="flex flex-wrap gap-2 max-[760px]:justify-start">
-          <Button type="button" variant="contained" color="primary" className="min-h-12" disabled={!online}
-            aria-label={"Editar " + name + (linked ? "" : " de " + products[0].name)} onClick={() => setEditing(key)}>{uses ? "Editar grupo" : "Editar adicionais"}</Button>
-          {products.map((item, i) => <Button key={item.id} type="button" className="min-h-12 flex-col gap-0" disabled={!online} aria-label={`Editar ${name} em ${item.name}`}
-            onClick={() => open(item, uses ? title : "")}>{item.name}{item.availability === "archived" && " (arquivado)"}
-            {varied && <small className="font-normal">{limits?.[i]}</small>}</Button>)}
-        </div>
+        {varied ? rows.map(([limits, row]) =>
+          <div key={limits} role="group" aria-label={limits} className="col-span-full grid items-center gap-x-4 gap-y-2 pt-2 min-[760px]:grid-cols-[220px_minmax(0,1fr)]">
+            <div className="flex flex-wrap items-baseline gap-x-2 min-[760px]:block">
+              <strong>{row.label}</strong>
+              {row.detail && <small className="block text-muted">{row.detail}</small>}
+            </div>
+            <div className={productGrid}>{row.items.map(productButton)}</div>
+          </div>
+        ) : <div className={compact
+          ? "flex flex-wrap gap-2 max-[900px]:col-span-full max-[900px]:pt-2 max-[900px]:[&>button]:flex-[1_1_128px] min-[900px]:col-start-2 min-[900px]:row-span-2 min-[900px]:row-start-1 min-[900px]:justify-end min-[900px]:[&>button]:min-w-[136px]"
+          : `col-span-full pt-2 ${productGrid}`}>
+          {products.map(productButton)}
+        </div>}
       </article>
     })}
     {editingEntry?.uses && <GroupEditor key={editingEntry.key} uses={editingEntry.uses} menu={menu} online={online} close={() => setEditing(null)} />}

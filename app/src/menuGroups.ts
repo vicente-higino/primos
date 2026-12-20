@@ -13,12 +13,16 @@ export function editedDefault(label: string | undefined, before: Option[], after
   return next?.label.trim() || undefined
 }
 
-export function groupLimits(group: Group) {
-  if (group.halves) return "Meio a meio"
+export function groupLimitParts(group: Group): [string, string?] {
+  if (group.halves) return ["Meio a meio"]
   const min = group.min ?? 1, max = group.max ?? 1
-  if (group.extraPrice === undefined) return min + " a " + max
+  if (group.extraPrice === undefined) return [min + " a " + max]
   const included = group.defaultLabel ? min + "× " + group.defaultLabel : min + (min === 1 ? " incluso" : " inclusos")
-  return included + (max > min ? " · até " + max + " · +" + money(group.extraPrice) + " cada extra" : "")
+  return max > min ? [included, "até " + max + " · +" + money(group.extraPrice) + " por extra"] : [included]
+}
+
+export function groupLimits(group: Group) {
+  return groupLimitParts(group).join(" · ")
 }
 
 /** A free name for a copy: “Molho (cópia)”, then “Molho (cópia 2)”. */
