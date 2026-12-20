@@ -24,7 +24,7 @@ const detail = "block text-[.92rem] text-muted"
 const filterTone = {
   "": { tone: "muted", className: "bg-kitchen text-muted" },
   late: { tone: "danger", className: "bg-danger/10 text-danger" },
-  new: { tone: "violet", className: "bg-violet-100 text-violet-800" },
+  new: { tone: "new", className: "bg-new/10 text-new" },
   preparing: { tone: "info", className: "bg-info/10 text-info" },
   ready: { tone: "ok", className: "bg-ok/10 text-ok" },
 } as const
@@ -87,7 +87,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const channel = <>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</>
   const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
   const status = <>
-    <strong className={order.status === "new" && !closed ? "text-violet-800" : stateTone[order.status]}>
+    <strong className={order.status === "new" && !closed ? "text-new" : stateTone[order.status]}>
       {order.canceled ? "Cancelado" : minutes !== undefined ? `${statusLabels[order.status]} há ${minutes}\u00a0min` : dispatch ?? statusLabels[order.status]}
     </strong>
     {dispatch && waited !== undefined && <small className={detail}>{dispatch}</small>}
@@ -118,7 +118,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     data-new={order.status === "new" && !closed && !late || undefined}
     data-preparing={order.status === "preparing" && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_190px_120px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
-    data-new:border-l-[6px] data-new:border-l-violet-800 data-new:pl-[14px] max-[1000px]:data-new:pl-2
+    data-new:border-l-[6px] data-new:border-l-new data-new:pl-[14px] max-[1000px]:data-new:pl-2
     data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
     data-late:border-l-[6px] data-late:border-l-danger data-late:pl-[14px]
     data-preparing:border-l-[6px] data-preparing:border-l-info data-preparing:pl-[14px] max-[1000px]:data-preparing:pl-2

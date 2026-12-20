@@ -58,6 +58,8 @@ Build, lint, 48 unit tests, 28 browser checks and four live Playwright checks pa
 
 **Pedidos status colors, 2026-12-20.** Tickets and details show a single green “Pronto há N min” when the ready time is known. At ten minutes the border turns amber while the text stays green. Novo uses violet for the filter, label and left border. Late tickets retain red borders. Frontend type checks, targeted lint, seven queue tests and twelve Playwright checks passed with desktop mouse and emulated phone touch.
 
+**Novo in plum, 2026-12-20 (owner request).** The owner found the violet ugly. Novo now uses a muted plum `--color-new` (#74325e, 8.9:1 on white) for the filter, label and left border, in line with the terracotta, teal and forest tones; the `violet` pressed tone became `new`. The status-colour Playwright check passed with desktop mouse and emulated phone touch; not seen on physical screens.
+
 **Pedidos collection buttons, 2026-12-20.** Receber and Receber e finalizar use solid green backgrounds with white text on tickets and in details. Finalizar pedido stays red. Frontend type checks, targeted lint and twelve Playwright checks passed on desktop and emulated phone, including both handoff colors.
 
 **Pedidos button alignment, 2026-12-20.** Receber, Receber e finalizar and Finalizar pedido share a right-aligned column immediately before the total. In details the payment action sits to the right of Editar pedido. Frontend type checks, targeted lint and twelve Playwright checks passed on desktop and emulated phone, including button placement.

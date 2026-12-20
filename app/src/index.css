@@ -23,6 +23,8 @@
   --color-kitchen: #edf0eb;
   --color-chip: #f1f3ef;
   --color-pressed: #273129;
+  /* Novo orders: muted plum that sits with the terracotta and forest tones. */
+  --color-new: #74325e;
   --font-brand: "Arial Black", Arial, sans-serif;
 }
 
