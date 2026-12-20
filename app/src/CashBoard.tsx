@@ -27,7 +27,7 @@ function Amount({ label, value, update }: { label: string; value: string; update
     input={{ inputMode: "decimal", maxLength: 15 }} error={invalid} hint={invalid && "Use reais e até duas casas decimais."} />
 }
 
-function Payment({ order, shiftId, submit, couriers }: { couriers: Courier[]; order: RestaurantOrder; shiftId: number; submit: Submit }) {
+function Payment({ order, shiftId, submit, couriers, finishing }: { couriers: Courier[]; order: RestaurantOrder; shiftId: number; submit: Submit; finishing?: boolean }) {
   const job = order.delivery
   if (job && job.collection !== "prepaid" && job.state === "delivered" && job.courierId) {
     const { collection, courierId, tendered } = job
@@ -41,10 +41,10 @@ function Payment({ order, shiftId, submit, couriers }: { couriers: Courier[]; or
       <Button type="submit" variant="contained" color="primary">Confirmar acerto · {money(order.total)}</Button>
     </form>
   }
-  return <CounterPayment order={order} shiftId={shiftId} submit={submit} />
+  return <CounterPayment order={order} shiftId={shiftId} submit={submit} finishing={finishing} />
 }
 
-function CounterPayment({ order, shiftId, submit }: { order: RestaurantOrder; shiftId: number; submit: Submit }) {
+function CounterPayment({ order, shiftId, submit, finishing }: { order: RestaurantOrder; shiftId: number; submit: Submit; finishing?: boolean }) {
   const [method, setMethod] = useState<Method>(order.preferredMethod ?? "cash")
   const [received, setReceived] = useState("")
   const tendered = cents(received)
@@ -67,7 +67,7 @@ function CounterPayment({ order, shiftId, submit }: { order: RestaurantOrder; sh
       </FilterGroup>
       {tendered !== null && <div role="status" className={ledgerLine}><b>{change < 0 ? "Falta" : "Troco"}</b><strong>{money(Math.abs(change) / 100)}</strong></div>}
     </> : <p>Confirme o recebimento {method === "pix" ? "no banco" : "na maquininha"} antes de registrar.</p>}
-    <Button type="submit" variant="contained" color="primary" disabled={method === "cash" && (tendered === null || change < 0)}>Registrar {methods[method]} · {money(order.total)}</Button>
+    <Button type="submit" variant="contained" color="primary" disabled={method === "cash" && (tendered === null || change < 0)}>Registrar {methods[method]}{finishing && " e finalizar"} · {money(order.total)}</Button>
   </form>
 }
 
@@ -125,8 +125,10 @@ function OrderList({ label, orders, selected, choose, detail, amount = o => o.to
   </div>
 }
 
-export default function CashBoard({ dedicated, couriers, orders, finished, drawer, staff, initialOrder, correct }: {
+export default function CashBoard({ dedicated, couriers, orders, finished, drawer, staff, initialOrder, correct, finishAfter, finishPaid }: {
   correct: Correct
+  /** Order to complete right after its payment is recorded (Receber e finalizar in Pedidos). */
+  finishAfter?: string; finishPaid?: (id: string) => Promise<void>
   /** Completed orders, for refunds. */
   finished: RestaurantOrder[]
   dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; staff: Employee; initialOrder: string
@@ -163,6 +165,8 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
         setNotice("Pagamento registrado · #" + current?.number)
         setSearch("")
         setSelected("")
+        // On failure App shows the error and the order stays in Pedidos with Finalizar pedido.
+        if (finishPaid && command.orderId === finishAfter && current?.status === "ready" && !current.delivery) await finishPaid(command.orderId)
       } else if (command.action === "reverse" || command.action === "move") {
         setNotice(command.action === "reverse" ? "Estorno registrado." : "Movimentação registrada.")
       } else {
@@ -212,7 +216,8 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                         <CloseButton disabled={busy} onClick={() => setSelected("")} />
                       </div>
                       <Items order={current} />
-                      <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit} />
+                      <Payment couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision} order={current} shiftId={active.id} submit={submit}
+                        finishing={!!finishAfter && current.id === finishAfter && current.status === "ready" && !current.delivery} />
                       {error && <p className="text-danger" role="alert">{error}</p>}
                       <OrderActions order={current} access={access} disabled={busy} open={action => { setSelected(""); correct(current, action) }} />
                     </div>

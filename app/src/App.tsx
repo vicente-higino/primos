@@ -134,13 +134,15 @@ function Workspace() {
   const { customer, profile, remember, source, orderType, delivery, draft, cartMenu } = sale
   const [selectedOrder, setSelectedOrder] = useState("")
   const [change, setChange] = useState<{ order: RestaurantOrder; action: CorrectionAction }>()
-  const [changedNumber, setChangedNumber] = useState("")
-  const correct: Correct = (order, action) => { setChangedNumber(""); setChange({ order, action }) }
+  const [doneMessage, setDoneMessage] = useState("")
+  // Set when Pedidos opened the Caixa with Receber e finalizar: this order is completed once paid.
+  const [finishAfterPay, setFinishAfterPay] = useState("")
+  const correct: Correct = (order, action) => { setDoneMessage(""); setChange({ order, action }) }
   useEffect(() => {
-    if (!changedNumber) return
-    const timer = window.setTimeout(() => setChangedNumber(""), 4500)
+    if (!doneMessage) return
+    const timer = window.setTimeout(() => setDoneMessage(""), 4500)
     return () => window.clearTimeout(timer)
-  }, [changedNumber])
+  }, [doneMessage])
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
   const [activeView, setActiveView] = useState<"orders" | "kitchen" | "cash" | "menu" | "manager" | "delivery" | "stock">("orders")
@@ -180,13 +182,26 @@ function Workspace() {
 
   async function advanceOrder(id: string) {
     const current = orders.find((order) => order.id === id)
-    if (current?.status !== "ready") return
+    if (current?.status !== "ready") return false
     try {
       await advanceOrderRequest(id, "completed", current.revision)
       setApiError("")
+      return true
     } catch (error) {
       setApiError(error instanceof Error ? error.message : "Não foi possível atualizar o pedido.")
+      return false
     }
+  }
+  // Receber e finalizar: recording the payment leaves the revision unchanged, so the order can be completed right after.
+  async function finishPaid(id: string) {
+    setFinishAfterPay("")
+    const number = orders.find(order => order.id === id)?.number
+    if (!await advanceOrder(id)) return
+    setDoneMessage("Pagamento registrado e pedido finalizado · #" + number)
+    setSelectedOrder("")
+    setActiveView("orders")
+    // Back at the top of the queue, where the confirmation shows.
+    window.scrollTo({ top: 0 })
   }
 
   if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} newId={createLocalId} />
@@ -364,7 +379,7 @@ function Workspace() {
     { view: "orders", label: "Pedidos" },
     access["kitchen.view"] && { view: "kitchen", label: "Cozinha" },
     { view: "delivery", label: "Entregas" },
-    cashier && { view: "cash", label: "Caixa", open: () => setSelectedOrder("") },
+    cashier && { view: "cash", label: "Caixa", open: () => { setSelectedOrder(""); setFinishAfterPay("") } },
     menu.canEdit && { view: "menu", label: "Cardápio" },
     access["stock.manage"] && { view: "stock", label: "Estoque" },
     canOpenManagement(access) && { view: "manager", label: "Gestão" },
@@ -392,7 +407,7 @@ function Workspace() {
             {draft.length || customer || delivery.phone || delivery.address ? "Continuar pedido" : dispatch ? "Nova entrega" : "Novo pedido"}
           </Button>
         </div>}
-        {changedNumber && <Notice severity="success">Alteração registrada · #{changedNumber}</Notice>}
+        {doneMessage && <Notice severity="success">{doneMessage}</Notice>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
         {dispatch || activeView === "delivery"
@@ -405,12 +420,14 @@ function Workspace() {
               open={view => setActiveView(view)} />
           : counter || (cashier && activeView === "cash")
           ? <CashBoard correct={correct} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}
-              finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder} />
+              finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder}
+              finishAfter={!counter && finishAfterPay === selectedOrder ? finishAfterPay : undefined} finishPaid={finishPaid} />
           : access["kitchen.view"] && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
           : <OrdersBoard correct={correct} reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} access={access}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
-              receive={cashier ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined}
+              receive={cashier ? (id, finish) => { setSelectedOrder(id); setFinishAfterPay(finish ? id : ""); setActiveView("cash") } : undefined}
+              openDelivery={() => setActiveView("delivery")}
               create={() => { if (plan.version && delivery.areaVersion === undefined) updateSale({ delivery: locate(plan,delivery) }); setShowNewOrder(true) }} finish={advanceOrder} />}
         <PageFooter>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
           && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
@@ -419,7 +436,7 @@ function Workspace() {
       {change && <OrderCorrection {...change} plan={plan} menu={menu} newId={createLocalId}
         deliveryOnly={dispatch} shiftId={cash && !cash.closedAt ? cash.id : undefined}
         needsApproval={change.action !== "edit" && !access[change.action === "cancel" ? "orders.cancel" : "orders.refund"]}
-        close={done => { if (done) setChangedNumber(change.order.number); setChange(undefined) }} />}
+        close={done => { if (done) setDoneMessage("Alteração registrada · #" + change.order.number); setChange(undefined) }} />}
       {showNewOrder && <Modal variant="workspace" aria-labelledby="new-title" onCancel={event => {
         if (savingOrder) event.preventDefault()
         else setShowNewOrder(false)
