@@ -309,7 +309,6 @@ function Workspace() {
   const busy = kitchenDelay(load, draft.flatMap(line => { try { return previewLine(line, items).stations } catch { return [] } }))
   const prep = prepMinutes(draft, items) + busy
   const arrival = arrivalTime(clock + prep * 60000, delivery.minutes, clock).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
-  const readyAt = new Date(clock + prep * 60000).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})
   const area = plan.areas.find(a => a.id === delivery.areaId)?.name ?? "Padrão da loja"
   const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
 
@@ -456,7 +455,7 @@ function Workspace() {
       }} onSubmit={createOrder}>
         <MenuPicker startDetails={dispatch || !!profile} key={(cartMenu ?? menu).version} menuItems={items} lines={draft}
           update={lines => updateSale({ draft: lines, cartMenu: lines.length ? cartMenu ?? menu : null })} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
-          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", draft.length > 0 && busy > 0 && "Cozinha cheia +" + busy + " min", !shipping && draft.length > 0 && "Pronto ~" + readyAt, shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
+          summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", draft.length > 0 && busy > 0 && "Cozinha cheia +" + busy + " min", !shipping && draft.length > 0 && "Pronto em ~" + prep + " min", shipping && !issue && (plan.version ? area + " · " : "") + "Chegada ~" + arrival].filter(Boolean).join(" · ")}
           note={{ value: notes, change: notes => updateSale({ notes }) }}
           issue={issue} saving={savingOrder} blocked={!online || stale} receiveLabel={canReceiveNow ? "Salvar e receber" : undefined}
           close={() => setShowNewOrder(false)}
