@@ -5,7 +5,7 @@ import { request } from "./api"
 import { settingField, settingGroups, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
 import { Notice } from "./Shell"
 import { managementPanel, reviewContent, stack } from "./styles"
-import { Field, Modal } from "./ui"
+import { ChoiceGroup, Field, Modal } from "./ui"
 
 const endpoint = "/api/settings"
 const when = (date: string) => new Date(date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
@@ -65,6 +65,12 @@ function Group({ group, view, online, update }: {
       <Typography variant="h2">{group.title}</Typography>
       {group.fields.map(name => {
         const field = settingField(name), state = saved(name)
+        if (field.choices) return <ChoiceGroup key={name} label={field.label} options={field.choices} disabled={locked}
+          value={draft[name] ?? state.value ?? (state.state === "empty" ? field.initial : undefined) ?? ""} error={state.state === "unreadable" ? stateText(name, state) : undefined}
+          change={value => {
+            setDraft({ ...draft, [name]: value })
+            setResult(undefined)
+          }} />
         return <Field key={name} label={field.label} disabled={locked} error={!!errors[name] || state.state === "unreadable"}
           type={field.secret ? "password" : "text"} autoComplete={field.secret ? "new-password" : "off"}
           placeholder={field.secret && state.state === "saved" ? "••••••••••••" : undefined}

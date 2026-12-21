@@ -70,12 +70,13 @@ async function rows() {
   return db.setting.findMany()
 }
 
-/** Saved values by name. Read on use, so a change applies without a restart. */
+/**
+ * Saved values by name. Read on use, so a change applies without a restart. An unreadable value
+ * comes back empty instead of missing, so its feature stops rather than using the default.
+ */
 export async function settingValues(): Promise<Partial<Record<SettingName, string>>> {
-  return Object.fromEntries((await rows()).flatMap(({ name, value }) => {
-    const text = value === null ? undefined : open(name, value)
-    return text === undefined ? [] : [[name, text]]
-  }))
+  return Object.fromEntries((await rows()).flatMap(({ name, value }) =>
+    value === null ? [] : [[name, open(name, value) ?? ""]]))
 }
 
 export const availableSettings = (demo: boolean) => settingGroups.filter(group => demo || !group.demo).flatMap(group => group.fields)

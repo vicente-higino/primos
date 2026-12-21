@@ -9,12 +9,16 @@ type Field = {
   secret?: boolean
   /** Used while nothing is saved. */
   initial?: string
-  inputMode?: "numeric" | "tel" | "url"
+  inputMode?: "numeric" | "decimal" | "tel" | "url"
+  /** Fixed options, shown as buttons. */
+  choices?: readonly (readonly [value: string, label: string])[]
 }
 
 export const settingFields = {
   GOOGLE_MAPS_API_KEY: { label: "Chave da API", secret: true, pattern: /^[\w-]{20,200}$/, invalid: "Confira a chave: só letras, números, _ e -." },
   GOOGLE_GEOCODER_DAILY_LIMIT: { label: "Limite de consultas por dia", pattern: /^[1-9]\d{0,4}$/, invalid: "Use um número de 1 a 99999.", initial: "300", inputMode: "numeric" },
+  PRIMOS_AI_MODE: { label: "Assistência", pattern: /^(simulated|off)$/, invalid: "Escolha uma opção.", initial: "simulated", choices: [["simulated", "Simulada"], ["off", "Desligada"]] },
+  PRIMOS_AI_BUDGET_USD: { label: "Limite mensal estimado (US$)", pattern: /^(?!0+([.,]0+)?$)\d{1,3}([.,]\d{1,2})?$/, invalid: "Use um valor de 0,01 a 999,99.", initial: "10", inputMode: "decimal" },
   ACTION_CONNECT_KEY: { label: "Chave de leitura", secret: true, pattern: /^rk_(test|live)_\S{1,400}$/, invalid: "A chave começa com rk_test_ ou rk_live_." },
   ACTION_PROFILE: { label: "ID do perfil", pattern: /^[\w:-]{1,128}$/, invalid: "Confira o ID do perfil." },
   ACTION_ACCOUNT: { label: "ID da conta", pattern: /^[\w:-]{1,128}$/, invalid: "Confira o ID da conta." },
@@ -31,7 +35,8 @@ export const settingField = (name: SettingName): Field => settingFields[name]
 
 export const settingGroups: { id: string; title: string; demo?: boolean; fields: SettingName[] }[] = [
   { id: "google", title: "Google Maps (demonstração)", fields: ["GOOGLE_MAPS_API_KEY", "GOOGLE_GEOCODER_DAILY_LIMIT"] },
-  // The receive-only trial works only on demo databases.
+  // Simulated assistance and the receive-only trial work only on demo databases.
+  { id: "ai", title: "OpenAI (simulação)", demo: true, fields: ["PRIMOS_AI_MODE", "PRIMOS_AI_BUDGET_USD"] },
   { id: "whatsapp", title: "WhatsApp · teste de conexão", demo: true, fields: ["ACTION_CONNECT_KEY", "ACTION_PROFILE", "ACTION_ACCOUNT",
     "ACTION_TEST_PHONE", "ACTION_WEBHOOK_SECRET", "WA_RELAY_URL", "WA_RELAY_KEY", "WA_RELAY_TOKEN"] },
 ]

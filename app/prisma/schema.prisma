@@ -807,3 +807,14 @@ model Setting {
   value     String?
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
+
+model SimulatedAiUsage {
+  key          String @id
+  month        String
+  inputTokens  Int
+  outputTokens Int
+  audioSeconds Int
+  microUsd     Int
+
+  @@index([month])
+}

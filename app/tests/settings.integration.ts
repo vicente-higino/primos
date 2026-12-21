@@ -41,7 +41,7 @@ test("integration settings are encrypted, audited, local and never returned", { 
     assert.deepEqual(await settingValues(), { GOOGLE_MAPS_API_KEY: key, GOOGLE_GEOCODER_DAILY_LIMIT: "50" })
     assert.ok(!JSON.stringify(await db.setting.findMany()).includes(key), "encrypted at rest")
 
-    for (const values of [{}, { GOOGLE_GEOCODER_DAILY_LIMIT: "0" }, { GOOGLE_MAPS_API_KEY: "" }, { DATABASE_URL: "x" }, { WA_RELAY_URL: "http://relay.test" }])
+    for (const values of [{}, { GOOGLE_GEOCODER_DAILY_LIMIT: "0" }, { GOOGLE_MAPS_API_KEY: "" }, { DATABASE_URL: "x" }, { WA_RELAY_URL: "http://relay.test" }, { PRIMOS_AI_MODE: "live" }, { PRIMOS_AI_BUDGET_USD: "0,00" }])
       assert.equal((await send("settings", staff, { values })).status, 400, JSON.stringify(values))
     assert.equal((await send("settings", staff, { values: { GOOGLE_MAPS_API_KEY: null } }, "192.168.1.20")).status, 403)
     assert.equal((await (await send("settings", staff, undefined, "192.168.1.20")).json()).local, false)
@@ -63,7 +63,7 @@ test("integration settings are encrypted, audited, local and never returned", { 
     const row = await db.setting.findUniqueOrThrow({ where: { name: "GOOGLE_MAPS_API_KEY" } })
     await db.setting.create({ data: { name: "WA_RELAY_KEY", value: row.value } })
     assert.equal((await (await send("settings", staff)).json()).fields.WA_RELAY_KEY.state, "unreadable")
-    assert.equal((await settingValues()).WA_RELAY_KEY, undefined)
+    assert.equal((await settingValues()).WA_RELAY_KEY, "", "an unreadable value never falls back to a default")
 
     assert.equal((await send("settings", staff, { values: { GOOGLE_MAPS_API_KEY: null } })).status, 200)
     assert.equal((await settingValues()).GOOGLE_MAPS_API_KEY, undefined)

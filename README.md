@@ -54,6 +54,12 @@ Use fictional conversations only. The operator simulates the customer's permissi
 2. Tap **Analisar mensagem** or **Analisar transcrição** under the latest customer message. Choose **Recusar** to exit or **Autorizar e analisar** for a single local review. Choose a size, adjust quantities or ignore a suggestion. **Preparar pergunta ao cliente** puts a question in the composer for review. **Encaminhar à equipe** returns the chat to the staff queue, preserving any previously saved cart.
 3. Choose **Revisar no pedido guiado** or **Acrescentar ao rascunho**, verify customizations and continue the normal customer confirmation and staff acceptance steps. Nothing is added to a saved draft until you save, hand off from the editor or generate the summary.
 
+For the **OpenAI simulation**, send “Quero um xis tudo” and then “mais dois” as two consecutive **Cliente** messages. On the latest message choose **Analisar mensagem → Autorizar e simular OpenAI**. This separate permission covers the current message and the immediately preceding customer text for a follow-up. A single clear, unmodified item can carry over. A phone or staff reply interrupts context. Try “uma batata” for clarification or an **Áudio** transcript with “[inaudível]” for staff review. Review suggestions before adding anything. The simulator never calls OpenAI or sends a reply.
+
+On the server PC, **Gestão → Integrações → OpenAI (simulação)** turns server assistance on or off and sets the estimated limit per São Paulo calendar month. It starts on with US$ 10 and accepts 0,01 through 999,99. Changes apply at once. The browser-only option remains available. PostgreSQL keeps an estimate per message and conversation, catalog and stock version combination. Identical retries count once. No message text is copied to the usage ledger.
+
+Estimates use one token per three UTF-8 bytes of simulated input and output, and three words per second of fictional audio (maximum 60 seconds). Planning rates are US$0.10 and US$0.50 per million input and output tokens for [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) and US$0.0045 per minute for [GPT-Transcribe](https://developers.openai.com/api/docs/models/gpt-transcribe). Actual prompts, model usage and audio duration will differ. These figures exclude WhatsApp, Action Connect and taxes.
+
 Matching uses Portuguese rules for simple names, quantities and one supported removal per item. Long requests, alternatives and unclear intent need staff review. Payment, contact details and addresses are entered separately.
 
 The browser compares the selected message with the local menu. Only reviewed menu selections go into the editable cart. Saving or handing off a draft uses the existing local guided order flow. A clarification is a draft reply until the operator chooses **Simular**. The relay and real customers are excluded. Before any live use, define how to obtain and revoke permission, limit access and retention, remove stored media and review any external processor.
@@ -100,7 +106,7 @@ Managers define roles in **Gestão → Funções** (see Manager-defined roles be
 
 ### Integration settings
 
-Gerente, or a role with **Gerenciar integrações**, manages service keys and limits in **Gestão → Integrações**. Changes are accepted only from a browser on the server PC, so keys do not cross the restaurant network. Saved keys are never shown again: enter a new one to replace it, or choose **Remover**. Each change is recorded in Registro without the value. The WhatsApp test connection appears only on demo databases.
+Gerente, or a role with **Gerenciar integrações**, manages service keys and limits in **Gestão → Integrações**. Changes are accepted only from a browser on the server PC, so keys do not cross the restaurant network. Saved keys are never shown again: enter a new one to replace it, or choose **Remover**. Each change is recorded in Registro without the value. The OpenAI simulation and the WhatsApp test connection appear only on demo databases.
 
 Values are stored in PostgreSQL, encrypted with `app/data/settings.key`, which the server creates on first use. Database backups do not contain that file. After restoring on another computer, copy the file privately or enter the keys again (**Ilegível neste computador**).
 
