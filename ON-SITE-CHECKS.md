@@ -6,7 +6,7 @@ Owner checks that software tests cannot cover. Use fictional orders, or cancel t
 
 - [ ] Restart the API and refresh every screen so menu revision 80 and today's changes load.
 - [x] LAN serving: plain HTTP for now (owner decision 2026-12-20). HTTPS comes with Milestone 14. Keep the Wi-Fi password private and guests off that network.
-- [ ] Gestão → Dispositivos: revoke screens you don't recognize, then use **Trocar código** so old codes stop working.
+- [ ] Gestão → Dispositivos: revoke screens you don't recognize.
 
 ## Menu (Milestones 48–52), on the cashier screen and one phone
 
@@ -22,6 +22,20 @@ Owner checks that software tests cannot cover. Use fictional orders, or cancel t
 - [ ] With the internet unplugged and restaurant Wi-Fi only: take an order on the cashier screen, see it on each KDS, mark it ready, and hand it off.
 - [ ] On each physical screen: buttons are comfortable to tap, the on-screen keyboard doesn't hide the field or the main button, and portrait and landscape both work.
 - [ ] Phone sizes on live data: Entregas, Estoque, Gestão, delivery address with the map, the customer book and order corrections (M38).
+- [ ] Kitchen tablets: create or rename a station in Gestão → Estações and check the screens and menu follow.
+- [ ] Leave a Caixa screen in use for a long shift, and let a tablet sleep and wake. The staff session and live updates should continue.
+
+## HTTPS and couriers (Milestones 14, 55)
+
+- [ ] On the router, reserve the PC's address and add the local DNS entry.
+- [ ] Sign in on a phone and a kitchen screen at the HTTPS address, check they reconnect, and place an order with the internet unplugged.
+- [ ] Record a delivery on the street over mobile data, with weak signal and a reconnect.
+
+## Printing (Milestones 29, 54)
+
+- [ ] On the real printer: roll width, paper feed, cut, and recovery after it was offline or out of paper.
+- [ ] Print from the installed Windows service.
+- [ ] Print on a USB printer connected to another PC, then restart that PC and check the agent starts at sign-in.
 
 ## Staff and approvals (Milestones 39, 40)
 

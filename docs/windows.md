@@ -1,0 +1,100 @@
+# Installing and running Primos on Windows
+
+## Windows package
+
+From `app`, `npm run package` builds a self-contained folder in `app/data/package/<version>`. It copies this PC's Node.js and the PostgreSQL 17 found on PATH, and includes `app/data/maps` when present. npm needs internet access during the build. The result needs neither Node.js nor PostgreSQL installed.
+
+- Start it with `Primos.cmd` and open the address it prints. Stop it with Ctrl+C or `Primos.cmd stop`.
+- Data is created in `%ProgramData%\Primos`, readable only by the Windows user who started it, administrators and the system. Set `PRIMOS_HOME` to use another folder. Keep `config.json` with the database: it holds the passwords.
+- The first start creates an empty database with the starting menu and no demo orders. It does not touch the development database.
+- A newer version saves a copy in `backups` before migrating. An older version refuses a base that a newer one has migrated.
+- Other screens connect after the HTTPS setup below.
+
+After building, `node --test tests/package.integration.ts` checks the package in a temporary folder.
+
+## Windows installer
+
+`npm run installer` builds the package and `app/data/package/Primos-Setup-<version>.exe`. The build PC needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). Raise `version` in `app/package.json` (and its lock file) for each release.
+
+- **Install or update:** run the setup file and approve the Windows prompt. The file is not signed, so Windows may warn about an unknown publisher. Setup stops Primos, adds the new version beside the old one, starts it and waits for it to answer. It refuses to replace a newer version. Orders and settings are kept.
+- **Service:** Primos starts with Windows, before anyone signs in, and restarts after a failure. It is the `Primos` entry in Windows Services and runs under its own limited account. Printers must be installed for the whole computer. A network printer added for a single Windows user is not visible to it.
+- **Logs:** `%ProgramData%\Primos\logs\primos.log` (five older files of 5 MB) and one PostgreSQL log per weekday in `pg17\log`. Opening the folder needs an administrator.
+- **Uninstall:** use Windows Settings → Apps. The data folder stays, and a later install uses it again.
+- Close a copy started with `Primos.cmd` before installing. The service then continues with the same data.
+
+`tests/installer.ps1` installs, crashes, upgrades and removes a separate `PrimosTeste` copy from an administrator window. Its header has the instructions.
+
+## Other screens over HTTPS
+
+The installed Primos answers other screens at a name of a domain you keep in Cloudflare, such as `https://caixa.seudominio.com.br`. The name points to the server PC's private address, so it works only inside the restaurant and no router port is opened. Anyone can look up that private address and the name; nothing else is published.
+
+1. On the router, reserve a fixed address for the server PC.
+2. In Cloudflare, create an API token with **Zone → DNS → Edit** and **Zone → Zone → Read**, limited to that one domain. The token can change every DNS record of the domain, so a separate domain is safer when the main one carries a website or email.
+3. On the server PC, open **Gestão → Integrações → Telas na rede (HTTPS)**, enter the name and the token and save. Primos creates the address, gets a Let's Encrypt certificate and shows the address to open, usually within a minute.
+4. Open that address on each screen and sign in. Screens and print agents registered at an older address must be registered again.
+
+- **Endereço deste computador na rede** starts on Automático, which uses the network card connected to the router and shows its address. If the PC has a VPN or several networks and the choice is wrong, tap the address that begins like the router's. Primos remembers the card, so a new address on the same card is followed.
+- Primos renews the certificate by itself and updates the address if the PC's address changes. It never changes a record it did not create and refuses a name already in use.
+- **Internet outage:** the certificate keeps working, but a screen also needs to find the name. Add a local DNS entry on the router for the same name and address, then test with the internet unplugged. Some routers block names that point to private addresses; the same entry solves it.
+- Setup opens ports 443 and 80 in the Windows firewall for the local network only. Port 80 only redirects. A problem such as another program using port 443 appears in the same panel.
+- Backups, updates, keys, menu editing and printer setup still work only on the server PC, including through its own network name.
+
+### Couriers on mobile data
+
+Couriers can open **Minhas entregas** from anywhere at a second name, such as `https://entregas.seudominio.com.br`. A Cloudflare Tunnel carries it: the server PC makes an outgoing connection, so no router port is opened. Only that screen exists at the address. The other screens stay on the restaurant network.
+
+1. Add **Account → Cloudflare Tunnel → Edit** to the Cloudflare token used above.
+2. In **Gestão → Funções**, give couriers a role with only **Registrar as próprias entregas**. An account with any other permission cannot enter from outside. Link each login in **Entregas → Motoboys**.
+3. In **Gestão → Integrações → Motoboys fora do restaurante**, enter a name directly below the domain and save. Primos creates the tunnel and its DNS record.
+4. The courier opens the address and signs in. The phone waits for approval.
+5. With the courier present, approve it in **Gestão → Dispositivos**. The courier taps **Entrar** again.
+
+- An approval is for one phone and one login. Revoke the phone in Dispositivos if it is lost, or clear the address to close the door for everyone.
+- Names, phones, addresses and amounts of those deliveries pass through Cloudflare. The restaurant's own screens do not use the tunnel.
+- Without internet at the restaurant or signal on the phone, the screen shows that it is offline and cannot record a delivery until it reconnects.
+- The package carries Cloudflare's `cloudflared` at a pinned version. Raise `tunnelVersion` and its checksums in `app/scripts/package.ts` from time to time.
+
+## Moving the current restaurant data
+
+In the current copy, open **Gestão → Dados**, save a copy and download it. Install Primos, create the manager account, then use **Importar cópia** and **Restaurar** there. Enter integration keys again if they were not in an encrypted copy. Keep the old copy stopped afterwards, so orders go to one place.
+
+## Updates
+
+On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gestão → Dados** on the server PC and chooses **Procurar atualizações**. **Atualizar** downloads the version, closes Primos on every screen for a few minutes and opens it again. Nothing installs by itself, and nothing about the restaurant is sent.
+
+- A copy of the database is made with Primos stopped. If the new version does not answer, the previous version and that copy return by themselves, and Dados shows what happened. Running a setup file by hand has the same protection.
+- The previous version stays in `Program Files\Primos\versions`. Older ones are removed.
+- Kitchen screens and Totem reload after an update. Other screens offer **Atualizar tela**.
+- Only files signed with the owner's release key are installed. The `PrimosUpdater` service checks them again before installing.
+
+**Publishing (owner).** Do this once, with the repository public so installed copies can download:
+
+1. Run `npm run release:key` in `app`. Commit `app/installer/release-key.xml`. Keep a private copy of `app/data/release-key.pem` outside this PC. Losing it means installed copies need a new setup run by hand. Anyone holding it can install programs on every Primos PC.
+2. Save the contents of `release-key.pem` as the repository secret `RELEASE_KEY`.
+3. Zip the files inside `app/data/maps` as `maps.zip` and publish it in a release tagged `maps`, not marked as latest.
+
+For each version, raise `version` in `app/package.json` and its lock file, commit, then push an annotated tag such as `v0.3.0`. Its message becomes the notes shown in Gestão. [The workflow](../.github/workflows/release.yml) builds, tests, signs and publishes.
+
+`tests/updates.ps1` rehearses good, damaged, tampered and broken updates on a `PrimosTeste` copy. Its header has the instructions.
+
+## Data and backups
+
+Gerente, or a role with the sensitive **Gerenciar dados e cópias** permission, uses **Gestão → Dados** in a browser on the server PC. Every action is recorded in Registro.
+
+- **Cópias de segurança:** the server saves a full copy once a day while it is running, except on demo databases. **Salvar cópia agora** saves another. The 30 newest daily copies and the 30 newest others are kept in `backups` inside the data folder; imported files stay until you delete them. **Baixar** saves one elsewhere, such as a USB drive. Copies are not encrypted and hold customer data and password hashes, so keep them private.
+- **Importar cópia** accepts a downloaded copy, for example from another computer, and opens the restore review.
+- **Restaurar** shows what will change, saves the current data as a new copy and replaces everything. If it fails, the previous data stays. Everyone signs in again with the accounts and passwords of the copy. Screens registered now stay registered, and revoked ones do not return. Slips that were still waiting in the copy go to Conferir impressão. Copies from an older version are updated; copies from a newer one are refused. Demo and real databases do not mix.
+- **Cópia fora deste computador** sends the newest copy to a folder you choose: a USB drive, a network share or a folder synced by OneDrive or Google Drive. Enter its path as the server PC sees it and a password of at least 12 characters. The file is encrypted (AES-256-GCM), read back and checked. It is sent after each daily or manual copy. If the folder is unavailable, Dados shows the failure and the server tries again every 30 minutes. The folder keeps this computer's 30 newest files. **Primos cannot recover the password: keep it away from this PC.** Files sent before a password change still need the old one.
+- **Recovering on another computer:** install Primos, create the first account, choose **Gestão → Dados → Importar cópia**, pick the newest `.primos` file and enter its password. Integration keys come back too. Then set the outside folder again.
+- **Exportar planilhas** downloads orders, receipts, customers, menu and stock as CSV for Excel.
+- **Importar clientes** reads a CSV with the columns Nome and Telefone and, optionally, Nome do endereço, Endereço, Referência, Latitude and Longitude. Use one line per address. Review the counts before saving. Phones that already have a profile are not changed.
+
+Integration keys stay encrypted in a `.dump` copy and need `settings.key` from the same data folder (see Integration settings). The server needs `pg_dump`, `pg_restore` and `psql` 17.6 or newer on PATH; the Windows package includes them.
+
+## Integration settings
+
+Gerente, or a role with **Gerenciar integrações**, manages service keys and limits in **Gestão → Integrações**. Changes are accepted only from a browser on the server PC, so keys do not cross the restaurant network. Saved keys are never shown again: enter a new one to replace it, or choose **Remover**. Each change is recorded in Registro without the value. The OpenAI simulation and the WhatsApp test connection appear only on demo databases.
+
+Values are stored in PostgreSQL, encrypted with `app/data/settings.key`, which the server creates on first use. Database backups do not contain that file. After restoring on another computer, copy the file privately or enter the keys again (**Ilegível neste computador**).
+
+When upgrading, the server copies `GOOGLE_MAPS_API_KEY` and `GOOGLE_GEOCODER_DAILY_LIMIT` from `app/.env` once, on first use, and then ignores them. Check **Gestão → Integrações**, then delete both lines. `app/.env` still holds the generated `DATABASE_URL`, which the server needs before it can read any setting. The listener's port, address and TLS files also remain startup options.

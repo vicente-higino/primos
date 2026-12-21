@@ -1,0 +1,282 @@
+# Using Primos
+
+## Staff accounts
+
+Open the app after initialization. While the database has no staff account, the first screen is **Criar conta de gerente**: choose a login and a password of 8 to 128 characters, and that browser is signed in as Gerente. The screen never returns once an account exists, even a disabled one. Until then anyone who can reach the server can create this account, so do it before sharing the address. Add the rest of the team in **Gestão → Equipe**.
+
+The server computer also has a recovery command, for example when the only manager loses the password. Run it in `app/`:
+
+```powershell
+npm run staff -- list
+npm run staff -- roles
+npm run staff -- reset ana
+npm run staff -- add bia Gerente
+```
+
+It prints a generated password once. Give it privately to its owner. The last argument is a role name and defaults to Gerente. Use `npm run staff -- role leo Caixa` to move an account to another role, `npm run staff -- disable leo` to deactivate an account or `npm run staff -- reset leo` to issue a replacement password and re-enable it. Both invalidate existing sessions. Sign in on a new browser with the staff account. The first successful login registers the browser as a general device. The staff session is shared by every tab of that browser and survives closing it. It expires 12 hours after login or the last successful renewal. Taps, clicks, typing and wheel input in the visible tab renew it automatically, normally at most once per minute. Idle tabs, live updates and reconnects do not renew access. Renewal requires the local server. This also applies to dedicated Caixa and Delivery terminals. Select **Sair** before changing operators, especially on a shared screen. A single permitted screen opens automatically. With multiple screens, use **Escolha uma tela** at login, then the navigation buttons or the account menu → **Trocar tela**.
+
+List or revoke registered browsers on the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>`.
+
+Managers define roles in **Gestão → Funções** ([details below](#manager-defined-roles)). The four starting roles have this access:
+
+| Role | Access |
+| --- | --- |
+| Atendente | Pedidos, handoff and Entregas dispatch |
+| Cozinha | Cozinha across stations, without customer names or prices |
+| Caixa | Pedidos, Entregas and cashier operations |
+| Gerente | Locked role with every permission: all general screens, demo reset and menu publishing on the server PC |
+
+### Manager-defined roles
+
+**Funções** lists every role with its permission and account counts. Accounts with **Gerenciar equipe e funções** can create, duplicate, edit, archive and delete roles. Permissions come from a fixed catalog grouped as Pedidos, Cozinha, Entregas, Caixa, Cardápio e estoque and Gestão. Each permission has a server-side check. Changes apply to every account with that role on its next action, without signing it out.
+
+- **Gerente** is fixed. It always holds every permission and is the recovery role, together with `npm run staff`.
+- At least one active account must be able to manage the team. Nobody can edit their own account or the role they use.
+- Granting a sensitive permission (cancel, refund, cash corrections, team or device management) requires an extra confirmation.
+- A role in use can be archived: no new assignments, and current holders keep access until moved. Only unused roles can be deleted.
+- Without **Ver pedidos e clientes**, roles can open their own courier or kitchen board and any permitted Gestão sections. Caixa, Entregas, Cardápio and Estoque require order visibility.
+- Dedicated terminals still narrow access. Caixa terminals need **Operar o próprio caixa**. Delivery terminals need **Registrar pedidos** and **Despachar entregas**. With **Operar o próprio caixa** they also receive deliveries there (see Delivery and motoboys).
+- **Registro** records role creation, renames, permission changes as added and removed lists, archiving, deletion and account moves.
+
+### Counter approval
+
+An employee whose role lacks **Cancelar pedidos** or **Registrar reembolsos** can still start the action from **Pedidos**. The review asks someone who holds that permission to type their own login and approval PIN on the same screen. Only that single action is approved. The order history shows who approved, and **Registro** lists every approval.
+
+- Set or change your PIN with **PIN** beside **Sair** on a general screen. Re-enter your password, then use 4 to 8 digits that are not repeated or sequential. Only roles that can cancel or refund can set a PIN.
+- Five wrong PINs lock that approver for 15 minutes. Ten failures on one screen pause attempts there for 10 minutes. In **Gestão → Equipe**, **Limpar PIN** removes and unlocks a PIN; the owner sets a new one.
+- Dedicated Caixa and Delivery terminals offer **Cancelar pedido** next to **Editar pedido**, with the same permission or approval. Delivery terminals cancel delivery orders only and never touch the drawer, so cancel paid deliveries from Caixa. Refunds of completed orders start from **Pedidos → Histórico** on a general screen or from **Caixa → Reembolsar pedido concluído**, including on the dedicated Caixa terminal. They need an open drawer.
+
+## Touch controls
+
+- In **Pedidos**, search by order number, name or table. **Ver todos** resets both the search and status filter. In **Entregas**, search by number, customer, phone or address and use **Limpar filtros** to reset the search and courier filter.
+- In **Cozinha** or a KDS, expand **Ingredientes da fila** to see totals. A search field appears for more than six ingredients. Starting a ticket briefly disables the action to prevent a double tap from marking it ready.
+- In **Caixa**, **Valor exato** and the banknote buttons fill the amount received. Check the change and tap **Registrar** to record payment. Long receipt lists support search by order number. On phones, **Voltar à lista de turnos** returns to the selected shift.
+- In **Cardápio**, scroll through the product form while the price and publish action stay visible. Use **Publicar alterações** to save. In **Gestão**, search staff, devices and access history within each section.
+
+## Dedicated kitchen displays
+
+1. Open the same server address in two separate browser profiles or devices. Sign in and choose **Pedidos** for order entry.
+2. On the kitchen device sign in as a manager, tap **Configurar tela dedicada** and enter a device name. Under **Função desta tela**, open the list and select the KDS station, such as **KDS · Chapa**. Confirm with **Ativar**. Use **Tela cheia** where supported. Browser fullscreen may require another tap after reload.
+3. Work from the earliest deadline. Tap **Iniciar preparo**, then **Marcar como pronto**. Packing shows which stations must finish first. Offline screens pause actions and reload the queue after reconnecting.
+
+The server stores the station assignment. KDS and Totem reopen without staff login. Only the assigned actions are available through the device credential. This does not lock the operating system.
+
+## Dedicated order screens
+
+Use one browser profile per assignment. A manager with **Gerenciar dispositivos** can choose **Configurar tela dedicada** on the screen picker or under **Gestão → Dispositivos**. Name this browser, choose its function and tap **Ativar**. This rotates the device credential and ends all staff sessions on that device.
+
+| Screen | Access | Workflow |
+| --- | --- | --- |
+| **Caixa** | Cashier or manager | Use **Novo pedido → Dados → Tipo** to choose **Consumo no local** (default), **Retirada** or **Entrega**. Delivery orders enter the Entregas queue. Orders payable at the counter are selected for payment. The drawer owner or any manager can take payment. |
+| **Delivery** | Attendant, cashier or manager | Use **Nova entrega** to enter contact details, address, fee, timing and payment arrangement. Choose products and submit. Track preparation and dispatch through the courier queue. Settle payments at Caixa. |
+| **Totem de autoatendimento** | Dedicated device only | Choose **Comer aqui** or **Para levar**, customize items and tap **Confirmar pedido**. The order goes to the kitchen unpaid. Give the displayed number to Caixa for manual payment. |
+
+The kiosk uses published Totem prices with the menu base price as fallback. **Cancelar** allows clearing the current cart. After 75 seconds of inactivity a prompt appears for 15 seconds before clearing the cart. A successful submission clears the cart immediately and shows a receipt for 20 seconds. If confirmation is interrupted, use **Tentar novamente** to recover the same order number. After a reload or timeout, check with Caixa before entering a replacement order.
+
+Reloading preserves the station assignment. On another general screen, a manager can use **Gestão → Dispositivos → Revogar tela** to release it, then sign in again on the released browser to choose a new function. Use **Tela cheia** on supported browsers. A customer-facing device still needs browser or operating system kiosk controls for physical lockdown.
+
+## Recipes and demand
+
+The initial seed in `app/src/catalog.ts` reflects the 29 products visible on the [Primos Lanches iFood listing](https://www.ifood.com.br/delivery/rio-de-janeiro-rj/primos-lanches-jardim-america/f604a833-2ba6-40d9-addf-8fe9f2cb5c1d) on 2026-12-16. This is a manual snapshot. It has no automatic price sync or iFood order intake. Each channel starts with the same base prices. Published overrides apply locally.
+
+Open **Pedidos → Novo pedido**. On wide screens the menu stays on the left. On phones, switch between **Cardápio**, **Dados** and **Pedido**. Use **Dados** to select the channel and order type, identify the customer or table, and enter delivery details. Channel selection applies the corresponding local prices. Orders from external channels still require manual entry.
+
+For deliveries, type the phone with DDD first. A saved profile for that number shows **Usar cadastro**, which fills the name and the first saved address. Saved addresses appear as rows under the phone, each with its map pin when one was saved. Tap one, or **Outro endereço** to type a new one. When the phone has no profile, **Salvar cliente para os próximos pedidos** saves the name, phone and address with the order. A new address for a linked customer offers **Adicionar este endereço ao cadastro**, with **Casa**, **Trabalho** or a custom name. A changed reference or pin offers to update the saved address. Saving happens in the same transaction as the order, so a failed order saves nothing. **Buscar cliente** opens the full customer book, including on Caixa and Delivery screens.
+
+Search or select a category. Tap a product, fill in required choices, then set extras, removals and a kitchen note of up to 140 characters. Use **+ Outra versão** for a separate configuration. Use the quantity controls for identical units. **Desfazer** restores the most recently removed line, including its choices and notes.
+
+Both pizza halves must be selected, including for a single flavor. Medium pizzas default to no drink. The two larger sizes require an explicit drink selection. Pizza additions are charged per half. The whole pizza uses two of the ten available applications.
+
+Review **Pedido** and the total including any delivery fee. **Completar item** opens the first unfinished item. **Revisar entrega** returns to delivery details. For a delivery, **Continuar** opens **Recebimento** (Dinheiro with troco, Pix, Cartão or Já pago) as the last step. Tap **Adicionar à fila** to submit. Closing the workspace keeps the draft in memory for this page. During a disconnect, wait for the server to reconnect before sending. Reloading the page loses an unsent draft.
+
+The API validates selections, computes the total and saves portions and instructions with each line. Earlier orders keep their history. No reset is needed. Only new demo initializations and explicit demo restores use the updated fixture.
+
+| Product | Preparation |
+| --- | --- |
+| Burgers and misto quente | Chapa |
+| Cachorro quente | Cachorro-quente |
+| Fries including toppings | Fritura |
+| Pizza | Pizza, plus Bebidas when a drink is selected |
+| Drinks | Bebidas |
+| Packaged sweets | Embalagem directly |
+
+An order made by a single station is packed there: marking it **Pronto** finishes the order. Orders with two or more stations finish at Embalagem, which gathers everything. Sweets and ingredients assigned to Embalagem also get a ticket there. Routing is inferred from the restaurant's existing stations. Confirm who handles packaged sweets and fry toppings. H2OH uses the displayed R$ 18 total with Limoneto. Large fries include bacon. Free ingredient removals are local conveniences. Confirm in-store prices and repeated extra limits before operational use.
+
+Open **Ingredientes da fila** to see units, grams and portions. A portion is one serving or application when no weight was listed. Pizza portions refer to half of a specific size. Cozinha counts unfinished preparation once per order line across stations. A station filter or KDS limits demand to that station. Embalagem keeps the full contents for checking until packing finishes. Chapa shows individual and total patty counts. Legacy lines without snapshots use estimates when recognized. Free-text notes do not change totals. The live demand display never deducts inventory. Tracked ingredients are posted separately at packing completion.
+
+## Pedidos and Cozinha
+
+On a general board, use **Pedidos** to create orders, search by number, name or table, and filter by status. Ready orders appear first. Expand **Detalhes** to check items and notes. Station progress is read-only here. Use **Finalizar pedido** at handoff once the order is ready and paid.
+
+Use **Cozinha** to start and finish individual station tickets. Station counts include blocked packing tickets. The workload indicator compares unblocked tasks, including work in progress. Available tickets appear by earliest deadline, followed by blocked packing. A single order may have several tickets. The displayed age starts at order entry.
+
+Both tabs share the same device permissions. Set up a separate KDS for server-enforced station restrictions.
+
+## Caixa
+
+1. Sign in as a cashier or manager. In **Caixa**, enter the actual opening float under **Fundo inicial** and choose **Abrir caixa**. There is one shared drawer. The employee who opened it and any manager can register receipts. Each receipt shows who registered the payment. Logging out leaves the drawer open.
+2. In **Pedidos**, tap **Receber** or select an unpaid order in **Caixa**. The server calculates the outstanding balance from the saved total and net active receipts. Enter the cash tendered for **Dinheiro** and check **Troco**. For **Pix** or **Cartão**, confirm the external payment yourself first. Registration is manual. Each checkout collects the full outstanding balance. There is no arbitrary split tender, payment processing, bank verification, fiscal receipt or automatic refund.
+3. Record the full amount once, before or after prep. Hand off the order in **Pedidos** when it is ready and paid. Existing completed orders retain their original history. No payments are inferred from old orders.
+4. At shift end, choose **Fechar caixa**, enter the physical count, check **Diferença** and confirm. Expected cash equals the opening float plus net cash sales after change and deposits, less withdrawals. Pix and card receipts appear separately. A manager can close another employee’s drawer. Unpaid orders remain available for the next shift.
+5. The screen shows the current or most recent applicable shift. Previous shifts and payments stay in PostgreSQL. Demo reset is unavailable after the first drawer opens. Use a disposable database for repeatable checkout exercises.
+
+Use fictional accounts, credentials and orders for HTTP tests. When offline, sign out to clear the local tab. A failed logout request can leave the server session valid until expiry or account revocation.
+
+## Cashier corrections and history
+
+- In **Caixa**, managers can choose **Sangria ou suprimento** during an open shift. **Sangria** removes physical cash and **Suprimento** adds float. Enter a positive amount and reason, check the projected balance and confirm. Neither changes sales.
+- Choose **Estornar** beside an active receipt to reverse its full amount. Check the order number, payment method and reason. The original remains visible alongside the manager and reversal time. Any actual refund must be handled separately. The system rejects a withdrawal or cash reversal that would leave a negative expected balance.
+- Before handoff, reversal returns the order to **A receber**. The drawer owner or any manager can record the correct payment. A reversal after handoff leaves the completed order final and prevents another payment. Corrections cannot change closed shifts.
+- **Histórico de turnos** shows closed shifts newest first. Cashiers see shifts they opened and managers see all shifts. Select a shift to inspect the opening float, net totals by method, cash adjustments, counted amount, difference and receipts. Use **Carregar anteriores** for older shifts.
+
+## Manager panel
+
+Sign in on a general board as a manager and select **Gestão**. Staff accounts, registered devices and menu publishing have separate controls. The menu editor still requires a manager connecting from loopback.
+
+- **Hoje** shows daily sales by tender, open orders, overdue station tasks and current drawer status. Receipts count on their original payment date in America/Sao_Paulo. Reversed receipts are excluded. Drawer float, deposits and withdrawals affect expected physical cash only. The dashboard updates with live order snapshots.
+- **Turnos** opens read-only statements for the active drawer and closed shifts. Use **Caixa** for corrections.
+- **Equipe** creates accounts, changes roles, resets passwords, disables accounts and reactivates them with a new password. For creation, reset or reactivation, enter 8–128 characters in **Nova senha** or tap **Gerar senha aleatória** to generate an editable password. Leaving the field blank generates one on confirmation. Share generated passwords privately before closing the result. A change to an existing account signs it out across devices. Another manager must edit your account. The server CLI remains available for recovery.
+- **Dispositivos** lists registered browsers and unexpired sessions, including tabs that may have closed. Ending a session keeps the device registered. Revoking the device ends its sessions and removes its assignment. Staff can register it again by signing in. Disable the account to block future logins. Rename a screen to identify its location. Use another screen to revoke the current device.
+- **Estações** creates, renames, orders and archives kitchen stations, with **Gerenciar estações**. Each row shows the products, screens and open orders using it. A station in use cannot be archived: first move its products in **Cardápio**, revoke its screens and finish its orders. Archiving removes it from printers and ingredient summaries and keeps its history. A new or reactivated station is added to every printer that already served all the others; **Nenhuma impressora** marks one that would not print. The name must be unique, archived stations included. Embalagem can be renamed, always comes last and cannot be archived.
+- **Registro** shows the 50 most recent access changes with actor, target and time. Terminal commands are labeled by source because they have no signed-in operator. Earlier actions are not backfilled.
+
+## Delivery and motoboys
+
+1. A manager opens **Entregas → Motoboys** to register couriers and mark them available or unavailable. A courier with an assignment or outstanding attempt must finish, return or transfer the assignment first.
+2. In **Pedidos → Novo pedido → Dados**, choose **Entrega** under **Tipo**. Enter the phone, address, optional landmark, fee, travel minutes (**Trajeto**) and payment arrangement. The initial default is 45 minutes. Published area settings replace the manual fee and time controls. The server adds the fee to the priced items. The preparation deadline comes from the slowest product's **Preparo (min)** in Cardápio, or 20 minutes when no product has one. The arrival estimate is that deadline plus the travel minutes. For cash at the door, leave **Troco para** blank for exact cash.
+
+   Under **Recebimento**, choose **Dinheiro**, **Pix** or **Cartão** na entrega, or **Já pago** when the customer already paid (Pix online, or in person at the counter). New orders start with no choice and cannot be sent without one. **Já pago** asks **Pago com**: Pix or card can be recorded by anyone who takes orders, including the Delivery terminal. Check the receipt first, because no bank transaction is verified. Cash needs drawer permission (cash.operate on the shift's own operator, or cash.allShifts). On the Delivery terminal cash.operate is enough, whoever opened the drawer. Enter **Valor recebido** to see the change. The receipt goes into the open Caixa shift in the same transaction as the order, recorded by the signed-in employee. If no shift is open, the order is refused. To undo it, reverse the receipt in Caixa. The old **No caixa** choice (pay at Caixa before departure) appears only when editing orders placed with it.
+3. An attendant, cashier or manager assigns a courier in **Entregas**. Reassignment is allowed before departure. **Registrar saída** requires completed packing and, for prepayment, a receipt in **Caixa**. Kitchen and KDS screens do not receive the delivery contact fields.
+4. Confirm delivery on site from the courier's report. A prepaid order closes immediately. For a failed attempt enter the reason, then record the physical return and reason. Returned orders remain available for another assignment. There is no automatic cancellation or refund.
+5. For cash on delivery confirm the actual tender and change. **Motoboys** groups outstanding amounts by courier and method. Under **Para acerto**, use **Acertar no caixa**. The drawer owner or a manager verifies net cash or external payment evidence, then confirms once. This posts the receipt and completes the order together. The shift statement groups settlements by courier. Sales use the settlement date. Until settlement, the collection stays outside the recorded drawer balance and can carry into another shift.
+
+6. On a dedicated **Delivery** screen, **Receber** on a prepaid delivery and **Acertar** under **Para acerto** or **Motoboys** open the same payment and settlement forms in place, without the Caixa. Any employee whose role has **Operar o próprio caixa** can record there into the drawer opened at the front, and each receipt keeps who recorded it. Opening, closing, sangria, suprimento, reversals and refunds stay in the Caixa. Counter sales cannot be received there. There is still one drawer and one count at closing, so cash taken at the Delivery desk must reach that drawer before it closes.
+
+Change is assumed to come from the courier's own float. If cash leaves the drawer to fund change, record and reconcile that movement separately. Dispatch is manual on restaurant devices. No remote driver app, GPS tracking, payment processing or third-party delivery connection is included. Use fictional contact details in HTTP tests.
+
+## Menu management
+
+The API imports the initial catalog once on startup. You can also run `npm run db:menu` before startup. Rerunning the importer preserves published revisions. The demo reset uses the original sample orders and does not reset the menu.
+
+1. Open the loopback URL on the server PC using a general board. Select **Cardápio**. Only managers on general boards connecting from loopback can publish. Keep the API and Vite proxy private.
+2. Search for a product or choose **Novo produto**. Edit the category, availability, base price, prep time, main station and recipe. Use **Preços por canal** to override the base. Option charges are added to that base. Expand existing groups to edit option prices. Prep times are informational.
+3. Check the price preview and choose **Publicar alterações**. Each publication writes a complete PostgreSQL revision with its timestamp and publishing device. Connected screens refresh through SSE. Open carts require review before submission. Archived and sold-out products stay in the editor and disappear from order entry. Accepted orders retain their prices, portions and routing.
+
+### Choices and station routing
+
+- **Grupo de opções** creates a named group. Set minimum zero for an optional group. Set maximum one for a single choice with an optional default. Higher maximums allow multiple distinct selections by default. Use **Adicionais por quantidade** for separate extras with a shared limit or half-pizza placement.
+- For singles and doubles, link the same patty group with **Usar de outro produto → Vincular**. In **Cardápio → Grupos → Editar grupo**, select each burger, enable **Permitir repetir e misturar opções neste produto**, and set **Quantidade inclusa**, **Máximo total** and **Preço por unidade extra**. Switch between burgers to set their quantities and fees, then publish together. Option names and recipes stay linked. **Mesmo preço das opções em todos** copies the selected burger’s option prices only.
+- Set **Opção padrão** on each product to preselect the included quantity on new items. For example, **Hambúrguer** starts a single with one beef patty and a double with two. Choose **Nenhuma** to require a manual choice. A sold-out default leaves the quantity group empty. Use **− / +** to substitute, mix or add units. Changing the default preserves the choices saved on existing orders.
+- For a double with two included and a maximum of three, a third patty costs the fixed fee. Set the standard option to R$ 0 and premium options to their upgrade price per patty, including the first two. If the base recipe already contains the patties, move them into the option recipes to avoid counting them twice. Review any separate **Carne** add-on so it cannot bypass the group limit.
+- Expand **Receita e destino** to assign an option to a station and enter its ingredient quantities and units. Ingredients can have their own destinations. Removing a routed ingredient removes that work unless the station is still needed elsewhere.
+- **Estações adicionais fixas** always receive a ticket. Selected options, extras and components add destinations as needed. Each station gets one ticket per order. Stations prepare in parallel. Embalagem joins orders with two or more stations and waits for all of them. A combo made entirely by one station skips it.
+
+### Combos
+
+Choose **Novo combo**, set a selling price and select individual products in **Itens do combo**. Adjust quantities and publish. The default assembly station is Embalagem. Components keep their own preparation routes. A sold-out or archived component hides the combo from new orders until it becomes available again.
+
+The combo price includes each component’s least expensive required choices. Upgrades and extras are charged per included unit. Two identical units share the same choices. Use separate order lines for different versions of a combo. Combos cannot contain other combos. Changes never rewrite an accepted order.
+
+## Corrections and refunds
+
+Tap **Editar pedido** on the order in **Pedidos** or **Entregas**, or select the order in **Caixa**. Paid orders and deliveries outside the payment queue appear under **Outros pedidos em andamento**. Dedicated Caixa and Delivery screens use the same cart as the general board. Change items, quantities, customizations and kitchen notes. Check current menu prices and options, review the new total and enter a reason.
+
+Open **Dados** to edit the name or table, phone, delivery address, reference, fee and payment arrangement. **Ver pedido original** shows the saved items. Contact edits apply to this order only and preserve the linked profile. A changed address uses current delivery areas. Confirm the area and adjust **Taxa de entrega** for this order if necessary. The original arrival time stays in place unless staff select **Atualizar previsão** after changing the destination, which counts the travel minutes from the preparation deadline. Adding items, more units or different options moves the preparation deadline to the added items' Preparo time from the moment of saving, if that is later, and delays an agreed arrival by the same amount. The review shows both changes. Changes to details alone keep food prices, stock reservations and kitchen progress unchanged.
+
+For unpaid orders, **Forma de pagamento** preselects the method at checkout. It does not register a payment. For collection on delivery, choose **Recebimento** and check **Troco para** for cash. To correct an existing receipt, a manager must use the general board or Caixa during the original open shift, with the same total and no previous refund. Confirm the actual method before saving. The original receipt is reversed and the replacement retains the original payment date. For cash, enter the amount received and verify the change. No bank transaction runs.
+
+Cashiers and attendants can edit new unpaid orders. Managers can also edit paid, preparing and ready orders before handoff or departure, including after a recorded return. Changing items on a ready order sends it back to **Em preparo**. Changed stations and packing must confirm again before handoff or dispatch. Check the revised ticket against the food already prepared. Stock reservations cover only requirements above prior consumption. Record any extra ingredients discarded during a remake separately in Estoque.
+
+For an addition, open the ticket in **Pedidos → Editar pedido**, add items or increase quantities, then choose **Revisar correção**. Check **Já recebido** and **Saldo a receber**, enter the reason and save. A pure addition preserves the accepted subtotal, prices only the added units from the current menu and sends each station only its unfinished quantities. A changed recipe or note requires a fresh check. Original items remain on the sale.
+
+For example, adding R$ 10 to a R$ 40 order paid by Pix leaves R$ 10 to collect. Choose **Receber** or, when ready at the counter, **Receber e finalizar**. Caixa records the R$ 10 in the open shift using the selected method and preserves the R$ 40 receipt in its original shift. Handoff and prepaid dispatch require full payment. Each reversal affects only that receipt. Method replacement requires one fully covering receipt.
+
+Only a decrease below the net amount collected needs a manual refund. Confirm the actual amounts shown for each method before saving. Refunds use the newest active receipts first and record each affected receipt separately. Use Caixa or the general board for changes requiring refunds. Dedicated Delivery devices can edit deliveries only and cannot refund.
+
+Managers can **Cancelar pedido** before handoff or departure, including after a recorded return. Record the reason and confirm any full refund. For partial or full refunds after handoff, use **Pedidos → Histórico → Detalhes → Reembolsar**. Confirm the actual return of funds separately before recording it. No bank transaction runs. Refunds use the original tender, reduce sales on the refund date and appear in the current open drawer. They cannot exceed the remaining receipt or cash balance. Review the original payment and any manual refunds under **Caixa**. A refunded receipt cannot also be reversed.
+
+## Delivery areas
+
+On a general board, a manager opens **Entregas → Áreas**. Save the store fee and travel minutes (**Trajeto**), which are added to each order's preparation time. Until the first publication the original manual fee and time fields remain available. Use **Nova área**, enter a name and tap at least three points in order around the perimeter. Leave either override empty to use the corresponding store default. The boundary closes automatically.
+
+Drag a numbered point to move it, or select it on the map and tap the new position or enter coordinates. With a keyboard, use Tab to focus a visible point and Enter or Space to select it. Double-click or double-tap a numbered point to remove it. You can also select it and choose **Remover ponto**. **Desfazer** below the map restores a removed point in its original position.
+
+With no point selected, drag a **+** to insert and position a new point between its neighbors in one gesture. Release to place it. A tap on the **+** inserts at the midpoint, and a tap on the line inserts at the tapped location. Tap away from the boundary to append a point. Zoom in for closely spaced points. **Desfazer** reverses one edit, including a whole drag. Save to publish the boundary.
+
+Tap a colored area or choose it from the list to edit it. Use the list for overlapping or disabled areas. Drag to pan and pinch to zoom, or use the arrows and **+** and **−** controls. **Enquadrar** brings the current boundary, active areas or delivery pin back into view. To retire an area, uncheck **Disponível para entregas** and save. Older orders keep their fee, area name and promised time.
+
+### Offline maps, house numbers and delivery entrances
+
+In **Pedidos**, **Caixa** or **Delivery**, choose the street and locality, then enter **Número** (for example, **12A**) or tap **Sem número**. Keep apartment details in **Complemento** and directions in **Referência**. House numbers appear from zoom 17 where available. An estimate uses a mapped number range and still needs confirmation. The December 2026 extract has just one mapped number among 75 Jardim América street entries.
+
+The map shows a short preview once there is a pin. To move the pin without changing the selected street, tap **Corrigir no mapa**, mark the gate and tap **Confirmar ponto**. CEP appears when it can place an estimated number. Check the fee and time. For a numbered address with a district and city, open **Salvar ou corrigir entrada** and name the gate. Use a physical description such as **Portão azul** and omit personal details. Saving takes effect immediately, independently of submitting the order. The same name updates the location for future searches. A different name adds another choice. Unnumbered addresses can use a manual pin but cannot share a saved gate.
+
+The on-site database stores the revision history separately from the public map tiles. Map imports keep these records. Staff can find saved gates by the same street, district, municipality and number. Previously accepted orders keep their own locations.
+
+In **Novo pedido → Dados** or **Editar pedido → Dados**, type at least three characters in **Endereço**. Add a neighborhood or municipality for common names. Select a result to center the pin. A number can be entered separately or after a comma. Exact house points are sparse. A street match is approximate, so check the pin, number, complement and reference before choosing **Confirmar ponto**.
+
+Without a chosen street, tap **Marcar no mapa**, then tap the map, move the pin, or use **Usar coordenadas** to look up the closest named road within 120 m. Tagged numbers within 15 m may be suggested. The selected coordinates stay where you marked them. Changing the street clears the previous point. For an unmapped destination, enter the address manually and use **Remover ponto** under **Corrigir no mapa** if needed. Choose an area or the store default when the point falls outside all active areas. Review overlaps, fee, ETA and cash change before saving. Repeating the same delivery address reuses its saved point and applies current fees. Historical orders and customer profiles are independent.
+
+**CEP** is optional, sits beside **Número** and is saved in the address text. When an order is saved with a street, a house number and a confirmed pin, that position is remembered on the restaurant server. The next order to the same number starts there, labeled **Posição de um pedido anterior**. Gates saved by staff take priority.
+
+#### Google Maps fallback for missing house numbers
+
+Off by default. To turn it on, open **Gestão → Integrações** on the server PC and save a Google Maps Platform key with the Geocoding API enabled. The key and the daily limit apply at once, without a restart.
+
+When staff choose a street and enter a number the offline map lacks (or only estimates), or no CEP is known for it, the server asks Google for that address. An empty **CEP** field is filled from Google or from the newest earlier order to that number. A CEP typed by staff is kept. When the offline map already has the number, its pin stays and only the CEP comes from Google. It sends the street, number, neighborhood, city and CEP only. A result is used only if Google returns that exact number on that street within 3 km. Staff see **Posição do Google Maps (online, demonstração)** and still confirm the pin. Once the order is saved, the position is remembered like any other confirmed delivery. Lookups stop for the day at the limit (300 by default), and without internet the local result stays. Each answer is kept in memory for a day, so the same address is asked once. With the key set, a manager with **Gerenciar áreas de entrega** can switch the lookup off and on again in **Entregas → Áreas → Números pelo Google Maps**; each change is recorded in the audit log. Google bills per request. Known limits: Google’s terms allow caching its coordinates for only 30 days and forbid showing them on a non-Google map. Primos stores them and shows them on the OpenStreetMap tiles anyway, at the owner’s request. Customer addresses typed for these lookups leave the restaurant network.
+
+## Customers and repeat orders
+
+On general boards, use **Pedidos → Clientes** or **Novo pedido → Dados → Buscar cliente**. Search by name or phone, create a profile, and add up to twelve named addresses. One normalized phone number identifies one profile. Choose the appropriate address and tap **Usar no pedido**. Staff can still enter an unlinked sale. Caixa and Delivery terminals can open the customer directory too. KDS, Totem and kitchen roles cannot.
+
+Use **Pedidos anteriores → Repetir pedido** to review a previous selection at current channel prices. Check missing or changed options, address and delivery terms, then submit as a new order. The previous payment, deadlines and courier are never copied. Existing orders keep their original name and address after profile edits. Earlier unlinked sales remain under **Pedidos → Histórico**, where staff can repeat them and choose a profile in Dados. Names alone never link records.
+
+## Inventory
+
+Managers on general boards open **Estoque**. No opening balances or suppliers are created for you.
+
+- **Saldos → Novo ingrediente** starts tracking an ingredient. Choose a recipe entry or match its name and unit exactly. Accents, case and repeated spaces are normalized. Grams, milliliters, units and portions are distinct. Enter the physical amount including any committed units, minimum and cost in reais per unit (up to six decimal places). Unregistered ingredients do not block sales. Check the restaurant's portions before enabling control.
+- Existing new and preparing orders with saved recipe quantities are reserved on registration. Orders without recipe snapshots are not estimated for stock. Acceptance reserves the actual selected recipe, including extras, removals and combo quantities. Corrections apply only the difference. Cancellation before packing releases reservations. Confirm any ingredients already discarded under **Movimentar → Desperdício**.
+- Completing the last kitchen ticket converts reservations to consumption once. Refunds leave that consumption intact. When cancelling an order that is already **Pronto**, **Devolver ao estoque** lists each item with a counter. Mark only units that went back unused, such as closed drinks, and their recipe ingredients return as **Devolução de pedido** movements. Prepared food that was discarded stays consumed. Returns never exceed what the order consumed. For anything else, record a separate adjustment. Count shortfalls can leave negative availability. Replenish or resolve outstanding orders. The server blocks reservations that exceed free stock. Selling screens update automatically without changing published menu availability.
+- **Fornecedores → Novo fornecedor**, then **Compras → Nova compra** records a purchase by ingredient. Use **Receber compra** for partial or complete deliveries. The received quantity increases physical stock and updates weighted average unit cost. Canceling an open balance preserves earlier receipts. This does not post payments in Caixa.
+- Use **Movimentar** for waste, spoilage and manual adjustments. **Contar** shows the discrepancy before confirmation. **Movimentos** filters the ledger by ingredient and event, including expected and actual counts, reasons and order or purchase references. Low stock means free quantity at or below the configured minimum.
+- **Custos** estimates cost and margin at menu base prices using the chosen options. Missing ingredient costs are listed and suppress margin. Labor, taxes, fees and overhead are excluded.
+
+## Automatic thermal printing
+
+The queue starts with one virtual 80 mm printer named Compartilhada. The server runs it, so no browser has to stay open.
+
+On a general screen, use **Gestão → Impressoras** as Gerente or grant the sensitive `printers.manage` permission. Holders can read and repeat financial and customer delivery slips. Print jobs, including virtual output, persist locally in PostgreSQL and its backups. Protect them as customer data. The queue list contains summaries only. Open **Ver via** to inspect a capture. A physical job shows a preview using the current layout. No fiscal document or payment is issued.
+
+1. Start with **Testar** on Compartilhada. Check **Simulado** and **Ver via**. The virtual device sends nothing to paper.
+2. For a dedicated grill printer, choose **Nova impressora**, give it a name, choose Chapa and select Comanda, Acréscimo, Correção and Cancelamento. Save and test. All active dedicated matches receive a job. When none match, the shared printer takes the station and event if enabled on it. Pausing a printer excludes it from new routing and holds its pending jobs. With no matching route the event generates no job. Only station events need a station selection. Conferência uses Embalagem.
+3. Choose 58 or 80 mm, one to three copies, letter size, spacing and optionally an active backup trusted with the same data. A new printer without triggers can serve as backup only. Changing the target holds old jobs for review instead of sending them to a different device.
+4. The queue covers station tickets, additions, revised or canceled work, a full packing checklist on ready, a receipt per payment, refunds and reversals, delivery slips on departure, and cash counts on closing. Queued replacements supersede older pending station work. The original browser print controls remain available separately.
+5. Exercise **Sem rede**, **Sem papel**, **Falha** or **Envio incerto** on a virtual destination. Restore **Normal** afterwards. An offline or paper-out job retries after three and six seconds. After the third confirmed failure it goes once to the configured active backup, otherwise to **Falha**. Jobs left in progress by a crash become **Conferir impressão** after the 90-second timeout and the next recovery scan. Check the paper before requesting a marked **2ª via**. Confirmed failures allow **Tentar novamente** or **Redirecionar**. Manual actions require a reason and are recorded in Gestão → Registro.
+
+**Physical printers (hardware verification pending).** On the server PC, open **Gestão → Impressoras** using the loopback URL. Choose **Configurar** on Compartilhada for one shared device or **Nova impressora** for a dedicated device. The saved destination in PostgreSQL takes effect immediately. The former PRIMOS_PRINT_TARGETS environment list no longer controls access. Review saved destinations before upgrading or restoring a database.
+
+- **Windows** lists queues visible to the API account. Install the driver first, then use **Atualizar lista**. File and PDF queues are unsuitable for automatic printing.
+- **Rede por IP** accepts a private IPv4 address, for example 192.168.1.50. Reserve the address in your router. **Testar conexão** checks TCP 9100 without sending a ticket. It cannot identify the printer or confirm ESC/POS support.
+- Select the roll width, save and use **Testar**. Check the printed number line for clipping. For a new dedicated printer leave triggers empty until this succeeds, then configure events and stations. Changing the shared destination keeps its automatic rules, so test it during a quiet period.
+
+- **Outro PC** prints on a USB printer of another Windows computer through the print agent below, without Windows printer sharing.
+
+**USB printers on other computers.** Each such computer runs a small agent in the Windows PowerShell already included in Windows. It needs no Node.js, administrator rights or open ports.
+
+1. Install the printer driver on that computer and print a Windows test page.
+2. On that computer open Primos and go to **Gestão → Impressoras → Conectar computador**. Name it, check the server address (it must be reachable from that computer, never localhost) and choose **Baixar instalador**. The file can also be generated elsewhere and carried over. It works once, within 30 minutes. Do not share it.
+3. Open **Primos-Impressora.cmd** and wait for **Pronto**. Windows may ask to confirm a downloaded file. The agent is installed in `%LOCALAPPDATA%\Primos-Impressao` and starts when this Windows user signs in, so keep the computer on and signed in.
+4. On the server PC, configure a printer with the destination **Outro PC**, save and use **Testar**.
+
+The agent connects out to the server, reports its Windows queues every minute and receives only slips addressed to it. The server keeps the queue, retries and backup. A computer that is off, or a printer Windows reports as offline, is a confirmed failure and follows the retry and backup rules. A slip handed over without an answer becomes **Conferir impressão** and is never repeated automatically. **Reinstalar** replaces the credential and keeps the configured printers. **Remover** revokes it immediately. To uninstall, end the hidden Windows PowerShell process, then delete that folder and the **Primos - Impressora** shortcut in `shell:startup`. `agente.log` in the folder records connection and results without slip text. The credential is encrypted for that Windows user. Over HTTP the credential and slips cross the network unencrypted, so use fictional data only.
+
+A Windows queue requires a locally installed driver visible to the API account, Windows PowerShell and permission to run `server/printing/windows.ps1`. Configure continuous paper, width, margins and cutting in the driver. USB and shared devices use this route. Direct ESC/POS targets use unencrypted TCP 9100 on a trusted private network, plain ASCII with Portuguese accents transliterated, 32 or 48 columns and optional partial cutting. Keep printers off public networks. Verify the actual model, text width, paper feed, cut, offline behavior and accepted character set with fictional data. **Enviado** means the local spooler or socket accepted the job. Hardware completion, paper sensors and battery status are not confirmed. Before restoring a database, disconnect physical destinations and reconcile pending jobs to avoid duplicate output.
+
+## Browser thermal printing
+
+In Pedidos open the order and choose Imprimir comprovante. On a kitchen ticket use Imprimir comanda. Choose 58 or 80 mm and confirm in the browser print dialog using the same roll, 100% scale, no margins and no page headers or footers. Content widths are 48 and 72 mm respectively. Set continuous paper and cutting in the local driver if supported. Test on actual hardware before relying on it. Repeating the action prints another copy. This browser dialog is independent of the server queue and has no delivery confirmation or fiscal issuance. Receipts show quantities and the saved order total, since ticket lines have no saved unit price.
+
+## Financial reports
+
+On a general screen with `reports.view`, open Gestão → Financeiro. Choose today, seven days including today, this month to date or an inclusive period of up to 366 days from 2020. Baixar CSV exports days with activity in BRL with decimal commas. Each receipt counts separately. Revenue uses São Paulo payment dates, excludes reversals and deducts refunds on their own dates. The result subtracts recorded ingredient consumption less returns, waste and spoilage at the stored movement cost, plus each courier rate saved at delivery. Stock costs round to cents per day. No purchase double counting. Deposits, withdrawals, untracked ingredients, payroll, rent, processing fees and taxes are outside the calculation. A missing-consumption warning counts distinct paid orders per day without any recorded consumption, so split payments on different dates can count twice. Zero-cost movements and missing courier rates also suppress the margin percentage. Partial ingredient coverage may go undetected. This is an operational estimate.

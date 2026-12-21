@@ -1,0 +1,122 @@
+# Development and tests
+
+## Updating a source copy
+
+Stop the API, then run these from `app` and restart it. `db:deploy` saves a backup before migrating. Reload every screen afterwards.
+
+```powershell
+npm ci
+npm run db:deploy
+npm run db:generate
+npm run build
+```
+
+For schema development use Prisma Migrate on a separate development database with shadow database access. Commit reviewed migrations and run `npm run db:generate` after schema changes. On-site, back up PostgreSQL before deploying pending migrations with `npm run db:deploy`.
+
+## Upgrading from SQLite
+
+Stop the old API, back up the SQLite database including its WAL, and run `npm run db:import`. It reads schema version 4 from `app/data/restaurant.sqlite`, checks all six row counts and only commits to an empty database. Keep the source file for recovery. If reverting after new orders have arrived, reconcile those writes first.
+
+## Run the built app on-site
+
+Build the frontend, then start the local server:
+
+```powershell
+cd app
+npm run build
+npm start
+```
+
+By default the server listens on this computer only at `http://127.0.0.1:3001`. To serve kitchen tablets over a private LAN, provide a trusted TLS certificate whose name matches the address the tablets will use:
+
+```powershell
+$env:API_HOST = "0.0.0.0"
+$env:API_PORT = "8443"
+$env:API_TLS_CERT_PATH = "C:\restaurant-certs\primos.pem"
+$env:API_TLS_KEY_PATH = "C:\restaurant-certs\primos-key.pem"
+npm start
+```
+
+Open `https://<the-certificate-name>:8443` from each tablet and sign in. The normal server refuses non-loopback binding without both TLS files. For production, a publicly trusted certificate for a domain you control plus local DNS avoids manually installing a CA on each compatible device. DNS-01 validation allows renewal without exposing the app publicly. Make sure the certificate authority is trusted by every device and that the restaurant firewall limits access to the restaurant network.
+
+## Shared HTTP phone testing without certificates (Windows)
+
+With the local `db:start` cluster running, run `npm run build` and `npm run phone:http` in `app/`. For a Wi-Fi adapter use `npm run phone:http -- -InterfaceAlias Wi-Fi`. Stop other API processes first. Open the printed loopback URL on the PC and the LAN URL on the phone. Sign in on each browser. Use a trusted private network without guest isolation.
+
+Use only fictional data. HTTP exposes staff credentials and orders to network interception. The same process serves the PC and same-subnet phone clients on port 8088 of one private interface. Both use the configured DATABASE_URL, shared SSE notifications and persistent devices. Press Ctrl+C to stop. No database is created, seeded or dropped. Tokens from the previous disposable phone demo require a new login.
+
+## HTTPS phone testing over private Wi-Fi (Windows)
+
+With PostgreSQL running, run `npm run build` and then `npm run phone` in `app/`. This serves the built interface and API together on port 8443 of the private Ethernet adapter. For a PC connected over Wi-Fi use `npm run phone -- -InterfaceAlias Wi-Fi`. Keep one API process running so all screens share live updates.
+
+1. Connect the phone to the same trusted private network. Guest Wi-Fi may isolate devices.
+2. Transfer only the printed `Primos-Phone.crt` file over a trusted channel such as USB. Install it as a trusted test CA on the phone. Never share the server key or the data directory. The signing key is discarded after issuance.
+3. Open the printed HTTPS address and sign in. Stop if the browser shows a certificate warning. If the address changes or the 30-day certificate expires, remove the old test CA and install the new one.
+4. Press Ctrl+C to stop serving and remove the test CA from the phone when finished. This command leaves the default localhost configuration unchanged.
+
+## Live updates
+
+Run one local API process for all screens. Each registered screen opens an authenticated SSE stream at `/api/events`. A connection or change notification triggers a fresh order snapshot. Writes still use HTTP. The stream carries no order details. Direct database edits and writes from a second process do not trigger notifications.
+
+Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 40 seconds of silence the board disables editing and retries automatically, with delays from 1 to 15 seconds. A successful snapshot restores editing.
+
+## Tests
+
+Unit tests and static checks need no database:
+
+```powershell
+node --test tests/*.test.ts
+npm run lint
+npm run build
+```
+
+### Browser tests
+
+From `app`, run `npx playwright install chromium --only-shell` once after installing dependencies and again after Playwright upgrades. Run `npm run test:browser` to check Pedidos (ticket order, details, handoff, the ready-wait display and row status colours), Entregas (next-action order, courier filter and roster), courier settlement in the Caixa and the courier phone screen, plus Back and Forward between views, Gestão sections, Pedidos filters, the Caixa history and dialogs with scroll restore, the item editor's Retirar ingredientes and Adicionais headers, the missing-choice marks from Completar item and the order-wide note, with desktop mouse and emulated phone touch. The tests start Vite on loopback port 5297 and use fictional orders without the API or PostgreSQL. `npm run test:live` runs flows that need the API: point `DATABASE_URL` at a fresh, migrated `verify_*` database and set `PRIMOS_TEST=1`. It seeds fictional orders, starts the API on loopback port 35651 and a production build on 5298, and checks Receber e finalizar from Pedidos through the Caixa with desktop mouse and phone touch. Use a new database for each run.
+
+### Integration tests
+
+Feature integration tests require a separate empty migrated local database named `verify_*` with `PRIMOS_TEST=1` and its own DATABASE_URL. Use a fresh database per scenario. Run `node --test tests/corrections.integration.ts`, `node tests/corrections.browser.ts` or `node tests/editing.browser.ts` from `app`. Browser scripts use Chrome and Playwright available to Node. Never point these at the restaurant database.
+
+For PostgreSQL and Chrome scenarios use the disposable database instructions above. Run each integration and browser script against its own empty migrated test database. The scenarios with both checks are `corrections`, `details`, `areas`, `customers` and `inventory`. Chrome also covers `editing`, `dialogs` and `ingredients`.
+
+Run each of these with `node --test tests/<name>.integration.ts`, on a fresh migrated `verify_*` database and with `PRIMOS_TEST=1`:
+
+| Name | Covers |
+| --- | --- |
+| `remember` | saving delivery customers with orders |
+| `couriers` | courier rename, archive, settlement, batch dispatch, pay and the courier screen |
+| `links` | linked option groups |
+| `halves` | the pizza Sabores group and its menu upgrade |
+| `extras` | linked add-ons and removable option ingredients |
+| `roles` | manager-defined roles |
+| `approval` | counter approval |
+| `settings` | integration settings |
+| `setup` | creating the first manager |
+| `times` | station work times in Tempos |
+| `history` | the live order list's service-day limit and day history |
+| `receipts` | Caixa receipt items and their shift scope |
+| `delivery-payments` | receiving deliveries on the Delivery screen |
+| `order-notes` | the order-wide note |
+| `additions` | additions to paid orders and collecting the difference |
+| `ifood` | the simulated iFood order flow |
+| `hono` | handler checks |
+| `http` | the built app, listener, authorization, concurrent writes and SSE |
+
+The `http` listener test defaults to loopback port 35637. To include the private HTTP test listener on port 8088, set `PRIMOS_TEST_PHONE` to the server's private IPv4 address on a trusted test subnet for that run. Use only fictional data.
+
+`node --test tests/manager.integration.ts` checks the São Paulo day cutoff in reports. It uses an isolated temporary payment table.
+
+Run `node tests/area-points.browser.ts` to check delivery area editing in desktop Chrome and emulated touch phones in portrait and landscape. It covers selecting nearby points, tapping and dragging to move them, inserting points on edges, keyboard insertion, undo, saving and reopening an area.
+
+With the local map bundle installed, run `node tests/maps.browser.ts` to check offline lookup, cross-area quotes and reopening on another screen. Run `node --test tests/pins.integration.ts` separately for point-only changes. Use a fresh migrated `verify_*` database per script. The address scenario uses sample OSM street and house data from the December 2026 extract. Recheck those fixtures after a map refresh.
+
+### Simulated shift
+
+With the same fresh database and PRIMOS_TEST setup as `npm run test:live`, run `$env:PRIMOS_SHIFT='1'; npm run test:live -- --project=desktop` from `app` in PowerShell. Clear the switch with `Remove-Item Env:PRIMOS_SHIFT` afterwards. This run owns its drawer from opening to close and signs in its own touch phone alongside desktop Chromium. Use another fresh database for the regular suite.
+
+The 24-order scenario uses 12 pickups, six dine-in orders and six deliveries. It verifies live updates, reconnect, touch preparation, station print filtering, packing interlocks, a duplicate charge race, an addition, a paid cancellation, a partial refund, settlement, counted close and agreement between both reports. It is a correctness simulation with API-driven submissions, not a capacity benchmark.
+
+### Printing tests
+
+`node --test tests/printers.test.ts` exercises layout and an ESC/POS loopback receiver. On Windows, `tests/print-agent.integration.ts` runs the real installer and agent from a temporary folder with the final print step replaced. Run it, `tests/print-events.integration.ts`, `tests/print-worker.integration.ts` and `tests/hono.integration.ts` separately with `node --test`, each on a fresh migrated verify_* database with PRIMOS_TEST=1. This flag disables Windows discovery, physical connections and output. The live suite covers configuration, capture, uncertainty and reprints. The mixed shift also verifies dedicated routing, privacy and closing totals.

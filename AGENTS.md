@@ -16,7 +16,7 @@
 
 ## Architecture
 
-- For the planned server refactor, use the [Hono server skill](https://hono.dev/docs/agents/) and [Zod skill](https://github.com/anivar/zod-skill) with Zod 4. Follow the staged migration in PROGRESS.md. Keep the existing React client and Node.js runtime.
+- For the planned server refactor, use the [Hono server skill](https://hono.dev/docs/agents/) and [Zod skill](https://github.com/anivar/zod-skill) with Zod 4. The staged migration is recorded in PROGRESS-archive.md. Keep the existing React client and Node.js runtime.
 
 - `app/src/domain.ts` is the canonical browser-side order and station model. Keep API payloads compatible with it.
 - `app/server/index.ts` owns Node listeners, socket peer checks, TLS, static assets and shutdown. Register API routes in `app/server/http/app.ts` after Hono access middleware unless explicitly public. Use the verified device, staff and permission context. Keep station and terminal restrictions in place.
