@@ -56,6 +56,10 @@ export interface RestaurantOrder {
   number: string
   source: OrderSource
   customer: string
+  /** Accepted from iFood: its short number there, and whether iFood has already canceled it. */
+  marketplace?: { displayId: string; canceled?: boolean }
+  /** Paid to iFood: settled for the restaurant, but never money in the Caixa. */
+  onlinePaid?: boolean
   /** Note for the whole order, shown on every station ticket. */
   notes?: string
   orderType: "Dine in" | "Pickup" | "Delivery"

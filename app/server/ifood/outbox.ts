@@ -1,0 +1,13 @@
+import type { Prisma } from "../../generated/prisma/client.ts"
+import type { UpdateKind } from "../../src/marketplace.ts"
+
+/**
+ * Record what iFood must be told, in the transaction that changed the order. The worker sends it later, so an
+ * internet failure never blocks the kitchen or a courier. Orders that did not come from iFood are ignored.
+ */
+export async function tellMarketplace(tx: Prisma.TransactionClient, orderId: string, kind: UpdateKind, reason?: string) {
+  const row = await tx.marketplaceOrder.findUnique({ where: { orderId }, select: { id: true, state: true } })
+  if (!row || row.state !== (kind === "cancel" ? "canceling" : "accepted")) return
+  // A second departure after a return is the same dispatch for iFood.
+  await tx.marketplaceUpdate.createMany({ data: [{ externalId: row.id, kind, reason }], skipDuplicates: true })
+}

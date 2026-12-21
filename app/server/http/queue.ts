@@ -5,10 +5,11 @@ import { deliveryPlan } from "../areas.ts"
 import { drawer } from "../cash.ts"
 import { db } from "../db.ts"
 import { listOrders, stationQueue } from "../orders.ts"
+import { summary } from "../ifood/intake.ts"
 import type { Api } from "./context.ts"
 
 export function kitchenView(order: RestaurantOrder) {
-  return { ...order, lines: kitchenLines(order.lines), contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined }
+  return { ...order, lines: kitchenLines(order.lines), contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, onlinePaid: undefined, delivery: undefined }
 }
 
 export function courierView(order: RestaurantOrder): RestaurantOrder {
@@ -56,6 +57,7 @@ export function registerQueue(app: Api) {
     const plan = access?.["orders.view"] ? await deliveryPlan() : undefined
     // Minutes of open work per station, for the deadline preview in Novo pedido. No customer data.
     const load = !assigned && access?.["orders.create"] ? await kitchenLoad() : undefined
-    return c.json({ station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load })
+    const marketplace = access?.["orders.view"] && !terminal && !assigned ? await summary() : undefined
+    return c.json({ marketplace, station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load })
   })
 }

@@ -45,7 +45,7 @@ function itemLines(lines: OrderLine[], station?: Station) {
 }
 
 function header(order: RestaurantOrder) {
-  return [typeLabels[order.orderType], "Entrada " + timestamp(order.createdAt), "Prazo " + timestamp(order.promisedAt),
+  return [typeLabels[order.orderType], ...(order.marketplace ? ["iFood #" + order.marketplace.displayId] : []), "Entrada " + timestamp(order.createdAt), "Prazo " + timestamp(order.promisedAt),
     ...(order.revision ? ["Revisão " + order.revision] : []), ...(order.notes ? ["OBS: " + order.notes] : [])]
 }
 

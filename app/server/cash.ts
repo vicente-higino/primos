@@ -173,6 +173,7 @@ async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employe
       || (method !== "cash" && method !== "pix" && method !== "card")) throw new CashError("Pagamento inválido.")
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { payments: activeReceipts } })
+    if (order?.onlinePaid) throw new CashError("Pedido pago no iFood. Não há valor a receber.")
     if (!order || order.canceledAt || order.revision !== (body.revision ?? 0) || order.status === "completed") throw new CashError("Pedido já pago ou indisponível.")
     const due = order.total.minus(receiptSummary(order.payments).collected)
     if (due.lt(0) || (order.payments.length && due.isZero())) throw new CashError("Pedido já pago ou indisponível.")

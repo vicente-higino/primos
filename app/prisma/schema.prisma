@@ -98,6 +98,9 @@ model ChatMessage {
 }
 
 model Order {
+  marketplace MarketplaceOrder?
+  /// Paid to the marketplace, never a Caixa receipt.
+  onlinePaid Boolean @default(false)
   chatMessageId Int? @unique
   chatMessage ChatMessage? @relation(fields: [chatMessageId], references: [id], onDelete: Restrict)
   reservations StockReservation[]
@@ -384,6 +387,8 @@ enum EntranceOrigin {
 }
 
 model Delivery {
+  /// Code that reaches the customer through the marketplace's phone line.
+  localizer String?
   addressParts Json?
   areaName String?
   areaVersion Int?
@@ -608,4 +613,77 @@ model PrintJob {
   @@unique([event, printerId])
   @@index([status, availableAt])
   @@index([orderId])
+}
+
+enum MarketplaceState {
+  placed
+  accepted
+  canceling
+  canceled
+  unreadable
+}
+
+/// An order received from a marketplace. It becomes a local order only when staff accept it.
+model MarketplaceOrder {
+  id         String              @id
+  displayId  String
+  state      MarketplaceState    @default(placed)
+  /// Validated provider details. Null when they could not be read.
+  details    Json?
+  deadline   DateTime            @db.Timestamptz(3)
+  /// What staff still have to resolve by hand after a provider change.
+  issue      String?
+  receivedAt DateTime            @default(now()) @db.Timestamptz(3)
+  orderId    String?             @unique
+  order      Order?              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  updates    MarketplaceUpdate[]
+
+  @@index([state, deadline])
+  @@index([receivedAt])
+}
+
+/// Provider event IDs already handled, so a repeated delivery has no effect.
+model MarketplaceEvent {
+  id         String   @id
+  code       String
+  externalId String
+  receivedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+enum MarketplaceUpdateKind {
+  confirm
+  ready
+  dispatch
+  cancel
+}
+
+enum MarketplaceUpdateStatus {
+  pending
+  sent
+  failed
+}
+
+/// Outbox: written in the same transaction as the local change, sent in order for each marketplace order.
+model MarketplaceUpdate {
+  id          Int                     @id @default(autoincrement())
+  externalId  String
+  order       MarketplaceOrder        @relation(fields: [externalId], references: [id], onDelete: Cascade)
+  kind        MarketplaceUpdateKind
+  reason      String?
+  status      MarketplaceUpdateStatus @default(pending)
+  attempts    Int                     @default(0)
+  availableAt DateTime                @default(now()) @db.Timestamptz(3)
+  createdAt   DateTime                @default(now()) @db.Timestamptz(3)
+  sentAt      DateTime?               @db.Timestamptz(3)
+
+  @@unique([externalId, kind])
+  @@index([status, availableAt])
+}
+
+/// Products staff matched to a marketplace item that has no usable product code.
+model MarketplaceLink {
+  code      String   @id
+  productId String
+  actor     String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

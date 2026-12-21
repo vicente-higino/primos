@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http"
 import { stopPrinting } from "./printing/worker.ts"
+import { stopMarketplace } from "./ifood/worker.ts"
 import { db } from "./db.ts"
 
 const screens = new Map<ServerResponse, { deviceId: string; session?: string }>()
@@ -56,6 +57,7 @@ timer.unref()
 
 export function closeStreams() {
   stopPrinting()
+  stopMarketplace()
   closing = true
   clearInterval(timer)
   for (const response of screens.keys()) response.end()

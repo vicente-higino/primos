@@ -26,12 +26,14 @@ import { kitchenLines } from "../src/kitchen.ts"
 import { kitchenDelay } from "../src/times.ts"
 import type { Access } from "../src/permissions.ts"
 
+import { tellMarketplace } from "./ifood/outbox.ts"
 import { enqueue, kitchenTickets, packingTicket, receiptTicket } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
 
 type Audit = { actor?: string; deviceId: string }
 type Tx = Prisma.TransactionClient
 const include = {
+  marketplace: { select: { displayId: true, state: true } },
   lines: { orderBy: { position: "asc" } },
   stationTasks: { where: { active: true }, select: { station: true, status: true }, orderBy: { station: "asc" } },
 } satisfies Prisma.OrderInclude
@@ -51,7 +53,7 @@ function isPart(value: Prisma.JsonValue): value is Part {
  * `out` holds ingredients marked Esgotado. New lines drop them where removable and are refused where
  * they are still needed. Lines in `kept`, already on the order, are left as accepted.
  */
-function priceOrder(order: NewRestaurantOrder, items: (Product | MenuItem)[], fixture = false, out = new Set<number>(), kept = new Set<string>()) {
+export function priceOrder(order: NewRestaurantOrder, items: (Product | MenuItem)[], fixture = false, out = new Set<number>(), kept = new Set<string>()) {
   let total = 0
   const lines = order.lines.map(({ id, name, quantity, notes, changes: requested, productId }) => {
     const item = items.find(item => fixture ? item.name === name : "id" in item && item.id === productId && item.name === name)
@@ -76,6 +78,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
   if (orderType !== "Dine in" && orderType !== "Pickup" && orderType !== "Delivery") throw new Error("Invalid order type")
   return {
     ...(row.chatMessageId != null ? { simulatedChat: true } : {}),
+    ...(row.marketplace ? { marketplace: { displayId: row.marketplace.displayId, ...(row.marketplace.state === "canceled" ? { canceled: true } : {}) } } : {}), ...(row.onlinePaid ? { onlinePaid: true } : {}),
     id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined, ...(row.notes ? { notes: row.notes } : {}),
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
@@ -154,7 +157,7 @@ function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {
     const { receipt, collected } = receiptSummary(row.payments)
     const transition = row.events[0]
     return {
-      ...present(row, !!receipt && collected.gte(row.total)),
+      ...present(row, row.onlinePaid || (!!receipt && collected.gte(row.total))),
       preparingAt: row.status === "preparing" && transition?.toStatus === "preparing" ? transition.changedAt.toISOString() : undefined,
       readyAt: (row.status === "ready" || row.status === "completed") && transition?.toStatus === "ready" ? transition.changedAt.toISOString() : undefined,
       delivery: row.delivery ? presentDelivery(row.delivery) : undefined,
@@ -167,7 +170,7 @@ function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {
 
 export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
   return {
-    ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, delivery: undefined,
+    ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, customer: "", total: 0, paid: undefined, onlinePaid: undefined, delivery: undefined,
     lines: kitchenLines(order.lines, station),
     stationTasks: order.stationTasks.filter(task => station === "Packing" || task.station === station),
   }
@@ -185,7 +188,7 @@ export async function stationQueue(station: Station) {
   return rows.map(row => stationView(present(row), station))
 }
 
-async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?: Audit) {
+export async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?: Audit) {
   const { id, customer, orderType, source, status, total } = order
   const routed = new Set(order.lines.flatMap(line => line.stations))
   return present(await tx.order.create({
@@ -320,6 +323,8 @@ export function restoreDemoOrders() {
     if (await tx.ingredient.count({ where: { tracked: true } }) || await tx.cashShift.count()) throw new Error("Protected ledger")
     await tx.printJob.deleteMany()
     await tx.order.deleteMany()
+    await tx.marketplaceOrder.deleteMany()
+    await tx.marketplaceLink.deleteMany()
     const now = Date.now()
     for (const order of fixture) {
       await insert(tx, priceOrder({
@@ -375,7 +380,10 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
       } })
     }
     const current = present(await tx.order.findUniqueOrThrow({ where: { id }, include }), paid)
-    if (status === "ready" && status !== order.status) await packingTicket(tx, current)
+    if (status === "ready" && status !== order.status) {
+      await packingTicket(tx, current)
+      await tellMarketplace(tx, id, "ready")
+    }
     return { order: current }
   })
 }
@@ -427,7 +435,7 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
   return prepared
 }
 
-export function correctOrder(body: Record<string, unknown> & { details?: OrderDetails }, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false, approvedBy?: string) {
+export function correctOrder(body: Record<string, unknown> & { details?: OrderDetails; marketplaceReason?: string }, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false, approvedBy?: string) {
   const { orderId, action, shiftId } = body
   const details = action === "edit" ? body.details : undefined
   const reason = typeof body.reason === "string" ? body.reason.trim() : ""
@@ -454,7 +462,12 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     if ((row.status === "completed") !== (action === "refund") ||
         (row.delivery && action !== "refund" && !["assigned","waiting","returned"].includes(row.delivery.state)))
       throw new CorrectionError("Esta etapa não permite a alteração. Verifique o preparo e a entrega.")
-    const before = present(row, !!payment && collected.gte(row.total))
+    // iFood holds the customer's agreement: items and prices change there, and a cancellation needs one of its reasons.
+    const market = await tx.marketplaceOrder.findUnique({ where: { orderId }, select: { state: true } })
+    if (market && action === "edit") throw new CorrectionError("Pedido do iFood. Itens, valores e endereço não mudam aqui.")
+    if (market && action === "cancel" && market.state !== "canceled" && !body.marketplaceReason)
+      throw new CorrectionError("Cancele este pedido na tela iFood.")
+    const before = present(row, row.onlinePaid || (!!payment && collected.gte(row.total)))
     let afterTotal = row.total
     let priced: Pick<NewRestaurantOrder, "lines" | "total" | "menuVersion"> | undefined
     let deliveryChanges: Prisma.DeliveryUncheckedUpdateInput | undefined
@@ -612,6 +625,10 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         events: { create: { ...audit, fromStatus: "ready", toStatus: "preparing" } },
       } : {}),
     } })
+    if (market && action === "cancel") {
+      await tx.marketplaceOrder.update({ where: { orderId }, data: { issue: null, ...(market.state === "accepted" ? { state: "canceling" } : {}) } })
+      if (market.state === "accepted") await tellMarketplace(tx, orderId, "cancel", body.marketplaceReason)
+    }
     if (action !== "refund") {
       const current = await printableOrder(tx, orderId)
       await kitchenTickets(tx, current, before)

@@ -17,6 +17,10 @@ import { registerCatalog } from "./catalog.ts"
 import { InputError, type Env } from "./context.ts"
 import { registerManagement } from "./management.ts"
 import { registerAddresses, registerBaseMap } from "./maps.ts"
+import { registerMarketplace } from "./ifood.ts"
+import { MarketplaceError } from "../ifood/intake.ts"
+import { simulator } from "../ifood/simulator.ts"
+import { startMarketplace } from "../ifood/worker.ts"
 import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
 import { registerPrinters } from "./printers.ts"
@@ -46,7 +50,10 @@ export function createApp(options: {
   demo: boolean; tls: boolean; pairingCode: string; checkDatabase: () => Promise<unknown>
 }) {
   // The listening service owns the queue. In-process node:test handlers use explicit worker steps.
-  if (!process.env.NODE_TEST_CONTEXT) startPrinting()
+  if (!process.env.NODE_TEST_CONTEXT) {
+    startPrinting()
+    if (options.demo) startMarketplace(simulator)
+  }
   const app = new Hono<Env>()
   const headers = jsonHeaders(options.tls)
   app.notFound(c => c.json({ error: "Not found" }, 404))
@@ -62,7 +69,7 @@ export function createApp(options: {
     if (error instanceof MenuInvalid || error instanceof DeliveryError)
       return c.json({ error: error.message }, path === "/api/orders" || path === "/api/menu" ? 400 : 409)
     if (error instanceof CorrectionError || error instanceof CashError || error instanceof InventoryError
-      || error instanceof ManagementError || error instanceof CustomerError)
+      || error instanceof ManagementError || error instanceof CustomerError || error instanceof MarketplaceError)
       return c.json({ error: error.message }, 409)
     const duplicate = duplicates.get(path)
     if (duplicate && "code" in error && error.code === "P2002") return c.json({ error: duplicate }, 409)
@@ -103,7 +110,10 @@ export function createApp(options: {
   registerQueue(app)
   registerAddresses(app)
   registerCatalog(app)
-  if (options.demo) registerMessaging(app)
+  if (options.demo) {
+    registerMessaging(app)
+    registerMarketplace(app)
+  }
   registerOrders(app, options.demo)
   registerSettlement(app)
   registerPrinters(app)

@@ -21,8 +21,10 @@ export function receiptSummary(payments: ActiveReceipt[]) {
   return { collected, receipt }
 }
 
-/** Call after locking the order, in the same transaction as handoff or dispatch. */
+/** Call after locking the order, in the same transaction as handoff or dispatch. Money paid to iFood has no receipt here. */
 export async function fullyPaid(tx: Prisma.TransactionClient, orderId: string, total: Prisma.Decimal) {
+  const { onlinePaid } = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { onlinePaid: true } })
+  if (onlinePaid) return true
   const payments = await tx.payment.findMany({ ...activeReceipts, where: { orderId, reversedAt: null } })
   return !!payments.length && receiptSummary(payments).collected.gte(total)
 }

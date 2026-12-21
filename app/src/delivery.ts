@@ -22,6 +22,8 @@ export type Delivery = Pick<DeliveryInput, "phone" | "address" | "reference" | "
   fee: number; arrival: string; state: DispatchState; version: number
   courierId: number | null; tendered: number | null
   changeFloat?: number | null; courierPay?: number | null
+  /** Code the courier types to reach the customer on iFood's phone line. */
+  localizer?: string | null
   events: { id: number; state: DispatchState; courierId: number | null; actor: string; reason: string | null; createdAt: string }[]
 }
 export type DeliveryCommand =

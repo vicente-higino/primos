@@ -5,6 +5,8 @@ import { available, previewLine, type Draft } from "./recipes.ts"
 
 /** Orders that can still be cancelled: not closed, and any delivery not yet on its way or delivered. */
 export function canCancelOrder(order: RestaurantOrder) {
+  // While iFood still has the order open, it is canceled on the iFood screen with one of iFood's reasons.
+  if (order.marketplace && !order.marketplace.canceled) return false
   return !order.canceled && order.status !== "completed"
     && (!order.delivery || ["waiting", "assigned", "returned"].includes(order.delivery.state))
 }
@@ -25,7 +27,7 @@ export function mayRequestCancel(access: Access) {
 }
 
 export function canEditOrder(order: RestaurantOrder, access: Access) {
-  return !order.canceled && order.status !== "completed"
+  return !order.canceled && order.status !== "completed" && !order.marketplace
     && (!order.delivery || ["waiting", "assigned", "returned"].includes(order.delivery.state))
     && (access["orders.editAny"] || (access["orders.editOpen"] && order.status === "new" && !order.paid && !order.receipt))
 }
