@@ -1,7 +1,8 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import { ApiError, request } from "./api"
-import type { CartPreview } from "./guide"
+import { methods } from "./cash"
+import type { CartPreview, CheckoutIntent } from "./guide"
 import { money } from "./ticketLabels"
 import type { Menu } from "./catalog"
 import { suggestItems, type Proposal } from "./messageSuggestions"
@@ -11,17 +12,19 @@ import { ChoiceGroup, Modal, Stepper } from "./ui"
 
 export type AssistSource = { id: number; body: string; voice: boolean }
 type Analysis = {
+  checkout?: CheckoutIntent
   preview?: CartPreview
   proposal: Proposal
-  action: "suggest" | "clarify" | "handoff"
+  action: "checkout" | "suggest" | "clarify" | "handoff"
   audioSeconds: number
   context?: string
   budget: { total: number; limit: number; microUsd: number; repeated: boolean }
 }
 const usd = (micro: number) => "US$ " + (micro / 1e6).toFixed(6).replace(".", ",")
-const labels = { suggest: "Sugestão", clarify: "Pedir detalhes", handoff: "Atendimento humano" }
+const labels = { checkout: "Finalização", suggest: "Sugestão", clarify: "Pedir detalhes", handoff: "Atendimento humano" }
 
 type Props = {
+  checkout: (intent: CheckoutIntent) => void
   applyAi: (data: object) => Promise<boolean>
   alreadyApplied: boolean
   saveError: string
@@ -39,7 +42,7 @@ type Props = {
   newId: () => string
 }
 
-export default function MessageAssist({ applyAi, alreadyApplied, saveError, conversationId, version, source, menu, existing, disabled, canAsk, close, transfer, ask, addLines, newId }: Props) {
+export default function MessageAssist({ checkout, applyAi, alreadyApplied, saveError, conversationId, version, source, menu, existing, disabled, canAsk, close, transfer, ask, addLines, newId }: Props) {
   const [proposal, setProposal] = useState<Proposal>()
   const [analysis, setAnalysis] = useState<Analysis>()
   const [busy, setBusy] = useState(false)
@@ -62,6 +65,7 @@ export default function MessageAssist({ applyAi, alreadyApplied, saveError, conv
       setBusy(false)
     }
   }
+  const intent = analysis?.checkout
   const [checked, check] = useState(false)
   const rows = analysis ? [] : proposal?.rows ?? []
   const chosen = rows.filter(row => row.selected && row.selected !== "skip")
@@ -103,7 +107,16 @@ export default function MessageAssist({ applyAi, alreadyApplied, saveError, conv
           <p>Estimativa sem cobrança · {usd(analysis.budget.microUsd)}{analysis.budget.repeated && " (já registrada)"}</p>
           <p>Mês · {usd(analysis.budget.total)} de {usd(analysis.budget.limit)}</p>
         </div>}
-        {analysis?.preview ? <>
+        {intent ? <>
+          <strong>Confira no pedido guiado</strong>
+          {intent.repeat && <p>{existing ? "Já há itens no rascunho. Confira com o cliente antes de repetir." :
+            "Repita os itens após conferir a identidade e os preços atuais."}</p>}
+          {intent.type && <p>{intent.type === "Pickup" ? "Retirada" : "Entrega"}{intent.saved && " · confirmar endereço salvo"}</p>}
+          {intent.address && <p>{intent.address}</p>}
+          {intent.method && <p>Pagamento · {methods[intent.method]}</p>}
+          <Button variant="contained" disabled={disabled || (intent.repeat && !!existing)}
+            onClick={() => checkout(intent)}>Revisar no pedido guiado</Button>
+        </> : analysis?.preview ? <>
           <strong role="status">Confira as alterações no rascunho</strong>
           {analysis.preview.changes.map((line, index) => <div key={index} className="border-t border-rule pt-2">
             <div className="flex flex-wrap justify-between gap-2 font-bold">

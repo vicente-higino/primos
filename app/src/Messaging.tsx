@@ -128,6 +128,7 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
   thread: Conversation; disabled: boolean; failure: string; submit: (data: object, path?: string) => Promise<boolean>; back: () => void
 }) {
   const [body, setBody] = useState("")
+  const composedFor = useRef<number | undefined>(undefined)
   const [sender, setOrigin] = useState<Sender>("staff")
   const [kind, setKind] = useState<Exclude<Message["kind"], "notice" | "guide">>("text")
   const [history, setHistory] = useState<Message[]>([])
@@ -173,7 +174,9 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
     e.preventDefault()
     if (!body.trim() || disabled) return
     event.current ||= newId()
-    if (await submit({ action: "message", conversationId: thread.id, kind, origin, eventId: event.current, body })) {
+    const recapId = origin === "customer" && kind === "text" &&
+      /^confirmo o pedido[.!]?$/i.test(body.trim()) ? composedFor.current : undefined
+    if (await submit({ action: "message", conversationId: thread.id, recapId, kind, origin, eventId: event.current, body })) {
       event.current = ""
       setKind("text")
       setBody("")
@@ -250,7 +253,11 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
         event.current = ""; setBody(""); setKind("text")
       }}>Remover exemplo</Button></div>}
       <Field label={kind === "voice" ? "Transcrição fictícia" : "Mensagem"} input={{ maxLength: 1000, readOnly: kind === "photo" || kind === "location" }} value={body} disabled={disabled}
-        onChange={e => { event.current = ""; setBody(e.target.value) }}
+        onChange={e => {
+          event.current = ""
+          composedFor.current = thread.guide?.stage === "review" ? thread.guide.recapId : undefined
+          setBody(e.target.value)
+        }}
         action={<Button variant="contained" type="submit" disabled={disabled || !body.trim()}>Simular</Button>} />
       <details>
         <summary className={summaryClass}>Simular anexo ou localização</summary>

@@ -41,9 +41,9 @@ To exercise handoff and recovery as Gerente, try these steps in a fictional conv
 
 From a fictional chat on a general screen, choose **Simular pedido guiado**. Use a manager or a role with Ver pedidos e clientes, Registrar pedidos, Ver conversas and Simular mensagens. The same operator plays the customer and the staff member in this demo.
 
-1. Choose pickup or delivery. Select a saved address or enter a fictional one, check the local delivery area and fee, and choose a payment preference. This never records a payment.
+1. Choose pickup or delivery. To unlock saved choices, enter the fictional customer’s name under **Nome informado pelo cliente**, check the matched phone and tap **Conferi nome e telefone**. Repeat this staff check each time you reopen a saved delivery. Select a saved address or enter a fictional one, check the local delivery area and fee, and choose a payment preference. This never records a payment.
 2. Customize items from the current menu or repeat the latest eligible order at today's WhatsApp prices. **Salvar rascunho** saves one cart per conversation across reloads. **Chamar atendente** saves the cart and puts the chat in the staff queue.
-3. **Gerar resumo** posts the server's quote in the chat. Check it and choose **Confirmar como cliente**. Only **Aceitar e enviar à cozinha** creates an order and reserves stock. A new customer message or a saved change requires another review and confirmation.
+3. **Gerar resumo** posts the server's quote in the chat. Check it and choose **Confirmar como cliente** or send “Confirmo o pedido” as **Cliente** immediately after the recap. Only **Aceitar e enviar à cozinha** creates an order and reserves stock. A new customer message or a saved change requires another review and confirmation.
 4. To abandon the saved cart, use **Outras ações → Descartar rascunho**. For manual entry use **Novo pedido** on an unused customer message.
 
 #### Optional message assistance and data handling
@@ -61,6 +61,10 @@ To try cart changes, start with an empty fictional chat draft. Simulate each cus
 - “Adiciona dois xis tudo sem cebola” adds a customized line. “Muda o xis tudo para três” changes its final quantity and keeps the removal.
 - “Duas batatas” needs a size. Use **Preparar pergunta ao cliente**, simulate the staff reply unchanged, then answer “a média” as **Cliente**. Check the proposal for two medium fries.
 - “Tira a batata média” removes that entire line. If there are multiple matching lines, clarify with the customer or use **Continuar rascunho** to edit manually.
+
+For checkout, simulate “Repete o último pedido, entrega em casa, pix” in a chat with a registered fictional customer and a previous order. Choose **Analisar mensagem → Autorizar e simular OpenAI → Revisar no pedido guiado**. Verify the name and phone, select the address and tap **Repetir #… com preços de hoje**. Check quantities, customizations, area, fee and payment before **Gerar resumo**. A repeat uses the most recent eligible order from the matched profile. It requires an empty cart. No payment is copied or collected. The identity check is a simulated staff step, not customer authentication.
+
+For a current cart, try “Entrega na Rua das Flores 20, dinheiro” or “Retirada, cartão”. Use comma-separated choices. Complete the neighborhood and check coverage manually. The simulated text reply “Confirmo o pedido” must refer to the latest recap. An intervening message or changed quote requires a fresh review. Voice transcripts never confirm an order.
 
 Use one quantity change or whole-line removal per turn. Simple additions can include multiple items. The simulator uses Portuguese rules and asks for details when it cannot resolve an edit. Applying a preview saves only the guided draft. Continue through the existing summary, customer confirmation and staff acceptance flow.
 

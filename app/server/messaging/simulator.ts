@@ -1,5 +1,6 @@
 // A local adapter for fictional incoming messages, replies and linked-phone echoes.
 // No provider credentials, webhooks or network calls.
+import { quote } from "./guide.ts"
 import { configure, optOut } from "./notices.ts"
 import type { Guide } from "../../src/guide.ts"
 import { db } from "../db.ts"
@@ -49,7 +50,7 @@ function change(tx: Tx, id: string, actor: string, action: string | null,
 type Incoming = Pick<Prisma.ChatMessageUncheckedCreateInput, "eventId" | "body" | "origin" | "kind"> & { actor: string | null }
 const echoes = { phone: "Celular principal", companion: "Segundo celular", web: "WhatsApp Web" }
 
-async function ingest(tx: Tx, chat: Conversation, event: Incoming) {
+async function ingest(tx: Tx, chat: Conversation, event: Incoming, recapId?: number) {
   const { origin, body, actor, eventId, kind = "text" } = event
   const conversationId = chat.id
   const inserted = await tx.chatMessage.createMany({ data: [{ conversationId, origin, body, actor, eventId,
@@ -65,6 +66,24 @@ async function ingest(tx: Tx, chat: Conversation, event: Incoming) {
     conflict("Reconecte a conversa ou assuma o atendimento antes de responder.")
   // A new customer message may change the order. Keep the cart, invalidate the old confirmation.
   const guide = chat.guide as Guide | null
+  if (recapId) {
+    if (conversationId === "action-test" || chat.disconnected || (chat.assignee && chat.assignee !== actor) ||
+        origin !== "customer" || kind !== "guide" || !/^confirmo o pedido[.!]?$/i.test(body) ||
+        guide?.stage !== "review" || guide.recapId !== recapId) conflict()
+    const last = await tx.chatMessage.findMany({ where: { conversationId }, orderBy: { id: "desc" }, take: 2,
+      select: { id: true, origin: true, kind: true, eventId: true } })
+    if (last[0].eventId !== eventId || last[1]?.id !== recapId || last[1].origin !== "bot" ||
+        last[1].kind !== "guide") conflict("Gere um novo resumo antes de confirmar.")
+    const { summary, order } = await quote(tx, chat, guide.cart)
+    if (summary !== guide.summary || order.total !== guide.total) conflict("O pedido mudou. Gere um novo resumo.")
+    await wake(tx, conversationId)
+    await tx.conversation.update({ where: { id: conversationId }, data: {
+      guide: { ...guide, stage: "confirmed", messageId: last[0].id },
+    } })
+    await change(tx, conversationId, actor, "Cliente confirmou por mensagem simulada",
+      { mode: chat.assignee ? "human" : "waiting", replyAt: null })
+    return
+  }
   if (origin === "customer" && guide && guide.stage !== "draft")
     await tx.conversation.update({ where: { id: conversationId }, data: { guide: { stage: "draft", cart: guide.cart },
       audit: { create: { actor, action: "Nova mensagem · revisar o pedido guiado" } } } })
@@ -98,7 +117,7 @@ export function simulate(input: ChatCommand, actor: string, canAssign: boolean) 
     const chat = await locked(tx, id)
     if (input.action === "message") {
       const { origin, kind, body, eventId } = input
-      return ingest(tx, chat, { origin, kind, body, actor, eventId: "demo:event:" + eventId })
+      return ingest(tx, chat, { origin, kind: input.recapId ? "guide" : kind, body, actor, eventId: "demo:event:" + eventId }, input.recapId)
     }
     if (input.version !== chat.version) conflict()
     if ("enabled" in input || "noticeId" in input || input.action === "outcome") {

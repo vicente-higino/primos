@@ -15,6 +15,14 @@ export type GuideCart = {
   method: Method | ""
 }
 
+export type CheckoutIntent = {
+  repeat: boolean
+  type?: "Pickup" | "Delivery"
+  method?: Method
+  saved?: boolean
+  address?: string
+}
+
 export type CartPreview = {
   changes: { name: string; details: string[]; before: number; after: number }[]
   before: number
@@ -22,6 +30,7 @@ export type CartPreview = {
 }
 
 export type Guide = {
+  recapId?: number
   appliedMessageId?: number
   stage: "draft" | "review" | "confirmed"
   cart: GuideCart

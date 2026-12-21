@@ -4,6 +4,7 @@ import { suggestItems } from "../../../src/messageSuggestions.ts"
 import { normalize } from "../../../src/search.ts"
 import { InputError } from "../../http/context.ts"
 import { estimate, type SimulatedProvider } from "./provider.ts"
+import { checkoutIntent } from "./checkout.ts"
 import { simulateTranscription, transcribeFixture } from "./voice.ts"
 
 const decision = z.strictObject({
@@ -62,6 +63,12 @@ export function analyze(body: string, voice: boolean, previous: string | undefin
     proposal.question = "Qual item deseja alterar e quantas unidades devem ficar?"
   }
   const unsafe = !!clip?.unclear || /\b(alerg\w*|atendente|humano|cancel\w*|estorno|pessoa)\b/.test(normalize(text))
+  const checkout = !unsafe && checkoutIntent(text)
+  if (checkout) {
+    const usage = estimate({ model: "gpt-6-luna", store: false, text }, checkout, clip?.seconds ?? 0)
+    return { action: "checkout" as const, checkout, edit, usage, proposal: { rows: [], warnings: [],
+      question: "Pode confirmar a entrega ou retirada e a forma de pagamento?" } }
+  }
   const candidates = proposal.rows.map(row => row.options.map(o => o.id))
   const needsReview = !candidates.length || !!proposal.warnings.length || proposal.rows.some(row => !row.selected)
   const input = { text, edit, context, candidates, needsReview, unsafe }

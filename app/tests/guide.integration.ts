@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import type { Guide } from "../src/guide.ts"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { currentMenu } from "../server/menu.ts"
@@ -71,11 +72,32 @@ test("guided review, confirmation and staff acceptance are separate and versione
   await step("handoff")
   assert.equal((await current()).mode, "waiting")
   await step("accept", undefined, 409)
-  await step("review", { ...delivery, areaVersion: 1 })
-  await step("confirm")
+  const recap = async () => ((await current()).guide as unknown as Guide).recapId!
+  const reply = (recapId: number, eventId: string, body = "Confirmo o pedido", kind = "text") =>
+    post({ action: "message", conversationId: "ana", origin: "customer", eventId, recapId, body, kind }, "/api/messaging")
+  const updated = { ...delivery, areaVersion: 1 }
+  await step("review", updated)
+  const old = await recap()
+  assert.equal((await reply(old, "maybe", "Confirmo o pedido?")).status, 409)
+  assert.equal((await reply(old, "voice", "Confirmo o pedido", "voice")).status, 403)
+  assert.ok((await post({ action: "message", conversationId: "ana", origin: "phone", body: "Aguarde", eventId: "phone" }, "/api/messaging")).ok)
+  assert.equal((await reply(old, "interrupted")).status, 409)
+  await step("review", updated)
+  const changed = await recap()
+  assert.equal((await reply(old, "stale")).status, 409)
+  await publishAreas({ version: 1, feeCents: 800, minutes: 20, areas: [] }, audit)
+  assert.equal((await reply(changed, "fee")).status, 409)
+  await step("accept", undefined, 409)
+  await step("review", { ...delivery, areaVersion: 2 })
+  const latest = await recap()
+  assert.equal((await reply(latest, "explicit")).status, 200)
+  const confirmed = await current()
+  assert.equal((await reply(latest, "explicit")).status, 200)
+  assert.equal((await current()).version, confirmed.version)
+  assert.equal(await db.order.count(), count + 1)
   await step("accept")
   const saved = await db.order.findFirstOrThrow({ where: { customerId: profile.id }, include: { delivery: true } })
-  assert.equal(saved.delivery?.fee.toNumber(), 7)
+  assert.equal(saved.delivery?.fee.toNumber(), 8)
   assert.equal(saved.delivery?.collection, "card")
-  assert.equal(saved.total.toNumber(), draft.total + 7)
+  assert.equal(saved.total.toNumber(), draft.total + 8)
 })

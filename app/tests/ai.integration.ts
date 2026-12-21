@@ -62,6 +62,12 @@ test("only authorized current demo messages yield reviewable local actions", { s
     return { conversationId, version: chat.version, consent: true, messageId: chat.messages[0].id,
       menuVersion: menu.version, stockVersion: menu.stockVersion }
   }
+  const pickup = analyze("Repetir o último pedido, retirada, cartão", true, undefined, menu.items)
+  assert.deepEqual(pickup.checkout, { repeat: true, type: "Pickup", method: "card" })
+  const shipping = analyze("Entrega na Rua das Flores 20, dinheiro", false, undefined, menu.items)
+  assert.deepEqual(shipping.checkout, { repeat: false, type: "Delivery", address: "Rua das Flores 20", method: "cash" })
+  for (const text of ["Não quero repetir o último pedido", "Pix, dinheiro", "Retirada, entrega", "Confirmo o pedido"])
+    assert.equal(analyze(text, false, undefined, menu.items).checkout, undefined)
   const first = await send("Quero um xis tudo")
   assert.equal((await post({ ...first, consent: false })).status, 400)
   assert.equal((await post({ ...first, conversationId: "action-test" })).status, 400)

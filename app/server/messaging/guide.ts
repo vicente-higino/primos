@@ -19,7 +19,7 @@ function conflict(message = "A conversa mudou. Confira o pedido novamente."): ne
   throw new InputError(message, 409)
 }
 
-async function quote(tx: Tx, chat: Conversation, cart: GuideCart) {
+export async function quote(tx: Tx, chat: Conversation, cart: GuideCart) {
   if (!cart.lines.length || !cart.method) throw new InputError("Escolha os itens e a forma de pagamento.")
   const phone = phoneKey(chat.phone)
   const profile = await tx.customer.findUnique({ where: { phone } })
@@ -87,8 +87,8 @@ export async function advanceGuide(input: GuideCommand, audit: { actor: string; 
     else if (action !== "save") {
       const { order, summary } = await quote(tx, chat, cart)
       if (action === "review") {
-        guide = { stage: "review", cart, summary, total: order.total }
-        await post("bot", "Confira o pedido antes de confirmar.\n" + summary)
+        const recap = await post("bot", "Confira o pedido antes de confirmar.\n" + summary)
+        guide = { stage: "review", cart, summary, total: order.total, recapId: recap.id }
       } else {
         if (previous?.summary !== summary) conflict("O pedido mudou. Confira um novo resumo.")
         if (action === "accept") {

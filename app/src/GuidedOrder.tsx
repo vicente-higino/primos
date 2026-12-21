@@ -6,7 +6,8 @@ import type { Menu } from "./catalog"
 import { phoneKey, type Customer } from "./customers"
 import { SavedAddresses } from "./CustomerLink"
 import type { RestaurantOrder } from "./domain"
-import type { Guide, GuideCart } from "./guide"
+import { normalize } from "./search"
+import type { CheckoutIntent, Guide, GuideCart } from "./guide"
 import { useLive } from "./live"
 import MessageAssist, { type AssistSource } from "./MessageAssist"
 import type { Draft } from "./recipes"
@@ -34,6 +35,7 @@ type Props = {
 export default function GuidedOrder(props: Props) {
   const { thread, disabled, profile, send } = props
   const { menu, plan } = useLive()
+  const [intent, prepare] = useState<CheckoutIntent>()
   const [extra, edit] = useState<Draft[]>()
   const [assist, analyze] = useState<{ version: number; menu: Menu; message: number }>()
   const guide = thread.guide
@@ -43,6 +45,8 @@ export default function GuidedOrder(props: Props) {
     {guide && <div className="mb-2 grid gap-1">
       <strong role="status">{guide.stage === "confirmed" ? "Cliente confirmou · falta o aceite da equipe"
         : guide.stage === "review" ? "Confira o resumo como cliente" : "Rascunho salvo · " + guide.cart.lines.length + " itens"}</strong>
+      {guide.stage === "review" && guide.recapId &&
+        <p>Simule a resposta “Confirmo o pedido” como cliente ou use o botão de confirmação.</p>}
       {guide.summary && <details>
         <summary className={summaryClass}>Rever resumo{guide.total !== undefined && " · " + money(guide.total)}</summary>
         <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{guide.summary}</p>
@@ -72,43 +76,51 @@ export default function GuidedOrder(props: Props) {
     {assist && source && assist.message === source.id && assist.version === thread.version &&
       menu?.version === assist.menu.version && menu.stockVersion === assist.menu.stockVersion &&
       <MessageAssist conversationId={thread.id} version={thread.version} source={source} menu={menu} newId={props.newId} disabled={disabled}
+        checkout={value => { analyze(undefined); prepare(value); edit([]) }}
         applyAi={props.applyAi} saveError={props.failure} alreadyApplied={guide?.appliedMessageId === source.id}
         existing={guide?.cart.lines.length ?? 0} canAsk={props.canAsk} ask={props.ask}
         transfer={() => guide ? action("handoff") : props.release()} close={() => analyze(undefined)}
         addLines={lines => { analyze(undefined); edit(lines) }} />}
-    {extra && menu && <Editor {...props} extra={extra} menu={menu} plan={plan} close={() => edit(undefined)} />}
+    {extra && menu && <Editor {...props} extra={extra} intent={intent} menu={menu} plan={plan} close={() => { edit(undefined); prepare(undefined) }} />}
   </section>
 }
 
-function Editor(props: Props & { extra: Draft[]; menu: Menu; plan: DeliveryPlan; close: () => void }) {
+function Editor(props: Props & { extra: Draft[]; intent?: CheckoutIntent; menu: Menu; plan: DeliveryPlan; close: () => void }) {
   const { close, disabled, newId, send, failure } = props
   // Pin the menu for the open editor. Reopening reviews old choices at current prices.
   const [{ menu, plan, thread, profile }] = useState(props)
-  const { orders } = useLive()
+  const { intent } = props
+  const [identity, identify] = useState("")
+  const [verified, verify] = useState(false)
+  const matches = profile && phoneKey(profile.phone) === phoneKey(thread.phone) &&
+    normalize(identity) === normalize(profile.name)
   const previous = thread.guide?.cart
   const [restored] = useState(() => reviewOrder({ source: "WhatsApp", lines: [...previous?.lines ?? [], ...props.extra] }, menu, newId))
   const [warnings, warn] = useState(restored.warnings)
   const [cart, setCart] = useState<GuideCart>(() => ({
     type: "Pickup", notes: "", address: "", reference: "", method: "", ...previous,
+    ...(intent?.type && { type: intent.type }),
+    ...(intent?.method && { method: intent.method }),
+    ...((intent?.address || intent?.saved || intent?.type === "Pickup") &&
+      { address: intent.address ?? "", reference: "", savedLabel: undefined, areaId: undefined }),
     menuVersion: menu.version, areaVersion: plan.version, customerVersion: profile?.version, lines: restored.lines,
   }))
   const [history, setHistory] = useState<RestaurantOrder[]>()
   const [failed, setFailed] = useState(false)
   const [attempted, setAttempted] = useState(false)
-  const [dirty, setDirty] = useState(props.extra.length > 0)
+  const [dirty, setDirty] = useState(props.extra.length > 0 || !!intent)
   function dismiss() {
     if (!dirty || window.confirm("Fechar sem salvar as alterações do pedido guiado?")) close()
   }
   useEffect(() => {
-    if (!profile) return
+    if (!profile || !verified) return
     const controller = new AbortController()
     void customerOrders(profile.id, controller.signal).then(setHistory).catch(() => {
       if (!controller.signal.aborted) setFailed(true)
     })
     return () => controller.abort()
-  }, [profile])
-  const last = (history ?? orders.filter(o => o.simulatedChat &&
-    phoneKey(o.delivery?.phone ?? o.contactPhone ?? "") === phoneKey(thread.phone))).find(o => !o.canceled)
+  }, [profile, verified])
+  const last = history?.find(o => !o.canceled && o.customerId === profile?.id)
   function update(changes: Partial<GuideCart>) {
     setDirty(true)
     setCart(value => ({ ...value, ...changes }))
@@ -117,13 +129,14 @@ function Editor(props: Props & { extra: Draft[]; menu: Menu; plan: DeliveryPlan;
   const saved = profile?.addresses.find(a => a.label === cart.savedLabel)
   const route = quote(plan, saved?.point, cart.areaId)
   const fee = shipping ? route.feeCents / 100 : null
-  const issue = shipping && cart.address.trim().length < 4 ? "Informe o endereço."
+  const issue = shipping && cart.savedLabel && !verified ? "Confirme a identidade para usar o endereço salvo."
+    : shipping && cart.address.trim().length < 4 ? "Informe o endereço."
     : shipping && cart.savedLabel && (!saved || cart.address !== saved.address || cart.reference !== saved.reference)
       ? "Confirme o endereço atualizado."
     : shipping && !route.resolved ? "Escolha a área de entrega."
     : !cart.method ? "Escolha a forma de pagamento." : ""
   const stale = props.thread.version !== thread.version || props.menu.version !== menu.version ||
-    props.plan.version !== plan.version || props.profile?.version !== profile?.version
+    props.menu.stockVersion !== menu.stockVersion || props.plan.version !== plan.version || props.profile?.id !== profile?.id || props.profile?.version !== profile?.version
   async function persist(action: "save" | "review" | "handoff") {
     if (disabled || stale || (action === "review" && (issue || !cart.lines.length))) return
     setAttempted(true)
@@ -135,7 +148,7 @@ function Editor(props: Props & { extra: Draft[]; menu: Menu; plan: DeliveryPlan;
   }}>
     <form className={entryForm} noValidate onSubmit={event => { event.preventDefault(); void persist("review") }}
       onKeyDown={event => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault() }}>
-      <MenuPicker title="Pedido guiado · Simulação" startDetails menuItems={restored.items}
+      <MenuPicker title="Pedido guiado · Simulação" startDetails={intent || previous?.savedLabel ? "always" : true} menuItems={restored.items}
         lines={cart.lines} update={lines => update({ lines })} newId={newId}
         summary={"Cliente · " + (profile?.name ?? thread.name) + (shipping ? " · Entrega" : " · Retirada")}
         note={{ value: cart.notes, change: notes => update({ notes }) }}
@@ -151,6 +164,16 @@ function Editor(props: Props & { extra: Draft[]; menu: Menu; plan: DeliveryPlan;
           </div>
         </>}>
         <p>Simulação · {profile?.name ?? thread.name}. Escolha os itens e gere o resumo para o cliente confirmar.</p>
+        {profile && !verified && <div className="grid gap-2">
+          <p>Para consultar pedidos e endereços salvos, peça o nome ao cliente fictício e confira o telefone da conversa.</p>
+          <Field label="Nome informado pelo cliente" value={identity} input={{ maxLength: 120, autoComplete: "off" }}
+            onChange={event => identify(event.target.value)} />
+          <Button variant="outlined" disabled={!matches || stale} onClick={() => verify(true)}>Conferi nome e telefone</Button>
+        </div>}
+        {intent?.repeat && !cart.lines.length && !last && <p role="status">
+          {!profile ? "Sem cadastro. Monte um novo pedido." : !verified ? "Confirme a identidade para repetir o pedido." :
+            history ? "Nenhum pedido disponível para repetir." : !failed && "Buscando o último pedido…"}
+        </p>}
         {last && !cart.lines.length && <Button variant="outlined" onClick={() => {
           const repeat = reviewOrder({ source: "WhatsApp", lines: last.lines }, menu, newId)
           update({ lines: repeat.lines })
@@ -160,10 +183,11 @@ function Editor(props: Props & { extra: Draft[]; menu: Menu; plan: DeliveryPlan;
         <ChoiceGroup label="Como quer receber?" value={cart.type} options={[["Pickup", "Retirada"], ["Delivery", "Entrega"]]}
           change={type => update({ type })} />
         {shipping && <>
-          {!!profile?.addresses.length && <SavedAddresses title="Confirmar endereço" addresses={profile.addresses}
+          {verified && !!profile?.addresses.length && <SavedAddresses title="Confirmar endereço" addresses={profile.addresses}
             selected={a => a.label === cart.savedLabel && a.address === cart.address && a.reference === cart.reference}
             choose={a => update({ savedLabel: a.label, address: a.address, reference: a.reference, areaId: undefined })}
             other={{ pressed: !cart.savedLabel, choose: () => update({ savedLabel: undefined, address: "", reference: "", areaId: undefined }) }} />}
+          {!verified && cart.savedLabel && <Button onClick={() => update({ savedLabel: undefined, address: "", reference: "", areaId: undefined })}>Usar outro endereço</Button>}
           {!cart.savedLabel && <>
             <Field label="Rua, número e bairro" input={{ maxLength: 240 }} value={cart.address}
               onChange={e => update({ address: e.target.value, areaId: undefined })} />

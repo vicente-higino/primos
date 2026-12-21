@@ -217,7 +217,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
   update: (lines: Draft[]) => void
   newId: () => string
   kiosk?: boolean
-  startDetails?: boolean
+  startDetails?: boolean | "always"
   children: ReactNode
   close: () => void
   title?: string
@@ -231,7 +231,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
   blocked: boolean
   notice: ReactNode
 }) {
-  const [page, setPage] = useState<Page>(lines.length ? "cart" : startDetails ? "details" : "menu")
+  const [page, setPage] = useState<Page>(startDetails === "always" ? "details" : lines.length ? "cart" : startDetails ? "details" : "menu")
   const [removed, setRemoved] = useState<RemovedLine>()
   const count = lines.reduce((sum, line) => sum + line.quantity, 0)
   const missingLine = lines.find(line => previewLine(line, menuItems).missing.length)

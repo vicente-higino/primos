@@ -14,7 +14,7 @@ const action = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("switch"), ...control, kind: z.enum([...kinds, "template"] as const), enabled: z.boolean() }),
   z.strictObject({ action: z.literal("outcome"), ...control, outcome: z.enum(["sent", "failed", "limited", "uncertain"]) }),
   z.strictObject({ action: z.enum(["approve", "retry", "deliver", "read"]), ...control, noticeId: key }),
-  z.strictObject({ action: z.literal("message"), conversationId,
+  z.strictObject({ action: z.literal("message"), conversationId, recapId: key.optional(),
     eventId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
     origin: z.enum(["customer", "phone", "staff", "companion", "web"]),
     kind: z.enum(["text", "photo", "voice", "location"]).default("text"),
@@ -65,6 +65,9 @@ export function registerMessaging(app: Api) {
       if (input.action === "automatic" && !access["messaging.automate"]) forbidden()
       if (["disconnect", "reconnect", "replay"].includes(input.action) && !access["messaging.recover"]) forbidden()
       if (["switch", "outcome", "retry", "deliver", "read"].includes(input.action) && !access["messaging.automate"]) forbidden()
+      if (input.action === "message" && input.recapId) {
+        if (!access["orders.create"] || input.origin !== "customer" || input.kind !== "text") forbidden()
+      }
       await simulate(input, actor, access["messaging.assign"])
     }
     ordersChanged()
