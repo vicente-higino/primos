@@ -46,7 +46,17 @@ From a fictional chat on a general screen, choose **Simular pedido guiado**. Use
 3. **Gerar resumo** posts the server's quote in the chat. Check it and choose **Confirmar como cliente**. Only **Aceitar e enviar à cozinha** creates an order and reserves stock. A new customer message or a saved change requires another review and confirmation.
 4. To abandon the saved cart, use **Outras ações → Descartar rascunho**. For manual entry use **Novo pedido** on an unused customer message.
 
-The simulator uses structured choices. It does not interpret free text or audio as order instructions, contact WhatsApp or accept orders from the relay.
+#### Optional message assistance and data handling
+
+Use fictional conversations only. The operator simulates the customer's permission for one text or fictional voice transcript at a time. Permission for order notifications is separate. Declining leaves the manual and guided order paths available. Closing the suggestion review clears its temporary results. The original message stays in the demo inbox under the existing chat history rules. No microphone, audio file, external inference service, analytics or extra transcript store is used.
+
+1. In a fictional chat, choose **Cliente**, type “Quero dois X-tudo sem cebola e uma batata” and tap **Simular**. For a voice example, use **Simular anexo ou localização → Áudio**, edit the fictional transcript if desired and tap **Simular**.
+2. Tap **Analisar mensagem** or **Analisar transcrição** under the latest customer message. Choose **Recusar** to exit or **Autorizar e analisar** for a single local review. Choose a size, adjust quantities or ignore a suggestion. **Preparar pergunta ao cliente** puts a question in the composer for review. **Encaminhar à equipe** returns the chat to the staff queue, preserving any previously saved cart.
+3. Choose **Revisar no pedido guiado** or **Acrescentar ao rascunho**, verify customizations and continue the normal customer confirmation and staff acceptance steps. Nothing is added to a saved draft until you save, hand off from the editor or generate the summary.
+
+Matching uses Portuguese rules for simple names, quantities and one supported removal per item. Long requests, alternatives and unclear intent need staff review. Payment, contact details and addresses are entered separately.
+
+The browser compares the selected message with the local menu. Only reviewed menu selections go into the editable cart. Saving or handing off a draft uses the existing local guided order flow. A clarification is a draft reply until the operator chooses **Simular**. The relay and real customers are excluded. Before any live use, define how to obtain and revoke permission, limit access and retention, remove stored media and review any external processor.
 
 #### Simulated order notifications
 

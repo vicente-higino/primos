@@ -14,7 +14,7 @@ import type { OrderStatus } from "./domain"
 
 const authors = { customer: "Cliente", phone: "Celular da equipe", companion: "Segundo celular",
   web: "WhatsApp Web", staff: "Equipe · Primos", bot: "Automático · Simulação" }
-const samples = { photo: "Foto da entrada com portão azul", voice: "Áudio transcrito · Pode mandar sem cebola?",
+const samples = { photo: "Foto da entrada com portão azul", voice: "Quero dois xis tudo sem cebola e uma batata média",
   location: "Localização · Rua de Teste, 20" }
 type Origin = keyof typeof authors
 type Sender = Exclude<Origin, "bot">
@@ -143,12 +143,14 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
   const origin = blocked && sender === "staff" ? "customer" : sender
   const control = (action: string, login?: string) => submit({ action, login, conversationId: thread.id, version: thread.version })
   const match = usePhoneMatch(thread.phone, lookup)
+  const composer = useRef<HTMLFormElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const event = useRef("")
   useEffect(() => {
     if (window.matchMedia("(max-width: 799px)").matches)
       log.current?.closest("section")?.scrollIntoView({ block: "start" })
   }, [])
+  const inbound = thread.messages.find(m => m.origin === "customer")
   const customerMessage = thread.messages.find(m => m.origin === "customer" && (m.kind !== "guide" || m.order))
   const messages = history.length ? history : thread.messages
   const latest = messages[0].id
@@ -231,14 +233,23 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
     </div>
     {reply && lookup && thread.id !== "action-test" && !history.length &&
       <GuidedOrder thread={thread} profile={match} newId={newId} disabled={disabled || blocked}
+        source={inbound && !inbound.order && (inbound.kind === "text" || inbound.kind === "voice")
+          ? { id: inbound.id, body: inbound.body, voice: inbound.kind === "voice" } : undefined}
+        release={() => control("release")} canAsk={!body && kind === "text"}
+        ask={question => {
+          event.current = ""
+          setOrigin("staff")
+          setBody(question)
+          requestAnimationFrame(() => composer.current?.querySelector("input")?.focus())
+        }}
         failure={failure} send={data => submit(data, endpoint + "/guide")} />}
-    {reply && !history.length && <form onSubmit={send} className="grid gap-3 p-3">
+    {reply && !history.length && <form ref={composer} onSubmit={send} className="grid gap-3 p-3">
       <ChoiceGroup label="Simular mensagem de" compact className="max-[540px]:[&_button]:basis-[28%]!" options={[["staff", "Equipe", { disabled: blocked }], ["customer", "Cliente"], ["phone", "Celular"], ["companion", "2º celular"], ["web", "Web"]]}
         value={origin} disabled={disabled} change={value => { event.current = ""; setOrigin(value) }} />
       {kind !== "text" && <div><Button disabled={disabled} onClick={() => {
         event.current = ""; setBody(""); setKind("text")
       }}>Remover exemplo</Button></div>}
-      <Field label="Mensagem" input={{ maxLength: 1000, readOnly: kind !== "text" }} value={body} disabled={disabled}
+      <Field label={kind === "voice" ? "Transcrição fictícia" : "Mensagem"} input={{ maxLength: 1000, readOnly: kind === "photo" || kind === "location" }} value={body} disabled={disabled}
         onChange={e => { event.current = ""; setBody(e.target.value) }}
         action={<Button variant="contained" type="submit" disabled={disabled || !body.trim()}>Simular</Button>} />
       <details>

@@ -8,6 +8,8 @@ import { SavedAddresses } from "./CustomerLink"
 import type { RestaurantOrder } from "./domain"
 import type { Guide, GuideCart } from "./guide"
 import { useLive } from "./live"
+import MessageAssist, { type AssistSource } from "./MessageAssist"
+import type { Draft } from "./recipes"
 import { MenuPicker } from "./MenuPicker"
 import { draftTotal } from "./recipes"
 import { reviewOrder } from "./review"
@@ -20,6 +22,10 @@ type Props = {
   profile?: Customer | null
   newId: () => string
   disabled: boolean
+  source?: AssistSource
+  canAsk: boolean
+  ask: (question: string) => void
+  release: () => Promise<boolean>
   failure: string
   send: (data: object) => Promise<boolean>
 }
@@ -27,8 +33,10 @@ type Props = {
 export default function GuidedOrder(props: Props) {
   const { thread, disabled, profile, send } = props
   const { menu, plan } = useLive()
-  const [open, edit] = useState(false)
+  const [extra, edit] = useState<Draft[]>()
+  const [assist, analyze] = useState<{ version: number; menu: Menu; message: number }>()
   const guide = thread.guide
+  const source = !guide || guide.stage === "draft" ? props.source : undefined
   const action = (action: string) => send({ action, conversationId: thread.id, version: thread.version })
   return <section aria-label="Pedido guiado" className="border-b border-rule p-3">
     {guide && <div className="mb-2 grid gap-1">
@@ -45,9 +53,13 @@ export default function GuidedOrder(props: Props) {
         onClick={() => action("confirm")}>Confirmar como cliente</Button>}
       {guide?.stage === "confirmed" && <Button variant="contained" disabled={disabled}
         onClick={() => action("accept")}>Aceitar e enviar à cozinha</Button>}
-      <Button variant="outlined" disabled={disabled || !menu || profile === undefined} onClick={() => edit(true)}>
+      <Button variant="outlined" disabled={disabled || !menu || profile === undefined} onClick={() => edit([])}>
         {!guide ? "Simular pedido guiado" : guide.stage === "draft" ? "Continuar rascunho" : "Alterar pedido"}
       </Button>
+      {source && menu && <Button disabled={disabled || profile === undefined}
+        onClick={() => analyze({ version: thread.version, menu, message: source.id })}>
+        {source.voice ? "Analisar transcrição" : "Analisar mensagem"}
+      </Button>}
       {guide && <Button disabled={disabled} onClick={() => action("handoff")}>Chamar atendente</Button>}
     </div>
     {guide && <details>
@@ -56,17 +68,23 @@ export default function GuidedOrder(props: Props) {
         if (window.confirm("Descartar o pedido guiado sem enviar à cozinha?")) void action("discard")
       }}>Descartar rascunho</Button>
     </details>}
-    {open && menu && <Editor {...props} profile={profile} menu={menu} plan={plan} close={() => edit(false)} />}
+    {assist && source && assist.message === source.id && assist.version === thread.version &&
+      menu?.version === assist.menu.version && menu.stockVersion === assist.menu.stockVersion &&
+      <MessageAssist source={source} menu={menu} newId={props.newId} disabled={disabled}
+        existing={guide?.cart.lines.length ?? 0} canAsk={props.canAsk} ask={props.ask}
+        transfer={() => guide ? action("handoff") : props.release()} close={() => analyze(undefined)}
+        addLines={lines => { analyze(undefined); edit(lines) }} />}
+    {extra && menu && <Editor {...props} extra={extra} menu={menu} plan={plan} close={() => edit(undefined)} />}
   </section>
 }
 
-function Editor(props: Props & { menu: Menu; plan: DeliveryPlan; close: () => void }) {
+function Editor(props: Props & { extra: Draft[]; menu: Menu; plan: DeliveryPlan; close: () => void }) {
   const { close, disabled, newId, send, failure } = props
   // Pin the menu for the open editor. Reopening reviews old choices at current prices.
   const [{ menu, plan, thread, profile }] = useState(props)
   const { orders } = useLive()
   const previous = thread.guide?.cart
-  const [restored] = useState(() => reviewOrder({ source: "WhatsApp", lines: previous?.lines ?? [] }, menu, newId))
+  const [restored] = useState(() => reviewOrder({ source: "WhatsApp", lines: [...previous?.lines ?? [], ...props.extra] }, menu, newId))
   const [warnings, warn] = useState(restored.warnings)
   const [cart, setCart] = useState<GuideCart>(() => ({
     type: "Pickup", notes: "", address: "", reference: "", method: "", ...previous,
@@ -75,7 +93,7 @@ function Editor(props: Props & { menu: Menu; plan: DeliveryPlan; close: () => vo
   const [history, setHistory] = useState<RestaurantOrder[]>()
   const [failed, setFailed] = useState(false)
   const [attempted, setAttempted] = useState(false)
-  const [dirty, setDirty] = useState(false)
+  const [dirty, setDirty] = useState(props.extra.length > 0)
   function dismiss() {
     if (!dirty || window.confirm("Fechar sem salvar as alterações do pedido guiado?")) close()
   }
