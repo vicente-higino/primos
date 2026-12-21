@@ -28,7 +28,16 @@ For the optional, receive-only Action Connect trial see the [isolated relay runb
 
 For the local PostgreSQL helper, run `npm run demo:whatsapp` from `app` after `npm run db:start`. This builds the client and serves a separate loopback demo at http://127.0.0.1:35832/#/whatsapp. It creates or reuses `verify_whatsapp_demo` without changing the regular database URL. Sign in as `simulacao` using the password shown once in the terminal. If lost, run `npm run demo:whatsapp -- --reset-password` to reset only this demo account. Stop with Ctrl+C. Messages and orders persist between runs. Physical printer output and online geocoding are disabled in this launcher.
 
-On any migrated demo database, use a general screen with Gerente or grant Ver pedidos e clientes, Registrar pedidos, Ver conversas and Simular mensagens. Open **WhatsApp → Iniciar conversas de exemplo**, choose a contact and simulate text from Equipe, Cliente or Celular. **Novo pedido** uses the latest customer message and defaults to Retirada. Confirm the profile and choose a saved address for Entrega. A saved order appears on its message. Simulate another customer message for a new order. Use only fictional data. No Action Connect account or external messages are involved.
+On any migrated demo database, use a general screen with Gerente or grant Ver pedidos e clientes, Registrar pedidos, Ver conversas and Simular mensagens. Open **WhatsApp → Iniciar conversas de exemplo**, choose a contact and simulate a message from Equipe, Cliente, Celular, 2º celular or Web. **Novo pedido** uses the latest customer message and defaults to Retirada. Confirm the profile and choose a saved address for Entrega. A saved order appears on its message. Simulate another customer message for a new order. Use only fictional data. No Action Connect account or external messages are involved.
+
+To exercise handoff and recovery as Gerente, try these steps in a fictional conversation.
+
+1. Choose **Ativar automático** and simulate a Cliente message. After 15 seconds the simulator acknowledges the latest message. Try again and reply from Web before the timer expires. A manual reply or **Assumir atendimento** cancels the response. A customer asking for an “atendente” goes to the queue.
+2. Use **Atribuir atendimento** to choose an eligible staff login or **Devolver à fila** to release the chat. **Retomar automático** clears the assignment and waits for a new customer message.
+3. Use **Simular queda** and simulate replies from a second phone. The pending count survives a reload. Choose **Reconectar e sincronizar** to restore messages without automatic replies, then **Repetir último evento** to test deduplication. Check **Registro de atendimento** for the latest 30 actions.
+4. With an empty message field, **Simular anexo ou localização** inserts a fictional text example. No file or coordinates are transferred. **Mensagens anteriores** loads older local messages in pages of 100.
+
+Custom roles need Distribuir conversas, Controlar respostas automáticas or Testar recuperação for the corresponding controls in addition to inbox and reply permissions. The outage only affects the selected simulated chat. Keep the local server and browser connected.
 
 ### Simulated iFood orders
 

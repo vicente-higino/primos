@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
+import { summaryClass } from "./styles"
 import { request } from "./api"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
@@ -8,16 +9,31 @@ import usePhoneMatch from "./usePhoneMatch"
 import type { Customer } from "./customers"
 import type { OrderStatus } from "./domain"
 
-type Origin = "customer" | "staff" | "phone"
+const authors = { customer: "Cliente", phone: "Celular da equipe", companion: "Segundo celular",
+  web: "WhatsApp Web", staff: "Equipe · Primos", bot: "Automático · Simulação" }
+const samples = { photo: "Foto da entrada com portão azul", voice: "Áudio transcrito · Pode mandar sem cebola?",
+  location: "Localização · Rua de Teste, 20" }
+type Origin = keyof typeof authors
+type Sender = Exclude<Origin, "bot">
 type Message = {
   id: number
   body: string
+  kind: keyof typeof samples | "text"
   origin: Origin
   createdAt: string
   order: { number: string; canceledAt: string | null; status: OrderStatus } | null
 }
-type Conversation = { id: string; name: string; phone: string; messages: Message[] }
-const authors = { customer: "Cliente", phone: "Celular da equipe", staff: "Equipe · Primos" }
+const modes = { manual: "Manual", waiting: "Na fila", human: "Em atendimento", automatic: "Automático" }
+type Conversation = {
+  id: string; name: string; phone: string; messages: Message[]
+  version: number; mode: keyof typeof modes; assignee: string | null; disconnected: boolean; replyAt: string | null
+  _count: { messages: number }
+  audit: { id: number; actor: string; action: string; createdAt: string }[]
+}
+function status(t: Conversation) {
+  if (t.disconnected) return "Sem conexão simulada · Pendentes: " + t._count.messages
+  return modes[t.mode] + (t.assignee ? " · " + t.assignee : "")
+}
 const time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })
 const endpoint = "/api/messaging"
 
@@ -37,9 +53,11 @@ export default function Messaging({ reply, newId, draftId, start }: Props) {
   const [error, setError] = useState("")
   const [failure, setFailure] = useState("")
   const [pending, setPending] = useState(false)
+  const submitted = useRef(0)
   // Queue snapshots also change on reconnect and after a committed simulated event.
   useEffect(() => {
     const controller = new AbortController()
+    const revision = refresh
     void request<Conversation[]>(endpoint, { signal: controller.signal }).then(rows => {
       if (controller.signal.aborted) return
       setThreads(rows.sort((a, b) => b.messages[0].id - a.messages[0].id))
@@ -47,20 +65,21 @@ export default function Messaging({ reply, newId, draftId, start }: Props) {
     }).catch(() => {
       if (!controller.signal.aborted) setError("Não foi possível atualizar as conversas.")
     })
+    .finally(() => { if (!controller.signal.aborted && revision >= submitted.current) setPending(false) })
     return () => controller.abort()
   }, [orders, refresh])
 
   async function submit(data: object) {
+    submitted.current = refresh + 1
     setPending(true)
     setFailure("")
     try {
       await request(endpoint, { method: "POST", body: JSON.stringify(data) })
-      reload(count => count + 1)
       return true
     } catch (e) {
       setFailure(e instanceof Error ? e.message : "Não foi possível salvar a simulação.")
       return false
-    } finally { setPending(false) }
+    } finally { reload(count => count + 1) }
   }
   const thread = threads?.find(t => t.id === selected)
   return <section aria-label="Atendimento simulado">
@@ -81,6 +100,7 @@ export default function Messaging({ reply, newId, draftId, start }: Props) {
             aria-pressed={thread?.id === t.id}
             className="grid w-full cursor-pointer gap-1 border-b border-rule p-4 text-left hover:bg-chip focus-visible:outline-2 focus-visible:-outline-offset-2 aria-pressed:bg-pressed aria-pressed:text-white">
             <strong>{t.name}</strong>
+            <small className="truncate">{status(t)}</small>
             <span className="truncate">{last.body}</span>
             <small>{last.order ? "Pedido #" + last.order.number : last.origin === "customer" ? "Aguardando resposta" : authors[last.origin]} · {time.format(new Date(last.createdAt))}</small>
           </button>
@@ -97,9 +117,20 @@ function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }
   thread: Conversation; disabled: boolean; submit: (data: object) => Promise<boolean>; back: () => void
 }) {
   const [body, setBody] = useState("")
-  const [origin, setOrigin] = useState<Origin>("staff")
+  const [sender, setOrigin] = useState<Sender>("staff")
+  const [kind, setKind] = useState<Message["kind"]>("text")
+  const [history, setHistory] = useState<Message[]>([])
+  const [loading, setLoading] = useState(false)
+  const [historyError, setHistoryError] = useState(false)
   const { staff } = useLive()
   const lookup = !!staff?.permissions.includes("orders.create")
+  const owned = thread.assignee === staff?.login
+  const canAssign = reply && !!staff?.permissions.includes("messaging.assign")
+  const canControl = reply && (!thread.assignee || owned || canAssign)
+  const canRecover = reply && thread.id !== "action-test" && staff?.permissions.includes("messaging.recover")
+  const blocked = thread.disconnected || (!!thread.assignee && !owned)
+  const origin = blocked && sender === "staff" ? "customer" : sender
+  const control = (action: string, login?: string) => submit({ action, login, conversationId: thread.id, version: thread.version })
   const match = usePhoneMatch(thread.phone, lookup)
   const log = useRef<HTMLDivElement>(null)
   const event = useRef("")
@@ -108,7 +139,19 @@ function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }
       log.current?.closest("section")?.scrollIntoView({ block: "start" })
   }, [])
   const customerMessage = thread.messages.find(m => m.origin === "customer")
-  const latest = thread.messages[0].id
+  const messages = history.length ? history : thread.messages
+  const latest = messages[0].id
+  async function older() {
+    setLoading(true)
+    setHistoryError(false)
+    try {
+      const query = new URLSearchParams({ conversationId: thread.id, before: String(messages.at(-1)!.id) })
+      const page = await request<Message[]>(endpoint + "/history?" + query)
+      if (page.length) setHistory(page)
+      else setHistoryError(true)
+    } catch { setHistoryError(true) }
+    finally { setLoading(false) }
+  }
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [latest])
@@ -117,8 +160,9 @@ function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }
     e.preventDefault()
     if (!body.trim() || disabled) return
     event.current ||= newId()
-    if (await submit({ action: "message", conversationId: thread.id, origin, eventId: event.current, body })) {
+    if (await submit({ action: "message", conversationId: thread.id, kind, origin, eventId: event.current, body })) {
       event.current = ""
+      setKind("text")
       setBody("")
       setOrigin("staff")
     }
@@ -133,27 +177,97 @@ function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }
         {lookup && <p className="text-sm">{match ? "Cadastro encontrado · " + match.name
           : match === null ? "Sem cadastro" : "Cadastro não confirmado"}</p>}
       </div>
-      {lookup && customerMessage && !customerMessage.order &&
+      {lookup && !blocked && !history.length && customerMessage && !customerMessage.order &&
         <Button variant="contained" className="max-[500px]:w-full" disabled={disabled}
           onClick={() => start(customerMessage, thread, match ?? undefined)}>
           {draftId === customerMessage.id ? "Continuar pedido" : "Novo pedido"}
         </Button>}
     </header>
+    <div className="flex flex-wrap items-center gap-2 border-t border-rule px-3 py-1">
+      <div role="status" className="grow py-1 text-sm [overflow-wrap:anywhere]">
+        <strong>{status(thread)}</strong>
+        {thread.mode === "automatic" && <p>{thread.replyAt ? "Resposta agendada · Assuma para cancelar."
+          : "Resposta após 15 s de uma nova mensagem do cliente."}</p>}
+      </div>
+      {thread.disconnected ? canRecover &&
+        <Button variant="contained" disabled={disabled} onClick={() => control("reconnect")}>Reconectar e sincronizar</Button>
+        : canControl && <>
+          {!owned && <Button disabled={disabled} variant="outlined" onClick={() => control("take")}>Assumir atendimento</Button>}
+          {thread.mode === "human" && <Button disabled={disabled} onClick={() => control("release")}>Devolver à fila</Button>}
+          {thread.id !== "action-test" && thread.mode !== "automatic" && staff?.permissions.includes("messaging.automate") &&
+            <Button disabled={disabled} onClick={() => control("automatic")}>
+              {thread.mode === "manual" ? "Ativar automático" : "Retomar automático"}
+            </Button>}
+        </>}
+    </div>
+    {messages.length === 100 && <Button disabled={loading} onClick={older}>Mensagens anteriores</Button>}
+    {!!history.length && <Button disabled={loading} onClick={() => { setHistory([]); setHistoryError(false) }}>Voltar às recentes</Button>}
+    {historyError && <p role="status">Não há mais mensagens disponíveis no momento.</p>}
     <div ref={log} role="log" aria-label="Mensagens" tabIndex={0}
       className="flex h-[clamp(11rem,36dvh,30rem)] flex-col gap-3 overflow-y-auto border-y border-rule bg-canvas p-3">
-      {[...thread.messages].reverse().map(message =>
+      {[...messages].reverse().map(message =>
         <div key={message.id} className={`max-w-[90%] rounded-lg px-3 py-2 [overflow-wrap:anywhere] ${message.origin === "customer" ? "self-start bg-white" : "self-end bg-pressed text-white"}`}>
           <small>{authors[message.origin]} · {time.format(new Date(message.createdAt))}</small>
+          {message.kind !== "text" && <strong className="block text-sm">
+            {{ photo: "Foto", voice: "Áudio", location: "Localização" }[message.kind]} · Exemplo
+          </strong>}
           <p className="whitespace-pre-wrap">{message.body}</p>
           {message.order && <strong className="block text-ok">Pedido #{message.order.number} · {message.order.canceledAt ? "Cancelado" : statuses[message.order.status]}</strong>}
         </div>)}
     </div>
-    {reply && <form onSubmit={send} className="grid gap-3 p-3">
-      <ChoiceGroup label="Simular mensagem de" compact options={[["staff", "Equipe"], ["customer", "Cliente"], ["phone", "Celular"]]}
+    {reply && !history.length && <form onSubmit={send} className="grid gap-3 p-3">
+      <ChoiceGroup label="Simular mensagem de" compact className="max-[540px]:[&_button]:basis-[28%]!" options={[["staff", "Equipe", { disabled: blocked }], ["customer", "Cliente"], ["phone", "Celular"], ["companion", "2º celular"], ["web", "Web"]]}
         value={origin} disabled={disabled} change={value => { event.current = ""; setOrigin(value) }} />
-      <Field label="Mensagem" input={{ maxLength: 1000 }} value={body} disabled={disabled}
+      {kind !== "text" && <div><Button disabled={disabled} onClick={() => {
+        event.current = ""; setBody(""); setKind("text")
+      }}>Remover exemplo</Button></div>}
+      <Field label="Mensagem" input={{ maxLength: 1000, readOnly: kind !== "text" }} value={body} disabled={disabled}
         onChange={e => { event.current = ""; setBody(e.target.value) }}
         action={<Button variant="contained" type="submit" disabled={disabled || !body.trim()}>Simular</Button>} />
+      <details>
+        <summary className={summaryClass}>Simular anexo ou localização</summary>
+        <div className="flex flex-wrap gap-2">
+          {(["photo", "voice", "location"] as const).map(key =>
+            <Button key={key} disabled={disabled || (!!body && kind === "text")} variant="outlined" aria-pressed={kind === key}
+              onClick={() => { event.current = ""; setKind(key); setBody(samples[key]) }}>
+              {{ photo: "Foto", voice: "Áudio", location: "Localização" }[key]}
+            </Button>)}
+        </div>
+        <p className="text-sm text-muted">Use o campo vazio para inserir um exemplo fictício. Nenhum arquivo é enviado.</p>
+      </details>
     </form>}
+    <div className="border-t border-rule px-3">
+      {canAssign && !thread.disconnected && <Transfer disabled={disabled} assign={login => control("assign", login)} />}
+      {canRecover && !thread.disconnected && <div className="flex flex-wrap gap-2">
+        <Button disabled={disabled} onClick={() => control("disconnect")}>Simular queda</Button>
+        <Button disabled={disabled} onClick={() => control("replay")}>Repetir último evento</Button>
+      </div>}
+      <details>
+        <summary className={summaryClass}>Registro de atendimento</summary>
+        {!thread.audit.length && <p>Nenhuma ação registrada.</p>}
+        <ol className="pb-3 text-sm [overflow-wrap:anywhere]">{thread.audit.map(entry =>
+          <li className="py-1" key={entry.id}>{time.format(new Date(entry.createdAt))} · {entry.actor} · {entry.action}</li>)}</ol>
+      </details>
+    </div>
   </div>
+}
+
+function Transfer({ disabled, assign }: { disabled: boolean; assign: (login: string) => Promise<boolean> }) {
+  const [agents, setAgents] = useState<string[]>()
+  const [selected, select] = useState("")
+  return <details onToggle={e => {
+    if (e.currentTarget.open) {
+      select("")
+      void request<string[]>(endpoint + "/agents").then(setAgents).catch(() => setAgents([]))
+    }
+  }}>
+    <summary className={summaryClass}>Atribuir atendimento</summary>
+    {agents && (agents.length ? <>
+      <ChoiceGroup label="Atendente" value={selected} change={select} disabled={disabled}
+        maxButtons={6} options={agents.map(login => [login, login])} />
+      <Button disabled={disabled || !selected} onClick={async () => {
+        if (await assign(selected)) select("")
+      }}>Confirmar atribuição</Button>
+    </> : <p>Lista indisponível. Feche e abra para tentar novamente.</p>)}
+  </details>
 }
