@@ -4,7 +4,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 ## Now
 
-The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. The current release is [0.6.0](https://github.com/vicente-higino/primos/releases/tag/v0.6.0), published on 2026-12-21. Its download passed both signature checks. Updating an installed copy to it has not been tried yet.
+The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. The current release is [0.7.0](https://github.com/vicente-higino/primos/releases/tag/v0.7.0), published on 2026-12-21. Its download passed both signature checks. Updating an installed copy to it has not been tried yet.
 
 The restaurant still runs the source copy over plain HTTP.
 
@@ -74,9 +74,10 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 
 Newest first. Move older entries to the archive.
 
-- 2026-12-21 — The page footer stays at the bottom of the screen on short views and follows the content on long ones (owner request). It now also shows on Cardápio. Checked on all nine manager views at desktop and emulated phone sizes, not on physical devices. Not released yet.
-- 2026-12-21 — **Restaurar → Escolher partes** in Gestão → Dados imports only the menu, customers or delivery areas from a copy (owner request). Orders, stock balances, staff, screens, printers and keys stay. No migration. Not released yet. Checked with `tests/partial.integration.ts` under a database role without superuser rights, and in the live browser flow with desktop mouse and emulated phone touch. Not tried yet in the installed package or with a copy of the restaurant's own data.
-- 2026-12-21 — A restore keeps this computer's HTTPS address, network card, courier address and Cloudflare token, and never takes them from the copy, so a rehearsal on another PC cannot move the live domain (owner request). Other integration keys saved here win too; the copy fills in missing ones. The review lists what stays. No migration. Not released yet. `tests/data.integration.ts` failed on master since 0.5.0 because its "older copy" did not undo the newest migration; repaired.
+- 2026-12-21 — 0.7.0: import only chosen parts of a copy, keep this computer's connection settings when restoring, and the page footer at the bottom.
+- 2026-12-21 — The page footer stays at the bottom of the screen on short views and follows the content on long ones (owner request). It now also shows on Cardápio. Checked on all nine manager views at desktop and emulated phone sizes, not on physical devices. Released in 0.7.0.
+- 2026-12-21 — **Restaurar → Escolher partes** in Gestão → Dados imports only the menu, customers or delivery areas from a copy (owner request). Orders, stock balances, staff, screens, printers and keys stay. No migration. Released in 0.7.0. Checked with `tests/partial.integration.ts` under a database role without superuser rights, and in the live browser flow with desktop mouse and emulated phone touch. Not tried yet in the installed package or with a copy of the restaurant's own data.
+- 2026-12-21 — A restore keeps this computer's HTTPS address, network card, courier address and Cloudflare token, and never takes them from the copy, so a rehearsal on another PC cannot move the live domain (owner request). Other integration keys saved here win too; the copy fills in missing ones. The review lists what stays. No migration. Released in 0.7.0. `tests/data.integration.ts` failed on master since 0.5.0 because its "older copy" did not undo the newest migration; repaired.
 - 2026-12-21 — README split into a short entry page and guides in `docs/`. History moved from this file to the archive.
 - 2026-12-21 — 0.6.0: payments on the Delivery screen, and staff stay signed in after closing the tab.
 - 2026-12-21 — 0.5.0: couriers on mobile data, and a choice of network card for the HTTPS address.
