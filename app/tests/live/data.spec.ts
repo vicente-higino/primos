@@ -60,7 +60,7 @@ test("save, download, import and restore a copy, then sign in again", async ({ p
   await expect(page.getByText("Dados restaurados. Entre com uma conta da cópia.")).toBeVisible({ timeout: 20_000 })
   await page.screenshot({ path: info.outputPath("signin.png") })
   expect((await page.request.get("/api/queue", { headers })).status()).toBe(428)
-  // signIn puts its first session back on every load of this page, so sign in on another tab.
+  // signIn puts its first session back whenever this page loads without one, so sign in on another tab.
   const tab = await page.context().newPage()
   await tab.goto("/")
   await tab.getByLabel("Usuário").fill(session.login)

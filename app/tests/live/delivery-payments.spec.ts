@@ -10,7 +10,7 @@ test("the Delivery screen receives a prepaid delivery into the drawer opened at 
   const { token } = await login.json()
   await page.addInitScript(([deviceToken, staff]) => {
     localStorage.setItem("primos-device-token-v1", deviceToken)
-    sessionStorage.setItem("primos-staff", staff)
+    localStorage.setItem("primos-staff", staff)
   }, [session.deliveryDevice, token])
   await page.goto("/")
   await expect(page.getByRole("heading", { name: "Entregas", exact: true })).toBeVisible()

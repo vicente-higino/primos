@@ -41,7 +41,7 @@ export async function browserTest(scenario: (helpers: {
         headers: { authorization }, data: { login: manager.login, secret } })
       await page.evaluate(([device, session]: string[]) => {
         localStorage.setItem("primos-device-token-v1", device)
-        if (session) sessionStorage.setItem("primos-staff", session)
+        if (session) localStorage.setItem("primos-staff", session)
       }, [authorization.slice(7), login && (await login.json()).token])
       await page.reload()
       if (station === "Kiosk") await page.locator(".kiosk").waitFor()

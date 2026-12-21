@@ -7,10 +7,11 @@ import type { Courier, DeliveryCommand } from "./delivery"
 import type { ManagerData, ManagementCommand } from "./manager"
 import type { CashCommand, Drawer } from "./cash"
 import type { Employee } from "./staff"
+/** Kept by the browser, so closing the tab does not sign out. All its tabs share it, and Sair ends it in each. */
 const sessionKey = "primos-staff"
 const restoredKey = "primos-restored"
 function staffHeaders(): Record<string, string> {
-  const session = sessionStorage.getItem(sessionKey)
+  const session = localStorage.getItem(sessionKey)
   return session ? { "x-staff-session": session } : {}
 }
 
@@ -21,7 +22,7 @@ export async function login(login: string, secret: string) {
   })
   if (deviceToken) localStorage.setItem(deviceTokenKey, deviceToken)
   if (!token) return false
-  sessionStorage.setItem(sessionKey, token)
+  localStorage.setItem(sessionKey, token)
   sessionStorage.removeItem(restoredKey)
   history.replaceState(null, "", "#/telas")
   return true
@@ -38,14 +39,14 @@ export function createFirstManager(login: string, secret: string) {
 
 export function logout() {
   void request("/api/session", { method: "DELETE", keepalive: true }).catch(() => {})
-  sessionStorage.removeItem(sessionKey)
+  localStorage.removeItem(sessionKey)
   window.location.reload()
 }
 
 /** Restored data ends every session. The sign-in screen says why. */
 export function signInAfterRestore() {
   sessionStorage.setItem(restoredKey, "1")
-  sessionStorage.removeItem(sessionKey)
+  localStorage.removeItem(sessionKey)
   window.location.reload()
 }
 export const dataRestored = () => sessionStorage.getItem(restoredKey) !== null
@@ -126,16 +127,16 @@ export async function dedicate(deviceName: string, assignment: Station | Termina
   const { token } = await request<{ token: string }>("/api/device/dedicate", {
     method: "POST", body: JSON.stringify({ deviceName, assignment }),
   })
-  sessionStorage.removeItem(sessionKey)
+  localStorage.removeItem(sessionKey)
   localStorage.setItem(deviceTokenKey, token)
   history.replaceState(null, "", location.pathname)
   location.reload()
 }
 
-// A different tab may have dedicated or revoked this browser.
+// A different tab may have dedicated or revoked this browser, or signed someone in or out.
 export function watchDevice() {
   const changed = (event: StorageEvent) => {
-    if (event.key === deviceTokenKey || event.key === null) location.reload()
+    if (event.key === deviceTokenKey || event.key === sessionKey || event.key === null) location.reload()
   }
   window.addEventListener("storage", changed)
   return () => window.removeEventListener("storage", changed)

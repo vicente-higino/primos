@@ -13,7 +13,8 @@ export async function signIn(page: Page) {
   const { deviceToken: token, token: staff } = await login.json()
   await page.addInitScript(([device, staffToken]) => {
     localStorage.setItem("primos-device-token-v1", device)
-    sessionStorage.setItem("primos-staff", staffToken)
+    // Shared by every tab, so never overwrite one that a later sign-in saved.
+    if (!localStorage.getItem("primos-staff")) localStorage.setItem("primos-staff", staffToken)
   }, [token, staff])
   await page.goto("/")
   await expect(page.getByText(/^(Servidor conectado|Conectado)$/).filter({ visible: true }).first()).toBeVisible()
