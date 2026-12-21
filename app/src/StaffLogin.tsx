@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react"
 import Alert from "@mui/material/Alert"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { ApiError, clearDeviceToken, createFirstManager, login, needsSetup } from "./api"
+import { ApiError, clearDeviceToken, createFirstManager, dataRestored, login, needsSetup } from "./api"
 import { Brand, Field, ScreenCard } from "./ui"
 
 /** Staff sign-in. On first run, while no account exists, it creates the manager and signs in. */
@@ -47,6 +47,7 @@ export default function StaffLogin() {
   const password = { autoCapitalize: "none", spellCheck: false, minLength: setup ? 8 : undefined, maxLength: 128 }
   return <ScreenCard header={<Brand />}>
     <Typography variant="h1">{setup ? "Criar conta de gerente" : "Entrar no turno"}</Typography>
+    {dataRestored() && <Alert severity="success" className="mb-4">Dados restaurados. Entre com uma conta da cópia.</Alert>}
     <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-[18px] short:gap-3">
       <Field label="Usuário" name="login" required autoComplete="username"
         hint={setup && "Letras sem acento, números, ponto, traço ou sublinhado."}

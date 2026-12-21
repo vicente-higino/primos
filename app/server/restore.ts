@@ -1,0 +1,172 @@
+import { spawn } from "node:child_process"
+import { mkdtempSync, openSync, readdirSync, readSync, closeSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import type { MiddlewareHandler } from "hono"
+import { financialDate } from "../src/finance.ts"
+import type { RestorePreview } from "../src/backups.ts"
+import { BackupError, backupFolder, backupPath, createBackup, inspectBackup, labels, listBackups, tool, type Inspection } from "./backups.ts"
+import { db } from "./db.ts"
+import { ordersChanged } from "./live.ts"
+import { ensureMenu } from "./menu.ts"
+import { appDirectory } from "./paths.ts"
+
+let working = false
+/** One copy, import or restore at a time. */
+export async function exclusive<T>(work: () => Promise<T>) {
+  if (working) throw new BackupError("Aguarde a operação em andamento.")
+  working = true
+  try { return await work() } finally { working = false }
+}
+
+let restoring = false
+let requests = 0
+/** Refuses every API request while the data is being replaced and counts the ones still running. */
+export const pauseWhileRestoring: MiddlewareHandler = async (c, next) => {
+  if (restoring) return c.json({ error: "Restaurando os dados. Aguarde." }, 503)
+  requests++
+  try { await next() } finally { requests-- }
+}
+
+async function othersFinished() {
+  // The request that asked for the restore is still counted.
+  for (const limit = Date.now() + 15_000; requests > 1;) {
+    if (Date.now() > limit) throw new BackupError("Há operações em andamento. Tente novamente.")
+    await new Promise(done => setTimeout(done, 50))
+  }
+}
+
+const included = () => readdirSync(join(appDirectory, "prisma", "migrations"), { withFileTypes: true })
+  .filter(entry => entry.isDirectory()).map(entry => entry.name)
+
+function checkCompatible(copy: Inspection, demo: boolean) {
+  if (copy.migrations.some(name => !included().includes(name)))
+    throw new BackupError("Esta cópia é de uma versão mais nova do Primos. Atualize este computador primeiro.")
+  if (copy.demo !== demo)
+    throw new BackupError(copy.demo ? "Esta cópia é de uma base de demonstração." : "Esta base é de demonstração e não recebe dados reais.")
+}
+
+export async function previewRestore(name: string, demo: boolean): Promise<RestorePreview> {
+  const copy = await inspectBackup(backupPath(name))
+  checkCompatible(copy, demo)
+  const [orders, customers] = await Promise.all([db.order.count(), db.customer.count()])
+  return { copy: { orders: copy.orders, customers: copy.customers, logins: copy.logins }, current: { orders, customers } }
+}
+
+const clear = `
+SET LOCAL lock_timeout = '10s';
+SET LOCAL client_min_messages = warning;
+DO $$ DECLARE item record; BEGIN
+  FOR item IN SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' LOOP
+    EXECUTE format('DROP TABLE public.%I CASCADE', item.name);
+  END LOOP;
+  FOR item IN SELECT typname AS name FROM pg_type WHERE typnamespace = 'public'::regnamespace AND typtype = 'e' LOOP
+    EXECUTE format('DROP TYPE public.%I CASCADE', item.name);
+  END LOOP;
+END $$;
+`
+// Access revoked after the copy was made must not come back, and old slips must not print again.
+// Older copies may lack some of these tables.
+const secure = `
+DO $$ BEGIN
+  IF to_regclass('public."StaffSession"') IS NOT NULL THEN DELETE FROM public."StaffSession"; END IF;
+  IF to_regclass('public."Device"') IS NOT NULL THEN DELETE FROM public."Device"; END IF;
+  IF to_regclass('public."PrintAgent"') IS NOT NULL THEN
+    UPDATE public."PrintAgent" SET "tokenHash" = NULL, "codeHash" = NULL, "codeExpiresAt" = NULL; END IF;
+  IF to_regclass('public."PrintJob"') IS NOT NULL THEN
+    UPDATE public."PrintJob" SET status = 'uncertain', note = 'Dados restaurados. Confira o papel.'
+      WHERE status IN ('pending', 'retry', 'sending'); END IF;
+END $$;
+`
+
+/** Replaces every table with the ones in the copy, in one transaction: it all happens or nothing does. */
+async function replaceData(file: string, securing: boolean) {
+  const folder = mkdtempSync(join(backupFolder, "restaurar-"))
+  const [before, data, after] = ["before.sql", "data.sql", "after.sql"].map(name => join(folder, name))
+  try {
+    const script = await tool("pg_restore", ["-n", "public", "--no-owner", "--no-acl", "--no-comments", "-f", data, file])
+    if (!script.ok) throw new Error(script.errors)
+    // \restrict stops a crafted copy from running psql commands. PostgreSQL 17.6 and later write it.
+    const start = Buffer.alloc(400), handle = openSync(data, "r")
+    try { readSync(handle, start) } finally { closeSync(handle) }
+    if (!/^\\restrict \w+\r?$/m.test(start.toString("latin1"))) throw new BackupError("Atualize as ferramentas do PostgreSQL para 17.6 ou mais nova.")
+    writeFileSync(before, clear)
+    writeFileSync(after, securing ? secure : "")
+    // Idle pooled connections would keep prepared statements for the old tables.
+    await db.$disconnect()
+    const applied = await tool("psql", ["-X", "-q", "-1", "-v", "ON_ERROR_STOP=1", "-f", before, "-f", data, "-f", after], { connect: true })
+    if (!applied.ok) throw new Error(applied.errors)
+  } finally { rmSync(folder, { recursive: true, force: true }) }
+}
+
+async function migrate() {
+  const child = spawn(process.execPath, [join(appDirectory, "node_modules", "prisma", "build", "index.js"), "migrate", "deploy"],
+    { cwd: appDirectory, env: { ...process.env, CHECKPOINT_DISABLE: "1" }, windowsHide: true, stdio: "ignore" })
+  const code = await new Promise((done, fail) => { child.once("error", fail); child.once("close", done) })
+  if (code !== 0) throw new Error("Migrations failed after restoring")
+}
+
+export type Workers = { start: () => void; stop: () => void }
+
+/**
+ * Saves the current data, then replaces it with the copy. Screens registered now stay registered and those
+ * only in the copy do not come back. Every employee signs in again, with the accounts of the copy.
+ */
+export async function restoreBackup(name: string, by: { actor: string; deviceId: string }, demo: boolean, workers: Workers) {
+  const file = backupPath(name)
+  const copy = await inspectBackup(file)
+  checkCompatible(copy, demo)
+  restoring = true
+  workers.stop()
+  try {
+    await othersFinished()
+    const safety = await createBackup(labels.safety)
+    const [devices, agents] = [await db.device.findMany(), await db.printAgent.findMany()]
+    try { await replaceData(file, true) } catch (error) {
+      console.error("Restore not applied:", error instanceof Error ? error.message : error)
+      throw error instanceof BackupError ? error : new BackupError("Não foi possível restaurar. Nada foi alterado.")
+    }
+    try {
+      if (included().some(migration => !copy.migrations.includes(migration))) await migrate()
+      await db.$transaction(async tx => {
+        await tx.device.createMany({ data: devices })
+        for (const { id, name, tokenHash, codeHash, codeExpiresAt } of agents)
+          await tx.printAgent.updateMany({ where: { id, name }, data: { tokenHash, codeHash, codeExpiresAt } })
+        await tx.managementEvent.create({ data: { ...by, action: "Dados restaurados", target: name, detail: "Cópia anterior: " + safety.name } })
+      })
+      await ensureMenu()
+    } catch (error) {
+      console.error("Restored data not usable, returning to the previous data:", error instanceof Error ? error.message : error)
+      await replaceData(safety.file, false)
+      throw new BackupError("Não foi possível usar esta cópia. Os dados anteriores foram mantidos.")
+    }
+  } finally {
+    restoring = false
+    workers.start()
+    ordersChanged()
+  }
+}
+
+let timer: NodeJS.Timeout | undefined
+let failed = false
+export const dailyFailed = () => failed
+
+/** One copy per São Paulo day, taken the first time the server is seen running that day. */
+export async function dailyBackup(now = Date.now()) {
+  if (working) return
+  const latest = listBackups().find(copy => copy.kind === "automatic")
+  if (latest && financialDate(Date.parse(latest.createdAt)) === financialDate(now)) return
+  try {
+    await exclusive(() => createBackup(labels.auto))
+    failed = false
+  } catch (error) {
+    failed = true
+    console.error("Daily backup failed:", error instanceof Error ? error.message : error)
+  }
+}
+
+export function startBackups() {
+  // Test databases share the project folder and are thrown away.
+  if (timer || process.env.PRIMOS_TEST === "1") return
+  setTimeout(() => void dailyBackup(), 60_000).unref()
+  timer = setInterval(() => void dailyBackup(), 30 * 60_000).unref()
+}

@@ -1,0 +1,160 @@
+import { spawn } from "node:child_process"
+import { createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs"
+import { join } from "node:path"
+import { createInterface } from "node:readline"
+import { Transform, type Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
+import type { BackupCopy, BackupDetails, BackupKind } from "../src/backups.ts"
+import { dataDirectory } from "./paths.ts"
+
+/*
+ * Copies of the whole database as pg_dump custom-format files in dataDirectory/backups.
+ * This file never opens the database through Prisma, so the command line can use it before migrations.
+ * Settings stay encrypted inside a copy; settings.key is not part of it.
+ */
+export class BackupError extends Error {}
+
+export const backupFolder = join(dataDirectory, "backups")
+const kept = 30
+const uploadLimit = 2_000_000_000
+export const labels = { auto: "auto", imported: "importada", safety: "antes-de-restaurar" } as const
+
+export function databaseName() {
+  return decodeURIComponent(new URL(process.env.DATABASE_URL ?? "").pathname.slice(1))
+}
+
+function connection() {
+  const url = new URL(process.env.DATABASE_URL ?? "")
+  return {
+    args: ["-h", url.hostname, "-p", url.port || "5432", "-U", decodeURIComponent(url.username), "-d", databaseName()],
+    env: { ...process.env, PGPASSWORD: decodeURIComponent(url.password) },
+  }
+}
+
+/** Runs a PostgreSQL tool, passing each output line on. Its messages can quote data, so callers must not return them. */
+export async function tool(program: "pg_dump" | "pg_restore" | "psql", args: string[], options: { connect?: boolean; line?: (text: string) => void } = {}) {
+  const { args: target, env } = connection()
+  const child = spawn(program, options.connect ? [...args, ...target] : args, { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
+  let errors = ""
+  child.stderr.setEncoding("utf8").on("data", (text: string) => { errors = (errors + text).slice(-4000) })
+  if (options.line) createInterface({ input: child.stdout }).on("line", options.line)
+  else child.stdout.resume()
+  const code = await new Promise<number | null>((done, fail) => {
+    child.once("error", (error: NodeJS.ErrnoException) => fail(error.code === "ENOENT"
+      ? new BackupError(program + " não encontrado. Instale as ferramentas do PostgreSQL.") : error))
+    child.once("close", done)
+  })
+  return { ok: code === 0, errors: errors.trim() }
+}
+
+const stampOf = (date: Date) => date.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)
+
+/** Only copies this app named. Hand-made files in the folder are never listed or deleted. */
+function own(name: string) {
+  const prefix = databaseName() + "-"
+  const match = name.startsWith(prefix) && /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)(?:-([\w-]+))?\.dump$/.exec(name.slice(prefix.length))
+  if (!match) return null
+  const [, year, month, day, hour, minute, second, label = ""] = match
+  return { label, createdAt: `${year}-${month}-${day}T${hour}:${minute}:${second}Z` }
+}
+
+function kindOf(label: string): BackupKind {
+  if (label === labels.auto) return "automatic"
+  if (label === labels.imported) return "imported"
+  if (label === labels.safety) return "safety"
+  return label.startsWith("before-") ? "update" : "manual"
+}
+
+export function listBackups(): BackupCopy[] {
+  mkdirSync(backupFolder, { recursive: true })
+  return readdirSync(backupFolder).flatMap(name => {
+    const found = own(name)
+    return found ? [{ name, kind: kindOf(found.label), createdAt: found.createdAt, size: statSync(join(backupFolder, name)).size }] : []
+  }).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
+
+export function backupPath(name: string) {
+  if (!listBackups().some(copy => copy.name === name)) throw new BackupError("Cópia não encontrada.")
+  return join(backupFolder, name)
+}
+
+/** Daily copies and the others are counted apart, so neither pushes the other out. Imported files stay. */
+function prune(automatic: boolean) {
+  const group = listBackups().filter(copy => copy.kind !== "imported" && (copy.kind === "automatic") === automatic)
+  for (const old of group.slice(kept)) rmSync(join(backupFolder, old.name))
+  return Math.min(group.length, kept)
+}
+
+export async function createBackup(label = "") {
+  mkdirSync(backupFolder, { recursive: true })
+  const name = `${databaseName()}-${stampOf(new Date())}${label ? "-" + label : ""}.dump`
+  // An interrupted copy keeps the .part name and is never offered for restoring.
+  const file = join(backupFolder, name), part = file + ".part"
+  try {
+    const result = await tool("pg_dump", ["--format=custom", "--no-owner", "--file", part], { connect: true })
+    if (!result.ok) throw new Error(result.errors)
+    renameSync(part, file)
+  } finally { rmSync(part, { force: true }) }
+  return { name, file, size: statSync(file).size, kept: prune(label === labels.auto) }
+}
+
+// What Primos migrations create. Anything else, such as a function, did not come from a Primos copy.
+const expected = /^\d+; \d+ \d+ (?:(?:TABLE DATA|TABLE|TYPE|SEQUENCE OWNED BY|SEQUENCE SET|SEQUENCE|DEFAULT|FK CONSTRAINT|CONSTRAINT|INDEX) public |(?:SCHEMA|COMMENT|ACL) - )/
+const invalid = () => new BackupError("Este arquivo não é uma cópia completa do Primos.")
+
+export type Inspection = BackupDetails & { demo: boolean; migrations: string[]; savedAt: Date | null }
+
+/** Reads a copy without touching the database. Refuses files that are not a full Primos copy. */
+export async function inspectBackup(file: string): Promise<Inspection> {
+  let foreign = false
+  let savedAt: Date | null = null
+  const listed = await tool("pg_restore", ["--list", file], { line: text => {
+    // Written in the local time of the computer that made the copy.
+    const at = /^; {5}Archive created at (\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/.exec(text)?.slice(1).map(Number)
+    if (at) savedAt = new Date(at[0], at[1] - 1, at[2], at[3], at[4], at[5])
+    if (/^\d/.test(text) && !expected.test(text)) foreign = true
+  } })
+  if (!listed.ok || foreign) throw invalid()
+
+  const details: Inspection = { orders: 0, customers: 0, logins: [], demo: false, migrations: [], savedAt }
+  let table = "", columns: string[] = []
+  let states = 0
+  const names = ["_prisma_migrations", "ServiceState", "Order", "Customer", "Staff"]
+  const read = await tool("pg_restore", ["--data-only", "-n", "public", ...names.flatMap(name => ["-t", name]), "-f", "-", file], { line: text => {
+    if (!table) {
+      const copy = /^COPY public\."?(\w+)"? \((.+)\) FROM stdin;$/.exec(text)
+      if (copy) [table, columns] = [copy[1], copy[2].split(", ").map(name => name.replaceAll('"', ""))]
+      return
+    }
+    if (text === "\\.") { table = ""; return }
+    if (table === "Order") details.orders++
+    else if (table === "Customer") details.customers++
+    else {
+      const values = text.split("\t")
+      const value = (column: string) => values[columns.indexOf(column)]
+      if (table === "ServiceState") { states++; details.demo = value("origin") === "demo" }
+      if (table === "Staff" && value("enabled") === "t") details.logins.push(value("login"))
+      if (table === "_prisma_migrations" && value("finished_at") !== "\\N" && value("rolled_back_at") === "\\N")
+        details.migrations.push(value("migration_name"))
+    }
+  } })
+  if (!read.ok || states !== 1 || !details.migrations.length) throw invalid()
+  return details
+}
+
+/** Saves an uploaded copy beside the others after checking it. Its name carries the date the data was saved. */
+export async function importBackup(body: Readable) {
+  mkdirSync(backupFolder, { recursive: true })
+  const part = join(backupFolder, "importada.part")
+  let size = 0
+  try {
+    await pipeline(body, new Transform({ transform(chunk: Buffer, _encoding, next) {
+      size += chunk.length
+      next(size > uploadLimit ? new BackupError("Arquivo maior que 2 GB.") : null, chunk)
+    } }), createWriteStream(part, { mode: 0o600 }))
+    const { savedAt } = await inspectBackup(part)
+    const name = `${databaseName()}-${stampOf(savedAt ?? new Date())}-${labels.imported}.dump`
+    renameSync(part, join(backupFolder, name))
+    return name
+  } finally { rmSync(part, { force: true }) }
+}

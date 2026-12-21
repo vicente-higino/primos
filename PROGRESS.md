@@ -2,6 +2,8 @@
 
 ## Current roadmap
 
+**Data and backups in Gestão → Dados (2026-12-21, owner request, first part of Milestone 30).** Daily, manual and imported full copies, download, restore, CSV exports and customer import from CSV, all on the server PC only. New sensitive permission `data.manage`. No migration. Verified on isolated PostgreSQL and in the browser with desktop mouse and emulated phone touch. Next: an automatic copy outside the PC, encrypted and with `settings.key`, then a restore rehearsal with a copy of the restaurant data. Not included: menu import from a spreadsheet.
+
 **WhatsApp simulation (through 32.8a).** The [full Milestone 32 plan](#milestone-32--whatsapp-ordering) covers the remaining integration. From app, run `npm run demo:whatsapp` with the local PostgreSQL helper to open a separate simulation on port 35832. The launcher uses verify_whatsapp_demo, disables physical printer output and online geocoding, and shows a generated staff password on first launch. Checked first launch, login and persistence across restart with an isolated verify_* database. Imported databases do not show the inbox. Phase 32.4 now has an opt-in, receive-only relay for an isolated trial. The owner deferred live testing. The simulator now includes guided ordering and optional suggestions from fictional text and voice transcripts. See the [OpenAI simulation plan](#milestone-33--whatsapp-assistance-with-openai). Phases 33.1–33.8 are complete in simulation. Repeat the [fictional evaluation](README.md#evaluating-fictional-conversations) after changes. Phase 33.9 awaits owner approval. All live milestones remain deferred. No Action Connect account is connected.
 
 **Active staff sessions (2026-12-20).** General screens, Caixa and Delivery renew on trusted input in the visible tab, normally once per minute at most. Expiry moves to 12 hours after the last successful renewal. Idle tabs, queue refreshes and live traffic do not renew. KDS and Totem remain sessionless. No migration. Build, server type check, terminal tests, Hono expiry and logout checks on isolated PostgreSQL, 64 browser checks and 14 live tests passed on desktop and emulated phone touch. Renewal requires server connectivity. Next, verify long shifts and sleep/wake on physical devices.
@@ -484,7 +486,7 @@ OpenAI is the first provider choice. Keep Primos authoritative for catalog, avai
 
 Keep these milestones on hold until the owner confirms readiness to continue.
 
-- [ ] **Milestone 30** — Backup, recovery and offline resilience
+- [ ] **Milestone 30** — Backup, recovery and offline resilience (local copies and restore done in Gestão → Dados; off-PC copy pending)
 - [ ] **Milestone 31** — iFood integration (started at the owner's request on 2026-12-20, simulation only). Research and open questions are in `RESTAURANT_SYSTEM_PLAN.md`.
   - [x] 31.1 Provider boundary, simulated iFood, event intake without duplicates and a persistent queue of updates (migration `202612210002_ifood`).
   - [x] 31.2 iFood screen: accept with product matching, refuse and cancel with a reason, alerts on the other general screens, online payments kept out of the Caixa.
@@ -502,7 +504,7 @@ Owner request (2026-12-21): install and update Primos like a normal Windows prog
 
 1. [x] **Self-contained package.** `npm run package` builds `app/data/package/<version>` with Node.js, PostgreSQL 17, the built client, local maps and server libraries. `Primos.cmd` creates a private, non-demo database on first start, applies migrations after a backup, refuses a base from a newer version and allows one instance per data folder. The version shows in the page footer and `/api/health`.
 2. [ ] **Installer and Windows services**, tested on a clean Windows PC. Include service account and printer visibility, log rotation, the LAN address and firewall rule. Decide on code signing.
-3. [ ] **Backups** (with Milestone 30): daily, with a copy outside the PC and a tested restore from the package. Include the settings key.
+3. [ ] **Backups** (with Milestone 30): daily copies and restore from the package are done in Gestão → Dados. Still missing: a copy outside the PC and the settings key.
 4. [ ] **Updates from Gestão**: signed download, health check and automatic return to the previous version and backup. Built by GitHub Actions from a `v*` tag. The owner is willing to make the repository public for downloads.
 5. [ ] **HTTPS** (Milestone 14), then move the current restaurant data into the installed version.
 
@@ -523,6 +525,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Registered screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and each browser is registered by staff login. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-21 — Gestão → Dados (owner request). `server/backups.ts` holds the copy tools, shared with `npm run db:backup`; `server/restore.ts` pauses the API and workers, saves the current data and replaces everything in one psql transaction, then migrates older copies. A failed migration returns to the saved data. `server/exports.ts` writes CSV and reads customers. New `tests/data.integration.ts`, `tests/csv.test.ts` and `tests/live/data.spec.ts`.
 
 - 2026-12-21 — Claude Code subagents (owner request). `.claude/agents/` adds explorer (Haiku), fixer and checker (Sonnet). A hook lints the edited file and type checks its client or server project after each Edit or Write. Browser and database tests stay manual because they are slow and can clash with other agents. No app change. Verified: the hook run directly on valid files, a server type error, a client lint error, Windows paths and files outside the app; Claude Code lists all three agents. Not checked in the branch: a full agent run, since the command-line client was not signed in.
 

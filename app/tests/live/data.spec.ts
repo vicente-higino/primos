@@ -1,0 +1,73 @@
+import { readFileSync } from "node:fs"
+import { expect, test, type Locator } from "@playwright/test"
+import { session, signIn } from "./session"
+
+test("save, download, import and restore a copy, then sign in again", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const button = (name: string | RegExp, scope: Locator = page.locator("body")) =>
+    scope.getByRole("button", { name, exact: typeof name === "string" })
+  const phone = info.project.name === "phone" ? "11955550002" : "11955550001"
+  await tap(button("Gestão"))
+  await tap(button("Dados"))
+  const copies = page.getByRole("region", { name: "Cópias de segurança" })
+  await tap(button("Salvar cópia agora", copies))
+  await expect(copies.getByText("Cópia salva.")).toBeVisible()
+
+  const [file] = await Promise.all([page.waitForEvent("download"), tap(button(/^Baixar cópia/, copies).first())])
+  const path = info.outputPath("copia.dump")
+  await file.saveAs(path)
+  expect(readFileSync(path).subarray(0, 5).toString()).toBe("PGDMP")
+
+  const customers = page.getByRole("region", { name: "Importar clientes" })
+  await customers.locator("input[type=file]").setInputFiles({ name: "clientes.csv", mimeType: "text/csv",
+    buffer: Buffer.from(`Nome;Telefone;Endereço\r\nCliente fictício;${phone};Rua Teste, 10\r\nSem telefone;;`) })
+  let dialog = page.getByRole("dialog")
+  await expect(dialog.getByText("Linha 3 · Confira o telefone com DDD.")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("customers.png") })
+  await tap(button("Importar 1", dialog))
+  await expect(customers.getByText("1 cliente importado.")).toBeVisible()
+
+  const exports = page.getByRole("region", { name: "Exportar planilhas" })
+  const [csv] = await Promise.all([page.waitForEvent("download"), tap(button("Baixar CSV de Clientes", exports))])
+  expect(csv.suggestedFilename()).toMatch(/^primos-clientes-.*\.csv$/)
+  expect(readFileSync(await csv.path(), "utf8")).toContain("Cliente fictício")
+  await tap(button("Escolher datas", exports))
+  await exports.getByLabel("De", { exact: true }).fill("2020-01-01")
+  await expect(button("Baixar CSV de Pedidos", exports)).toBeDisabled()
+  await expect(button("Baixar CSV de Clientes", exports)).toBeEnabled()
+  await tap(button("Este mês", exports))
+  await expect(button("Baixar CSV de Pedidos", exports)).toBeEnabled()
+
+  for (const target of await page.getByRole("region").getByRole("button").all())
+    expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("data.png"), fullPage: true })
+
+  await copies.locator("input[type=file]").setInputFiles({ name: "x.dump", mimeType: "application/octet-stream", buffer: Buffer.from("texto") })
+  await expect(copies.getByText("Este arquivo não é uma cópia completa do Primos.")).toBeVisible()
+  await copies.locator("input[type=file]").setInputFiles(path)
+  dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText(session.login)
+  await page.screenshot({ path: info.outputPath("restore.png") })
+  await tap(button("Cancelar", dialog))
+  await expect(copies.getByText(/Importada/).first()).toBeVisible()
+  await tap(button(/^Restaurar cópia/, copies).first())
+  await tap(button("Substituir os dados", page.getByRole("dialog")))
+
+  await expect(page.getByText("Dados restaurados. Entre com uma conta da cópia.")).toBeVisible({ timeout: 20_000 })
+  await page.screenshot({ path: info.outputPath("signin.png") })
+  expect((await page.request.get("/api/queue", { headers })).status()).toBe(428)
+  // signIn puts its first session back on every load of this page, so sign in on another tab.
+  const tab = await page.context().newPage()
+  await tab.goto("/")
+  await tab.getByLabel("Usuário").fill(session.login)
+  await tab.locator("#staff-password").fill(session.secret)
+  await tap(tab.getByRole("button", { name: "Entrar", exact: true }))
+  await expect(tab.getByRole("heading", { name: "Escolha uma tela" })).toBeVisible()
+  // The customer imported after the copy is gone again.
+  const { token } = await (await page.request.post("/api/session", { headers: { authorization: headers.authorization },
+    data: { login: session.login, secret: session.secret } })).json()
+  const found = await page.request.post("/api/customers", { headers: { authorization: headers.authorization, "x-staff-session": token }, data: { action: "search", query: phone, offset: 0 } })
+  expect((await found.json()).customers).toEqual([])
+})

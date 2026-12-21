@@ -127,9 +127,21 @@ From `app`, `npm run package` builds a self-contained folder in `app/data/packag
 
 After building, `node --test tests/package.integration.ts` checks the package in a temporary folder.
 
-### Local backup
+### Data and backups
 
-`npm run db:backup` saves the database in `DATABASE_URL` to `app/data/backups/<base>-<date>-<time>.dump` and keeps the 30 newest copies it made (other files in the folder are never deleted). `npm run db:deploy` saves one first, labelled `before-deploy`. To bring a copy back, run `npm run db:restore -- data/backups/<file>.dump`. It recreates a deleted database, or fills one that has no tables, and refuses one with tables. Add a name, for example `npm run db:restore -- data/backups/<file>.dump primos_copia`, to restore into a new database alongside. Restoring needs the admin password in `app/data/pg-admin.local`. Copies hold customer data and stay on this PC; this is a development safety net, not the off-site backup of Milestone 30.
+Gerente, or a role with the sensitive **Gerenciar dados e cópias** permission, uses **Gestão → Dados** in a browser on the server PC. Every action is recorded in Registro.
+
+- **Cópias de segurança:** the server saves a full copy once a day while it is running, except on demo databases. **Salvar cópia agora** saves another. The 30 newest daily copies and the 30 newest others are kept in `backups` inside the data folder; imported files stay until you delete them. **Baixar** saves one elsewhere, such as a USB drive. Copies are not encrypted and hold customer data and password hashes, so keep them private.
+- **Importar cópia** accepts a downloaded copy, for example from another computer, and opens the restore review.
+- **Restaurar** shows what will change, saves the current data as a new copy and replaces everything. If it fails, the previous data stays. Everyone signs in again with the accounts and passwords of the copy. Screens registered now stay registered, and revoked ones do not return. Slips that were still waiting in the copy go to Conferir impressão. Copies from an older version are updated; copies from a newer one are refused. Demo and real databases do not mix.
+- **Exportar planilhas** downloads orders, receipts, customers, menu and stock as CSV for Excel.
+- **Importar clientes** reads a CSV with the columns Nome and Telefone and, optionally, Nome do endereço, Endereço, Referência, Latitude and Longitude. Use one line per address. Review the counts before saving. Phones that already have a profile are not changed.
+
+Integration keys stay encrypted in a copy and need `settings.key` from the same data folder (see Integration settings). The server needs `pg_dump`, `pg_restore` and `psql` 17.6 or newer on PATH; the Windows package includes them.
+
+### Command-line backup
+
+`npm run db:backup` saves the database in `DATABASE_URL` to `app/data/backups/<base>-<date>-<time>.dump` and keeps the 30 newest copies it made, apart from the daily ones (other files in the folder are never deleted). `npm run db:deploy` saves one first, labelled `before-deploy`. To bring a copy back, run `npm run db:restore -- data/backups/<file>.dump`. It recreates a deleted database, or fills one that has no tables, and refuses one with tables. Add a name, for example `npm run db:restore -- data/backups/<file>.dump primos_copia`, to restore into a new database alongside. Restoring needs the admin password in `app/data/pg-admin.local`. Copies hold customer data and stay on this PC; there is no automatic copy outside the PC yet (Milestone 30).
 
 ### Staff accounts
 

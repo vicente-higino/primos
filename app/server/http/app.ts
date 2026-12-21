@@ -5,7 +5,10 @@ import { CashError } from "../cash.ts"
 import { CustomerError } from "../customers.ts"
 import { DeliveryError } from "../delivery.ts"
 import { InventoryError } from "../inventory.ts"
-import { startPrinting } from "../printing/worker.ts"
+import { startPrinting, stopPrinting } from "../printing/worker.ts"
+import { BackupError } from "../backups.ts"
+import { ImportError } from "../exports.ts"
+import { pauseWhileRestoring, startBackups } from "../restore.ts"
 import { subscribe } from "../live.ts"
 import { version } from "../paths.ts"
 import { ManagementError } from "../manager.ts"
@@ -20,8 +23,9 @@ import { registerAddresses, registerBaseMap } from "./maps.ts"
 import { registerMarketplace } from "./ifood.ts"
 import { MarketplaceError } from "../ifood/intake.ts"
 import { simulator } from "../ifood/simulator.ts"
-import { startMarketplace } from "../ifood/worker.ts"
-import { startReplies } from "../messaging/replies.ts"
+import { startMarketplace, stopMarketplace } from "../ifood/worker.ts"
+import { startReplies, stopReplies } from "../messaging/replies.ts"
+import { registerData } from "./data.ts"
 import { registerGuide } from "./guide.ts"
 import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
@@ -55,13 +59,24 @@ export function createApp(options: {
   demo: boolean; tls: boolean; checkDatabase: () => Promise<unknown>
 }) {
   // The listening service owns the queue. In-process node:test handlers use explicit worker steps.
-  if (!process.env.NODE_TEST_CONTEXT) {
-    startPrinting()
-    if (options.demo) {
-      startMarketplace(simulator)
-      startReplies()
-    }
+  const live = !process.env.NODE_TEST_CONTEXT
+  const workers = {
+    start() {
+      if (!live) return
+      startPrinting()
+      if (options.demo) {
+        startMarketplace(simulator)
+        startReplies()
+      }
+    },
+    stop() {
+      stopPrinting()
+      stopMarketplace()
+      stopReplies()
+    },
   }
+  workers.start()
+  if (live && !options.demo) startBackups()
   const app = new Hono<Env>()
   const headers = jsonHeaders(options.tls)
   app.notFound(c => c.json({ error: "Not found" }, 404))
@@ -77,7 +92,8 @@ export function createApp(options: {
     if (error instanceof MenuInvalid || error instanceof DeliveryError)
       return c.json({ error: error.message }, path === "/api/orders" || path === "/api/menu" ? 400 : 409)
     if (error instanceof CorrectionError || error instanceof CashError || error instanceof InventoryError
-      || error instanceof ManagementError || error instanceof CustomerError || error instanceof MarketplaceError)
+      || error instanceof ManagementError || error instanceof CustomerError || error instanceof MarketplaceError
+      || error instanceof BackupError || error instanceof ImportError)
       return c.json({ error: error.message }, 409)
     const duplicate = duplicates.get(path)
     if (duplicate && "code" in error && error.code === "P2002") return c.json({ error: duplicate }, 409)
@@ -97,6 +113,7 @@ export function createApp(options: {
         c.res.headers.set(key, value)
       }
   })
+  app.use("/api/*", pauseWhileRestoring)
   app.get("/api/health", async (c, next) => {
     if (c.req.method === "HEAD") return next()
     await options.checkDatabase()
@@ -129,5 +146,6 @@ export function createApp(options: {
   registerPrintAgents(app)
   registerManagement(app, options.demo)
   registerSettings(app, options.demo)
+  registerData(app, options.demo, workers)
   return app
 }

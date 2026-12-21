@@ -13,6 +13,7 @@ import { History, Statement } from "./ShiftStatement"
 import AccessPanel from "./AccessPanel"
 import PrinterPanel from "./PrinterPanel"
 import SettingsPanel from "./SettingsPanel"
+import DataPanel from "./DataPanel"
 import FinancePanel from "./FinancePanel"
 import TimesPanel from "./TimesPanel"
 import Button from "@mui/material/Button"
@@ -31,8 +32,8 @@ type Props = {
   open: (view: "orders" | "kitchen" | "cash") => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Impressoras", "Integrações", "Registro"] as const
-const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Registro: "audit.view" } as const
+const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Impressoras", "Integrações", "Dados", "Registro"] as const
+const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, clock, open, staff }: Props & { clock: number; data: NonNullable<ManagerData["report"]> }) {
   const access = permissions(staff)
@@ -119,6 +120,7 @@ export default function ManagerPanel(props: Props) {
     {data?.report && page === "Hoje" && <Overview {...props} clock={clock} data={data.report} />}
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
     {page === "Integrações" && <SettingsPanel online={online} refresh={retry} />}
+    {page === "Dados" && <DataPanel online={online} refresh={retry} />}
     {page === "Financeiro" && <FinancePanel refresh={retry} />}
     {page === "Turnos" && <>
       {props.drawer && !props.drawer.closedAt && <details className="mb-[18px]">

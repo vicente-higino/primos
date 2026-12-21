@@ -8,6 +8,7 @@ import type { ManagerData, ManagementCommand } from "./manager"
 import type { CashCommand, Drawer } from "./cash"
 import type { Employee } from "./staff"
 const sessionKey = "primos-staff"
+const restoredKey = "primos-restored"
 function staffHeaders(): Record<string, string> {
   const session = sessionStorage.getItem(sessionKey)
   return session ? { "x-staff-session": session } : {}
@@ -19,6 +20,7 @@ export async function login(login: string, secret: string) {
   })
   if (deviceToken) localStorage.setItem(deviceTokenKey, deviceToken)
   sessionStorage.setItem(sessionKey, token)
+  sessionStorage.removeItem(restoredKey)
   history.replaceState(null, "", "#/telas")
 }
 
@@ -36,6 +38,14 @@ export function logout() {
   sessionStorage.removeItem(sessionKey)
   window.location.reload()
 }
+
+/** Restored data ends every session. The sign-in screen says why. */
+export function signInAfterRestore() {
+  sessionStorage.setItem(restoredKey, "1")
+  sessionStorage.removeItem(sessionKey)
+  window.location.reload()
+}
+export const dataRestored = () => sessionStorage.getItem(restoredKey) !== null
 
 import type { Menu, IngredientEntry } from "./catalog"
 import type { NewRestaurantOrder, OrderLine, RestaurantOrder, OrderStatus, Station, StationTaskStatus } from "./domain"
@@ -72,9 +82,10 @@ export function clearDeviceToken(): void {
   }
 }
 
-export async function request<T>(path: string, init?: RequestInit, authenticated = true): Promise<T> {
+async function send(path: string, init?: RequestInit, authenticated = true) {
   const headers = new Headers(init?.headers)
-  headers.set("content-type", "application/json")
+  // A file goes as it is, with its own type.
+  if (!(init?.body instanceof Blob)) headers.set("content-type", "application/json")
   const token = authenticated ? storedDeviceToken() : null
   if (token) for (const [name, value] of Object.entries(staffHeaders())) headers.set(name, value)
   if (token) headers.set("authorization", `Bearer ${token}`)
@@ -82,14 +93,25 @@ export async function request<T>(path: string, init?: RequestInit, authenticated
     ...init,
     headers,
   })
-  const value: unknown = await response.json().catch(() => null)
   if (!response.ok) {
+    const value: unknown = await response.json().catch(() => null)
     const message = value && typeof value === "object" && "error" in value && typeof value.error === "string"
       ? value.error
       : `Falha na API (${response.status})`
     throw new ApiError(message, response.status)
   }
-  return value as T
+  return response
+}
+
+export async function request<T>(path: string, init?: RequestInit, authenticated = true): Promise<T> {
+  return await (await send(path, init, authenticated)).json().catch(() => null) as T
+}
+
+/** Saves a protected file. A plain link cannot carry the device and staff credentials. */
+export async function download(path: string, name: string) {
+  const url = URL.createObjectURL(await (await send(path)).blob())
+  Object.assign(document.createElement("a"), { href: url, download: name }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export function getServerHealth(): Promise<{ ok: boolean; database: string; demo: boolean; version?: string; terminals?: Terminal[] }> {

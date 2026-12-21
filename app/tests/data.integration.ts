@@ -1,0 +1,189 @@
+import assert from "node:assert/strict"
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import test from "node:test"
+
+// Run against a fresh, migrated verify_ database with PRIMOS_TEST=1 and the PostgreSQL tools on PATH.
+// Copies go to a temporary folder instead of data/backups.
+const home = process.env.PRIMOS_HOME = mkdtempSync(join(tmpdir(), "primos-data-"))
+const { db } = await import("../server/db.ts")
+const { createApp } = await import("../server/http/app.ts")
+const { roleByName } = await import("../server/manager.ts")
+const { createBackup, inspectBackup, listBackups } = await import("../server/backups.ts")
+const { dailyBackup } = await import("../server/restore.ts")
+const { checkout, enroll, isolated, manager, setup } = await import("./operations.ts")
+
+type Headers = Record<string, string>
+const from = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress } } })
+const app = createApp({ demo: true, tls: true, checkDatabase: async () => {} })
+const get = (path: string, headers: Headers, address = "127.0.0.1") => app.request("/api/" + path, { headers }, from(address))
+const post = (path: string, headers: Headers, body?: BodyInit, address = "127.0.0.1", target = app) =>
+  target.request("/api/" + path, { method: "POST", headers, body }, from(address))
+async function login(name: string, secret: string, device?: Headers) {
+  const credential = device ?? await enroll()
+  const response = await post("session", credential, JSON.stringify({ login: name, secret }))
+  assert.equal(response.status, 200)
+  return { ...credential, "x-staff-session": (await response.json()).token }
+}
+const sql = (text: string) => db.$executeRawUnsafe(text)
+const reply = async (response: Response, status: number) => {
+  const text = await response.text()
+  assert.equal(response.status, status, text)
+  return JSON.parse(text)
+}
+
+test("copies, restore, exports and customer import", { skip: !isolated }, async t => {
+  const secret = await setup()
+  let staff = await login(manager.login, secret)
+  const device = { authorization: staff.authorization }
+  const restore = (name: string) => post("data/restore", staff, JSON.stringify({ name }))
+  try {
+    await t.test("only the data permission on the server computer can use it", async () => {
+      const account = await reply(await post("manager", staff, JSON.stringify({ action: "add", login: "caixa", roleId: await roleByName("Caixa") })), 200)
+      const cashier = await login("caixa", account.secret)
+      assert.equal((await get("data", cashier)).status, 403)
+      assert.equal((await post("data/backup", cashier)).status, 403)
+      assert.equal((await (await get("data", staff, "192.168.1.20")).json()).local, false)
+      for (const path of ["data/backup", "data/backup/import", "data/restore", "data/customers"])
+        assert.equal((await post(path, staff, "{}", "192.168.1.20")).status, 403, path)
+      for (const path of ["data/backup/file?name=x", "data/restore?name=x", "data/export?name=menu&from=2026-01-01&to=2026-01-01"])
+        assert.equal((await get(path, staff, "192.168.1.20")).status, 403, path)
+      for (const name of ["../settings.key", "C:\\x.dump", "nada.dump"])
+        assert.equal((await get("data/backup/file?" + new URLSearchParams({ name }), staff)).status, 409, name)
+    })
+
+    const sold = await checkout()
+    await db.customer.create({ data: { name: "Ana", searchName: "ana", phone: "11987654321", actor: "gerente", addresses: [] } })
+    const revoked = await enroll()
+    await db.printer.create({ data: { id: 900, name: "Teste" } })
+    for (const status of ["pending", "sending", "sent"])
+      await db.printJob.create({ data: { event: status, kind: "test", label: status, content: "x", printerId: 900, target: "virtual", status } })
+    const agent = await db.printAgent.create({ data: { name: "PC", tokenHash: "old" } })
+    const [copy] = (await reply(await post("data/backup", staff), 200)).copies
+    const orders = await db.order.count()
+
+    await t.test("a restore replaces the data, keeps current devices and revocations, and saves the previous data", async () => {
+      assert.deepEqual((await inspectBackup(join(home, "backups", copy.name))).logins.sort(), ["caixa", "gerente"])
+      await checkout()
+      await db.customer.deleteMany()
+      await db.device.deleteMany({ where: { tokenHash: { notIn: (await db.device.findMany()).map(d => d.tokenHash).slice(0, -1) } } })
+      await db.printAgent.update({ where: { id: agent.id }, data: { tokenHash: "replaced" } })
+      const later = await enroll({ station: "Grill" })
+      const preview = await reply(await get("data/restore?" + new URLSearchParams({ name: copy.name }), staff), 200)
+      assert.deepEqual([preview.copy.orders, preview.current.orders, preview.copy.customers, preview.current.customers], [orders, orders + 1, 1, 0])
+
+      const running = restore(copy.name)
+      let refused = 0
+      const probe = setInterval(async () => { if ((await get("health", {})).status === 503) refused++ }, 20)
+      const result = await running
+      clearInterval(probe)
+      await reply(result, 200)
+      assert.ok(refused > 0, "other requests are refused meanwhile")
+
+      assert.equal(await db.order.count(), orders)
+      assert.equal((await db.order.findUniqueOrThrow({ where: { id: sold.id } })).status, "completed")
+      assert.equal(await db.customer.count(), 1)
+      assert.equal(await db.staffSession.count(), 0)
+      assert.equal((await get("queue", staff)).status, 428, "everyone signs in again")
+      assert.equal((await get("queue", revoked)).status, 401, "a revoked device stays out")
+      assert.equal((await get("queue", later)).status, 200, "a screen registered after the copy still works")
+      assert.equal((await db.printAgent.findUniqueOrThrow({ where: { id: agent.id } })).tokenHash, "replaced")
+      assert.deepEqual((await db.printJob.findMany({ where: { printerId: 900 }, orderBy: { id: "asc" } })).map(j => j.status), ["uncertain", "uncertain", "sent"])
+      assert.equal((await db.managementEvent.findFirstOrThrow({ orderBy: { id: "desc" } })).action, "Dados restaurados")
+      const safety = listBackups().find(item => item.kind === "safety")!
+      assert.equal((await inspectBackup(join(home, "backups", safety.name))).orders, orders + 1)
+      staff = await login(manager.login, secret, device)
+      await checkout()
+    })
+
+    await t.test("a copy downloads, imports back and unknown files are refused", async () => {
+      const file = await get("data/backup/file?" + new URLSearchParams({ name: copy.name }), staff)
+      const bytes = Buffer.from(await file.arrayBuffer())
+      assert.deepEqual(bytes, readFileSync(join(home, "backups", copy.name)))
+      const imported = await reply(await post("data/backup/import", staff, bytes), 200)
+      const entry = imported.copies.find((item: { name: string }) => item.name === imported.name)
+      assert.equal(entry.kind, "imported")
+      assert.ok(Math.abs(Date.parse(entry.createdAt) - Date.parse(copy.createdAt)) < 60_000)
+      for (const bad of [Buffer.from("não é uma cópia"), bytes.subarray(0, bytes.length / 2)])
+        assert.equal((await post("data/backup/import", staff, bad)).status, 409)
+      assert.ok(!readdirSync(join(home, "backups")).some(name => name.endsWith(".part")))
+    })
+
+    await t.test("copies with functions, from newer versions or of another kind of base are refused", async () => {
+      await sql("CREATE FUNCTION public.surprise() RETURNS int LANGUAGE sql AS 'SELECT 1'")
+      const withFunction = await createBackup("funcao")
+      await sql("DROP FUNCTION public.surprise()")
+      assert.equal((await restore(withFunction.name)).status, 409)
+      await sql(`INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name) VALUES ('x', 'x', now(), '999999999999_future')`)
+      const newer = await createBackup("nova")
+      await sql(`DELETE FROM "_prisma_migrations" WHERE id = 'x'`)
+      assert.match((await reply(await restore(newer.name), 409)).error, /versão mais nova/)
+      const real = createApp({ demo: false, tls: true, checkDatabase: async () => {} })
+      assert.match((await reply(await post("data/restore", staff, JSON.stringify({ name: copy.name }), "127.0.0.1", real), 409)).error, /demonstração/)
+      assert.equal((await get("data", staff)).status, 200, "the service keeps running")
+    })
+
+    await t.test("an older copy is migrated, and one that cannot be migrated leaves the data as it was", async () => {
+      const last = readdirSync("prisma/migrations").filter(name => /^\d/.test(name)).sort().at(-1)!
+      const undo = `DELETE FROM "_prisma_migrations" WHERE migration_name = '${last}'`
+      const [saved] = await db.$queryRaw<object[]>`SELECT row_to_json(m) AS row FROM "_prisma_migrations" m WHERE migration_name = ${last}`
+      // Recorded as missing while its tables exist, so applying it again fails.
+      await sql(undo)
+      const broken = await createBackup("quebrada")
+      await db.$executeRaw`INSERT INTO "_prisma_migrations" SELECT * FROM jsonb_populate_record(NULL::"_prisma_migrations", ${JSON.stringify((saved as { row: object }).row)}::jsonb)`
+      const before = await db.order.count()
+      assert.match((await reply(await restore(broken.name), 409)).error, /anteriores foram mantidos/)
+      assert.equal(await db.order.count(), before)
+      assert.equal((await get("data", staff)).status, 200, "the session survives a refused restore")
+
+      await sql(undo)
+      await sql('DROP TABLE "SimulatedAiReview"')
+      const older = await createBackup("antiga")
+      await reply(await restore(older.name), 200)
+      assert.equal(await db.simulatedAiReview.count(), 0, "the missing table was created")
+      staff = await login(manager.login, secret, device)
+    })
+
+    await t.test("customers import new phones only and export back unchanged", async () => {
+      const text = "Nome;Telefone;Endereço;Referência\r\nAna Outra;(11) 98765-4321;Rua A, 1;\r\nBeto;11 3333-4444;Rua B, 2;portão\r\nBeto;1133334444;Rua C, 3;\r\nSem DDD;99999999;;\r\n;11955554444;;"
+      // Excel's plain CSV uses the Windows encoding.
+      const file = Buffer.from(text, "latin1")
+      const found = await reply(await post("data/customers", staff, file), 200)
+      assert.deepEqual([found.added, found.existing, found.problems.map((p: { line: number }) => p.line)], [1, 1, [5, 6]])
+      assert.equal(await db.customer.count(), 1, "checking saves nothing")
+      assert.equal((await reply(await post("data/customers?save=1", staff, file), 200)).added, 1)
+      const beto = await db.customer.findUniqueOrThrow({ where: { phone: "1133334444" } })
+      assert.deepEqual((beto.addresses as { label: string }[]).map(a => a.label), ["Casa", "Trabalho"])
+      assert.equal((await db.customer.findUniqueOrThrow({ where: { phone: "11987654321" } })).name, "Ana")
+      assert.equal((await post("data/customers", staff, "a;b\n1;2")).status, 409)
+
+      const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format()
+      const csv = async (name: string) => Buffer.from(await (await get(`data/export?name=${name}&from=${day}&to=${day}`, staff)).arrayBuffer())
+      const exported = await csv("customers")
+      await db.customer.deleteMany({ where: { phone: "1133334444" } })
+      await post("data/customers?save=1", staff, exported)
+      assert.deepEqual((await db.customer.findUniqueOrThrow({ where: { phone: "1133334444" } })).addresses, beto.addresses)
+      assert.match((await csv("orders")).toString(), new RegExp(`${sold.number};.*Balcão;Retirada;Concluído;Teste`))
+      assert.match((await csv("payments")).toString(), new RegExp(`;${sold.number};Pix;`))
+      assert.match((await csv("menu")).toString(), /Categoria;Produto/)
+      assert.match((await csv("stock")).toString(), /Ingrediente;Unidade/)
+      assert.equal((await get("data/export?name=orders&from=2026-02-01&to=2026-01-01", staff)).status, 400)
+    })
+
+    await t.test("one daily copy, and daily and manual copies are pruned apart", async () => {
+      await dailyBackup()
+      await dailyBackup()
+      assert.equal(listBackups().filter(item => item.kind === "automatic").length, 1)
+      const prefix = copy.name.replace(/\d{8}-\d{6}\.dump$/, "")
+      for (let day = 10; day < 45; day++) writeFileSync(join(home, "backups", `${prefix}202501${String(day % 30 + 1).padStart(2, "0")}-0000${day}-auto.dump`), "")
+      await dailyBackup(Date.now() + 86_400_000)
+      const copies = listBackups()
+      assert.equal(copies.filter(item => item.kind === "automatic").length, 30)
+      assert.ok(copies.some(item => item.name === copy.name))
+    })
+  } finally {
+    await db.$disconnect()
+    rmSync(home, { recursive: true, force: true })
+  }
+})
