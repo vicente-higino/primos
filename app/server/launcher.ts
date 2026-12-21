@@ -1,5 +1,5 @@
 // Runs the Windows package: creates or starts its private PostgreSQL, applies migrations and serves Primos.
-// Usage: Primos.cmd [stop]. Data lives in PRIMOS_HOME, outside the version folder, so updates never replace it.
+// Usage: Primos.cmd [stop], or "service" from PrimosService.exe. Data lives in PRIMOS_HOME, outside the version folder, so updates never replace it.
 import { execFileSync, fork, spawnSync, type ChildProcess } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
@@ -11,6 +11,8 @@ import { appDirectory, version } from "./paths.ts"
 const home = resolve(process.env.PRIMOS_HOME ?? join(process.env.ProgramData ?? "C:\\ProgramData", "Primos"))
 const programs = join(appDirectory, "..", "pgsql", "bin")
 const cluster = join(home, "pg17")
+// By full path: other tools on PATH, such as Git's, carry programs with the same names.
+const system = join(process.env.SystemRoot ?? "C:\\Windows", "System32")
 const configFile = join(home, "config.json")
 const pipe = "\\\\.\\pipe\\primos-" + createHash("sha256").update(home.toLowerCase()).digest("hex").slice(0, 16)
 type Config = { apiPort: number; databasePort: number; databasePassword: string; adminPassword: string }
@@ -42,14 +44,15 @@ async function freePort(from: number): Promise<number> {
 
 /** The folder holds passwords and customer data, and ProgramData is readable by every Windows user by default. */
 function restrictHome() {
-  const user = /S-1-[\d-]+/.exec(execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }))![0]
-  execFileSync("icacls", [home, "/inheritance:r", "/grant:r",
+  const user = /S-1-[\d-]+/.exec(execFileSync(join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }))![0]
+  execFileSync(join(system, "icacls.exe"), [home, "/inheritance:r", "/grant:r",
     ...["S-1-5-18", "S-1-5-32-544", user].map(sid => `*${sid}:(OI)(CI)F`)], { windowsHide: true, stdio: "ignore" })
 }
 
 async function configure(): Promise<Config> {
   if (existsSync(configFile)) return JSON.parse(readFileSync(configFile, "utf8"))
-  if (existsSync(home) && readdirSync(home).length)
+  // The service host may already have written its log.
+  if (existsSync(home) && readdirSync(home).some(name => name !== "logs"))
     throw new Error(`${home} tem arquivos, mas não config.json. Nada foi alterado.`)
   mkdirSync(home, { recursive: true })
   restrictHome()
@@ -74,8 +77,10 @@ function startDatabase(config: Config) {
   }
   // Still running after a crash of this launcher: keep using it.
   if (run("pg_ctl", ["-D", cluster, "status"]) === 0) return
-  if (run("pg_ctl", ["-D", cluster, "-l", join(home, "postgres.log"), "-w", "-t", "120", "start"]) !== 0)
-    throw new Error("A base de dados não iniciou. Veja " + join(home, "postgres.log"))
+  // One log file per weekday, reused the next week, in pg17/log. postgres.log only receives start failures.
+  const logging = "-c logging_collector=on -c log_filename=postgresql-%a.log -c log_truncate_on_rotation=on -c log_rotation_age=1d -c log_rotation_size=0"
+  if (run("pg_ctl", ["-D", cluster, "-l", join(home, "postgres.log"), "-w", "-t", "120", "-o", logging, "start"]) !== 0)
+    throw new Error("A base de dados não iniciou. Veja " + join(home, "postgres.log") + " e " + join(cluster, "log"))
 }
 
 const stopDatabase = () => { run("pg_ctl", ["-D", cluster, "-m", "fast", "-w", "stop"]) }
@@ -149,12 +154,18 @@ async function serve() {
   })
   process.on("SIGINT", stop)
   process.on("SIGBREAK", stop)
+  // The Windows service holds this input open. It closes to ask for a stop, or when the service itself dies.
+  if (process.argv[2] === "service") process.stdin.on("error", stop).on("end", stop).resume()
   let started = false
   try {
     console.log(`Primos ${version} · ${home}`)
     const config = await configure()
     const env = {
       ...process.env, PRIMOS_HOME: home, PATH: programs + delimiter + process.env.PATH, CHECKPOINT_DISABLE: "1",
+      // Prisma's config loader would cache inside the program folder, which the service account cannot write.
+      JITI_FS_CACHE: "false",
+      // Named outright, or Prisma prepares a download folder there too.
+      PRISMA_SCHEMA_ENGINE_BINARY: join(appDirectory, "node_modules", "@prisma", "engines", "schema-engine-windows.exe"),
       DATABASE_URL: `postgresql://primos:${config.databasePassword}@127.0.0.1:${config.databasePort}/primos`,
       API_HOST: "127.0.0.1", API_PORT: String(config.apiPort),
     }
@@ -162,7 +173,8 @@ async function serve() {
     startDatabase(config)
     await prepareDatabase(config, env)
     if (!stopping) {
-      const running = child = fork(join(appDirectory, "server", "service.ts"), { cwd: appDirectory, env, stdio: "inherit" })
+      // Not the input: this process is waiting on that pipe, and Windows would block a child that opens it too.
+      const running = child = fork(join(appDirectory, "server", "service.ts"), { cwd: appDirectory, env, stdio: ["ignore", "inherit", "inherit", "ipc"] })
       void announce(running, `http://127.0.0.1:${config.apiPort}`)
       const code = await new Promise<number | null>((done, fail) => { running.once("exit", done); running.once("error", fail) })
       if (!stopping) throw new Error("O servidor parou sozinho (código " + code + ").")
@@ -171,6 +183,7 @@ async function serve() {
     if (started && existsSync(cluster)) stopDatabase()
     for (const reply of waiting) reply()
     control.close()
+    process.stdin.destroy()
   }
 }
 

@@ -1,0 +1,103 @@
+﻿; Built by scripts/package.ts: iscc /DVersion=0.2.0 /DSource=<package folder> primos.iss
+; A different Name installs beside the real one, for tests: its own service, program folder and data folder.
+#ifndef Name
+  #define Name "Primos"
+#endif
+#ifndef Pack
+  #define Pack "lzma2/normal"
+#endif
+
+[Setup]
+AppId={#Name}-restaurante
+AppName={#Name}
+AppVersion={#Version}
+AppVerName={#Name} {#Version}
+VersionInfoVersion={#Version}
+DefaultDirName={autopf}\{#Name}
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+Compression={#Pack}
+SolidCompression=yes
+CloseApplications=no
+OutputBaseFilename={#Name}-Setup-{#Version}
+UninstallDisplayName={#Name}
+WizardStyle=modern
+
+[Languages]
+Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+
+[Files]
+Source: "{#Source}\PrimosService.exe"; Flags: dontcopy
+Source: "{#Source}\*"; DestDir: "{app}\versions\{#Version}"; Excludes: "\Primos.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+[Icons]
+Name: "{autoprograms}\{#Name}"; Filename: "{app}\Primos.url"
+Name: "{autodesktop}\{#Name}"; Filename: "{app}\Primos.url"
+
+[Run]
+Filename: "{app}\Primos.url"; Description: "Abrir o Primos"; Flags: postinstall shellexec nowait skipifsilent runasoriginaluser; Check: Ready
+
+[UninstallRun]
+Filename: "{app}\versions\{#Version}\PrimosService.exe"; Parameters: "uninstall {#Name}"; Flags: runhidden; RunOnceId: "service"
+
+[UninstallDelete]
+Type: files; Name: "{app}\Primos.url"
+
+[Code]
+var
+  Failed: Boolean;
+
+function Ready: Boolean;
+begin
+  Result := not Failed;
+end;
+
+function InitializeSetup: Boolean;
+var
+  Installed: String;
+  Current, Offered: Int64;
+begin
+  Result := True;
+  if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#Name}-restaurante_is1', 'DisplayVersion', Installed)
+    and StrToVersion(Installed, Current) and StrToVersion('{#Version}', Offered) and (ComparePackedVersion(Offered, Current) < 0) then
+  begin
+    SuppressibleMsgBox('A versão ' + Installed + ' já está instalada e é mais nova que a {#Version}.', mbError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Result := '';
+  ExtractTemporaryFile('PrimosService.exe');
+  if not Exec(ExpandConstant('{tmp}\PrimosService.exe'), 'stop {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Result := 'Não foi possível parar o Primos. Reinicie o computador e tente de novo.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  WizardForm.StatusLabel.Caption := 'Iniciando o Primos…';
+  Failed := not Exec(ExpandConstant('{app}\versions\{#Version}\PrimosService.exe'), 'install {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0);
+  if Failed then
+    SuppressibleMsgBox('O Primos foi copiado, mas não iniciou.' + #13#10 + 'Veja ' + ExpandConstant('{commonappdata}\{#Name}\logs\primos.log'), mbError, MB_OK, IDOK);
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  if Failed then Result := 10 else Result := 0;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+    SuppressibleMsgBox('Pedidos, cópias e configurações continuam em ' + ExpandConstant('{commonappdata}\{#Name}') + '.', mbInformation, MB_OK, IDOK);
+end;

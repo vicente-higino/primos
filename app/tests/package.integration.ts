@@ -58,7 +58,10 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
 
   try {
     await t.test("first start is empty, private and not a demo", async () => {
+      const files = () => readdirSync(folder, { recursive: true }) as string[]
+      const before = new Set(files())
       await start()
+      assert.deepEqual(files().filter(name => !before.has(name)), [], "The service account cannot write to the program folder")
       const health = await get("/api/health")
       assert.deepEqual([health.ok, health.demo, health.version], [true, false, version])
       assert.match(await (await fetch(url("/"))).text(), /<div id="root">/)
@@ -96,12 +99,34 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
       assert.equal((await get("/api/setup")).needed, false)
       await stop()
     })
+    await t.test("the service host logs, stops cleanly and never leaves a server behind", async () => {
+      const host = async () => {
+        const child = running = spawn(join(folder, "PrimosService.exe"), ["console", "Primos", home], { env, cwd: root, windowsHide: true })
+        for (let i = 0; i < 300 && !await fetch(url("/api/health")).then(r => r.ok, () => false); i++) await new Promise(done => setTimeout(done, 100))
+        assert.equal((await get("/api/health")).version, version)
+        return child
+      }
+      const first = await host()
+      assert.match(readFileSync(join(home, "logs", "primos.log"), "utf8"), /Primos \d.*\r\n.*Restaurant app listening/)
+      assert.equal(readdirSync(join(home, "pg17", "log")).length, 1)
+      first.stdin!.end()
+      assert.equal(await new Promise(done => first.once("exit", done)), 0)
+      assert.equal(databaseUp(), false)
+
+      const second = await host()
+      second.kill()
+      for (let i = 0; i < 200 && databaseUp(); i++) await new Promise(done => setTimeout(done, 100))
+      assert.equal(databaseUp(), false)
+      assert.equal(await fetch(url("/api/health")).then(() => true, () => false), false)
+      running = undefined
+    })
     await t.test("an update saves a copy first, and the older version then refuses the base", async () => {
-      assert.equal(existsSync(join(home, "backups")), false)
+      const copies = () => existsSync(join(home, "backups")) ? readdirSync(join(home, "backups")).filter(name => name.includes("-before-")) : []
+      assert.deepEqual(copies(), [])
       mkdirSync(migration)
       writeFileSync(join(migration, "migration.sql"), 'CREATE TABLE "PackageProbe" (id int);')
       await start()
-      assert.equal(readdirSync(join(home, "backups")).length, 1)
+      assert.equal(copies().length, 1)
       assert.equal((await query('SELECT count(*)::int AS n FROM "PackageProbe"'))[0].n, 0)
       assert.equal((await query('SELECT count(*)::int AS n FROM "Staff"'))[0].n, 1)
       await stop()

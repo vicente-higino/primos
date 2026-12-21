@@ -127,6 +127,18 @@ From `app`, `npm run package` builds a self-contained folder in `app/data/packag
 
 After building, `node --test tests/package.integration.ts` checks the package in a temporary folder.
 
+### Windows installer
+
+`npm run installer` builds the package and `app/data/package/Primos-Setup-<version>.exe`. The build PC needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). Raise `version` in `app/package.json` (and its lock file) for each release.
+
+- **Install or update:** run the setup file and approve the Windows prompt. The file is not signed, so Windows may warn about an unknown publisher. Setup stops Primos, adds the new version beside the old one, starts it and waits for it to answer. It refuses to replace a newer version. Orders and settings are kept.
+- **Service:** Primos starts with Windows, before anyone signs in, and restarts after a failure. It is the `Primos` entry in Windows Services and runs under its own limited account. Printers must be installed for the whole computer. A network printer added for a single Windows user is not visible to it.
+- **Logs:** `%ProgramData%\Primos\logs\primos.log` (five older files of 5 MB) and one PostgreSQL log per weekday in `pg17\log`. Opening the folder needs an administrator.
+- **Uninstall:** use Windows Settings → Apps. The data folder stays, and a later install uses it again.
+- Close a copy started with `Primos.cmd` before installing. The service then continues with the same data.
+
+`tests/installer.ps1` installs, crashes, upgrades and removes a separate `PrimosTeste` copy from an administrator window. Its header has the instructions.
+
 ### Data and backups
 
 Gerente, or a role with the sensitive **Gerenciar dados e cópias** permission, uses **Gestão → Dados** in a browser on the server PC. Every action is recorded in Registro.

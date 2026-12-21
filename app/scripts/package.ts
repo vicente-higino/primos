@@ -1,4 +1,5 @@
 // Builds the self-contained Windows folder in data/package/<version>. Usage: npm run package
+// With --installer (npm run installer) it also builds data/package/Primos-Setup-<version>.exe with Inno Setup 6.
 // It carries this computer's Node.js and the PostgreSQL 17 found on PATH, so the restaurant PC needs neither.
 import { execFileSync } from "node:child_process"
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -10,6 +11,7 @@ const postgres = run("pg_config", ["--bindir"]).replace(/[\\/]bin$/i, "")
 const postgresVersion = run("pg_config", ["--version"])
 if (!/^PostgreSQL 17\./.test(postgresVersion)) throw new Error("O pacote usa PostgreSQL 17. Encontrado: " + postgresVersion)
 
+const windows = process.env.SystemRoot ?? "C:\\Windows"
 const target = join(appDirectory, "data", "package", version)
 const app = join(target, "app")
 rmSync(target, { recursive: true, force: true })
@@ -47,9 +49,20 @@ cpSync(join(postgres, "share"), join(pgsql, "share"), { recursive: true, filter:
 cpSync(join(postgres, "server_license.txt"), join(pgsql, "server_license.txt"))
 // A clean Windows has no Visual C++ runtime, which PostgreSQL needs.
 for (const name of ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"])
-  cpSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", name), join(pgsql, "bin", name))
+  cpSync(join(windows, "System32", name), join(pgsql, "bin", name))
 
 writeFileSync(join(target, "Primos.cmd"), '@echo off\r\nchcp 65001 >nul\r\n"%~dp0node\\node.exe" "%~dp0app\\server\\launcher.ts" %*\r\n')
+run(join(windows, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"), ["/nologo", "/target:exe", "/optimize", "/codepage:65001",
+  "/reference:System.ServiceProcess.dll", "/out:" + join(target, "PrimosService.exe"), join(appDirectory, "installer", "PrimosService.cs")])
+
 writeFileSync(join(target, "manifest.json"), JSON.stringify({ version, commit: run("git", ["rev-parse", "HEAD"]),
   changed: run("git", ["status", "--porcelain", "--untracked-files=no"]) !== "", node: process.version, postgres: postgresVersion }, null, 2))
 console.log("Pacote pronto: " + target)
+
+if (process.argv.includes("--installer")) {
+  const places = [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, join(process.env.LOCALAPPDATA ?? "", "Programs")]
+  const compiler = places.map(place => join(place ?? "", "Inno Setup 6", "ISCC.exe")).find(existsSync)
+  if (!compiler) throw new Error("Instale o Inno Setup 6 para gerar o instalador.")
+  run(compiler, ["/Qp", "/DVersion=" + version, "/DSource=" + target, "/O" + dirname(target), join(appDirectory, "installer", "primos.iss")])
+  console.log("Instalador pronto: " + join(dirname(target), `Primos-Setup-${version}.exe`))
+}

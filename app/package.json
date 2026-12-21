@@ -1,7 +1,7 @@
 {
   "name": "app",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "overrides": {
     "@prisma/config": {
@@ -32,6 +32,7 @@
     "devices": "node server/devices.ts",
     "build": "tsc -b && vite build",
     "package": "npm run build && node scripts/package.ts",
+    "installer": "npm run build && node scripts/package.ts --installer",
     "lint": "oxlint",
     "preview": "vite preview",
     "test:browser": "playwright test",

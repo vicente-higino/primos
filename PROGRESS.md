@@ -498,17 +498,23 @@ Keep these milestones on hold until the owner confirms readiness to continue.
 
 ### Final rollout preparation
 
-**Milestone 54 — Windows installer and updates (step 1 software verified)**
+**Milestone 54 — Windows installer and updates (steps 1 and 2 verified on the development PC)**
 
 Owner request (2026-12-21): install and update Primos like a normal Windows program, without handling Node.js or PostgreSQL. Each version has its own program folder. The database, passwords, settings key and backups stay in `%ProgramData%\Primos`.
 
 1. [x] **Self-contained package.** `npm run package` builds `app/data/package/<version>` with Node.js, PostgreSQL 17, the built client, local maps and server libraries. `Primos.cmd` creates a private, non-demo database on first start, applies migrations after a backup, refuses a base from a newer version and allows one instance per data folder. The version shows in the page footer and `/api/health`.
-2. [ ] **Installer and Windows services**, tested on a clean Windows PC. Include service account and printer visibility, log rotation, the LAN address and firewall rule. Decide on code signing.
+2. [x] **Installer and Windows service.** `npm run installer` builds `Primos-Setup-<version>.exe` with Inno Setup 6. One service runs Primos and its PostgreSQL under its own limited Windows account, restarts after a failure and keeps rotating logs. Setup upgrades in place, refuses older versions and keeps the data on uninstall.
+   - [x] `tests/installer.ps1` as administrator on the development PC, 2026-12-21: 19 checks passed.
+   - [ ] Repeat on a Windows PC without development tools, and install over a data folder first made by `Primos.cmd`.
+   - [ ] Print from the service on the physical printer.
+   - [ ] Decide on code signing. Unsigned, Windows may warn about an unknown publisher.
+   - The LAN address and firewall rule moved to step 5, since other screens connect through HTTPS.
+   - A failed upgrade leaves the service on the new version until step 4 adds automatic return.
 3. [ ] **Backups** (with Milestone 30): daily copies, encrypted copies outside the PC with the settings key, and restore from the package are done in Gestão → Dados. Still missing: a check with the installed service's account on a synced and a network folder.
 4. [ ] **Updates from Gestão**: signed download, health check and automatic return to the previous version and backup. Built by GitHub Actions from a `v*` tag. The owner is willing to make the repository public for downloads.
 5. [ ] **HTTPS** (Milestone 14), then move the current restaurant data into the installed version.
 
-Limits: the package listens only on this PC, so other screens cannot connect yet. It is a folder, not an installer, and has run only on the development PC. Do not use it for real orders before step 3.
+Limits: the package listens only on this PC, so other screens cannot connect yet. It has run only on the development PC. Do not use it for real orders before step 3.
 
 **Milestone 14 — Local HTTPS with Caddy (deferred until final rollout preparation)**
 
@@ -527,6 +533,8 @@ The API uses local PostgreSQL with Prisma. SQLite is retained for one-time impor
 ## Change log
 
 - 2026-12-21 — Encrypted copies outside the PC (owner request). New `server/outside.ts`: AES-256-GCM with a scrypt key, verified after writing, retried every 30 minutes, 30 kept per computer. Importing a `.primos` file asks for its password, and restoring it seals integration settings again with the local key. No migration. Not checked on a real USB drive, network share or synced folder.
+
+- 2026-12-21 — Windows installer and service (Milestone 54 step 2, owner request). New `installer/primos.iss` and `installer/PrimosService.cs`, `npm run installer`, version 0.2.0. No migration. The administrator test first failed because Prisma wrote caches inside Program Files; the launcher now turns that off, and `tests/package.integration.ts` checks that the first start adds nothing to the program folder. The server also no longer inherits the launcher's input, which hung it under the service. Verified after merging Gestão → Dados: package test, unit tests, type checks, and the administrator test (own account, private data folder, printer visibility, daily copy, crash recovery, upgrade, refused downgrade, reinstall, uninstall keeping data). Not tested: a PC without development tools, printing on paper from the service, an upgrade that includes a migration under the service account.
 
 - 2026-12-21 — Gestão → Dados (owner request). `server/backups.ts` holds the copy tools, shared with `npm run db:backup`; `server/restore.ts` pauses the API and workers, saves the current data and replaces everything in one psql transaction, then migrates older copies. A failed migration returns to the saved data. `server/exports.ts` writes CSV and reads customers. New `tests/data.integration.ts`, `tests/csv.test.ts` and `tests/live/data.spec.ts`.
 
