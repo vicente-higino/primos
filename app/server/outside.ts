@@ -1,0 +1,175 @@
+import { createCipheriv, createDecipheriv, randomBytes, scrypt } from "node:crypto"
+import { createReadStream, createWriteStream, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { mkdir, open, readdir, rename, rm, stat } from "node:fs/promises"
+import { isAbsolute, join, resolve } from "node:path"
+import { Writable } from "node:stream"
+import { pipeline } from "node:stream/promises"
+import { z } from "zod"
+import { encryptedMark, type OutsideView } from "../src/backups.ts"
+import { BackupError, backupPath, listBackups } from "./backups.ts"
+import { dataDirectory } from "./paths.ts"
+import { readSettingsKey } from "./settings.ts"
+
+/*
+ * Encrypted copies in a folder outside this computer: a USB drive, a network share or a synced folder.
+ * File: magic, scrypt salt, IV, AES-256-GCM of (settings.key or zeros, then the dump), tag.
+ * The settings key travels inside, so the file and its password are enough to recover on a new computer.
+ * The destination stays in a local file: restoring a database must not change where copies go.
+ */
+const magic = Buffer.from(encryptedMark)
+const headerSize = magic.length + 16 + 12
+const kept = 30
+const configFile = join(dataDirectory, "outside.json")
+const configShape = z.object({
+  folder: z.string(), id: z.string().regex(/^[0-9a-f]{8}$/), salt: z.string(), key: z.string(),
+  sent: z.object({ name: z.string(), at: z.string() }).nullable(),
+})
+type Config = z.infer<typeof configShape>
+let failed = false
+let sending = false
+
+const derive = (password: string, salt: Buffer) => new Promise<Buffer>((done, fail) =>
+  scrypt(password.normalize("NFC"), salt, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 2 ** 28 }, (error, key) => error ? fail(error) : done(key)))
+
+function config(): Config | null {
+  if (!existsSync(configFile)) return null
+  return configShape.parse(JSON.parse(readFileSync(configFile, "utf8")))
+}
+
+function saveConfig(value: Config) {
+  writeFileSync(configFile + ".part", JSON.stringify(value), { mode: 0o600 })
+  renameSync(configFile + ".part", configFile)
+}
+
+export async function encryptCopy(source: string, target: string, key: Buffer, salt: Buffer) {
+  const iv = randomBytes(12)
+  const header = Buffer.concat([magic, salt, iv])
+  const cipher = createCipheriv("aes-256-gcm", key, iv).setAAD(header)
+  const settingsKey = readSettingsKey() ?? Buffer.alloc(32)
+  await pipeline(async function* () {
+    yield header
+    yield cipher.update(settingsKey)
+    for await (const chunk of createReadStream(source)) yield cipher.update(chunk as Buffer)
+    yield cipher.final()
+    yield cipher.getAuthTag()
+  }, createWriteStream(target, { mode: 0o600, flush: true }))
+}
+
+async function readHeader(file: string) {
+  const handle = await open(file)
+  try {
+    const { size } = await handle.stat()
+    const header = Buffer.alloc(headerSize), tag = Buffer.alloc(16)
+    await handle.read(header, 0, headerSize, 0)
+    if (size < headerSize + 32 + 16 || !header.subarray(0, magic.length).equals(magic)) return null
+    await handle.read(tag, 0, 16, size - 16)
+    return { size, header, tag, salt: header.subarray(magic.length, magic.length + 16), iv: header.subarray(magic.length + 16) }
+  } finally { await handle.close() }
+}
+
+export const isEncrypted = async (file: string) => await readHeader(file) !== null
+
+/** Writes the dump to target. Its content must not be used before this resolves: only then is the file known to be intact. */
+export async function decryptCopy(source: string, target: Writable, secret: string | Buffer) {
+  const found = await readHeader(source)
+  if (!found) throw new BackupError("Este arquivo não é uma cópia completa do Primos.")
+  const key = typeof secret === "string" ? await derive(secret, found.salt) : secret
+  const decipher = createDecipheriv("aes-256-gcm", key, found.iv, { authTagLength: 16 }).setAAD(found.header).setAuthTag(found.tag)
+  let settingsKey = Buffer.alloc(0)
+  try {
+    await pipeline(async function* () {
+      for await (const chunk of createReadStream(source, { start: headerSize, end: found.size - 17 })) {
+        let data = decipher.update(chunk as Buffer)
+        if (settingsKey.length < 32) {
+          const missing = 32 - settingsKey.length
+          settingsKey = Buffer.concat([settingsKey, data.subarray(0, missing)])
+          data = data.subarray(missing)
+        }
+        yield data
+      }
+      yield decipher.final()
+    }, target)
+  } catch (error) {
+    // GCM cannot tell a wrong password from a changed file.
+    if (error instanceof Error && /unable to authenticate/i.test(error.message)) throw new BackupError("Senha incorreta ou arquivo danificado.")
+    throw error
+  }
+  return settingsKey.equals(Buffer.alloc(32)) ? null : settingsKey
+}
+
+async function sameDisk(folder: string) {
+  try { return (await stat(folder)).dev === (await stat(dataDirectory)).dev } catch { return false }
+}
+
+export async function outsideView(): Promise<OutsideView | null> {
+  const current = config()
+  return current && { folder: current.folder, sentAt: current.sent?.at ?? null, failed, sameDisk: await sameDisk(current.folder) }
+}
+
+export async function setOutside(input: string, password?: string) {
+  const current = config()
+  if (!password && !current) throw new BackupError("Escolha uma senha.")
+  if (!isAbsolute(input) || !/^(?:[a-z]:[\\/]|\\\\)/i.test(input)) throw new BackupError("Informe o caminho completo, como E:\\Primos.")
+  const folder = resolve(input)
+  const probe = join(folder, ".primos-" + randomBytes(4).toString("hex"))
+  try {
+    await mkdir(folder, { recursive: true })
+    await (await open(probe, "wx")).close()
+    await rm(probe)
+  } catch { throw new BackupError("O Primos não conseguiu gravar nesta pasta. Confira se ela está conectada e se o Primos tem permissão.") }
+  const secret = password ? { salt: randomBytes(16) } : null
+  saveConfig({
+    folder, id: current?.id ?? randomBytes(4).toString("hex"), sent: null,
+    salt: secret ? secret.salt.toString("hex") : current!.salt,
+    key: secret ? (await derive(password!, secret.salt)).toString("hex") : current!.key,
+  })
+  failed = false
+}
+
+/** Stops sending. Copies already in the folder stay there. */
+export function removeOutside() {
+  rmSync(configFile, { force: true })
+  failed = false
+}
+
+/** Sends the newest copy of this database unless it is already there. The file is read back before it counts as sent. */
+export async function sendOutside() {
+  const current = config()
+  const newest = listBackups().find(copy => copy.kind !== "imported" && copy.kind !== "safety")
+  if (!current || !newest || sending || current.sent?.name === newest.name) return
+  sending = true
+  const prefix = `primos-${current.id}-`
+  const target = join(current.folder, prefix + newest.name.replace(/\.dump$/, ".primos")), part = target + ".part"
+  try {
+    // A missing folder means a disconnected drive. Creating it could write to another disk under the same letter.
+    const key = Buffer.from(current.key, "hex")
+    await encryptCopy(backupPath(newest.name), part, key, Buffer.from(current.salt, "hex"))
+    await decryptCopy(part, new Writable({ write(_chunk, _encoding, next) { next() } }), key)
+    await rename(part, target)
+    failed = false
+    // The destination may have changed while this one was being written.
+    const latest = config()
+    if (latest?.folder === current.folder && latest.key === current.key)
+      saveConfig({ ...latest, sent: { name: newest.name, at: new Date().toISOString() } })
+    // Other computers may share the folder; only this one's files are counted.
+    const own = (await readdir(current.folder)).filter(name => name.startsWith(prefix) && name.endsWith(".primos"))
+    const stamp = (name: string) => /\d{8}-\d{6}/.exec(name.slice(prefix.length))?.[0] ?? ""
+    for (const old of own.sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(kept)) await rm(join(current.folder, old))
+  } catch (error) {
+    failed = true
+    console.error("Outside copy failed:", error instanceof Error ? error.message : error)
+    await rm(part, { force: true }).catch(() => {})
+    throw new BackupError("Não foi possível gravar na pasta de fora. A cópia neste computador está salva.")
+  } finally { sending = false }
+}
+
+/** Decrypts an uploaded copy in place. Returns the settings key it carries. */
+export async function unlockUpload(file: string, password: string) {
+  const plain = file + ".aberta"
+  try {
+    const key = await decryptCopy(file, createWriteStream(plain, { mode: 0o600 }), password)
+    renameSync(plain, file)
+    return key
+  } finally { rmSync(plain, { force: true }) }
+}
+

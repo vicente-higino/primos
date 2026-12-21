@@ -3,11 +3,12 @@ import { stat } from "node:fs/promises"
 import { Readable } from "node:stream"
 import type { ReadableStream } from "node:stream/web"
 import { z } from "zod"
-import { exportNames, exportsList, type BackupsView } from "../../src/backups.ts"
+import { exportNames, exportsList, outsidePassword, type BackupsView } from "../../src/backups.ts"
 import { financialDate, validPeriod } from "../../src/finance.ts"
 import { backupPath, createBackup, importBackup, listBackups } from "../backups.ts"
 import { db } from "../db.ts"
 import { exportCsv, importCustomers } from "../exports.ts"
+import { isEncrypted, outsideView, removeOutside, sendOutside, setOutside, unlockUpload } from "../outside.ts"
 import { dailyFailed, exclusive, previewRestore, restoreBackup, type Workers } from "../restore.ts"
 import { InputError, loopbackHosts, operator, parse, peer, readBounded, readJson, type Api, type RequestContext } from "./context.ts"
 
@@ -21,31 +22,63 @@ function localOperator(c: RequestContext) {
 const copyName = z.strictObject({ name: z.string().min(1).max(200) })
 const exportInput = z.strictObject({ name: z.enum(exportNames), from: z.iso.date(), to: z.iso.date() })
   .refine(({ name, from, to }) => !exportsList[name].period || validPeriod(from, to, financialDate(Date.now())))
+const outsideInput = z.strictObject({ folder: z.string().trim().min(3).max(240),
+  password: z.string().min(outsidePassword.min).max(outsidePassword.max).optional() })
 const importInput = z.strictObject({ save: z.enum(["1"]).optional() })
 
 export function registerData(app: Api, demo: boolean, workers: Workers) {
   const audit = (by: { actor: string; deviceId: string }, action: string, target: string, detail = "") =>
     db.managementEvent.create({ data: { ...by, action, target, detail } })
-  const view = (c: RequestContext): BackupsView =>
-    ({ local: isLocal(c), copies: listBackups(), daily: !demo, dailyFailed: dailyFailed() })
+  const view = async (c: RequestContext): Promise<BackupsView> =>
+    ({ local: isLocal(c), copies: listBackups(), daily: !demo, dailyFailed: dailyFailed(), outside: await outsideView() })
 
-  app.get("/api/data", c => {
+  app.get("/api/data", async c => {
     operator(c, "data.manage", true)
-    return c.json(view(c))
+    return c.json(await view(c))
   })
   app.post("/api/data/backup", async c => {
     const by = localOperator(c)
     const { name } = await exclusive(() => createBackup())
     await audit(by, "Cópia de segurança salva", name)
-    return c.json(view(c))
+    // A failure outside shows in the view. The local copy is done either way.
+    await sendOutside().catch(() => {})
+    return c.json(await view(c))
+  })
+  app.post("/api/data/outside", async c => {
+    const by = localOperator(c)
+    const { folder, password } = parse(outsideInput, await readJson(c), `Use uma senha de ${outsidePassword.min} a ${outsidePassword.max} caracteres.`)
+    await setOutside(folder, password)
+    await audit(by, "Cópia externa configurada", folder, password ? "Senha nova" : "")
+    if (!listBackups().some(copy => copy.kind !== "imported" && copy.kind !== "safety")) await exclusive(() => createBackup())
+    await sendOutside().catch(() => {})
+    return c.json(await view(c))
+  })
+  app.post("/api/data/outside/send", async c => {
+    localOperator(c)
+    await sendOutside()
+    return c.json(await view(c))
+  })
+  app.post("/api/data/outside/remove", async c => {
+    const by = localOperator(c)
+    removeOutside()
+    await audit(by, "Cópia externa desligada", "")
+    return c.json(await view(c))
   })
   app.post("/api/data/backup/import", async c => {
     const by = localOperator(c)
     const { body } = c.req.raw
     if (!body) throw new InputError()
-    const name = await exclusive(() => importBackup(Readable.fromWeb(body as ReadableStream)))
+    // Sent as a header because the body is the file. Encoded, since headers take only plain letters.
+    let password = ""
+    try { password = decodeURIComponent(c.req.header("x-copy-password") ?? "") } catch { throw new InputError() }
+    if (password.length > outsidePassword.max) throw new InputError()
+    const name = await exclusive(() => importBackup(Readable.fromWeb(body as ReadableStream), async file => {
+      if (!await isEncrypted(file)) return null
+      if (!password) throw new InputError("Informe a senha desta cópia.", 409)
+      return unlockUpload(file, password)
+    }))
     await audit(by, "Cópia de segurança importada", name)
-    return c.json({ name, ...view(c) })
+    return c.json({ name, ...await view(c) })
   })
   app.get("/api/data/backup/file", async c => {
     const by = localOperator(c)

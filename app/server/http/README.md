@@ -53,9 +53,12 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | GET settings/ai/reviews | Demo only, general non-station screen, settings.manage, orders.view and messaging.view. Optional positive before ID | Ten most recent remaining events within 30 days, newest first, with more flag. Original fictional message, outcome, estimate, staff edits and current pause. No relay or deferred message content. |
 | POST settings/ai/reviews/remove | Same review access, loopback, positive id in JSON | Removes one review with an audit entry. Keeps usage, messages and drafts. |
 | POST settings/whatsapp/check | Demo only, same access, loopback, no body | Reads the Action Connect account with the saved key. `{ ok: true }`, 400 when incomplete, 409 when it cannot be verified |
-| GET data | General screen, data.manage | `{ local, copies, daily, dailyFailed }`: name, kind, time and size of each copy |
-| POST data/backup | Same access, loopback, no body | Saves a full copy and returns the same view. 409 while another copy or restore runs |
-| POST data/backup/import | Same access, loopback. Raw copy file, streamed, at most 2 GB | Checks the file and saves it beside the others. Adds `name` to the view. 409 when it is not a full Primos copy |
+| GET data | General screen, data.manage | `{ local, copies, daily, dailyFailed, outside }`: name, kind, time and size of each copy, and the outside folder, last sent time and failure, never its key |
+| POST data/backup | Same access, loopback, no body | Saves a full copy, sends it outside when configured and returns the same view. 409 while another copy or restore runs |
+| POST data/backup/import | Same access, loopback. Raw copy file, streamed, at most 2 GB. An encrypted copy needs its password, URI-encoded, in X-Copy-Password | Checks the file and saves it beside the others. Adds `name` to the view. 409 when it is not a full Primos copy |
+| POST data/outside | Same access, loopback. Folder, and a password of 12 to 128 characters the first time | Tests writing to the folder, then sends the newest copy encrypted. 409 when it cannot write |
+| POST data/outside/send | Same access, loopback, no body | Sends the newest copy unless it is already there. 409 on failure |
+| POST data/outside/remove | Same access, loopback, no body | Stops sending. Files already sent stay |
 | GET data/backup/file | Same access, loopback, listed copy name | The copy file. Audited |
 | GET data/restore | Same access, loopback, listed copy name | Orders and customers now and in the copy, and its active logins. 409 for a newer version or another kind of base |
 | POST data/restore | Same access, loopback. Body `{ name }` | Saves the current data, replaces everything in one transaction and migrates it. Other API requests get 503 meanwhile. Ends every session |

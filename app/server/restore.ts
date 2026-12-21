@@ -1,14 +1,16 @@
 import { spawn } from "node:child_process"
-import { mkdtempSync, openSync, readdirSync, readSync, closeSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, closeSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { MiddlewareHandler } from "hono"
 import { financialDate } from "../src/finance.ts"
 import type { RestorePreview } from "../src/backups.ts"
-import { BackupError, backupFolder, backupPath, createBackup, inspectBackup, labels, listBackups, tool, type Inspection } from "./backups.ts"
+import { BackupError, backupFolder, backupPath, createBackup, inspectBackup, keyBeside, labels, listBackups, tool, type Inspection } from "./backups.ts"
 import { db } from "./db.ts"
 import { ordersChanged } from "./live.ts"
 import { ensureMenu } from "./menu.ts"
+import { sendOutside } from "./outside.ts"
 import { appDirectory } from "./paths.ts"
+import { adoptSettings } from "./settings.ts"
 
 let working = false
 /** One copy, import or restore at a time. */
@@ -131,6 +133,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
         await tx.device.createMany({ data: devices })
         for (const { id, name, tokenHash, codeHash, codeExpiresAt } of agents)
           await tx.printAgent.updateMany({ where: { id, name }, data: { tokenHash, codeHash, codeExpiresAt } })
+        if (existsSync(keyBeside(file))) await adoptSettings(tx, readFileSync(keyBeside(file)))
         await tx.managementEvent.create({ data: { ...by, action: "Dados restaurados", target: name, detail: "Cópia anterior: " + safety.name } })
       })
       await ensureMenu()
@@ -167,6 +170,8 @@ export async function dailyBackup(now = Date.now()) {
 export function startBackups() {
   // Test databases share the project folder and are thrown away.
   if (timer || process.env.PRIMOS_TEST === "1") return
-  setTimeout(() => void dailyBackup(), 60_000).unref()
-  timer = setInterval(() => void dailyBackup(), 30 * 60_000).unref()
+  // A disconnected drive gets the newest copy at the first check after it returns.
+  const check = () => void dailyBackup().then(sendOutside).catch(() => {})
+  setTimeout(check, 60_000).unref()
+  timer = setInterval(check, 30 * 60_000).unref()
 }

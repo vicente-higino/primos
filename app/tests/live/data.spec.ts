@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs"
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { expect, test, type Locator } from "@playwright/test"
 import { session, signIn } from "./session"
 
@@ -70,4 +72,48 @@ test("save, download, import and restore a copy, then sign in again", async ({ p
     data: { login: session.login, secret: session.secret } })).json()
   const found = await page.request.post("/api/customers", { headers: { authorization: headers.authorization, "x-staff-session": token }, data: { action: "search", query: phone, offset: 0 } })
   expect((await found.json()).customers).toEqual([])
+})
+
+test("send an encrypted copy outside, open it with its password and turn it off", async ({ page, hasTouch }, info) => {
+  await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const folder = mkdtempSync(join(tmpdir(), "primos-fora-"))
+  const password = "senha fictícia longa"
+  await tap(page.getByRole("button", { name: "Gestão", exact: true }))
+  await tap(page.getByRole("button", { name: "Dados", exact: true }))
+  const outside = page.getByRole("region", { name: "Cópia fora deste computador" })
+  const button = (name: string, scope: Locator = outside) => scope.getByRole("button", { name, exact: true })
+  try {
+    await outside.getByLabel("Pasta").fill(folder)
+    await outside.getByLabel("Senha", { exact: true }).fill("curta")
+    await tap(button("Salvar e enviar"))
+    await expect(outside.getByText("Use pelo menos 12 caracteres.")).toBeVisible()
+    await expect(outside.getByText("As senhas não conferem.")).toBeVisible()
+    await page.screenshot({ path: info.outputPath("outside-form.png"), fullPage: true })
+    await outside.getByLabel("Senha", { exact: true }).fill(password)
+    await outside.getByLabel("Repita a senha").fill(password)
+    await tap(button("Salvar e enviar"))
+    await expect(outside.getByText("Cópia enviada e conferida.")).toBeVisible()
+    const [name] = readdirSync(folder)
+    expect(name).toMatch(/\.primos$/)
+    for (const target of await outside.getByRole("button").all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await outside.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath("outside.png") })
+
+    await page.getByRole("region", { name: "Cópias de segurança" }).locator("input[type=file]").setInputFiles(join(folder, name))
+    const dialog = page.getByRole("dialog")
+    await dialog.getByLabel("Senha").fill("senha errada mesmo")
+    await tap(button("Abrir cópia", dialog))
+    await expect(dialog.getByText("Senha incorreta ou arquivo danificado.")).toBeVisible()
+    await page.screenshot({ path: info.outputPath("password.png") })
+    await dialog.getByLabel("Senha").fill(password)
+    await tap(button("Abrir cópia", dialog))
+    await expect(dialog.getByRole("heading", { name: /^Restaurar cópia de/ })).toBeVisible()
+    await tap(button("Cancelar", dialog))
+    await tap(button("Desligar"))
+    await tap(button("Desligar", page.getByRole("dialog")))
+    await expect(outside.getByLabel("Pasta")).toHaveValue("")
+    expect(readdirSync(folder)).toContain(name)
+  } finally { rmSync(folder, { recursive: true, force: true }) }
 })

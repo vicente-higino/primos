@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
@@ -12,6 +12,8 @@ const { createApp } = await import("../server/http/app.ts")
 const { roleByName } = await import("../server/manager.ts")
 const { createBackup, inspectBackup, listBackups } = await import("../server/backups.ts")
 const { dailyBackup } = await import("../server/restore.ts")
+const { saveSettings, settingValues } = await import("../server/settings.ts")
+const { sendOutside } = await import("../server/outside.ts")
 const { checkout, enroll, isolated, manager, setup } = await import("./operations.ts")
 
 type Headers = Record<string, string>
@@ -45,7 +47,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       assert.equal((await get("data", cashier)).status, 403)
       assert.equal((await post("data/backup", cashier)).status, 403)
       assert.equal((await (await get("data", staff, "192.168.1.20")).json()).local, false)
-      for (const path of ["data/backup", "data/backup/import", "data/restore", "data/customers"])
+      for (const path of ["data/backup", "data/outside", "data/outside/send", "data/outside/remove", "data/backup/import", "data/restore", "data/customers"])
         assert.equal((await post(path, staff, "{}", "192.168.1.20")).status, 403, path)
       for (const path of ["data/backup/file?name=x", "data/restore?name=x", "data/export?name=menu&from=2026-01-01&to=2026-01-01"])
         assert.equal((await get(path, staff, "192.168.1.20")).status, 403, path)
@@ -169,6 +171,60 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       assert.match((await csv("menu")).toString(), /Categoria;Produto/)
       assert.match((await csv("stock")).toString(), /Ingrediente;Unidade/)
       assert.equal((await get("data/export?name=orders&from=2026-02-01&to=2026-01-01", staff)).status, 400)
+    })
+
+    await t.test("encrypted copies outside open on a new computer with the password alone", async () => {
+      const folder = join(home, "pendrive"), password = "café com açúcar"
+      const outside = (path: string, body: object = {}) => post("data/outside" + path, staff, JSON.stringify(body))
+      await saveSettings({ GOOGLE_MAPS_API_KEY: "chave-ficticia-de-teste-123" }, { actor: "gerente", deviceId: "x" })
+      await reply(await post("data/backup", staff), 200)
+      assert.equal((await outside("", { folder, password: "curta" })).status, 400)
+      assert.equal((await outside("", { folder })).status, 409, "the first time needs a password")
+      assert.equal((await outside("", { folder: "relativa", password })).status, 409)
+      const set = await reply(await outside("", { folder, password }), 200)
+      assert.deepEqual([set.outside.folder, set.outside.failed, set.outside.sameDisk], [folder, false, true])
+      assert.ok(set.outside.sentAt)
+      assert.ok(!JSON.stringify(set).includes(password) && !readFileSync(join(home, "outside.json"), "utf8").includes(password))
+      const [sent, ...others] = readdirSync(folder)
+      assert.match(sent, /^primos-[0-9a-f]{8}-verify_.*\.primos$/)
+      assert.equal(others.length, 0)
+      const bytes = readFileSync(join(folder, sent))
+      assert.ok(!bytes.includes("PGDMP"))
+
+      // A drive that is away is reported, never recreated, and catches up later.
+      renameSync(folder, folder + "-fora")
+      const away = await reply(await post("data/backup", staff), 200)
+      assert.equal(away.outside.failed, true)
+      assert.equal(existsSync(folder), false)
+      assert.equal((await outside("/send")).status, 409)
+      renameSync(folder + "-fora", folder)
+      const foreign = ["primos-00000000-verify-20200101-000000.primos", "notas.txt"]
+      for (const name of foreign) writeFileSync(join(folder, name), "")
+      const id = sent.slice(0, 16)
+      for (let i = 10; i < 45; i++) writeFileSync(join(folder, `${id}verify-20200101-0000${i}.primos`), "")
+      assert.equal((await reply(await outside("/send"), 200)).outside.failed, false)
+      const now = readdirSync(folder)
+      assert.equal(now.filter(name => name.startsWith(id)).length, 30)
+      assert.ok(foreign.every(name => now.includes(name)))
+      await sendOutside()
+
+      const send = (file: Buffer, secret?: string) => post("data/backup/import", { ...staff, ...(secret ? { "x-copy-password": encodeURIComponent(secret) } : {}) }, new Uint8Array(file))
+      const changed = Buffer.from(bytes)
+      changed[changed.length >> 1] ^= 1
+      for (const [file, secret] of [[bytes, undefined], [bytes, "senha errada aqui"], [changed, password], [bytes.subarray(0, -9), password]] as const)
+        assert.equal((await send(file, secret)).status, 409)
+      assert.ok(!readdirSync(join(home, "backups")).some(name => /part|aberta/.test(name)))
+
+      // Another computer: its own settings key and no destination.
+      const oldKey = readFileSync(join(home, "settings.key"))
+      rmSync(join(home, "settings.key"))
+      await reply(await outside("/remove"), 200)
+      assert.ok(readdirSync(folder).includes(sent), "turning it off keeps the files")
+      const { name } = await reply(await send(bytes, password), 200)
+      await reply(await restore(name), 200)
+      assert.equal((await settingValues()).GOOGLE_MAPS_API_KEY, "chave-ficticia-de-teste-123")
+      assert.notDeepEqual(readFileSync(join(home, "settings.key")), oldKey)
+      staff = await login(manager.login, secret, device)
     })
 
     await t.test("one daily copy, and daily and manual copies are pruned apart", async () => {

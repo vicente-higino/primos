@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { download, request, signInAfterRestore } from "./api"
-import { exportNames, exportsList, type BackupCopy, type BackupKind, type BackupsView, type CustomerImport, type ExportName, type RestorePreview } from "./backups"
+import { encryptedMark, exportNames, exportsList, outsidePassword, type BackupCopy, type BackupKind, type BackupsView, type CustomerImport, type ExportName, type RestorePreview } from "./backups"
 import { financialDate, validPeriod } from "./finance"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
@@ -80,6 +80,105 @@ function RestoreDialog({ copy, preview, close }: { copy: BackupCopy; preview: Re
   </Modal>
 }
 
+function PasswordDialog({ file, open, close }: { file: File; open: (password: string) => Promise<void>; close: () => void }) {
+  const { busy, run, notice } = useAction()
+  const [password, setPassword] = useState("")
+  return <Modal aria-labelledby="copy-password" onCancel={event => { if (busy) event.preventDefault(); else close() }}>
+    <form className={reviewContent} onSubmit={event => { event.preventDefault(); void run(() => open(password)) }}>
+      <Typography variant="h2" id="copy-password">Senha da cópia</Typography>
+      <span>{file.name}</span>
+      <Field label="Senha" type="password" autoComplete="off" autoFocus required value={password} disabled={busy}
+        input={{ maxLength: outsidePassword.max, autoCapitalize: "none", spellCheck: false, enterKeyHint: "go" }}
+        onChange={event => setPassword(event.target.value)} />
+      {notice}
+      <div className="flex flex-wrap justify-end gap-3 max-[760px]:[&_button]:flex-1">
+        <Button type="button" disabled={busy} onClick={close}>Cancelar</Button>
+        <Button type="submit" variant="contained" color="primary" disabled={busy || !password}>{busy ? "Abrindo…" : "Abrir cópia"}</Button>
+      </div>
+    </form>
+  </Modal>
+}
+
+function Outside({ view, locked, update }: { view: BackupsView; locked: boolean; update: (view: BackupsView) => void }) {
+  const { outside } = view
+  const { busy, run, notice } = useAction()
+  const [editing, setEditing] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const [folder, setFolder] = useState("")
+  const [password, setPassword] = useState("")
+  const [repeat, setRepeat] = useState("")
+  const [checked, setChecked] = useState(false)
+  const off = locked || busy
+  const short = password.length < outsidePassword.min && !(outside && !password)
+  const different = password !== repeat
+  const post = async (path: string, body?: object) => {
+    const next = await request<BackupsView>(endpoint + "/outside" + path, { method: "POST", body: body && JSON.stringify(body) })
+    update(next)
+    return next
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    setChecked(true)
+    if (!folder.trim() || short || different) return
+    void run(async () => {
+      const next = await post("", { folder, ...(password ? { password } : {}) })
+      setEditing(false)
+      setChecked(false)
+      setPassword("")
+      setRepeat("")
+      if (!next.outside?.failed) return "Cópia enviada e conferida."
+    })
+  }
+  const secret = { maxLength: outsidePassword.max, autoCapitalize: "none", spellCheck: false }
+  return <section aria-label="Cópia fora deste computador" className={managementPanel}>
+    <div className={stack}>
+      <Typography variant="h2">Cópia fora deste computador</Typography>
+      {outside?.failed && <Notice severity="error">A última cópia não chegou à pasta. Confira se ela está conectada e se o Primos tem permissão.</Notice>}
+      {outside?.sameDisk && <Notice severity="warning">Esta pasta fica no disco deste computador. Ela só protege os dados se for sincronizada com a nuvem.</Notice>}
+      {outside && <div>
+        <div className={managementRow}><span>Pasta</span><b>{outside.folder}</b></div>
+        <div className={managementRow}><span>Última cópia enviada</span><b>{outside.sentAt ? when(outside.sentAt) : "Nenhuma"}</b></div>
+      </div>}
+      {outside && !editing && <>
+        {notice}
+        <div className={rowActions}>
+          <Button type="button" disabled={off} onClick={() => void run(async () => { await post("/send"); return "Cópia enviada e conferida." })}>{busy ? "Aguarde…" : "Enviar agora"}</Button>
+          <Button type="button" disabled={off} onClick={() => { setFolder(outside.folder); setEditing(true) }}>Alterar</Button>
+          <Button type="button" color="error" className="min-[761px]:ml-auto" disabled={off} onClick={() => setRemoving(true)}>Desligar</Button>
+        </div>
+      </>}
+      {(!outside || editing) && <form className={stack} onSubmit={submit} noValidate>
+        <Field label="Pasta" value={folder} disabled={off} placeholder="E:\Primos" error={checked && !folder.trim()}
+          hint="Pendrive, pasta de rede ou pasta sincronizada com a nuvem" input={{ maxLength: 240, autoCapitalize: "none", spellCheck: false }}
+          onChange={event => setFolder(event.target.value)} />
+        <Field label={outside ? "Nova senha" : "Senha"} type="password" autoComplete="new-password" value={password} disabled={off} error={checked && short}
+          hint={checked && short ? `Use pelo menos ${outsidePassword.min} caracteres.` : outside ? "Em branco mantém a atual" : "Sem ela a cópia não abre. Guarde fora deste computador."}
+          input={secret} onChange={event => setPassword(event.target.value)} />
+        <Field label="Repita a senha" type="password" autoComplete="new-password" value={repeat} disabled={off} error={checked && different}
+          hint={checked && different ? "As senhas não conferem." : undefined} input={secret} onChange={event => setRepeat(event.target.value)} />
+        {notice}
+        <div className={rowActions}>
+          <Button type="submit" variant="contained" color="primary" disabled={off}>{busy ? "Aguarde…" : "Salvar e enviar"}</Button>
+          {editing && <Button type="button" disabled={busy} onClick={() => setEditing(false)}>Cancelar</Button>}
+        </div>
+      </form>}
+    </div>
+    {removing && <Modal aria-labelledby="remove-outside" onCancel={() => setRemoving(false)}>
+      <div className={reviewContent}>
+        <Typography variant="h2" id="remove-outside">Desligar a cópia fora deste computador?</Typography>
+        <span>As cópias já enviadas continuam na pasta.</span>
+        <div className="flex flex-wrap justify-end gap-3 max-[760px]:[&_button]:flex-1">
+          <Button type="button" onClick={() => setRemoving(false)}>Cancelar</Button>
+          <Button type="button" variant="contained" color="error" disabled={off} onClick={() => {
+            setRemoving(false)
+            void run(async () => { await post("/remove"); setFolder("") })
+          }}>Desligar</Button>
+        </div>
+      </div>
+    </Modal>}
+  </section>
+}
+
 function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; update: (view: BackupsView) => void }) {
   const { busy, run, notice } = useAction()
   const [all, setAll] = useState(false)
@@ -89,10 +188,17 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
     const preview = await request<RestorePreview>(endpoint + "/restore?" + new URLSearchParams({ name }))
     setRestoring({ copy: copies.find(copy => copy.name === name)!, preview })
   }
-  const upload = (file: File) => void run(async () => {
-    const result = await request<BackupsView & { name: string }>(endpoint + "/backup/import", { method: "POST", body: file })
+  const [protectedFile, setProtectedFile] = useState<File>()
+  const send = async (file: File, password?: string) => {
+    const result = await request<BackupsView & { name: string }>(endpoint + "/backup/import", { method: "POST", body: file,
+      headers: password ? { "x-copy-password": encodeURIComponent(password) } : undefined })
+    setProtectedFile(undefined)
     update(result)
     await review(result.name, result.copies)
+  }
+  const upload = (file: File) => void run(async () => {
+    if (await file.slice(0, encryptedMark.length).text() === encryptedMark) setProtectedFile(file)
+    else await send(file)
   })
   return <section aria-label="Cópias de segurança" className={managementPanel}>
     <div className={stack}>
@@ -103,7 +209,7 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
           update(await request<BackupsView>(endpoint + "/backup", { method: "POST" }))
           return "Cópia salva."
         })}>{busy ? "Aguarde…" : "Salvar cópia agora"}</Button>
-        <FileButton accept=".dump" disabled={off} pick={upload}>Importar cópia</FileButton>
+        <FileButton accept=".dump,.primos" disabled={off} pick={upload}>Importar cópia</FileButton>
       </div>
       {notice}
       <div>
@@ -121,6 +227,7 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
       </div>
       {!all && view.copies.length > shown && <Button type="button" onClick={() => setAll(true)}>Mostrar todas ({view.copies.length})</Button>}
     </div>
+    {protectedFile && <PasswordDialog file={protectedFile} open={password => send(protectedFile, password)} close={() => setProtectedFile(undefined)} />}
     {restoring && <RestoreDialog {...restoring} close={() => setRestoring(undefined)} />}
   </section>
 }
@@ -222,6 +329,7 @@ export default function DataPanel({ online, refresh }: { online: boolean; refres
     {view && <>
       {!view.local && <Notice severity="warning">Use os dados no computador do servidor.</Notice>}
       <Copies view={view} locked={locked} update={setView} />
+      <Outside view={view} locked={locked} update={setView} />
       <Exports locked={locked} />
       <Customers locked={locked} />
     </>}

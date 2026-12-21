@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { settingField, settingGroups, settingNames, type SettingChanges, type SettingName, type SettingsView } from "../src/settings.ts"
+import type { Prisma } from "../generated/prisma/client.ts"
 import { db } from "./db.ts"
 import { dataDirectory } from "./paths.ts"
 
@@ -25,6 +26,8 @@ function createKey() {
   return readKey()
 }
 
+export const readSettingsKey = () => existsSync(keyFile) ? readKey() : null
+
 // The name is authenticated too, so a value copied to another setting does not decrypt.
 function seal(name: SettingName, text: string) {
   const iv = randomBytes(12)
@@ -33,14 +36,22 @@ function seal(name: SettingName, text: string) {
   return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64")
 }
 
-function open(name: string, sealed: string) {
+function open(name: string, sealed: string, key: () => Buffer = readKey) {
   try {
     const bytes = Buffer.from(sealed, "base64")
-    const decipher = createDecipheriv("aes-256-gcm", readKey(), bytes.subarray(0, 12), { authTagLength: 16 })
+    const decipher = createDecipheriv("aes-256-gcm", key(), bytes.subarray(0, 12), { authTagLength: 16 })
       .setAAD(Buffer.from(name)).setAuthTag(bytes.subarray(12, 28))
     return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8")
   } catch {
     return undefined
+  }
+}
+
+/** Values restored from another computer were sealed with its key. Seals them again with this computer's own. */
+export async function adoptSettings(tx: Prisma.TransactionClient, key: Buffer) {
+  for (const { name, value } of await tx.setting.findMany()) {
+    const text = value === null ? undefined : open(name, value, () => key)
+    if (text !== undefined) await tx.setting.update({ where: { name }, data: { value: seal(name as SettingName, text) } })
   }
 }
 

@@ -7,7 +7,13 @@ export type BackupsView = {
   /** Demo databases have no daily copy. */
   daily: boolean
   dailyFailed: boolean
+  outside: OutsideView | null
 }
+/** Encrypted copies in a folder outside this computer. */
+export type OutsideView = { folder: string; sentAt: string | null; failed: boolean; sameDisk: boolean }
+export const outsidePassword = { min: 12, max: 128 }
+/** First bytes of an encrypted copy, so the browser can ask for its password before sending it. */
+export const encryptedMark = "PRIMOS-COPIA-1\n"
 export type BackupDetails = { orders: number; customers: number; logins: string[] }
 export type RestorePreview = { copy: BackupDetails; current: { orders: number; customers: number } }
 

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs"
+import { createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { Transform, type Readable } from "node:stream"
@@ -142,8 +142,14 @@ export async function inspectBackup(file: string): Promise<Inspection> {
   return details
 }
 
-/** Saves an uploaded copy beside the others after checking it. Its name carries the date the data was saved. */
-export async function importBackup(body: Readable) {
+/** The settings key that came inside an encrypted copy, kept beside it until it is restored. */
+export const keyBeside = (file: string) => file.replace(/\.dump$/, ".key")
+
+/**
+ * Saves an uploaded copy beside the others after checking it. Its name carries the date the data was saved.
+ * unlock decrypts the file in place when needed and returns the settings key it carried.
+ */
+export async function importBackup(body: Readable, unlock: (file: string) => Promise<Buffer | null>) {
   mkdirSync(backupFolder, { recursive: true })
   const part = join(backupFolder, "importada.part")
   let size = 0
@@ -152,9 +158,13 @@ export async function importBackup(body: Readable) {
       size += chunk.length
       next(size > uploadLimit ? new BackupError("Arquivo maior que 2 GB.") : null, chunk)
     } }), createWriteStream(part, { mode: 0o600 }))
+    const key = await unlock(part)
     const { savedAt } = await inspectBackup(part)
     const name = `${databaseName()}-${stampOf(savedAt ?? new Date())}-${labels.imported}.dump`
-    renameSync(part, join(backupFolder, name))
+    const file = join(backupFolder, name)
+    if (key) writeFileSync(keyBeside(file), key, { mode: 0o600 })
+    else rmSync(keyBeside(file), { force: true })
+    renameSync(part, file)
     return name
   } finally { rmSync(part, { force: true }) }
 }
