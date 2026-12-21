@@ -536,11 +536,24 @@ Owner direction (2026-12-21): use a domain managed in Cloudflare. The server get
 
 Until the installed version takes over, the restaurant keeps the plain HTTP copy (owner decision 2026-12-20). Keep `npm run phone:http` for test data only.
 
+**Milestone 55 — Couriers on mobile data (built, real tunnel pending)**
+
+Owner request (2026-12-21): support couriers outside the restaurant network, through a Cloudflare Tunnel.
+
+- [x] Courier-only internet door, phone approval in Dispositivos, tunnel and DNS set up from Gestão → Integrações, and `cloudflared` in the package. Migration `202612210024_outside_devices`.
+- [ ] First run with the owner's domain and token, and a phone on mobile data.
+- [ ] A delivery recorded on the street, with weak signal and a reconnect.
+- Actions are not stored on the phone. Without signal the courier waits and taps again.
+
 ## Prototype boundary
 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Registered screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and each browser is registered by staff login. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-21 — Fix: the HTTPS address could point to a VPN or virtual adapter (seen by the owner on 0.4.0: sing-box's 172.19.0.1 instead of 192.168.1.100). New `server/lan.ts` uses the real network card that has a router, and falls back to Windows' preference only when there is none. 0.5.0 corrects the Cloudflare record by itself. Integrações also shows every address of the PC and lets the manager choose the card (owner request); a chosen card that is disconnected is reported and the published address is kept. Checked under the installed service's account.
+
+- 2026-12-21 — Couriers on mobile data (Milestone 55, owner request), version 0.5.0. New `server/tunnel.ts` and `server/cloudflare.ts` (split from `network.ts`). Migration `202612210024_outside_devices` adds two optional columns to `Device`; it is not applied to the restaurant database. Verified with a local stand-in for Cloudflare: every other API route closed, odd addresses, manager and wider roles refused, approval per phone and login, throttling, role change and revocation at once, restart and shutdown of the program. The real `cloudflared` accepts the generated configuration. Administrator install test: 23 checks passed. Not tested: a real tunnel or a phone on mobile data, and the address choice inside an installed copy.
 
 - 2026-12-21 — HTTPS for other screens (Milestones 54 step 5 and 14, owner request), version 0.4.0. New `server/network.ts` with `acme-client`, encrypted settings for the domain and Cloudflare token, status in Integrações, and a firewall rule limited to the local network. A connection from this PC to its own network address now counts as the server computer. No migration. Verified: `tests/network.integration.ts` (trusted connection, forged headers refused, foreign DNS records untouched, renewal, outage), 22 administrator install checks, package, 72 unit tests, four PostgreSQL suites, 66 browser checks and the live suite. Known live failures: the AI review test noted earlier, and once `ifood.spec.ts`, when a random iFood number began with a local order number; it passed twice alone. Not tested: the real Cloudflare and Let's Encrypt, another physical screen, the rollback test again.
 

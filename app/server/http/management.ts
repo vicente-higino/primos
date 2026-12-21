@@ -32,6 +32,7 @@ const management = z.discriminatedUnion("action", [
   z.object({ action: z.literal("deleteRole"), id: key, version: roleVersion }),
   z.object({ action: z.literal("revokeSession"), id: key }),
   z.object({ action: z.literal("revokeDevice"), id: z.string() }),
+  z.object({ action: z.literal("approveOutside"), id: z.string(), login: z.string().max(32) }),
   z.object({ action: z.literal("rename"), id: z.string(), name: z.string() }),
 ])
 const pinInput = z.object({ secret: z.string().max(128), pin: z.string().regex(/^\d{4,8}$/) })

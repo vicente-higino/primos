@@ -91,7 +91,7 @@ export function ChoiceGroup<T extends string>({ label, options, value, change, d
         aria-pressed={value === option}
         className={`flex-col gap-0 normal-case leading-tight [overflow-wrap:break-word] ${pressedTones[extra?.tone ?? "neutral"]} aria-pressed:text-white disabled:aria-pressed:opacity-100 disabled:aria-pressed:text-white!`}
         onClick={() => { if (value !== option) change(option) }}>
-        <span>{text}</span>{extra?.detail && <small className="font-normal">{extra.detail}</small>}
+        <span>{text}</span>{extra?.detail && <small className="font-normal text-inherit!">{extra.detail}</small>}
       </Button>)}
     </div>
     {error ? <small id={errorId} className="font-semibold text-danger">{error}</small> : hint && <small className="text-muted">{hint}</small>}

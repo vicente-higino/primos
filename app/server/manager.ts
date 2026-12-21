@@ -42,7 +42,7 @@ export async function managerData(operator: Operator, access: Access): Promise<M
       select: { id: true, name: true, permissions: true, system: true, archivedAt: true, version: true, _count: { select: { staff: true } } } }) : null,
     access["devices.manage"] ? db.device.findMany({
       orderBy: { createdAt: "desc" },
-      select: { id: true, name: true, station: true, terminal: true, createdAt: true,
+      select: { id: true, name: true, station: true, terminal: true, createdAt: true, outside: true, outsideLogin: true,
         logins: { where: { expiresAt: { gt: new Date() } }, orderBy: { id: "desc" },
           select: { id: true, login: true, expiresAt: true, hash: true } } },
     }) : null,
@@ -56,8 +56,8 @@ export async function managerData(operator: Operator, access: Access): Promise<M
     roles: roles?.map(({ permissions, system, archivedAt, _count, ...role }) => ({
       ...role, system, archived: !!archivedAt, accounts: _count.staff, permissions: resolvePermissions(permissions, system),
     })) ?? null,
-    devices: devices?.map(({ logins, createdAt, ...device }) => ({
-      ...device, current: device.id === operator.deviceId, createdAt: createdAt.toISOString(),
+    devices: devices?.map(({ logins, createdAt, outside, ...device }) => ({
+      ...device, outside: outside === "pending" || outside === "approved" ? outside : null, current: device.id === operator.deviceId, createdAt: createdAt.toISOString(),
       logins: logins.map(({ id, login, hash, expiresAt }) => ({
         id, login, current: hash === operator.hash, expiresAt: expiresAt.toISOString(),
       })),
@@ -103,7 +103,7 @@ export async function createFirstManager(login: string, password: string) {
 }
 
 const accountActions = new Set(["add", "reset", "disable", "role", "clearPin"])
-const deviceActions = new Set(["revokeSession", "revokeDevice", "rename"])
+const deviceActions = new Set(["revokeSession", "revokeDevice", "rename", "approveOutside"])
 const roleActions = new Set(["createRole", "updateRole", "archiveRole", "deleteRole"])
 
 // The server CLI also uses this transaction. The HTTP handler always supplies a verified operator.
@@ -203,6 +203,12 @@ export async function manage(body: Record<string, unknown>, operator: Operator |
         throw new ManagementError("Sessão indisponível. Use Sair para encerrar a sessão atual.")
       await tx.staffSession.delete({ where: { id } })
       return log("Sessão encerrada", session.login, session.device.name + " · #" + id)
+    }
+    if (action === "approveOutside" && typeof id === "string") {
+      // The login shown to the manager must still be the one asking.
+      const { count } = await tx.device.updateMany({ where: { id, outside: "pending", outsideLogin: typeof login === "string" ? login : "" }, data: { outside: "approved" } })
+      if (!count) throw new ManagementError("Este pedido mudou. Atualize o painel.")
+      return log("Acesso de fora aprovado", String(login), id)
     }
     if ((action === "revokeDevice" || action === "rename") && typeof id === "string") {
       const device = await tx.device.findUnique({ where: { id }, select: { name: true } })

@@ -107,7 +107,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
   const defaultRole = roles.find(role => !role.archived && !role.system)?.id ?? roles[0]?.id ?? 0
   const devices = (data.devices ?? []).filter(device => matches([device.name, device.id,
     device.station ? stationName(device.station) : device.terminal ? terminalLabels[device.terminal] : "Painel geral",
-    ...device.logins.map(session => session.login)].join(" ")))
+    device.outsideLogin ?? "", ...device.logins.map(session => session.login)].join(" ")))
   const events = (data.events ?? []).filter(event => matches([event.action, event.target, event.detail, event.actor].join(" ")))
   const labels = { Equipe: "Buscar funcionário ou função", Dispositivos: "Buscar tela ou usuário", Registro: "Buscar alteração" }
   const count = { Equipe: accounts.length, Dispositivos: devices.length, Registro: events.length }[page]
@@ -125,7 +125,21 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
     </div>)}
     {!data.events?.length && <p>Nenhuma alteração registrada.</p>}
   </section>
+  const waiting = page === "Dispositivos" ? (data.devices ?? []).filter(device => device.outside === "pending") : []
   return <>
+    {waiting.length > 0 && <fieldset className={managementPanel + " mb-5"} disabled={!online}>
+      <Typography variant="h2">Telefones aguardando aprovação</Typography>
+      {waiting.map(device => <div key={device.id} className={`${managementRow} border-t`}>
+        <div><b>{device.outsideLogin}</b><small>Pedido em {when(device.createdAt)} · {device.id.slice(0, 8)}</small></div>
+        <div className={rowActions}>
+          <Button variant="contained" color="primary" onClick={() => ask({ title: "Aprovar o telefone de " + device.outsideLogin + "?",
+            description: "Aprove só com o motoboy presente. Ele verá as próprias entregas pela internet.",
+            command: { action: "approveOutside", id: device.id, login: device.outsideLogin! } })}>Aprovar</Button>
+          <Button color="error" className="ms-2 max-[760px]:ms-0 max-[760px]:mt-1.5" onClick={() => ask({ title: "Recusar o telefone de " + device.outsideLogin + "?",
+            description: "", command: { action: "revokeDevice", id: device.id } })}>Recusar</Button>
+        </div>
+      </div>)}
+    </fieldset>}
     {page === "Dispositivos" && <DedicatedButton online={online} />}
     <fieldset className={managementPanel} disabled={!online}>
       {page === "Equipe" ? <>
@@ -155,10 +169,10 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
       </> : <>
         <Typography variant="h2">Dispositivos registrados</Typography>
         {filter}
-        {devices.map(device => <div key={device.id} className="border-0 border-t border-solid border-rule py-3.5">
+        {devices.filter(device => device.outside !== "pending").map(device => <div key={device.id} className="border-0 border-t border-solid border-rule py-3.5">
           <div className={managementRow}>
             <div><b>{device.name}{device.current && " · Esta tela"}</b>
-              <small>{device.station ? "KDS · " + stationName(device.station) : device.terminal ? terminalLabels[device.terminal] : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
+              <small>{device.station ? "KDS · " + stationName(device.station) : device.terminal ? terminalLabels[device.terminal] : device.outside ? "Motoboy · " + device.outsideLogin : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
             </div>
             <div className={rowActions}>
               <Button onClick={() => ask({ title: "Renomear dispositivo", description: "",

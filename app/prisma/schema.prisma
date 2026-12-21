@@ -57,6 +57,9 @@ model Device {
   name      String
   tokenHash String   @unique
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  /// pending or approved for use from outside the restaurant, by one login
+  outside      String?
+  outsideLogin String?
 }
 
 model ServiceState {

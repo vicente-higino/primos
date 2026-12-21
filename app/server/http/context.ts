@@ -9,7 +9,7 @@ import type { Terminal } from "../../src/terminals.ts"
 export type Env = {
   Bindings: HttpBindings
   Variables: {
-    device: { id: string; station: Station | null; terminal: Terminal | null }
+    device: { id: string; station: Station | null; terminal: Terminal | null; outside: string | null; outsideLogin: string | null }
     staff: Awaited<ReturnType<typeof employee>>
     access: Access | null
     sessionHash: string
@@ -19,8 +19,15 @@ export type Env = {
 export type Api = Hono<Env>
 export type RequestContext = Context<Env>
 export const loopbackHosts = new Set(["127.0.0.1", "::1", "localhost"])
+/** Connections that came through the courier tunnel. They reach this process from its own computer but are strangers. */
+const tunneled = new WeakSet<object>()
+export const markOutside = (socket: object) => { tunneled.add(socket) }
+export const outside = (c: RequestContext) => !!c.env?.incoming && tunneled.has(c.env.incoming.socket)
+
 export function peer(c: RequestContext) {
   const socket = c.env?.incoming?.socket
+  // Never a loopback value. The header only separates login attempts by visitor.
+  if (outside(c)) return "outside:" + (c.req.header("cf-connecting-ip") ?? "").slice(0, 45)
   // A connection from an address to itself comes from this computer, as when it opens its own network name.
   if (socket?.remoteAddress && socket.remoteAddress === socket.localAddress) return "127.0.0.1"
   return socket?.remoteAddress ?? "unknown"

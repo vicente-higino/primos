@@ -31,7 +31,7 @@ async function standIn() {
     const json = (status: number, value: unknown, headers = {}) => response.writeHead(status, { "content-type": "application/json", "replay-nonce": "n" + next++, ...headers }).end(JSON.stringify(value))
     if (path.startsWith("/cf/")) {
       if (incoming.headers.authorization !== "Bearer " + token) return json(403, { result: null })
-      if (path === "/cf/zones") return json(200, { result: url.searchParams.get("name") === "exemplo-primos.com.br" ? [{ id: "z1" }] : [] })
+      if (path === "/cf/zones") return json(200, { result: url.searchParams.get("name") === "exemplo-primos.com.br" ? [{ id: "z1", name: "exemplo-primos.com.br", account: { id: "a1" } }] : [] })
       const id = path.split("/")[5], input = body ? JSON.parse(body) : {}
       if (incoming.method === "POST") { world.records.push({ ...input, id: "r" + next++ }); return json(200, { result: world.records.at(-1) }) }
       if (incoming.method === "PUT") { Object.assign(world.records.find(r => r.id === id)!, input); return json(200, { result: { ...input, id } }) }
@@ -152,6 +152,19 @@ test("other screens connect over HTTPS with the owner's domain", { skip: !isolat
       assert.equal(own.network.phase, "ready")
       assert.ok(!JSON.stringify(own).includes(token))
       assert.equal(await db.device.count(), 1)
+    })
+    await t.test("the chosen adapter decides the address, and a missing one changes nothing", async () => {
+      const { ways, lan } = networkStatus(), chosen = ways.at(-1)!
+      assert.ok(ways.length > 0 && ways[0].address === lan, "automatic uses the first")
+      await saveSettings({ NETWORK_ADAPTER: chosen.name }, by)
+      assert.equal((await settled()).lan, ways.find(way => way.name === chosen.name)!.address)
+      assert.equal(world.records[0].content, networkStatus().lan)
+      await saveSettings({ NETWORK_ADAPTER: "Placa que não existe" }, by)
+      const before = world.records[0].content, status = await settled()
+      assert.match(status.problem, /não está conectada/)
+      assert.deepEqual([status.phase, status.lan, world.records[0].content], ["ready", null, before])
+      await saveSettings({ NETWORK_ADAPTER: "auto" }, by)
+      assert.equal((await settled()).lan, lan)
     })
     await t.test("without internet the saved certificate keeps working", async () => {
       await saveSettings({ CLOUDFLARE_TOKEN: token + "x" }, by)

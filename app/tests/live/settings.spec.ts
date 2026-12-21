@@ -135,8 +135,9 @@ test("monthly AI warning uses simulated minutes and the saved limit", async ({ p
 test("set up the address other screens use", async ({ page, hasTouch }, info) => {
   await signIn(page)
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
-  const network = { phase: "off", origin: null as string | null, lan: "192.168.0.10", expiresAt: null as string | null, problem: "" }
-  const fields: Record<string, object> = { NETWORK_DOMAIN: { state: "empty" }, CLOUDFLARE_TOKEN: { state: "empty" } }
+  const network = { phase: "off", origin: null as string | null, lan: "192.168.0.10", ways: [{ name: "Ethernet", address: "192.168.0.10" }, { name: "sing-box", address: "172.19.0.1" }], expiresAt: null as string | null, problem: "" }
+  const tunnel = { phase: "off", origin: null, problem: "" }
+  const fields: Record<string, object> = { NETWORK_DOMAIN: { state: "empty" }, NETWORK_ADAPTER: { state: "empty" }, CLOUDFLARE_TOKEN: { state: "empty" } }
   let sent: Record<string, string> = {}
   // Only the Windows package has this group. tests/network.integration.ts covers the server.
   await page.route("**/api/settings", async route => {
@@ -146,11 +147,11 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
       fields.CLOUDFLARE_TOKEN = { state: "saved", updatedAt: new Date().toISOString() }
       network.phase = "working"
     }
-    return route.fulfill({ json: { local: true, fields, network } })
+    return route.fulfill({ json: { local: true, fields, network, tunnel } })
   })
   await page.route("**/api/settings/network/retry", route => {
     Object.assign(network, { phase: "ready", origin: "https://caixa.exemplo.com.br", expiresAt: "2027-03-20T12:00:00Z", problem: "" })
-    return route.fulfill({ json: { local: true, fields, network } })
+    return route.fulfill({ json: { local: true, fields, network, tunnel } })
   })
   const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
   await tap(button("Gestão"))
@@ -160,10 +161,20 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
   await group.getByLabel("Token da Cloudflare", { exact: true }).fill("token-ficticio-de-teste-1234567890")
   await tap(button("Salvar", group))
   await expect(group.getByText(/sem https/)).toBeVisible()
+  const addresses = group.getByRole("group", { name: "Endereço deste computador na rede" })
+  await expect(addresses.getByRole("button", { name: /Automático/ })).toHaveAttribute("aria-pressed", "true")
+  await expect(addresses.getByRole("button", { name: /Automático/ })).toContainText("192.168.0.10")
+  await expect(addresses.getByRole("button", { name: /sing-box/ })).toContainText("172.19.0.1")
+  // The panel dims small text. On the dark selected button it must follow the button's own colour.
+  const selected = addresses.getByRole("button", { name: /Automático/ })
+  expect(await selected.locator("small").evaluate(small => getComputedStyle(small).color === getComputedStyle(small.parentElement!).color)).toBe(true)
+  for (const option of await addresses.getByRole("button").all()) expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await tap(addresses.getByRole("button", { name: /Ethernet/ }))
+  await page.screenshot({ path: info.outputPath("network-address.png"), fullPage: true })
   await group.getByLabel("Endereço das telas").fill("caixa.exemplo.com.br")
   await tap(button("Salvar", group))
   await expect(group.getByText(/Preparando o endereço/)).toBeVisible()
-  expect(sent).toEqual({ NETWORK_DOMAIN: "caixa.exemplo.com.br", CLOUDFLARE_TOKEN: "token-ficticio-de-teste-1234567890" })
+  expect(sent).toEqual({ NETWORK_DOMAIN: "caixa.exemplo.com.br", NETWORK_ADAPTER: "Ethernet", CLOUDFLARE_TOKEN: "token-ficticio-de-teste-1234567890" })
   Object.assign(network, { phase: "failed", problem: "O token não dá acesso a este domínio." })
   await expect(group.getByRole("alert")).toContainText("não dá acesso")
   await page.screenshot({ path: info.outputPath("network-failed.png"), fullPage: true })

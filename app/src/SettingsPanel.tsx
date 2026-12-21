@@ -5,7 +5,7 @@ import AiDashboard from "./AiDashboard"
 import { request } from "./api"
 import { settingField, settingGroups, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
 import { Notice } from "./Shell"
-import type { NetworkStatus } from "./network"
+import type { NetworkStatus, TunnelStatus } from "./network"
 import { managementPanel, managementRow, reviewContent, stack } from "./styles"
 import { ChoiceGroup, Field, Modal } from "./ui"
 
@@ -34,7 +34,7 @@ function Group({ group, view, online, update }: {
   const changes: SettingChanges = {}
   for (const name of group.fields) {
     const text = draft[name]?.trim()
-    if (text === undefined || text === (saved(name).value ?? "")) continue
+    if (text === undefined || text === (saved(name).value ?? (name === "NETWORK_ADAPTER" ? "auto" : ""))) continue
     if (text) changes[name] = text
     else if (!settingField(name).secret) changes[name] = null
   }
@@ -67,6 +67,19 @@ function Group({ group, view, online, update }: {
       <Typography variant="h2">{group.title}</Typography>
       {group.fields.map(name => {
         const field = settingField(name), state = saved(name)
+        if (name === "NETWORK_ADAPTER") {
+          const value = draft[name] ?? state.value ?? "auto", { ways } = view.network
+          const missing = value !== "auto" && !ways.some(way => way.name === value)
+          return <ChoiceGroup key={name} label={field.label} disabled={locked} maxButtons={6} value={value}
+            options={[["auto", "Automático", { detail: ways[0]?.address ?? "Sem rede" }],
+              ...ways.map(way => [way.name, way.address, { detail: way.name }] as const),
+              ...(missing ? [[value, "Desconectado", { detail: value }] as const] : [])]}
+            hint="Escolha o que começa igual ao endereço do roteador."
+            change={next => {
+              setDraft({ ...draft, [name]: next })
+              setResult(undefined)
+            }} />
+        }
         if (field.choices) return <ChoiceGroup key={name} label={field.label} options={field.choices} disabled={locked}
           value={draft[name] ?? state.value ?? (state.state === "empty" ? field.initial : undefined) ?? ""} error={state.state === "unreadable" ? stateText(name, state) : undefined}
           change={value => {
@@ -88,6 +101,7 @@ function Group({ group, view, online, update }: {
             aria-label={"Remover " + field.label} onClick={() => setRemoving(name)}>Remover</Button>} />
       })}
       {group.id === "network" && <span>Ao salvar, você aceita os <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">termos do Let’s Encrypt</a>, que emite o certificado.</span>}
+      {group.id === "couriers" && <span>Nomes, telefones, endereços e valores das entregas passam pela Cloudflare. Usa o mesmo token, com a permissão Conta → Cloudflare Tunnel → Editar.</span>}
       {result?.text && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice>}
       <div className="flex flex-wrap gap-3 max-[760px]:[&_button]:flex-1">
         <Button type="submit" variant="contained" color="primary" disabled={locked || !changed}>{busy ? "Aguarde…" : "Salvar"}</Button>
@@ -104,6 +118,10 @@ function Group({ group, view, online, update }: {
         return "Assistência desligada."
       })} />}
     {group.id === "network" && <NetworkState network={view.network} local={view.local} retry={() => void run(async () => {
+      update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
+      return ""
+    })} />}
+    {group.id === "couriers" && <TunnelState tunnel={view.tunnel} local={view.local} retry={() => void run(async () => {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
     })} />}
@@ -136,10 +154,19 @@ function NetworkState({ network, local, retry }: { network: NetworkStatus; local
     {network.origin && <>
       <Notice severity="success">Abra nas outras telas: <b>{network.origin}</b></Notice>
       <div>
-        <div className={managementRow}><span>Endereço deste computador na rede</span><b>{network.lan ?? "Sem rede"}</b></div>
         <div className={managementRow}><span>Certificado válido até</span><b>{new Date(network.expiresAt!).toLocaleDateString("pt-BR")}</b></div>
       </div>
     </>}
+  </div>
+}
+
+function TunnelState({ tunnel, local, retry }: { tunnel: TunnelStatus; local: boolean; retry: () => void }) {
+  if (tunnel.phase === "off") return null
+  return <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-3">
+    {tunnel.phase === "working" && <p role="status">Conectando à Cloudflare…</p>}
+    {tunnel.problem && <Notice severity={tunnel.origin ? "warning" : "error"}
+      action={local && <Button onClick={retry}>Tentar de novo</Button>}>{tunnel.problem}</Notice>}
+    {tunnel.origin && <Notice severity="success">Abra no telefone do motoboy: <b>{tunnel.origin}</b></Notice>}
   </div>
 }
 
@@ -157,11 +184,11 @@ export default function SettingsPanel({ online, refresh }: { online: boolean; re
     return () => controller.abort()
   }, [online, refresh])
   // The certificate takes about a minute. Follow it without another tap.
-  const working = online && view?.network.phase === "working"
+  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working")
   useEffect(() => {
     if (!working) return
     const timer = window.setInterval(() => {
-      void request<SettingsView>(endpoint).then(({ network }) => setView(current => current && { ...current, network })).catch(() => {})
+      void request<SettingsView>(endpoint).then(({ network, tunnel }) => setView(current => current && { ...current, network, tunnel })).catch(() => {})
     }, 3000)
     return () => window.clearInterval(timer)
   }, [working])

@@ -2,6 +2,7 @@
 // With --installer (npm run installer) it also builds data/package/Primos-Setup-<version>.exe with Inno Setup 6.
 // It carries this computer's Node.js and the PostgreSQL 17 found on PATH, so the restaurant PC needs neither.
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { appDirectory, version } from "../server/paths.ts"
@@ -35,6 +36,28 @@ writeFileSync(join(app, "package.json"), JSON.stringify({ name: "primos", privat
 cpSync(join(appDirectory, "package-lock.json"), join(app, "package-lock.json"))
 const npm = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")
 run(process.execPath, [npm, "install", "--omit=dev", "--no-audit", "--no-fund"], app)
+
+// Cloudflare's tunnel program for couriers outside the restaurant (Apache-2.0). Raise the version and both sums together.
+const tunnelVersion = "2026.12.2"
+async function pinned(url: string, sha256: string, file: string) {
+  const cache = join(appDirectory, "data", "cache")
+  const saved = join(cache, sha256)
+  const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex")
+  if (!existsSync(saved) || sum(readFileSync(saved)) !== sha256) {
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(url + " " + response.status)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    if (sum(bytes) !== sha256) throw new Error("O arquivo baixado não confere: " + url)
+    mkdirSync(cache, { recursive: true })
+    writeFileSync(saved, bytes)
+  }
+  mkdirSync(dirname(file), { recursive: true })
+  cpSync(saved, file)
+}
+await pinned(`https://github.com/cloudflare/cloudflared/releases/download/${tunnelVersion}/cloudflared-windows-amd64.exe`,
+  "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264", join(target, "tunnel", "primos-tunnel.exe"))
+await pinned(`https://raw.githubusercontent.com/cloudflare/cloudflared/${tunnelVersion}/LICENSE`,
+  "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd", join(target, "tunnel", "LICENSE.txt"))
 
 mkdirSync(join(target, "node"))
 cpSync(process.execPath, join(target, "node", "node.exe"))

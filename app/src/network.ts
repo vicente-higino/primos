@@ -5,8 +5,17 @@ export type NetworkStatus = {
   origin: string | null
   /** This computer's address on the restaurant network. */
   lan: string | null
+  /** Every private address of this computer by adapter, the one used by Automático first. */
+  ways: { name: string; address: string }[]
   /** End of the current certificate. */
   expiresAt: string | null
   /** Why the last attempt failed. A working address can still have one, for example while renewing. */
+  problem: string
+}
+
+export type TunnelStatus = {
+  phase: "off" | "working" | "ready" | "failed"
+  /** The address couriers open, once Cloudflare reaches this computer. */
+  origin: string | null
   problem: string
 }

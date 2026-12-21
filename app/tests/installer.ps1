@@ -42,6 +42,11 @@ try {
   $installed = @(Get-Printer | Where-Object Type -eq 'Local' | ForEach-Object Name)
   Check "service sees the $($installed.Count) local printer(s)" (-not ($installed | Where-Object { $_ -notin $seen }))
 
+  $cards = @(Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object ifIndex)
+  $expected = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 | Where-Object { $cards -contains $_.ifIndex } | ForEach-Object { (Get-NetIPAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4).IPAddress })
+  $lan = (Invoke-RestMethod (Url '/api/settings') -Headers $headers).network.lan
+  Check "service finds the network card's address ($lan)" ($expected -contains $lan)
+
   $deadline = (Get-Date).AddSeconds(90)
   while (-not (Test-Path "$data\backups\*.dump") -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
   Check 'service saves its daily copy' (Test-Path "$data\backups\*.dump")

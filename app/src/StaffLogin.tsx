@@ -10,6 +10,7 @@ export default function StaffLogin() {
   const [setup, setSetup] = useState<boolean>()
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   useEffect(() => {
     let stopped = false
@@ -21,6 +22,7 @@ export default function StaffLogin() {
     event.preventDefault()
     if (busy) return
     setError("")
+    setPending(false)
     const fields = new FormData(event.currentTarget)
     const user = String(fields.get("login")).trim().toLowerCase()
     const secret = String(fields.get("secret"))
@@ -29,8 +31,9 @@ export default function StaffLogin() {
     setVisible(false)
     try {
       if (setup) await createFirstManager(user, secret)
-      await login(user, secret)
-      window.location.reload()
+      if (await login(user, secret)) return window.location.reload()
+      setPending(true)
+      setBusy(false)
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) {
         clearDeviceToken()
@@ -60,6 +63,7 @@ export default function StaffLogin() {
           onClick={() => setVisible(!visible)}>{visible ? "Ocultar" : "Mostrar"}</Button>} />
       {setup && <Field label="Repita a senha" name="repeat" type={visible ? "text" : "password"} required
         autoComplete="new-password" input={{ ...password, enterKeyHint: "go" }} />}
+      {pending && <Alert severity="info" role="status"><b>Telefone aguardando aprovação.</b> Peça ao gerente em Gestão → Dispositivos e toque em Entrar de novo.</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
       <Button type="submit" variant="contained" color="primary" disabled={busy}>
         {setup ? busy ? "Criando…" : "Criar conta" : busy ? "Entrando…" : "Entrar"}</Button>

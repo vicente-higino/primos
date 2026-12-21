@@ -40,6 +40,38 @@ export async function renewSession(deviceId: string, hash: string) {
   return count === 1
 }
 
+/** The account when login and password match, without opening a session. */
+export async function checkAccount(login: string, secret: string) {
+  const user = await db.staff.findUnique({ where: { login }, include: { role: { select: { permissions: true, system: true } } } })
+  const matches = await matchesSecret(secret, user?.secretHash)
+  return user?.enabled && matches ? { login: user.login, permissions: resolvePermissions(user.role.permissions, user.role.system) } : null
+}
+
+/** From outside the restaurant only accounts that can do nothing but their own deliveries may enter. */
+export const courierOnly = (permissions: readonly string[]) => permissions.length === 1 && permissions[0] === "delivery.own"
+
+/** Registers a phone outside the restaurant, or asks again for another login. A manager approves it in Gestão → Dispositivos. */
+export async function requestOutside(existingId: string | null, login: string) {
+  const deviceId = existingId ?? randomUUID()
+  const deviceToken = existingId ? undefined : randomBytes(32).toString("base64url")
+  const name = "Telefone de " + login
+  await db.$transaction(async tx => {
+    if (existingId) {
+      const device = await tx.device.findUniqueOrThrow({ where: { id: existingId } })
+      if (device.outside === "pending" && device.outsideLogin === login) return
+      await tx.staffSession.deleteMany({ where: { deviceId } })
+      await tx.device.update({ where: { id: deviceId }, data: { outside: "pending", outsideLogin: login } })
+    } else {
+      // Clearing the browser and trying again must not fill the list.
+      const waiting = await tx.device.findMany({ where: { outside: "pending", outsideLogin: login }, orderBy: { createdAt: "desc" }, skip: 2, select: { id: true } })
+      await tx.device.deleteMany({ where: { id: { in: waiting.map(row => row.id) } } })
+      await tx.device.create({ data: { id: deviceId, name, tokenHash: digest(deviceToken!), outside: "pending", outsideLogin: login } })
+    }
+    await tx.managementEvent.create({ data: { actor: login, deviceId, action: "Acesso de fora pedido", target: name, detail: deviceId } })
+  })
+  return deviceToken
+}
+
 export async function signIn(existingId: string | null, login: string, secret: string, terminal: Terminal | null) {
   const user = await db.staff.findUnique({ where: { login }, include: { role: { select: { permissions: true, system: true } } } })
   const [salt, stored] = user?.secretHash.split(".") ?? ["unknown", ""]

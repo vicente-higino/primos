@@ -148,10 +148,26 @@ The installed Primos answers other screens at a name of a domain you keep in Clo
 3. On the server PC, open **Gestão → Integrações → Telas na rede (HTTPS)**, enter the name and the token and save. Primos creates the address, gets a Let's Encrypt certificate and shows the address to open, usually within a minute.
 4. Open that address on each screen and sign in. Screens and print agents registered at an older address must be registered again.
 
+- **Endereço deste computador na rede** starts on Automático, which uses the network card connected to the router and shows its address. If the PC has a VPN or several networks and the choice is wrong, tap the address that begins like the router's. Primos remembers the card, so a new address on the same card is followed.
 - Primos renews the certificate by itself and updates the address if the PC's address changes. It never changes a record it did not create and refuses a name already in use.
 - **Internet outage:** the certificate keeps working, but a screen also needs to find the name. Add a local DNS entry on the router for the same name and address, then test with the internet unplugged. Some routers block names that point to private addresses; the same entry solves it.
 - Setup opens ports 443 and 80 in the Windows firewall for the local network only. Port 80 only redirects. A problem such as another program using port 443 appears in the same panel.
 - Backups, updates, keys, menu editing and printer setup still work only on the server PC, including through its own network name.
+
+#### Couriers on mobile data
+
+Couriers can open **Minhas entregas** from anywhere at a second name, such as `https://entregas.seudominio.com.br`. A Cloudflare Tunnel carries it: the server PC makes an outgoing connection, so no router port is opened. Only that screen exists at the address. The other screens stay on the restaurant network.
+
+1. Add **Account → Cloudflare Tunnel → Edit** to the Cloudflare token used above.
+2. In **Gestão → Funções**, give couriers a role with only **Registrar as próprias entregas**. An account with any other permission cannot enter from outside. Link each login in **Entregas → Motoboys**.
+3. In **Gestão → Integrações → Motoboys fora do restaurante**, enter a name directly below the domain and save. Primos creates the tunnel and its DNS record.
+4. The courier opens the address and signs in. The phone waits for approval.
+5. With the courier present, approve it in **Gestão → Dispositivos**. The courier taps **Entrar** again.
+
+- An approval is for one phone and one login. Revoke the phone in Dispositivos if it is lost, or clear the address to close the door for everyone.
+- Names, phones, addresses and amounts of those deliveries pass through Cloudflare. The restaurant's own screens do not use the tunnel.
+- Without internet at the restaurant or signal on the phone, the screen shows that it is offline and cannot record a delivery until it reconnects.
+- The package carries Cloudflare's `cloudflared` at a pinned version. Raise `tunnelVersion` and its checksums in `app/scripts/package.ts` from time to time.
 
 **Moving the current restaurant data.** In the current copy, open **Gestão → Dados**, save a copy and download it. Install Primos, create the manager account, then use **Importar cópia** and **Restaurar** there. Enter integration keys again if they were not in an encrypted copy. Keep the old copy stopped afterwards, so orders go to one place.
 

@@ -1,20 +1,20 @@
 import { createHash, randomBytes } from "node:crypto"
 import { canSignIn, terminals } from "../../src/terminals.ts"
 import { permissions } from "../../src/staff.ts"
-import { employee, renewSession, signIn, signOut } from "../access.ts"
+import { checkAccount, courierOnly, employee, renewSession, requestOutside, signIn, signOut } from "../access.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { activeStations, stationNames } from "../stations.ts"
 import { terminalAllows } from "../terminals.ts"
 import { createFirstManager, needsManager } from "../manager.ts"
 import { dedicatedInput, loginInput, setupInput } from "./access.ts"
-import { forbidden, InputError, operator, parse, peer, readJson, type Api, type RequestContext } from "./context.ts"
+import { forbidden, InputError, operator, outside, parse, peer, readJson, type Api, type RequestContext } from "./context.ts"
 
 function hashToken(token: string): Buffer {
   return createHash("sha256").update(token).digest()
 }
 
-function throttle() {
+function throttle(limit = 5) {
   const attempts = new Map<string, { failures: number; windowEndsAt: number; blockedUntil: number }>()
   function rateLimit(ip: string): number {
     const attempt = attempts.get(ip)
@@ -31,7 +31,7 @@ function throttle() {
     const next = !attempt || attempt.windowEndsAt <= now
       ? { failures: 1, windowEndsAt: now + 10 * 60_000, blockedUntil: 0 }
       : { ...attempt, failures: attempt.failures + 1 }
-    if (next.failures >= 5) next.blockedUntil = now + 10 * 60_000
+    if (next.failures >= limit) next.blockedUntil = now + 10 * 60_000
     attempts.set(ip, next)
   }
 
@@ -40,6 +40,8 @@ function throttle() {
 
 export function registerAccess(app: Api) {
   const { rateLimit, recordFailure, clear } = throttle()
+  // Right passwords count too on the internet door: each one costs work and an audit entry.
+  const entries = throttle(30)
   // First run: while no staff account exists, whoever opens the app creates the manager.
   app.get("/api/setup", async c => c.json({ needed: await needsManager() }))
   app.post("/api/setup", async c => {
@@ -53,6 +55,7 @@ export function registerAccess(app: Api) {
   // device credential or a dedicated terminal to a new general screen.
   async function login(c: RequestContext, device?: RequestContext["var"]["device"]) {
     if (device?.station || device?.terminal === "Kiosk") forbidden()
+    if (outside(c)) return outsideLogin(c, device)
     const bucket = device ? "staff:" + device.id : "enroll:" + peer(c)
     if (rateLimit(bucket)) return c.json({ error: "Aguarde 10 minutos antes de tentar novamente." }, 429)
     const credentials = parse(loginInput, await readJson(c), "Confira o usuário e a senha.")
@@ -63,13 +66,33 @@ export function registerAccess(app: Api) {
     ordersChanged()
     return c.json(session)
   }
+  // The internet door. One answer for every refusal, so it never tells which accounts exist or what they can do.
+  async function outsideLogin(c: RequestContext, device?: RequestContext["var"]["device"]) {
+    const credentials = parse(loginInput, await readJson(c), "Confira o usuário e a senha.")
+    // Guessing from elsewhere must not lock a courier out of the phone already approved for them.
+    const known = device?.outside === "approved" && device.outsideLogin === credentials.login
+    const buckets = [known ? "outside-device:" + device.id : peer(c), ...(known ? [] : ["outside-login:" + credentials.login])]
+    if (buckets.some(rateLimit) || entries.rateLimit(credentials.login)) return c.json({ error: "Aguarde 10 minutos antes de tentar novamente." }, 429)
+    buckets.forEach(recordFailure)
+    const account = await checkAccount(credentials.login, credentials.secret)
+    if (!account || !courierOnly(account.permissions)) return c.json({ error: "Usuário ou senha inválidos." }, 403)
+    buckets.forEach(clear)
+    entries.recordFailure(account.login)
+    if (device?.outside === "approved" && device.outsideLogin === account.login) {
+      const session = await signIn(device.id, credentials.login, credentials.secret, null)
+      return session ? c.json(session) : c.json({ error: "Usuário ou senha inválidos." }, 403)
+    }
+    const deviceToken = await requestOutside(device?.id ?? null, account.login)
+    ordersChanged()
+    return c.json({ pending: true, deviceToken }, 202)
+  }
   app.post("/api/session", (c, next) => c.req.header("authorization") === undefined ? login(c) : next())
 
   app.use("/api/*", async (c, next) => {
     const authorization = c.req.header("authorization") ?? ""
     const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : ""
     const device = token && await db.device.findUnique({
-      where: { tokenHash: hashToken(token).toString("hex") }, select: { id: true, station: true, terminal: true },
+      where: { tokenHash: hashToken(token).toString("hex") }, select: { id: true, station: true, terminal: true, outside: true, outsideLogin: true },
     })
     if (!device) return c.json({ error: "Dispositivo não registrado" }, 401)
     c.set("device", device)
@@ -92,6 +115,9 @@ export function registerAccess(app: Api) {
     const staff = needsStaff ? await employee(id, token) : null
     if (needsStaff && (!staff || !canSignIn(terminal, staff)))
       return c.json({ error: "Entre com sua conta de funcionário." }, 428)
+    // Read on every request, so a changed role or a withdrawn approval applies at once.
+    if (outside(c) && !(staff && courierOnly(staff.permissions) && c.var.device.outside === "approved" && c.var.device.outsideLogin === staff.login))
+      return c.json({ error: "Entre com sua conta de motoboy." }, 428)
     const { method, path } = c.req
     if (terminal && !terminalAllows(terminal, method, path)) forbidden()
     // KDS screens may also mark ingredients Esgotado; the route refuses edits without a staff login.

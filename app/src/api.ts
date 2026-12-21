@@ -14,14 +14,17 @@ function staffHeaders(): Record<string, string> {
   return session ? { "x-staff-session": session } : {}
 }
 
+/** False while a phone outside the restaurant waits for a manager's approval. It keeps its registration meanwhile. */
 export async function login(login: string, secret: string) {
-  const { token, deviceToken } = await request<{ token: string; deviceToken?: string }>("/api/session", {
+  const { token, deviceToken } = await request<{ token?: string; deviceToken?: string }>("/api/session", {
     method: "POST", body: JSON.stringify({ login, secret }),
   })
   if (deviceToken) localStorage.setItem(deviceTokenKey, deviceToken)
+  if (!token) return false
   sessionStorage.setItem(sessionKey, token)
   sessionStorage.removeItem(restoredKey)
   history.replaceState(null, "", "#/telas")
+  return true
 }
 
 /** True on first run, while the server has no staff account. */
