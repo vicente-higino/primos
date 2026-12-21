@@ -24,6 +24,7 @@ type Props = {
   newId: () => string
   disabled: boolean
   source?: AssistSource
+  canRecover: boolean
   canAsk: boolean
   ask: (question: string) => void
   release: () => Promise<boolean>
@@ -75,7 +76,7 @@ export default function GuidedOrder(props: Props) {
     </details>}
     {assist && source && assist.message === source.id && assist.version === thread.version &&
       menu?.version === assist.menu.version && menu.stockVersion === assist.menu.stockVersion &&
-      <MessageAssist conversationId={thread.id} version={thread.version} source={source} menu={menu} newId={props.newId} disabled={disabled}
+      <MessageAssist canRecover={props.canRecover} conversationId={thread.id} version={thread.version} source={source} menu={menu} newId={props.newId} disabled={disabled}
         checkout={value => { analyze(undefined); prepare(value); edit([]) }}
         applyAi={props.applyAi} saveError={props.failure} alreadyApplied={guide?.appliedMessageId === source.id}
         existing={guide?.cart.lines.length ?? 0} canAsk={props.canAsk} ask={props.ask}

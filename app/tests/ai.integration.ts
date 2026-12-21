@@ -62,6 +62,13 @@ test("only authorized current demo messages yield reviewable local actions", { s
     return { conversationId, version: chat.version, consent: true, messageId: chat.messages[0].id,
       menuVersion: menu.version, stockVersion: menu.stockVersion }
   }
+  const current = () => db.conversation.findUniqueOrThrow({ where: { id: conversationId } })
+  async function resume() {
+    const chat = await current()
+    assert.ok(chat.aiPause)
+    const res = await post({ action: "resumeAi", conversationId, version: chat.version }, "/api/messaging")
+    assert.equal(res.status, 200, await res.text())
+  }
   const pickup = analyze("Repetir o último pedido, retirada, cartão", true, undefined, menu.items)
   assert.deepEqual(pickup.checkout, { repeat: true, type: "Pickup", method: "card" })
   const shipping = analyze("Entrega na Rua das Flores 20, dinheiro", false, undefined, menu.items)
@@ -84,11 +91,13 @@ test("only authorized current demo messages yield reviewable local actions", { s
   assert.equal((await (await post(second)).json()).budget.repeated, true)
   assert.deepEqual([await db.order.count(), await db.chatMessage.count()], before)
   assert.equal((await post(await send("ok", "text", "phone"))).status, 409)
-  assert.equal((await (await post(await send("mais dois"))).json()).action, "clarify")
+  assert.equal((await post(await send("mais dois"))).status, 409)
+  await resume()
+  assert.ok((await (await post(await send("mais dois"))).json()).paused)
+  await resume()
   const audio = await (await post(await send("um xis tudo e [inaudível]", "voice"))).json()
-  assert.equal(audio.action, "handoff")
-  assert.deepEqual(audio.proposal.rows, [])
-  const current = () => db.conversation.findUniqueOrThrow({ where: { id: conversationId } })
+  assert.match(audio.paused, /humano/)
+  await resume()
   assert.equal((await current()).guide, null)
   const apply = (command: object) => post({ ...command, apply: true })
   const add = await send("dois xis tudo sem cebola")
@@ -114,6 +123,7 @@ test("only authorized current demo messages yield reviewable local actions", { s
   assert.equal(question.action, "clarify")
   assert.equal((await apply(unclear)).status, 409)
   await send(question.proposal.question, "text", "staff")
+  await resume()
   const size = await send("a média")
   const sized = await (await post(size)).json()
   assert.equal(sized.preview.changes[0].after, 2)
@@ -122,6 +132,7 @@ test("only authorized current demo messages yield reviewable local actions", { s
   assert.equal((await (await post(stale)).json()).preview.changes[0].after, 0)
   await send("vou conferir", "text", "phone")
   assert.equal((await apply(stale)).status, 409)
+  await resume()
   const remove = await send("remove a batata média")
   assert.ok((await post(remove)).ok)
   assert.ok((await apply(remove)).ok)
@@ -130,8 +141,26 @@ test("only authorized current demo messages yield reviewable local actions", { s
   assert.ok((await post(plain)).ok)
   assert.ok((await apply(plain)).ok)
   const ambiguous = await send("tira o xis tudo")
-  assert.equal((await (await post(ambiguous)).json()).action, "clarify")
+  assert.ok((await (await post(ambiguous)).json()).paused)
   assert.equal((await apply(ambiguous)).status, 409)
+  await resume()
+  const preserved = (await current()).guide
+  for (const failure of ["timeout", "limited"]) {
+    const pending = await send("um xis tudo")
+    const count = await db.simulatedAiUsage.count()
+    const result = await (await post({ ...pending, failure })).json()
+    assert.match(result.paused, failure === "timeout" ? /Tempo/ : /Limite/)
+    assert.equal(await db.simulatedAiUsage.count(), count)
+    assert.equal((await apply(pending)).status, 409)
+    assert.deepEqual((await current()).guide, preserved)
+    await resume()
+  }
+  await db.simulatedAiUsage.create({ data: { key: "limit", month: localMonth(new Date()), inputTokens: 0,
+    outputTokens: 0, audioSeconds: 0, microUsd: 10000000 } })
+  assert.match((await (await post(await send("uma batata média"))).json()).paused, /mensal/)
+  assert.deepEqual((await current()).guide, preserved)
+  await db.simulatedAiUsage.delete({ where: { key: "limit" } })
+  await resume()
   const ingredientId = menu.items.find(i => i.id === guide.cart.lines[0].productId)!
     .parts.find(p => p.ingredientId && !p.removable && p.amount > 0)!.ingredientId!
   const pending = await send("adiciona mais dois xis tudo")

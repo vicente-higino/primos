@@ -1,3 +1,4 @@
+import { takeover } from "./ai/recovery.ts"
 import { randomUUID } from "node:crypto"
 import { Prisma, type Conversation } from "../../generated/prisma/client.ts"
 import { locate } from "../../src/areas.ts"
@@ -102,7 +103,7 @@ export async function advanceGuide(input: GuideCommand, audit: { actor: string; 
     }
     await tx.conversation.update({ where: { id }, data: {
       guide: guide ?? Prisma.DbNull, version: { increment: 1 }, replyAt: null,
-      ...(action === "handoff" ? { mode: "waiting", assignee: null } :
+      ...(action === "handoff" ? { aiPause: chat.aiPause ?? takeover, mode: "waiting", assignee: null } :
         { mode: chat.assignee ? "human" : action === "confirm" ? "waiting" : "manual" }),
       audit: { create: { actor: audit.actor, action: labels[action] } },
     } })

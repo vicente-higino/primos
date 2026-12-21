@@ -29,6 +29,8 @@ export function estimate(input: unknown, output: unknown, audioSeconds: number) 
   return { inputTokens, outputTokens, audioSeconds, microUsd }
 }
 
+export class BudgetExceeded extends InputError {}
+
 export async function recordEstimate(tx: Tx, key: string, usage: ReturnType<typeof estimate>, limit: number) {
   // Under READ COMMITTED, serialize checks across all operators and conversations.
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(3301, 1)`
@@ -38,7 +40,7 @@ export async function recordEstimate(tx: Tx, key: string, usage: ReturnType<type
   const sum = await ledger.aggregate({ where: { month }, _sum: { microUsd: true } })
   const total = (sum._sum.microUsd ?? 0) + (previous ? 0 : usage.microUsd)
   if (!previous) {
-    if (total > limit) throw new InputError("Limite mensal da simulação atingido. Use a análise no navegador.", 409)
+    if (total > limit) throw new BudgetExceeded("Limite mensal da simulação atingido", 409)
     await ledger.create({ data: { key, month, ...usage } })
   }
   return { limit, total, microUsd: previous?.microUsd ?? usage.microUsd, repeated: !!previous }

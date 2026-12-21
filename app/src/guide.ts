@@ -1,6 +1,8 @@
 import type { Draft } from "./recipes.ts"
 import type { Method } from "./cash.ts"
 
+export const aiWithdrawal = "Cliente retirou a autorização para IA"
+
 export type GuideCart = {
   menuVersion: number
   customerVersion?: number

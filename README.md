@@ -37,6 +37,14 @@ To exercise handoff and recovery as Gerente, try these steps in a fictional conv
 3. Use **Simular queda** and simulate replies from a second phone. The pending count survives a reload. Choose **Reconectar e sincronizar** to restore messages without automatic replies, then **Repetir último evento** to test deduplication. Check **Registro de atendimento** for the latest 30 actions.
 4. With an empty message field, **Simular anexo ou localização** inserts a fictional text example. No file or coordinates are transferred. **Mensagens anteriores** loads older local messages in pages of 100.
 
+#### Pausing and resuming assistance
+
+In the fictional inbox, **IA pausada** shows why the simulator stopped. A staff or linked-device reply, takeover, outage, changed recap or safety warning clears the scheduled acknowledgment and keeps the draft for manual review. A new message after a recap or confirmation also returns the order to draft. These are local Portuguese rules. Staff must still check every request, particularly allergy and cancellation messages. The simulator cannot cancel an accepted order or make safety guarantees.
+
+- Send “Tenho alergia a leite”, “Quero cancelar o pedido” or “Na verdade, quero outro”. Review the request manually. **Retomar assistência** restores per-message review without enabling automatic replies. Send a fresh customer message after a safety stop. **Retomar automático** also clears the assignment and enables the delayed demo acknowledgment for future messages.
+- Send “Não autorizo o uso de IA”. Both resume options stay blocked until a connected **Cliente** sends the exact text “Autorizo o uso de IA”. Then staff must resume explicitly. The assistant cannot reuse the withdrawn messages as context. “PARAR” also withdraws order notice permission, which remains separate.
+- To test recovery, send “um xis tudo”, tap **Analisar mensagem → Simular falha de IA**, choose **Sem resposta** or **Limite de solicitações** and tap **Autorizar e simular OpenAI**. This needs recovery permission. Reload, review the pause and choose **Retomar assistência** to retry manually. There is no automatic retry. If the monthly simulation cap is reached, check **Gestão → Integrações** before retrying. The draft remains available throughout.
+
 #### Simulated guided orders
 
 From a fictional chat on a general screen, choose **Simular pedido guiado**. Use a manager or a role with Ver pedidos e clientes, Registrar pedidos, Ver conversas and Simular mensagens. The same operator plays the customer and the staff member in this demo.
@@ -59,7 +67,7 @@ For the **OpenAI simulation**, send “Quero um xis tudo” and then “mais doi
 To try cart changes, start with an empty fictional chat draft. Simulate each customer turn separately. Choose **Analisar mensagem → Autorizar e simular OpenAI** each time. Check the quantities, customizations and WhatsApp item subtotal before tapping **Aplicar ao rascunho**. **Fechar** leaves the draft unchanged.
 
 - “Adiciona dois xis tudo sem cebola” adds a customized line. “Muda o xis tudo para três” changes its final quantity and keeps the removal.
-- “Duas batatas” needs a size. Use **Preparar pergunta ao cliente**, simulate the staff reply unchanged, then answer “a média” as **Cliente**. Check the proposal for two medium fries.
+- “Duas batatas” needs a size. Use **Preparar pergunta ao cliente**, simulate the staff reply unchanged, tap **Retomar assistência**, then answer “a média” as **Cliente**. Check the proposal for two medium fries.
 - “Tira a batata média” removes that entire line. If there are multiple matching lines, clarify with the customer or use **Continuar rascunho** to edit manually.
 
 For checkout, simulate “Repete o último pedido, entrega em casa, pix” in a chat with a registered fictional customer and a previous order. Choose **Analisar mensagem → Autorizar e simular OpenAI → Revisar no pedido guiado**. Verify the name and phone, select the address and tap **Repetir #… com preços de hoje**. Check quantities, customizations, area, fee and payment before **Gerar resumo**. A repeat uses the most recent eligible order from the matched profile. It requires an empty cart. No payment is copied or collected. The identity check is a simulated staff step, not customer authentication.

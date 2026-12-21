@@ -1,8 +1,9 @@
 // A local adapter for fictional incoming messages, replies and linked-phone echoes.
 // No provider credentials, webhooks or network calls.
+import { outage, renewal, risk, takeover } from "./ai/recovery.ts"
 import { quote } from "./guide.ts"
 import { configure, optOut } from "./notices.ts"
-import type { Guide } from "../../src/guide.ts"
+import { aiWithdrawal as withdrawal, type Guide } from "../../src/guide.ts"
 import { db } from "../db.ts"
 import type { Conversation, Prisma } from "../../generated/prisma/client.ts"
 import type { ChatCommand } from "../http/messaging.ts"
@@ -42,7 +43,7 @@ async function locked(tx: Tx, id: string) {
 }
 
 function change(tx: Tx, id: string, actor: string, action: string | null,
-  data: Pick<Prisma.ConversationUpdateInput, "mode" | "assignee" | "disconnected" | "replyAt">) {
+  data: Pick<Prisma.ConversationUpdateInput, "mode" | "assignee" | "disconnected" | "replyAt" | "aiPause" | "aiAfter">) {
   return tx.conversation.update({ where: { id }, data: { ...data, version: { increment: 1 },
     ...(action && { audit: { create: { actor, action } } }) } })
 }
@@ -84,26 +85,37 @@ async function ingest(tx: Tx, chat: Conversation, event: Incoming, recapId?: num
       { mode: chat.assignee ? "human" : "waiting", replyAt: null })
     return
   }
-  if (origin === "customer" && guide && guide.stage !== "draft")
+  if (origin !== "bot" && guide && guide.stage !== "draft")
     await tx.conversation.update({ where: { id: conversationId }, data: { guide: { stage: "draft", cart: guide.cart },
       audit: { create: { actor, action: "Nova mensagem · revisar o pedido guiado" } } } })
+  const reason = origin === "customer" && (kind === "text" || kind === "voice") ? risk(body) : undefined
+  const renew = chat.aiPause === withdrawal && origin === "customer" && kind === "text" &&
+    /^autorizo o uso de ia[.!]?$/i.test(body.trim()) && !chat.disconnected
+  const revision = origin === "customer" && guide && guide.stage !== "draft"
+  const hold = renew ? renewal : chat.aiPause === withdrawal ? withdrawal :
+    reason ?? (revision ? "Pedido alterado após o resumo" : undefined)
   if (origin === "customer" && /^(parar|sair|stop|cancelar avisos)[.!]?$/i.test(body.trim())) {
     await optOut(tx, chat)
-    await change(tx, conversationId, actor, "Cliente recusou avisos", {})
+    if (!hold) return change(tx, conversationId, actor, "Cliente recusou avisos", {})
+  }
+  if (hold && origin === "customer") {
+    const message = await tx.chatMessage.findUniqueOrThrow({ where: { eventId }, select: { id: true } })
+    await change(tx, conversationId, actor, "IA pausada · " + hold, {
+      aiPause: hold, aiAfter: message.id, replyAt: null, mode: chat.assignee ? "human" : "waiting",
+    })
     return
   }
   if (chat.disconnected) {
     await change(tx, conversationId, actor, null, {})
   } else if (origin === "customer") {
     await wake(tx, conversationId)
-    const handoff = /\b(atendente|humano|pessoa)\b/i.test(body) && (chat.mode === "automatic" || (!!guide && !chat.assignee))
-    await change(tx, conversationId, actor, handoff ? "Cliente solicitou atendimento" : null,
-      handoff ? { mode: "waiting", replyAt: null } :
-        { replyAt: chat.mode === "automatic" ? new Date(Date.now() + 15000) : null })
+    await change(tx, conversationId, actor, null, {
+      replyAt: !chat.aiPause && chat.mode === "automatic" ? new Date(Date.now() + 15000) : null,
+    })
   } else if (origin !== "bot") {
     const source = origin === "staff" ? "Primos" : echoes[origin]
     await change(tx, conversationId, actor, "Resposta manual · " + source,
-      { mode: "human", assignee: origin === "staff" ? actor : chat.assignee, replyAt: null })
+      { aiPause: chat.aiPause ?? takeover, mode: "human", assignee: origin === "staff" ? actor : chat.assignee, replyAt: null })
   }
 }
 
@@ -139,7 +151,7 @@ export function simulate(input: ChatCommand, actor: string, canAssign: boolean) 
       if (!disconnect) await wake(tx, id)
       // A backlog is history. Never generate a reply for a message sent during an outage.
       await change(tx, id, actor, disconnect ? "Conexão interrompida" : "Reconectado · mensagens recuperadas: " + count,
-        { disconnected: disconnect, replyAt: null, mode: echo ? "human" : chat.mode === "automatic" ? "waiting" : chat.mode })
+        { disconnected: disconnect, aiPause: chat.aiPause ?? outage, replyAt: null, mode: echo ? "human" : chat.mode === "automatic" ? "waiting" : chat.mode })
       return
     }
     if (chat.disconnected) conflict("Reconecte a conversa primeiro.")
@@ -151,16 +163,20 @@ export function simulate(input: ChatCommand, actor: string, canAssign: boolean) 
       return
     }
     if (chat.assignee && chat.assignee !== actor && !canAssign) conflict("Conversa atribuída a outro atendente.")
-    if (input.action === "automatic") {
+    if (input.action === "automatic" || input.action === "resumeAi") {
       if (id === "action-test") conflict()
-      await change(tx, id, actor, "Automático ativado", { mode: "automatic", assignee: null, replyAt: null })
+      if (chat.aiPause === withdrawal) conflict("Aguarde nova autorização do cliente.")
+      if (input.action === "resumeAi") {
+        if (!chat.aiPause || (chat.assignee && chat.assignee !== actor)) conflict()
+        await change(tx, id, actor, "Assistência retomada pela equipe", { aiPause: null, replyAt: null })
+      } else await change(tx, id, actor, chat.aiPause ? "Assistência e automático retomados" : "Automático ativado", { aiPause: null, mode: "automatic", assignee: null, replyAt: null })
     } else if (input.action === "release") {
-      await change(tx, id, actor, "Devolvida à fila", { mode: "waiting", assignee: null, replyAt: null })
+      await change(tx, id, actor, "Devolvida à fila", { aiPause: chat.aiPause ?? takeover, mode: "waiting", assignee: null, replyAt: null })
     } else {
       const assignee = input.action === "assign" ? input.login : actor
       if (!await tx.staff.findFirst({ where: { ...eligible, login: assignee }, select: { login: true } }))
         conflict("Funcionário indisponível para atendimento.")
-      await change(tx, id, actor, "Atribuída a " + assignee, { mode: "human", assignee, replyAt: null })
+      await change(tx, id, actor, "Atribuída a " + assignee, { aiPause: chat.aiPause ?? takeover, mode: "human", assignee, replyAt: null })
     }
   })
 }
@@ -172,11 +188,11 @@ export async function processReplies(now = new Date()) {
   for (const { id } of due) {
     await db.$transaction(async tx => {
       const chat = await locked(tx, id)
-      if (chat.mode !== "automatic" || chat.disconnected || !chat.replyAt || chat.replyAt > now) return
+      if (chat.aiPause || chat.mode !== "automatic" || chat.disconnected || !chat.replyAt || chat.replyAt > now) return
       const last = await tx.chatMessage.findFirst({ where: { conversationId: id, kind: { not: "notice" } }, orderBy: { id: "desc" } })
       if (id === "action-test" || !last || last.origin !== "customer" || last.deferred ||
           now.getTime() - chat.replyAt.getTime() > 60000) {
-        await change(tx, id, "Primos", "Resposta vencida · revisar atendimento", { replyAt: null, mode: "waiting" })
+        await change(tx, id, "Primos", "Resposta vencida · revisar atendimento", { aiPause: "Resposta automática vencida", replyAt: null, mode: "waiting" })
       } else {
         await tx.chatMessage.create({ data: { conversationId: id, origin: "bot", eventId: "demo:bot:" + last.id,
           body: "Recebemos sua mensagem. Para falar com a equipe, escreva “atendente”." } })
@@ -199,7 +215,7 @@ export function history(conversationId: string, before: number) {
 export function inbox(withGuide = false) {
   return db.conversation.findMany({
     orderBy: { name: "asc" },
-    select: { guide: withGuide, id: true, name: true, phone: true, version: true, mode: true, disconnected: true, assignee: true, replyAt: true,
+    select: { aiPause: true, aiAfter: true, guide: withGuide, id: true, name: true, phone: true, version: true, mode: true, disconnected: true, assignee: true, replyAt: true,
       consent: true, noticesEnabled: true, nextOutcome: true,
       notices: { orderBy: { id: "desc" }, take: 50, select: { id: true, body: true, state: true, reason: true } },
       _count: { select: { messages: { where: { deferred: true } } } },

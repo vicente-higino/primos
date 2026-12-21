@@ -25,6 +25,7 @@ const labels = { checkout: "Finalização", suggest: "Sugestão", clarify: "Pedi
 
 type Props = {
   checkout: (intent: CheckoutIntent) => void
+  canRecover: boolean
   applyAi: (data: object) => Promise<boolean>
   alreadyApplied: boolean
   saveError: string
@@ -42,10 +43,11 @@ type Props = {
   newId: () => string
 }
 
-export default function MessageAssist({ checkout, applyAi, alreadyApplied, saveError, conversationId, version, source, menu, existing, disabled, canAsk, close, transfer, ask, addLines, newId }: Props) {
+export default function MessageAssist({ canRecover, checkout, applyAi, alreadyApplied, saveError, conversationId, version, source, menu, existing, disabled, canAsk, close, transfer, ask, addLines, newId }: Props) {
   const [proposal, setProposal] = useState<Proposal>()
   const [analysis, setAnalysis] = useState<Analysis>()
   const [busy, setBusy] = useState(false)
+  const [scenario, simulateFailure] = useState<"normal" | "timeout" | "limited">("normal")
   const [failure, setFailure] = useState("")
   const [attempted, attempt] = useState(false)
   const command = { conversationId, version, messageId: source.id, menuVersion: menu.version,
@@ -54,9 +56,10 @@ export default function MessageAssist({ checkout, applyAi, alreadyApplied, saveE
     setBusy(true)
     setFailure("")
     try {
-      const result = await request<Analysis>("/api/messaging/ai", {
-        method: "POST", body: JSON.stringify(command),
+      const result = await request<Analysis | { paused: string }>("/api/messaging/ai", {
+        method: "POST", body: JSON.stringify({ ...command, failure: scenario === "normal" ? undefined : scenario }),
       })
+      if ("paused" in result) { close(); return }
       setAnalysis(result)
       setProposal(result.proposal)
     } catch (error) {
@@ -94,6 +97,11 @@ export default function MessageAssist({ checkout, applyAi, alreadyApplied, saveE
           </Button>
         </div>
         <p className="border-t border-rule pt-3">A simulação local consulta o rascunho e pode usar o texto anterior do cliente. Confira as mudanças antes de salvar.</p>
+        {canRecover && !alreadyApplied && <details>
+          <summary className="min-h-12 cursor-pointer py-3">Simular falha de IA</summary>
+          <ChoiceGroup label="Resposta simulada" disabled={busy} value={scenario} change={simulateFailure}
+            options={[["normal", "Normal"], ["timeout", "Sem resposta"], ["limited", "Limite de solicitações"]]} />
+        </details>}
         {alreadyApplied && <p role="status">Mensagem já aplicada ao rascunho.</p>}
         <Button variant="outlined" disabled={disabled || busy || alreadyApplied} onClick={simulate}>
           {busy ? "Analisando…" : "Autorizar e simular OpenAI"}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import GuidedOrder from "./GuidedOrder"
-import type { Guide } from "./guide"
+import { aiWithdrawal, type Guide } from "./guide"
 import OrderNotices, { type NoticeSnapshot } from "./OrderNotices"
 import { summaryClass } from "./styles"
 import { request } from "./api"
@@ -34,6 +34,7 @@ const modes = { manual: "Manual", waiting: "Na fila", human: "Em atendimento", a
 type Conversation = NoticeSnapshot & {
   guide?: Guide | null
   id: string; name: string; phone: string; messages: Message[]
+  aiPause: string | null; aiAfter: number
   version: number; mode: keyof typeof modes; assignee: string | null; disconnected: boolean; replyAt: string | null
   _count: { messages: number }
   audit: { id: number; actor: string; action: string; createdAt: string }[]
@@ -140,6 +141,7 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
   const canAssign = reply && !!staff?.permissions.includes("messaging.assign")
   const canControl = reply && (!thread.assignee || owned || canAssign)
   const canRecover = reply && thread.id !== "action-test" && staff?.permissions.includes("messaging.recover")
+  const withdrawn = thread.aiPause === aiWithdrawal
   const blocked = thread.disconnected || (!!thread.assignee && !owned)
   const origin = blocked && sender === "staff" ? "customer" : sender
   const control = (action: string, login?: string) => submit({ action, login, conversationId: thread.id, version: thread.version })
@@ -210,12 +212,19 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
         : canControl && <>
           {!owned && <Button disabled={disabled} variant="outlined" onClick={() => control("take")}>Assumir atendimento</Button>}
           {thread.mode === "human" && <Button disabled={disabled} onClick={() => control("release")}>Devolver à fila</Button>}
-          {thread.id !== "action-test" && thread.mode !== "automatic" && staff?.permissions.includes("messaging.automate") &&
+          {thread.id !== "action-test" && !withdrawn && thread.mode !== "automatic" && staff?.permissions.includes("messaging.automate") &&
             <Button disabled={disabled} onClick={() => control("automatic")}>
               {thread.mode === "manual" ? "Ativar automático" : "Retomar automático"}
             </Button>}
         </>}
     </div>
+    {thread.id !== "action-test" && thread.aiPause && <section className="grid gap-2 border-t border-rule p-3">
+      <p role="status"><strong>IA pausada</strong> · {thread.aiPause}</p>
+      {withdrawn ? <p>Para autorizar novamente, simule “Autorizo o uso de IA” como cliente.</p> :
+        reply && lookup && !blocked && <Button variant="outlined" disabled={disabled}
+          onClick={() => control("resumeAi")}>Retomar assistência</Button>}
+      <p className="text-sm text-muted">O pedido guiado continua disponível. Retomar a assistência não envia mensagens.</p>
+    </section>}
     {thread.id !== "action-test" && <OrderNotices chat={thread} disabled={disabled} reply={reply} approve={canControl}
       manage={reply && !!staff?.permissions.includes("messaging.automate")}
       send={data => submit({ ...data, conversationId: thread.id, version: thread.version })} />}
@@ -236,7 +245,8 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
     </div>
     {reply && lookup && thread.id !== "action-test" && !history.length &&
       <GuidedOrder thread={thread} profile={match} newId={newId} disabled={disabled || blocked}
-        source={inbound && !inbound.order && (inbound.kind === "text" || inbound.kind === "voice")
+        canRecover={!!canRecover}
+        source={!thread.aiPause && inbound && inbound.id > thread.aiAfter && !inbound.order && (inbound.kind === "text" || inbound.kind === "voice")
           ? { id: inbound.id, body: inbound.body, voice: inbound.kind === "voice" } : undefined}
         release={() => control("release")} canAsk={!body && kind === "text"}
         ask={question => {

@@ -6,9 +6,11 @@ import { settingValues } from "../../settings.ts"
 import { stockMenu } from "../../stock.ts"
 import { planCart } from "./cart.ts"
 import { analyze } from "./openai.ts"
-import { recordEstimate, simulationLimit } from "./provider.ts"
+import { pause } from "./recovery.ts"
+import { BudgetExceeded, recordEstimate, simulationLimit } from "./provider.ts"
 
 type Request = {
+  failure?: "timeout" | "limited"
   conversationId: string; messageId: number; version: number; menuVersion: number; stockVersion: number; consent: true; apply?: true
 }
 
@@ -28,7 +30,7 @@ export async function simulateAssistance(input: Request, actor: string) {
     }
     await tx.$queryRaw`SELECT id FROM "Conversation" WHERE id = ${id} FOR UPDATE`
     const chat = await tx.conversation.findUnique({ where: { id }, select: {
-      version: true, disconnected: true, assignee: true, guide: true,
+      aiPause: true, aiAfter: true, mode: true, version: true, disconnected: true, assignee: true, guide: true,
       messages: { take: 3, orderBy: { id: "desc" }, select: {
         id: true, origin: true, body: true, kind: true, deferred: true, order: { select: { id: true } },
       } },
@@ -38,16 +40,25 @@ export async function simulateAssistance(input: Request, actor: string) {
         (chat.guide && (chat.guide as Guide).stage !== "draft") || latest?.id !== messageId ||
         latest.origin !== "customer" || latest.order || latest.deferred || !["text", "voice"].includes(latest.kind))
       throw new InputError("Confira a conversa e use a última mensagem do cliente.", 409)
+    if (chat.aiPause || latest.id <= chat.aiAfter)
+      throw new InputError("Assistência pausada ou mensagem fora do período autorizado.", 409)
+    const stop = (reason: string) => pause(tx, id, actor, reason, chat.assignee)
+    if (input.failure) return stop(input.failure === "timeout" ? "Tempo de resposta esgotado" : "Limite de solicitações atingido")
     const guide = chat.guide as Guide | null
     if (guide?.appliedMessageId === messageId) throw new InputError("Mensagem já aplicada ao rascunho.", 409)
     // Only the exact locally prepared clarification may bridge a staff message.
     const prior = last?.origin === "staff" && last.kind === "text" && !last.deferred &&
-      earlier?.origin === "customer" && earlier.kind === "text" && !earlier.deferred && !earlier.order &&
+      earlier?.origin === "customer" && earlier.id > chat.aiAfter && earlier.kind === "text" && !earlier.deferred && !earlier.order &&
       last.body.startsWith("Qual opção você prefere?") &&
       last.body === suggestItems(earlier.body, menu.items).question ? earlier : last
-    const previous = prior?.origin === "customer" && prior.kind === "text" && !prior.order && !prior.deferred
+    const previous = prior?.origin === "customer" && prior.id > chat.aiAfter && prior.kind === "text" && !prior.order && !prior.deferred
       ? prior.body : undefined
-    const result = analyze(latest.body, latest.kind === "voice", previous, menu.items)
+    let result
+    try { result = analyze(latest.body, latest.kind === "voice", previous, menu.items) }
+    catch (error) {
+      if (error instanceof InputError) return stop("Falha na análise. Confira a mensagem com o cliente")
+      throw error
+    }
     const plan = await planCart(tx, result, menu, guide?.cart)
     const key = [messageId, version, menuVersion, stockVersion].join(":")
     if (input.apply) {
@@ -61,7 +72,15 @@ export async function simulateAssistance(input: Request, actor: string) {
       return { ok: true }
     }
     const { usage, ...analysis } = result
-    const budget = await recordEstimate(tx, key, usage, limit)
+    let budget
+    try { budget = await recordEstimate(tx, key, usage, limit) }
+    catch (error) {
+      if (error instanceof BudgetExceeded) return stop(error.message)
+      throw error
+    }
+    if (analysis.action === "handoff") return stop("Mensagem requer atendimento humano")
+    if (analysis.action === "clarify" && (chat.mode === "automatic" || !analysis.proposal.rows.length))
+      return stop(analysis.proposal.warnings[0] ?? "Confirme a intenção do cliente")
     return { ...analysis, preview: plan?.preview, audioSeconds: usage.audioSeconds, budget }
   })
 }

@@ -20,7 +20,7 @@ const action = z.discriminatedUnion("action", [
     kind: z.enum(["text", "photo", "voice", "location"]).default("text"),
     body: z.string().trim().min(1).max(1000).refine(s => !s.includes("\0") && Buffer.from(s).toString() === s) }),
   z.strictObject({ action: z.literal("assign"), ...control, login: z.string().regex(/^[a-z0-9._-]{2,32}$/) }),
-  z.strictObject({ action: z.enum(["take", "release", "automatic", "disconnect", "reconnect", "replay"]), ...control }),
+  z.strictObject({ action: z.enum(["take", "release", "automatic", "resumeAi", "disconnect", "reconnect", "replay"]), ...control }),
 ])
 export type ChatCommand = Exclude<z.infer<typeof action>, { action: "start" }>
 
@@ -35,10 +35,12 @@ export function registerMessaging(app: Api) {
     const { actor, access } = inboxAccess(c)
     if (!access["orders.create"] || !access["messaging.reply"]) forbidden()
     const input = parse(z.strictObject({
+      failure: z.enum(["timeout", "limited"]).optional(),
       ...control, messageId: key, menuVersion: version, stockVersion: version, consent: z.literal(true), apply: z.literal(true).optional(),
     }), await readJson(c), "Autorize a análise da mensagem atual.")
+    if (input.failure && (input.apply || !access["messaging.recover"])) forbidden()
     const result = await simulateAssistance(input, actor)
-    if (input.apply) ordersChanged()
+    if (input.apply || "paused" in result) ordersChanged()
     return c.json(result)
   })
   app.get("/api/messaging", async c => {
@@ -62,6 +64,7 @@ export function registerMessaging(app: Api) {
     if (input.action === "start") await startSimulation()
     else {
       if (input.action === "assign" && !access["messaging.assign"]) forbidden()
+      if (input.action === "resumeAi" && !access["orders.create"]) forbidden()
       if (input.action === "automatic" && !access["messaging.automate"]) forbidden()
       if (["disconnect", "reconnect", "replay"].includes(input.action) && !access["messaging.recover"]) forbidden()
       if (["switch", "outcome", "retry", "deliver", "read"].includes(input.action) && !access["messaging.automate"]) forbidden()
