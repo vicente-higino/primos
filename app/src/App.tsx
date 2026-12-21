@@ -1,3 +1,4 @@
+import Messaging from "./Messaging"
 import CustomerBook from "./CustomerBook"
 import { OrderCorrection, type CorrectionAction, type Correct } from "./OrderCorrection"
 import { nextLabel, rememberMode, sameAddress, savedAddress, type Customer, type Address } from "./customers"
@@ -56,7 +57,7 @@ function createLocalId(): string {
 const channels = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk"] as const
 const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
 // Addresses of the workspace views, as in #/caixa.
-const viewPaths = { screens: "telas", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", manager: "gestao" } as const
+const viewPaths = { screens: "telas", messaging: "whatsapp", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", manager: "gestao" } as const
 
 function App() {
   const [paired, setPaired] = useState(hasDeviceToken)
@@ -154,6 +155,7 @@ function Workspace() {
   const cashier = access["cash.operate"] || access["cash.allShifts"]
   const views = ([
     access["orders.view"] && { view: "orders", label: "Pedidos" },
+    demo && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp" },
     !access["orders.view"] && access["delivery.own"] && { view: "courier", label: "Minhas entregas" },
     access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && { view: "kitchen", label: "Cozinha" },
     access["orders.view"] && { view: "delivery", label: "Entregas" },
@@ -377,7 +379,9 @@ function Workspace() {
         {doneMessage && <Notice severity="success">{doneMessage}</Notice>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
-        {dispatch || activeView === "delivery"
+        {activeView === "messaging" && demo && !terminal && access["messaging.view"]
+          ? <Messaging reply={access["messaging.reply"]} newId={createLocalId} />
+          : dispatch || activeView === "delivery"
           ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} access={access} areas={!terminal && access["delivery.areas"]}
               receive={!dispatch && cashier ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
           : !terminal && access["stock.manage"] && activeView === "stock"
