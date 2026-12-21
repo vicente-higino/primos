@@ -43,7 +43,7 @@ export default function PrinterEditor({ data, printer, close, busy, error, submi
       <Field label="Nome da impressora" value={form.name} input={{ maxLength: 48 }} onChange={e => patch({ name: e.target.value })} />
       <ChoiceGroup label="Funcionamento" options={[["on", "Ativa"], ["off", "Pausada"]]} value={form.enabled ? "on" : "off"}
         change={value => patch({ enabled: value === "on" })} />
-      <PrinterDestination target={form.target} original={saved.target} local={data.localSetup} change={target => patch({ target })} />
+      <PrinterDestination target={form.target} original={saved.target} local={data.localSetup} agents={data.agents} change={target => patch({ target })} />
       {form.target === "virtual" && <ChoiceGroup label="Simulação" value={form.simulation} options={simulations}
         change={simulation => patch({ simulation })} />}
       <div>
@@ -80,7 +80,7 @@ export default function PrinterEditor({ data, printer, close, busy, error, submi
     </div>
     <footer className="sticky bottom-0 border-t border-rule bg-white p-4">
       {error && submitted === form && <Notice severity="error">{error}</Notice>}
-      <Button variant="contained" color="success" className="min-h-12 w-full" disabled={busy || !form.name.trim() || form.target === "windows:" || (form.target.startsWith("tcp:") && !privateIPv4(form.target.slice(4)))}
+      <Button variant="contained" color="success" className="min-h-12 w-full" disabled={busy || !form.name.trim() || ["windows:", "agent:"].includes(form.target) || (form.target.startsWith("tcp:") && !privateIPv4(form.target.slice(4)))}
         onClick={save}>{busy ? "Salvando…" : "Salvar impressora"}</Button>
     </footer>
   </Modal>

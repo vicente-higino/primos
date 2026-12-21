@@ -1,0 +1,185 @@
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { once } from "node:events"
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { createServer } from "node:http"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import test from "node:test"
+import { getRequestListener } from "@hono/node-server"
+import { db } from "../server/db.ts"
+import { signIn } from "../server/access.ts"
+import { createApp } from "../server/http/app.ts"
+import { manage, roleByName } from "../server/manager.ts"
+import { waits } from "../server/printing/agents.ts"
+import { processOne } from "../server/printing/worker.ts"
+import type { PrintPanel } from "../src/printing.ts"
+import { isolated, manager, setup } from "./operations.ts"
+
+test("agents enroll once, print each slip once, report failures and lose access when removed", { skip: !isolated }, async () => {
+  const app = createApp({ demo: true, tls: false, pairingCode: randomUUID(), checkDatabase: async () => null })
+  const server = createServer(getRequestListener(app.fetch, { overrideGlobalObjects: false }))
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const address = server.address()
+  assert.ok(address && typeof address !== "string")
+  const origin = "http://127.0.0.1:" + address.port
+  const folder = mkdtempSync(join(tmpdir(), "primos agente é "))
+  let agentProcess: ReturnType<typeof spawn> | undefined
+  type Headers = Record<string, string>
+  const post = (path: string, headers: Headers, body: unknown) =>
+    fetch(origin + "/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })
+  async function staff(login: string, secret: string): Promise<Headers> {
+    const session = await signIn(null, login, secret, null)
+    assert.ok(session && "deviceToken" in session)
+    return { authorization: "Bearer " + session.deviceToken, "x-staff-session": session.token }
+  }
+  try {
+    const boss = await staff(manager.login, await setup())
+    const { secret } = await manage({ action: "add", login: "cook", roleId: await roleByName("Cozinha") }, "terminal")
+    const cook = await staff("cook", secret!)
+    const install = { action: "install", id: null, name: "Balcão", server: origin }
+    assert.equal((await post("printers/agents", cook, install)).status, 403)
+    assert.equal((await post("printers/agents", {}, install)).status, 401)
+    for (const bad of ["http://a'; calc", "ftp://a", "http://a/b", "http://u:p@a", "http://$(calc)", ""])
+      assert.equal((await post("printers/agents", boss, { ...install, server: bad })).status, 400, bad)
+    const generate = async (id: number | null = null) => {
+      const response = await post("printers/agents", boss, { ...install, id })
+      assert.equal(response.status, 200)
+      const { installer } = await response.json() as { installer: string }
+      assert.ok(!installer.includes("@@"))
+      return { installer, code: installer.match(/"code":"([\w-]{43})"/)![1] }
+    }
+    const panel = async () => (await (await fetch(origin + "/api/printers", { headers: boss })).json()) as PrintPanel
+    const enroll = (code: string) => post("print-agent/enroll", {}, { code })
+
+    // An expired code never enrolls. A valid one enrolls once, even with simultaneous requests.
+    const first = await generate()
+    assert.equal((await post("printers/agents", boss, { ...install, name: "balcão" })).status, 409)
+    const { id } = (await panel()).agents[0]
+    assert.deepEqual((await panel()).agents, [{ id, name: "Balcão", installed: false, online: false, queues: [] }])
+    await db.printAgent.update({ where: { id }, data: { codeExpiresAt: new Date(0) } })
+    assert.equal((await enroll(first.code)).status, 403)
+    const { code } = await generate(id)
+    assert.equal((await enroll(first.code)).status, 403)
+    const attempts = await Promise.all(Array.from({ length: 5 }, () => enroll(code)))
+    assert.deepEqual(attempts.map(r => r.status).sort(), [201, 403, 403, 403, 403])
+    const { token } = await attempts.find(r => r.status === 201)!.json() as { token: string }
+    const agent = { authorization: "Bearer " + token }
+    for (const path of ["queue", "printers", "orders"])
+      assert.equal((await fetch(origin + "/api/" + path, { headers: agent })).status, 401)
+    assert.equal((await post("print-agent/poll", { authorization: "Bearer " + randomUUID() }, {})).status, 401)
+    assert.ok(!JSON.stringify([await panel(), await db.managementEvent.findMany()]).includes(token))
+
+    // The printer picker accepts only queues this computer reported.
+    waits.poll = 100
+    const call = async (path: string, body: unknown = {}) => (await post("print-agent/" + path, agent, body)).json()
+    assert.deepEqual(await call("poll", { queues: [{ Name: "Térmica", DriverName: "Generic", PortName: "USB001" },
+      { Name: "Microsoft Print to PDF", DriverName: "Microsoft Print To PDF", PortName: "PORTPROMPT:" }] }), { job: null })
+    assert.deepEqual((await panel()).agents[0], { id, name: "Balcão", installed: true, online: true,
+      queues: [{ name: "Térmica", supported: true }, { name: "Microsoft Print to PDF", supported: false }] })
+    const { id: printerId, version, ...settings } = await db.printer.findUniqueOrThrow({ where: { id: 1 } })
+    const save = (target: string) => post("printers", boss, { action: "save", id: printerId, version, settings: { ...settings, target } })
+    for (const target of ["agent:" + id + ":Outra", "agent:999:Térmica", "agent:" + id + ":Microsoft Print to PDF", "agent:0:Térmica"])
+      assert.equal((await save(target)).status, 400, target)
+    const target = "agent:" + id + ":Térmica"
+    assert.equal((await save(target)).status, 200)
+
+    const slip = (to = target) => db.printJob.create({ data: { printerId, kind: "test", target: to, event: randomUUID(), label: "Teste", content: "Feijão" } })
+    const status = async (job: { id: number }) => (await db.printJob.findUniqueOrThrow({ where: { id: job.id } })).status
+    waits.poll = 5000
+    waits.take = 600
+
+    // The offer carries no slip, and only one take gets it.
+    const printed = await slip()
+    const waiting = call("poll")
+    await new Promise(resolve => setTimeout(resolve, 200))
+    const working = processOne()
+    const { job } = await waiting
+    assert.match(job, /^[0-9a-f-]{36}$/)
+    const takes = await Promise.all([call("jobs/" + job + "/take"), call("jobs/" + job + "/take")])
+    assert.deepEqual(takes.filter(t => t.payload).map(t => JSON.parse(t.payload)), [{ queue: "Térmica", slips: ["Feijão"], large: false }])
+    assert.equal(await status(printed), "sending")
+    assert.deepEqual(await call("jobs/" + job + "/result", { result: "sent" }), { ok: true })
+    await working
+    assert.equal(await status(printed), "sent")
+    assert.deepEqual(await call("jobs/" + job + "/result", { result: "sent" }), { ok: false })
+
+    // Nobody took the slip: safe to retry. Taken without an answer: a person checks the paper.
+    const ignored = await slip()
+    const offered = call("poll")
+    await processOne()
+    const { job: lost } = await offered
+    assert.equal(await status(ignored), "retry")
+    assert.deepEqual(await call("jobs/" + lost + "/take"), { payload: null })
+    waits.print = 300
+    await db.printJob.update({ where: { id: ignored.id }, data: { availableAt: new Date(0) } })
+    const again = processOne()
+    const { job: silent } = await call("poll")
+    assert.ok((await call("jobs/" + silent + "/take")).payload)
+    await again
+    assert.equal(await status(ignored), "uncertain")
+    waits.print = 45_000
+    waits.take = 8000
+
+    // The real installer and agent, when Windows PowerShell is available. Only the last step, the print, is replaced.
+    if (process.platform === "win32") {
+      const { installer } = await generate(id)
+      const setupFile = join(folder, "Primos & Impressora.cmd")
+      writeFileSync(setupFile, installer)
+      const env = { ...process.env, PRIMOS_AGENT_DIR: folder }
+      const installing = spawn(process.env.ComSpec!, ["/d", "/s", "/c", `""${setupFile}""`],
+        { env, windowsHide: true, windowsVerbatimArguments: true })
+      let output = ""
+      installing.stdout.on("data", chunk => { output += chunk })
+      installing.stderr.on("data", chunk => { output += chunk })
+      await once(installing, "close")
+      assert.match(output, /Pronto\./, output)
+      assert.equal((await post("print-agent/poll", agent, {})).status, 401, "reinstalling replaces the old credential")
+      const config = readFileSync(join(folder, "config.json"), "utf8")
+      const row = await db.printAgent.findUniqueOrThrow({ where: { id } })
+      assert.ok(row.tokenHash && !config.includes(row.tokenHash) && /"token":\s+"[0-9a-f]{200,}"/i.test(config))
+      copyFileSync(join(folder, "imprimir.ps1"), join(folder, "real.ps1"))
+      writeFileSync(join(folder, "imprimir.ps1"), "\ufeff[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)\r\n"
+        + "[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'saida.json'), [Console]::In.ReadToEnd())\r\nexit 0\r\n")
+      agentProcess = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", join(folder, "agente.ps1")],
+        { windowsHide: true, stdio: "ignore" })
+      for (let i = 0; i < 100 && !(await panel()).agents[0].online; i++) await new Promise(resolve => setTimeout(resolve, 200))
+      assert.equal((await panel()).agents[0].online, true)
+      const real = await slip()
+      await processOne()
+      assert.equal(await status(real), "sent")
+      assert.deepEqual(JSON.parse(readFileSync(join(folder, "saida.json"), "utf8")), { queue: "Térmica", slips: ["Feijão"], large: false })
+      // The real print script refuses a queue this Windows does not have, before anything is spooled.
+      copyFileSync(join(folder, "real.ps1"), join(folder, "imprimir.ps1"))
+      const missing = await slip()
+      await processOne()
+      const refused = await db.printJob.findUniqueOrThrow({ where: { id: missing.id } })
+      assert.equal(refused.status, "retry")
+      assert.match(refused.note, /incompatível no outro computador/)
+      await db.printJob.update({ where: { id: missing.id }, data: { status: "dismissed" } })
+      assert.ok(!readFileSync(join(folder, "agente.log"), "utf8").includes("Feij"))
+    }
+
+    // Removal cuts access at once. Its printer reports a confirmed failure and can still be paused.
+    assert.equal((await post("printers/agents", cook, { action: "remove", id })).status, 403)
+    assert.equal((await post("printers/agents", boss, { action: "remove", id })).status, 200)
+    assert.equal((await post("printers/agents", boss, { action: "remove", id })).status, 409)
+    assert.equal((await post("print-agent/poll", agent, {})).status, 401)
+    const orphan = await slip()
+    await processOne()
+    assert.equal(await status(orphan), "retry")
+    const current = await db.printer.findUniqueOrThrow({ where: { id: 1 } })
+    assert.equal((await post("printers", boss, { action: "save", id: 1, version: current.version, settings: { ...settings, target, enabled: false } })).status, 200)
+    const actions = (await db.managementEvent.findMany()).map(e => e.action)
+    for (const action of ["Instalador de impressão gerado", "Computador de impressão conectado", "Computador de impressão removido"])
+      assert.ok(actions.includes(action), action)
+  } finally {
+    agentProcess?.kill()
+    server.closeAllConnections()
+    server.close()
+    await db.$disconnect()
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  }
+})

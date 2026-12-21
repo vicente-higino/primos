@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 $job = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $queue = Get-Printer | Where-Object { $_.Name -ceq $job.queue }
 if (!$queue -or $queue.DriverName -match 'pdf|xps|onenote|\bfax\b' -or $queue.PortName -match '^(file|portprompt|nul):?$') { exit 2 }
+# Do not spool to an unplugged printer: the slip would come out later, after a retry or a backup already printed it.
+if ("$($queue.PrinterStatus)" -match 'Offline') { exit 3 }
 Add-Type -AssemblyName System.Drawing
 $document = [System.Drawing.Printing.PrintDocument]::new()
 $document.PrinterSettings.PrinterName = $job.queue

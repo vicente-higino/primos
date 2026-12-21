@@ -1,4 +1,5 @@
-import { privateIPv4 } from "../../src/printing.ts"
+import { agentTarget, privateIPv4 } from "../../src/printing.ts"
+import { sendToAgent } from "./agents.ts"
 import { spawn } from "node:child_process"
 import { createConnection } from "node:net"
 import { fileURLToPath } from "node:url"
@@ -9,7 +10,9 @@ const unknown: Outcome = { status: "uncertain", note: "Confirme no papel antes d
 const failed = (note: string): Outcome => ({ status: "failed", note })
 const sent: Outcome = { status: "sent", note: "Envio concluído. Papel não confirmado." }
 
-export function validTarget(value: string) {
+export function validTarget(value: string): boolean {
+  const remote = agentTarget(value)
+  if (remote) return validTarget("windows:" + remote.queue)
   return value === "virtual" || (value.startsWith("tcp:") && privateIPv4(value.slice(4))) ||
     (/^windows:[^\p{Cc}]{1,150}$/u.test(value) && !/pdf|xps|onenote|\bfax\b/i.test(value))
 }
@@ -69,7 +72,8 @@ function windows(queue: string, slips: string[], large: boolean): Promise<Outcom
     child.once("error", () => { clearTimeout(timer); resolve(failed("Serviço Windows indisponível.")) })
     child.once("close", code => {
       clearTimeout(timer)
-      resolve(code === 0 ? sent : code === 2 ? failed("Fila ou papel incompatível no Windows.") : unknown)
+      resolve(code === 0 ? sent : code === 2 ? failed("Fila ou papel incompatível no Windows.")
+        : code === 3 ? failed("Impressora desligada ou desconectada.") : unknown)
     })
     child.stdin.on("error", () => { /* use the process result */ })
     child.stdin.end(JSON.stringify({ queue, slips, large }))
@@ -77,7 +81,8 @@ function windows(queue: string, slips: string[], large: boolean): Promise<Outcom
 }
 
 export async function sendToPrinter(printer: Printer, content: string): Promise<Outcome> {
-  if (!validTarget(printer.target) || (printer.target !== "virtual" && process.env.PRIMOS_TEST === "1")) return failed("Destino não autorizado no servidor.")
+  const remote = agentTarget(printer.target)
+  if (!validTarget(printer.target) || (printer.target !== "virtual" && !remote && process.env.PRIMOS_TEST === "1")) return failed("Destino não autorizado no servidor.")
   const slips = formatSlip(content, printer)
   if (printer.target === "virtual") {
     switch (printer.simulation) {
@@ -88,6 +93,7 @@ export async function sendToPrinter(printer: Printer, content: string): Promise<
       default: return { status: "captured", note: "Impressora virtual · sem papel físico.", output: slips.join("\n---\n") }
     }
   }
+  if (remote) return sendToAgent(remote.id, { queue: remote.queue, slips, large: printer.large })
   if (printer.target.startsWith("windows:")) {
     if (process.platform !== "win32") return failed("A fila exige um servidor Windows.")
     return windows(printer.target.slice(8), slips, printer.large)

@@ -25,6 +25,7 @@ import { startReplies } from "../messaging/replies.ts"
 import { registerGuide } from "./guide.ts"
 import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
+import { registerAgentAccess, registerPrintAgents } from "./printAgents.ts"
 import { registerPrinters } from "./printers.ts"
 import { registerQueue } from "./queue.ts"
 import { registerSettings } from "./settings.ts"
@@ -45,6 +46,7 @@ const duplicates = new Map([
   ["/api/orders", "An order with this id or number already exists"],
   ["/api/inventory", "Cadastro já existente."],
   ["/api/delivery", "Motoboy já cadastrado."],
+  ["/api/printers/agents", "Já existe um computador com este nome."],
   ["/api/printers", "Nome de impressora ou solicitação já registrada."],
   ["/api/cash", "Caixa já aberto ou pagamento já registrado."],
 ])
@@ -101,6 +103,7 @@ export function createApp(options: {
     return c.json({ ok: true, database: "connected", demo: options.demo, terminals })
   })
   registerBaseMap(app)
+  registerAgentAccess(app)
   const pairing = pairingHolder(options.pairingCode)
   registerAccess(app, pairing)
   // Hono otherwise maps HEAD to GET, including the long-lived stream.
@@ -124,6 +127,7 @@ export function createApp(options: {
   registerOrders(app, options.demo)
   registerSettlement(app)
   registerPrinters(app)
+  registerPrintAgents(app)
   registerManagement(app, options.demo, pairing)
   registerSettings(app, options.demo)
   return app

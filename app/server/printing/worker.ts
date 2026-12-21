@@ -1,5 +1,6 @@
 import { db } from "../db.ts"
 import { sendToPrinter, type Outcome } from "./adapters.ts"
+import { closeAgents, openAgents } from "./agents.ts"
 import type { PrintJob, Printer } from "../../generated/prisma/client.ts"
 
 const waiting = ["pending", "retry"]
@@ -71,6 +72,7 @@ let recovery = 0
 export function startPrinting() {
   if (timer) return
   stopping = false
+  openAgents()
   async function drain() {
     while (!stopping && await processOne()) { /* drain ready jobs without delaying the next ticket */ }
   }
@@ -92,6 +94,7 @@ export function startPrinting() {
 
 export function stopPrinting() {
   stopping = true
+  closeAgents()
   clearTimeout(timer)
   timer = undefined
 }

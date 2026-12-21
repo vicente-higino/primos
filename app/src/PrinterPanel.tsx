@@ -5,6 +5,7 @@ import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal } fro
 import { targetName, printStates, type PrinterConfig, type PrintPanel, type QueueEntry } from "./printing"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow } from "./styles"
+import PrintAgents from "./PrintAgents"
 import PrinterEditor from "./PrinterEditor"
 
 const endpoint = "/api/printers"
@@ -85,7 +86,7 @@ function JobDialog({ job, data, busy, error, close, submit }: {
       <b>{actionNames[action]}</b>
       {needsDestination && (active.length ? <ChoiceGroup label="Destino da via" maxButtons={6}
         value={String(destination)} change={value => select(Number(value))}
-        options={active.map(p => [String(p.id), p.name + " · " + targetName(p.target)])} />
+        options={active.map(p => [String(p.id), p.name + " · " + targetName(p.target, data.agents)])} />
         : <Notice severity="warning">Ative uma impressora antes de continuar.</Notice>)}
       <Field label="Motivo" value={reason} input={{ maxLength: 120 }} onChange={e => setReason(e.target.value)} />
       {error && <Notice severity="error">{error}</Notice>}
@@ -153,7 +154,7 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
       </div>
       {data.printers.map(p => <div key={p.id} className={managementRow}>
         <div className="mr-auto"><b>{p.name}</b> · {p.enabled ? "Ativa" : "Pausada"}
-          <small>{targetName(p.target)} · {p.width} mm · {p.copies} {p.copies === 1 ? "via" : "vias"}{p.id === 1 ? " · Padrão" : ""}</small>
+          <small>{targetName(p.target, data.agents)} · {p.width} mm · {p.copies} {p.copies === 1 ? "via" : "vias"}{p.id === 1 ? " · Padrão" : ""}</small>
           {p.target === "virtual" && p.simulation !== "normal" && <b className="text-warning">Simulação de falha ativa</b>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -164,6 +165,7 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
       </div>)}
       <small>Protótipo · Virtual guarda a via sem imprimir em papel. Em impressoras físicas, o envio não confirma a saída do papel.</small>
     </div>
+    <PrintAgents data={data} reload={() => update(n => n + 1)} />
     <div className={managementPanel}>
       <h2 className="mb-3 text-xl font-bold">Fila de impressão</h2>
       <FilterGroup label="Filtrar impressões" className="mb-3">

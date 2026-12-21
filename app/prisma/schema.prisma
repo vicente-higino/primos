@@ -668,6 +668,16 @@ model Printer {
   jobs PrintJob[]
 }
 
+model PrintAgent {
+  id Int @id @default(autoincrement())
+  name String @unique
+  codeHash String? @unique
+  codeExpiresAt DateTime? @db.Timestamptz(3)
+  tokenHash String? @unique
+  queues Json @default("[]")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
 model PrintJob {
   id Int @id @default(autoincrement())
   event String

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import Button from "@mui/material/Button"
 import { request } from "./api"
-import { privateIPv4, targetName, type WindowsQueue } from "./printing"
+import { privateIPv4, targetName, type PrintAgent, type WindowsQueue } from "./printing"
 import { ChoiceGroup, Field } from "./ui"
 
 function WindowsPrinters({ target, change }: { target: string; change: (value: string) => void }) {
@@ -56,15 +56,28 @@ function NetworkPrinter({ ip, change }: { ip: string; change: (value: string) =>
   </div>
 }
 
-type Props = { target: string; original: string; local: boolean; change: (value: string) => void }
-export default function PrinterDestination({ target, original, local, change }: Props) {
-  const mode = target.startsWith("windows:") ? "windows:" : target.startsWith("tcp:") ? "tcp:" : "virtual"
-  if (!local) return <div><b>{targetName(target)}</b><p>Para alterar o destino, abra o Primos no computador do servidor.</p></div>
+function AgentPrinters({ target, agents, change }: { target: string; agents: PrintAgent[]; change: (value: string) => void }) {
+  const options = agents.filter(a => a.installed).flatMap(a => a.queues.map(q => ["agent:" + a.id + ":" + q.name, q.name,
+    { disabled: !q.supported, detail: a.name + (!q.supported ? " · Incompatível" : a.online ? "" : " · Sem conexão") }] as const))
+  const missing = target !== "agent:" && !options.some(([value]) => value === target)
+  return <div className="grid min-w-0 gap-2">
+    {options.length > 0 && <ChoiceGroup label="Impressoras dos outros computadores" maxButtons={6}
+      value={missing || target === "agent:" ? "" : target} change={change} options={options} />}
+    {missing ? <p role="status" className="text-sm">Impressora indisponível · {targetName(target, agents)}</p>
+      : !options.length && <p role="status" className="text-sm">Nenhum computador conectado. Use Conectar computador na tela Impressoras.</p>}
+  </div>
+}
+
+type Props = { target: string; original: string; local: boolean; agents: PrintAgent[]; change: (value: string) => void }
+export default function PrinterDestination({ target, original, local, agents, change }: Props) {
+  const mode = target.startsWith("windows:") ? "windows:" : target.startsWith("tcp:") ? "tcp:" : target.startsWith("agent:") ? "agent:" : "virtual"
+  if (!local) return <div><b>{targetName(target, agents)}</b><p>Para alterar o destino, abra o Primos no computador do servidor.</p></div>
   return <div className="grid min-w-0 gap-3">
-    <ChoiceGroup label="Destino" value={mode} options={[["virtual", "Virtual"], ["windows:", "Windows"], ["tcp:", "Rede por IP"]]}
+    <ChoiceGroup label="Destino" value={mode} options={[["virtual", "Virtual"], ["windows:", "Windows"], ["agent:", "Outro PC"], ["tcp:", "Rede por IP"]]}
       change={value => { if (value !== mode) change(original.startsWith(value) ? original : value) }}
       hint={mode === "virtual" ? "Simula a impressão no servidor." : "Confirme o destino antes de enviar dados de clientes."} />
     {mode === "windows:" && <WindowsPrinters target={target} change={change} />}
+    {mode === "agent:" && <AgentPrinters target={target} agents={agents} change={change} />}
     {mode === "tcp:" && <NetworkPrinter ip={target.slice(4)} change={change} />}
   </div>
 }

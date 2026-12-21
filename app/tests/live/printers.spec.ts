@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { expect, test, type Locator } from "@playwright/test"
 import { signIn } from "./session"
 
@@ -92,4 +93,70 @@ test("select a Windows queue and persist a LAN printer without restarting", asyn
   await tap(button("Configurar " + name))
   await expect(field).toHaveValue(ip)
   await tap(button("Fechar"))
+})
+
+test("connect another computer, choose its printer and remove it", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page)
+  const pc = "PC " + info.project.name
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const button = (name: string, scope = page.locator("body")) => scope.getByRole("button", { name, exact: true })
+  const dialog = page.getByRole("dialog")
+  await tap(button("Gestão"))
+  await tap(button("Impressoras"))
+  const panel = page.getByRole("region", { name: "Computadores com impressora" })
+  await tap(button("Conectar computador", panel))
+  await dialog.getByLabel("Nome do computador").fill(pc)
+  const server = dialog.getByLabel("Endereço do servidor")
+  await expect(server).toHaveValue(/^http:\/\/[\d.]+:5298$/)
+  await server.fill("servidor sem endereço")
+  await tap(button("Baixar instalador", dialog))
+  await expect(dialog.getByText("Confira o nome e o endereço do servidor.")).toBeVisible()
+  await server.fill("http://192.168.0.10:3001/")
+  await page.screenshot({ path: info.outputPath("agent-install.png") })
+  const [file] = await Promise.all([page.waitForEvent("download"), tap(button("Baixar instalador", dialog))])
+  expect(file.suggestedFilename()).toBe("Primos-Impressora.cmd")
+  const installer = readFileSync(await file.path(), "utf8")
+  expect(installer).toContain("$server = 'http://192.168.0.10:3001'")
+  await expect(dialog.getByText(/Vale por 30 minutos/)).toBeVisible()
+  await page.screenshot({ path: info.outputPath("agent-ready.png") })
+  await tap(button("Concluir", dialog))
+  await expect(panel.getByText("Aguardando instalação")).toBeVisible()
+
+  // Stand in for the program on the other computer.
+  const code = installer.match(/"code":"([\w-]{43})"/)![1]
+  const { token } = await (await page.request.post("/api/print-agent/enroll", { data: { code } })).json()
+  const poll = page.request.post("/api/print-agent/poll", { headers: { authorization: "Bearer " + token }, timeout: 60000,
+    data: { queues: [{ Name: "Térmica USB", DriverName: "Generic", PortName: "USB001" }] } }).catch(() => undefined)
+  await expect(panel.getByText("Conectado", { exact: true })).toBeVisible()
+  await expect(panel.getByText("Térmica USB")).toBeVisible()
+
+  await tap(button("Nova impressora"))
+  const name = "Balcão " + info.project.name
+  await dialog.getByLabel("Nome da impressora").fill(name)
+  await tap(button("Outro PC", dialog))
+  await expect(button("Salvar impressora", dialog)).toBeDisabled()
+  await tap(dialog.getByRole("button", { name: /^Térmica USB/ }))
+  await page.screenshot({ path: info.outputPath("agent-destination.png") })
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await tap(button("Salvar impressora", dialog))
+  await expect(dialog).toHaveCount(0)
+  const list = page.getByRole("region", { name: "Impressoras e fila" })
+  await expect(list.getByText(pc + " · Térmica USB · 80 mm · 1 via")).toBeVisible()
+  for (const label of ["Conectar computador", "Reinstalar " + pc, "Remover " + pc]) {
+    const box = (await button(label).boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(48)
+    expect(box.width).toBeGreaterThanOrEqual(48)
+  }
+  await panel.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath("agent-list.png") })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  await tap(button("Remover " + pc))
+  await expect(dialog.getByText("Deixam de imprimir: " + name + ".")).toBeVisible()
+  await tap(button("Remover computador", dialog))
+  await expect(panel.getByText(pc)).toHaveCount(0)
+  await expect(list.getByText(name, { exact: true }).locator("..")).toContainText("PC removido · Térmica USB")
+  await poll
+  const saved = await (await page.request.get("/api/printers", { headers })).json()
+  expect(saved.agents).toEqual([])
 })

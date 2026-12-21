@@ -1,6 +1,15 @@
 import type { Station } from "./domain.ts"
 
-export const targetName = (target: string) => target === "virtual" ? "Virtual" : target.replace("tcp:", "Rede · ").replace("windows:", "Windows · ")
+/** A USB printer on another computer: "agent:<PrintAgent id>:<Windows queue>". */
+export function agentTarget(target: string) {
+  const [, id, queue] = /^agent:([1-9]\d{0,8}):(.*)$/s.exec(target) ?? []
+  return id ? { id: Number(id), queue } : null
+}
+export function targetName(target: string, agents: PrintAgent[] = []) {
+  const remote = agentTarget(target)
+  if (remote) return (agents.find(a => a.id === remote.id)?.name ?? "PC removido") + " · " + remote.queue
+  return target === "virtual" ? "Virtual" : target.replace("tcp:", "Rede · ").replace("windows:", "Windows · ")
+}
 export const triggers = ["kitchen", "addition", "correction", "cancel", "packing", "receipt", "refund", "delivery", "closing"] as const
 export type Trigger = typeof triggers[number]
 export const printLabels = {
@@ -31,7 +40,12 @@ export function privateIPv4(ip: string) {
 }
 
 export type WindowsQueue = { name: string; supported: boolean }
+/** installed: the agent enrolled with its installer at least once. online: it is waiting for jobs now. */
+export type PrintAgent = { id: number; name: string; installed: boolean; online: boolean; queues: WindowsQueue[] }
 export type PrintPanel = {
+  agents: PrintAgent[]
+  /** Private IPv4 addresses of the server, for the installer. */
+  addresses: string[]
   localSetup: boolean
   printers: PrinterConfig[]; jobs: QueueEntry[]; problems: number; pending: number; more: boolean
 }

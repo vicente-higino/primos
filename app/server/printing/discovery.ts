@@ -3,7 +3,7 @@ import { promisify } from "node:util"
 import { z } from "zod"
 import { type WindowsQueue } from "../../src/printing.ts"
 
-const list = z.array(z.object({ Name: z.string(), DriverName: z.string(), PortName: z.string() }))
+export const queueList = z.array(z.object({ Name: z.string(), DriverName: z.string(), PortName: z.string() }))
 const script = [
   "$ErrorActionPreference = 'Stop'",
   "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
@@ -12,7 +12,11 @@ const script = [
 ].join("; ")
 
 export function parseQueues(json: string): WindowsQueue[] {
-  return list.parse(JSON.parse(json)).filter(q => /^[^\p{Cc}]{1,150}$/u.test(q.Name)).map(q => ({
+  return usableQueues(queueList.parse(JSON.parse(json)))
+}
+
+export function usableQueues(rows: z.infer<typeof queueList>): WindowsQueue[] {
+  return rows.filter(q => /^[^\p{Cc}]{1,150}$/u.test(q.Name)).map(q => ({
     name: q.Name,
     supported: !/pdf|xps|onenote|\bfax\b/i.test(q.Name + " " + q.DriverName)
       && !/^(file|portprompt|nul):?$/i.test(q.PortName),

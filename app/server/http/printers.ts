@@ -1,9 +1,10 @@
 import { z } from "zod"
 import { db } from "../db.ts"
 import { installedPrinters } from "../printing/discovery.ts"
-import { privateIPv4, simulations, triggers } from "../../src/printing.ts"
+import { agentTarget, privateIPv4, simulations, triggers } from "../../src/printing.ts"
 import { sendTcp, validTarget, formatSlip } from "../printing/adapters.ts"
 import { pendingStates } from "../printing/worker.ts"
+import { lanAddresses, printAgents } from "./printAgents.ts"
 import { cursor, key, station, version } from "./common.ts"
 import { InputError, loopbackHosts, peer, operator, parse, readJson, type Api } from "./context.ts"
 
@@ -11,7 +12,7 @@ const settings = z.strictObject({
   name: z.string().trim().min(1).max(48), enabled: z.boolean(), width: z.union([z.literal(58), z.literal(80)]),
   copies: z.int().min(1).max(3), large: z.boolean(), cut: z.boolean(), spacing: z.int().min(0).max(1),
   backupId: key.nullable(), simulation: z.enum(simulations),
-  target: z.string().max(158).refine(validTarget),
+  target: z.string().max(175).refine(validTarget),
   stations: z.array(station).max(6), triggers: z.array(z.enum(triggers)).max(triggers.length),
 })
 const job = { id: key, updatedAt: z.iso.datetime(), requestId: z.uuid(), reason: z.string().trim().min(1).max(120) }
@@ -58,7 +59,8 @@ export function registerPrinters(app: Api) {
     operator(c, "printers.manage", true)
     const { filter, before } = parse(query, c.req.query())
     const states = filter === "problems" ? problems : filter === "pending" ? pendingStates : undefined
-    const [printers, jobs, pending, attention] = await Promise.all([
+    const [agents, printers, jobs, pending, attention] = await Promise.all([
+      printAgents(),
       db.printer.findMany({ orderBy: { id: "asc" } }),
       db.printJob.findMany({ where: { id: before ? { lt: before } : undefined, status: states ? { in: states } : undefined },
         select: { id: true, printerId: true, target: true, status: true, attempts: true, label: true, note: true, createdAt: true, updatedAt: true },
@@ -66,7 +68,7 @@ export function registerPrinters(app: Api) {
       db.printJob.count({ where: { status: { in: pendingStates } } }),
       db.printJob.count({ where: { status: { in: problems } } }),
     ])
-    return c.json({ printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, localSetup: loopbackHosts.has(peer(c)) })
+    return c.json({ agents, addresses: lanAddresses(), printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, localSetup: loopbackHosts.has(peer(c)) })
   })
   app.get("/api/printers/jobs/:id", async c => {
     operator(c, "printers.manage", true)
@@ -85,6 +87,15 @@ export function registerPrinters(app: Api) {
       const previous = body.id && await db.printer.findUnique({ where: { id: body.id } })
       if ((!previous || previous.target !== target) && !(await queues()).some(q => q.supported && q.name === target.slice(8)))
         throw new InputError("Selecione uma impressora instalada e compatível no servidor.", 400)
+    }
+    // Same for a printer on another computer: check a new choice, but let a removed computer's printer be paused.
+    if (local && body.action === "save") {
+      const { target } = body.settings
+      const remote = agentTarget(target)
+      const previous = remote && body.id && await db.printer.findUnique({ where: { id: body.id } })
+      if (remote && (!previous || previous.target !== target) && !(await printAgents())
+        .some(a => a.id === remote.id && a.installed && a.queues.some(q => q.supported && q.name === remote.queue)))
+        throw new InputError("Selecione uma impressora compatível de um computador conectado.", 400)
     }
     const result = await db.$transaction(async tx => {
       const audit = (target: string, detail: string) => tx.managementEvent.create({ data: {
