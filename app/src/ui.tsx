@@ -111,7 +111,7 @@ export function SelectField({ label, hint, action, className, id, children, ...p
   </FieldShell>
 }
 
-/** Full-height centred layout for pairing, sign-in and loading screens. */
+/** Full-height centred layout for first run, sign-in and loading screens. */
 export function ScreenCard({ children, header }: { children: ReactNode, header?: ReactNode }) {
   return <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center bg-white p-[clamp(14px,4vw,28px)] short:items-start">
     <section className="w-[min(100%,420px)] min-w-0">

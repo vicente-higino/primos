@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import test from "node:test"
-import { audit, isolated, manager, sale, setup } from "./operations.ts"
+import { enroll, audit, isolated, manager, sale, setup } from "./operations.ts"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { saveOrder } from "../server/orders.ts"
@@ -57,21 +56,15 @@ test("orders paid when placed: receipt in the open shift, cash rules, rollback a
     await assert.rejects(recordCash({ action: "pay", shiftId: 1, method: "pix", orderId: pix.id, revision: 0 }, manager, audit.deviceId), /já pago/)
 
     // HTTP: a Delivery terminal records Pix as paid. Cash is refused without drawer access; the Totem cannot pay.
-    const pairingCode = randomUUID()
-    const app = createApp({ demo: true, tls: true, pairingCode,
+    const app = createApp({ demo: true, tls: true,
       checkDatabase: async () => undefined })
     const post = (path: string, headers: Record<string, string>, body: unknown) =>
       app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })
-    async function pair(terminal: string) {
-      const res = await post("pair", {}, { pairingCode, terminal })
-      assert.equal(res.status, 201)
-      return { authorization: "Bearer " + (await res.json()).token }
-    }
     // An employee who takes and dispatches orders but has no drawer access.
     const { id: roleId } = await db.role.create({ data: { name: "Despacho teste", nameKey: "despacho teste",
       permissions: ["orders.view", "orders.create", "delivery.dispatch"] } })
     const { secret: dispatchSecret } = await manage({ action: "add", login: "despacho", roleId }, "terminal")
-    const device = await pair("Delivery")
+    const device = await enroll({ terminal: "Delivery" })
     for (const [login, password, cashOk] of [["despacho", dispatchSecret!, false], [manager.login, secret, true]] as const) {
       const session = await post("session", device, { login, secret: password })
       assert.equal(session.status, 200, login)
@@ -82,7 +75,7 @@ test("orders paid when placed: receipt in the open shift, cash rules, rollback a
       const paidCash = await post("orders", staff, await order({ payment: { method: "cash", tendered: "" } }))
       assert.equal(paidCash.status, cashOk ? 201 : 403, login)
     }
-    const kiosk = await pair("Kiosk")
+    const kiosk = await enroll({ terminal: "Kiosk" })
     assert.equal((await post("orders", kiosk, { ...await sale(), source: "Kiosk", payment: { method: "pix", tendered: "" } })).status, 403)
     // No open drawer: the order is refused rather than saved unpaid.
     await db.cashShift.update({ where: { id: 1 }, data: { closedAt: new Date(), closedBy: manager.login, counted: 0, expected: 0 } })

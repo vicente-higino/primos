@@ -115,7 +115,7 @@ const detailed = { ...include, delivery: deliveryDetails, corrections: { orderBy
     select: { toStatus: true, changedAt: true } } } satisfies Prisma.OrderInclude
 
 /**
- * The live list every paired screen reloads: open orders of any day, plus orders closed in this service day
+ * The live list every registered screen reloads: open orders of any day, plus orders closed in this service day
  * and orders paid in a drawer that is still open (a shift can run past the day boundary). Older ones load on request.
  */
 export async function listOrders(deliveryOnly = false, now = new Date()) {

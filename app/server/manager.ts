@@ -78,6 +78,30 @@ function grants(value: unknown): Permission[] {
   return permissionList.filter(p => value.includes(p))
 }
 
+export function validPassword(password: string) {
+  return password.length >= 8 && password.length <= 128 && !!password.trim() && !/[\r\n]/.test(password)
+}
+
+/** First run: no staff account has ever been created, disabled ones included. */
+export async function needsManager(tx: Prisma.TransactionClient = db) {
+  return !await tx.staff.count()
+}
+
+/** Creates the first Gerente. Every later account needs a signed-in operator or the recovery CLI. */
+export async function createFirstManager(login: string, password: string) {
+  const taken = () => new ManagementError("Já existe uma conta. Entre com ela.")
+  if (!await needsManager()) throw taken()
+  const secretHash = await encode(password)
+  await db.$transaction(async tx => {
+    // Two screens may submit at once. Only the first one creates the account.
+    await tx.$queryRaw`SELECT id FROM "ServiceState" WHERE id = 1 FOR UPDATE`
+    if (!await needsManager(tx)) throw taken()
+    const role = await tx.role.findFirstOrThrow({ where: { system: true }, select: { id: true, name: true } })
+    await tx.staff.create({ data: { login, roleId: role.id, secretHash } })
+    await tx.managementEvent.create({ data: { actor: login, action: "Conta criada", target: login, detail: role.name + " · primeiro acesso" } })
+  })
+}
+
 const accountActions = new Set(["add", "reset", "disable", "role", "clearPin"])
 const deviceActions = new Set(["revokeSession", "revokeDevice", "rename"])
 const roleActions = new Set(["createRole", "updateRole", "archiveRole", "deleteRole"])
@@ -95,7 +119,7 @@ export async function manage(body: Record<string, unknown>, operator: Operator |
       secret = randomBytes(12).toString("base64url")
       secretHash = await encode(secret)
     } else {
-      if (typeof password !== "string" || password.length < 8 || password.length > 128 || !password.trim() || /[\r\n]/.test(password))
+      if (typeof password !== "string" || !validPassword(password))
         throw new ManagementError("Use uma senha de 8 a 128 caracteres, sem quebras de linha e não apenas espaços.")
       secretHash = await encode(password)
     }
@@ -191,7 +215,7 @@ export async function manage(body: Record<string, unknown>, operator: Operator |
       }
       if (operator !== "terminal" && id === operator.deviceId) throw new ManagementError("Use outra tela para revogar este dispositivo.")
       await tx.device.delete({ where: { id } })
-      return log("Pareamento revogado", device.name, id)
+      return log("Tela revogada", device.name, id)
     }
     if (deviceActions.has(action)) throw new ManagementError("Alteração inválida.")
     if (typeof login !== "string" || !/^[a-z0-9._-]{2,32}$/.test(login))

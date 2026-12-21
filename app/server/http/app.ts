@@ -1,4 +1,3 @@
-import { pairingCode as pairingHolder } from "./pairing.ts"
 import { Hono } from "hono"
 import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response"
 import { terminals } from "../../src/terminals.ts"
@@ -49,7 +48,7 @@ const duplicates = new Map([
 ])
 
 export function createApp(options: {
-  demo: boolean; tls: boolean; pairingCode: string; checkDatabase: () => Promise<unknown>
+  demo: boolean; tls: boolean; checkDatabase: () => Promise<unknown>
 }) {
   // The listening service owns the queue. In-process node:test handlers use explicit worker steps.
   if (!process.env.NODE_TEST_CONTEXT) {
@@ -100,8 +99,7 @@ export function createApp(options: {
     return c.json({ ok: true, database: "connected", demo: options.demo, terminals })
   })
   registerBaseMap(app)
-  const pairing = pairingHolder(options.pairingCode)
-  registerAccess(app, pairing)
+  registerAccess(app)
   // Hono otherwise maps HEAD to GET, including the long-lived stream.
   app.use("/api/*", async (c, next) => {
     if (c.req.method === "HEAD") return c.notFound()
@@ -123,6 +121,6 @@ export function createApp(options: {
   registerOrders(app, options.demo)
   registerSettlement(app)
   registerPrinters(app)
-  registerManagement(app, options.demo, pairing)
+  registerManagement(app, options.demo)
   return app
 }

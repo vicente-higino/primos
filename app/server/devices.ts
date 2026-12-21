@@ -7,7 +7,7 @@ try {
     const devices = await db.device.findMany({
       select: { id: true, name: true, station: true, terminal: true, createdAt: true }, orderBy: { createdAt: "asc" },
     })
-    if (!devices.length) console.log("No paired devices.")
+    if (!devices.length) console.log("No registered devices.")
     for (const device of devices) console.log([device.id, device.name, device.station ?? device.terminal ?? "General", device.createdAt.toISOString()].join("\t"))
   } else if (action === "revoke" && deviceId) {
     try {

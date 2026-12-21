@@ -1,22 +1,19 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { roleByName } from "../server/manager.ts"
-import { audit, isolated, manager, sale, setup } from "./operations.ts"
+import { enroll, audit, isolated, manager, sale, setup } from "./operations.ts"
 import { recordCash } from "../server/cash.ts"
 import { saveOrder } from "../server/orders.ts"
 
 test("receipt items follow the shift scope of the drawer and history", { skip: !isolated }, async () => {
-  const pairingCode = randomUUID()
-  const app = createApp({ demo: true, tls: true, pairingCode, checkDatabase: async () => {} })
+  const app = createApp({ demo: true, tls: true, checkDatabase: async () => {} })
   type Headers = Record<string, string>
   const post = (path: string, headers: Headers, body: unknown) =>
     app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })
   async function login(name: string, secret: string) {
-    const paired = await post("pair", {}, { pairingCode })
-    const device = { authorization: "Bearer " + (await paired.json()).token }
+    const device = await enroll()
     const response = await post("session", device, { login: name, secret })
     assert.equal(response.status, 200)
     return { ...device, "x-staff-session": (await response.json()).token }

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import test from "node:test"
-import { audit, isolated, manager, sale, setup } from "./operations.ts"
+import { enroll, audit, isolated, manager, sale, setup } from "./operations.ts"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { saveOrder } from "../server/orders.ts"
@@ -89,17 +88,11 @@ test("saving delivery customers with the order: new, added, refreshed, races, ro
     await assert.rejects(saveOrder(await order({ remember: { label: "Casa" } }), audit, true))
 
     // HTTP: Delivery terminals look up, save and link; the Totem and pickup orders cannot save.
-    const pairingCode = randomUUID()
-    const app = createApp({ demo: true, tls: true, pairingCode,
+    const app = createApp({ demo: true, tls: true,
       checkDatabase: async () => undefined })
     const post = (path: string, headers: Record<string, string>, body: unknown) =>
       app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })
-    async function pair(terminal: string) {
-      const res = await post("pair", {}, { pairingCode, terminal })
-      assert.equal(res.status, 201)
-      return { authorization: "Bearer " + (await res.json()).token }
-    }
-    const device = await pair("Delivery")
+    const device = await enroll({ terminal: "Delivery" })
     const session = await post("session", device, { login: manager.login, secret })
     assert.equal(session.status, 200)
     const staff = { ...device, "x-staff-session": (await session.json()).token }
@@ -115,7 +108,7 @@ test("saving delivery customers with the order: new, added, refreshed, races, ro
     const pickup = await post("orders", staff, { ...await sale(), remember: { label: "Casa" } })
     assert.equal(pickup.status, 403, "Delivery terminals still accept only delivery orders")
 
-    const kiosk = await pair("Kiosk")
+    const kiosk = await enroll({ terminal: "Kiosk" })
     assert.equal((await post("customers", kiosk, { action: "phone", phone: "21977770001" })).status, 403)
     const kioskSale = { ...await sale(), source: "Kiosk" as const }
     assert.equal((await post("orders", kiosk, { ...kioskSale, remember: { label: "Casa" } })).status, 403)

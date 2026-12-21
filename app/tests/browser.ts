@@ -5,7 +5,9 @@ import { once } from "node:events"
 import { createInterface } from "node:readline"
 import assert from "node:assert/strict"
 import { db } from "../server/db.ts"
-import { setup, manager } from "./operations.ts"
+import { enroll, setup, manager } from "./operations.ts"
+import type { Station } from "../src/domain.ts"
+import type { Terminal } from "../src/terminals.ts"
 
 export async function browserTest(scenario: (helpers: {
   screen: (width: number, height: number, station?: string, device?: "desktop" | "mobile") => Promise<import("playwright").Page>
@@ -22,28 +24,25 @@ export async function browserTest(scenario: (helpers: {
     env: { ...process.env, API_PORT: port, API_HOST: "127.0.0.1" }, stdio: ["ignore", "pipe", "inherit"] })
   const errors: string[] = []
   try {
-    let pairingCode
+    let ready = false
     for await (const line of createInterface({ input: server.stdout })) {
-      pairingCode = line.match(/session: (\d{8})/)?.[1]
-      if (pairingCode) break
+      ready = line.startsWith("Restaurant app listening")
+      if (ready) break
     }
-    assert.ok(pairingCode)
+    assert.ok(ready)
     async function screen(width: number, height: number, station?: string, device?: "desktop" | "mobile") {
       const page = await browser.newPage({ viewport: { width, height }, hasTouch: device !== "desktop", isMobile: device === "mobile" })
       page.setDefaultTimeout(5000)
       page.on("pageerror", (e: Error) => errors.push(e.message))
       await page.goto(base)
       const terminal = station === "Kiosk" || station === "Cashier" || station === "Delivery"
-      const assignment = terminal ? { terminal: station } : { station }
-      const response = await page.request.post(base + "/api/pair", { data: { pairingCode, deviceName: "Chrome", ...assignment } })
-      assert.ok(response.ok())
-      const { token } = await response.json()
+      const { authorization } = await enroll(terminal ? { terminal: station as Terminal } : { station: station as Station | undefined })
       const login = (!station || (terminal && station !== "Kiosk")) && await page.request.post(base + "/api/session", {
-        headers: { authorization: "Bearer " + token }, data: { login: manager.login, secret } })
+        headers: { authorization }, data: { login: manager.login, secret } })
       await page.evaluate(([device, session]: string[]) => {
         localStorage.setItem("primos-device-token-v1", device)
         if (session) sessionStorage.setItem("primos-staff", session)
-      }, [token, login && (await login.json()).token])
+      }, [authorization.slice(7), login && (await login.json()).token])
       await page.reload()
       if (station === "Kiosk") await page.locator(".kiosk").waitFor()
       else await page.getByText(/^(Servidor conectado|Conectado)$/).filter({ visible: true }).first().waitFor()

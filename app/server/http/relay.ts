@@ -18,7 +18,7 @@ export async function expirePackets() {
   if (expired.count) console.warn("Eventos expirados sem confirmação:", expired.count)
 }
 
-// Deliberately separate Hono app. No restaurant routes, static files, sessions or pairing.
+// Deliberately separate Hono app. No restaurant routes, static files, sessions or device registration.
 export function createRelay(config: RelaySettings) {
   const app = new Hono()
   app.onError((error, c) => c.body(null, error instanceof InputError ? error.status : 503))

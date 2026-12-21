@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { stations } from "../../src/domain.ts"
 import { canSignIn, terminals } from "../../src/terminals.ts"
 import { permissions } from "../../src/staff.ts"
@@ -6,8 +6,8 @@ import { employee, renewSession, signIn, signOut } from "../access.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { terminalAllows } from "../terminals.ts"
-import { assignmentInput, dedicatedInput, loginInput, pairingCodeInput } from "./access.ts"
-import type { PairingCode } from "./pairing.ts"
+import { createFirstManager, needsManager } from "../manager.ts"
+import { dedicatedInput, loginInput, setupInput } from "./access.ts"
 import { forbidden, InputError, operator, parse, peer, readJson, type Api, type RequestContext } from "./context.ts"
 
 function hashToken(token: string): Buffer {
@@ -15,54 +15,38 @@ function hashToken(token: string): Buffer {
 }
 
 function throttle() {
-  const pairingAttempts = new Map<string, { failures: number; windowEndsAt: number; blockedUntil: number }>()
-  function pairingRateLimit(ip: string): number {
-    const attempt = pairingAttempts.get(ip)
+  const attempts = new Map<string, { failures: number; windowEndsAt: number; blockedUntil: number }>()
+  function rateLimit(ip: string): number {
+    const attempt = attempts.get(ip)
     if (!attempt) return 0
     const now = Date.now()
     if (attempt.blockedUntil > now) return attempt.blockedUntil - now
-    if (attempt.windowEndsAt <= now) pairingAttempts.delete(ip)
+    if (attempt.windowEndsAt <= now) attempts.delete(ip)
     return 0
   }
 
-  function recordPairingFailure(ip: string): void {
+  function recordFailure(ip: string): void {
     const now = Date.now()
-    const attempt = pairingAttempts.get(ip)
+    const attempt = attempts.get(ip)
     const next = !attempt || attempt.windowEndsAt <= now
       ? { failures: 1, windowEndsAt: now + 10 * 60_000, blockedUntil: 0 }
       : { ...attempt, failures: attempt.failures + 1 }
     if (next.failures >= 5) next.blockedUntil = now + 10 * 60_000
-    pairingAttempts.set(ip, next)
+    attempts.set(ip, next)
   }
 
-  return { pairingRateLimit, recordPairingFailure, clear: (key: string) => pairingAttempts.delete(key) }
+  return { rateLimit, recordFailure, clear: (key: string) => attempts.delete(key) }
 }
 
-export function registerAccess(app: Api, pairing: PairingCode) {
-  const { pairingRateLimit, recordPairingFailure, clear } = throttle()
-  app.post("/api/pair", async c => {
-    const ip = peer(c)
-    if (pairingRateLimit(ip)) return c.json({ error: "Muitas tentativas. Aguarde alguns minutos antes de tentar novamente." }, 429)
-    const body = await readJson(c)
-    const code = pairingCodeInput.safeParse(body)
-    if (!pairing.matches(code.success ? code.data.pairingCode : "")) {
-      recordPairingFailure(ip)
-      return c.json({ error: "Código de pareamento inválido" }, 401)
-    }
-    const { station, terminal, deviceName } = parse(assignmentInput, body, "Estação inválida")
-    const token = randomBytes(32).toString("base64url")
-    const deviceId = randomUUID()
-    try {
-      await db.$transaction([
-        db.device.create({ data: { id: deviceId, name: deviceName, terminal, station: station ?? null, tokenHash: hashToken(token).toString("hex") } }),
-        db.managementEvent.create({ data: { actor: "Código de pareamento", deviceId, action: "Tela pareada", target: deviceName, detail: deviceId } }),
-      ])
-    } catch {
-      return c.json({ error: "Não foi possível parear este dispositivo" }, 500)
-    }
-    ordersChanged()
-    clear(ip)
-    return c.json({ token, deviceId, deviceName }, 201)
+export function registerAccess(app: Api) {
+  const { rateLimit, recordFailure, clear } = throttle()
+  // First run: while no staff account exists, whoever opens the app creates the manager.
+  app.get("/api/setup", async c => c.json({ needed: await needsManager() }))
+  app.post("/api/setup", async c => {
+    const { login, secret } = parse(setupInput, await readJson(c),
+      "Use um usuário de 2 a 32 letras minúsculas, números, pontos, traços ou sublinhados e uma senha de 8 a 128 caracteres.")
+    await createFirstManager(login, secret)
+    return c.json({ ok: true }, 201)
   })
 
   // Only a request without a bearer can enroll. Never downgrade a rejected
@@ -70,9 +54,9 @@ export function registerAccess(app: Api, pairing: PairingCode) {
   async function login(c: RequestContext, device?: RequestContext["var"]["device"]) {
     if (device?.station || device?.terminal === "Kiosk") forbidden()
     const bucket = device ? "staff:" + device.id : "enroll:" + peer(c)
-    if (pairingRateLimit(bucket)) return c.json({ error: "Aguarde 10 minutos antes de tentar novamente." }, 429)
+    if (rateLimit(bucket)) return c.json({ error: "Aguarde 10 minutos antes de tentar novamente." }, 429)
     const credentials = parse(loginInput, await readJson(c), "Confira o usuário e a senha.")
-    recordPairingFailure(bucket)
+    recordFailure(bucket)
     const session = await signIn(device?.id ?? null, credentials.login, credentials.secret, device?.terminal ?? null)
     if (!session) return c.json({ error: "Usuário ou senha inválidos." }, 403)
     clear(bucket)

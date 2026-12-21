@@ -1,24 +1,17 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { manage, roleByName } from "../server/manager.ts"
 import { saveOrder } from "../server/orders.ts"
-import { audit, checkout, isolated, manager, sale, setup } from "./operations.ts"
+import { enroll, audit, checkout, isolated, manager, sale, setup } from "./operations.ts"
 
 // Milestone 40: counter approval with a personal PIN. Run against a fresh, migrated verify_ database with PRIMOS_TEST=1.
 test("a second employee approves one cancellation with a throttled PIN", { skip: !isolated }, async () => {
-  const pairingCode = randomUUID()
-  const app = createApp({ demo: true, tls: true, pairingCode, checkDatabase: async () => {} })
+  const app = createApp({ demo: true, tls: true, checkDatabase: async () => {} })
   type Headers = Record<string, string>
   const post = (path: string, headers: Headers, body: unknown) =>
     app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })
-  async function pair(terminal?: string) {
-    const res = await post("pair", {}, { pairingCode, terminal })
-    assert.equal(res.status, 201)
-    return { authorization: "Bearer " + (await res.json()).token }
-  }
   async function login(device: Headers, login: string, secret: string) {
     const response = await post("session", device, { login, secret })
     assert.equal(response.status, 200, "login " + login)
@@ -32,11 +25,11 @@ test("a second employee approves one cancellation with a throttled PIN", { skip:
 
   try {
     const secret = await setup()
-    const gerente = await login(await pair(), manager.login, secret)
+    const gerente = await login(await enroll(), manager.login, secret)
     const caixa = await (await post("manager", gerente, { action: "add", login: "bia", roleId: await roleByName("Caixa") })).json()
     const atendente = await (await post("manager", gerente, { action: "add", login: "leo", roleId: await roleByName("Atendente") })).json()
-    const bia = await login(await pair(), "bia", caixa.secret)
-    const leo = await login(await pair(), "leo", atendente.secret)
+    const bia = await login(await enroll(), "bia", caixa.secret)
+    const leo = await login(await enroll(), "leo", atendente.secret)
 
     const order = await saveOrder(await sale(), audit, false)
     const cancel = (approval?: { login: string; pin: string }) => post("corrections", bia, {
@@ -87,7 +80,7 @@ test("a second employee approves one cancellation with a throttled PIN", { skip:
     assert.equal(own.approvedBy, null)
 
     // Dedicated terminals accept approved cancellations. Delivery terminals stay limited to delivery orders.
-    const register = await login(await pair("Cashier"), "bia", caixa.secret)
+    const register = await login(await enroll({ terminal: "Cashier" }), "bia", caixa.secret)
     const counter = await saveOrder(await sale(), audit, false)
     await expect(await post("corrections", register, { action: "cancel", orderId: counter.id, revision: counter.revision ?? 0, status: "new",
       paymentId: null, deliveryVersion: null, reason: "Cliente desistiu no caixa", approval: { login: manager.login, pin: "2580" } }), 200)
@@ -101,7 +94,7 @@ test("a second employee approves one cancellation with a throttled PIN", { skip:
     const refund = await db.orderCorrection.findFirstOrThrow({ where: { orderId: done.id, action: "refund" } })
     assert.equal(refund.refund.toNumber(), 1)
     assert.equal(refund.approvedBy, manager.login)
-    const dispatch = await login(await pair("Delivery"), "bia", caixa.secret)
+    const dispatch = await login(await enroll({ terminal: "Delivery" }), "bia", caixa.secret)
     const pickup = await saveOrder(await sale(), audit, false)
     await expect(await post("corrections", dispatch, { action: "cancel", orderId: pickup.id, revision: pickup.revision ?? 0, status: "new",
       paymentId: null, deliveryVersion: null, reason: "x", approval: { login: manager.login, pin: "2580" } }), 409, /mudou/)

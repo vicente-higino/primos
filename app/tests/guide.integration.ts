@@ -12,11 +12,11 @@ test("guided review, confirmation and staff acceptance are separate and versione
   t.after(() => db.$disconnect())
   const secret = await setup()
   await startSimulation()
-  const app = createApp({ demo: true, tls: true, pairingCode: "12345678", checkDatabase: async () => {} })
+  const app = createApp({ demo: true, tls: true, checkDatabase: async () => {} })
   const login = await app.request("/api/session", { method: "POST", body: JSON.stringify({ login: audit.actor, secret }) })
   const { deviceToken, token } = await login.json()
   const headers = { authorization: "Bearer " + deviceToken, "x-staff-session": token }
-  const disabled = createApp({ demo: false, tls: true, pairingCode: "12345678", checkDatabase: async () => {} })
+  const disabled = createApp({ demo: false, tls: true, checkDatabase: async () => {} })
   assert.equal((await disabled.request("/api/messaging/guide", { method: "POST", headers, body: "{}" })).status, 404)
   const current = () => db.conversation.findUniqueOrThrow({ where: { id: "ana" } })
   const path = "/api/messaging/guide"

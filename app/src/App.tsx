@@ -61,11 +61,11 @@ const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
 const viewPaths = { screens: "telas", messaging: "whatsapp", ifood: "ifood", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", manager: "gestao" } as const
 
 function App() {
-  const [paired, setPaired] = useState(hasDeviceToken)
+  const [registered, setRegistered] = useState(hasDeviceToken)
   useEffect(watchDevice, [])
-  if (!paired) return <StaffLogin />
-  // Unpairing unmounts the workspace, so no sale, dialog or view outlives the pairing.
-  return <LiveProvider unpaired={() => setPaired(false)}><Workspace /></LiveProvider>
+  if (!registered) return <StaffLogin />
+  // Losing the registration unmounts the workspace, so no sale, dialog or view outlives it.
+  return <LiveProvider revoked={() => setRegistered(false)}><Workspace /></LiveProvider>
 }
 
 function Workspace() {

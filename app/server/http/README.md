@@ -15,7 +15,7 @@
 
 Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdown in [index.ts](../index.ts). Both listeners use the same [Hono app](app.ts). The client contracts live in [api.ts](../../src/api.ts) and [domain.ts](../../src/domain.ts).
 
-1. Health, first login, legacy pairing and public base map files are available before authentication. [Access middleware](auth.ts) validates any supplied device credential before login and requires a device for logout, then resolves staff and applies device restrictions before protected routes.
+1. Health, first-run setup, first login and public base map files are available before authentication. [Access middleware](auth.ts) validates any supplied device credential before login and requires a device for logout, then resolves staff and applies device restrictions before protected routes.
 2. Route modules use [context.ts](context.ts) to read at most 1,000,000 bytes and parse input through Zod 4. Objects strip unknown fields. Dynamic customization keys are preserved as string records. Reais inputs use decimal strings and menu prices remain numeric.
 3. Services enforce transactional business rules. After commit, [live.ts](../live.ts) sends invalidations. The events route hands the Node response to the existing stream and returns the adapter's already-sent marker. The client reloads its snapshot on reconnect.
 
@@ -24,7 +24,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | GET health | Public | Database status, demo flag, terminals |
 | GET map/info, map/tiles/:z/:x/:y | Public OSM data, numeric tile paths | Local bounds and revision or null, gzip vector tiles or 204 |
 | POST addresses | orders.create, including Cashier and Delivery terminals. Search, reverse lookup, street and number, or save a named entrance with locality, number and point | Local candidates, empty list for no match, null if no index installed. A number lookup prefers staff entrances, then a position learned from an earlier delivery (`source: "order"`). When `GOOGLE_MAPS_API_KEY` is set, the switch in Entregas → Áreas is on and neither these nor the index have the exact number, a number lookup (not search) may return Google’s position (`source: "google"`). A number lookup also returns `cep` from the newest earlier delivery to that number, or else from Google. It sends street, number, district, city and the optional `cep` to Google, with a 4-second timeout and a daily cap. Under the same conditions a reverse lookup whose local street has no tagged house within 15 m may take Google's nearest house number on that same street within 60 m of the tap (`source: "google"`, the tapped point kept, plus a missing `cep`); it sends only the tapped coordinates. Save appends an audited revision and returns `{ ok: true }` |
-| POST pair | Public, socket IP throttle, code, optional device name and station or terminal | 201 device credentials |
+| GET / POST setup | Public. POST takes login and secret (8–128 characters) and works only while no staff account exists, disabled ones included | `{ needed }` / 201 after creating the Gerente account, 409 once any account exists. Sign in through POST session |
 | POST session | Login and secret. Without Authorization the socket IP is throttled and successful login registers a general device. With Authorization the existing device is verified, throttled and restricted by assignment | Staff session and, only for first login, the new device credential |
 | POST session/renew | Current staff session on a general, Cashier or Delivery device. No body. Checks device, terminal eligibility and unexpired session | Extends expiry to 12 hours from server time. Returns { ok: true } without replacing credentials or broadcasting an order change |
 | DELETE session | Registered staff device and session header | Logout acknowledgment |
@@ -46,8 +46,6 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | GET customers/:id/orders | orders.create, including Cashier and Delivery terminals (delivery orders only there) | The customer's 30 most recent orders |
 | POST areas | General screen, delivery.areas, versioned plan | Save acknowledgment |
 | GET / POST manager | General screen with reports.view, staff.manage, devices.manage or audit.view. Account and role actions re-check staff.manage, device actions devices.manage, inside the transaction | Sections allowed by the role / action result |
-| POST manager/pairing | General screen, devices.manage. Each reveal is audited in Registro | `{ pairingCode }` for this server session |
-| POST manager/pairing/rotate | General screen, devices.manage. Audited in Registro without the code | New `{ pairingCode }`. The old code stops working; paired devices are unaffected |
 | GET printers, printers/alerts | General screen, printers.manage. Optional filter (all, problems or pending) and before ID for printers | Printer settings, local setup availability and 30 jobs without ticket text, or only the count needing attention on alerts |
 | GET printers/jobs/:id | General screen, printers.manage, positive job ID | Protected virtual capture or preview. May contain delivery contact information or closing balances. |
 | GET printers/windows | General screen, printers.manage, loopback | Names and compatibility of queues visible to the Windows API account |
@@ -81,7 +79,7 @@ For `POST /api/orders` and corrections, groups with `max > 1` use `#<optionId>` 
 
 ### Access and validation
 
-After pairing, preserve Authorization Bearer device authentication, X-Staff-Session, terminalAllows and station restrictions. Never accept actor identity from a payload. Preserve JSON error envelopes, no-store headers, the 1,000,000-byte streamed body cap, authentication failures (401/403/428), throttling (429), invalid inputs (400), missing resources (404), state conflicts (409) and service failures (500/503). Keep authorization and business checks in the existing services. Each route has a single body reader and emits live changes only after commit.
+After login, preserve Authorization Bearer device authentication, X-Staff-Session, terminalAllows and station restrictions. Never accept actor identity from a payload. Preserve JSON error envelopes, no-store headers, the 1,000,000-byte streamed body cap, authentication failures (401/403/428), throttling (429), invalid inputs (400), missing resources (404), state conflicts (409) and service failures (500/503). Keep authorization and business checks in the existing services. Each route has a single body reader and emits live changes only after commit.
 
 Order snapshots may carry `lines[].prepared` quantities by station for revised orders. Station devices receive only outstanding units at their station. The server computes carried quantities, ignoring any such fields in order drafts.
 

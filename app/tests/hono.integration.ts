@@ -3,23 +3,17 @@ import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
-import { isolated, manager, sale, setup } from "./operations.ts"
+import { enroll, isolated, manager, sale, setup } from "./operations.ts"
 import { roleByName } from "../server/manager.ts"
 
 test("Hono auth boundaries, session expiry, streaming limit and redacted errors", { skip: !isolated }, async () => {
-  const pairingCode = randomUUID()
   const app = createApp({
-    demo: true, tls: true, pairingCode,
+    demo: true, tls: true,
     checkDatabase: async () => { throw new Error("private database information") },
   })
   type Headers = Record<string, string>
   function post(path: string, headers: Headers, body: unknown) {
     return app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })
-  }
-  async function pair() {
-    const res = await post("pair", {}, { pairingCode })
-    assert.equal(res.status, 201)
-    return { authorization: "Bearer " + (await res.json()).token }
   }
   async function login(device: Headers, login: string, secret: string) {
     const response = await post("session", device, { login, secret })
@@ -33,7 +27,7 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     assert.equal(failure.status, 503)
     assert.deepEqual(await failure.json(), { error: "Serviço temporariamente indisponível" })
     assert.equal(failure.headers.get("strict-transport-security"), "max-age=31536000")
-    const device = await pair()
+    const device = await enroll()
     const staff = await login(device, manager.login, secret)
     const nearlyExpired = new Date(Date.now() + 30_000)
     await db.staffSession.updateMany({ data: { expiresAt: nearlyExpired } })
@@ -48,7 +42,7 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     for (const query of ["", "from=2025-02-29&to=2025-03-02", "from=2025-02-01&to=2025-01-31",
       "from=2024-01-01&to=2025-01-01", "from=2099-01-01&to=2099-01-02"])
       assert.equal((await finance(query)).status, 400)
-    const other = await pair()
+    const other = await enroll()
     const stolen = { ...staff, ...other }
     assert.equal((await post("session/renew", stolen, {})).status, 428)
     const ended = await login(other, manager.login, secret)
@@ -144,7 +138,7 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     const large = await app.request(request)
     assert.equal(large.status, 400)
     assert.deepEqual(await large.json(), { error: "Request body is too large" })
-    const blocked = await pair()
+    const blocked = await enroll()
     for (let i = 0; i < 6; i++)
       assert.equal((await post("session", blocked, { login: manager.login, secret: "wrong" })).status, i === 5 ? 429 : 403)
     await db.staffSession.updateMany({ data: { expiresAt: new Date(0) } })

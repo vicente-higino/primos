@@ -8,10 +8,10 @@ import StaffLogin from "./StaffLogin"
 import { ScreenCard } from "./ui"
 
 /**
- * Keeps one live connection to the local server for a paired screen and shares its snapshot through useLive().
+ * Keeps one live connection to the local server for a registered screen and shares its snapshot through useLive().
  * Shows the staff login while the server asks for it, and a loading card until the first snapshot arrives.
  */
-export default function LiveProvider({ unpaired, children }: { unpaired: () => void; children: ReactNode }) {
+export default function LiveProvider({ revoked, children }: { revoked: () => void; children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<QueueSnapshot | null>(null)
   const [connection, setConnection] = useState<ConnectionState>("connecting")
   const [error, setError] = useState("")
@@ -19,9 +19,9 @@ export default function LiveProvider({ unpaired, children }: { unpaired: () => v
   const [demo, setDemo] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [clock, setClock] = useState(Date.now)
-  const revoked = useEffectEvent(() => {
+  const unauthorized = useEffectEvent(() => {
     clearDeviceToken()
-    unpaired()
+    revoked()
   })
   const retry = useCallback(() => setAttempt(current => current + 1), [])
 
@@ -41,7 +41,7 @@ export default function LiveProvider({ unpaired, children }: { unpaired: () => v
         setError("Conexão interrompida. Tentando reconectar ao servidor local…")
       },
       () => setLocked(true),
-      revoked,
+      unauthorized,
     )
     return () => {
       stopped = true

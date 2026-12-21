@@ -97,7 +97,6 @@ function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "on
   </Modal>
 }
 
-// The code stays on screen for two minutes at most. Each reveal and each new code is recorded in Registro.
 export default function AccessPanel({ page, data, login, online, refresh }: Props) {
   const [prompt, ask] = useState<Prompt>()
   const [search, setSearch] = useState("")
