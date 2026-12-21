@@ -17,8 +17,8 @@ jobs:
         shell: pwsh
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
       - name: Check that the tag matches the app version
@@ -43,6 +43,8 @@ jobs:
           RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
         run: |
           $setup = (Get-Item "data/package/Primos-Setup-*.exe").FullName
+          # Checkout keeps only the tagged commit. Fetch the tag itself for its message.
+          git fetch --force --depth 1 origin "refs/tags/${env:GITHUB_REF_NAME}:refs/tags/$env:GITHUB_REF_NAME"
           git for-each-ref "refs/tags/$env:GITHUB_REF_NAME" --format='%(contents)' | Set-Content "$env:RUNNER_TEMP\notes.txt"
           node scripts/release.ts $setup "$env:RUNNER_TEMP\notes.txt"
       # Published last and in one step, so "latest" never points at a release without its files.
