@@ -3,7 +3,8 @@ import { balance } from "./balance.ts"
 import { activeReceipts, receiptSummary } from "./receipts.ts"
 import { Prisma } from "../generated/prisma/client.ts"
 import { cents, type Drawer } from "../src/cash.ts"
-import { canOperateShift, permissions, type Employee } from "../src/staff.ts"
+import { canOperateShift, canReceive, permissions, type Employee } from "../src/staff.ts"
+import type { Terminal } from "../src/terminals.ts"
 import { db } from "./db.ts"
 import { orderItems, printableOrder } from "./orders.ts"
 import { enqueue, receiptTicket, timestamp } from "./printing/tickets.ts"
@@ -83,7 +84,7 @@ export async function receiptItems(staff: Employee, paymentId: number, reports =
   return lines && { lines, demo: row.orderId.startsWith("demo-") }
 }
 
-export async function recordCash(body: Record<string, unknown>, staff: Employee, deviceId: string) {
+export async function recordCash(body: Record<string, unknown>, staff: Employee, deviceId: string, terminal: Terminal | null = null) {
   if (body.action === "open") {
     // The partial unique index handles simultaneous openings.
     await db.cashShift.create({ data: { opening: amount(body.opening), openedBy: staff.login } })
@@ -97,7 +98,11 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
     await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${id} FOR UPDATE`
     const shift = await tx.cashShift.findUnique({ where: { id } })
     if (!shift || shift.closedAt) throw new CashError("Caixa fechado. Confira o turno atual.")
-    if (!canOperateShift(staff, shift.openedBy)) throw new CashError("Caixa aberto por outro operador.")
+    const receiving = body.action === "pay" || body.action === "settle"
+    if (!(receiving ? canReceive(staff, shift.openedBy, terminal) : canOperateShift(staff, shift.openedBy)))
+      throw new CashError("Caixa aberto por outro operador.")
+    // The Delivery screen receives only deliveries; counter sales stay in the Caixa.
+    const deliveryOnly = terminal === "Delivery"
     if (body.action === "close" || body.action === "move" || body.action === "reverse") {
       const payments = await tx.payment.findMany({ where: { shiftId: id } })
       const movements = await tx.cashMovement.findMany({ where: { shiftId: id } })
@@ -158,16 +163,16 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
         const job = typeof orderId === "string" ? await tx.delivery.findUnique({ where: { orderId } }) : null
         if (!job || job.collection === "prepaid" || job.courierId !== courierId)
           throw new CashError("A lista de acerto mudou. Confira as entregas do motoboy.")
-        await payOrder(tx, id, staff, deviceId, { orderId, revision, courierId, method: job.collection, tendered: job.tendered?.toFixed(2) })
+        await payOrder(tx, id, staff, deviceId, { orderId, revision, courierId, method: job.collection, tendered: job.tendered?.toFixed(2) }, deliveryOnly)
       }
       return
     }
     if (body.action !== "pay") throw new CashError("Pagamento inválido.")
-    await payOrder(tx, id, staff, deviceId, body)
+    await payOrder(tx, id, staff, deviceId, body, deliveryOnly)
   })
 }
 
-async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employee, deviceId: string, body: Record<string, unknown>) {
+async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employee, deviceId: string, body: Record<string, unknown>, deliveryOnly = false) {
     const { method, orderId } = body
     if (typeof orderId !== "string"
       || (method !== "cash" && method !== "pix" && method !== "card")) throw new CashError("Pagamento inválido.")
@@ -180,6 +185,7 @@ async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employe
     if ((order.payments.length || body.expectedDueCents !== undefined) && body.expectedDueCents !== due.times(100).toNumber())
       throw new CashError("O saldo mudou. Confira o valor a receber.")
     const job = await tx.delivery.findUnique({ where: { orderId } })
+    if (deliveryOnly && !job) throw new CashError("Receba pedidos do balcão no Caixa.")
     const collection = job && job.collection !== "prepaid"
     if (collection && (job.state !== "delivered" || method !== job.collection || body.courierId !== job.courierId))
       throw new CashError("Confirme a entrega e o recebimento do motoboy antes do acerto.")

@@ -6,7 +6,7 @@ import { createInterface } from "node:readline"
 import assert from "node:assert/strict"
 import { changeOrder, saveOrder } from "../../server/orders.ts"
 import { db } from "../../server/db.ts"
-import { audit, manager, sale, setup } from "../operations.ts"
+import { audit, enroll, manager, sale, setup } from "../operations.ts"
 import { manage, roleByName } from "../../server/manager.ts"
 import { recordCash } from "../../server/cash.ts"
 
@@ -33,6 +33,13 @@ async function handoffOrders() {
 }
 
 const orders = process.env.PRIMOS_SHIFT === "1" ? {} : await handoffOrders()
+// The Delivery screen: a Caixa employee who did not open the drawer, and one unpaid prepaid delivery per project.
+const desk = await manage({ action: "add", login: "entregas", roleId: await roleByName("Caixa") }, "terminal")
+const deliveryDevice = (await enroll({ terminal: "Delivery" })).authorization.slice("Bearer ".length)
+const prepaid = async () => (await saveOrder({ ...await sale(), orderType: "Delivery", source: "Phone", customer: "Cliente Fictício",
+  delivery: { phone: "(21) 97777-0003", address: "Rua Fictícia, 30", reference: "", fee: "5.00", minutes: 30, collection: "prepaid", tendered: "" } },
+audit, false)).number
+const deliveries = process.env.PRIMOS_SHIFT === "1" ? {} : { desktop: await prepaid(), phone: await prepaid() }
 const draft = await sale()
 await db.$disconnect()
 
@@ -49,7 +56,8 @@ await new Promise<void>((found, fail) => {
 })
 mkdirSync("node_modules/.tmp/live", { recursive: true })
 // Test credentials for this disposable database only; the folder is ignored by Git.
-writeFileSync(sessionFile, JSON.stringify({ secret, cook: cook.secret, login: audit.actor, orders, draft }))
+writeFileSync(sessionFile, JSON.stringify({ secret, cook: cook.secret, login: audit.actor, orders, draft,
+  desk: desk.secret, deliveryDevice, deliveries }))
 
 // A production build served by `vite preview`, as staff would run it. The dev server's dependency optimizer held
 // requests for about a minute on a cold cache. Vite runs in its own processes, apart from the server modules.

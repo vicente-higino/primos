@@ -96,7 +96,7 @@ export function registerOrders(app: Api, demo: boolean) {
       sale.customer = "Totem"
       sale.createdAt = new Date().toISOString()
     }
-    const saved = await saveOrder(sale, audit, kiosk, access ?? undefined)
+    const saved = await saveOrder(sale, audit, kiosk, access ?? undefined, undefined, terminal)
     ordersChanged()
     return c.json(kiosk ? { number: saved.number, total: saved.total } : saved, 201)
   })

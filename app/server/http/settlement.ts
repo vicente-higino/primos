@@ -67,7 +67,9 @@ export function registerSettlement(app: Api) {
     const { staff, deviceId, access } = operator(c, ["cash.operate", "cash.allShifts"])
     const body = parse(cash, await readJson(c), "Confira a operação e os valores em reais.", 409)
     if ((body.action === "move" || body.action === "reverse") && !access["cash.correct"]) forbidden()
-    await recordCash(body, staff, deviceId)
+    const { terminal } = c.var.device
+    if (terminal === "Delivery" && body.action !== "pay" && body.action !== "settle") forbidden()
+    await recordCash(body, staff, deviceId, terminal)
     ordersChanged()
     return c.json({ ok: true })
   })

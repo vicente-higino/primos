@@ -40,7 +40,7 @@ export function registerQueue(app: Api) {
     const version = assigned || !access?.["orders.view"] ? null : (await db.menuRevision.findFirstOrThrow({
       orderBy: { version: "desc" }, select: { version: true },
     })).version
-    const cash = terminal !== "Delivery" && (access?.["cash.operate"] || access?.["cash.allShifts"]) && staff ? await drawer(staff) : null
+    const cash = (access?.["cash.operate"] || access?.["cash.allShifts"]) && staff ? await drawer(staff) : null
     const couriers = own ? [{ id: own.id, name: own.name, active: own.active }] : access?.["orders.view"] ? (await db.courier.findMany({ orderBy: { name: "asc" } }))
       .map(({ archivedAt, payPerDelivery, login, ...courier }) => ({ ...courier, archived: archivedAt !== null, pay: payPerDelivery?.toNumber() ?? null,
         login: access["delivery.couriers"] ? login : undefined })) : []

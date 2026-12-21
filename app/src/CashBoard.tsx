@@ -11,7 +11,7 @@ import { useHistoryState } from "./navigation"
 import { recordCash } from "./api"
 import { amountDue, cents, methods, type CashCommand, type Drawer, type Method } from "./cash"
 import type { RestaurantOrder } from "./domain"
-import { canOperateShift, permissions, type Employee } from "./staff"
+import { canOperateShift, canReceive, permissions, type Employee } from "./staff"
 import { money, typeLabels } from "./ticketLabels"
 import { TicketLine } from "./Ingredients"
 import Button from "@mui/material/Button"
@@ -169,6 +169,55 @@ function OrderList({ label, orders, selected, choose, detail, amount = o => o.to
       {!orders.length && <p className="text-muted">Nenhum pedido encontrado.</p>}
     </div>
   </div>
+}
+
+/**
+ * Receiving one delivery on the Delivery screen: a prepaid order or a courier's settlement, into the open drawer.
+ * Opening, closing and corrections stay in the Caixa.
+ */
+export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, done }: {
+  order: RestaurantOrder; orders: RestaurantOrder[]; couriers: Courier[]; drawer: Drawer | null; staff: Employee
+  close: () => void; done: (message: string) => void
+}) {
+  const { online } = useLive()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const active = drawer && !drawer.closedAt ? drawer : null
+  const unpaid = orders.filter(o => !o.paid && canCollect(o.delivery))
+  const current = unpaid.find(o => o.id === order.id)
+  async function submit(command: CashCommand) {
+    if (busy || !online) return false
+    setError("")
+    setBusy(true)
+    try {
+      await recordCash(command)
+      done(command.action === "settle" ? "Acerto registrado · " + command.orders.length + " pedidos" : "Pagamento registrado · #" + order.number)
+      return true
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Confira o valor antes de tentar novamente.")
+      return false
+    } finally { setBusy(false) }
+  }
+  return <Modal aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : close()}>
+    <div className="grid gap-4">
+      <div className={modalHeading}>
+        <Typography variant="h2" id="receive-title">Receber #{order.number} · {order.customer}</Typography>
+        <CloseButton disabled={busy} onClick={close} />
+      </div>
+      {!active ? <p role="alert">Caixa fechado. Abra o caixa antes de receber.</p>
+        : !canReceive(staff, active.openedBy, "Delivery") ? <p role="alert">Sua função não permite receber pagamentos.</p>
+        : !current ? <p role="status">Pedido já pago ou indisponível.</p>
+        : <>
+          <Items order={current} />
+          <fieldset className={stack} disabled={!online || busy}>
+            <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision + ":" + amountDue(current)}
+              order={current} shiftId={active.id} submit={submit} />
+          </fieldset>
+          <small className="text-muted">Caixa aberto · {active.openedBy}</small>
+        </>}
+      {error && <p className="text-danger" role="alert">{error}</p>}
+    </div>
+  </Modal>
 }
 
 export default function CashBoard({ dedicated, couriers, orders, finished, drawer, staff, initialOrder, correct, afterPay, paid }: {

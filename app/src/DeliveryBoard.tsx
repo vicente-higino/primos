@@ -31,6 +31,8 @@ type Props = {
   /** Show the delivery area editor (general screens only). */
   areas: boolean
   receive?: (id: string) => void
+  /** receive takes the payment on this screen rather than in the Caixa (Delivery terminal). */
+  here?: boolean
 }
 
 function dateTime(value: string) {
@@ -55,7 +57,7 @@ function useDispatch() {
   return { busy, error, save }
 }
 
-function CourierRow({ courier, jobs, manage, online, receive }: { courier: Courier; jobs: Job[]; manage: boolean; online: boolean; receive?: (id: string) => void }) {
+function CourierRow({ courier, jobs, manage, online, receive, here }: { courier: Courier; jobs: Job[]; manage: boolean; online: boolean; receive?: (id: string) => void; here?: boolean }) {
   const { busy, error, save } = useDispatch()
   const [renaming, setRenaming] = useState(false)
   const [pricing, setPricing] = useState(false)
@@ -84,7 +86,7 @@ function CourierRow({ courier, jobs, manage, online, receive }: { courier: Couri
     })}</div>
     {(manage || receive) && <div className="grid gap-2 max-[900px]:col-span-full">
       {receive && pending.length > 0 && <Button variant="contained" color="primary" onClick={() => receive(courierSettlement(pending, courier.id)[0].id)}>
-        Acertar no caixa · {pending.length}</Button>}
+        {here ? "Acertar" : "Acertar no caixa"} · {pending.length}</Button>}
       {manage && <><Button disabled={!online || busy} onClick={() => void save({ action: "availability", courierId: courier.id, active: !courier.active })}>
         {courier.active ? "Marcar indisponível" : "Marcar disponível"}</Button>
       {!renaming && <Button disabled={!online || busy} onClick={() => setRenaming(true)}>Renomear</Button>}
@@ -124,7 +126,7 @@ function CourierRow({ courier, jobs, manage, online, receive }: { courier: Couri
   </div>
 }
 
-function Roster({ couriers, online, access, jobs, receive }: Pick<Props, "couriers" | "access" | "receive"> & { online: boolean } & { jobs: Job[] }) {
+function Roster({ couriers, online, access, jobs, receive, here }: Pick<Props, "couriers" | "access" | "receive" | "here"> & { online: boolean } & { jobs: Job[] }) {
   const manage = access["delivery.couriers"]
   const [query, setQuery] = useState("")
   const current = couriers.filter(person => !person.archived)
@@ -145,7 +147,7 @@ function Roster({ couriers, online, access, jobs, receive }: Pick<Props, "courie
     {!current.length && <p>Nenhum motoboy cadastrado.</p>}
     {(current.length > 4 || query) && <SearchField className={searchClass} label="Buscar motoboy" value={query} update={setQuery} />}
     {query && !visible.length && <p role="status">Nenhum motoboy encontrado.</p>}
-    {visible.map(courier => <CourierRow key={courier.id + courier.name} courier={courier} jobs={jobs} manage={manage} online={online} receive={receive} />)}
+    {visible.map(courier => <CourierRow key={courier.id + courier.name} courier={courier} jobs={jobs} manage={manage} online={online} receive={receive} here={here} />)}
     {archived.length > 0 && <details className="mt-6"><summary className={summaryClass}>Arquivados · {archived.length}</summary>
       {archived.map(courier => <div key={courier.id} className={`${row} grid-cols-[minmax(0,1fr)_auto] items-center`}>
         <b>{courier.name}</b>
@@ -155,9 +157,9 @@ function Roster({ couriers, online, access, jobs, receive }: Pick<Props, "courie
   </section>
 }
 
-type RowProps = Pick<Props, "couriers" | "receive" | "access" | "correct"> & { order: Job; online: boolean }
+type RowProps = Pick<Props, "couriers" | "receive" | "here" | "access" | "correct"> & { order: Job; online: boolean }
 
-function DispatchControls({ order, couriers, online, receive, access, correct }: RowProps) {
+function DispatchControls({ order, couriers, online, receive, here, access, correct }: RowProps) {
   const dispatcher = access["delivery.dispatch"]
   const job = order.delivery
   const { busy, error, save } = useDispatch()
@@ -210,7 +212,7 @@ function DispatchControls({ order, couriers, online, receive, access, correct }:
       </Button>
     </form>}
     {receive && !order.paid && (prepaid || job.state === "delivered") &&
-      <Button onClick={() => receive(order.id)}>{prepaid ? "Receber no caixa" : "Acertar no caixa"}</Button>}
+      <Button onClick={() => receive(order.id)}>{prepaid ? here ? "Receber" : "Receber no caixa" : here ? "Acertar" : "Acertar no caixa"}</Button>}
     {canEditOrder(order, access) && <Button onClick={() => correct(order, "edit")}>Editar pedido</Button>}
     {mayRequestCancel(access) && canCancelOrder(order) && !mode &&
       <div className="mt-3 grid border-0 border-t border-dashed border-rule pt-4">
@@ -260,7 +262,7 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
   </article>
 }
 
-export default function DeliveryBoard({ plan, newId, orders, couriers, access, areas, receive, correct }: Props) {
+export default function DeliveryBoard({ plan, newId, orders, couriers, access, areas, receive, here, correct }: Props) {
   const { online, clock } = useLive()
   const [search, setSearch] = useState("")
   const [tab, setTab] = useState("Em aberto")
@@ -307,7 +309,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
         pick: () => { setSearch("#" + o.number); setFilter(""); setTab("Em aberto") },
       }))} />
       <b>{pinned.length} no mapa{active.length > pinned.length && " · " + (active.length - pinned.length) + " sem ponto"}</b>
-    </section> : tab === "Áreas" && areas ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Motoboys" ? <Roster couriers={couriers} online={online} access={access} jobs={jobs} receive={receive} /> : <>
+    </section> : tab === "Áreas" && areas ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Motoboys" ? <Roster couriers={couriers} online={online} access={access} jobs={jobs} receive={receive} here={here} /> : <>
       {(filter || search) && <div className="mb-3 flex items-center justify-between gap-3">
         <span role="status">{visible.length} {visible.length === 1 ? "entrega" : "entregas"}</span>
         <Button onClick={() => { setSearch(""); setFilter("") }}>Limpar filtros</Button>
@@ -320,7 +322,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
             orders: list.map(o => ({ orderId: o.id, version: o.delivery.version })) })}>Registrar saída de todos</Button>
         </div>)}
       {batch.error && <Notice severity="error">{batch.error}</Notice>}
-      {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} correct={correct} access={access}
+      {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} here={here} correct={correct} access={access}
         picked={picked.includes(order.id)} toggle={selectable(order) ? () => setPicked(list => list.includes(order.id) ? list.filter(id => id !== order.id) : [...list, order.id]) : undefined} />)}
       {chosen.length > 0 && <form aria-label="Pedidos selecionados" className="sticky bottom-0 z-10 grid gap-3 border-0 border-t-2 border-solid border-rule bg-white p-3 shadow-lg" onSubmit={e => {
         e.preventDefault()

@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs"
 import { expect, type Page } from "@playwright/test"
 
 // Written by tests/live/serve.ts before the app starts.
-export const session: { draft: import("../../src/domain").RestaurantOrder; cook: string; secret: string; login: string; orders: Record<"late" | "later" | "desktop" | "phone" | "desktopPaid" | "phonePaid", string> } =
+export const session: { draft: import("../../src/domain").RestaurantOrder; cook: string; secret: string; login: string; orders: Record<"late" | "later" | "desktop" | "phone" | "desktopPaid" | "phonePaid", string>
+    desk: string; deliveryDevice: string; deliveries: Record<"desktop" | "phone", string> } =
   JSON.parse(readFileSync("node_modules/.tmp/live/session.json", "utf8"))
 
 /** Start an enrolled general screen directly on Pedidos for workflow tests. */

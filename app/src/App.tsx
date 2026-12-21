@@ -19,7 +19,7 @@ import { cents } from "./cash"
 import StockBoard from "./StockBoard"
 import { PrinterAlert } from "./PrinterPanel"
 import ManagerPanel from "./ManagerPanel"
-import CashBoard from "./CashBoard"
+import CashBoard, { ReceiveDialog } from "./CashBoard"
 import { canOperateShift, permissions } from "./staff"
 import { canOpenManagement } from "./permissions"
 import PinButton from "./PinDialog"
@@ -77,6 +77,8 @@ function Workspace() {
   const [selectedOrder, setSelectedOrder] = useState("")
   const [change, setChange] = useState<{ order: RestaurantOrder; action: CorrectionAction }>()
   const [doneMessage, setDoneMessage] = useState("")
+  // Delivery screen: the delivery being received in place, without leaving Entregas.
+  const [receiving, setReceiving] = useState("")
   // Set when Pedidos sent this order to the Caixa (Receber e finalizar, Salvar e receber): once paid, return to Pedidos, completing it first if asked.
   const [afterPay, setAfterPay] = useState<{ id: string; finish: boolean }>()
   const correct: Correct = (order, action) => { setDoneMessage(""); setChange({ order, action }) }
@@ -406,7 +408,8 @@ function Workspace() {
               }} />
           : dispatch || activeView === "delivery"
           ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} access={access} areas={!terminal && access["delivery.areas"]}
-              receive={!dispatch && cashier ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
+              receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : id => { setSelectedOrder(id); setActiveView("cash") }}
+              here={dispatch} />
           : !terminal && access["stock.manage"] && activeView === "stock"
           ? <StockBoard menu={menu}/>
           : canOpenManagement(access) && activeView === "manager"
@@ -427,8 +430,13 @@ function Workspace() {
           && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
       </Page>}
 
+      {dispatch && receiving && (() => {
+        const order = orders.find(o => o.id === receiving)
+        return order && <ReceiveDialog order={order} orders={orders.filter(o => !o.canceled && o.status !== "completed")} couriers={couriers}
+          drawer={cash} staff={staff} close={() => setReceiving("")} done={message => { setReceiving(""); setDoneMessage(message) }} />
+      })()}
       {change && <OrderCorrection {...change} plan={plan} menu={menu} newId={createLocalId}
-        deliveryOnly={dispatch} shiftId={cash && !cash.closedAt ? cash.id : undefined}
+        deliveryOnly={dispatch} shiftId={!dispatch && cash && !cash.closedAt ? cash.id : undefined}
         needsApproval={change.action !== "edit" && !access[change.action === "cancel" ? "orders.cancel" : "orders.refund"]}
         close={done => { if (done) setDoneMessage("Alteração registrada · #" + change.order.number); setChange(undefined) }} />}
       {showNewOrder && <Modal variant="workspace" aria-labelledby="new-title" onCancel={event => {

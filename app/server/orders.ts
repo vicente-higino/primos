@@ -25,6 +25,7 @@ import { kitchenLoad } from "./load.ts"
 import { kitchenLines, ticketStations } from "../src/kitchen.ts"
 import { kitchenDelay } from "../src/times.ts"
 import type { Access } from "../src/permissions.ts"
+import type { Terminal } from "../src/terminals.ts"
 
 import { queueNotice } from "./messaging/notices.ts"
 import { tellMarketplace } from "./ifood/outbox.ts"
@@ -212,14 +213,15 @@ export async function insert(tx: Tx, order: NewRestaurantOrder, number: string, 
  * Record an already paid delivery order as a receipt in the open Caixa shift, in the order's transaction.
  * Pix and card need only order access (checked by the route). Cash needs the right to operate that drawer.
  */
-async function payOnCreate(tx: Tx, order: RestaurantOrder, payment: NonNullable<NewRestaurantOrder["payment"]>, audit: Audit, access: Access) {
+async function payOnCreate(tx: Tx, order: RestaurantOrder, payment: NonNullable<NewRestaurantOrder["payment"]>, audit: Audit, access: Access, terminal: Terminal | null) {
   if (!audit.actor) throw new MenuInvalid("Entre com um funcionário para registrar o pagamento.")
   // Same lock order as receiving in Caixa: a closing drawer waits for this receipt, or this order waits for the close.
   const [shift] = await tx.$queryRaw<{ id: number; openedBy: string }[]>
     `SELECT id, "openedBy" FROM "CashShift" WHERE "closedAt" IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE`
   if (!shift) throw new MenuInvalid("Caixa fechado. Abra o caixa antes de registrar o pagamento.")
   const cash = payment.method === "cash"
-  if (cash && !access["cash.allShifts"] && !(access["cash.operate"] && audit.actor === shift.openedBy))
+  // Same rule as canReceive: on the Delivery screen any cash.operate employee may record into the open drawer.
+  if (cash && !access["cash.allShifts"] && !(access["cash.operate"] && (audit.actor === shift.openedBy || terminal === "Delivery")))
     throw new MenuInvalid("Caixa aberto por outro operador. Registre o dinheiro no Caixa.")
   const total = new Prisma.Decimal(Math.round(order.total * 100)).div(100)
   const tendered = cash && payment.tendered ? new Prisma.Decimal(cents(payment.tendered) ?? -1).div(100) : total
@@ -229,7 +231,7 @@ async function payOnCreate(tx: Tx, order: RestaurantOrder, payment: NonNullable<
   await receiptTicket(tx, order, paymentRow)
 }
 
-export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access, guideVersion?: number) {
+export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access, guideVersion?: number, terminal: Terminal | null = null) {
   return db.$transaction(async tx => {
     if (kiosk) {
       // Concurrent retries of the same kiosk order share a single confirmation.
@@ -314,7 +316,7 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
     if (order.payment) {
       if (kiosk || !access || delivery?.collection !== "prepaid")
         throw new MenuInvalid("Só entregas pagas antes da saída podem ser registradas como pagas.")
-      await payOnCreate(tx, saved, order.payment, audit, access)
+      await payOnCreate(tx, saved, order.payment, audit, access, terminal)
       saved.paid = true
     }
     if (order.chatMessageId !== undefined) await queueNotice(tx, saved.id, "confirmed")

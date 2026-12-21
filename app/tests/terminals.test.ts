@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { canSignIn } from "../src/terminals.ts"
+import { canReceive } from "../src/staff.ts"
 import { permissionList } from "../src/permissions.ts"
 import { terminalAllows, kioskMenu } from "../server/terminals.ts"
 import type { MenuItem } from "../src/catalog.ts"
@@ -22,7 +23,8 @@ test("dedicated devices narrow staff permissions even for managers", () => {
     assert.equal(terminalAllows(terminal, "POST", "/api/orders"), true)
     assert.equal(terminalAllows(terminal, "POST", "/api/corrections"), terminal !== "Kiosk")
     assert.equal(terminalAllows(terminal, "POST", "/api/customers"), terminal !== "Kiosk")
-    assert.equal(terminalAllows(terminal, "POST", "/api/cash"), terminal === "Cashier")
+    assert.equal(terminalAllows(terminal, "POST", "/api/cash"), terminal !== "Kiosk")
+    assert.equal(terminalAllows(terminal, "GET", "/api/cash/history"), terminal === "Cashier")
     assert.equal(terminalAllows(terminal, "GET", "/api/cash/receipts/12/items"), terminal === "Cashier")
     assert.equal(terminalAllows(terminal, "GET", "/api/cash/receipts/12/items/x"), false)
     assert.equal(terminalAllows(terminal, "POST", "/api/cash/receipts/12/items"), false)
@@ -47,4 +49,16 @@ test("kiosk menu preserves options and kiosk prices without disclosing internal 
   assert.doesNotMatch(JSON.stringify(menu), /Grill|Fryer|iFood|50/)
   assert.equal(prepare(menu[0], { "-Cebola": "remove", "+Queijo": "2" }).price, 22)
   assert.equal(item.base, 15)
+})
+
+test("the Delivery screen lets any cash operator receive into the open drawer", () => {
+  const role = { id: 2, name: "Caixa" }
+  const cashier = { login: "b", role, permissions: ["orders.view", "cash.operate"] as const }
+  const attendant = { login: "c", role, permissions: ["orders.view", "orders.create"] as const }
+  const staff = (p: typeof cashier | typeof attendant) => ({ ...p, permissions: [...p.permissions] })
+  assert.equal(canReceive(staff(cashier), "a", null), false)
+  assert.equal(canReceive(staff(cashier), "a", "Cashier"), false)
+  assert.equal(canReceive(staff(cashier), "a", "Delivery"), true)
+  assert.equal(canReceive(staff(cashier), "b", null), true)
+  assert.equal(canReceive(staff(attendant), "a", "Delivery"), false)
 })
