@@ -195,7 +195,7 @@ export async function insert(tx: Tx, order: NewRestaurantOrder, number: string, 
   const routed = new Set(order.lines.flatMap(line => line.stations))
   return present(await tx.order.create({
     data: {
-      id, chatMessageId: order.chatMessageId, customer, notes: order.notes?.trim() || null, customerId: order.customerId, contactPhone: order.contactPhone, orderType, source, status, total, number, menuVersion: order.menuVersion,
+      id, chatMessageId: order.chatMessageId, preferredMethod: order.preferredMethod, customer, notes: order.notes?.trim() || null, customerId: order.customerId, contactPhone: order.contactPhone, orderType, source, status, total, number, menuVersion: order.menuVersion,
       createdAt: new Date(order.createdAt), promisedAt: new Date(order.promisedAt),
       lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts, productId, changes }, position) =>
         ({ id, name, notes, quantity, stations, position, productId, choices: changes, ...(parts ? { parts } : {}) })) },
@@ -230,7 +230,7 @@ async function payOnCreate(tx: Tx, order: RestaurantOrder, payment: NonNullable<
   await receiptTicket(tx, order, paymentRow)
 }
 
-export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access) {
+export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access, guideVersion?: number) {
   return db.$transaction(async tx => {
     if (kiosk) {
       // Concurrent retries of the same kiosk order share a single confirmation.
@@ -260,11 +260,25 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       // The service-state update serializes order creation. The unique FK also protects retries.
       const message = await tx.chatMessage.findUnique({
         where: { id: order.chatMessageId },
-        select: { origin: true, deferred: true, conversation: { select: { phone: true } }, order: { select: { number: true } } },
+        select: { origin: true, kind: true, conversationId: true, deferred: true, conversation: { select: { phone: true, guide: true } }, order: { select: { number: true } } },
       })
       if (!message || message.deferred || message.origin !== "customer" || order.source !== "WhatsApp")
         throw new MenuInvalid("Selecione uma mensagem do cliente.")
       if (message.order) throw new MenuInvalid("Mensagem já vinculada ao pedido #" + message.order.number + ".")
+      if (message.conversation.guide && guideVersion === undefined) throw new MenuInvalid("Conclua ou descarte o pedido guiado primeiro.")
+      if ((message.kind === "guide") !== (guideVersion !== undefined))
+        throw new MenuInvalid("Aceite o resumo confirmado pelo pedido guiado.")
+      if (guideVersion !== undefined) {
+        // Claim the confirmed snapshot in the order transaction. Rollback also restores the draft.
+        const claimed = await tx.conversation.updateMany({
+          where: { id: message.conversationId, version: guideVersion, disconnected: false,
+            guide: { path: ["messageId"], equals: order.chatMessageId } },
+          data: { guide: Prisma.DbNull, version: { increment: 1 }, mode: "human", assignee: audit.actor, replyAt: null },
+        })
+        if (!claimed.count) throw new MenuInvalid("A conversa mudou. Confira o pedido novamente.")
+        await tx.chatAudit.create({ data: { conversationId: message.conversationId, actor: audit.actor!,
+          action: "Pedido guiado aceito · #" + state.lastNumber } })
+      }
       const phone = phoneKey(message.conversation.phone)
       if ((order.delivery && phoneKey(order.delivery.phone) !== phone) || (profilePhone && phoneKey(profilePhone) !== phone))
         throw new MenuInvalid("O telefone precisa corresponder à conversa.")
@@ -284,6 +298,9 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
     priced.promisedAt = new Date(Date.parse(order.createdAt) + (prepMinutes(order.lines, menu.items) + busy) * 60_000).toISOString()
     const delivery = deliveryData(priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
     if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
+    if (guideVersion !== undefined && (Math.round(priced.total * 100) !== Math.round(order.total * 100) ||
+      priced.lines.some((line, i) => !isDeepStrictEqual(line.changes, order.lines[i].changes))))
+      throw new MenuInvalid("O pedido mudou. Gere outro resumo para o cliente.")
     if (order.remember) {
       if (kiosk || !delivery || !audit.actor) throw new MenuInvalid("Só é possível salvar clientes de entrega.")
       priced.customerId = await rememberCustomer(tx, priced, audit.actor)

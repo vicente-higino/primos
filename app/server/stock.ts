@@ -106,6 +106,15 @@ export async function move(tx: Tx, audit: Audit, item: Ingredient, change: Delta
   return updated
 }
 
+/** Preview only. Acceptance still reserves against the locked stock ledger. */
+export async function checkDraftStock(tx: Tx, lines: OrderLine[]) {
+  const need = requirements(lines)
+  for (const item of await tx.ingredient.findMany({ where: tracked(need) })) {
+    if (item.onHand.minus(item.reserved).lt(new Prisma.Decimal(neededOf(need, item)).div(1000)))
+      throw new MenuInvalid("Estoque insuficiente. Confira os itens e as quantidades.")
+  }
+}
+
 export async function reserve(tx: Tx, audit: Audit, orderId: string, lines: OrderLine[], revising = false) {
   const need = requirements(lines)
   const existing = await tx.stockReservation.findMany({where:{orderId}})

@@ -33,7 +33,7 @@ export function canEditOrder(order: RestaurantOrder, access: Access) {
 }
 
 // Never invent selections for a historical line. Show anything that needs rebuilding.
-export function reviewOrder(order: RestaurantOrder, menu: Menu, newId?: () => string, editing = false) {
+export function reviewOrder(order: { source: RestaurantOrder["source"]; lines: Omit<RestaurantOrder["lines"][number], "stations">[] }, menu: Menu, newId?: () => string, editing = false) {
   // Existing tickets may own the last available stock. The transaction checks only the delta.
   const catalog = editing ? menu.items.map(i => ({ ...i, stockOut: false })) : menu.items
   const items = catalog.filter(i => available(i, catalog)).map(i => ({ ...i, base: i.prices[order.source] ?? i.base }))

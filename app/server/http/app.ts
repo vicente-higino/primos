@@ -22,6 +22,7 @@ import { MarketplaceError } from "../ifood/intake.ts"
 import { simulator } from "../ifood/simulator.ts"
 import { startMarketplace } from "../ifood/worker.ts"
 import { startReplies } from "../messaging/replies.ts"
+import { registerGuide } from "./guide.ts"
 import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
 import { registerPrinters } from "./printers.ts"
@@ -116,6 +117,7 @@ export function createApp(options: {
   registerCatalog(app)
   if (options.demo) {
     registerMessaging(app)
+    registerGuide(app)
     registerMarketplace(app)
   }
   registerOrders(app, options.demo)

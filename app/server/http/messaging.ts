@@ -31,8 +31,8 @@ export function inboxAccess(c: RequestContext) {
 
 export function registerMessaging(app: Api) {
   app.get("/api/messaging", async c => {
-    inboxAccess(c)
-    return c.json(await inbox())
+    const { access } = inboxAccess(c)
+    return c.json(await inbox(access["orders.create"] && access["messaging.reply"]))
   })
   app.get("/api/messaging/history", async c => {
     inboxAccess(c)

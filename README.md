@@ -37,6 +37,17 @@ To exercise handoff and recovery as Gerente, try these steps in a fictional conv
 3. Use **Simular queda** and simulate replies from a second phone. The pending count survives a reload. Choose **Reconectar e sincronizar** to restore messages without automatic replies, then **Repetir último evento** to test deduplication. Check **Registro de atendimento** for the latest 30 actions.
 4. With an empty message field, **Simular anexo ou localização** inserts a fictional text example. No file or coordinates are transferred. **Mensagens anteriores** loads older local messages in pages of 100.
 
+#### Simulated guided orders
+
+From a fictional chat on a general screen, choose **Simular pedido guiado**. Use a manager or a role with Ver pedidos e clientes, Registrar pedidos, Ver conversas and Simular mensagens. The same operator plays the customer and the staff member in this demo.
+
+1. Choose pickup or delivery. Select a saved address or enter a fictional one, check the local delivery area and fee, and choose a payment preference. This never records a payment.
+2. Customize items from the current menu or repeat the latest eligible order at today's WhatsApp prices. **Salvar rascunho** saves one cart per conversation across reloads. **Chamar atendente** saves the cart and puts the chat in the staff queue.
+3. **Gerar resumo** posts the server's quote in the chat. Check it and choose **Confirmar como cliente**. Only **Aceitar e enviar à cozinha** creates an order and reserves stock. A new customer message or a saved change requires another review and confirmation.
+4. To abandon the saved cart, use **Outras ações → Descartar rascunho**. For manual entry use **Novo pedido** on an unused customer message.
+
+The simulator uses structured choices. It does not interpret free text or audio as order instructions, contact WhatsApp or accept orders from the relay.
+
 #### Simulated order notifications
 
 Open **Avisos de pedidos → Aceitar avisos** before creating an order from the conversation. The choice is fictional and starts off for each chat. The demo posts confirmation, pickup readiness or courier departure to the same conversation after the matching transaction commits. Assigning a courier alone does nothing. For a canceled order, review the pending cancellation and choose **Confirmar envio**. A simulated customer message of **PARAR** stops pending notices. Accepting again only enables future events.

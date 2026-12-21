@@ -1,6 +1,7 @@
 // A local adapter for fictional incoming messages, replies and linked-phone echoes.
 // No provider credentials, webhooks or network calls.
 import { configure, optOut } from "./notices.ts"
+import type { Guide } from "../../src/guide.ts"
 import { db } from "../db.ts"
 import type { Conversation, Prisma } from "../../generated/prisma/client.ts"
 import type { ChatCommand } from "../http/messaging.ts"
@@ -62,6 +63,11 @@ async function ingest(tx: Tx, chat: Conversation, event: Incoming) {
   if (!actor) conflict()
   if (origin === "staff" && (chat.disconnected || (chat.assignee && chat.assignee !== actor)))
     conflict("Reconecte a conversa ou assuma o atendimento antes de responder.")
+  // A new customer message may change the order. Keep the cart, invalidate the old confirmation.
+  const guide = chat.guide as Guide | null
+  if (origin === "customer" && guide && guide.stage !== "draft")
+    await tx.conversation.update({ where: { id: conversationId }, data: { guide: { stage: "draft", cart: guide.cart },
+      audit: { create: { actor, action: "Nova mensagem · revisar o pedido guiado" } } } })
   if (origin === "customer" && /^(parar|sair|stop|cancelar avisos)[.!]?$/i.test(body.trim())) {
     await optOut(tx, chat)
     await change(tx, conversationId, actor, "Cliente recusou avisos", {})
@@ -71,7 +77,7 @@ async function ingest(tx: Tx, chat: Conversation, event: Incoming) {
     await change(tx, conversationId, actor, null, {})
   } else if (origin === "customer") {
     await wake(tx, conversationId)
-    const handoff = /\b(atendente|humano|pessoa)\b/i.test(body) && chat.mode === "automatic"
+    const handoff = /\b(atendente|humano|pessoa)\b/i.test(body) && (chat.mode === "automatic" || (!!guide && !chat.assignee))
     await change(tx, conversationId, actor, handoff ? "Cliente solicitou atendimento" : null,
       handoff ? { mode: "waiting", replyAt: null } :
         { replyAt: chat.mode === "automatic" ? new Date(Date.now() + 15000) : null })
@@ -171,10 +177,10 @@ export function history(conversationId: string, before: number) {
     select: fields, orderBy: { id: "desc" }, take: 100 })
 }
 
-export function inbox() {
+export function inbox(withGuide = false) {
   return db.conversation.findMany({
     orderBy: { name: "asc" },
-    select: { id: true, name: true, phone: true, version: true, mode: true, disconnected: true, assignee: true, replyAt: true,
+    select: { guide: withGuide, id: true, name: true, phone: true, version: true, mode: true, disconnected: true, assignee: true, replyAt: true,
       consent: true, noticesEnabled: true, nextOutcome: true,
       notices: { orderBy: { id: "desc" }, take: 50, select: { id: true, body: true, state: true, reason: true } },
       _count: { select: { messages: { where: { deferred: true } } } },

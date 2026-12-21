@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
+import GuidedOrder from "./GuidedOrder"
+import type { Guide } from "./guide"
 import OrderNotices, { type NoticeSnapshot } from "./OrderNotices"
 import { summaryClass } from "./styles"
 import { request } from "./api"
@@ -19,16 +21,18 @@ type Sender = Exclude<Origin, "bot">
 type Message = {
   id: number
   body: string
-  kind: keyof typeof samples | "text" | "notice"
+  kind: keyof typeof samples | "text" | "notice" | "guide"
   origin: Origin
   createdAt: string
   order: { number: string; canceledAt: string | null; status: OrderStatus } | null
 }
 function author(message: Message) {
+  if (message.kind === "guide" && message.origin === "bot") return "Pedido guiado · Simulação"
   return message.kind === "notice" ? "Aviso de pedido · Simulação" : authors[message.origin]
 }
 const modes = { manual: "Manual", waiting: "Na fila", human: "Em atendimento", automatic: "Automático" }
 type Conversation = NoticeSnapshot & {
+  guide?: Guide | null
   id: string; name: string; phone: string; messages: Message[]
   version: number; mode: keyof typeof modes; assignee: string | null; disconnected: boolean; replyAt: string | null
   _count: { messages: number }
@@ -36,6 +40,7 @@ type Conversation = NoticeSnapshot & {
 }
 function status(t: Conversation) {
   if (t.disconnected) return "Sem conexão simulada · Pendentes: " + t._count.messages
+  if (t.guide?.stage === "confirmed") return "Aguardando aceite da equipe"
   return modes[t.mode] + (t.assignee ? " · " + t.assignee : "")
 }
 const time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })
@@ -73,12 +78,12 @@ export default function Messaging({ reply, newId, draftId, start }: Props) {
     return () => controller.abort()
   }, [orders, refresh])
 
-  async function submit(data: object) {
+  async function submit(data: object, path = endpoint) {
     submitted.current = refresh + 1
     setPending(true)
     setFailure("")
     try {
-      await request(endpoint, { method: "POST", body: JSON.stringify(data) })
+      await request(path, { method: "POST", body: JSON.stringify(data) })
       return true
     } catch (e) {
       setFailure(e instanceof Error ? e.message : "Não foi possível salvar a simulação.")
@@ -112,19 +117,19 @@ export default function Messaging({ reply, newId, draftId, start }: Props) {
           </button>
         })}
       </div>
-      {thread ? <Thread key={thread.id} thread={thread} newId={newId} start={start} draftId={draftId} reply={reply} submit={submit}
+      {thread ? <Thread key={thread.id} thread={thread} newId={newId} start={start} draftId={draftId} reply={reply} submit={submit} failure={failure}
         disabled={!online || pending} back={() => select("")} />
         : <p className="m-auto p-6 text-muted max-[799px]:hidden">Selecione uma conversa para começar.</p>}
     </div>}
   </section>
 }
 
-function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }: Props & {
-  thread: Conversation; disabled: boolean; submit: (data: object) => Promise<boolean>; back: () => void
+function Thread({ thread, reply, newId, disabled, submit, failure, back, start, draftId }: Props & {
+  thread: Conversation; disabled: boolean; failure: string; submit: (data: object, path?: string) => Promise<boolean>; back: () => void
 }) {
   const [body, setBody] = useState("")
   const [sender, setOrigin] = useState<Sender>("staff")
-  const [kind, setKind] = useState<Exclude<Message["kind"], "notice">>("text")
+  const [kind, setKind] = useState<Exclude<Message["kind"], "notice" | "guide">>("text")
   const [history, setHistory] = useState<Message[]>([])
   const [loading, setLoading] = useState(false)
   const [historyError, setHistoryError] = useState(false)
@@ -144,7 +149,7 @@ function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }
     if (window.matchMedia("(max-width: 799px)").matches)
       log.current?.closest("section")?.scrollIntoView({ block: "start" })
   }, [])
-  const customerMessage = thread.messages.find(m => m.origin === "customer")
+  const customerMessage = thread.messages.find(m => m.origin === "customer" && (m.kind !== "guide" || m.order))
   const messages = history.length ? history : thread.messages
   const latest = messages[0].id
   async function older() {
@@ -183,7 +188,7 @@ function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }
         {lookup && <p className="text-sm">{match ? "Cadastro encontrado · " + match.name
           : match === null ? "Sem cadastro" : "Cadastro não confirmado"}</p>}
       </div>
-      {lookup && !blocked && !history.length && customerMessage && !customerMessage.order &&
+      {lookup && !blocked && !history.length && !thread.guide && customerMessage && !customerMessage.order &&
         <Button variant="contained" className="max-[500px]:w-full" disabled={disabled}
           onClick={() => start(customerMessage, thread, match ?? undefined)}>
           {draftId === customerMessage.id ? "Continuar pedido" : "Novo pedido"}
@@ -217,13 +222,16 @@ function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }
       {[...messages].reverse().map(message =>
         <div key={message.id} className={`max-w-[90%] rounded-lg px-3 py-2 [overflow-wrap:anywhere] ${message.origin === "customer" ? "self-start bg-white" : "self-end bg-pressed text-white"}`}>
           <small>{author(message)} · {time.format(new Date(message.createdAt))}</small>
-          {message.kind !== "text" && message.kind !== "notice" && <strong className="block text-sm">
+          {message.kind !== "text" && message.kind !== "notice" && message.kind !== "guide" && <strong className="block text-sm">
             {{ photo: "Foto", voice: "Áudio", location: "Localização" }[message.kind]} · Exemplo
           </strong>}
           <p className="whitespace-pre-wrap">{message.body}</p>
           {message.order && <strong className="block text-ok">Pedido #{message.order.number} · {message.order.canceledAt ? "Cancelado" : statuses[message.order.status]}</strong>}
         </div>)}
     </div>
+    {reply && lookup && thread.id !== "action-test" && !history.length &&
+      <GuidedOrder thread={thread} profile={match} newId={newId} disabled={disabled || blocked}
+        failure={failure} send={data => submit(data, endpoint + "/guide")} />}
     {reply && !history.length && <form onSubmit={send} className="grid gap-3 p-3">
       <ChoiceGroup label="Simular mensagem de" compact className="max-[540px]:[&_button]:basis-[28%]!" options={[["staff", "Equipe", { disabled: blocked }], ["customer", "Cliente"], ["phone", "Celular"], ["companion", "2º celular"], ["web", "Web"]]}
         value={origin} disabled={disabled} change={value => { event.current = ""; setOrigin(value) }} />
