@@ -16,6 +16,8 @@
     "db:deploy": "node scripts/db-backup.ts before-deploy && prisma migrate deploy",
     "db:import": "node server/import-sqlite.ts",
     "db:menu": "node server/seed-menu.ts",
+    "whatsapp:check": "node server/messaging/check.ts",
+    "whatsapp:relay": "node server/messaging/relayServer.ts",
     "demo:whatsapp": "npm run db:generate && npm run build && node scripts/whatsapp-demo.mjs",
     "db:demo": "node server/demo.ts",
     "db:generate": "prisma generate",

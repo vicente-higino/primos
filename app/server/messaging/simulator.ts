@@ -20,7 +20,7 @@ export async function startSimulation() {
 export type SimulatedEvent = { conversationId: string; origin: MessageOrigin; body: string; eventId: string }
 
 export async function simulate(event: SimulatedEvent, actor: string) {
-  if (!examples.some(example => example.id === event.conversationId)) return false
+  if (event.conversationId !== "action-test" && !examples.some(example => example.id === event.conversationId)) return false
   const eventId = "demo:event:" + event.eventId
   return db.$transaction(async tx => {
     if (!await tx.conversation.findUnique({ where: { id: event.conversationId } })) return false

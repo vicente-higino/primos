@@ -1,5 +1,18 @@
 # Hono API inventory
 
+## Separate WhatsApp test relay
+
+[Setup and limitations](../messaging/README.md). These endpoints exist only on the standalone loopback relay behind a TLS proxy. None are mounted under the restaurant API. No customer data is added to SSE.
+
+| Relay path | Required input | Response |
+| --- | --- | --- |
+| POST /action-connect | X-Action-Signature HMAC-SHA256 over at most 64 KiB, scoped event envelope or signed webhook.test | 204 for durable enqueue, duplicate, ignored or test, 400 malformed, 403 signature/scope mismatch, 503 storage failure |
+| POST /queue/next | Relay bearer token | Oldest eligible encrypted packet and receipt, or 204 |
+| POST /queue/ack | Relay bearer token and matching key and receipt (512 bytes max) | Idempotent 204 |
+| POST /queue/status | Relay bearer token | Pending, retried and stalled counts |
+
+## Restaurant API
+
 Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdown in [index.ts](../index.ts). Both listeners use the same [Hono app](app.ts). The client contracts live in [api.ts](../../src/api.ts) and [domain.ts](../../src/domain.ts).
 
 1. Health, first login, legacy pairing and public base map files are available before authentication. [Access middleware](auth.ts) validates any supplied device credential before login and requires a device for logout, then resolves staff and applies device restrictions before protected routes.

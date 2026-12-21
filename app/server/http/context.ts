@@ -42,8 +42,8 @@ export function operator(c: RequestContext, permission: Permission | Permission[
 }
 
 // Limit actual bytes, including requests without Content-Length. Never echo parser excerpts.
-export async function readJson(c: RequestContext): Promise<unknown> {
-  const reader = c.req.raw.body?.getReader()
+export async function readBounded(body: ReadableStream<Uint8Array> | null, limit = 1_000_000) {
+  const reader = body?.getReader()
   if (!reader) throw new InputError()
   const chunks: Uint8Array[] = []
   let size = 0
@@ -51,14 +51,22 @@ export async function readJson(c: RequestContext): Promise<unknown> {
     const { done, value } = await reader.read()
     if (done) break
     size += value.byteLength
-    if (size > 1_000_000) {
+    if (size > limit) {
       reader.releaseLock()
       throw new InputError("Request body is too large")
     }
     chunks.push(value)
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")) }
+  return Buffer.concat(chunks)
+}
+
+export function decodeJson(bytes: Buffer): unknown {
+  try { return JSON.parse(bytes.toString("utf8")) }
   catch { throw new InputError() }
+}
+
+export async function readJson(c: RequestContext): Promise<unknown> {
+  return decodeJson(await readBounded(c.req.raw.body))
 }
 
 // Objects strip unknown client fields. Dynamic option keys use explicit records.

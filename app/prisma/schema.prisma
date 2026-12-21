@@ -70,6 +70,27 @@ model MenuRevision {
   orders      Order[]
 }
 
+/// Only populated on the standalone relay's isolated database.
+model RelayPacket {
+  sequence Int @id @default(autoincrement())
+  key String @unique
+  receipt String @unique @default(uuid())
+  payload Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  attempts Int @default(0)
+  @@index([createdAt])
+}
+
+/// Local durable deduplication and operational history. Never stores raw webhook bodies.
+model MessagingReceipt {
+  key String @id
+  kind String
+  detail String?
+  occurredAt DateTime @db.Timestamptz(3)
+  receivedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([occurredAt])
+}
+
 model Conversation {
   id       String @id
   name     String

@@ -43,4 +43,12 @@ if (!exists || process.argv.includes("--reset-password")) {
   console.log("Guarde a senha da conta de simulação (exibida uma vez):", secret)
 }
 console.log("Demonstração local · use apenas dados fictícios. Entre como simulacao em http://127.0.0.1:35832/#/whatsapp ou http://127.0.0.1:35832/#/ifood")
+if (process.argv.includes("--relay")) {
+  const { startReceiver } = await import("../server/messaging/receiver.ts")
+  try { await startReceiver() } catch {
+    console.error("Configuração do relay inválida. A demonstração não foi iniciada.")
+    await db.$disconnect()
+    process.exit(1)
+  }
+}
 await import("../server/index.ts")
