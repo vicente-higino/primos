@@ -37,7 +37,7 @@ const draft = await sale()
 await db.$disconnect()
 
 const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: ["ignore", "pipe", "inherit"],
-  env: { ...process.env, API_PORT: String(livePorts.api), API_HOST: "127.0.0.1", GOOGLE_MAPS_API_KEY: "" } })
+  env: { ...process.env, API_PORT: String(livePorts.api), API_HOST: "127.0.0.1" } })
 // Keep reading the API's output for the whole run: an unread pipe fills up and stalls the API's next log line.
 const pairingCode = await new Promise<string>((found, fail) => {
   const lines = createInterface({ input: api.stdout })

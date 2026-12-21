@@ -799,3 +799,11 @@ model MarketplaceLink {
   actor     String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
+
+/// Integration settings edited in Gestão → Integrações. Values are encrypted by server/settings.ts.
+/// A removed setting keeps its row with a null value.
+model Setting {
+  name      String   @id
+  value     String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}

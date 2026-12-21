@@ -42,7 +42,7 @@ function GoogleLookup({ online }: { online: boolean }) {
     <Typography variant="h2" className="text-[1.16rem]">Números pelo Google Maps</Typography>
     <ChoiceGroup label="Busca online (demonstração)" value={state.enabled ? "on" : "off"} disabled={busy || !online || !state.configured}
       options={[["on", "Ligada", { tone: "ok" }], ["off", "Desligada"]] as const} change={change}
-      hint={state.configured ? undefined : "Sem chave do Google no servidor."} />
+      hint={state.configured ? undefined : "Sem chave em Gestão → Integrações."} />
     {message && <p role="status">{message}</p>}
   </div>
 }

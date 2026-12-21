@@ -98,6 +98,14 @@ Managers define roles in **Gestão → Funções** (see Manager-defined roles be
 | Caixa | Pedidos, Entregas and cashier operations |
 | Gerente | Locked role with every permission: all general screens, demo reset and menu publishing on the server PC |
 
+### Integration settings
+
+Gerente, or a role with **Gerenciar integrações**, manages service keys and limits in **Gestão → Integrações**. Changes are accepted only from a browser on the server PC, so keys do not cross the restaurant network. Saved keys are never shown again: enter a new one to replace it, or choose **Remover**. Each change is recorded in Registro without the value. The WhatsApp test connection appears only on demo databases.
+
+Values are stored in PostgreSQL, encrypted with `app/data/settings.key`, which the server creates on first use. Database backups do not contain that file. After restoring on another computer, copy the file privately or enter the keys again (**Ilegível neste computador**).
+
+When upgrading, the server copies `GOOGLE_MAPS_API_KEY` and `GOOGLE_GEOCODER_DAILY_LIMIT` from `app/.env` once, on first use, and then ignores them. Check **Gestão → Integrações**, then delete both lines. `app/.env` still holds the generated `DATABASE_URL`, which the server needs before it can read any setting. The listener's port, address and TLS files also remain startup options.
+
 ### Daily startup
 
 ```powershell
@@ -398,12 +406,7 @@ Without a chosen street, tap **Marcar no mapa**, then tap the map, move the pin,
 
 #### Google Maps fallback for missing house numbers (optional, demo)
 
-Off by default. To turn it on, add a Google Maps Platform key with the Geocoding API enabled to **app/.env** and restart the API:
-
-```
-GOOGLE_MAPS_API_KEY=your-key
-GOOGLE_GEOCODER_DAILY_LIMIT=300
-```
+Off by default. To turn it on, open **Gestão → Integrações** on the server PC and save a Google Maps Platform key with the Geocoding API enabled. The key and the daily limit apply at once, without a restart.
 
 When staff choose a street and enter a number the offline map lacks (or only estimates), or no CEP is known for it, the server asks Google for that address. An empty **CEP** field is filled from Google or from the newest earlier order to that number. A CEP typed by staff is kept. When the offline map already has the number, its pin stays and only the CEP comes from Google. It sends the street, number, neighborhood, city and CEP only. A result is used only if Google returns that exact number on that street within 3 km. Staff see **Posição do Google Maps (online, demonstração)** and still confirm the pin. Once the order is saved, the position is remembered like any other confirmed delivery. Lookups stop for the day at the limit (300 by default), and without internet the local result stays. Each answer is kept in memory for a day, so the same address is asked once. With the key set, a manager with **Gerenciar áreas de entrega** can switch the lookup off and on again in **Entregas → Áreas → Números pelo Google Maps**; each change is recorded in the audit log. Google bills per request. Known limits: Google’s terms allow caching its coordinates for only 30 days and forbid showing them on a non-Google map. Primos stores them and shows them on the OpenStreetMap tiles anyway, at the owner’s request. Customer addresses typed for these lookups leave the restaurant network.
 
@@ -444,7 +447,7 @@ Managers on general boards open **Estoque**. Upgrade as described under Correcti
 
 From `app`, run `npm run build`, `npm run lint` and `node --test tests/*.test.ts`. For PostgreSQL and Chrome scenarios use the disposable database instructions above. Run each integration and browser script against its own empty migrated test database. The scenarios with both checks are `corrections`, `details`, `areas`, `customers` and `inventory`. Chrome also covers `editing`, `dialogs` and `ingredients`. Run the day-boundary check separately with `node --test tests/manager.integration.ts`.
 
-Run `node --test tests/remember.integration.ts` for saving delivery customers with orders, `node --test tests/couriers.integration.ts` for courier rename, archive, settlement, batch dispatch, pay and the courier screen, `node --test tests/links.integration.ts` for linked option groups, `node --test tests/halves.integration.ts` for the pizza Sabores group and its menu upgrade, and `node --test tests/extras.integration.ts` for linked add-ons and removable option ingredients. Run `node --test tests/roles.integration.ts` for manager-defined roles and `node --test tests/approval.integration.ts` for counter approval. Run `node --test tests/pairing.integration.ts` for replacing the pairing code and `node --test tests/times.integration.ts` for station work times in Tempos, `node --test tests/history.integration.ts` for the live order list's service-day limit and day history. Run `node --test tests/receipts.integration.ts` for Caixa receipt items and their shift scope, `node --test tests/order-notes.integration.ts` for the order-wide note, and `node --test tests/hono.integration.ts` for handler checks and `node --test tests/http.integration.ts` for the built app, listener, authorization, concurrent writes and SSE. Each requires a fresh migrated `verify_*` database and `PRIMOS_TEST=1`. The listener test defaults to loopback port 35637. To include the private HTTP test listener on port 8088, set `PRIMOS_TEST_PHONE` to the server's private IPv4 address on a trusted test subnet for that run. Use only fictional data.
+Run `node --test tests/remember.integration.ts` for saving delivery customers with orders, `node --test tests/couriers.integration.ts` for courier rename, archive, settlement, batch dispatch, pay and the courier screen, `node --test tests/links.integration.ts` for linked option groups, `node --test tests/halves.integration.ts` for the pizza Sabores group and its menu upgrade, and `node --test tests/extras.integration.ts` for linked add-ons and removable option ingredients. Run `node --test tests/roles.integration.ts` for manager-defined roles and `node --test tests/approval.integration.ts` for counter approval. Run `node --test tests/settings.integration.ts` for integration settings, `node --test tests/pairing.integration.ts` for replacing the pairing code and `node --test tests/times.integration.ts` for station work times in Tempos, `node --test tests/history.integration.ts` for the live order list's service-day limit and day history. Run `node --test tests/receipts.integration.ts` for Caixa receipt items and their shift scope, `node --test tests/order-notes.integration.ts` for the order-wide note, and `node --test tests/hono.integration.ts` for handler checks and `node --test tests/http.integration.ts` for the built app, listener, authorization, concurrent writes and SSE. Each requires a fresh migrated `verify_*` database and `PRIMOS_TEST=1`. The listener test defaults to loopback port 35637. To include the private HTTP test listener on port 8088, set `PRIMOS_TEST_PHONE` to the server's private IPv4 address on a trusted test subnet for that run. Use only fictional data.
 
 Run `node tests/area-points.browser.ts` to check delivery area editing in desktop Chrome and emulated touch phones in portrait and landscape. It covers selecting nearby points, tapping and dragging to move them, inserting points on edges, keyboard insertion, undo, saving and reopening an area.
 

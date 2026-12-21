@@ -6,7 +6,7 @@
 
 1. Confirm the provider identity and authorizations in Meta's own Embedded Signup. Check that the restaurant owns its business portfolio and WhatsApp account, can revoke the provider and understands the trial start, retention and charges. The provider's Tech Provider claim has not been independently verified.
 2. Use Action Connect's dashboard to onboard the test number via **Coexistência**. Do not choose Cloud-only migration. Check the actual Meta consent screen and verify the business assets after signup. Keep the restaurant's working number out of this test.
-3. From a trusted operator shell, set `ACTION_CONNECT_KEY` to a restricted read-only key scoped to that profile, and set `ACTION_PROFILE` and `ACTION_ACCOUNT` to the provider IDs. Run `npm run whatsapp:check` from app. This calls only GET /v1/me and GET /v1/accounts/{id}. It expects top-level id and profile_id on the latter. Response shape still needs confirmation. A failure to match should be investigated against the current API reference. A match verifies access only. Remove the key after the check. Neither service needs this key.
+3. Run `npm run demo:whatsapp` and open **Gestão → Integrações → WhatsApp · teste de conexão** on the server PC. Save a restricted read-only key scoped to that profile in **Chave de leitura**, plus the provider IDs in **ID do perfil** and **ID da conta**, then choose **Conferir conta**. This calls only GET /v1/me and GET /v1/accounts/{id}. It expects top-level id and profile_id on the latter. Response shape still needs confirmation. A failure to match should be investigated against the current API reference. A match verifies access only. Choose **Remover** on the key after the check. Neither service needs this key.
 4. Confirm that the account is in Coexistence mode, the primary phone still works and linked devices can be reconnected. Use WhatsApp Web for the desktop trial. Validate the actual echo format before relying on it for handoff.
 
 ## Isolated relay
@@ -17,7 +17,7 @@ Put a trusted HTTPS reverse proxy in front of loopback port 35833. Route only PO
 
 Create a webhook in the provider dashboard at https://YOUR-RELAY/action-connect, filtered to the test profile and account. Subscribe to message.received, message.echo, account.connected, account.disconnected, account.token_expired, whatsapp.account.status_updated, whatsapp.account.alert_received and whatsapp.account.quality_updated. Save its one-time secret privately. The dashboard test event checks signature delivery only.
 
-Provide these settings at runtime on both hosts through private service secrets. Never use browser variables, command-line secrets or committed files.
+On the restaurant PC, save these settings in **Gestão → Integrações** of the demo. The isolated relay host has no Primos interface, so provide the same values there at runtime as private service secrets under the names below. Never use browser variables, command-line secrets or committed files.
 
 | Setting | Value |
 | --- | --- |
@@ -27,7 +27,7 @@ Provide these settings at runtime on both hosts through private service secrets.
 | WA_RELAY_KEY | 32 random bytes encoded as 64 lowercase hex characters |
 | WA_RELAY_TOKEN | Independent 32 random bytes encoded the same way, for authenticated pulls |
 
-Start `npm run whatsapp:relay` on the isolated host. On the restaurant PC, set `WA_RELAY_URL` to the HTTPS origin without a path and use `npm run demo:whatsapp -- --relay`. The launcher migrates only its demo database. The receiver requires verify_whatsapp_demo with demo origin and disabled physical output. Without the flag, the demo never contacts the relay.
+Start `npm run whatsapp:relay` on the isolated host. On the restaurant PC, save the HTTPS origin without a path in **Endereço do relay**, stop the demo and restart it with `npm run demo:whatsapp -- --relay`. The launcher migrates only its demo database. The receiver requires verify_whatsapp_demo with demo origin and disabled physical output. Without the flag, the demo never contacts the relay.
 
 ## Acceptance and recovery
 

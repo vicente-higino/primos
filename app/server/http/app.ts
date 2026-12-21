@@ -27,6 +27,7 @@ import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
 import { registerPrinters } from "./printers.ts"
 import { registerQueue } from "./queue.ts"
+import { registerSettings } from "./settings.ts"
 import { registerSettlement } from "./settlement.ts"
 
 export function jsonHeaders(tls: boolean) {
@@ -124,5 +125,6 @@ export function createApp(options: {
   registerSettlement(app)
   registerPrinters(app)
   registerManagement(app, options.demo, pairing)
+  registerSettings(app, options.demo)
   return app
 }
