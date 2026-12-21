@@ -45,7 +45,7 @@ export type PrintAgent = { id: number; name: string; installed: boolean; online:
 export type PrintPanel = {
   agents: PrintAgent[]
   /** Private IPv4 addresses of the server, for the installer. */
-  addresses: string[]
+  addresses: string[]; /** HTTPS address of the installed Primos. */ origin: string | null
   localSetup: boolean
   printers: PrinterConfig[]; jobs: QueueEntry[]; problems: number; pending: number; more: boolean
 }

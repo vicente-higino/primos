@@ -11,6 +11,7 @@ import { UpdateError } from "../updates.ts"
 import { ImportError } from "../exports.ts"
 import { pauseWhileRestoring, startBackups } from "../restore.ts"
 import { subscribe } from "../live.ts"
+import { shareApi } from "../network.ts"
 import { version } from "../paths.ts"
 import { ManagementError } from "../manager.ts"
 import { ApprovalError } from "../approval.ts"
@@ -150,5 +151,6 @@ export function createApp(options: {
   registerManagement(app, options.demo)
   registerSettings(app, options.demo)
   registerData(app, options.demo, workers)
+  shareApi(app.fetch)
   return app
 }

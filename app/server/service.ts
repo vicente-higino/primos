@@ -9,3 +9,5 @@ process.on("disconnect", () => {
 })
 if (await initialize()) console.log("Base nova criada.")
 await import("./index.ts")
+const { startNetwork } = await import("./network.ts")
+startNetwork()

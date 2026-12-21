@@ -123,7 +123,7 @@ From `app`, `npm run package` builds a self-contained folder in `app/data/packag
 - Data is created in `%ProgramData%\Primos`, readable only by the Windows user who started it, administrators and the system. Set `PRIMOS_HOME` to use another folder. Keep `config.json` with the database: it holds the passwords.
 - The first start creates an empty database with the starting menu and no demo orders. It does not touch the development database.
 - A newer version saves a copy in `backups` before migrating. An older version refuses a base that a newer one has migrated.
-- It listens only on this PC for now. See Milestone 54 in `PROGRESS.md` for what is missing before real use.
+- Other screens connect after the HTTPS setup below.
 
 After building, `node --test tests/package.integration.ts` checks the package in a temporary folder.
 
@@ -138,6 +138,22 @@ After building, `node --test tests/package.integration.ts` checks the package in
 - Close a copy started with `Primos.cmd` before installing. The service then continues with the same data.
 
 `tests/installer.ps1` installs, crashes, upgrades and removes a separate `PrimosTeste` copy from an administrator window. Its header has the instructions.
+
+### Other screens over HTTPS
+
+The installed Primos answers other screens at a name of a domain you keep in Cloudflare, such as `https://caixa.seudominio.com.br`. The name points to the server PC's private address, so it works only inside the restaurant and no router port is opened. Anyone can look up that private address and the name; nothing else is published.
+
+1. On the router, reserve a fixed address for the server PC.
+2. In Cloudflare, create an API token with **Zone → DNS → Edit** and **Zone → Zone → Read**, limited to that one domain. The token can change every DNS record of the domain, so a separate domain is safer when the main one carries a website or email.
+3. On the server PC, open **Gestão → Integrações → Telas na rede (HTTPS)**, enter the name and the token and save. Primos creates the address, gets a Let's Encrypt certificate and shows the address to open, usually within a minute.
+4. Open that address on each screen and sign in. Screens and print agents registered at an older address must be registered again.
+
+- Primos renews the certificate by itself and updates the address if the PC's address changes. It never changes a record it did not create and refuses a name already in use.
+- **Internet outage:** the certificate keeps working, but a screen also needs to find the name. Add a local DNS entry on the router for the same name and address, then test with the internet unplugged. Some routers block names that point to private addresses; the same entry solves it.
+- Setup opens ports 443 and 80 in the Windows firewall for the local network only. Port 80 only redirects. A problem such as another program using port 443 appears in the same panel.
+- Backups, updates, keys, menu editing and printer setup still work only on the server PC, including through its own network name.
+
+**Moving the current restaurant data.** In the current copy, open **Gestão → Dados**, save a copy and download it. Install Primos, create the manager account, then use **Importar cópia** and **Restaurar** there. Enter integration keys again if they were not in an encrypted copy. Keep the old copy stopped afterwards, so orders go to one place.
 
 ### Updates
 

@@ -521,25 +521,28 @@ Owner request (2026-12-21): install and update Primos like a normal Windows prog
    - [x] First run of `.github/workflows/release.yml` passed, package test included. The published setup was downloaded and passed both signature checks.
    - [ ] An installed 0.3.0 updating itself from GitHub. This needs the next version.
    - Copies installed before 0.3.0 need one setup run by hand.
-5. [ ] **HTTPS** (Milestone 14), then move the current restaurant data into the installed version.
+5. [ ] **HTTPS for other screens (built, real domain pending).** See Milestone 14. Then move the current restaurant data into the installed version, following [README](README.md#other-screens-over-https).
 
-Limits: the package listens only on this PC, so other screens cannot connect yet. It has run only on the development PC. Do not use it for real orders before step 3.
+Limits: 0.3.0 is the published version and answers only on its own PC. 0.4.0 adds the network address and is not published yet. The package has run only on the development PC.
 
-**Milestone 14 — Local HTTPS with Caddy (deferred until final rollout preparation)**
+**Milestone 14 — Local HTTPS (built, on-site check pending)**
 
-Owner direction (2026-12-21): use a domain managed in Cloudflare. A DNS-only record points to the server's reserved LAN address, and Caddy with the Cloudflare DNS module obtains and renews a public certificate through a DNS challenge. This replaces the internal CA and per-device trust below if the router check passes. Use a token limited to that zone, entered on the server PC only. Pending: the router model, whether it supports local DNS entries, and a test with the internet unplugged. Existing screens and print agents must register again at the new address.
+Owner direction (2026-12-21): use a domain managed in Cloudflare. The server gets and renews its own Let's Encrypt certificate and serves HTTPS itself (`server/network.ts`). Caddy was dropped: behind a proxy every screen would look like the server PC and pass the checks that protect backups, updates and keys.
 
-Keep using `npm run phone:http` with test data during development. Complete the following before live restaurant use.
+- [x] Address, certificate, renewal, listener and firewall rule, set up in Gestão → Integrações → Telas na rede (HTTPS). Checked with local stand-ins for Cloudflare and Let's Encrypt.
+- [ ] First run with the owner's domain and token.
+- [ ] On site: router address reservation and local DNS entry, a phone and a kitchen screen signed in over the address, reconnects, and an order with the internet unplugged.
+- [ ] Register print agents again at the new address.
 
-- [ ] Run Caddy on the restaurant server with an internal CA and a stable local name or reserved LAN address. Proxy to the loopback API and keep PostgreSQL private.
-- [ ] Document one-time CA trust on each managed device, secure CA key backup, renewal, recovery and device removal.
-- [ ] Verify staff login, SSE, reconnects and offline operation over trusted HTTPS on the private network. Keep HTTP phone testing isolated from actual orders.
+Until the installed version takes over, the restaurant keeps the plain HTTP copy (owner decision 2026-12-20). Keep `npm run phone:http` for test data only.
 
 ## Prototype boundary
 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Registered screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and each browser is registered by staff login. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-21 — HTTPS for other screens (Milestones 54 step 5 and 14, owner request), version 0.4.0. New `server/network.ts` with `acme-client`, encrypted settings for the domain and Cloudflare token, status in Integrações, and a firewall rule limited to the local network. A connection from this PC to its own network address now counts as the server computer. No migration. Verified: `tests/network.integration.ts` (trusted connection, forged headers refused, foreign DNS records untouched, renewal, outage), 22 administrator install checks, package, 72 unit tests, four PostgreSQL suites, 66 browser checks and the live suite. Known live failures: the AI review test noted earlier, and once `ifood.spec.ts`, when a random iFood number began with a local order number; it passed twice alone. Not tested: the real Cloudflare and Let's Encrypt, another physical screen, the rollback test again.
 
 - 2026-12-21 — Updates from Gestão → Dados (Milestone 54 step 4, owner request), version 0.3.0. New `server/updates.ts`, `src/UpdatePanel.tsx`, `scripts/release.ts`, `scripts/release-key.ts`, `tests/updates.ps1` and the release workflow. The `PrimosUpdater` helper service installs as the system account and verifies its own copy of the files. Installing by hand now returns to the previous version too. Screens notice a new server version after reconnecting: kitchen screens and Totem reload, others offer it. No migration. Verified: both administrator tests, package, unit, Playwright and live tests. Not tested: publishing through GitHub, a PC without development tools.
 

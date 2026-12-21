@@ -131,3 +131,46 @@ test("monthly AI warning uses simulated minutes and the saved limit", async ({ p
     expect((await post("settings", { values: { PRIMOS_AI_BUDGET_USD: null } })).ok()).toBe(true)
   }
 })
+
+test("set up the address other screens use", async ({ page, hasTouch }, info) => {
+  await signIn(page)
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const network = { phase: "off", origin: null as string | null, lan: "192.168.0.10", expiresAt: null as string | null, problem: "" }
+  const fields: Record<string, object> = { NETWORK_DOMAIN: { state: "empty" }, CLOUDFLARE_TOKEN: { state: "empty" } }
+  let sent: Record<string, string> = {}
+  // Only the Windows package has this group. tests/network.integration.ts covers the server.
+  await page.route("**/api/settings", async route => {
+    if (route.request().method() === "POST") {
+      sent = route.request().postDataJSON().values
+      fields.NETWORK_DOMAIN = { state: "saved", value: sent.NETWORK_DOMAIN, updatedAt: new Date().toISOString() }
+      fields.CLOUDFLARE_TOKEN = { state: "saved", updatedAt: new Date().toISOString() }
+      network.phase = "working"
+    }
+    return route.fulfill({ json: { local: true, fields, network } })
+  })
+  await page.route("**/api/settings/network/retry", route => {
+    Object.assign(network, { phase: "ready", origin: "https://caixa.exemplo.com.br", expiresAt: "2027-03-20T12:00:00Z", problem: "" })
+    return route.fulfill({ json: { local: true, fields, network } })
+  })
+  const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
+  await tap(button("Gestão"))
+  await tap(button("Integrações"))
+  const group = page.getByRole("region", { name: "Telas na rede (HTTPS)" })
+  await group.getByLabel("Endereço das telas").fill("https://caixa.exemplo.com.br")
+  await group.getByLabel("Token da Cloudflare", { exact: true }).fill("token-ficticio-de-teste-1234567890")
+  await tap(button("Salvar", group))
+  await expect(group.getByText(/sem https/)).toBeVisible()
+  await group.getByLabel("Endereço das telas").fill("caixa.exemplo.com.br")
+  await tap(button("Salvar", group))
+  await expect(group.getByText(/Preparando o endereço/)).toBeVisible()
+  expect(sent).toEqual({ NETWORK_DOMAIN: "caixa.exemplo.com.br", CLOUDFLARE_TOKEN: "token-ficticio-de-teste-1234567890" })
+  Object.assign(network, { phase: "failed", problem: "O token não dá acesso a este domínio." })
+  await expect(group.getByRole("alert")).toContainText("não dá acesso")
+  await page.screenshot({ path: info.outputPath("network-failed.png"), fullPage: true })
+  expect((await button("Tentar de novo", group).boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await tap(button("Tentar de novo", group))
+  await expect(group.getByText("https://caixa.exemplo.com.br")).toBeVisible()
+  await group.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath("network-ready.png"), fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

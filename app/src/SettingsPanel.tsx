@@ -5,7 +5,8 @@ import AiDashboard from "./AiDashboard"
 import { request } from "./api"
 import { settingField, settingGroups, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
 import { Notice } from "./Shell"
-import { managementPanel, reviewContent, stack } from "./styles"
+import type { NetworkStatus } from "./network"
+import { managementPanel, managementRow, reviewContent, stack } from "./styles"
 import { ChoiceGroup, Field, Modal } from "./ui"
 
 const endpoint = "/api/settings"
@@ -86,7 +87,8 @@ function Group({ group, view, online, update }: {
           action={field.secret && state.state !== "empty" && <Button type="button" color="error" disabled={locked}
             aria-label={"Remover " + field.label} onClick={() => setRemoving(name)}>Remover</Button>} />
       })}
-      {result && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice>}
+      {group.id === "network" && <span>Ao salvar, você aceita os <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">termos do Let’s Encrypt</a>, que emite o certificado.</span>}
+      {result?.text && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice>}
       <div className="flex flex-wrap gap-3 max-[760px]:[&_button]:flex-1">
         <Button type="submit" variant="contained" color="primary" disabled={locked || !changed}>{busy ? "Aguarde…" : "Salvar"}</Button>
         {group.id === "whatsapp" && <Button type="button" disabled={locked || changed} onClick={() => void run(async () => {
@@ -101,6 +103,10 @@ function Group({ group, view, online, update }: {
         setDraft(current => ({ ...current, PRIMOS_AI_MODE: "off" }))
         return "Assistência desligada."
       })} />}
+    {group.id === "network" && <NetworkState network={view.network} local={view.local} retry={() => void run(async () => {
+      update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
+      return ""
+    })} />}
     {removing && <Modal aria-labelledby="remove-setting" onCancel={() => setRemoving(undefined)}>
       <div className={reviewContent}>
         <Typography variant="h2" id="remove-setting">Remover {settingField(removing).label}?</Typography>
@@ -121,6 +127,22 @@ function Group({ group, view, online, update }: {
   </section>
 }
 
+function NetworkState({ network, local, retry }: { network: NetworkStatus; local: boolean; retry: () => void }) {
+  if (network.phase === "off") return null
+  return <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-3">
+    {network.phase === "working" && <p role="status">Preparando o endereço. Leva cerca de um minuto…</p>}
+    {network.problem && <Notice severity={network.origin ? "warning" : "error"}
+      action={local && <Button onClick={retry}>Tentar de novo</Button>}>{network.problem}</Notice>}
+    {network.origin && <>
+      <Notice severity="success">Abra nas outras telas: <b>{network.origin}</b></Notice>
+      <div>
+        <div className={managementRow}><span>Endereço deste computador na rede</span><b>{network.lan ?? "Sem rede"}</b></div>
+        <div className={managementRow}><span>Certificado válido até</span><b>{new Date(network.expiresAt!).toLocaleDateString("pt-BR")}</b></div>
+      </div>
+    </>}
+  </div>
+}
+
 export default function SettingsPanel({ online, refresh }: { online: boolean; refresh: number }) {
   const [view, setView] = useState<SettingsView>()
   const [failed, setFailed] = useState(false)
@@ -134,6 +156,15 @@ export default function SettingsPanel({ online, refresh }: { online: boolean; re
     }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
     return () => controller.abort()
   }, [online, refresh])
+  // The certificate takes about a minute. Follow it without another tap.
+  const working = online && view?.network.phase === "working"
+  useEffect(() => {
+    if (!working) return
+    const timer = window.setInterval(() => {
+      void request<SettingsView>(endpoint).then(({ network }) => setView(current => current && { ...current, network })).catch(() => {})
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [working])
   return <div className="grid max-w-[720px] grid-cols-[minmax(0,1fr)] gap-5">
     {failed && <Notice severity="error">Falha ao carregar as integrações. Toque em Atualizar painel.</Notice>}
     {!view && !failed && online && <p role="status">Carregando integrações…</p>}

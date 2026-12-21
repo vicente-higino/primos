@@ -90,7 +90,9 @@ export async function settingValues(): Promise<Partial<Record<SettingName, strin
     value === null ? [] : [[name, open(name, value) ?? ""]]))
 }
 
-export const availableSettings = (demo: boolean) => settingGroups.filter(group => demo || !group.demo).flatMap(group => group.fields)
+// The package's launcher sets the data folder.
+const installed = !!process.env.PRIMOS_HOME
+export const availableSettings = (demo: boolean) => settingGroups.filter(group => (demo || !group.demo) && (installed || !group.installed)).flatMap(group => group.fields)
 
 /** What Gestão shows. Secrets are reported as saved or not, never returned. */
 export async function settingStates(demo: boolean): Promise<SettingsView["fields"]> {

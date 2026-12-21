@@ -5,6 +5,7 @@ import { agentTarget, privateIPv4, simulations, triggers } from "../../src/print
 import { sendTcp, validTarget, formatSlip } from "../printing/adapters.ts"
 import { pendingStates } from "../printing/worker.ts"
 import { stationList } from "../stations.ts"
+import { networkStatus } from "../network.ts"
 import { lanAddresses, printAgents } from "./printAgents.ts"
 import { cursor, key, station, version } from "./common.ts"
 import { InputError, loopbackHosts, peer, operator, parse, readJson, type Api } from "./context.ts"
@@ -69,7 +70,7 @@ export function registerPrinters(app: Api) {
       db.printJob.count({ where: { status: { in: pendingStates } } }),
       db.printJob.count({ where: { status: { in: problems } } }),
     ])
-    return c.json({ agents, addresses: lanAddresses(), printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, localSetup: loopbackHosts.has(peer(c)) })
+    return c.json({ agents, addresses: lanAddresses(), origin: networkStatus().origin, printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, localSetup: loopbackHosts.has(peer(c)) })
   })
   app.get("/api/printers/jobs/:id", async c => {
     operator(c, "printers.manage", true)

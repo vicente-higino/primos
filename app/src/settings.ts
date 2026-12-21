@@ -1,3 +1,5 @@
+import type { NetworkStatus } from "./network.ts"
+
 // Integration settings edited in Gestão → Integrações. The server validates with the same patterns.
 
 type Field = {
@@ -17,6 +19,8 @@ type Field = {
 export const settingFields = {
   GOOGLE_MAPS_API_KEY: { label: "Chave da API", secret: true, pattern: /^[\w-]{20,200}$/, invalid: "Confira a chave: só letras, números, _ e -." },
   GOOGLE_GEOCODER_DAILY_LIMIT: { label: "Limite de consultas por dia", pattern: /^[1-9]\d{0,4}$/, invalid: "Use um número de 1 a 99999.", initial: "300", inputMode: "numeric" },
+  NETWORK_DOMAIN: { label: "Endereço das telas", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como caixa.seudominio.com.br, sem https://.", inputMode: "url" },
+  CLOUDFLARE_TOKEN: { label: "Token da Cloudflare", secret: true, pattern: /^[\w-]{30,200}$/, invalid: "Confira o token: só letras, números, _ e -." },
   PRIMOS_AI_MODE: { label: "Assistência", pattern: /^(simulated|off)$/, invalid: "Escolha uma opção.", initial: "simulated", choices: [["simulated", "Simulada"], ["off", "Desligada"]] },
   PRIMOS_AI_BUDGET_USD: { label: "Limite mensal estimado (US$)", pattern: /^(?!0+([.,]0+)?$)\d{1,3}([.,]\d{1,2})?$/, invalid: "Use um valor de 0,01 a 999,99.", initial: "10", inputMode: "decimal" },
   ACTION_CONNECT_KEY: { label: "Chave de leitura", secret: true, pattern: /^rk_(test|live)_\S{1,400}$/, invalid: "A chave começa com rk_test_ ou rk_live_." },
@@ -33,7 +37,9 @@ export type SettingName = keyof typeof settingFields
 export const settingNames = Object.keys(settingFields) as SettingName[]
 export const settingField = (name: SettingName): Field => settingFields[name]
 
-export const settingGroups: { id: string; title: string; demo?: boolean; fields: SettingName[] }[] = [
+export const settingGroups: { id: string; title: string; demo?: boolean; installed?: boolean; fields: SettingName[] }[] = [
+  // Only the Windows package opens the network listener.
+  { id: "network", title: "Telas na rede (HTTPS)", installed: true, fields: ["NETWORK_DOMAIN", "CLOUDFLARE_TOKEN"] },
   { id: "google", title: "Google Maps (demonstração)", fields: ["GOOGLE_MAPS_API_KEY", "GOOGLE_GEOCODER_DAILY_LIMIT"] },
   // Simulated assistance and the receive-only trial work only on demo databases.
   { id: "ai", title: "OpenAI (simulação)", demo: true, fields: ["PRIMOS_AI_MODE", "PRIMOS_AI_BUDGET_USD"] },
@@ -47,6 +53,7 @@ export type SettingsView = {
   /** This browser runs on the server computer and may change values. */
   local: boolean
   fields: Partial<Record<SettingName, SettingState>>
+  network: NetworkStatus
 }
 /** null removes the saved value. */
 export type SettingChanges = Partial<Record<SettingName, string | null>>

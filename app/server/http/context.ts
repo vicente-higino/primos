@@ -19,7 +19,12 @@ export type Env = {
 export type Api = Hono<Env>
 export type RequestContext = Context<Env>
 export const loopbackHosts = new Set(["127.0.0.1", "::1", "localhost"])
-export const peer = (c: RequestContext) => c.env?.incoming?.socket.remoteAddress ?? "unknown"
+export function peer(c: RequestContext) {
+  const socket = c.env?.incoming?.socket
+  // A connection from an address to itself comes from this computer, as when it opens its own network name.
+  if (socket?.remoteAddress && socket.remoteAddress === socket.localAddress) return "127.0.0.1"
+  return socket?.remoteAddress ?? "unknown"
+}
 
 export class InputError extends Error {
   status: 400 | 403 | 409

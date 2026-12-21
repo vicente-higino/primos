@@ -218,7 +218,19 @@ class PrimosService : ServiceBase
         string sid = new NTAccount(account).Translate(typeof(SecurityIdentifier)).Value;
         // Windows defaults, plus permission for the Primos account to start it. It cannot change or stop it.
         Tool("sc.exe", "sdset " + helper + " D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)(A;;LCRP;;;" + sid + ")");
+        OpenFirewall(name, folder);
     }
+
+    /// <summary>Lets the restaurant network, and only it, reach the HTTPS address. Nothing listens until a domain is saved in Gestão.</summary>
+    static void OpenFirewall(string name, string folder)
+    {
+        CloseFirewall(name);
+        Tool("netsh.exe", "advfirewall firewall add rule name=\"" + name + "\" dir=in action=allow protocol=TCP localport=443,80 remoteip=localsubnet profile=any program=\""
+            + Path.Combine(folder, @"node\node.exe") + "\"");
+    }
+
+    // Fails when there is no rule, which is fine.
+    static void CloseFirewall(string name) { Start("netsh.exe", "advfirewall firewall delete rule name=\"" + name + "\""); }
 
     static string Create(string service) { return (Find(service) == null ? "create " : "config ") + service; }
     static string Command(string folder, string verb, string name, string home)
@@ -290,6 +302,7 @@ class PrimosService : ServiceBase
             StopService(service);
             if (Find(service) != null) Tool("sc.exe", "delete " + service);
         }
+        CloseFirewall(name);
     }
 
     // ---- Updates, run by the helper service as the system account ----

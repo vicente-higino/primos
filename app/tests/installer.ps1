@@ -30,6 +30,8 @@ try {
   $access = (Get-Acl $data).Access
   Note ('     ' + (($access | ForEach-Object { $_.IdentityReference.Value }) -join ', '))
   Check 'other Windows users cannot read the data' (-not ($access | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -in 'S-1-5-32-545', 'S-1-1-0', 'S-1-5-11' }))
+  $rule = @(Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)
+  Check 'firewall opens HTTPS to the local network only' ($rule.Count -eq 1 -and ($rule | Get-NetFirewallAddressFilter).RemoteAddress -eq 'LocalSubnet' -and (($rule | Get-NetFirewallPortFilter).LocalPort -join ',') -eq '443,80')
   Check 'shortcut points to Primos' ((Get-Content "$programs\Primos.url" -Raw) -match [regex]::Escape((Url '/')))
 
   $login = @{ login = 'teste'; secret = [guid]::NewGuid().ToString() } | ConvertTo-Json
@@ -52,6 +54,7 @@ try {
 
   Check 'upgrade exits 0' ((Setup $New) -eq 0)
   Check 'upgrade runs the new version' ((Health).version -eq (Version $New))
+  Check 'upgrade moves the firewall rule' ((@(Get-NetFirewallRule -DisplayName $name) | Get-NetFirewallApplicationFilter).Program -like "*\versions\$(Version $New)\node\node.exe")
   Check 'upgrade keeps the accounts' (-not (Invoke-RestMethod (Url '/api/setup')).needed)
   Check 'older installer is refused' ((Setup $Old) -ne 0 -and (Health).version -eq (Version $New))
   Check 'same version can be installed again' ((Setup $New) -eq 0 -and (Health).version -eq (Version $New))
@@ -63,6 +66,7 @@ try {
   Check 'uninstall removes the service' (-not (Get-Service $name -ErrorAction SilentlyContinue))
   Check 'uninstall removes the programs' (-not (Test-Path $programs))
   Check 'uninstall leaves nothing running' (-not (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue))
+  Check 'uninstall closes the firewall' (-not (Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue))
   Check 'uninstall keeps the data' ((Test-Path "$data\pg17\PG_VERSION") -and (Test-Path "$data\config.json"))
   Note 'PASS'
 } catch {
@@ -73,6 +77,7 @@ try {
   if ($clean) {
     if (Test-Path "$programs\unins000.exe") { $null = Start-Process "$programs\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait; Start-Sleep 5 }
     if (Get-Service $name -ErrorAction SilentlyContinue) { Stop-Service $name -Force -ErrorAction SilentlyContinue; $null = sc.exe delete $name }
+    Remove-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue
     Remove-Item $data, $programs -Recurse -Force -ErrorAction SilentlyContinue
     Note "left behind: $(@($data, $programs | Where-Object { Test-Path $_ }) -join ', ')"
   }

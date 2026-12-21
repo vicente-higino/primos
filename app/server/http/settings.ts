@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { settingField, settingNames, type SettingsView } from "../../src/settings.ts"
 import { ordersChanged } from "../live.ts"
+import { networkStatus, syncNetwork } from "../network.ts"
 import { availableSettings, saveSettings, settingStates, settingValues } from "../settings.ts"
 import { removeReview, reviewPage, usageReport } from "../messaging/ai/review.ts"
 import { key } from "./common.ts"
@@ -22,7 +23,7 @@ function localOperator(c: RequestContext) {
 }
 
 export function registerSettings(app: Api, demo: boolean) {
-  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: isLocal(c), fields: await settingStates(demo) })
+  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: isLocal(c), fields: await settingStates(demo), network: networkStatus() })
   app.get("/api/settings", async c => {
     operator(c, "settings.manage", true)
     return c.json(await view(c))
@@ -39,7 +40,13 @@ export function registerSettings(app: Api, demo: boolean) {
         throw new InputError(settingField(name).label + ": " + settingField(name).invalid)
     }
     await saveSettings(values, by)
+    if ("NETWORK_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncNetwork()
     ordersChanged()
+    return c.json(await view(c))
+  })
+  app.post("/api/settings/network/retry", async c => {
+    localOperator(c)
+    void syncNetwork()
     return c.json(await view(c))
   })
   if (demo) {

@@ -23,11 +23,11 @@ function serverAddress(lan: string[]) {
   return protocol + "//" + lan[0] + (port ? ":" + port : "")
 }
 
-function InstallDialog({ agent, addresses, close, done }: {
-  agent: PrintAgent | null; addresses: string[]; close: () => void; done: () => void
+function InstallDialog({ agent, addresses, origin, close, done }: {
+  agent: PrintAgent | null; addresses: string[]; origin: string | null; close: () => void; done: () => void
 }) {
   const [name, setName] = useState(agent?.name ?? "")
-  const [server, setServer] = useState(() => serverAddress(addresses))
+  const [server, setServer] = useState(() => origin ?? serverAddress(addresses))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [ready, setReady] = useState(false)
@@ -119,7 +119,7 @@ export default function PrintAgents({ data, reload }: { data: PrintPanel; reload
         </div>
       </div>
     })}
-    {dialog?.type === "install" && <InstallDialog agent={dialog.agent} addresses={data.addresses} close={close} done={reload} />}
+    {dialog?.type === "install" && <InstallDialog agent={dialog.agent} addresses={data.addresses} origin={data.origin} close={close} done={reload} />}
     {dialog?.type === "remove" && dialog.agent && <RemoveDialog agent={dialog.agent} printers={printersOf(dialog.agent)} close={close} done={reload} />}
   </section>
 }
