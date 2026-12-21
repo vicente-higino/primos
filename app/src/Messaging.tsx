@@ -242,7 +242,7 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
           setBody(question)
           requestAnimationFrame(() => composer.current?.querySelector("input")?.focus())
         }}
-        failure={failure} send={data => submit(data, endpoint + "/guide")} />}
+        failure={failure} applyAi={data => submit(data, endpoint + "/ai")} send={data => submit(data, endpoint + "/guide")} />}
     {reply && !history.length && <form ref={composer} onSubmit={send} className="grid gap-3 p-3">
       <ChoiceGroup label="Simular mensagem de" compact className="max-[540px]:[&_button]:basis-[28%]!" options={[["staff", "Equipe", { disabled: blocked }], ["customer", "Cliente"], ["phone", "Celular"], ["companion", "2º celular"], ["web", "Web"]]}
         value={origin} disabled={disabled} change={value => { event.current = ""; setOrigin(value) }} />

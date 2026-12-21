@@ -27,6 +27,7 @@ type Props = {
   ask: (question: string) => void
   release: () => Promise<boolean>
   failure: string
+  applyAi: (data: object) => Promise<boolean>
   send: (data: object) => Promise<boolean>
 }
 
@@ -71,6 +72,7 @@ export default function GuidedOrder(props: Props) {
     {assist && source && assist.message === source.id && assist.version === thread.version &&
       menu?.version === assist.menu.version && menu.stockVersion === assist.menu.stockVersion &&
       <MessageAssist conversationId={thread.id} version={thread.version} source={source} menu={menu} newId={props.newId} disabled={disabled}
+        applyAi={props.applyAi} saveError={props.failure} alreadyApplied={guide?.appliedMessageId === source.id}
         existing={guide?.cart.lines.length ?? 0} canAsk={props.canAsk} ask={props.ask}
         transfer={() => guide ? action("handoff") : props.release()} close={() => analyze(undefined)}
         addLines={lines => { analyze(undefined); edit(lines) }} />}

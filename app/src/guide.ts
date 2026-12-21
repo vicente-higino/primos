@@ -15,7 +15,14 @@ export type GuideCart = {
   method: Method | ""
 }
 
+export type CartPreview = {
+  changes: { name: string; details: string[]; before: number; after: number }[]
+  before: number
+  after: number
+}
+
 export type Guide = {
+  appliedMessageId?: number
   stage: "draft" | "review" | "confirmed"
   cart: GuideCart
   total?: number

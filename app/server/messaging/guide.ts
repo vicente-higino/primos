@@ -78,7 +78,7 @@ export async function advanceGuide(input: GuideCommand, audit: { actor: string; 
     const previous = chat.guide as Guide | null
     const cart = ("cart" in input && input.cart) || previous?.cart
     if (!cart) conflict()
-    let guide: Guide | null = { stage: "draft", cart }
+    let guide: Guide | null = { stage: "draft", cart, ...(previous?.appliedMessageId && { appliedMessageId: previous.appliedMessageId }) }
     const post = (origin: "customer" | "bot", body: string) => tx.chatMessage.create({ data: {
       conversationId: id, origin, body, kind: "guide", actor: audit.actor, eventId: "demo:guide:" + randomUUID(),
     } })
