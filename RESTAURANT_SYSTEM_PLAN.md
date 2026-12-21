@@ -82,6 +82,70 @@ For the first version, “optimal route” should mean **correct station routing
 - **Payments:** isolate provider/TEF/Pix integration behind a payment adapter. Do not store card numbers or security codes. Define an outage workflow with the payment provider and accountant; never claim a digital payment succeeded until confirmed.
 - **Fiscal documents:** select a provider and validate the restaurant’s state, tax regime, and POS/payment requirements with its accountant before committing to cashier workflows. In São Paulo, NFC-e contingency rules are state-specific and should be implemented through a maintained fiscal integration, not improvised in the POS.
 
+## iFood integration notes (researched 2026-12-20)
+
+Milestone 31 is on hold and nothing is connected. These notes come from search excerpts of iFood's official docs, not the full pages. Confirm them against the portal and a test order before writing code.
+
+**Owner decisions**
+
+- The restaurant's own couriers deliver iFood orders. Tracking iFood couriers is out of scope.
+- Developer portal registration has not started.
+
+**Registration**
+
+- iFood requires a Professional account with a CNPJ that has a technology-related CNAE. A restaurant integrating its own system without one must request a release through the portal's Suporte tab ([create account](https://developer.ifood.com.br/en-US/docs/getting-started/first-steps/create-account/)).
+- An account includes a test store and test app. Choose the Food category.
+- Keep the client secret in the server's local settings, never in Git.
+
+**Connection**
+
+- Use a private "distributed" app, iFood's model for software installed at a store. It has no webhook, so it needs no public endpoint ([create app](https://developer.ifood.com.br/pt-BR/docs/getting-started/first-steps/create-app/)).
+- A manager, preferably the "Dono", authorizes the app in the Portal do Parceiro. Removing that user stops the integration ([merchant workflow](https://developer.ifood.com.br/pt-BR/docs/guides/merchant/workflow/)).
+- Poll every 30 seconds, which also keeps the store online. Polling more often can get the app blocked ([polling](https://developer.ifood.com.br/pt-BR/docs/guides/modules/events/polling-overview/)).
+- Save each event before acknowledging it and discard repeats by event ID ([best practices](https://developer.ifood.com.br/en-US/docs/getting-started/documentation/best-practices/)).
+- Renew tokens from the returned `expiresIn`; the docs give conflicting lifetimes ([authentication](https://developer.ifood.com.br/en-US/docs/guides/authentication/)).
+
+**Approval requirements**
+
+- Order and Events are the required modules. Catalog sync is optional and approved separately. The app must be complete before review ([order homologation](https://developer.ifood.com.br/en-US/docs/food/guides/modules/order/homologation)).
+- Confirm orders within 8 minutes or they are canceled automatically. For scheduled orders, the clock starts at the preparation time.
+- Show card brand, change, coupons and who pays for them, item notes, CPF/CNPJ and pickup code. Use iFood's own cancellation reasons.
+- Answer cancellation disputes before their deadline, or iFood applies its automatic action ([negotiation](https://developer.ifood.com.br/en-US/docs/food/guides/modules/order/handshake-platform)).
+
+**Own-courier delivery**
+
+| Local step | Sent to iFood |
+|---|---|
+| Staff accept the order | Confirm |
+| Packing finishes, order is `ready` | `readyToPickup`, required before dispatch |
+| Courier departs (`dispatched`) | `dispatch` with `deliveredBy: MERCHANT` |
+| Courier records `delivered` | Possibly a delivery code; iFood otherwise concludes the order itself |
+
+Assignment, failed attempts and returns have no equivalent found so far and stay local ([order workflow](https://developer.ifood.com.br/en-US/docs/food/guides/modules/order/workflow)).
+
+**Gaps in the current system**
+
+- iFood order ID, saved events and a persistent queue that sends updates in order. An internet drop must not stop couriers leaving.
+- An "awaiting acceptance" step with a countdown before `new`.
+- iFood's totals, discounts and delivery fee kept as received instead of recalculated from the local menu and areas.
+- Product mapping, with a visible alert for unmapped items.
+- Payments made through iFood kept out of the cash drawer. Prepaid departures currently require a receipt recorded in a Caixa shift.
+- The amount to collect at the door, which may be lower than the order value when coupons apply.
+- The phone localizer on the courier's delivery slip.
+
+**Open questions for the test store**
+
+- Whether own-courier deliveries must validate a customer code. If so, add it to **Registrar entrega**.
+- Whether ready and dispatch use `POST` or `PUT`; the docs disagree.
+- The full order payload, including payments and discounts.
+
+**Order of work**
+
+1. Owner registers on the portal and requests the CNAE release if needed.
+2. Build the adapter against a labeled simulated iFood.
+3. Switch to the test store, settle the open questions and request approval.
+4. Consider price and availability sync.
+
 ## Delivery, inventory, and money rules
 
 - Driver dispatch starts as a manual assignment board with driver availability, promised time, and delivery status. Track cash collected by driver separately and reconcile it on return.

@@ -460,7 +460,7 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 Keep these milestones on hold until the owner confirms readiness to continue.
 
 - [ ] **Milestone 30** — Backup, recovery and offline resilience
-- [ ] **Milestone 31** — iFood integration
+- [ ] **Milestone 31** — iFood integration. Research and open questions are in `RESTAURANT_SYSTEM_PLAN.md`. Next action: owner registers on the iFood developer portal.
 - [ ] **Milestone 33** — AI telephone ordering
 - [ ] **Milestone 34** — Integrated payments and fiscal issuance
 
@@ -479,6 +479,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-20 — Added iFood research notes to `RESTAURANT_SYSTEM_PLAN.md` (owner request): registration, polling, approval requirements, own-courier delivery, gaps and open questions. Taken from search excerpts of the official docs, not yet checked against the full pages. Documentation only; no tests run. Milestone 31 stays on hold.
 
 - 2026-12-20 — Google house number on map tap (owner request, Milestone 47). See the Milestone 47 entry. AGENTS.md now allows sending the tapped coordinates (only) to Google; the HTTP inventory is updated. Verified: server and client type checks, lint, `tests/geocoder.test.ts` extended with a fake Google (number and CEP on the same street, another street's door skipped, a door over 60 m ignored, only `latlng`/`result_type`/`location_type`/`language`/`key` sent, same-spot cache, no request for a mapped house, no local street, switched off or no key), and a new Playwright check in `tests/browser/delivery.spec.ts` (mocked API) that taps the map on the desktop mouse and phone touch projects and sees number 212 with the Google label and no sideways scroll. Not checked: a real Google answer (no key used), physical devices.
 
