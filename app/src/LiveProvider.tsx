@@ -17,6 +17,7 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
   const [error, setError] = useState("")
   const [locked, setLocked] = useState(false)
   const [demo, setDemo] = useState(false)
+  const [version, setVersion] = useState("")
   const [attempt, setAttempt] = useState(0)
   const [clock, setClock] = useState(Date.now)
   const unauthorized = useEffectEvent(() => {
@@ -27,7 +28,11 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
 
   useEffect(() => {
     let stopped = false
-    void getServerHealth().then(health => { if (!stopped) setDemo(health.demo) }).catch(() => {
+    void getServerHealth().then(health => {
+      if (stopped) return
+      setDemo(health.demo)
+      setVersion(health.version ?? "")
+    }).catch(() => {
       if (!stopped) setDemo(false)
     })
     const unsubscribe = watchOrders(
@@ -80,8 +85,8 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
 
   const live = useMemo(() => snapshot && {
     ...snapshot, plan: snapshot.plan ?? initialPlan,
-    connection, online: connection === "online", error, setError, clock, demo, retry,
-  }, [snapshot, connection, error, clock, demo, retry])
+    connection, online: connection === "online", error, setError, clock, demo, version, retry,
+  }, [snapshot, connection, error, clock, demo, version, retry])
 
   if (locked) return <StaffLogin />
   if (!live) return <ScreenCard>

@@ -5,6 +5,7 @@ import type { RestaurantOrder, Station } from "./domain"
 import { amountDue, methods } from "./cash"
 import { OrderNote, TicketLine } from "./Ingredients"
 import { kitchenLines } from "./kitchen"
+import { useLive } from "./live"
 import { money, stationNames, typeLabels } from "./ticketLabels"
 import { ChoiceGroup, CloseButton, Modal } from "./ui"
 
@@ -37,6 +38,7 @@ function Paper({ order, station, width }: Props & { width: Width }) {
   const refund = order.corrections?.reduce((sum, c) => sum + c.refund, 0) ?? 0
   const due = amountDue(order)
   const payment = order.receipt
+  const { demo } = useLive()
   return <>
     <style>{paperStyle}</style>
     <main style={{ width: width === "58" ? "48mm" : "72mm" }}>
@@ -65,7 +67,7 @@ function Paper({ order, station, width }: Props & { width: Width }) {
           : order.status === "completed" ? !payment && <p>Sem recebimento registrado</p>
           : due > 0 && <p><b>A receber · {money(due)}</b></p>)}
       </section>}
-      <footer>DEMONSTRAÇÃO<br />SEM VALOR FISCAL</footer>
+      <footer>{demo && <>DEMONSTRAÇÃO<br /></>}SEM VALOR FISCAL</footer>
     </main>
   </>
 }

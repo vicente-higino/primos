@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test"
+import { readFileSync } from "node:fs"
 import { session, signIn } from "./session"
+
+const { version } = JSON.parse(readFileSync("package.json", "utf8"))
 
 test("Receber e finalizar pays a ready counter order in the Caixa and completes it", async ({ page, hasTouch }, info) => {
   const errors: string[] = []
@@ -12,6 +15,8 @@ test("Receber e finalizar pays a ready counter order in the Caixa and completes 
   const number = session.orders[info.project.name as "desktop" | "phone"]
   const rows = page.locator("section[aria-label='Pedidos da fila'] article")
   const row = rows.filter({ has: page.getByRole("heading", { name: new RegExp(`^#${number}\\b`) }) })
+
+  await expect(page.locator("footer").filter({ hasText: "Protótipo local" })).toContainText("versão " + version)
 
   // Ready orders first, then late ones, then the rest by deadline.
   const headings = await rows.getByRole("heading").allInnerTexts()

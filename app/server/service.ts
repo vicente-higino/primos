@@ -1,0 +1,11 @@
+import { initialize } from "./initialize.ts"
+
+// Started by launcher.ts. Windows cannot send a process SIGTERM, so a stop arrives as a message.
+// Losing the launcher also stops the server, or it would keep the port from the next start.
+process.on("message", message => { if (message === "stop") process.disconnect?.() })
+process.on("disconnect", () => {
+  setTimeout(() => process.exit(), 10_000).unref()
+  if (!process.emit("SIGTERM")) process.exit()
+})
+if (await initialize()) console.log("Base nova criada.")
+await import("./index.ts")

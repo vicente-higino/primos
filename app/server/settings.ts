@@ -1,20 +1,20 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { dirname, join } from "node:path"
 import { settingField, settingGroups, settingNames, type SettingChanges, type SettingName, type SettingsView } from "../src/settings.ts"
 import { db } from "./db.ts"
+import { dataDirectory } from "./paths.ts"
 
 /*
  * Integration settings live in PostgreSQL, encrypted with a key file that stays on this computer.
  * Database dumps therefore carry no usable credentials. Restoring one elsewhere needs the key file
  * or the values entered again.
  */
-const keyFile = resolve(dirname(fileURLToPath(import.meta.url)), "..", "data", "settings.key")
+const keyFile = join(dataDirectory, "settings.key")
 
 function readKey() {
   const key = readFileSync(keyFile)
-  if (key.length !== 32) throw new Error("app/data/settings.key is damaged. Restore it, or delete it and enter the settings again.")
+  if (key.length !== 32) throw new Error("settings.key is damaged. Restore it, or delete it and enter the settings again.")
   return key
 }
 

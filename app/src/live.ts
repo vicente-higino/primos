@@ -14,6 +14,8 @@ export type Live = Omit<QueueSnapshot, "plan"> & {
   /** Wall time, refreshed every 30 seconds for deadlines and elapsed minutes. */
   clock: number
   demo: boolean
+  /** Installed server version, empty until the server answers. */
+  version: string
   /** Reconnects to the server now instead of waiting for the next retry. */
   retry: () => void
 }

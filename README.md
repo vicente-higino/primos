@@ -115,6 +115,18 @@ Custom roles need Distribuir conversas, Controlar respostas automáticas or Test
 
 The WhatsApp demo above also has a simulated **iFood** screen at http://127.0.0.1:35832/#/ifood. Use its Simulador box to receive example orders (one of them scheduled), drop the connection, refuse the next cancellation, or change, dispute or cancel an order as the customer. Nothing is sent to iFood. Run `node --test tests/marketplace.test.ts` for item matching and `node --test tests/ifood.integration.ts` on a fresh migrated `verify_*` database for the full order flow.
 
+### Windows package
+
+From `app`, `npm run package` builds a self-contained folder in `app/data/package/<version>`. It copies this PC's Node.js and the PostgreSQL 17 found on PATH, and includes `app/data/maps` when present. npm needs internet access during the build. The result needs neither Node.js nor PostgreSQL installed.
+
+- Start it with `Primos.cmd` and open the address it prints. Stop it with Ctrl+C or `Primos.cmd stop`.
+- Data is created in `%ProgramData%\Primos`, readable only by the Windows user who started it, administrators and the system. Set `PRIMOS_HOME` to use another folder. Keep `config.json` with the database: it holds the passwords.
+- The first start creates an empty database with the starting menu and no demo orders. It does not touch the development database.
+- A newer version saves a copy in `backups` before migrating. An older version refuses a base that a newer one has migrated.
+- It listens only on this PC for now. See Milestone 54 in `PROGRESS.md` for what is missing before real use.
+
+After building, `node --test tests/package.integration.ts` checks the package in a temporary folder.
+
 ### Local backup
 
 `npm run db:backup` saves the database in `DATABASE_URL` to `app/data/backups/<base>-<date>-<time>.dump` and keeps the 30 newest copies it made (other files in the folder are never deleted). `npm run db:deploy` saves one first, labelled `before-deploy`. To bring a copy back, run `npm run db:restore -- data/backups/<file>.dump`. It recreates a deleted database, or fills one that has no tables, and refuses one with tables. Add a name, for example `npm run db:restore -- data/backups/<file>.dump primos_copia`, to restore into a new database alongside. Restoring needs the admin password in `app/data/pg-admin.local`. Copies hold customer data and stay on this PC; this is a development safety net, not the off-site backup of Milestone 30.

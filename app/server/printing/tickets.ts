@@ -13,12 +13,14 @@ export const timestamp = (date: Date | string) => new Date(date).toLocaleString(
 // The route and immutable text are recorded with the sale. The worker never reads a later order to build a slip.
 export async function enqueue(tx: Tx, tickets: Ticket[]) {
   if (!tickets.length) return
+  const state = await tx.serviceState.findUnique({ where: { id: 1 }, select: { origin: true } })
+  const footer = state?.origin === "demo" ? "DEMONSTRAÇÃO · SEM VALOR FISCAL" : "SEM VALOR FISCAL"
   const printers = await tx.printer.findMany({ where: { enabled: true } })
   const jobs = tickets.flatMap(({ kind, number, orderId, token, station, lines }) => {
     const matches = printers.filter(p => p.triggers.includes(kind) && (!station || p.stations.includes(station)))
     const dedicated = matches.filter(p => p.id !== 1)
     const label = [printLabels[kind], station && stationNames[station], "#" + number].filter(Boolean).join(" · ")
-    const content = ["PRIMOS", label.toUpperCase(), ...lines, "DEMONSTRAÇÃO · SEM VALOR FISCAL"].join("\n")
+    const content = ["PRIMOS", label.toUpperCase(), ...lines, footer].join("\n")
     return (dedicated.length ? dedicated : matches).map(p => ({
       event: JSON.stringify([kind, orderId, token, station]), kind, orderId, station, printerId: p.id, target: p.target, label, content,
     }))

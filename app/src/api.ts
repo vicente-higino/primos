@@ -92,8 +92,8 @@ export async function request<T>(path: string, init?: RequestInit, authenticated
   return value as T
 }
 
-export function getServerHealth(): Promise<{ ok: boolean; database: string; demo: boolean; terminals?: Terminal[] }> {
-  return request<{ ok: boolean; database: string; demo: boolean }>("/api/health", undefined, false)
+export function getServerHealth(): Promise<{ ok: boolean; database: string; demo: boolean; version?: string; terminals?: Terminal[] }> {
+  return request<{ ok: boolean; database: string; demo: boolean; version?: string }>("/api/health", undefined, false)
 }
 
 export async function dedicate(deviceName: string, assignment: Station | Terminal) {

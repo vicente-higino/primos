@@ -496,7 +496,21 @@ Keep these milestones on hold until the owner confirms readiness to continue.
 
 ### Final rollout preparation
 
+**Milestone 54 — Windows installer and updates (step 1 software verified)**
+
+Owner request (2026-12-21): install and update Primos like a normal Windows program, without handling Node.js or PostgreSQL. Each version has its own program folder. The database, passwords, settings key and backups stay in `%ProgramData%\Primos`.
+
+1. [x] **Self-contained package.** `npm run package` builds `app/data/package/<version>` with Node.js, PostgreSQL 17, the built client, local maps and server libraries. `Primos.cmd` creates a private, non-demo database on first start, applies migrations after a backup, refuses a base from a newer version and allows one instance per data folder. The version shows in the page footer and `/api/health`.
+2. [ ] **Installer and Windows services**, tested on a clean Windows PC. Include service account and printer visibility, log rotation, the LAN address and firewall rule. Decide on code signing.
+3. [ ] **Backups** (with Milestone 30): daily, with a copy outside the PC and a tested restore from the package. Include the settings key.
+4. [ ] **Updates from Gestão**: signed download, health check and automatic return to the previous version and backup. Built by GitHub Actions from a `v*` tag. The owner is willing to make the repository public for downloads.
+5. [ ] **HTTPS** (Milestone 14), then move the current restaurant data into the installed version.
+
+Limits: the package listens only on this PC, so other screens cannot connect yet. It is a folder, not an installer, and has run only on the development PC. Do not use it for real orders before step 3.
+
 **Milestone 14 — Local HTTPS with Caddy (deferred until final rollout preparation)**
+
+Owner direction (2026-12-21): use a domain managed in Cloudflare. A DNS-only record points to the server's reserved LAN address, and Caddy with the Cloudflare DNS module obtains and renews a public certificate through a DNS challenge. This replaces the internal CA and per-device trust below if the router check passes. Use a token limited to that zone, entered on the server PC only. Pending: the router model, whether it supports local DNS entries, and a test with the internet unplugged. Existing screens and print agents must register again at the new address.
 
 Keep using `npm run phone:http` with test data during development. Complete the following before live restaurant use.
 
@@ -509,6 +523,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Registered screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and each browser is registered by staff login. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-21 — Self-contained Windows package (Milestone 54 step 1, owner request). New `server/launcher.ts`, `server/service.ts`, `server/initialize.ts`, `server/paths.ts` and `scripts/package.ts`. `PRIMOS_HOME` moves the settings key and backups out of the program folder; development paths are unchanged. App version is now 0.1.0. Slips and browser prints from a non-demo base say only SEM VALOR FISCAL; demo bases still add DEMONSTRAÇÃO. No migration. Verified: build, lint, `tests/package.integration.ts` against the built package with only System32 on PATH (first start, second instance, restart, killed launcher, update backup, downgrade refusal, missing configuration), 67 unit tests, seven PostgreSQL suites and 66 browser checks on desktop and emulated phone. Live suite: 36 passed, 2 failed. `settings.spec.ts` "manager reviews simulated voice usage…" fails after `messaging.spec.ts` because both leave the same message text in the review list; it fails the same way on master without this change and passes alone. Not tested: a PC without development tools, physical printers.
 
 - 2026-12-21 — Pairing removed and first manager created in the app (owner request). `POST /api/pair`, the startup code, `manager/pairing` and `manager/pairing/rotate` are gone; screens are registered by staff login and dedicated from the app, and existing registrations keep working. While the database has no staff account, opening the app shows **Criar conta de gerente** (`GET`/`POST /api/setup`), then signs that browser in. The account is created under the service lock, so two screens cannot both succeed, and the creation is in Registro. `npm run staff` stays as password recovery only, and `demo:whatsapp` no longer prints a password on first launch. No migration. Known limit: until the first account exists, anyone who can reach the server can create it. Verified: build, server types, lint, 67 unit tests, every integration suite on fresh `verify_*` databases, 66 browser checks, 30 live checks, the simulated shift, and an unstubbed first run on an empty demo database with emulated phone touch, then keyboard and mouse on desktop. Not checked: physical devices. The standalone `dialogs`, `customers` and `quantities` Chrome scripts fail on outdated selectors, as they did before this change.
 

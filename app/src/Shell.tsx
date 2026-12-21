@@ -120,9 +120,9 @@ export function Notice({ severity, action, children, role }: {
   </Alert>
 }
 
-export function PageFooter({ children }: { children?: ReactNode }) {
+export function PageFooter({ version, children }: { version?: string; children?: ReactNode }) {
   return <footer className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-rule py-4 text-[.9rem] text-muted">
-    Protótipo local
+    {version ? "Protótipo local · versão " + version : "Protótipo local"}
     {children}
   </footer>
 }

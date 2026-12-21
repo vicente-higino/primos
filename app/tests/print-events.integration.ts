@@ -41,6 +41,13 @@ test("order changes commit their station slips and receipts exactly once", { ski
     assert.equal((await list()).length, final.length)
     assert.ok(final.filter(j => ["kitchen", "addition"].includes(j.kind)).every(j => j.status === "obsolete"))
 
+    // Demo bases say so on paper. The restaurant's own base prints only the non-fiscal notice.
+    assert.match(initial[0].content, /DEMONSTRAÇÃO · SEM VALOR FISCAL$/)
+    await db.serviceState.update({ where: { id: 1 }, data: { origin: "local" } })
+    const real = await saveOrder(await sale(), audit, false)
+    const slip = await db.printJob.findFirstOrThrow({ where: { orderId: real.id } })
+    assert.match(slip.content, /\nSEM VALOR FISCAL$/)
+
     const revised = await saveOrder(await sale(3), audit, false)
     await correctOrder({ ...edit, orderId: revised.id, paymentId: null }, audit, true, await sale(1))
     const changed = await db.printJob.findMany({ where: { orderId: revised.id } })

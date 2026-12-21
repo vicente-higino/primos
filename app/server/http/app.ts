@@ -7,6 +7,7 @@ import { DeliveryError } from "../delivery.ts"
 import { InventoryError } from "../inventory.ts"
 import { startPrinting } from "../printing/worker.ts"
 import { subscribe } from "../live.ts"
+import { version } from "../paths.ts"
 import { ManagementError } from "../manager.ts"
 import { ApprovalError } from "../approval.ts"
 import { MenuConflict, MenuInvalid } from "../menu.ts"
@@ -99,7 +100,7 @@ export function createApp(options: {
   app.get("/api/health", async (c, next) => {
     if (c.req.method === "HEAD") return next()
     await options.checkDatabase()
-    return c.json({ ok: true, database: "connected", demo: options.demo, terminals })
+    return c.json({ ok: true, database: "connected", demo: options.demo, version, terminals })
   })
   registerBaseMap(app)
   registerAgentAccess(app)

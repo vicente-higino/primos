@@ -2,13 +2,12 @@
 import "dotenv/config"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs"
-import { dirname, join, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { join } from "node:path"
+import { dataDirectory } from "../server/paths.ts"
 
 const fail = (message: string): never => { console.error(message); process.exit(1) }
 const keep = 30
-const appDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..")
-const backups = join(appDirectory, "data", "backups")
+const backups = join(dataDirectory, "backups")
 
 const raw = process.env.DATABASE_URL ?? ""
 if (!raw) fail("Defina DATABASE_URL em app/.env.")

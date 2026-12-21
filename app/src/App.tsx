@@ -70,7 +70,7 @@ function App() {
 
 function Workspace() {
   const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load,
-    connection, online, error: apiError, setError: setApiError, clock, demo, retry } = useLive()
+    connection, online, error: apiError, setError: setApiError, clock, demo, version, retry } = useLive()
   const [sale, updateSale] = useReducer(saleReducer, blankSale)
   const { customer, profile, remember, source, orderType, delivery, draft, notes, cartMenu } = sale
   const [selectedOrder, setSelectedOrder] = useState("")
@@ -193,7 +193,7 @@ function Workspace() {
         : access["delivery.own"] ? <CourierScreen orders={activeOrders} />
         : access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
         : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}
-      <PageFooter />
+      <PageFooter version={version} />
     </Page>
   </div>
   if (!menu) return <ScreenCard><p role="status">Carregando cardápio…</p></ScreenCard>
@@ -422,7 +422,7 @@ function Workspace() {
               receive={cashier ? (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setActiveView("cash") } : undefined}
               openDelivery={() => setActiveView("delivery")}
               create={() => { if (plan.version && delivery.areaVersion === undefined) updateSale({ delivery: locate(plan,delivery) }); setShowNewOrder(true) }} finish={advanceOrder} />}
-        <PageFooter>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
+        <PageFooter version={version}>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
           && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
       </Page>}
 
