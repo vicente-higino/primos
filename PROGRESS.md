@@ -515,8 +515,9 @@ Owner request (2026-12-21): install and update Primos like a normal Windows prog
 3. [ ] **Backups** (with Milestone 30): daily copies, encrypted copies outside the PC with the settings key, and restore from the package are done in Gestão → Dados. Still missing: a check with the installed service's account on a synced and a network folder.
 4. [x] **Updates from Gestão → Dados.** Signed releases, download, a stopped copy of the database, health check and automatic return to the previous version and data. Rehearsed with `tests/updates.ps1` as administrator on 2026-12-21: 21 checks passed with good, damaged, tampered and broken releases from a local web server.
    - [x] Owner created the release key and the `RELEASE_KEY` secret, and made the repository public (2026-12-21). The public key is in `app/installer/release-key.xml` and matches the private one.
-   - [ ] Publish the `maps` release, then push `v0.3.0`. Steps are in [README](README.md#updates).
-   - [ ] First run of `.github/workflows/release.yml`. It has never run, and an update downloaded from GitHub has not been tried.
+   - [x] Published the `maps` release and [v0.3.0](https://github.com/vicente-higino/primos/releases/tag/v0.3.0) (2026-12-21).
+   - [x] First run of `.github/workflows/release.yml` passed, package test included. The published setup was downloaded and passed both signature checks.
+   - [ ] An installed 0.3.0 updating itself from GitHub. This needs the next version.
    - Copies installed before 0.3.0 need one setup run by hand.
 5. [ ] **HTTPS** (Milestone 14), then move the current restaurant data into the installed version.
 
