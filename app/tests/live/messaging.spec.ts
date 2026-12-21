@@ -326,7 +326,7 @@ test("simulated AI previews and applies draft changes once", async ({ page, hasT
     await expect(dialog).toContainText("Subtotal dos itens")
   }
   if (await button("Retomar assistência").isVisible()) await tap(button("Retomar assistência"))
-  await preview("adiciona dois xis tudo sem cebola")
+  await preview("Fala chefe, manda 2 xtudo s/cebola aí pfv")
   await expect(dialog).toContainText("0 → 2")
   await tap(button("Fechar"))
   await expect(button("Simular pedido guiado")).toBeVisible()

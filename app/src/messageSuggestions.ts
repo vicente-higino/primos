@@ -11,6 +11,7 @@ const numbers = new Map(Object.entries({ um: 1, uma: 1, dois: 2, duas: 2, tres: 
 const words = (text: string) => normalize(text)
   .replace(/\bxis\b/g, "x").replace(/\bx[- ]?(tudo|egg|duplo|bacon|burguer)s?\b/g, "x $1")
   .replace(/\bhamburgueres\b/g, "hamburguer").replace(/\b(batata|pizza|lata|lanche|refrigerante)s\b/g, "$1")
+  .replace(/\b(pequen[ao]|medi[ao]|grande)s\b/g, "$1")
   .replace(/[^a-z0-9]+/g, " ").trim()
 
 // Matching is intentionally narrow. No prices, payment, customer details or raw message
@@ -19,7 +20,7 @@ export function suggestItems(message: string, items: MenuItem[]): Proposal {
   const rows: Suggestion[] = []
   const warnings = new Set<string>()
   const ask = "Pode confirmar os itens, as quantidades e as alterações que deseja?"
-  const text = normalize(message)
+  const text = normalize(message).replace(/\bs\s*\/\s*(?=[a-z])/g, "sem ")
   if (/(?:^|\s)-\s*\d|\d[,.]\d/.test(text))
     return { rows, warnings: ["Confira a quantidade com o cliente."], question: ask }
   if (/\b(nao|cancela\w*|desist\w*|trocar|alerg\w*|atendente|humano|pessoa|ou)\b/.test(text))
@@ -28,8 +29,8 @@ export function suggestItems(message: string, items: MenuItem[]): Proposal {
     item, name: words(item.name), short: words(item.name.replace(/\s*\(?\d+\s*(cm|g|ml)\)?$/i, "")),
   }))
   for (const part of text.split(/[,;.!?+\n]|\be\b/)) {
-    const phrase = words(part.replace(/\b(\d+)x\s+/g, "$1 ")).replace(/^(?:(?:oi|ola|boa noite|boa tarde|bom dia|por favor|eu|quero|queria|gostaria de|me manda|manda|pode mandar|vou querer)\b\s*)+/, "")
-      .replace(/\s+(?:por favor|pra retirada|para retirar|para viagem|pra viagem|para entrega)$/, "")
+    const phrase = words(part.replace(/\b(\d+)x\s+/g, "$1 ")).replace(/^(?:(?:oi|ola|fala chefe|boa noite|boa tarde|bom dia|por favor|eu|quero|queria|gostaria de|me manda|manda|pode mandar|vou querer)\b\s*)+/, "")
+      .replace(/\s+(?:(?:ai )?(?:pfv|por favor)|pra retirada|para retirar|para viagem|pra viagem|para entrega)$/, "")
     if (!phrase) continue
     const first = phrase.split(" ")[0]
     const count = numbers.get(first) ?? (/^\d+$/.test(first) ? Number(first) : undefined)

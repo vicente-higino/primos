@@ -78,6 +78,17 @@ Use one quantity change or whole-line removal per turn. Simple additions can inc
 
 On the server PC, **Gestão → Integrações → OpenAI (simulação)** turns server assistance on or off and sets the estimated limit per São Paulo calendar month. It starts on with US$ 10 and accepts 0,01 through 999,99. Changes apply at once. The browser-only option remains available. PostgreSQL keeps an estimate per message and conversation, catalog and stock version combination. Identical retries count once. No message text is copied to the usage ledger.
 
+#### Evaluating fictional conversations
+
+From `app` with the project's Node.js and local PostgreSQL tools installed, run `npm run db:start` and then `npm run eval:whatsapp`. Each run creates and migrates a fresh randomly named `verify_wa_eval_*` database on the local helper, seeds fictional data and removes that database on exit. It leaves the restaurant and interactive WhatsApp demo databases alone. No browser, provider key, microphone or live WhatsApp account is needed.
+
+The [hand-labelled conversations](app/tests/whatsapp-cases.ts) exercise the in-process API. The runner prints a summary and writes per-turn results to `app/node_modules/.tmp/whatsapp-evaluation.json`. Edit the fixtures to add examples. Expected item identities, quantities, removals and prices are independent of the parser. Prices are in cents. Review the expectations when changing the demo menu.
+
+- Exact cart accuracy counts all intended cart edits, including missed edits. The “xis tudu” transcription challenge permits a pause or clarification but still counts a missed cart. Every other outcome must match. A wrong cart always fails.
+- A clarification requires a question and no applicable cart change. The interruption checks create four additional pending previews, cancel scheduled replies and reject stale applications after a staff, phone, companion or Web reply.
+- The run fails on unsafe actionable previews, duplicate edits, extra chat messages, orders, payments, notices, print jobs or stock reservations. Checkout stops before acceptance.
+- Latency measures local event submission through the preview or refusal, including database reads and excluding operator approval. The ledger estimates tokens, fictional audio seconds and cost in millionths of a US dollar. No real model accuracy, speech recognition, provider latency or billing is measured.
+
 #### Reviewing simulated AI usage
 
 Open **Gestão → Integrações → OpenAI (simulação)**. **Atualizar consumo** reloads the current São Paulo month. The dashboard shows analyses, estimated input and output tokens, fictional audio duration, text and audio costs in USD, and the percentage of the saved monthly budget. An on-screen warning appears at 80% and changes at 100%. There are no billed tokens or minutes and no provider calls. The estimate excludes WhatsApp, Action Connect, currency conversion and taxes. **Desligar assistência agora** saves only the off switch on the server PC. It stops new server analyses and applications. Existing drafts and manual ordering remain available.
