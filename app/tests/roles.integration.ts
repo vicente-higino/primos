@@ -1,25 +1,18 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { manage, roleByName } from "../server/manager.ts"
 import { permissionList } from "../src/permissions.ts"
-import { isolated, manager, setup } from "./operations.ts"
+import { enroll, isolated, manager, setup } from "./operations.ts"
 
 // Milestone 39: manager-defined roles. Run against a fresh, migrated verify_ database with PRIMOS_TEST=1.
 test("custom roles grant exactly their permissions, apply immediately and keep a team manager", { skip: !isolated }, async () => {
-  const pairingCode = randomUUID()
-  const app = createApp({ demo: true, tls: true, pairingCode, checkDatabase: async () => {} })
+  const app = createApp({ demo: true, tls: true, checkDatabase: async () => {} })
   type Headers = Record<string, string>
   const post = (path: string, headers: Headers, body: unknown) =>
     app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })
   const get = (path: string, headers: Headers) => app.request("/api/" + path, { headers })
-  async function pair(terminal?: string) {
-    const res = await post("pair", {}, { pairingCode, terminal })
-    assert.equal(res.status, 201)
-    return { authorization: "Bearer " + (await res.json()).token }
-  }
   async function login(device: Headers, login: string, secret: string) {
     const response = await post("session", device, { login, secret })
     assert.equal(response.status, 200, "login " + login)
@@ -36,7 +29,7 @@ test("custom roles grant exactly their permissions, apply immediately and keep a
 
   try {
     const secret = await setup()
-    const gerente = await login(await pair(), manager.login, secret)
+    const gerente = await login(await enroll(), manager.login, secret)
 
     // Migration seeds the four former roles; Gerente is locked with the whole catalog.
     const seeded = await roles(gerente)
@@ -56,7 +49,7 @@ test("custom roles grant exactly their permissions, apply immediately and keep a
     const account = await post("manager", gerente, { action: "add", login: "noite", roleId: role.id })
     assert.equal(account.status, 200)
     const noiteSecret = (await account.json()).secret as string
-    const noite = await login(await pair(), "noite", noiteSecret)
+    const noite = await login(await enroll(), "noite", noiteSecret)
 
     // The session carries exactly the role's permissions and the server enforces them.
     const queue = await (await get("queue", noite)).json()
@@ -80,17 +73,17 @@ test("custom roles grant exactly their permissions, apply immediately and keep a
     await post("manager", gerente, { action: "createRole", name: "Supervisão", permissions: ["orders.view", "staff.manage", "audit.view"] })
     const supervision = (await roles(gerente)).find(r => r.name === "Supervisão")!
     const chefeAccount = await (await post("manager", gerente, { action: "add", login: "chefe", roleId: supervision.id })).json()
-    const chefe = await login(await pair(), "chefe", chefeAccount.secret)
+    const chefe = await login(await enroll(), "chefe", chefeAccount.secret)
     await rejected(await post("manager", chefe, { action: "updateRole", id: supervision.id, version: supervision.version, name: "Supervisão", permissions: permissionList }), 409, /Outra pessoa/)
     const current = (await roles(chefe)).find(r => r.name === "Caixa noturno")!
     assert.equal((await post("manager", chefe, { action: "updateRole", id: current.id, version: current.version, name: "Caixa da noite", permissions: night })).status, 200)
 
     // Dedicated terminals admit only matching permissions.
-    const register = await pair("Cashier")
+    const register = await enroll({ terminal: "Cashier" })
     await login(register, "noite", noiteSecret)
     const cozinha = await (await post("manager", gerente, { action: "add", login: "cozinheiro", roleId: await roleByName("Cozinha") })).json()
     await rejected(await post("session", register, { login: "cozinheiro", secret: cozinha.secret }), 403)
-    const kitchen = await login(await pair(), "cozinheiro", cozinha.secret)
+    const kitchen = await login(await enroll(), "cozinheiro", cozinha.secret)
     const kitchenQueue = await (await get("queue", kitchen)).json()
     assert.ok(kitchenQueue.orders.length > 0)
     assert.ok(kitchenQueue.orders.every((o: { customer: string; total: number; delivery?: unknown }) => o.customer === "" && o.total === 0 && !o.delivery),

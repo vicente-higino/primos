@@ -35,14 +35,16 @@ if (!state) {
   const { restoreDemoOrders } = await import("../server/orders.ts")
   await restoreDemoOrders()
 } else if (state.origin !== "demo") throw new Error("Base protegida.")
-const login = "simulacao"
-const exists = await db.staff.findUnique({ where: { login } })
-if (!exists || process.argv.includes("--reset-password")) {
-  const { manage, roleByName } = await import("../server/manager.ts")
-  const { secret } = await manage({ action: exists ? "reset" : "add", login, roleId: await roleByName("Gerente") }, "terminal")
-  console.log("Guarde a senha da conta de simulação (exibida uma vez):", secret)
+// The first person to open the page creates the manager account there.
+const reset = process.argv.indexOf("--reset-password")
+if (reset > 0) {
+  const { manage } = await import("../server/manager.ts")
+  const next = process.argv[reset + 1]
+  const login = next && !next.startsWith("-") ? next : "simulacao"
+  const { secret } = await manage({ action: "reset", login }, "terminal")
+  console.log("Nova senha de " + login + " (exibida uma vez):", secret)
 }
-console.log("Demonstração local · use apenas dados fictícios. Entre como simulacao em http://127.0.0.1:35832/#/whatsapp ou http://127.0.0.1:35832/#/ifood")
+console.log("Demonstração local · use apenas dados fictícios. Abra http://127.0.0.1:35832/#/whatsapp ou http://127.0.0.1:35832/#/ifood")
 if (process.argv.includes("--relay")) {
   const { startReceiver } = await import("../server/messaging/receiver.ts")
   try { await startReceiver() } catch {

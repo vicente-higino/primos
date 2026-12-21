@@ -20,13 +20,13 @@ The helper creates a dedicated cluster in `app/data/pg17` on 127.0.0.1 port 5543
 ### Initialize once
 
 - **Upgrading from SQLite** — Stop the old API, back up the SQLite database including its WAL, and run `npm run db:import`. It reads schema version 4 from `app/data/restaurant.sqlite`, checks all six row counts and only commits to an empty database. Keep the source file for recovery. If reverting after new orders have arrived, reconcile those writes first.
-- **Fresh demonstration** — Run `npm run db:demo` instead. Only demo databases without cashier or tracked ingredient history allow the reset command. Imported databases retain their paired devices and history.
+- **Fresh demonstration** — Run `npm run db:demo` instead. Only demo databases without cashier or tracked ingredient history allow the reset command. Imported databases retain their registered devices and history.
 
 ### Simulated WhatsApp inbox
 
 For the optional, receive-only Action Connect trial see the [isolated relay runbook](app/server/messaging/README.md). The normal demo needs no provider or network access to WhatsApp.
 
-For the local PostgreSQL helper, run `npm run demo:whatsapp` from `app` after `npm run db:start`. This builds the client and serves a separate loopback demo at http://127.0.0.1:35832/#/whatsapp. It creates or reuses `verify_whatsapp_demo` without changing the regular database URL. Sign in as `simulacao` using the password shown once in the terminal. If lost, run `npm run demo:whatsapp -- --reset-password` to reset only this demo account. Stop with Ctrl+C. Messages and orders persist between runs. Physical printer output and online geocoding are disabled in this launcher.
+For the local PostgreSQL helper, run `npm run demo:whatsapp` from `app` after `npm run db:start`. This builds the client and serves a separate loopback demo at http://127.0.0.1:35832/#/whatsapp. It creates or reuses `verify_whatsapp_demo` without changing the regular database URL. On first launch the page asks you to create the manager account. If its password is lost, run `npm run demo:whatsapp -- --reset-password <login>` to issue a new one. Without a login it resets `simulacao`, the account earlier launches created. Stop with Ctrl+C. Messages and orders persist between runs. Physical printer output and online geocoding are disabled in this launcher.
 
 On any migrated demo database, use a general screen with Gerente or grant Ver pedidos e clientes, Registrar pedidos, Ver conversas and Simular mensagens. Open **WhatsApp → Iniciar conversas de exemplo**, choose a contact and simulate a message from Equipe, Cliente, Celular, 2º celular or Web. **Novo pedido** uses the latest customer message and defaults to Retirada. Confirm the profile and choose a saved address for Entrega. A saved order appears on its message. Simulate another customer message for a new order. Use only fictional data. No Action Connect account or external messages are involved.
 
@@ -90,18 +90,20 @@ The WhatsApp demo above also has a simulated **iFood** screen at http://127.0.0.
 
 ### Staff accounts
 
-After initialization, run these commands on the server in `app/`. For an existing installation run `npm run db:deploy` and `npm run db:generate` before upgrading the API. Create one account per operator. Replace the example usernames.
+Open the app after initialization. While the database has no staff account, the first screen is **Criar conta de gerente**: choose a login and a password of 8 to 128 characters, and that browser is signed in as Gerente. The screen never returns once an account exists, even a disabled one. Until then anyone who can reach the server can create this account, so do it before sharing the address. Add the rest of the team in **Gestão → Equipe**.
+
+For an existing installation run `npm run db:deploy` and `npm run db:generate` before upgrading the API. Its accounts keep working.
+
+The server computer also has a recovery command, for example when the only manager loses the password. Run it in `app/`:
 
 ```powershell
-npm run staff -- add ana Gerente
-npm run staff -- add bia Caixa
-npm run staff -- add leo Atendente
-npm run staff -- add rui Cozinha
 npm run staff -- list
 npm run staff -- roles
+npm run staff -- reset ana
+npm run staff -- add bia Gerente
 ```
 
-The CLI prints a generated password once. Give it privately to its owner. The last argument is a role name and defaults to Gerente. Use `npm run staff -- role leo Caixa` to move an account to another role, `npm run staff -- disable leo` to deactivate an account or `npm run staff -- reset leo` to issue a replacement password and re-enable it. Both invalidate existing sessions. Sign in on a new browser with the staff account. The first successful login registers the browser as a general device. Each tab has a staff session that expires 12 hours after login or the last successful renewal. Taps, clicks, typing and wheel input in the visible tab renew it automatically, normally at most once per minute. Idle tabs, live updates and reconnects do not renew access. Renewal requires the local server. This also applies to dedicated Caixa and Delivery terminals. Select **Sair** before changing operators. A single permitted screen opens automatically. With multiple screens, use **Escolha uma tela** at login, then the navigation buttons or the account menu → **Trocar tela**.
+It prints a generated password once. Give it privately to its owner. The last argument is a role name and defaults to Gerente. Use `npm run staff -- role leo Caixa` to move an account to another role, `npm run staff -- disable leo` to deactivate an account or `npm run staff -- reset leo` to issue a replacement password and re-enable it. Both invalidate existing sessions. Sign in on a new browser with the staff account. The first successful login registers the browser as a general device. Each tab has a staff session that expires 12 hours after login or the last successful renewal. Taps, clicks, typing and wheel input in the visible tab renew it automatically, normally at most once per minute. Idle tabs, live updates and reconnects do not renew access. Renewal requires the local server. This also applies to dedicated Caixa and Delivery terminals. Select **Sair** before changing operators. A single permitted screen opens automatically. With multiple screens, use **Escolha uma tela** at login, then the navigation buttons or the account menu → **Trocar tela**.
 
 Managers define roles in **Gestão → Funções** (see Manager-defined roles below). The four starting roles keep the access the fixed roles had before Milestone 39:
 
@@ -235,7 +237,7 @@ Open **Ingredientes da fila** to see units, grams and portions. A portion is one
 
 ## Pedidos and Cozinha (Milestone 16)
 
-On a paired general board, use **Pedidos** to create orders, search by number, name or table, and filter by status. Ready orders appear first. Expand **Detalhes** to check items and notes. Station progress is read-only here. Use **Finalizar pedido** at handoff once the order is ready and paid.
+On a general board, use **Pedidos** to create orders, search by number, name or table, and filter by status. Ready orders appear first. Expand **Detalhes** to check items and notes. Station progress is read-only here. Use **Finalizar pedido** at handoff once the order is ready and paid.
 
 Use **Cozinha** to start and finish individual station tickets. Station counts include blocked packing tickets. The workload indicator compares unblocked tasks, including work in progress. Available tickets appear by earliest deadline, followed by blocked packing. A single order may have several tickets. The displayed age starts at order entry.
 
@@ -262,13 +264,13 @@ Stop the old app before upgrading. Run `npm run db:deploy` (includes a backup), 
 
 ## Manager panel (Milestone 19)
 
-Sign in on a general board as a manager and select **Gestão**. Staff accounts, device pairings and menu publishing have separate controls. The menu editor still requires a manager connecting from loopback.
+Sign in on a general board as a manager and select **Gestão**. Staff accounts, registered devices and menu publishing have separate controls. The menu editor still requires a manager connecting from loopback.
 
 - **Hoje** shows daily sales by tender, open orders, overdue station tasks and current drawer status. Receipts count on their original payment date in America/Sao_Paulo. Reversed receipts are excluded. Drawer float, deposits and withdrawals affect expected physical cash only. The dashboard updates with live order snapshots.
 - **Turnos** opens read-only statements for the active drawer and closed shifts. Use **Caixa** for corrections.
 - **Equipe** creates accounts, changes roles, resets passwords, disables accounts and reactivates them with a new password. For creation, reset or reactivation, enter 8–128 characters in **Nova senha** or tap **Gerar senha aleatória** to generate an editable password. Leaving the field blank generates one on confirmation. Share generated passwords privately before closing the result. A change to an existing account signs it out across devices. Another manager must edit your account. The server CLI remains available for recovery.
-- **Dispositivos** lists registered browsers and unexpired sessions, including tabs that may have closed. Ending a session keeps the device paired. Revoking the device ends its sessions and removes its assignment. Staff can register it again by signing in. Disable the account to block future logins. Rename a screen to identify its location. Use another screen to revoke the current device.
-- **Registro** shows the 50 most recent access changes with actor, target and time. Terminal commands and pairing-code registrations are labeled by source because they have no signed-in operator. Earlier actions are not backfilled.
+- **Dispositivos** lists registered browsers and unexpired sessions, including tabs that may have closed. Ending a session keeps the device registered. Revoking the device ends its sessions and removes its assignment. Staff can register it again by signing in. Disable the account to block future logins. Rename a screen to identify its location. Use another screen to revoke the current device.
+- **Registro** shows the 50 most recent access changes with actor, target and time. Terminal commands are labeled by source because they have no signed-in operator. Earlier actions are not backfilled.
 
 ### Manager-defined roles (Milestone 39)
 
@@ -318,7 +320,7 @@ Change is assumed to come from the courier's own float. If cash leaves the drawe
 
 When upgrading, stop the old API and run `npm run db:generate`, `npm run db:deploy` and `npm run build` from `app/`. The API imports the initial catalog once on startup. You can also run `npm run db:menu` before startup. Rerunning the importer preserves published revisions. The demo reset uses the original sample orders and does not reset the menu.
 
-1. Open the loopback URL on the server PC using a paired general board. Select **Cardápio**. Only managers on general boards connecting from loopback can publish. Keep the API and Vite proxy private.
+1. Open the loopback URL on the server PC using a general board. Select **Cardápio**. Only managers on general boards connecting from loopback can publish. Keep the API and Vite proxy private.
 2. Search for a product or choose **Novo produto**. Edit the category, availability, base price, prep time, main station and recipe. Use **Preços por canal** to override the base. Option charges are added to that base. Expand existing groups to edit option prices. Prep times are informational.
 3. Check the price preview and choose **Publicar alterações**. Each publication writes a complete PostgreSQL revision with its timestamp and publishing device. Connected screens refresh through SSE. Open carts require review before submission. Archived and sold-out products stay in the editor and disappear from order entry. Accepted orders retain their prices, portions and routing.
 ### Choices and station routing
@@ -347,18 +349,18 @@ Run `node --test tests/*.test.ts` in `app/` to check the original listing, choic
 - Packing stays blocked until every assigned prep station is ready. Packaged sweets can go directly to Packing.
 - Order progression from new to preparing to ready to completed.
 - Elapsed time, promised time, and overdue indicators.
-- Per-browser device credentials. The legacy pairing API still accepts the code printed at startup, including for dedicated assignments. Keep it private. The staff interface no longer uses it.
+- Per-browser device credentials, issued by the first staff login. A manager dedicates a screen from the app.
 - Device list/revocation from the server computer: `npm run devices -- list` and `npm run devices -- revoke <device-id>`.
 
 ## Live updates
 
-Run one local API process for all screens. Each paired screen opens an authenticated SSE stream at `/api/events`. A connection or change notification triggers a fresh order snapshot. Writes still use HTTP. The stream carries no order details. Direct database edits and writes from a second process do not trigger notifications.
+Run one local API process for all screens. Each registered screen opens an authenticated SSE stream at `/api/events`. A connection or change notification triggers a fresh order snapshot. Writes still use HTTP. The stream carries no order details. Direct database edits and writes from a second process do not trigger notifications.
 
 Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 40 seconds of silence the board disables editing and retries automatically, with delays from 1 to 15 seconds. A successful snapshot restores editing.
 
 ## Current limitations
 
-This is a UI and workflow prototype, not a production POS. Staff login registers a browser for API access. Paired devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Channel, payment and fiscal integrations remain future work. Labels indicate a local demo state; external services are not connected.
+This is a UI and workflow prototype, not a production POS. Staff login registers a browser for API access. Registered devices can be inspected or revoked from the server computer with `npm run devices -- list` and `npm run devices -- revoke <device-id>` in `app/`. LAN serving with actual orders requires configured TLS files; the certificate must be trusted on every device. Channel, payment and fiscal integrations remain future work. Labels indicate a local demo state; external services are not connected.
 
 ## Project notes
 
@@ -370,7 +372,7 @@ Milestones 10 and 11 added PostgreSQL with Prisma and live updates via SSE. KDS 
 
 ## Corrections and refunds (Milestone 26)
 
-Upgrade with the API stopped after backing up PostgreSQL. From `app`, run `npm run db:deploy`, `npm run db:generate`, then `npm run build`. Restart the API and reload paired screens.
+Upgrade with the API stopped after backing up PostgreSQL. From `app`, run `npm run db:deploy`, `npm run db:generate`, then `npm run build`. Restart the API and reload every screen.
 
 Tap **Editar pedido** on the order in **Pedidos** or **Entregas**, or select the order in **Caixa**. Paid orders and deliveries outside the payment queue appear under **Outros pedidos em andamento**. Dedicated Caixa and Delivery screens use the same cart as the general board. Change items, quantities, customizations and kitchen notes. Check current menu prices and options, review the new total and enter a reason.
 
@@ -461,7 +463,7 @@ Managers on general boards open **Estoque**. Upgrade as described under Correcti
 
 From `app`, run `npm run build`, `npm run lint` and `node --test tests/*.test.ts`. For PostgreSQL and Chrome scenarios use the disposable database instructions above. Run each integration and browser script against its own empty migrated test database. The scenarios with both checks are `corrections`, `details`, `areas`, `customers` and `inventory`. Chrome also covers `editing`, `dialogs` and `ingredients`. Run the day-boundary check separately with `node --test tests/manager.integration.ts`.
 
-Run `node --test tests/remember.integration.ts` for saving delivery customers with orders, `node --test tests/couriers.integration.ts` for courier rename, archive, settlement, batch dispatch, pay and the courier screen, `node --test tests/links.integration.ts` for linked option groups, `node --test tests/halves.integration.ts` for the pizza Sabores group and its menu upgrade, and `node --test tests/extras.integration.ts` for linked add-ons and removable option ingredients. Run `node --test tests/roles.integration.ts` for manager-defined roles and `node --test tests/approval.integration.ts` for counter approval. Run `node --test tests/settings.integration.ts` for integration settings, `node --test tests/pairing.integration.ts` for replacing the pairing code and `node --test tests/times.integration.ts` for station work times in Tempos, `node --test tests/history.integration.ts` for the live order list's service-day limit and day history. Run `node --test tests/receipts.integration.ts` for Caixa receipt items and their shift scope, `node --test tests/order-notes.integration.ts` for the order-wide note, and `node --test tests/hono.integration.ts` for handler checks and `node --test tests/http.integration.ts` for the built app, listener, authorization, concurrent writes and SSE. Each requires a fresh migrated `verify_*` database and `PRIMOS_TEST=1`. The listener test defaults to loopback port 35637. To include the private HTTP test listener on port 8088, set `PRIMOS_TEST_PHONE` to the server's private IPv4 address on a trusted test subnet for that run. Use only fictional data.
+Run `node --test tests/remember.integration.ts` for saving delivery customers with orders, `node --test tests/couriers.integration.ts` for courier rename, archive, settlement, batch dispatch, pay and the courier screen, `node --test tests/links.integration.ts` for linked option groups, `node --test tests/halves.integration.ts` for the pizza Sabores group and its menu upgrade, and `node --test tests/extras.integration.ts` for linked add-ons and removable option ingredients. Run `node --test tests/roles.integration.ts` for manager-defined roles and `node --test tests/approval.integration.ts` for counter approval. Run `node --test tests/settings.integration.ts` for integration settings, `node --test tests/setup.integration.ts` for creating the first manager and `node --test tests/times.integration.ts` for station work times in Tempos, `node --test tests/history.integration.ts` for the live order list's service-day limit and day history. Run `node --test tests/receipts.integration.ts` for Caixa receipt items and their shift scope, `node --test tests/order-notes.integration.ts` for the order-wide note, and `node --test tests/hono.integration.ts` for handler checks and `node --test tests/http.integration.ts` for the built app, listener, authorization, concurrent writes and SSE. Each requires a fresh migrated `verify_*` database and `PRIMOS_TEST=1`. The listener test defaults to loopback port 35637. To include the private HTTP test listener on port 8088, set `PRIMOS_TEST_PHONE` to the server's private IPv4 address on a trusted test subnet for that run. Use only fictional data.
 
 Run `node tests/area-points.browser.ts` to check delivery area editing in desktop Chrome and emulated touch phones in portrait and landscape. It covers selecting nearby points, tapping and dragging to move them, inserting points on edges, keyboard insertion, undo, saving and reopening an area.
 
@@ -469,13 +471,13 @@ With the local map bundle installed, run `node tests/maps.browser.ts` to check o
 
 ### Simulated shift
 
-With the same fresh database and PRIMOS_TEST setup as `npm run test:live`, run `$env:PRIMOS_SHIFT='1'; npm run test:live -- --project=desktop` from `app` in PowerShell. Clear the switch with `Remove-Item Env:PRIMOS_SHIFT` afterwards. This run owns its drawer from opening to close and pairs its own touch phone alongside desktop Chromium. Use another fresh database for the regular suite.
+With the same fresh database and PRIMOS_TEST setup as `npm run test:live`, run `$env:PRIMOS_SHIFT='1'; npm run test:live -- --project=desktop` from `app` in PowerShell. Clear the switch with `Remove-Item Env:PRIMOS_SHIFT` afterwards. This run owns its drawer from opening to close and signs in its own touch phone alongside desktop Chromium. Use another fresh database for the regular suite.
 
 ### Automatic thermal printing
 
 With the API stopped, run `npm run db:deploy` from `app` (backs up first), then `npm run db:generate` and `npm run build` before restarting the upgraded service. Migration `202612200007_print_queue` adds the printer configuration and queue and seeds one virtual 80 mm printer named Compartilhada. Existing orders are not replayed. Start the normal API to run the worker. No browser has to stay open for the queue to drain.
 
-On a general paired screen, use **Gestão → Impressoras** as Gerente or grant the sensitive `printers.manage` permission. Holders can read and repeat financial and customer delivery slips. Print jobs, including virtual output, persist locally in PostgreSQL and its backups. Protect them as customer data. The queue list contains summaries only. Open **Ver via** to inspect a capture. A physical job shows a preview using the current layout. No fiscal document or payment is issued.
+On a general screen, use **Gestão → Impressoras** as Gerente or grant the sensitive `printers.manage` permission. Holders can read and repeat financial and customer delivery slips. Print jobs, including virtual output, persist locally in PostgreSQL and its backups. Protect them as customer data. The queue list contains summaries only. Open **Ver via** to inspect a capture. A physical job shows a preview using the current layout. No fiscal document or payment is issued.
 
 1. Start with **Testar** on Compartilhada. Check **Simulado** and **Ver via**. The virtual device sends nothing to paper.
 2. For a dedicated grill printer, choose **Nova impressora**, give it a name, choose Chapa and select Comanda, Acréscimo, Correção and Cancelamento. Save and test. All active dedicated matches receive a job. When none match, the shared printer takes the station and event if enabled on it. Pausing a printer excludes it from new routing and holds its pending jobs. With no matching route the event generates no job. Only station events need a station selection. Conferência uses Embalagem.

@@ -7,7 +7,6 @@ import { networkInterfaces } from "node:os"
 import { closeStreams } from "./live.ts"
 import { createServer as createHttpServer } from "node:http"
 import { createServer as createHttpsServer } from "node:https"
-import { randomInt } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, extname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -39,7 +38,6 @@ if (!isLoopback && (!tlsCertPath || !tlsKeyPath)) {
 if (tlsCertPath && (!existsSync(tlsCertPath) || !existsSync(tlsKeyPath))) {
   throw new Error("The configured TLS certificate or private key file does not exist")
 }
-const pairingCode = String(randomInt(0, 100_000_000)).padStart(8, "0")
 
 const state = await db.serviceState.findUnique({ where: { id: 1 } })
 if (!state) throw new Error("Run npm run db:import or npm run db:demo before starting the API.")
@@ -47,7 +45,7 @@ const demo = state.origin === "demo"
 await ensureMenu()
 
 const app = createApp({
-  demo, pairingCode, tls: Boolean(tlsCertPath),
+  demo, tls: Boolean(tlsCertPath),
   checkDatabase: () => db.serviceState.findUniqueOrThrow({ where: { id: 1 } }),
 })
 const handleHono = getRequestListener(app.fetch, { overrideGlobalObjects: false })
@@ -131,13 +129,12 @@ const server = tlsCertPath
   ? createHttpsServer({ cert: readFileSync(tlsCertPath), key: readFileSync(tlsKeyPath) }, handle)
   : createHttpServer(handle)
 
-// Both listeners share the same Prisma client, pairing session and SSE subscribers.
+// Both listeners share the same Prisma client and SSE subscribers.
 const phoneServer = testHost ? createHttpServer(handle) : undefined
 server.listen(port, host, () => {
   phoneServer?.listen(8088, testHost, () => console.log(`Phone (HTTP test only): http://${testHost}:8088`))
   console.log(`Restaurant app listening on ${tlsCertPath ? "https" : "http"}://${host}:${port}`)
   console.log("PostgreSQL connected")
-  console.log(`Pairing code for this server session: ${pairingCode}`)
 })
 
 function close() {

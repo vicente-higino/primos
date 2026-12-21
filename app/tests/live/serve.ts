@@ -39,16 +39,14 @@ await db.$disconnect()
 const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: ["ignore", "pipe", "inherit"],
   env: { ...process.env, API_PORT: String(livePorts.api), API_HOST: "127.0.0.1" } })
 // Keep reading the API's output for the whole run: an unread pipe fills up and stalls the API's next log line.
-const pairingCode = await new Promise<string>((found, fail) => {
+await new Promise<void>((found, fail) => {
   const lines = createInterface({ input: api.stdout })
   lines.on("line", line => {
-    const code = line.match(/session: (\d{8})/)?.[1]
-    if (code) found(code)
-    else console.log("[api] " + line)
+    if (line.startsWith("Restaurant app listening")) found()
+    console.log("[api] " + line)
   })
   api.once("exit", code => fail(new Error("API exited with code " + code)))
 })
-assert.ok(pairingCode, "API did not print a pairing code")
 mkdirSync("node_modules/.tmp/live", { recursive: true })
 // Test credentials for this disposable database only; the folder is ignored by Git.
 writeFileSync(sessionFile, JSON.stringify({ secret, cook: cook.secret, login: audit.actor, orders, draft }))

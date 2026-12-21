@@ -18,7 +18,7 @@ import type { PrintPanel } from "../src/printing.ts"
 import { isolated, manager, setup } from "./operations.ts"
 
 test("agents enroll once, print each slip once, report failures and lose access when removed", { skip: !isolated }, async () => {
-  const app = createApp({ demo: true, tls: false, pairingCode: randomUUID(), checkDatabase: async () => null })
+  const app = createApp({ demo: true, tls: false, checkDatabase: async () => null })
   const server = createServer(getRequestListener(app.fetch, { overrideGlobalObjects: false }))
   server.listen(0, "127.0.0.1")
   await once(server, "listening")

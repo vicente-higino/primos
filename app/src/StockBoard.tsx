@@ -161,7 +161,7 @@ export default function StockBoard({menu}:{menu:Menu}) {
         const item=items.find(i=>i.id===m.ingredientId)
         return <article key={m.id} className={row}>
           <div><Typography variant="h2" className={title}>{item?.name} · {movementLabels[m.kind]}</Typography>
-            <p>{date(m.createdAt)} · {m.actor ?? "Tela pareada"}</p>
+            <p>{date(m.createdAt)} · {m.actor ?? "Tela registrada"}</p>
             {m.orderNumber && <p>Pedido #{m.orderNumber}</p>}{m.purchaseId && <p>Compra #{m.purchaseId}</p>}
           </div>
           <div>

@@ -9,7 +9,7 @@ import { isolated, manager, sale, setup } from "./operations.ts"
 test("simulated inbox is private, demo-only and idempotent", { skip: !isolated }, async t => {
   t.after(() => db.$disconnect())
   const secret = await setup()
-  const make = (demo: boolean) => createApp({ demo, tls: true, pairingCode: "12345678", checkDatabase: async () => {} })
+  const make = (demo: boolean) => createApp({ demo, tls: true, checkDatabase: async () => {} })
   const app = make(true)
   const path = "/api/messaging"
   async function login(name: string, password: string) {

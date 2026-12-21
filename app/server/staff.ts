@@ -1,7 +1,7 @@
 import { db } from "./db.ts"
 import { manage, roleByName } from "./manager.ts"
 
-// Local recovery CLI. Gerente is the locked role that always holds every permission.
+// Local recovery CLI. The app itself creates the first manager on first run. Gerente is the locked role that always holds every permission.
 async function run() {
   const [action, login, role = "Gerente"] = process.argv.slice(2)
   if (action === "list") {

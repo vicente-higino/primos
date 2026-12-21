@@ -395,7 +395,7 @@ test("simulated iFood orders", { skip: !isolated }, async t => {
   })
 
   await t.test("routes are demo-only and check permissions", async () => {
-    const make = (demo: boolean) => createApp({ demo, tls: true, pairingCode: "12345678", checkDatabase: async () => {} })
+    const make = (demo: boolean) => createApp({ demo, tls: true, checkDatabase: async () => {} })
     const app = make(true)
     async function login(name: string, password: string) {
       const { deviceToken, token } = await (await app.request("/api/session", { method: "POST", body: JSON.stringify({ login: name, secret: password }) })).json()

@@ -13,7 +13,6 @@ import { dayParts, periods, weekParts } from "../../src/times.ts"
 import { restoreDemoOrders } from "../orders.ts"
 import { cursor, key, version } from "./common.ts"
 import { operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
-import type { PairingCode } from "./pairing.ts"
 
 const login = z.string()
 const password = z.string().optional()
@@ -68,7 +67,7 @@ function manager(c: RequestContext) {
   return { identity: { login: actor, deviceId, hash: c.var.sessionHash }, access }
 }
 
-export function registerManagement(app: Api, demo: boolean, pairing: PairingCode) {
+export function registerManagement(app: Api, demo: boolean) {
   app.get("/api/manager", async c => {
     const { identity, access } = manager(c)
     return c.json(await managerData(identity, access))
@@ -90,21 +89,6 @@ export function registerManagement(app: Api, demo: boolean, pairing: PairingCode
     // Cardápio and Áreas editors read it for their measured-time hints.
     operator(c, ["reports.view", "menu.edit", "delivery.areas"], true)
     return c.json(await timesReport(parse(timesQuery, c.req.query(), "Escolha um período válido.")))
-  })
-  // Shows this server session's pairing code on a general screen. POST because every reveal is audited.
-  app.post("/api/manager/pairing", async c => {
-    const { actor, deviceId } = operator(c, "devices.manage", true)
-    await db.managementEvent.create({ data: { actor, deviceId, action: "Código de pareamento exibido", target: "Pareamento", detail: "Gestão · Dispositivos" } })
-    ordersChanged()
-    return c.json({ pairingCode: pairing.current() })
-  })
-  // Replaces the code until the next restart. Screens already paired keep working; the old code stops at once.
-  app.post("/api/manager/pairing/rotate", async c => {
-    const { actor, deviceId } = operator(c, "devices.manage", true)
-    await db.managementEvent.create({ data: { actor, deviceId, action: "Código de pareamento trocado", target: "Pareamento", detail: "Gestão · Dispositivos" } })
-    const pairingCode = pairing.rotate()
-    ordersChanged()
-    return c.json({ pairingCode })
   })
   // Employees who can cancel or refund set their own counter-approval PIN after re-entering their password.
   app.post("/api/pin", async c => {

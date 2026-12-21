@@ -37,7 +37,7 @@ test("only authorized current demo messages yield reviewable local actions", { s
   t.after(() => db.$disconnect())
   const secret = await setup()
   await startSimulation()
-  const config = { demo: true, tls: true, pairingCode: "12345678", checkDatabase: async () => {} }
+  const config = { demo: true, tls: true, checkDatabase: async () => {} }
   const app = createApp(config)
   const login = await app.request("/api/session", { method: "POST", body: JSON.stringify({ login: audit.actor, secret }) })
   const { deviceToken, token } = await login.json()

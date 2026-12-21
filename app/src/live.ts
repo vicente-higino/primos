@@ -3,7 +3,7 @@ import type { QueueSnapshot } from "./api"
 import type { DeliveryPlan } from "./areas"
 import type { ConnectionState } from "./Shell"
 
-/** The latest server snapshot plus connection state, shared by every paired screen. */
+/** The latest server snapshot plus connection state, shared by every registered screen. */
 export type Live = Omit<QueueSnapshot, "plan"> & {
   plan: DeliveryPlan
   connection: ConnectionState

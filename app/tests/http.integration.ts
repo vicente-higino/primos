@@ -4,7 +4,7 @@ import { once } from "node:events"
 import { createInterface } from "node:readline"
 import test from "node:test"
 import { db } from "../server/db.ts"
-import { isolated, manager, sale, setup } from "./operations.ts"
+import { enroll, isolated, manager, sale, setup } from "./operations.ts"
 
 test("listener contracts, terminal isolation, concurrent writes and SSE", { skip: !isolated, timeout: 60000 }, async () => {
   const secret = await setup()
@@ -17,12 +17,12 @@ test("listener contracts, terminal isolation, concurrent writes and SSE", { skip
     env: { ...process.env, API_HOST: "127.0.0.1", API_PORT: port, API_TLS_CERT_PATH: "", API_TLS_KEY_PATH: "" },
   })
   try {
-    let pairingCode
+    let ready = false
     for await (const line of createInterface({ input: child.stdout })) {
-      pairingCode = line.match(/session: (\d{8})/)?.[1]
-      if (pairingCode) break
+      ready = line.startsWith("Restaurant app listening")
+      if (ready) break
     }
-    assert.ok(pairingCode)
+    assert.ok(ready)
     const index = await fetch(base)
     assert.match(await index.text(), /id="root"/)
     assert.equal((await fetch(other + "/kds", { method: "HEAD" })).status, 200)
@@ -34,21 +34,16 @@ test("listener contracts, terminal isolation, concurrent writes and SSE", { skip
       assert.equal(res.headers.get("cache-control"), "no-store", path)
       return res
     }
-    async function pair(assignment = {}) {
-      const response = await api("pair", {}, { pairingCode, ...assignment })
-      assert.equal(response.status, 201)
-      return { authorization: "Bearer " + (await response.json()).token }
-    }
     assert.equal((await api("health")).status, 200)
     assert.equal((await api("queue")).status, 401)
-    assert.equal((await api("pair", {}, { pairingCode, terminal: "Kiosk", station: "Grill" })).status, 400)
-    const device = await pair()
+    assert.equal((await api("pair", {}, { pairingCode: "12345678" })).status, 401)
+    const device = await enroll()
     assert.equal((await api("queue", device)).status, 428)
     const session = await api("session", device, { login: manager.login, secret })
     assert.equal(session.status, 200)
     const staff = { ...device, "x-staff-session": (await session.json()).token }
-    const kiosk = await pair({ terminal: "Kiosk" })
-    const grill = await pair({ station: "Grill" })
+    const kiosk = await enroll({ terminal: "Kiosk" })
+    const grill = await enroll({ station: "Grill" })
     assert.equal((await api("manager", kiosk)).status, 403)
     assert.equal((await api("menu", grill)).status, 403)
     assert.equal((await api("orders/x/stations/Packing", grill, { status: "preparing" }, "PATCH")).status, 403)
@@ -105,7 +100,7 @@ test("listener contracts, terminal isolation, concurrent writes and SSE", { skip
       assert.match(event.value, /^(data: changed\n\n)+$/)
     }
     for (let i = 0; i < 6; i++)
-      assert.equal((await api("pair", {}, { pairingCode: "wrong" })).status, i === 5 ? 429 : 401)
+      assert.equal((await api("session", {}, { login: manager.login, secret: "wrong" })).status, i === 5 ? 429 : 403)
   } finally {
     if (child.exitCode === null) {
       const exit = once(child, "exit")

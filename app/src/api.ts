@@ -22,6 +22,15 @@ export async function login(login: string, secret: string) {
   history.replaceState(null, "", "#/telas")
 }
 
+/** True on first run, while the server has no staff account. */
+export async function needsSetup() {
+  return (await request<{ needed: boolean }>("/api/setup", undefined, false)).needed
+}
+
+export function createFirstManager(login: string, secret: string) {
+  return request("/api/setup", { method: "POST", body: JSON.stringify({ login, secret }) }, false)
+}
+
 export function logout() {
   void request("/api/session", { method: "DELETE", keepalive: true }).catch(() => {})
   sessionStorage.removeItem(sessionKey)

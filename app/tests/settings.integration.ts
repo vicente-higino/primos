@@ -1,24 +1,23 @@
 import assert from "node:assert/strict"
-import { randomBytes, randomUUID } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import test from "node:test"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { roleByName } from "../server/manager.ts"
 import { settingValues } from "../server/settings.ts"
-import { isolated, manager, setup } from "./operations.ts"
+import { enroll, isolated, manager, setup } from "./operations.ts"
 
 // Run against a fresh, migrated verify_ database with PRIMOS_TEST=1.
 test("integration settings are encrypted, audited, local and never returned", { skip: !isolated }, async () => {
   process.env.GOOGLE_MAPS_API_KEY = "environment-key-must-not-be-imported"
-  const pairingCode = randomUUID()
-  const create = (demo: boolean) => createApp({ demo, tls: true, pairingCode, checkDatabase: async () => {} })
+  const create = (demo: boolean) => createApp({ demo, tls: true, checkDatabase: async () => {} })
   const app = create(true)
   type Headers = Record<string, string>
   const from = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress } } })
   const send = (path: string, headers: Headers, body?: unknown, address = "127.0.0.1", target = app) =>
     target.request("/api/" + path, { method: body === undefined ? "GET" : "POST", headers, body: body === undefined ? undefined : JSON.stringify(body) }, from(address))
   async function login(name: string, secret: string) {
-    const device = { authorization: "Bearer " + (await (await send("pair", {}, { pairingCode })).json()).token }
+    const device = await enroll()
     const response = await send("session", device, { login: name, secret })
     assert.equal(response.status, 200)
     return { ...device, "x-staff-session": (await response.json()).token }

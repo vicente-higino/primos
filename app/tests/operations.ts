@@ -2,10 +2,12 @@ import { db } from "../server/db.ts"
 import { manage, roleByName } from "../server/manager.ts"
 import { permissionList } from "../src/permissions.ts"
 import type { Employee } from "../src/staff.ts"
+import type { Station } from "../src/domain.ts"
+import type { Terminal } from "../src/terminals.ts"
 import { ensureMenu, currentMenu } from "../server/menu.ts"
 import { restoreDemoOrders, saveOrder, changeOrder } from "../server/orders.ts"
 import { recordCash } from "../server/cash.ts"
-import { randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import assert from "node:assert/strict"
 
 export const isolated = process.env.PRIMOS_TEST === "1" && /^\/verify_\w+$/.test(new URL(process.env.DATABASE_URL ?? "file:///").pathname)
@@ -21,6 +23,14 @@ export async function setup() {
   const { secret } = await manage({ action: "add", login: manager.login, roleId: await roleByName("Gerente") }, "terminal")
   await recordCash({ action: "open", opening: "100" }, manager, audit.deviceId)
   return secret!
+}
+
+/** Registers a screen, optionally dedicated, and returns its credential header. */
+export async function enroll(assignment: { station?: Station; terminal?: Terminal } = {}) {
+  assert.ok(isolated, "Use a disposable verify_ database")
+  const token = randomBytes(32).toString("base64url")
+  await db.device.create({ data: { id: randomUUID(), name: "Teste", tokenHash: createHash("sha256").update(token).digest("hex"), ...assignment } })
+  return { authorization: "Bearer " + token }
 }
 
 export async function sale(quantity = 1) {
