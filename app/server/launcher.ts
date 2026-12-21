@@ -24,6 +24,9 @@ function run(program: string, args: string[], env = process.env) {
   return result.status
 }
 
+// Windows lends ports from 49152 up to any program that opens a connection, so the database looks below them.
+const databasePorts = 15440
+
 async function freePort(from: number): Promise<number> {
   // Try every interface: a server on 0.0.0.0 does not stop Windows from also binding 127.0.0.1.
   for (let port = from; port < from + 100; port++) {
@@ -57,12 +60,13 @@ async function configure(): Promise<Config> {
   mkdirSync(home, { recursive: true })
   restrictHome()
   const secret = () => randomBytes(32).toString("hex")
-  const config = { apiPort: await freePort(3001), databasePort: await freePort(55440), databasePassword: secret(), adminPassword: secret() }
+  const config = { apiPort: await freePort(3001), databasePort: await freePort(databasePorts), databasePassword: secret(), adminPassword: secret() }
   writeFileSync(configFile, JSON.stringify(config, null, 2), { flag: "wx" })
   return config
 }
 
-function startDatabase(config: Config) {
+/** Returns the port in use. It can differ from the configured one for this run only, so an earlier version still finds its own. */
+async function startDatabase(config: Config) {
   if (!existsSync(cluster)) {
     // Build beside the final folder: an interrupted first start leaves nothing that looks finished.
     const unfinished = cluster + ".new", passwordFile = join(home, "initdb.tmp")
@@ -76,17 +80,28 @@ function startDatabase(config: Config) {
     renameSync(unfinished, cluster)
   }
   // Still running after a crash of this launcher: keep using it.
-  if (run("pg_ctl", ["-D", cluster, "status"]) === 0) return
+  const active = () => run("pg_ctl", ["-D", cluster, "status"]) === 0
+  if (active()) return Number(readFileSync(join(cluster, "postmaster.pid"), "utf8").split("\n")[3])
   // One log file per weekday, reused the next week, in pg17/log. postgres.log only receives start failures.
   const logging = "-c logging_collector=on -c log_filename=postgresql-%a.log -c log_truncate_on_rotation=on -c log_rotation_age=1d -c log_rotation_size=0"
-  if (run("pg_ctl", ["-D", cluster, "-l", join(home, "postgres.log"), "-w", "-t", "120", "-o", logging, "start"]) !== 0)
-    throw new Error("A base de dados não iniciou. Veja " + join(home, "postgres.log") + " e " + join(cluster, "log"))
+  const start = (port: number) =>
+    run("pg_ctl", ["-D", cluster, "-l", join(home, "postgres.log"), "-w", "-t", "120", "-o", logging + " -p " + port, "start"]) === 0
+  if (start(config.databasePort)) return config.databasePort
+  // Another program may hold the port, as after an update that had the database stopped. Still active means only slow.
+  if (!active()) {
+    const other = await freePort(databasePorts)
+    if (start(other)) {
+      console.log(`A base de dados não abriu na porta ${config.databasePort}. Usando a porta ${other}.`)
+      return other
+    }
+  }
+  throw new Error("A base de dados não iniciou. Veja " + join(home, "postgres.log") + " e " + join(cluster, "log"))
 }
 
 const stopDatabase = () => { run("pg_ctl", ["-D", cluster, "-m", "fast", "-w", "stop"]) }
 
-async function prepareDatabase(config: Config, env: NodeJS.ProcessEnv) {
-  const server = { host: "127.0.0.1", port: config.databasePort }
+async function prepareDatabase(config: Config, port: number, env: NodeJS.ProcessEnv) {
+  const server = { host: "127.0.0.1", port }
   const admin = new pg.Client({ ...server, user: "postgres", password: config.adminPassword, database: "postgres" })
   await admin.connect()
   try {
@@ -160,18 +175,18 @@ async function serve() {
   try {
     console.log(`Primos ${version} · ${home}`)
     const config = await configure()
+    started = true
+    const databasePort = await startDatabase(config)
     const env = {
       ...process.env, PRIMOS_HOME: home, PATH: programs + delimiter + process.env.PATH, CHECKPOINT_DISABLE: "1",
       // Prisma's config loader would cache inside the program folder, which the service account cannot write.
       JITI_FS_CACHE: "false",
       // Named outright, or Prisma prepares a download folder there too.
       PRISMA_SCHEMA_ENGINE_BINARY: join(appDirectory, "node_modules", "@prisma", "engines", "schema-engine-windows.exe"),
-      DATABASE_URL: `postgresql://primos:${config.databasePassword}@127.0.0.1:${config.databasePort}/primos`,
+      DATABASE_URL: `postgresql://primos:${config.databasePassword}@127.0.0.1:${databasePort}/primos`,
       API_HOST: "127.0.0.1", API_PORT: String(config.apiPort),
     }
-    started = true
-    startDatabase(config)
-    await prepareDatabase(config, env)
+    await prepareDatabase(config, databasePort, env)
     if (!stopping) {
       // Not the input: this process is waiting on that pipe, and Windows would block a child that opens it too.
       const running = child = fork(join(appDirectory, "server", "service.ts"), { cwd: appDirectory, env, stdio: ["ignore", "inherit", "inherit", "ipc"] })

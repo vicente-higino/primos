@@ -1,6 +1,7 @@
 // Exercises the built Windows package (npm run package) in a temporary data folder, without Node.js or PostgreSQL on PATH.
 import assert from "node:assert/strict"
 import { spawn, spawnSync, execFileSync, type ChildProcess } from "node:child_process"
+import { createServer } from "node:net"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -42,8 +43,9 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
   const url = (path: string) => `http://127.0.0.1:${config().apiPort}${path}`
   const get = async (path: string) => (await fetch(url(path))).json()
   const databaseUp = () => spawnSync(join(folder, "pgsql", "bin", "pg_ctl.exe"), ["-D", join(home, "pg17"), "status"]).status === 0
+  const databasePort = () => Number(readFileSync(join(home, "pg17", "postmaster.pid"), "utf8").split("\n")[3])
   async function query(sql: string) {
-    const client = new pg.Client({ host: "127.0.0.1", port: config().databasePort, user: "primos", password: config().databasePassword, database: "primos" })
+    const client = new pg.Client({ host: "127.0.0.1", port: databasePort(), user: "primos", password: config().databasePassword, database: "primos" })
     await client.connect()
     try { return (await client.query(sql)).rows } finally { await client.end() }
   }
@@ -97,6 +99,29 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
       assert.equal(databaseUp(), true)
       await start()
       assert.equal((await get("/api/setup")).needed, false)
+      await stop()
+    })
+    await t.test("another program on the database port does not keep it from starting", async () => {
+      const usual = config().databasePort
+      assert.ok(usual < 49152, "Windows lends the ports above to any program")
+      const other = createServer()
+      await new Promise<void>((ready, fail) => other.once("error", fail).listen(usual, "127.0.0.1", ready))
+      try {
+        assert.match(await start(), /Usando a porta/)
+        assert.notEqual(databasePort(), usual)
+        assert.equal((await query('SELECT count(*)::int AS n FROM "Staff"'))[0].n, 1)
+        // PostgreSQL outlives a killed launcher, which must find it on that port again.
+        const gone = new Promise(done => running!.once("exit", done))
+        running!.kill()
+        await gone
+        for (let i = 0; i < 100 && await fetch(url("/api/health")).then(() => true, () => false); i++) await new Promise(done => setTimeout(done, 100))
+        await start()
+        assert.equal((await get("/api/setup")).needed, false)
+        await stop()
+      } finally { other.close() }
+      assert.equal(config().databasePort, usual)
+      await start()
+      assert.equal(databasePort(), usual)
       await stop()
     })
     await t.test("the service host logs, stops cleanly and never leaves a server behind", async () => {

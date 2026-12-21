@@ -5,7 +5,7 @@
 From `app`, `npm run package` builds a self-contained folder in `app/data/package/<version>`. It copies this PC's Node.js and the PostgreSQL 17 found on PATH, and includes `app/data/maps` when present. npm needs internet access during the build. The result needs neither Node.js nor PostgreSQL installed.
 
 - Start it with `Primos.cmd` and open the address it prints. Stop it with Ctrl+C or `Primos.cmd stop`.
-- Data is created in `%ProgramData%\Primos`, readable only by the Windows user who started it, administrators and the system. Set `PRIMOS_HOME` to use another folder. Keep `config.json` with the database: it holds the passwords.
+- Data is created in `%ProgramData%\Primos`, readable only by the Windows user who started it, administrators and the system. Set `PRIMOS_HOME` to use another folder. Keep `config.json` with the database: it holds the passwords. If another program is using the database port saved there, Primos uses another free port until its next start and says so in `logs\primos.log`.
 - The first start creates an empty database with the starting menu and no demo orders. It does not touch the development database.
 - A newer version saves a copy in `backups` before migrating. An older version refuses a base that a newer one has migrated.
 - Other screens connect after the HTTPS setup below.
