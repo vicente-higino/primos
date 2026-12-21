@@ -4,9 +4,9 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 ## Now
 
-The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. The current release is [0.7.0](https://github.com/vicente-higino/primos/releases/tag/v0.7.0), published on 2026-12-21. Its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
+The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. The current release is [0.7.1](https://github.com/vicente-higino/primos/releases/tag/v0.7.1), published on 2026-12-21. Its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
 
-A taken database port is the likely cause, not yet confirmed in that PC's database log. Port 55440 is in the range Windows lends to any program. The fix is on `master` for 0.7.1: the launcher starts PostgreSQL on another free port for that run, and new installs choose one from 15440. Checked with the built package, a taken port, and 0.5.0 before and after it on the same data. Not checked: the real installer, service and updater (`tests/updates.ps1` needs an administrator). The service crash at 19:06 on 2026-12-21 is unexplained.
+A taken database port is the likely cause, not yet confirmed in that PC's database log. Port 55440 is in the range Windows lends to any program. 0.7.1 has the fix: the launcher starts PostgreSQL on another free port for that run, and new installs choose one from 15440. Checked with the built package, a taken port, and 0.5.0 before and after it on the same data. Not checked: the real installer, service and updater (`tests/updates.ps1` needs an administrator). The service crash at 19:06 on 2026-12-21 is unexplained.
 
 The restaurant still runs the source copy over plain HTTP.
 
