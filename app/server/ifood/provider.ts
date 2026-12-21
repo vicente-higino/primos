@@ -3,9 +3,10 @@ import { z } from "zod"
 import type { UpdateKind } from "../../src/marketplace.ts"
 import { method, point } from "../http/common.ts"
 
-export type ProviderEvent = { id: string; code: string; orderId: string }
+/** `data` is the dispute of DISPUTE and DISPUTE_SETTLED events, still unchecked. */
+export type ProviderEvent = { id: string; code: string; orderId: string; data?: unknown }
 export type CancelReason = { code: string; label: string }
-export type Update = { orderId: string; kind: UpdateKind; reason?: string }
+export type Update = { orderId: string; kind: UpdateKind; reason?: string; disputeId?: string }
 
 export interface MarketplaceProvider {
   /** Events not yet acknowledged. The same event can come back more than once. */
@@ -23,6 +24,9 @@ export class ProviderRefused extends Error {}
 const units = z.int().nonnegative().max(99_999_999)
 const text = (max: number) => z.string().trim().min(1).max(max)
 const time = z.iso.datetime({ offset: true })
+
+export const marketDispute = z.object({ id: text(100), kind: z.literal("cancel"), message: text(500), deadline: time, cancelsOnTimeout: z.boolean() })
+export const marketSettlement = z.object({ id: text(100), accepted: z.boolean() })
 
 export const marketDetails = z.object({
   displayId: text(20),

@@ -138,6 +138,8 @@ Assignment, failed attempts and returns have no equivalent found so far and stay
 - Whether own-courier deliveries must validate a customer code. If so, add it to **Registrar entrega**.
 - Whether ready and dispatch use `POST` or `PUT`; the docs disagree.
 - The full order payload, including payments and discounts.
+- Cancellation disputes: event codes, response time, whether refusing needs a reason, and partial refunds or other counter-offers. The simulation covers whole-order cancellations only and invents a 5-minute deadline.
+- How a refused cancellation request is reported, and whether an order can change after it is placed. The simulation assumes both arrive as events. iFood's documentation pages refuse automated reading, so none of this has been checked.
 
 **Order of work**
 

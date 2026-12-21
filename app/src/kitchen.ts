@@ -20,7 +20,7 @@ export function dependencies(order: RestaurantOrder, station: Station) {
 }
 
 export function kitchenQueue(orders: RestaurantOrder[]) {
-  return orders.flatMap(order => order.status === "ready" || order.status === "completed" ? [] :
+  return orders.flatMap(order => order.heldUntil || order.status === "ready" || order.status === "completed" ? [] :
     order.stationTasks.filter(task => task.status !== "ready").map(task => ({
       order, ...task, blocked: dependencies(order, task.station).length > 0,
     })))

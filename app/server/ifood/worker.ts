@@ -1,11 +1,12 @@
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import type { UpdateKind } from "../../src/marketplace.ts"
-import { receive, report } from "./intake.ts"
+import { answerRefused, cancelRefused, receive, releaseDue, report } from "./intake.ts"
 import { ProviderRefused, type MarketplaceProvider } from "./provider.ts"
 
 const pollEvery = 30_000
-const labels: Record<UpdateKind, string> = { confirm: "a confirmação", ready: "o aviso de pronto", dispatch: "o aviso de saída", cancel: "o cancelamento" }
+const labels: Record<UpdateKind, string> = { confirm: "a confirmação", ready: "o aviso de pronto", dispatch: "o aviso de saída", cancel: "o cancelamento",
+  acceptDispute: "a resposta ao cliente", rejectDispute: "a resposta ao cliente" }
 let online = true
 export const isOnline = () => online
 
@@ -45,17 +46,19 @@ export async function flush(provider: MarketplaceProvider) {
   const pending = await db.marketplaceUpdate.findMany({ where: { status: "pending" }, orderBy: { id: "asc" }, take: 200 })
   const held = new Set<string>()
   let changed = false
-  for (const { id, externalId, kind, reason, attempts, availableAt } of pending) {
+  for (const { id, externalId, kind, reason, ref, attempts, availableAt } of pending) {
     if (held.has(externalId)) continue
     if (availableAt.getTime() > Date.now()) { held.add(externalId); continue }
     try {
-      await provider.send({ orderId: externalId, kind, reason: reason ?? undefined })
+      await provider.send({ orderId: externalId, kind, reason: reason ?? undefined, disputeId: ref || undefined })
       await db.marketplaceUpdate.update({ where: { id }, data: { status: "sent", sentAt: new Date(), attempts: { increment: 1 } } })
       changed = true
     } catch (error) {
       if (error instanceof ProviderRefused) {
         await db.marketplaceUpdate.update({ where: { id }, data: { status: "failed", attempts: { increment: 1 } } })
-        await report(externalId, "O iFood recusou " + labels[kind] + ". Confira no Gestor de Pedidos do iFood.")
+        if (kind === "cancel") await cancelRefused(externalId)
+        else if (kind === "acceptDispute" || kind === "rejectDispute") await answerRefused(ref)
+        if (kind !== "cancel") await report(externalId, "O iFood recusou " + labels[kind] + ". Confira no Gestor de Pedidos do iFood.")
         changed = true
         continue
       }
@@ -86,6 +89,7 @@ export function startMarketplace(provider: MarketplaceProvider) {
   async function tick() {
     const read = Date.now() >= nextPoll
     if (read) nextPoll = Date.now() + pollEvery
+    try { if (await releaseDue()) ordersChanged() } catch { console.error("Scheduled orders not released") }
     try { await sync(provider, read) } catch { console.error("iFood queue unavailable") }
     if (timer) timer = setTimeout(tick, 2_000).unref()
   }

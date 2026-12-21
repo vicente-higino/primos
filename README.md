@@ -30,7 +30,7 @@ On any migrated demo database, use a general screen with Gerente or grant Ver pe
 
 ### Simulated iFood orders
 
-The WhatsApp demo above also has a simulated **iFood** screen at http://127.0.0.1:35832/#/ifood. Use its Simulador box to receive example orders, drop the connection or cancel as the customer. Nothing is sent to iFood. Run `node --test tests/marketplace.test.ts` for item matching and `node --test tests/ifood.integration.ts` on a fresh migrated `verify_*` database for the full order flow.
+The WhatsApp demo above also has a simulated **iFood** screen at http://127.0.0.1:35832/#/ifood. Use its Simulador box to receive example orders (one of them scheduled), drop the connection, refuse the next cancellation, or change, dispute or cancel an order as the customer. Nothing is sent to iFood. Run `node --test tests/marketplace.test.ts` for item matching and `node --test tests/ifood.integration.ts` on a fresh migrated `verify_*` database for the full order flow.
 
 ### Local backup
 

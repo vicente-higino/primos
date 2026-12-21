@@ -30,8 +30,15 @@ export type MarketDetails = {
   payment: { online: boolean; method: Method; brand?: string; changeForCents?: number }
 }
 
-export type MarketState = "placed" | "accepted" | "canceling" | "canceled" | "unreadable"
-export type UpdateKind = "confirm" | "ready" | "dispatch" | "cancel"
+export type MarketState = "placed" | "accepted" | "canceling" | "canceled" | "unreadable" | "reopened"
+export type UpdateKind = "confirm" | "ready" | "dispatch" | "cancel" | "acceptDispute" | "rejectDispute"
+export type MarketDispute = {
+  id: string
+  message: string
+  deadline: string
+  cancelsOnTimeout: boolean
+  state: "open" | "accepting" | "rejecting" | "accepted" | "rejected"
+}
 export type MarketOrder = {
   id: string
   displayId: string
@@ -39,18 +46,39 @@ export type MarketOrder = {
   deadline: string
   receivedAt: string
   issue: string | null
+  /** Sent back on acceptance, so an order changed meanwhile is read again first. */
+  revision: number
+  /** Changed at iFood after it was accepted here. */
+  changed: boolean
+  disputes: MarketDispute[]
   details: MarketDetails | null
-  order: { id: string; number: string; status: string; canceled: boolean } | null
+  order: { id: string; number: string; status: string; canceled: boolean; heldUntil: string | null } | null
   updates: { kind: UpdateKind; status: "pending" | "sent" | "failed" }[]
 }
-export type MarketInbox = { online: boolean; simulatedOffline: boolean; links: Record<string, string>; orders: MarketOrder[] }
+export type MarketInbox = { online: boolean; simulatedOffline: boolean; simulatedRefusal: boolean; links: Record<string, string>; orders: MarketOrder[] }
 /** Counts for the notice shown on every general screen. */
-export type MarketSummary = { placed: number; deadline: string | null; issues: number }
+export type MarketSummary = { placed: number; deadline: string | null; disputes: number; disputeDeadline: string | null; issues: number }
 
 export const exampleKinds = {
-  paid: "Entrega paga", cash: "Entrega em dinheiro", pickup: "Retirada", unknown: "Item sem cadastro",
+  paid: "Entrega paga", cash: "Entrega em dinheiro", pickup: "Retirada", unknown: "Item sem cadastro", scheduled: "Agendado",
 } as const
 export type ExampleKind = keyof typeof exampleKinds
+
+/** What an iFood change touched, in the words staff see. Empty when nothing they act on is different. */
+export function changedParts(before: MarketDetails, after: MarketDetails) {
+  const parts: [string, (d: MarketDetails) => unknown][] = [
+    ["Itens", d => d.items], ["Observação", d => d.notes], ["Cliente", d => d.customer],
+    ["Endereço", d => d.delivery && [d.delivery.address, d.delivery.reference, d.delivery.point]],
+    ["Horário", d => [d.scheduledFor, d.delivery?.arrival]], ["Tipo", d => [d.type, d.pickupCode]],
+    ["Valor", d => d.totalCents], ["Pagamento", d => d.payment],
+  ]
+  return parts.filter(([, read]) => stable(read(before)) !== stable(read(after))).map(([label]) => label)
+}
+/** PostgreSQL returns JSON keys in its own order. */
+function stable(value: unknown) {
+  return JSON.stringify(value, (_, v) => v && typeof v === "object" && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v)
+}
 
 /** What staff chose for one item: a product when none matched, and required options iFood did not send. */
 export type ItemPick = { productId?: string; choices: Choices }

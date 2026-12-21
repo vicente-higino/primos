@@ -79,6 +79,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
   return {
     ...(row.chatMessageId != null ? { simulatedChat: true } : {}),
     ...(row.marketplace ? { marketplace: { displayId: row.marketplace.displayId, ...(row.marketplace.state === "canceled" ? { canceled: true } : {}) } } : {}), ...(row.onlinePaid ? { onlinePaid: true } : {}),
+    ...(row.heldUntil && !row.canceledAt ? { heldUntil: row.heldUntil.toISOString() } : {}),
     id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined, ...(row.notes ? { notes: row.notes } : {}),
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
@@ -179,7 +180,7 @@ export function stationView(order: RestaurantOrder, station: Station): Restauran
 export async function stationQueue(station: Station) {
   const rows = await db.order.findMany({
     where: {
-      canceledAt: null, status: { not: "completed" },
+      canceledAt: null, status: { not: "completed" }, heldUntil: null,
       stationTasks: { some: { active: true, station, status: { not: "ready" } } },
     },
     include,
@@ -350,6 +351,7 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
     const paid = await fullyPaid(tx, id, order.total)
     let status = order.status
     if ("station" in change) {
+      if (order.heldUntil) return { error: "Pedido agendado. Aguarde o horário da cozinha.", statusCode: 409 }
       const { station, status: next } = change
       const task = order.stationTasks.find(item => item.station === station)
       if (!task) return { error: "Station ticket not found", statusCode: 404 }
@@ -435,7 +437,7 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
   return prepared
 }
 
-export function correctOrder(body: Record<string, unknown> & { details?: OrderDetails; marketplaceReason?: string }, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false, approvedBy?: string) {
+export function correctOrder(body: Record<string, unknown> & { details?: OrderDetails; marketplaceReason?: string; marketplaceRedo?: boolean }, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false, approvedBy?: string) {
   const { orderId, action, shiftId } = body
   const details = action === "edit" ? body.details : undefined
   const reason = typeof body.reason === "string" ? body.reason.trim() : ""
@@ -465,7 +467,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     // iFood holds the customer's agreement: items and prices change there, and a cancellation needs one of its reasons.
     const market = await tx.marketplaceOrder.findUnique({ where: { orderId }, select: { state: true } })
     if (market && action === "edit") throw new CorrectionError("Pedido do iFood. Itens, valores e endereço não mudam aqui.")
-    if (market && action === "cancel" && market.state !== "canceled" && !body.marketplaceReason)
+    if (market && action === "cancel" && market.state !== "canceled" && !body.marketplaceReason && !body.marketplaceRedo)
       throw new CorrectionError("Cancele este pedido na tela iFood.")
     const before = present(row, row.onlinePaid || (!!payment && collected.gte(row.total)))
     let afterTotal = row.total
@@ -626,12 +628,15 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       } : {}),
     } })
     if (market && action === "cancel") {
-      await tx.marketplaceOrder.update({ where: { orderId }, data: { issue: null, ...(market.state === "accepted" ? { state: "canceling" } : {}) } })
-      if (market.state === "accepted") await tellMarketplace(tx, orderId, "cancel", body.marketplaceReason)
+      await tx.marketplaceOrder.update({ where: { orderId }, data: body.marketplaceRedo
+        ? { state: "reopened", changed: false, issue: "Alterado no iFood. Refaça o pedido." }
+        : { issue: null, changed: false, ...(market.state === "accepted" ? { state: "canceling" } : {}) } })
+      if (market.state === "accepted" && !body.marketplaceRedo) await tellMarketplace(tx, orderId, "cancel", body.marketplaceReason)
     }
     if (action !== "refund") {
       const current = await printableOrder(tx, orderId)
-      await kitchenTickets(tx, current, before)
+      // Nothing was printed for an order the kitchen has not received yet.
+      if (!row.heldUntil) await kitchenTickets(tx, current, before)
       if (replacement) await receiptTicket(tx, current, replacement)
     }
     if (refund.gt(0)) await enqueue(tx, [{ kind: "refund", orderId, number: row.number, token: revision,

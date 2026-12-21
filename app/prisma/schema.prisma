@@ -101,6 +101,8 @@ model Order {
   marketplace MarketplaceOrder?
   /// Paid to the marketplace, never a Caixa receipt.
   onlinePaid Boolean @default(false)
+  /// Accepted for later: kept from the kitchen until this time, then cleared.
+  heldUntil DateTime? @db.Timestamptz(3)
   chatMessageId Int? @unique
   chatMessage ChatMessage? @relation(fields: [chatMessageId], references: [id], onDelete: Restrict)
   reservations StockReservation[]
@@ -134,6 +136,7 @@ model Order {
   events       OrderEvent[]
 
   @@index([createdAt])
+  @@index([heldUntil])
   @@index([menuVersion])
 }
 
@@ -621,6 +624,8 @@ enum MarketplaceState {
   canceling
   canceled
   unreadable
+  /// Still valid at the marketplace, without a local order in progress.
+  reopened
 }
 
 /// An order received from a marketplace. It becomes a local order only when staff accept it.
@@ -637,6 +642,11 @@ model MarketplaceOrder {
   orderId    String?             @unique
   order      Order?              @relation(fields: [orderId], references: [id], onDelete: Cascade)
   updates    MarketplaceUpdate[]
+  /// Grows with each provider change, so staff never accept details they have not seen.
+  revision   Int                 @default(0)
+  /// The provider changed the order after it was accepted here.
+  changed    Boolean             @default(false)
+  disputes   MarketplaceDispute[]
 
   @@index([state, deadline])
   @@index([receivedAt])
@@ -655,6 +665,32 @@ enum MarketplaceUpdateKind {
   ready
   dispatch
   cancel
+  acceptDispute
+  rejectDispute
+}
+
+enum MarketplaceDisputeState {
+  open
+  accepting
+  rejecting
+  accepted
+  rejected
+}
+
+/// A customer request to cancel an accepted order. The provider decides at the deadline when nobody answers.
+model MarketplaceDispute {
+  id               String                  @id
+  externalId       String
+  order            MarketplaceOrder        @relation(fields: [externalId], references: [id], onDelete: Cascade)
+  message          String
+  deadline         DateTime                @db.Timestamptz(3)
+  cancelsOnTimeout Boolean
+  state            MarketplaceDisputeState @default(open)
+  actor            String?
+  receivedAt       DateTime                @default(now()) @db.Timestamptz(3)
+
+  @@index([externalId])
+  @@index([state, deadline])
 }
 
 enum MarketplaceUpdateStatus {
@@ -670,13 +706,15 @@ model MarketplaceUpdate {
   order       MarketplaceOrder        @relation(fields: [externalId], references: [id], onDelete: Cascade)
   kind        MarketplaceUpdateKind
   reason      String?
+  /// Tells repeated kinds apart: the dispute answered, or the number of an extra cancellation request.
+  ref         String                  @default("")
   status      MarketplaceUpdateStatus @default(pending)
   attempts    Int                     @default(0)
   availableAt DateTime                @default(now()) @db.Timestamptz(3)
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   sentAt      DateTime?               @db.Timestamptz(3)
 
-  @@unique([externalId, kind])
+  @@unique([externalId, kind, ref])
   @@index([status, availableAt])
 }
 

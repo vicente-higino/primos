@@ -5,7 +5,7 @@ import { request } from "./api"
 import { methods } from "./cash"
 import type { Menu } from "./catalog"
 import { useLive } from "./live"
-import { exampleKinds, itemNotes, reviewItem, type ExampleKind, type ItemPick, type MarketInbox, type MarketItem, type MarketOrder, type UpdateKind } from "./marketplace"
+import { exampleKinds, itemNotes, reviewItem, type ExampleKind, type ItemPick, type MarketDispute, type MarketInbox, type MarketItem, type MarketOrder, type UpdateKind } from "./marketplace"
 import type { Access } from "./permissions"
 import { Notice } from "./Shell"
 import { card } from "./styles"
@@ -15,8 +15,10 @@ import { ChoiceGroup, Empty, FilterButton, FilterGroup, PageHeading, SelectField
 const endpoint = "/api/ifood"
 const reais = (cents: number) => money(cents / 100)
 const hour = (date: string) => new Date(date).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+const moment = (date: string) => new Date(date).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
 const local: Record<string, string> = { new: "Novo", preparing: "Em preparo", ready: "Pronto", completed: "Concluído" }
-const sent: Record<UpdateKind, string> = { confirm: "Confirmação", ready: "Pronto", dispatch: "Saída", cancel: "Cancelamento" }
+const sent: Record<UpdateKind, string> = { confirm: "Confirmação", ready: "Pronto", dispatch: "Saída", cancel: "Cancelamento",
+  acceptDispute: "Resposta · cancelar", rejectDispute: "Resposta · manter" }
 const progress = { pending: "aguardando envio", sent: "enviado", failed: "recusado" }
 const progressTone = { pending: "text-warning", sent: "text-ok", failed: "text-danger" }
 const noPick: ItemPick = { choices: {} }
@@ -34,10 +36,11 @@ type CardProps = { order: MarketOrder; access: Access; disabled: boolean; save: 
 export function MarketAlert({ open }: { open: () => void }) {
   const { marketplace, clock } = useLive()
   if (!marketplace) return null
-  const { placed, deadline, issues } = marketplace
-  if (!placed && !issues) return null
-  return <Notice severity={placed ? "error" : "warning"} role="alert" action={<Button onClick={open}>Ver iFood</Button>}>
+  const { placed, deadline, disputes, disputeDeadline, issues } = marketplace
+  if (!placed && !disputes && !issues) return null
+  return <Notice severity={placed || disputes ? "error" : "warning"} role="alert" action={<Button onClick={open}>Ver iFood</Button>}>
     iFood · {[placed > 0 && placed + (placed === 1 ? " pedido" : " pedidos") + " para aceitar" + (deadline ? " · " + timeLeft(deadline, clock).text : ""),
+      disputes > 0 && disputes + (disputes === 1 ? " cancelamento" : " cancelamentos") + " para responder" + (disputeDeadline ? " · " + timeLeft(disputeDeadline, clock).text : ""),
       issues > 0 && issues + (issues === 1 ? " aviso" : " avisos")].filter(Boolean).join(" · ")}
   </Notice>
 }
@@ -115,23 +118,54 @@ function CancelForm({ order, save, disabled, label, close }: Omit<CardProps, "ac
   </div>
 }
 
+/** A customer asked to cancel an order already accepted. iFood decides by itself at the deadline. */
+function Dispute({ order, dispute, access, disabled, save }: CardProps & { dispute: MarketDispute }) {
+  const { clock } = useLive()
+  const [accepting, setAccepting] = useState(false)
+  const left = timeLeft(dispute.deadline, clock)
+  const heading = "ifood-dispute-" + dispute.id
+  const answer = (accept: boolean) => void save({ action: "answer", id: dispute.id, accept })
+  return <article aria-labelledby={heading} className={card + " gap-3 border-l-[6px] border-l-danger"}>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <Typography variant="h2" id={heading} className="text-[1.2rem]">Cliente quer cancelar #{order.displayId}</Typography>
+      <b className={left.minutes < 3 ? "text-danger" : ""}>Responder em até {left.text}</b>
+    </div>
+    <div>
+      <p>{[order.details?.customer.name, order.order && "Pedido #" + order.order.number + " · " + (order.order.heldUntil ? "Agendado" : local[order.order.status]),
+        order.details && reais(order.details.totalCents)].filter(Boolean).join(" · ")}</p>
+      <p className="font-semibold">“{dispute.message}”</p>
+      <p>Sem resposta · <b>{dispute.cancelsOnTimeout ? "o iFood cancela" : "o pedido continua"}</b></p>
+    </div>
+    {access["orders.cancel"] && (accepting ? <div className="flex flex-wrap justify-between gap-3 border-t border-rule pt-3">
+      <Button onClick={() => setAccepting(false)}>Voltar</Button>
+      <Button variant="contained" color="error" disabled={disabled} onClick={() => answer(true)}>Confirmar cancelamento</Button>
+    </div> : <div className="grid gap-4">
+      <Button variant="contained" color="success" className="min-h-14 text-[1.05rem]" disabled={disabled} onClick={() => answer(false)}>Manter pedido</Button>
+      <Button color="error" className="justify-self-start" disabled={disabled} onClick={() => setAccepting(true)}>Aceitar cancelamento</Button>
+    </div>)}
+  </article>
+}
+
 function Waiting({ order, menu, links, access, disabled, save }: CardProps & { menu: Menu; links: Record<string, string> }) {
   const { clock } = useLive()
   const [picks, setPicks] = useState<Record<number, ItemPick>>({})
   const [refusing, setRefusing] = useState(false)
   const details = order.details!
   const left = timeLeft(order.deadline, clock)
+  // Already confirmed at iFood: it has to be made again here, with no acceptance deadline.
+  const reopened = order.state === "reopened"
   const issue = details.items.map((item, i) => reviewItem(item, menu.items, links, picks[i])).find(r => r.issue)?.issue
   const { delivery, customer } = details
   const heading = "ifood-" + order.id
   return <article aria-labelledby={heading} className={card + " gap-3 border-l-[6px] border-l-danger"}>
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <Typography variant="h2" id={heading} className="text-[1.2rem]">#{order.displayId} · {customer.name}</Typography>
-      <b className={left.minutes < 3 ? "text-danger" : ""}>Aceitar em até {left.text}</b>
+      <b className={reopened || left.minutes < 3 ? "text-danger" : ""}>{reopened ? "Fora da cozinha" : "Aceitar em até " + left.text}</b>
     </div>
+    {order.issue && <p role="alert" className="font-semibold text-danger">{order.issue}</p>}
     <div>
       <p><b>{typeLabels[details.type]}</b>{delivery && " · até " + hour(delivery.arrival)}
-        {details.scheduledFor && <b className="text-warning"> · Agendado para {new Date(details.scheduledFor).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</b>}</p>
+        {details.scheduledFor && <b className="text-warning"> · Agendado para {moment(details.scheduledFor)}</b>}</p>
       {delivery && <p>{delivery.address}{delivery.reference && " · " + delivery.reference}</p>}
       {customer.phone && <p>{customer.phone}{customer.localizer && " · Localizador " + customer.localizer}</p>}
       {customer.document && <p>CPF/CNPJ na nota · {customer.document}</p>}
@@ -143,12 +177,12 @@ function Waiting({ order, menu, links, access, disabled, save }: CardProps & { m
         change={pick => setPicks({ ...picks, [i]: pick })} />)}
     </ul>
     <Payment order={details} />
-    {refusing ? <CancelForm order={order} save={save} disabled={disabled} label="Recusar pedido" close={() => setRefusing(false)} />
+    {refusing ? <CancelForm order={order} save={save} disabled={disabled} label={reopened ? "Cancelar pedido" : "Recusar pedido"} close={() => setRefusing(false)} />
       : <div className="grid gap-4">
         {issue && <p role="status" className="font-semibold text-danger">{issue}</p>}
         {access["orders.create"] && <Button variant="contained" color="success" className="min-h-14 text-[1.05rem]" disabled={disabled || !!issue}
-          onClick={() => void save({ action: "accept", id: order.id, menuVersion: menu.version, picks: details.items.map((_, i) => picks[i] ?? noPick) })}>Aceitar pedido</Button>}
-        {access["orders.cancel"] && <Button color="error" className="justify-self-start" disabled={disabled} onClick={() => setRefusing(true)}>Recusar</Button>}
+          onClick={() => void save({ action: "accept", id: order.id, menuVersion: menu.version, revision: order.revision, picks: details.items.map((_, i) => picks[i] ?? noPick) })}>{reopened ? "Refazer pedido" : "Aceitar pedido"}</Button>}
+        {access["orders.cancel"] && <Button color="error" className="justify-self-start" disabled={disabled} onClick={() => setRefusing(true)}>{reopened ? "Cancelar" : "Recusar"}</Button>}
       </div>}
   </article>
 }
@@ -156,12 +190,13 @@ function Waiting({ order, menu, links, access, disabled, save }: CardProps & { m
 function Handled({ order, access, disabled, save }: CardProps) {
   const { orders, clock } = useLive()
   const [canceling, setCanceling] = useState(false)
+  const [redoing, setRedoing] = useState(false)
   const live = orders.find(o => o.id === order.order?.id)
   const onRoad = !!live?.delivery && ["dispatched", "failed", "delivered"].includes(live.delivery.state)
   const open = order.state === "accepted" && !!order.order && order.order.status !== "completed" && !order.order.canceled
   const state = order.state === "canceled" ? "Cancelado" : order.state === "canceling" ? "Cancelando" : order.state === "unreadable" ? "Não reconhecido"
     : order.state === "placed" ? "Prazo encerrado" : onRoad && live?.status !== "completed" ? { dispatched: "Em rota", failed: "Tentativa falhou", delivered: "Entregue" }[live!.delivery!.state as "dispatched"]
-    : local[order.order?.status ?? "new"]
+    : order.order?.heldUntil ? "Agendado" : local[order.order?.status ?? "new"]
   const heading = "ifood-" + order.id
   const settled = !order.order || order.order.canceled || order.order.status === "completed" || order.state !== "canceled"
   return <article aria-labelledby={heading} className={card + " gap-2"}>
@@ -171,10 +206,24 @@ function Handled({ order, access, disabled, save }: CardProps) {
     </div>
     <p>{[order.order && "Pedido #" + order.order.number, hour(order.receivedAt), order.details && typeLabels[order.details.type],
       order.details && reais(order.details.totalCents)].filter(Boolean).join(" · ")}</p>
-    {order.updates.map(u => <p key={u.kind} className={"text-[.92rem] " + progressTone[u.status]}>{sent[u.kind]} · {progress[u.status]}</p>)}
+    {open && order.order!.heldUntil && <div className="flex flex-wrap items-center gap-3">
+      <b className="mr-auto">Cozinha às {moment(order.order!.heldUntil)}</b>
+      {access["orders.create"] && <Button disabled={disabled} onClick={() => void save({ action: "release", id: order.order!.id })}>Enviar à cozinha agora</Button>}
+    </div>}
+    {order.updates.map((u, i) => <p key={i} className={"text-[.92rem] " + progressTone[u.status]}>{sent[u.kind]} · {progress[u.status]}</p>)}
     {order.issue && <div role="alert" className="grid gap-2">
       <p className="font-semibold text-danger">{order.issue}</p>
-      {settled && access["orders.create"] && <Button disabled={disabled} onClick={() => void save({ action: "dismiss", id: order.id })}>Ciente</Button>}
+      {open && order.changed && order.details && <ul className="m-0 list-none border-y border-rule p-0 py-2">
+        {order.details.items.map((item, i) => <li key={i}>{item.quantity}× {item.name}{item.options.length > 0 && " · " + item.options.map(o => o.name).join(", ")}</li>)}
+      </ul>}
+      {open && order.changed && access["orders.cancel"] && !onRoad && (redoing ? <div className="grid gap-3">
+        <p>Cancela o pedido #{order.order!.number} na cozinha.</p>
+        <div className="flex flex-wrap justify-between gap-3">
+          <Button onClick={() => setRedoing(false)}>Voltar</Button>
+          <Button variant="contained" color="error" disabled={disabled} onClick={() => void save({ action: "redo", id: order.id })}>Refazer com a alteração</Button>
+        </div>
+      </div> : <Button variant="contained" color="success" disabled={disabled} onClick={() => setRedoing(true)}>Refazer pedido</Button>)}
+      {!redoing && settled && access["orders.create"] && <Button disabled={disabled} onClick={() => void save({ action: "dismiss", id: order.id })}>{open && order.changed ? "Manter como está" : "Ciente"}</Button>}
     </div>}
     {open && access["orders.cancel"] && !onRoad && (canceling
       ? <CancelForm order={order} save={save} disabled={disabled} label="Cancelar pedido" close={() => setCanceling(false)} />
@@ -215,8 +264,12 @@ export default function IfoodBoard({ access, menu }: { access: Access; menu: Men
     }
   }
   const disabled = busy || !online
-  const waiting = inbox?.orders.filter(o => o.state === "placed" && Date.parse(o.deadline) > clock).sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline)) ?? []
+  const disputes = inbox?.orders.filter(o => o.state !== "canceled").flatMap(order => order.disputes
+    .filter(d => d.state === "open" && Date.parse(d.deadline) > clock).map(dispute => ({ order, dispute })))
+    .sort((a, b) => Date.parse(a.dispute.deadline) - Date.parse(b.dispute.deadline)) ?? []
+  const waiting = inbox?.orders.filter(o => (o.state === "reopened" || (o.state === "placed" && Date.parse(o.deadline) > clock)) && o.details).sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline)) ?? []
   const handled = inbox?.orders.filter(o => !waiting.includes(o)).sort((a, b) => Number(!!b.issue) - Number(!!a.issue)) ?? []
+  const simulated = inbox?.orders.filter(o => o.state === "placed" || (o.state === "accepted" && o.order?.status !== "completed")).slice(0, 6) ?? []
   const grid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] items-start gap-4"
   return <section aria-label="Pedidos do iFood">
     <PageHeading title="iFood · Simulação"><b>{waiting.length} para aceitar</b></PageHeading>
@@ -224,7 +277,9 @@ export default function IfoodBoard({ access, menu }: { access: Access; menu: Men
     {failure && <Notice severity="error" role="alert">{failure}</Notice>}
     {inbox && !inbox.online && <Notice severity="warning">Sem conexão com o iFood. As atualizações serão enviadas quando ela voltar.</Notice>}
     {!inbox ? !error && <p role="status">Carregando pedidos…</p> : <>
-      {waiting.length ? <div className={grid}>{waiting.map(order => <Waiting key={order.id} order={order} menu={menu} links={inbox.links} access={access} disabled={disabled} save={save} />)}</div>
+      {disputes.length > 0 && <div className={grid + " mb-6"}>{disputes.map(({ order, dispute }) =>
+        <Dispute key={dispute.id} order={order} dispute={dispute} access={access} disabled={disabled} save={save} />)}</div>}
+      {waiting.length ? <div className={grid}>{waiting.map(order => <Waiting key={order.id + ":" + order.revision} order={order} menu={menu} links={inbox.links} access={access} disabled={disabled} save={save} />)}</div>
         : <Empty>Nenhum pedido para aceitar.</Empty>}
       {handled.length > 0 && <>
         <Typography variant="h2" className="mb-3 mt-8 text-[1.25rem]">Últimas 24 horas</Typography>
@@ -239,9 +294,14 @@ export default function IfoodBoard({ access, menu }: { access: Access; menu: Men
         <FilterGroup>
           <FilterButton pressed={inbox.simulatedOffline} tone="danger" disabled={disabled}
             onClick={() => void save({ action: "offline", offline: !inbox.simulatedOffline })}>{inbox.simulatedOffline ? "Restaurar conexão" : "Derrubar conexão"}</FilterButton>
-          {inbox.orders.filter(o => o.state === "placed" || (o.state === "accepted" && o.order?.status !== "completed")).slice(0, 6).map(o =>
-            <Button key={o.id} disabled={disabled} onClick={() => void save({ action: "customerCancel", id: o.id })}>Cliente cancela #{o.displayId}</Button>)}
+          <FilterButton pressed={inbox.simulatedRefusal} tone="danger" disabled={disabled}
+            onClick={() => void save({ action: "refuseCancel", refuse: !inbox.simulatedRefusal })}>Recusar próximo cancelamento</FilterButton>
         </FilterGroup>
+        {simulated.map(o => <FilterGroup key={o.id} label={"Cliente #" + o.displayId}>
+          <Button disabled={disabled} onClick={() => void save({ action: "customerChanges", id: o.id })}>Muda #{o.displayId}</Button>
+          {o.state === "accepted" && <Button disabled={disabled} onClick={() => void save({ action: "customerAsks", id: o.id })}>Pede para cancelar #{o.displayId}</Button>}
+          <Button disabled={disabled} onClick={() => void save({ action: "customerCancel", id: o.id })}>Cancela #{o.displayId}</Button>
+        </FilterGroup>)}
       </section>}
     </>}
   </section>

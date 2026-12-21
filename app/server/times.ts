@@ -7,7 +7,7 @@ const zone = Prisma.sql`'America/Sao_Paulo'`
 
 /**
  * Orders measured by the Tempos report: created in the period and filters (restaurant time),
- * not canceled, and neither edited between the first Iniciar preparo and ready nor reopened from ready.
+ * not canceled, not scheduled ahead (that wait is agreed, not kitchen time), and neither edited between the first Iniciar preparo and ready nor reopened from ready.
  * Reads only stations, products and areas. Customer data never leaves this module.
  */
 function measured({ days, part, week }: TimesFilter) {
@@ -19,6 +19,7 @@ function measured({ days, part, week }: TimesFilter) {
         (SELECT min(e."changedAt") FROM "OrderEvent" e WHERE e."orderId" = o.id AND e."toStatus" = 'ready') AS ready
       FROM "Order" o, bounds b
       WHERE o."createdAt" >= (b.first_day::timestamp AT TIME ZONE ${zone})
+        AND NOT EXISTS (SELECT 1 FROM "MarketplaceOrder" m WHERE m."orderId" = o.id AND jsonb_exists(m.details, 'scheduledFor'))
         AND (${part}::text = 'all' OR (${part}::text = 'lunch') = (extract(hour FROM o."createdAt" AT TIME ZONE ${zone}) < ${dinnerFrom}::int))
         AND (${week}::text = 'all' OR (${week}::text = 'weekends') = (extract(isodow FROM o."createdAt" AT TIME ZONE ${zone}) >= 6))
     ),

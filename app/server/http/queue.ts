@@ -34,7 +34,7 @@ export function registerQueue(app: Api) {
     const orders = own ? rows.filter(o => !o.canceled && o.status !== "completed" && o.delivery?.courierId === own.id
         && ["assigned", "dispatched", "failed"].includes(o.delivery.state)).map(courierView)
       : staff && !access?.["orders.view"] && (!access?.["kitchen.view"] || access["delivery.own"]) ? []
-      : staff && !access?.["orders.view"] ? rows.filter(o => !o.canceled && (o.status === "new" || o.status === "preparing")).map(kitchenView) : rows
+      : staff && !access?.["orders.view"] ? rows.filter(o => !o.canceled && !o.heldUntil && (o.status === "new" || o.status === "preparing")).map(kitchenView) : rows
     if (c.req.path === "/api/orders") return c.json(orders)
     const version = assigned || !access?.["orders.view"] ? null : (await db.menuRevision.findFirstOrThrow({
       orderBy: { version: "desc" }, select: { version: true },
@@ -45,7 +45,7 @@ export function registerQueue(app: Api) {
         login: access["delivery.couriers"] ? login : undefined })) : []
     const changes = !visible || (!access?.["orders.view"] && access?.["delivery.own"]) ? [] : await db.orderCorrection.findMany({
       where: { action: { in: ["cancel", "edit"] }, createdAt: { gt: new Date(Date.now() - 300000) },
-        order: assigned ? { stationTasks: { some: { station: assigned } } } : terminal === "Delivery" ? { delivery: { isNot: null } } : {} },
+        order: assigned ? { heldUntil: null, stationTasks: { some: { station: assigned } } } : terminal === "Delivery" ? { delivery: { isNot: null } } : {} },
       select: { action: true, order: { select: { number: true, orderType: true } } },
       orderBy: { id: "desc" }, take: 12,
     })

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { menuItems } from "../src/catalog.ts"
 import type { MenuItem } from "../src/catalog.ts"
-import { itemNotes, linkKey, reviewItem, type MarketItem } from "../src/marketplace.ts"
+import { changedParts, itemNotes, linkKey, reviewItem, type MarketItem } from "../src/marketplace.ts"
 import { prepare } from "../src/recipes.ts"
 import { marketDetails } from "../server/ifood/provider.ts"
 import { example } from "../server/ifood/simulator.ts"
@@ -79,8 +79,16 @@ test("a sold-out product blocks acceptance", () => {
   assert.match(reviewItem(item("X-tudo"), sold, {}).issue!, /indisponível/)
 })
 
+test("names what an iFood change touched, whatever the key order", () => {
+  const before = example("cash")
+  const { payment, ...rest } = before
+  assert.deepEqual(changedParts(before, { payment: Object.fromEntries(Object.entries(payment).reverse()) as typeof payment, ...rest }), [])
+  assert.deepEqual(changedParts(before, { ...before, notes: "Sem talher", delivery: { ...before.delivery!, address: "Rua Nova, 1" } }), ["Observação", "Endereço"])
+  assert.deepEqual(changedParts(before, { ...before, deadline: new Date(0).toISOString() }), [])
+})
+
 test("provider details must agree with their own total", () => {
-  for (const kind of ["paid", "cash", "pickup", "unknown"] as const) assert.ok(marketDetails.safeParse(example(kind)).success, kind)
+  for (const kind of ["paid", "cash", "pickup", "unknown", "scheduled"] as const) assert.ok(marketDetails.safeParse(example(kind)).success, kind)
   const paid = example("paid")
   assert.equal(marketDetails.safeParse({ ...paid, totalCents: paid.totalCents - 1 }).success, false)
   assert.equal(marketDetails.safeParse({ ...paid, delivery: undefined }).success, false)

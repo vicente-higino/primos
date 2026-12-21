@@ -60,6 +60,8 @@ export interface RestaurantOrder {
   marketplace?: { displayId: string; canceled?: boolean }
   /** Paid to iFood: settled for the restaurant, but never money in the Caixa. */
   onlinePaid?: boolean
+  /** Scheduled: the kitchen receives it at this time. */
+  heldUntil?: string
   /** Note for the whole order, shown on every station ticket. */
   notes?: string
   orderType: "Dine in" | "Pickup" | "Delivery"

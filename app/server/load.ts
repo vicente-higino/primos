@@ -38,7 +38,7 @@ export async function kitchenLoad(tx: Prisma.TransactionClient = db): Promise<Ki
   const open = await tx.stationTask.groupBy({
     by: ["station", "status"], _count: { _all: true },
     where: { active: true, status: { in: ["pending", "preparing"] }, station: { in: [...work.keys()] },
-      order: { canceledAt: null, status: { in: ["new", "preparing"] } } },
+      order: { canceledAt: null, heldUntil: null, status: { in: ["new", "preparing"] } } },
   })
   const load: KitchenLoad = {}
   for (const row of open) {

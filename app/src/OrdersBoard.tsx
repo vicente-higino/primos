@@ -75,7 +75,8 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const ready = order.status === "ready"
   const late = isLate(order, clock)
   const waited = readyMinutes(order, clock)
-  const since = order.status === "new" ? order.createdAt : order.status === "preparing" ? order.preparingAt : undefined
+  const held = !closed && order.heldUntil
+  const since = held ? undefined : order.status === "new" ? order.createdAt : order.status === "preparing" ? order.preparingAt : undefined
   const minutes = since ? elapsedMinutes(since, clock) : waited
   const cold = waited !== undefined && waited >= readyWaitAlert
   // Completing an order needs orders.create on the server.
@@ -89,8 +90,9 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
   const status = <>
     <strong className={order.status === "new" && !closed ? "text-new" : stateTone[order.status]}>
-      {order.canceled ? "Cancelado" : minutes ? `${statusLabels[order.status]} (${minutes}\u00a0min)` : dispatch ?? statusLabels[order.status]}
+      {order.canceled ? "Cancelado" : held ? "Agendado" : minutes ? `${statusLabels[order.status]} (${minutes}\u00a0min)` : dispatch ?? statusLabels[order.status]}
     </strong>
+    {held && <small className={detail}>Cozinha às {new Date(held).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small>}
     {dispatch && waited !== undefined && <small className={detail}>{dispatch}</small>}
   </>
   const refunded = order.corrections?.reduce((sum, c) => c.action === "refund" ? sum + c.refund : sum, 0) ?? 0

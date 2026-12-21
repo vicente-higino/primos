@@ -336,7 +336,7 @@ export function partsFor(line: OrderLine) {
 export function demand(orders: RestaurantOrder[], station?: Station) {
   const totals = new Map<string, number>()
   for (const order of orders) {
-    if (order.canceled) continue
+    if (order.canceled || order.heldUntil) continue
     if (order.status !== "new" && order.status !== "preparing") continue
     const finished = new Set(order.stationTasks.filter(task => task.status === "ready").map(task => task.station))
     if (station && finished.has(station)) continue
