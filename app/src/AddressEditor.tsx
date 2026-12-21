@@ -12,6 +12,7 @@ const approximate = "Local aproximado"
 const mapped = "Número encontrado no mapa"
 const adjusted = "Entrada ajustada manualmente"
 const estimate = "Posição estimada pela faixa de números"
+const googleNumber = "Número aproximado do Google Maps (online, demonstração)"
 
 function description(row: AddressMatch) {
   if (row.source === "staff") return "Entrada confirmada pela equipe · " + row.label
@@ -98,8 +99,12 @@ export function AddressEditor({ value, update, plan }: {
         return
       }
       // A CEP typed by staff wins over one from an earlier order or Google.
+      // A tap keeps the pin and a number staff typed. Google may give the nearest number on that street.
+      const review = !reverse ? description(found)
+        : fields.number && fields.number !== found.number ? approximate
+        : found.source === "google" ? googleNumber : description(found)
       const next = { ...fields, cep: fields.cep || found.cep, text: found.street, match: found, number: reverse ? fields.number || found.number : number,
-        pending: undefined, label:found.label, review: reverse && fields.number && fields.number !== found.number ? approximate : description(found) }
+        pending: undefined, label:found.label, review }
       current.save(next, reverse ? point : found.point, !reverse)
     }, pending === "number" ? 700 : 0)
     return () => { controller.abort(); clearTimeout(timer) }

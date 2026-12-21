@@ -3,7 +3,7 @@ import { lookup, mapFile } from "../maps.ts"
 import { point } from "./common.ts"
 import { confirmed, locality, remember, withKnownCep } from "../entrances.ts"
 import { cepPattern, numberKey } from "../../src/addresses.ts"
-import { onlineLookup, setOnlineLookup, withGoogle } from "../geocoder.ts"
+import { onlineLookup, reverseWithGoogle, setOnlineLookup, withGoogle } from "../geocoder.ts"
 import { operator, parse, readJson, type Api } from "./context.ts"
 
 const component = z.string().regex(/^\d{1,5}$/).transform(Number)
@@ -56,7 +56,9 @@ export function registerAddresses(app: Api) {
       return c.json({ ok:true })
     }
     const rows = await lookup(body)
-    if (body.action === "reverse" || !body.number) return c.json(rows)
+    // A map tap on a street with no tagged house nearby may take Google's nearest number on that street.
+    if (body.action === "reverse") return c.json(await reverseWithGoogle(rows, body.point))
+    if (!body.number) return c.json(rows)
     const known = rows && await confirmed(rows,body.number)
     if (!known || body.action !== "number") return c.json(known)
     // Staff and learned positions first, with the CEP of an earlier delivery. Google only fills

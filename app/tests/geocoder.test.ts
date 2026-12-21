@@ -16,10 +16,28 @@ audit.create = async ({ data }: any) => { events.push(data); return data }
 // Fake Google: counts calls, never goes online.
 let calls = 0
 let mode: "ok" | "zero" | "down" = "ok"
+const sent: URLSearchParams[] = []
+// Latitude offset of Google's door from the tap: 0.0002 is about 22 m, 0.001 about 110 m.
+let far = 0.0002
 globalThis.fetch = (async (url: URL) => {
   calls++
   assert.equal(url.searchParams.get("key"), "fake-test-key")
   if (mode === "down") throw new Error("offline")
+  const latlng = url.searchParams.get("latlng")
+  if (latlng) {
+    sent.push(url.searchParams)
+    const [lat, lng] = latlng.split(",").map(Number)
+    const results = mode === "zero" ? [] : [
+      // A door on another street comes first and must be skipped.
+      { address_components: [{ long_name: "9", short_name: "9", types: ["street_number"] },
+        { long_name: "Travessa Vizinha", short_name: "", types: ["route"] }],
+        geometry: { location: { lat, lng }, location_type: "ROOFTOP" } },
+      { address_components: [{ long_name: "212", short_name: "212", types: ["street_number"] },
+        { long_name: "Rua Exemplo Fictícia", short_name: "", types: ["route"] },
+        { long_name: "21240-030", short_name: "", types: ["postal_code"] }],
+        geometry: { location: { lat: lat + far, lng }, location_type: "ROOFTOP" } }]
+    return new Response(JSON.stringify({ status: mode === "zero" ? "ZERO_RESULTS" : "OK", results }))
+  }
   const address = url.searchParams.get("address")!
   const number = address.split(",")[1].split(" - ")[0].trim()
   const results = mode === "zero" ? [] : [{
@@ -73,9 +91,34 @@ test("geocoder switch, cache and failures", async () => {
   ;[found] = await geo.withGoogle([exact], "170")
   assert.equal(found, exact); assert.equal(calls, 6, "staff pin with a CEP never asks Google")
 
+  // Map tap: Google's nearest number on the same street, pin kept where staff tapped.
+  const tap = { lat: -22.811234, lng: -43.321234 }
+  const road = { ...row(""), source: undefined }
+  let [tapped] = (await geo.reverseWithGoogle([road], tap))!
+  assert.equal(tapped.number, "212"); assert.equal(tapped.source, "google"); assert.equal(tapped.cep, "21240-030")
+  assert.deepEqual(tapped.point, road.point, "Google's door position is not used")
+  assert.equal(calls, 7)
+  assert.deepEqual([...sent.at(-1)!.keys()].sort(), ["key", "language", "latlng", "location_type", "result_type"],
+    "a tap sends only the point")
+  assert.equal(sent.at(-1)!.get("latlng"), "-22.81123,-43.32123")
+  await geo.reverseWithGoogle([road], { lat: -22.8112341, lng: -43.3212339 })
+  assert.equal(calls, 7, "a tap on the same spot is answered from the cache")
+  far = 0.001
+  ;[tapped] = (await geo.reverseWithGoogle([road], { lat: -22.8125, lng: -43.3225 }))!
+  assert.equal(tapped, road, "a door more than 60 m from the tap is ignored"); assert.equal(calls, 8)
+  const house = { ...row("75"), source: undefined }
+  ;[tapped] = (await geo.reverseWithGoogle([house], tap))!
+  assert.equal(tapped, house); assert.equal(calls, 8, "a house the local map has never asks Google")
+  assert.equal(await geo.reverseWithGoogle([], tap) .then(r => r?.length), 0)
+  assert.equal(calls, 8, "no local street: no request")
+  await geo.setOnlineLookup(false, "gerente.teste", "device-test")
+  ;[tapped] = (await geo.reverseWithGoogle([road], { lat: -22.813, lng: -43.323 }))!
+  assert.equal(tapped, road); assert.equal(calls, 8, "switched off: taps do not ask")
+  await geo.setOnlineLookup(true, "gerente.teste", "device-test")
+
   delete process.env.GOOGLE_MAPS_API_KEY
   assert.deepEqual(await geo.onlineLookup(), { configured: false, enabled: true })
   await geo.withGoogle([row()], "180")
-  assert.equal(calls, 6, "no key: no request")
+  assert.equal(calls, 8, "no key: no request")
   await db.$disconnect()
 })

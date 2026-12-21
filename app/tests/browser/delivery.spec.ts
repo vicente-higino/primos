@@ -79,3 +79,29 @@ test("Já pago is chosen in the last step", async ({ page, hasTouch }) => {
   await activate(page.getByRole("button", { name: "Adicionar à fila" }))
   await expect(page.getByTestId("saved")).toContainText('"paid":"pix"')
 })
+
+test("A map tap takes Google's approximate number and keeps the pin", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: unknown[] = []
+  await page.route("**/api/map/info", route => route.fulfill({ status: 404, body: "" }))
+  await page.route("**/api/addresses", route => {
+    const body = route.request().postDataJSON()
+    sent.push(body)
+    // What the server returns when the local map has only the street and Google has a door nearby.
+    if (body.action === "reverse") return route.fulfill({ json: [{ ...street, number: "212", source: "google", cep: "21240-030", point: body.point }] })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto("/tests/browser/delivery.html")
+  await activate(page.getByRole("button", { name: "Dados", exact: true }))
+  await activate(page.getByRole("button", { name: "Marcar no mapa", exact: true }))
+  const map = page.locator(".maplibregl-canvas")
+  await expect(map).toBeVisible()
+  await activate(map)
+  await expect(page.getByText("Número aproximado do Google Maps (online, demonstração)")).toBeVisible()
+  await expect(page.getByRole("textbox", { name: "Número" })).toHaveValue("212")
+  await expect(page.getByLabel("Endereço")).toHaveValue("Rua Teste das Flores")
+  const reverse = sent.find(body => (body as { action: string }).action === "reverse") as { point: { lat: number; lng: number } }
+  expect(Object.keys(reverse).sort()).toEqual(["action", "point"])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("map-tap-google-number.png"), fullPage: true })
+})
