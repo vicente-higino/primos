@@ -523,7 +523,7 @@ Owner request (2026-12-21): install and update Primos like a normal Windows prog
    - Copies installed before 0.3.0 need one setup run by hand.
 5. [ ] **HTTPS for other screens (built, real domain pending).** See Milestone 14. Then move the current restaurant data into the installed version, following [README](README.md#other-screens-over-https).
 
-Limits: 0.3.0 is the published version and answers only on its own PC. 0.4.0 adds the network address and is not published yet. The package has run only on the development PC.
+Limits: [0.4.0](https://github.com/vicente-higino/primos/releases/tag/v0.4.0) was published on 2026-12-21, and its download passed both signature checks. 0.3.0 answers only on its own PC. The package has run only on the development PC.
 
 **Milestone 14 — Local HTTPS (built, on-site check pending)**
 
