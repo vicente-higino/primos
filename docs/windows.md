@@ -60,7 +60,7 @@ In the current copy, open **Gestão → Dados**, save a copy and download it. In
 
 ## Updates
 
-On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gestão → Dados** on the server PC and chooses **Procurar atualizações**. **Atualizar** downloads the version, closes Primos on every screen for a few minutes and opens it again. Nothing installs by itself, and nothing about the restaurant is sent.
+On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gestão → Dados** on the server PC and chooses **Procurar atualizações**. Choose it again to look for a newer one. **Atualizar** downloads the version, closes Primos on every screen for a few minutes and opens it again. Nothing installs by itself, and nothing about the restaurant is sent.
 
 - A copy of the database is made with Primos stopped. If the new version does not answer, the previous version and that copy return by themselves, and Dados shows what happened. Running a setup file by hand has the same protection.
 - The previous version stays in `Program Files\Primos\versions`. Older ones are removed.

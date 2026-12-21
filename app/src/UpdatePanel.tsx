@@ -52,7 +52,7 @@ export default function UpdatePanel({ locked }: { locked: boolean }) {
   return <section aria-label="Versão do Primos" className={managementPanel}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Typography variant="h2">Versão {view.version}</Typography>
-      {view.ready && !active && !available && <Button disabled={busy || locked}
+      {view.ready && !active && <Button disabled={busy || locked}
         onClick={() => void run(() => request(endpoint + "/check", { method: "POST" }))}>{busy ? "Procurando…" : "Procurar atualizações"}</Button>}
     </div>
     {!view.ready && !locked && <p>Atualizações só no Primos instalado pelo instalador do Windows.</p>}

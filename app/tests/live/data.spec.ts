@@ -175,7 +175,7 @@ test("find an update, install it and see a failed one", async ({ page, hasTouch 
   // The live server is not a Windows service, so its update answers are replaced. tests/updates.ps1 covers the real ones.
   const health = await (await page.request.get("/api/health")).json()
   const view = { version: health.version, ready: true, available: null as unknown, checkedAt: null as string | null, phase: "idle", percent: 0, problem: "", last: null as unknown }
-  let started = ""
+  let started = "", published = "98.0.0"
   await page.route("**/api/data/update", route => {
     if (route.request().method() === "POST") {
       started = route.request().postDataJSON().version
@@ -184,14 +184,20 @@ test("find an update, install it and see a failed one", async ({ page, hasTouch 
     return route.fulfill({ json: view })
   })
   await page.route("**/api/data/update/check", route => {
-    Object.assign(view, { checkedAt: new Date().toISOString(), available: { version: "99.0.0", notes: "Correções na cozinha.", size: 1 } })
+    Object.assign(view, { checkedAt: new Date().toISOString(), available: { version: published, notes: "Correções na cozinha.", size: 1 } })
     return route.fulfill({ json: view })
   })
   const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
   await tap(button("Gestão"))
   await tap(button("Dados"))
   const panel = page.getByRole("region", { name: "Versão do Primos" })
-  await tap(button("Procurar atualizações", panel))
+  const check = button("Procurar atualizações", panel)
+  await tap(check)
+  await expect(panel.getByText("Versão 98.0.0 disponível")).toBeVisible()
+  // A version published after that replaces the one on offer.
+  published = "99.0.0"
+  expect((await check.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await tap(check)
   await expect(panel.getByText("Versão 99.0.0 disponível")).toBeVisible()
   expect((await button("Atualizar", panel).boundingBox())!.height).toBeGreaterThanOrEqual(48)
   await page.screenshot({ path: info.outputPath("update.png") })
