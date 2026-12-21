@@ -42,5 +42,5 @@ if (!exists || process.argv.includes("--reset-password")) {
   const { secret } = await manage({ action: exists ? "reset" : "add", login, roleId: await roleByName("Gerente") }, "terminal")
   console.log("Guarde a senha da conta de simulação (exibida uma vez):", secret)
 }
-console.log("Demonstração local · use apenas dados fictícios. Entre como simulacao em http://127.0.0.1:35832/#/whatsapp")
+console.log("Demonstração local · use apenas dados fictícios. Entre como simulacao em http://127.0.0.1:35832/#/whatsapp ou http://127.0.0.1:35832/#/ifood")
 await import("../server/index.ts")

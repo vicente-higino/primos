@@ -1,4 +1,5 @@
 import Messaging from "./Messaging"
+import IfoodBoard, { MarketAlert } from "./IfoodBoard"
 import CustomerBook from "./CustomerBook"
 import { OrderCorrection, type CorrectionAction, type Correct } from "./OrderCorrection"
 import { phoneKey, nextLabel, rememberMode, sameAddress, savedAddress, type Customer, type Address } from "./customers"
@@ -57,7 +58,7 @@ function createLocalId(): string {
 const channels = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk"] as const
 const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
 // Addresses of the workspace views, as in #/caixa.
-const viewPaths = { screens: "telas", messaging: "whatsapp", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", manager: "gestao" } as const
+const viewPaths = { screens: "telas", messaging: "whatsapp", ifood: "ifood", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", manager: "gestao" } as const
 
 function App() {
   const [paired, setPaired] = useState(hasDeviceToken)
@@ -155,6 +156,7 @@ function Workspace() {
   const cashier = access["cash.operate"] || access["cash.allShifts"]
   const views = ([
     access["orders.view"] && { view: "orders", label: "Pedidos" },
+    demo && !terminal && access["orders.view"] && { view: "ifood", label: "iFood" },
     demo && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp" },
     !access["orders.view"] && access["delivery.own"] && { view: "courier", label: "Minhas entregas" },
     access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && { view: "kitchen", label: "Cozinha" },
@@ -373,6 +375,7 @@ function Workspace() {
         {apiError && (activeView !== "kitchen" || connection === "offline") && <Notice severity="error"
           action={<Button onClick={retry}>Tentar novamente</Button>}>{apiError}</Notice>}
         {!terminal && online && access["printers.manage"] && activeView !== "manager" && <PrinterAlert />}
+        {demo && !terminal && activeView !== "ifood" && <MarketAlert open={() => setActiveView("ifood")} />}
         {!terminal && lowStock > 0 && activeView !== "stock" && <Notice severity="warning"
           action={access["stock.manage"] && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>
           Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
@@ -385,7 +388,8 @@ function Workspace() {
         {doneMessage && <Notice severity="success">{doneMessage}</Notice>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
-        {activeView === "messaging" && demo && !terminal && access["messaging.view"]
+        {activeView === "ifood" && demo && !terminal ? <IfoodBoard access={access} menu={menu} />
+          : activeView === "messaging" && demo && !terminal && access["messaging.view"]
           ? <Messaging reply={access["messaging.reply"]} newId={createLocalId} draftId={sale.chat?.id}
               start={(message, thread, match) => {
                 if (sale.chat?.id === message.id) { setShowNewOrder(true); return }

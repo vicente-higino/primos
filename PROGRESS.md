@@ -460,7 +460,12 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 Keep these milestones on hold until the owner confirms readiness to continue.
 
 - [ ] **Milestone 30** — Backup, recovery and offline resilience
-- [ ] **Milestone 31** — iFood integration. Research and open questions are in `RESTAURANT_SYSTEM_PLAN.md`. Next action: owner registers on the iFood developer portal.
+- [ ] **Milestone 31** — iFood integration (started at the owner's request on 2026-12-20, simulation only). Research and open questions are in `RESTAURANT_SYSTEM_PLAN.md`.
+  - [x] 31.1 Provider boundary, simulated iFood, event intake without duplicates and a persistent queue of updates (migration `202612210002_ifood`).
+  - [x] 31.2 iFood screen: accept with product matching, refuse and cancel with a reason, alerts on the other general screens, online payments kept out of the Caixa.
+  - [ ] 31.3 Real adapter against iFood's test store. Blocked until the owner registers on the developer portal. Confirm the order payload, event codes, POST or PUT, and whether couriers must validate a delivery code.
+  - [ ] 31.4 Cancellation disputes with their deadline, refused cancellations, orders changed on iFood, and scheduled orders held back from the kitchen until their time.
+  - [ ] 31.5 iFood sales and fees in Financeiro (online payments do not appear there yet), store pause, and price and availability sync.
 - [ ] **Milestone 33** — AI telephone ordering
 - [ ] **Milestone 34** — Integrated payments and fiscal issuance
 
@@ -479,6 +484,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Paired screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and devices must be paired. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-20 — Simulated iFood orders (Milestone 31.1 and 31.2, owner request). New **iFood** screen on general screens of demo databases, labelled Simulação. Orders arrive in their own inbox (`MarketplaceOrder`) and reach the kitchen only when staff accept them before the 8-minute deadline. Items match the menu by iFood code, name or a product staff chose earlier (`MarketplaceLink`); options without a match are printed as a note, and missing required choices are asked for. The order keeps iFood's total. Orders paid online count as paid (`Order.onlinePaid`) without a Caixa receipt; orders paid at the door use the normal courier settlement. Confirm, ready, dispatch and cancel are written to `MarketplaceUpdate` in the same transaction as the local change and sent in order by `server/ifood/worker.ts`, which retries after an outage. Local edits of iFood orders are refused, and cancelling needs an iFood reason. If iFood cancels after the courier has left, staff get an alert to resolve the delivery. The provider is `server/ifood/simulator.ts`: in memory, no credentials or network calls, and it forgets its orders on restart. Verified: type checks, lint, 60 unit tests, `tests/ifood.integration.ts` (10 PostgreSQL scenarios), all other integration suites on fresh `verify_` databases, 66 mocked browser checks, and the live suite including `tests/live/ifood.spec.ts` on desktop mouse and emulated phone touch. Also widened the breakpoint where nine views get their own row, so the account button no longer wraps at 1280 px. Not checked: the real iFood API, physical devices, printed tickets.
 
 - 2026-12-20 — Added iFood research notes to `RESTAURANT_SYSTEM_PLAN.md` (owner request): registration, polling, approval requirements, own-courier delivery, gaps and open questions. Taken from search excerpts of the official docs, not yet checked against the full pages. Documentation only; no tests run. Milestone 31 stays on hold.
 

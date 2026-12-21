@@ -84,7 +84,7 @@ For the first version, “optimal route” should mean **correct station routing
 
 ## iFood integration notes (researched 2026-12-20)
 
-Milestone 31 is on hold and nothing is connected. These notes come from search excerpts of iFood's official docs, not the full pages. Confirm them against the portal and a test order before writing code.
+Nothing is connected to iFood. Milestone 31 has a local simulation; see `PROGRESS.md` for what is built. These notes come from search excerpts of iFood's official docs, not the full pages. Confirm them against the portal and a test order before writing code.
 
 **Owner decisions**
 
@@ -123,7 +123,7 @@ Milestone 31 is on hold and nothing is connected. These notes come from search e
 
 Assignment, failed attempts and returns have no equivalent found so far and stay local ([order workflow](https://developer.ifood.com.br/en-US/docs/food/guides/modules/order/workflow)).
 
-**Gaps in the current system**
+**Gaps found during research** (covered by the simulation unless `PROGRESS.md` says otherwise)
 
 - iFood order ID, saved events and a persistent queue that sends updates in order. An internet drop must not stop couriers leaving.
 - An "awaiting acceptance" step with a countdown before `new`.

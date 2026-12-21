@@ -236,13 +236,14 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
       {job.draft?.label && <p>Entrada · {job.draft.label}</p>}
       {job.reference && <p>{job.reference}</p>}
       <p>{order.simulatedChat ? "Conversa simulada · " + job.phone : <a className="inline-flex min-h-12 items-center font-bold" href={"tel:" + job.phone.replace(/[^\d+]/g, "")}>{job.phone}</a>}</p>
+      {job.localizer && <p>Localizador iFood · <b>{job.localizer}</b></p>}
       {toggle && <FilterButton className="mt-2 min-h-12" pressed={!!picked} onClick={toggle}>{picked ? "Selecionado" : "Selecionar"}</FilterButton>}
     </div>
     <div>
       <b>{states[job.state]}{job.courierId && " · " + name(job.courierId)}</b>
       {left && <p>{gone > 0 ? `Saiu (${gone}\u00a0min)` : "Saiu"}</p>}
       <p>{waiting.length ? "Aguarda " + waiting.join(", ") : "Embalagem pronta"}</p>
-      <p><strong>{money(order.total)}</strong> · {order.paid ? "Pago" : order.status === "completed" ? order.receipt ? "Recebido " + money(order.receipt.remaining) : "Estornado"
+      <p><strong>{money(order.total)}</strong> · {order.onlinePaid ? "Pago no iFood" : order.paid ? "Pago" : order.status === "completed" ? order.receipt ? "Recebido " + money(order.receipt.remaining) : "Estornado"
         : order.receipt ? "Saldo antes da saída · " + money(amountDue(order))
         : job.collection === "prepaid" ? "Pagar antes da saída" : methods[job.collection] + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>
       {job.tendered !== null && <p>{job.state === "delivered" ? "Recebido" : "Receber"} {money(job.tendered)} · Troco {money(job.tendered - order.total)}</p>}

@@ -60,7 +60,8 @@ function DeliveryDetails({ delivery, order }: { delivery: NonNullable<Restaurant
     <p>{delivery.areaName && delivery.areaName + " · "}{delivery.address}</p>
     {delivery.reference && <p>Referência · {delivery.reference}</p>}
     {delivery.phone !== order.contactPhone && <p>Telefone · {delivery.phone}</p>}
-    <p>{delivery.collection === "prepaid" ? order.paid ? "Pré-pago" : "Pagamento antes da saída" : "Na entrega · " + methods[delivery.collection]}</p>
+    {delivery.localizer && <p>Localizador · {delivery.localizer}</p>}
+    <p>{delivery.collection === "prepaid" ? order.onlinePaid ? "Pago no iFood" : order.paid ? "Pré-pago" : "Pagamento antes da saída" : "Na entrega · " + methods[delivery.collection]}</p>
     {delivery.tendered !== null && <p>Dinheiro · {money(delivery.tendered)} · Troco {money(delivery.tendered - order.total)}</p>}
     {delivery.events.map(event => <small key={event.id} className={detail}>
       {new Date(event.createdAt).toLocaleString("pt-BR")} · {states[event.state]} · {event.actor}{event.reason && " · " + event.reason}
@@ -84,7 +85,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
   const [expanded, setExpanded] = useState(false)
   const close = () => setExpanded(false)
   const title = [`#${order.number}`, identification(order)].filter(Boolean).join(" ")
-  const channel = <>{sourceLabels[order.source]} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</>
+  const channel = <>{sourceLabels[order.source]}{order.marketplace && " #" + order.marketplace.displayId} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</>
   const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
   const status = <>
     <strong className={order.status === "new" && !closed ? "text-new" : stateTone[order.status]}>
@@ -98,7 +99,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     : closed && order.receipt && order.receipt.remaining < order.total ? "Recebido " + money(order.receipt.remaining)
     : closed && !order.paid ? "Sem recebimento"
     : <span className={`inline-block rounded px-2 py-0.5 font-bold ${order.paid ? "bg-green-100 text-ok" : "bg-amber-100 text-warning"}`}>
-      {order.paid ? "Pago" : order.receipt ? "A receber " + money(amountDue(order)) : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}
+      {order.onlinePaid ? "Pago no iFood" : order.paid ? "Pago" : order.receipt ? "A receber " + money(amountDue(order)) : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}
     </span>
   const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
     {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
