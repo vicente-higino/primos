@@ -70,7 +70,36 @@ model MenuRevision {
   orders      Order[]
 }
 
+model Conversation {
+  id       String @id
+  name     String
+  phone    String @unique
+  messages ChatMessage[]
+}
+
+enum MessageOrigin {
+  customer
+  phone
+  staff
+}
+
+model ChatMessage {
+  id             Int @id @default(autoincrement())
+  eventId        String @unique
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  origin         MessageOrigin
+  body           String
+  actor          String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  order          Order?
+
+  @@index([conversationId, id])
+}
+
 model Order {
+  chatMessageId Int? @unique
+  chatMessage ChatMessage? @relation(fields: [chatMessageId], references: [id], onDelete: Restrict)
   reservations StockReservation[]
   stockMovements StockMovement[]
   customerId Int?

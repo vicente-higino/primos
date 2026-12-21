@@ -436,13 +436,27 @@ Owner request 2026-12-20: build every improvement from the Entregas review. One 
 - [x] **Milestone 28** — Financial reports and partial profitability based on recorded costs.
 - [x] **Milestone 29** — Automatic thermal queue and manual browser printing in prototype. Physical verification pending.
 
+## Milestone 32 — WhatsApp ordering
+
+Owner approved phases 32.1–32.3 with fictional conversations only. Action Connect is the first candidate for Coexistence. No real accounts, credentials, provider traffic or production messaging. The existing courier wa.me link is separate.
+
+- [x] **32.1 Local provider simulation.** Prisma migration `202612210001_demo_messaging` adds conversations, uniquely identified messages and a nullable unique order reference to the originating message. Demo-only authenticated Hono handlers accept fictional customer texts, phone echoes and staff replies. General screens require orders.view and messaging.view, mutations also require messaging.reply. No history import. Server type check and tests/messaging.integration.ts passed on fresh PostgreSQL with Prisma 7.10.1, including duplicate and conflicting events, role denial and the non-demo boundary.
+- [ ] **32.2 Inbox.** Show conversation previews and recent history, exact phone matches, manual replies and phone takeover. Update other paired screens through post-commit invalidation with private snapshots. Use a compact list and conversation view on phones.
+- [ ] **32.3 Order entry.** Start a WhatsApp draft with the matched customer or fictional contact. Confirm address, products and payment using the existing order form. Require orders.create. Link the message and order in the normal transaction, enforce menu revision, availability, delivery, stock and station checks and show linked orders in the thread.
+- [ ] **32.4 Connectivity, pending owner approval.** Verify Action Connect's claimed Meta Tech Provider authorization in Meta's own signup and confirm the restaurant owns its WhatsApp assets. Test a separate business number first. Use Embedded Signup in coexistence mode, a restricted server-only key and verified account/profile IDs. Keep the provider behind an adapter. Evaluate incremental retrieval completeness before relying on polling. Default to an isolated public HTTPS relay, signed raw-body HMAC verification, bounded payloads, encrypted short-lived queue, authenticated outbound retrieval and deletion after local commit. Never expose the restaurant API. Acknowledge durable webhook writes within five seconds. Deduplicate IDs, monitor retries, dead letters, disconnected accounts, quality and token expiry. Review retention, access, billing and opt-outs before rollout.
+- [ ] **32.5 Coexistence and recovery.** Back up chats, relink supported companion phones and switch Windows desktop to WhatsApp Web. Test primary, secondary and Web echoes, attachments, location, history, missed events, reconnect and disconnection without losing phone access. Normalize message.received and message.echo. Echo or staff takeover pauses bot replies and cancels unsent conversational work until explicit resume. Reconcile before sending after outages. Add assignment, takeover audit and replay controls with dedicated permissions.
+- [ ] **32.6 Transactional notifications.** Queue confirmations, pickup ready and actual courier departure in the order/dispatch transaction. Send only after commit. Keep preparation/completion optional and cancellations staff-confirmed. Use durable send keys and provider Idempotency-Key, reconcile uncertain outcomes before the 24-hour dedup window expires, distinguish queued, held, sent, delivered, read and failed. Suppress obsolete messages, respect consent, approved templates outside the service window, Retry-After and stop on opt-out. Add management switches, costs, health and failure recovery. Messaging outages must never block restaurant operations.
+- [ ] **32.7 Guided ordering.** Interactive menu and repeat orders, pickup or delivery, current products and customizations, saved address confirmation, local fee quote, payment preference, summary and explicit customer confirmation. Persist drafts, revalidate prices and stock, require staff acceptance and offer human handoff throughout.
+- [ ] **32.8 Optional language and voice assistance.** Review consent and data handling first. Extract proposed items from free text and audio, clarify ambiguity and transfer to staff. Keep totals, availability, acceptance and payments under local rules.
+
+Provider references include the [API guide](https://actionconnect.com.br/guia), [terms](https://actionconnect.com.br/termos), [Meta Coexistence rules](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users) and [pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing). Recheck before connecting. The quoted platform fee is R$ 29,90 per number per month with 10,000 sends per organization, then R$ 10 per additional 10,000. Meta charges and hosting are separate. Trial starts on first connection.
+
 ## Deferred until the owner is satisfied with core functionality
 
 Keep these milestones on hold until the owner confirms readiness to continue.
 
 - [ ] **Milestone 30** — Backup, recovery and offline resilience
 - [ ] **Milestone 31** — iFood integration
-- [ ] **Milestone 32** — Automated WhatsApp ordering
 - [ ] **Milestone 33** — AI telephone ordering
 - [ ] **Milestone 34** — Integrated payments and fiscal issuance
 

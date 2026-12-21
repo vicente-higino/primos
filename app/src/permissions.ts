@@ -15,6 +15,8 @@ type Entry = { area: keyof typeof areas; label: string; description: string; sen
 export const catalog = {
   "orders.view": { area: "orders", label: "Ver pedidos e clientes", description: "Fila completa com nomes, telefones e endereços." },
   "orders.create": { area: "orders", label: "Registrar pedidos", description: "Criar pedidos, buscar clientes e finalizar pedidos prontos." },
+  "messaging.view": { area: "orders", label: "Ver conversas", description: "WhatsApp simulado em telas gerais. Requer Ver pedidos e clientes." },
+  "messaging.reply": { area: "orders", label: "Simular mensagens", description: "Iniciar a demonstração, responder e simular mensagens de clientes e celulares. Requer Ver conversas." },
   "orders.editOpen": { area: "orders", label: "Editar pedidos novos", description: "Alterar pedidos ainda não iniciados e não pagos." },
   "orders.editAny": { area: "orders", label: "Editar qualquer pedido aberto", description: "Alterar pedidos em preparo, prontos ou já pagos." },
   "orders.cancel": { area: "orders", label: "Cancelar pedidos", description: "Retirar pedidos das filas de preparo e entrega.", sensitive: true },

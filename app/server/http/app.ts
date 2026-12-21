@@ -17,6 +17,7 @@ import { registerCatalog } from "./catalog.ts"
 import { InputError, type Env } from "./context.ts"
 import { registerManagement } from "./management.ts"
 import { registerAddresses, registerBaseMap } from "./maps.ts"
+import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
 import { registerPrinters } from "./printers.ts"
 import { registerQueue } from "./queue.ts"
@@ -102,6 +103,7 @@ export function createApp(options: {
   registerQueue(app)
   registerAddresses(app)
   registerCatalog(app)
+  if (options.demo) registerMessaging(app)
   registerOrders(app)
   registerSettlement(app)
   registerPrinters(app)
