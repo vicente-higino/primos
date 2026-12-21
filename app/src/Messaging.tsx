@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
+import OrderNotices, { type NoticeSnapshot } from "./OrderNotices"
 import { summaryClass } from "./styles"
 import { request } from "./api"
 import { useLive } from "./live"
@@ -18,13 +19,16 @@ type Sender = Exclude<Origin, "bot">
 type Message = {
   id: number
   body: string
-  kind: keyof typeof samples | "text"
+  kind: keyof typeof samples | "text" | "notice"
   origin: Origin
   createdAt: string
   order: { number: string; canceledAt: string | null; status: OrderStatus } | null
 }
+function author(message: Message) {
+  return message.kind === "notice" ? "Aviso de pedido · Simulação" : authors[message.origin]
+}
 const modes = { manual: "Manual", waiting: "Na fila", human: "Em atendimento", automatic: "Automático" }
-type Conversation = {
+type Conversation = NoticeSnapshot & {
   id: string; name: string; phone: string; messages: Message[]
   version: number; mode: keyof typeof modes; assignee: string | null; disconnected: boolean; replyAt: string | null
   _count: { messages: number }
@@ -100,9 +104,11 @@ export default function Messaging({ reply, newId, draftId, start }: Props) {
             aria-pressed={thread?.id === t.id}
             className="grid w-full cursor-pointer gap-1 border-b border-rule p-4 text-left hover:bg-chip focus-visible:outline-2 focus-visible:-outline-offset-2 aria-pressed:bg-pressed aria-pressed:text-white">
             <strong>{t.name}</strong>
-            <small className="truncate">{status(t)}</small>
+            <small className="truncate">{status(t)}
+              {t.notices.some(n => n.state === "approval" || n.state === "failed") && " · Revisar avisos"}
+            </small>
             <span className="truncate">{last.body}</span>
-            <small>{last.order ? "Pedido #" + last.order.number : last.origin === "customer" ? "Aguardando resposta" : authors[last.origin]} · {time.format(new Date(last.createdAt))}</small>
+            <small>{last.order ? "Pedido #" + last.order.number : last.origin === "customer" ? "Aguardando resposta" : author(last)} · {time.format(new Date(last.createdAt))}</small>
           </button>
         })}
       </div>
@@ -118,7 +124,7 @@ function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }
 }) {
   const [body, setBody] = useState("")
   const [sender, setOrigin] = useState<Sender>("staff")
-  const [kind, setKind] = useState<Message["kind"]>("text")
+  const [kind, setKind] = useState<Exclude<Message["kind"], "notice">>("text")
   const [history, setHistory] = useState<Message[]>([])
   const [loading, setLoading] = useState(false)
   const [historyError, setHistoryError] = useState(false)
@@ -200,6 +206,9 @@ function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }
             </Button>}
         </>}
     </div>
+    {thread.id !== "action-test" && <OrderNotices chat={thread} disabled={disabled} reply={reply} approve={canControl}
+      manage={reply && !!staff?.permissions.includes("messaging.automate")}
+      send={data => submit({ ...data, conversationId: thread.id, version: thread.version })} />}
     {messages.length === 100 && <Button disabled={loading} onClick={older}>Mensagens anteriores</Button>}
     {!!history.length && <Button disabled={loading} onClick={() => { setHistory([]); setHistoryError(false) }}>Voltar às recentes</Button>}
     {historyError && <p role="status">Não há mais mensagens disponíveis no momento.</p>}
@@ -207,8 +216,8 @@ function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }
       className="flex h-[clamp(11rem,36dvh,30rem)] flex-col gap-3 overflow-y-auto border-y border-rule bg-canvas p-3">
       {[...messages].reverse().map(message =>
         <div key={message.id} className={`max-w-[90%] rounded-lg px-3 py-2 [overflow-wrap:anywhere] ${message.origin === "customer" ? "self-start bg-white" : "self-end bg-pressed text-white"}`}>
-          <small>{authors[message.origin]} · {time.format(new Date(message.createdAt))}</small>
-          {message.kind !== "text" && <strong className="block text-sm">
+          <small>{author(message)} · {time.format(new Date(message.createdAt))}</small>
+          {message.kind !== "text" && message.kind !== "notice" && <strong className="block text-sm">
             {{ photo: "Foto", voice: "Áudio", location: "Localização" }[message.kind]} · Exemplo
           </strong>}
           <p className="whitespace-pre-wrap">{message.body}</p>

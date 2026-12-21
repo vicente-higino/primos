@@ -37,6 +37,12 @@ To exercise handoff and recovery as Gerente, try these steps in a fictional conv
 3. Use **Simular queda** and simulate replies from a second phone. The pending count survives a reload. Choose **Reconectar e sincronizar** to restore messages without automatic replies, then **Repetir último evento** to test deduplication. Check **Registro de atendimento** for the latest 30 actions.
 4. With an empty message field, **Simular anexo ou localização** inserts a fictional text example. No file or coordinates are transferred. **Mensagens anteriores** loads older local messages in pages of 100.
 
+#### Simulated order notifications
+
+Open **Avisos de pedidos → Aceitar avisos** before creating an order from the conversation. The choice is fictional and starts off for each chat. The demo posts confirmation, pickup readiness or courier departure to the same conversation after the matching transaction commits. Assigning a courier alone does nothing. For a canceled order, review the pending cancellation and choose **Confirmar envio**. A simulated customer message of **PARAR** stops pending notices. Accepting again only enables future events.
+
+Under **Configurar avisos e testar falhas**, use the stage buttons to enable preparation or completion. Choose **Falha** before the next notice to try **Tentar novamente**, then simulate delivery and reading. **Limite de 15 s** delays a retry. **Sem confirmação** simulates a lost response and checks for an existing message after five seconds. After 24 hours without a customer message, notices wait for a new message or **Modelo após 24 h**, a fictional template. Unsent notices expire after 24 hours and outdated stages are skipped. The last 50 notices and their outcomes are visible in each conversation. These notices are separate from automatic chat replies and have no actual provider cost. The relay test conversation is excluded.
+
 Custom roles need Distribuir conversas, Controlar respostas automáticas or Testar recuperação for the corresponding controls in addition to inbox and reply permissions. The outage only affects the selected simulated chat. Keep the local server and browser connected.
 
 ### Simulated iFood orders

@@ -26,6 +26,7 @@ import { kitchenLines } from "../src/kitchen.ts"
 import { kitchenDelay } from "../src/times.ts"
 import type { Access } from "../src/permissions.ts"
 
+import { queueNotice } from "./messaging/notices.ts"
 import { tellMarketplace } from "./ifood/outbox.ts"
 import { enqueue, kitchenTickets, packingTicket, receiptTicket } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
@@ -300,6 +301,7 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       await payOnCreate(tx, saved, order.payment, audit, access)
       saved.paid = true
     }
+    if (order.chatMessageId !== undefined) await queueNotice(tx, saved.id, "confirmed")
     await kitchenTickets(tx, saved)
     return saved
   })
@@ -381,6 +383,8 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
         status, events: { create: { ...audit, fromStatus: order.status, toStatus: status } },
       } })
     }
+    if (order.chatMessageId && status !== order.status && status !== "new")
+      await queueNotice(tx, id, status, order.revision)
     const current = present(await tx.order.findUniqueOrThrow({ where: { id }, include }), paid)
     if (status === "ready" && status !== order.status) {
       await packingTicket(tx, current)
@@ -627,6 +631,8 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         events: { create: { ...audit, fromStatus: "ready", toStatus: "preparing" } },
       } : {}),
     } })
+    if (row.chatMessageId && action === "cancel") await queueNotice(tx, orderId, "canceled", revision)
+    if (row.chatMessageId && priced && row.status === "ready") await queueNotice(tx, orderId, "preparing", revision)
     if (market && action === "cancel") {
       await tx.marketplaceOrder.update({ where: { orderId }, data: body.marketplaceRedo
         ? { state: "reopened", changed: false, issue: "Alterado no iFood. Refaça o pedido." }

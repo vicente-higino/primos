@@ -1,5 +1,6 @@
 // A local adapter for fictional incoming messages, replies and linked-phone echoes.
 // No provider credentials, webhooks or network calls.
+import { configure, optOut } from "./notices.ts"
 import { db } from "../db.ts"
 import type { Conversation, Prisma } from "../../generated/prisma/client.ts"
 import type { ChatCommand } from "../http/messaging.ts"
@@ -61,9 +62,15 @@ async function ingest(tx: Tx, chat: Conversation, event: Incoming) {
   if (!actor) conflict()
   if (origin === "staff" && (chat.disconnected || (chat.assignee && chat.assignee !== actor)))
     conflict("Reconecte a conversa ou assuma o atendimento antes de responder.")
+  if (origin === "customer" && /^(parar|sair|stop|cancelar avisos)[.!]?$/i.test(body.trim())) {
+    await optOut(tx, chat)
+    await change(tx, conversationId, actor, "Cliente recusou avisos", {})
+    return
+  }
   if (chat.disconnected) {
     await change(tx, conversationId, actor, null, {})
   } else if (origin === "customer") {
+    await wake(tx, conversationId)
     const handoff = /\b(atendente|humano|pessoa)\b/i.test(body) && chat.mode === "automatic"
     await change(tx, conversationId, actor, handoff ? "Cliente solicitou atendimento" : null,
       handoff ? { mode: "waiting", replyAt: null } :
@@ -75,6 +82,10 @@ async function ingest(tx: Tx, chat: Conversation, event: Incoming) {
   }
 }
 
+async function wake(tx: Tx, conversationId: string) {
+  await tx.chatNotice.updateMany({ where: { conversationId, state: "held" }, data: { state: "queued", due: new Date(), reason: null } })
+}
+
 export function simulate(input: ChatCommand, actor: string, canAssign: boolean) {
   return db.$transaction(async tx => {
     const id = input.conversationId
@@ -84,6 +95,12 @@ export function simulate(input: ChatCommand, actor: string, canAssign: boolean) 
       return ingest(tx, chat, { origin, kind, body, actor, eventId: "demo:event:" + eventId })
     }
     if (input.version !== chat.version) conflict()
+    if ("enabled" in input || "noticeId" in input || input.action === "outcome") {
+      if (input.action === "approve" && chat.assignee && chat.assignee !== actor && !canAssign) conflict()
+      const label = await configure(tx, chat, input)
+      if (input.action === "switch" && input.kind === "template" && input.enabled) await wake(tx, id)
+      return change(tx, id, actor, label, {})
+    }
     if (input.action === "disconnect" || input.action === "reconnect") {
       const disconnect = input.action === "disconnect"
       if (chat.disconnected === disconnect || id === "action-test") conflict()
@@ -94,6 +111,7 @@ export function simulate(input: ChatCommand, actor: string, canAssign: boolean) 
       const { count } = disconnect ? { count: 0 } : await tx.chatMessage.updateMany({
         where: { conversationId: id, deferred: true }, data: { deferred: false },
       })
+      if (!disconnect) await wake(tx, id)
       // A backlog is history. Never generate a reply for a message sent during an outage.
       await change(tx, id, actor, disconnect ? "Conexão interrompida" : "Reconectado · mensagens recuperadas: " + count,
         { disconnected: disconnect, replyAt: null, mode: echo ? "human" : chat.mode === "automatic" ? "waiting" : chat.mode })
@@ -130,7 +148,7 @@ export async function processReplies(now = new Date()) {
     await db.$transaction(async tx => {
       const chat = await locked(tx, id)
       if (chat.mode !== "automatic" || chat.disconnected || !chat.replyAt || chat.replyAt > now) return
-      const last = await tx.chatMessage.findFirst({ where: { conversationId: id }, orderBy: { id: "desc" } })
+      const last = await tx.chatMessage.findFirst({ where: { conversationId: id, kind: { not: "notice" } }, orderBy: { id: "desc" } })
       if (id === "action-test" || !last || last.origin !== "customer" || last.deferred ||
           now.getTime() - chat.replyAt.getTime() > 60000) {
         await change(tx, id, "Primos", "Resposta vencida · revisar atendimento", { replyAt: null, mode: "waiting" })
@@ -157,6 +175,8 @@ export function inbox() {
   return db.conversation.findMany({
     orderBy: { name: "asc" },
     select: { id: true, name: true, phone: true, version: true, mode: true, disconnected: true, assignee: true, replyAt: true,
+      consent: true, noticesEnabled: true, nextOutcome: true,
+      notices: { orderBy: { id: "desc" }, take: 50, select: { id: true, body: true, state: true, reason: true } },
       _count: { select: { messages: { where: { deferred: true } } } },
       audit: { orderBy: { id: "desc" }, take: 30, select: { id: true, action: true, actor: true, createdAt: true } },
       messages: { where: { deferred: false }, orderBy: { id: "desc" }, take: 100, select: fields },

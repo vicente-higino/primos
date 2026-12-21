@@ -1,3 +1,4 @@
+import { queueNotice } from "./messaging/notices.ts"
 import { tellMarketplace } from "./ifood/outbox.ts"
 import { Prisma, type DispatchState } from "../generated/prisma/client.ts"
 import { fullyPaid } from "./receipts.ts"
@@ -48,9 +49,10 @@ type Actor = { actor: string; deviceId: string }
 type Tx = Prisma.TransactionClient
 
 export async function completeDelivery(tx: Tx, orderId: string, audit: Actor) {
-  await tx.order.update({ where: { id: orderId, status: "ready" }, data: {
+  const completed = await tx.order.update({ where: { id: orderId, status: "ready" }, data: {
     status: "completed", events: { create: { ...audit, fromStatus: "ready", toStatus: "completed" } },
   } })
+  if (completed.chatMessageId) await queueNotice(tx, orderId, "completed")
 }
 
 function courierKey(value: unknown) {
@@ -209,6 +211,7 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
   await tx.delivery.update({ where: { orderId }, data: { state, courierId, tendered, changeFloat, courierPay, version: { increment: 1 },
     events: { create: { state, courierId, ...audit, reason: reason || null } } } })
   if (state === "dispatched") {
+    if (order.chatMessageId) await queueNotice(tx, orderId, "departed", job.version)
     await tellMarketplace(tx, orderId, "dispatch")
     const courier = courierId && await tx.courier.findUnique({ where: { id: courierId } })
     await enqueue(tx, [{ kind: "delivery", number: order.number, orderId, token: job.version,

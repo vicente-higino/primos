@@ -1,13 +1,18 @@
+import { kinds } from "../messaging/notices.ts"
 import { z } from "zod"
 import { ordersChanged } from "../live.ts"
 import { agents, history, inbox, simulate, startSimulation } from "../messaging/simulator.ts"
-import { cursor, version } from "./common.ts"
+import { cursor, key, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
 
 const conversationId = z.string().min(1).max(64)
 const control = { conversationId, version }
 const action = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("start") }),
+  z.strictObject({ action: z.literal("consent"), ...control, enabled: z.boolean() }),
+  z.strictObject({ action: z.literal("switch"), ...control, kind: z.enum([...kinds, "template"] as const), enabled: z.boolean() }),
+  z.strictObject({ action: z.literal("outcome"), ...control, outcome: z.enum(["sent", "failed", "limited", "uncertain"]) }),
+  z.strictObject({ action: z.enum(["approve", "retry", "deliver", "read"]), ...control, noticeId: key }),
   z.strictObject({ action: z.literal("message"), conversationId,
     eventId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
     origin: z.enum(["customer", "phone", "staff", "companion", "web"]),
@@ -48,6 +53,7 @@ export function registerMessaging(app: Api) {
       if (input.action === "assign" && !access["messaging.assign"]) forbidden()
       if (input.action === "automatic" && !access["messaging.automate"]) forbidden()
       if (["disconnect", "reconnect", "replay"].includes(input.action) && !access["messaging.recover"]) forbidden()
+      if (["switch", "outcome", "retry", "deliver", "read"].includes(input.action) && !access["messaging.automate"]) forbidden()
       await simulate(input, actor, access["messaging.assign"])
     }
     ordersChanged()

@@ -117,8 +117,9 @@ test("simulated inbox is private, demo-only and idempotent", { skip: !isolated }
   assert.equal((await control("assign", "teste")).status, 200)
   assert.equal((await current()).assignee, "teste")
   assert.equal((await post({ ...event, conversationId, origin: "staff", eventId: "other" })).status, 409)
-  for (const action of ["automatic", "disconnect", "replay", "assign"]) {
-    const body = { action, conversationId, version: (await current()).version, login: action === "assign" ? "gerente" : undefined }
+  for (const action of ["automatic", "disconnect", "replay", "assign", "outcome", "retry"]) {
+    const body = { action, conversationId, version: (await current()).version,
+      outcome: action === "outcome" ? "failed" : undefined, noticeId: action === "retry" ? 1 : undefined, login: action === "assign" ? "gerente" : undefined }
     assert.equal((await app.request(path, { method: "POST", headers: agentHeaders, body: JSON.stringify(body) })).status, 403)
   }
   assert.equal((await current()).audit[0].actor, manager.login)

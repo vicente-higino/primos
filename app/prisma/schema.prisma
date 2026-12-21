@@ -109,7 +109,29 @@ model ChatAudit {
   @@index([conversationId, id])
 }
 
+model ChatNotice {
+  id Int @id @default(autoincrement())
+  key String @unique
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  kind String
+  body String
+  state String
+  reason String?
+  due DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([due, id])
+  @@index([conversationId, id])
+  @@index([orderId])
+}
+
 model Conversation {
+  notices ChatNotice[]
+  consent Boolean @default(false)
+  noticesEnabled String[] @default(["confirmed", "ready", "departed", "canceled"])
+  nextOutcome String @default("sent")
   mode ChatMode @default(manual)
   assignee String?
   version Int @default(0)
@@ -148,6 +170,7 @@ model ChatMessage {
 }
 
 model Order {
+  notices ChatNotice[]
   marketplace MarketplaceOrder?
   /// Paid to the marketplace, never a Caixa receipt.
   onlinePaid Boolean @default(false)

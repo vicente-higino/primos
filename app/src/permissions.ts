@@ -18,7 +18,7 @@ export const catalog = {
   "messaging.view": { area: "orders", label: "Ver conversas", description: "WhatsApp simulado em telas gerais. Requer Ver pedidos e clientes." },
   "messaging.reply": { area: "orders", label: "Simular mensagens", description: "Iniciar a demonstração, responder e simular mensagens de clientes e celulares. Requer Ver conversas." },
   "messaging.assign": { area: "orders", label: "Distribuir conversas", description: "Atribuir e transferir atendimentos simulados entre funcionários." },
-  "messaging.automate": { area: "orders", label: "Controlar respostas automáticas", description: "Ativar ou retomar as respostas locais do simulador." },
+  "messaging.automate": { area: "orders", label: "Controlar respostas automáticas", description: "Controlar respostas, avisos de pedidos, falhas e recibos simulados." },
   "messaging.recover": { area: "orders", label: "Testar recuperação", description: "Simular quedas, sincronizar e repetir eventos no WhatsApp de demonstração." },
   "orders.editOpen": { area: "orders", label: "Editar pedidos novos", description: "Alterar pedidos ainda não iniciados e não pagos." },
   "orders.editAny": { area: "orders", label: "Editar qualquer pedido aberto", description: "Alterar pedidos em preparo, prontos ou já pagos." },
