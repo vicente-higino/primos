@@ -519,7 +519,7 @@ Owner request (2026-12-21): install and update Primos like a normal Windows prog
    - [x] Owner created the release key and the `RELEASE_KEY` secret, and made the repository public (2026-12-21). The public key is in `app/installer/release-key.xml` and matches the private one.
    - [x] Published the `maps` release and [v0.3.0](https://github.com/vicente-higino/primos/releases/tag/v0.3.0) (2026-12-21).
    - [x] First run of `.github/workflows/release.yml` passed, package test included. The published setup was downloaded and passed both signature checks.
-   - [ ] An installed 0.3.0 updating itself from GitHub. This needs the next version.
+   - [x] An installed 0.4.0 updated itself to 0.5.0 from GitHub (owner, 2026-12-21).
    - Copies installed before 0.3.0 need one setup run by hand.
 5. [ ] **HTTPS for other screens (built, real domain pending).** See Milestone 14. Then move the current restaurant data into the installed version, following [README](README.md#other-screens-over-https).
 
