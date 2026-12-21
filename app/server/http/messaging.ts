@@ -35,9 +35,11 @@ export function registerMessaging(app: Api) {
     const { actor, access } = inboxAccess(c)
     if (!access["orders.create"] || !access["messaging.reply"]) forbidden()
     const input = parse(z.strictObject({
-      ...control, messageId: key, menuVersion: version, stockVersion: version, consent: z.literal(true),
+      ...control, messageId: key, menuVersion: version, stockVersion: version, consent: z.literal(true), apply: z.literal(true).optional(),
     }), await readJson(c), "Autorize a análise da mensagem atual.")
-    return c.json(await simulateAssistance(input, actor))
+    const result = await simulateAssistance(input, actor)
+    if (input.apply) ordersChanged()
+    return c.json(result)
   })
   app.get("/api/messaging", async c => {
     const { access } = inboxAccess(c)

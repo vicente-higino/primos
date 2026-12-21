@@ -1,6 +1,8 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import { ApiError, request } from "./api"
+import type { CartPreview } from "./guide"
+import { money } from "./ticketLabels"
 import type { Menu } from "./catalog"
 import { suggestItems, type Proposal } from "./messageSuggestions"
 import type { Draft } from "./recipes"
@@ -9,6 +11,7 @@ import { ChoiceGroup, Modal, Stepper } from "./ui"
 
 export type AssistSource = { id: number; body: string; voice: boolean }
 type Analysis = {
+  preview?: CartPreview
   proposal: Proposal
   action: "suggest" | "clarify" | "handoff"
   audioSeconds: number
@@ -19,6 +22,9 @@ const usd = (micro: number) => "US$ " + (micro / 1e6).toFixed(6).replace(".", ",
 const labels = { suggest: "Sugestão", clarify: "Pedir detalhes", handoff: "Atendimento humano" }
 
 type Props = {
+  applyAi: (data: object) => Promise<boolean>
+  alreadyApplied: boolean
+  saveError: string
   conversationId: string
   version: number
   source: AssistSource
@@ -33,18 +39,20 @@ type Props = {
   newId: () => string
 }
 
-export default function MessageAssist({ conversationId, version, source, menu, existing, disabled, canAsk, close, transfer, ask, addLines, newId }: Props) {
+export default function MessageAssist({ applyAi, alreadyApplied, saveError, conversationId, version, source, menu, existing, disabled, canAsk, close, transfer, ask, addLines, newId }: Props) {
   const [proposal, setProposal] = useState<Proposal>()
   const [analysis, setAnalysis] = useState<Analysis>()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState("")
+  const [attempted, attempt] = useState(false)
+  const command = { conversationId, version, messageId: source.id, menuVersion: menu.version,
+    stockVersion: menu.stockVersion, consent: true }
   async function simulate() {
     setBusy(true)
     setFailure("")
     try {
       const result = await request<Analysis>("/api/messaging/ai", {
-        method: "POST", body: JSON.stringify({ conversationId, version, messageId: source.id,
-          menuVersion: menu.version, stockVersion: menu.stockVersion, consent: true }),
+        method: "POST", body: JSON.stringify(command),
       })
       setAnalysis(result)
       setProposal(result.proposal)
@@ -55,7 +63,7 @@ export default function MessageAssist({ conversationId, version, source, menu, e
     }
   }
   const [checked, check] = useState(false)
-  const rows = proposal?.rows ?? []
+  const rows = analysis ? [] : proposal?.rows ?? []
   const chosen = rows.filter(row => row.selected && row.selected !== "skip")
   const unresolved = rows.some(row => !row.selected)
   const over = existing + chosen.length > 100
@@ -81,8 +89,9 @@ export default function MessageAssist({ conversationId, version, source, menu, e
             Autorizar e analisar
           </Button>
         </div>
-        <p className="border-t border-rule pt-3">Para pedidos como “mais dois”, a simulação no servidor local também pode consultar o texto anterior do cliente. Nada sai do restaurante.</p>
-        <Button variant="outlined" disabled={disabled || busy} onClick={simulate}>
+        <p className="border-t border-rule pt-3">A simulação local consulta o rascunho e pode usar o texto anterior do cliente. Confira as mudanças antes de salvar.</p>
+        {alreadyApplied && <p role="status">Mensagem já aplicada ao rascunho.</p>}
+        <Button variant="outlined" disabled={disabled || busy || alreadyApplied} onClick={simulate}>
           {busy ? "Analisando…" : "Autorizar e simular OpenAI"}
         </Button>
         {failure && <p role="alert">{failure}</p>}
@@ -94,7 +103,23 @@ export default function MessageAssist({ conversationId, version, source, menu, e
           <p>Estimativa sem cobrança · {usd(analysis.budget.microUsd)}{analysis.budget.repeated && " (já registrada)"}</p>
           <p>Mês · {usd(analysis.budget.total)} de {usd(analysis.budget.limit)}</p>
         </div>}
-        <strong role="status">{rows.length ? "Confira os itens sugeridos" : "Nenhum item seguro para sugerir"}</strong>
+        {analysis?.preview ? <>
+          <strong role="status">Confira as alterações no rascunho</strong>
+          {analysis.preview.changes.map((line, index) => <div key={index} className="border-t border-rule pt-2">
+            <div className="flex flex-wrap justify-between gap-2 font-bold">
+              <span>{line.name}</span>
+              <span>{line.before} → {line.after || "Remover"}</span>
+            </div>
+            {line.details.map(detail => <p className="text-sm" key={detail}>{detail}</p>)}
+          </div>)}
+          <p>Subtotal dos itens · {money(analysis.preview.before)} → {money(analysis.preview.after)}</p>
+          <Button variant="contained" disabled={disabled} onClick={async () => {
+            attempt(true)
+            if (await applyAi({ ...command, apply: true })) close()
+          }}>Aplicar ao rascunho</Button>
+          {attempted && saveError && <p role="alert">{saveError}</p>}
+        </> : analysis ? <p>{proposal.question}</p> :
+          <strong role="status">{rows.length ? "Confira os itens sugeridos" : "Nenhum item seguro para sugerir"}</strong>}
         {rows.map((row, index) => {
           const option = row.options.find(o => o.id === row.selected)
           function change(patch: Partial<typeof row>) {
