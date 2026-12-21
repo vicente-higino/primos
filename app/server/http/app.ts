@@ -21,6 +21,7 @@ import { registerMarketplace } from "./ifood.ts"
 import { MarketplaceError } from "../ifood/intake.ts"
 import { simulator } from "../ifood/simulator.ts"
 import { startMarketplace } from "../ifood/worker.ts"
+import { startReplies } from "../messaging/replies.ts"
 import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
 import { registerPrinters } from "./printers.ts"
@@ -52,7 +53,10 @@ export function createApp(options: {
   // The listening service owns the queue. In-process node:test handlers use explicit worker steps.
   if (!process.env.NODE_TEST_CONTEXT) {
     startPrinting()
-    if (options.demo) startMarketplace(simulator)
+    if (options.demo) {
+      startMarketplace(simulator)
+      startReplies()
+    }
   }
   const app = new Hono<Env>()
   const headers = jsonHeaders(options.tls)

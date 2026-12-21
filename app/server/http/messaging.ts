@@ -1,14 +1,22 @@
 import { z } from "zod"
 import { ordersChanged } from "../live.ts"
-import { inbox, simulate, startSimulation } from "../messaging/simulator.ts"
-import { forbidden, InputError, operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
+import { agents, history, inbox, simulate, startSimulation } from "../messaging/simulator.ts"
+import { cursor, version } from "./common.ts"
+import { forbidden, operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
 
+const conversationId = z.string().min(1).max(64)
+const control = { conversationId, version }
 const action = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("start") }),
-  z.strictObject({ action: z.literal("message"), conversationId: z.string().min(1).max(64),
-    eventId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/), origin: z.enum(["customer", "phone", "staff"]),
-    body: z.string().trim().min(1).max(1000) }),
+  z.strictObject({ action: z.literal("message"), conversationId,
+    eventId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+    origin: z.enum(["customer", "phone", "staff", "companion", "web"]),
+    kind: z.enum(["text", "photo", "voice", "location"]).default("text"),
+    body: z.string().trim().min(1).max(1000).refine(s => !s.includes("\0") && Buffer.from(s).toString() === s) }),
+  z.strictObject({ action: z.literal("assign"), ...control, login: z.string().regex(/^[a-z0-9._-]{2,32}$/) }),
+  z.strictObject({ action: z.enum(["take", "release", "automatic", "disconnect", "reconnect", "replay"]), ...control }),
 ])
+export type ChatCommand = Exclude<z.infer<typeof action>, { action: "start" }>
 
 export function inboxAccess(c: RequestContext) {
   const { actor, access } = operator(c, "messaging.view", true)
@@ -21,15 +29,26 @@ export function registerMessaging(app: Api) {
     inboxAccess(c)
     return c.json(await inbox())
   })
+  app.get("/api/messaging/history", async c => {
+    inboxAccess(c)
+    const query = parse(z.strictObject({ conversationId, before: cursor.unwrap() }), c.req.query())
+    return c.json(await history(query.conversationId, query.before))
+  })
+  app.get("/api/messaging/agents", async c => {
+    const { access } = inboxAccess(c)
+    if (!access["messaging.assign"] || !access["messaging.reply"]) forbidden()
+    return c.json(await agents())
+  })
   app.post("/api/messaging", async c => {
     const { actor, access } = inboxAccess(c)
     if (!access["messaging.reply"]) forbidden()
     const input = parse(action, await readJson(c), "Confira a conversa e a mensagem.")
     if (input.action === "start") await startSimulation()
     else {
-      const { conversationId, eventId, body, origin } = input
-      if (!await simulate({ conversationId, eventId, body, origin }, actor))
-        throw new InputError("Conversa ou mensagem inválida. Atualize a lista.", 409)
+      if (input.action === "assign" && !access["messaging.assign"]) forbidden()
+      if (input.action === "automatic" && !access["messaging.automate"]) forbidden()
+      if (["disconnect", "reconnect", "replay"].includes(input.action) && !access["messaging.recover"]) forbidden()
+      await simulate(input, actor, access["messaging.assign"])
     }
     ordersChanged()
     return c.json({ ok: true })

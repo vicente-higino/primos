@@ -1,4 +1,5 @@
 import type { ServerResponse } from "node:http"
+import { stopReplies } from "./messaging/replies.ts"
 import { stopPrinting } from "./printing/worker.ts"
 import { stopMarketplace } from "./ifood/worker.ts"
 import { db } from "./db.ts"
@@ -56,6 +57,7 @@ const timer = setInterval(() => void heartbeat(), 15_000)
 timer.unref()
 
 export function closeStreams() {
+  stopReplies()
   stopPrinting()
   stopMarketplace()
   closing = true

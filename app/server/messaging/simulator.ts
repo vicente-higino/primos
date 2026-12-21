@@ -1,7 +1,9 @@
 // A local adapter for fictional incoming messages, replies and linked-phone echoes.
 // No provider credentials, webhooks or network calls.
 import { db } from "../db.ts"
-import type { MessageOrigin } from "../../generated/prisma/enums.ts"
+import type { Conversation, Prisma } from "../../generated/prisma/client.ts"
+import type { ChatCommand } from "../http/messaging.ts"
+import { InputError } from "../http/context.ts"
 
 const examples = [
   { id: "ana", name: "Ana Lima", phone: "+5511900000101", body: "Boa noite! Quero dois lanches sem cebola para retirar." },
@@ -17,27 +19,147 @@ export async function startSimulation() {
   })
 }
 
-export type SimulatedEvent = { conversationId: string; origin: MessageOrigin; body: string; eventId: string }
+type Tx = Prisma.TransactionClient
+const eligible = { enabled: true, role: { archivedAt: null, OR: [
+  { system: true }, { permissions: { hasEvery: ["orders.view", "messaging.view", "messaging.reply"] } },
+] } }
 
-export async function simulate(event: SimulatedEvent, actor: string) {
-  if (event.conversationId !== "action-test" && !examples.some(example => example.id === event.conversationId)) return false
-  const eventId = "demo:event:" + event.eventId
-  return db.$transaction(async tx => {
-    if (!await tx.conversation.findUnique({ where: { id: event.conversationId } })) return false
-    await tx.chatMessage.createMany({ data: [{ ...event, actor, eventId }], skipDuplicates: true })
+export async function agents() {
+  const rows = await db.staff.findMany({ where: eligible, select: { login: true }, orderBy: { login: "asc" } })
+  return rows.map(row => row.login)
+}
+
+function conflict(message = "A conversa mudou. Atualize e tente novamente."): never {
+  throw new InputError(message, 409)
+}
+
+async function locked(tx: Tx, id: string) {
+  await tx.$queryRaw`SELECT id FROM "Conversation" WHERE id = ${id} FOR UPDATE`
+  return await tx.conversation.findUnique({ where: { id } }) ?? conflict()
+}
+
+function change(tx: Tx, id: string, actor: string, action: string | null,
+  data: Pick<Prisma.ConversationUpdateInput, "mode" | "assignee" | "disconnected" | "replyAt">) {
+  return tx.conversation.update({ where: { id }, data: { ...data, version: { increment: 1 },
+    ...(action && { audit: { create: { actor, action } } }) } })
+}
+
+type Incoming = Pick<Prisma.ChatMessageUncheckedCreateInput, "eventId" | "body" | "origin" | "kind"> & { actor: string | null }
+const echoes = { phone: "Celular principal", companion: "Segundo celular", web: "WhatsApp Web" }
+
+async function ingest(tx: Tx, chat: Conversation, event: Incoming) {
+  const { origin, body, actor, eventId, kind = "text" } = event
+  const conversationId = chat.id
+  const inserted = await tx.chatMessage.createMany({ data: [{ conversationId, origin, body, actor, eventId,
+    kind, deferred: chat.disconnected }], skipDuplicates: true })
+  if (!inserted.count) {
     const saved = await tx.chatMessage.findUniqueOrThrow({ where: { eventId } })
-    return saved.conversationId === event.conversationId && saved.origin === event.origin
-      && saved.body === event.body && saved.actor === actor
+    if (saved.conversationId !== conversationId || saved.origin !== origin || saved.body !== body ||
+        saved.kind !== kind || saved.actor !== actor) conflict("Identificador já utilizado em outra mensagem.")
+    return
+  }
+  if (!actor) conflict()
+  if (origin === "staff" && (chat.disconnected || (chat.assignee && chat.assignee !== actor)))
+    conflict("Reconecte a conversa ou assuma o atendimento antes de responder.")
+  if (chat.disconnected) {
+    await change(tx, conversationId, actor, null, {})
+  } else if (origin === "customer") {
+    const handoff = /\b(atendente|humano|pessoa)\b/i.test(body) && chat.mode === "automatic"
+    await change(tx, conversationId, actor, handoff ? "Cliente solicitou atendimento" : null,
+      handoff ? { mode: "waiting", replyAt: null } :
+        { replyAt: chat.mode === "automatic" ? new Date(Date.now() + 15000) : null })
+  } else if (origin !== "bot") {
+    const source = origin === "staff" ? "Primos" : echoes[origin]
+    await change(tx, conversationId, actor, "Resposta manual · " + source,
+      { mode: "human", assignee: origin === "staff" ? actor : chat.assignee, replyAt: null })
+  }
+}
+
+export function simulate(input: ChatCommand, actor: string, canAssign: boolean) {
+  return db.$transaction(async tx => {
+    const id = input.conversationId
+    const chat = await locked(tx, id)
+    if (input.action === "message") {
+      const { origin, kind, body, eventId } = input
+      return ingest(tx, chat, { origin, kind, body, actor, eventId: "demo:event:" + eventId })
+    }
+    if (input.version !== chat.version) conflict()
+    if (input.action === "disconnect" || input.action === "reconnect") {
+      const disconnect = input.action === "disconnect"
+      if (chat.disconnected === disconnect || id === "action-test") conflict()
+      const echo = !disconnect && await tx.chatMessage.findFirst({
+        where: { conversationId: id, deferred: true, origin: { in: ["phone", "web", "companion"] } },
+        orderBy: { id: "desc" }, select: { origin: true },
+      })
+      const { count } = disconnect ? { count: 0 } : await tx.chatMessage.updateMany({
+        where: { conversationId: id, deferred: true }, data: { deferred: false },
+      })
+      // A backlog is history. Never generate a reply for a message sent during an outage.
+      await change(tx, id, actor, disconnect ? "Conexão interrompida" : "Reconectado · mensagens recuperadas: " + count,
+        { disconnected: disconnect, replyAt: null, mode: echo ? "human" : chat.mode === "automatic" ? "waiting" : chat.mode })
+      return
+    }
+    if (chat.disconnected) conflict("Reconecte a conversa primeiro.")
+    if (input.action === "replay") {
+      const last = await tx.chatMessage.findFirst({ where: { conversationId: id, origin: { not: "bot" } }, orderBy: { id: "desc" } })
+      if (!last) conflict()
+      await ingest(tx, chat, last)
+      await change(tx, id, actor, "Evento repetido · sem duplicação", {})
+      return
+    }
+    if (chat.assignee && chat.assignee !== actor && !canAssign) conflict("Conversa atribuída a outro atendente.")
+    if (input.action === "automatic") {
+      if (id === "action-test") conflict()
+      await change(tx, id, actor, "Automático ativado", { mode: "automatic", assignee: null, replyAt: null })
+    } else if (input.action === "release") {
+      await change(tx, id, actor, "Devolvida à fila", { mode: "waiting", assignee: null, replyAt: null })
+    } else {
+      const assignee = input.action === "assign" ? input.login : actor
+      if (!await tx.staff.findFirst({ where: { ...eligible, login: assignee }, select: { login: true } }))
+        conflict("Funcionário indisponível para atendimento.")
+      await change(tx, id, actor, "Atribuída a " + assignee, { mode: "human", assignee, replyAt: null })
+    }
   })
+}
+
+export async function processReplies(now = new Date()) {
+  const due = await db.conversation.findMany({ where: { mode: "automatic", disconnected: false, replyAt: { lte: now } },
+    select: { id: true } })
+  let changed = false
+  for (const { id } of due) {
+    await db.$transaction(async tx => {
+      const chat = await locked(tx, id)
+      if (chat.mode !== "automatic" || chat.disconnected || !chat.replyAt || chat.replyAt > now) return
+      const last = await tx.chatMessage.findFirst({ where: { conversationId: id }, orderBy: { id: "desc" } })
+      if (id === "action-test" || !last || last.origin !== "customer" || last.deferred ||
+          now.getTime() - chat.replyAt.getTime() > 60000) {
+        await change(tx, id, "Primos", "Resposta vencida · revisar atendimento", { replyAt: null, mode: "waiting" })
+      } else {
+        await tx.chatMessage.create({ data: { conversationId: id, origin: "bot", eventId: "demo:bot:" + last.id,
+          body: "Recebemos sua mensagem. Para falar com a equipe, escreva “atendente”." } })
+        await change(tx, id, "Primos", "Resposta automática simulada", { replyAt: null })
+      }
+      changed = true
+    })
+  }
+  return changed
+}
+
+const fields = { id: true, body: true, origin: true, createdAt: true, kind: true,
+  order: { select: { number: true, canceledAt: true, status: true } } }
+
+export function history(conversationId: string, before: number) {
+  return db.chatMessage.findMany({ where: { conversationId, deferred: false, id: { lt: before } },
+    select: fields, orderBy: { id: "desc" }, take: 100 })
 }
 
 export function inbox() {
   return db.conversation.findMany({
     orderBy: { name: "asc" },
-    select: { id: true, name: true, phone: true,
-      messages: { orderBy: { id: "desc" }, take: 100,
-        select: { id: true, body: true, origin: true, createdAt: true,
-          order: { select: { number: true, canceledAt: true, status: true } } } },
+    select: { id: true, name: true, phone: true, version: true, mode: true, disconnected: true, assignee: true, replyAt: true,
+      _count: { select: { messages: { where: { deferred: true } } } },
+      audit: { orderBy: { id: "desc" }, take: 30, select: { id: true, action: true, actor: true, createdAt: true } },
+      messages: { where: { deferred: false }, orderBy: { id: "desc" }, take: 100, select: fields },
     },
   })
 }

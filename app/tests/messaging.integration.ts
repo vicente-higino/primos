@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { db } from "../server/db.ts"
+import { processReplies } from "../server/messaging/simulator.ts"
 import { createApp } from "../server/http/app.ts"
 import { manage, roleByName } from "../server/manager.ts"
 import { isolated, manager, sale, setup } from "./operations.ts"
@@ -50,4 +51,80 @@ test("simulated inbox is private, demo-only and idempotent", { skip: !isolated }
   const [updated] = await (await app.request(path, { headers })).json()
   assert.equal(updated.messages[1].order.number, saved.number)
   assert.equal(await db.order.count({ where: { chatMessageId: draft.chatMessageId } }), 1)
+
+  const conversationId = "rui"
+  const current = async () => (await (await app.request(path, { headers })).json()).find((c: { id: string }) => c.id === conversationId)
+  async function control(action: string, login?: string) {
+    return post({ action, login, conversationId, version: (await current()).version })
+  }
+  async function send(origin: string, body: string, kind = "text") {
+    const res = await post({ action: "message", conversationId, origin, body, kind, eventId: body.replaceAll(" ", "_") })
+    assert.equal(res.status, 200)
+  }
+  const run = () => processReplies(new Date(Date.now() + 20000))
+  assert.equal((await control("automatic")).status, 200)
+  await send("customer", "oi")
+  assert.ok((await current()).replyAt)
+  await send("web", "respondido")
+  assert.equal((await current()).mode, "human")
+  assert.equal(await run(), false)
+  await send("customer", "mais um")
+  assert.equal(await run(), false)
+  await control("automatic")
+  await control("replay")
+  assert.equal((await current()).mode, "automatic")
+  await send("customer", "atendente")
+  assert.equal((await current()).mode, "waiting")
+  await control("automatic")
+  await send("customer", "entrega")
+  await control("take")
+  assert.equal((await current()).assignee, manager.login)
+  assert.equal(await run(), false)
+  await control("automatic")
+  await send("customer", "foto", "photo")
+  await Promise.all([run(), run()])
+  assert.equal(await db.chatMessage.count({ where: { conversationId, origin: "bot" } }), 1)
+
+  await send("customer", "esperando")
+  await control("disconnect")
+  const before = await current()
+  await send("companion", "atendido")
+  await send("customer", "pin", "location")
+  const offline = await current()
+  assert.equal(offline._count.messages, 2)
+  assert.deepEqual(offline.messages, before.messages)
+  assert.equal(await run(), false)
+  assert.equal((await control("automatic")).status, 409)
+  const hidden = await db.chatMessage.findFirstOrThrow({ where: { deferred: true, origin: "customer" } })
+  assert.equal((await post({ ...linked, chatMessageId: hidden.id }, orders)).status, 400)
+  await control("reconnect")
+  const synced = await current()
+  assert.equal(synced.mode, "human")
+  assert.equal(synced.messages[0].kind, "location")
+  assert.equal(synced.messages[1].origin, "companion")
+  assert.equal(synced._count.messages, 0)
+  await control("replay")
+  assert.deepEqual((await current()).messages, synced.messages)
+  assert.equal((await post({ action: "release", version: synced.version, conversationId })).status, 409)
+  const history = await app.request(path + "/history?conversationId=rui&before=" + hidden.id, { headers })
+  assert.equal((await history.json())[0].origin, "companion")
+
+  await manage({ action: "createRole", name: "Mensagens", permissions: ["orders.view", "messaging.view", "messaging.reply"] }, "terminal")
+  const agent = await manage({ action: "add", login: "teste", roleId: await roleByName("Mensagens") }, "terminal")
+  const agentHeaders = await login("teste", agent.secret!)
+  assert.equal((await app.request(path + "/agents", { headers: agentHeaders })).status, 403)
+  assert.equal((await control("assign", "cook")).status, 409)
+  assert.equal((await control("assign", "teste")).status, 200)
+  assert.equal((await current()).assignee, "teste")
+  assert.equal((await post({ ...event, conversationId, origin: "staff", eventId: "other" })).status, 409)
+  for (const action of ["automatic", "disconnect", "replay", "assign"]) {
+    const body = { action, conversationId, version: (await current()).version, login: action === "assign" ? "gerente" : undefined }
+    assert.equal((await app.request(path, { method: "POST", headers: agentHeaders, body: JSON.stringify(body) })).status, 403)
+  }
+  assert.equal((await current()).audit[0].actor, manager.login)
+  await control("release")
+  await control("automatic")
+  await send("customer", "tarde")
+  await processReplies(new Date(Date.now() + 90000))
+  assert.equal((await current()).mode, "waiting")
 })

@@ -259,9 +259,9 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       // The service-state update serializes order creation. The unique FK also protects retries.
       const message = await tx.chatMessage.findUnique({
         where: { id: order.chatMessageId },
-        select: { origin: true, conversation: { select: { phone: true } }, order: { select: { number: true } } },
+        select: { origin: true, deferred: true, conversation: { select: { phone: true } }, order: { select: { number: true } } },
       })
-      if (!message || message.origin !== "customer" || order.source !== "WhatsApp")
+      if (!message || message.deferred || message.origin !== "customer" || order.source !== "WhatsApp")
         throw new MenuInvalid("Selecione uma mensagem do cliente.")
       if (message.order) throw new MenuInvalid("Mensagem já vinculada ao pedido #" + message.order.number + ".")
       const phone = phoneKey(message.conversation.phone)
