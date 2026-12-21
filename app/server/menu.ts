@@ -1,10 +1,12 @@
 import { halfKeys, minimumCharge, usesHalves } from "../src/recipes.ts"
 import { randomUUID } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
 import type { Prisma } from "../generated/prisma/client.ts"
 import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group } from "../src/catalog.ts"
 import { ingredientKey } from "../src/stock.ts"
 import { allowsDefault, linkedRules } from "../src/groupRules.ts"
 import type { OrderSource, Station } from "../src/domain.ts"
+import { adoptIds } from "./copyIds.ts"
 import { db } from "./db.ts"
 
 export class MenuConflict extends Error {}
@@ -474,6 +476,121 @@ function quantityEdits(raw: unknown, source: MenuItem, items: MenuItem[]) {
   return edits
 }
 
+/** Combos point at individual products of the same menu. */
+function checkCombos(items: MenuItem[]) {
+  for (const parent of items) {
+    for (const component of parent.components ?? []) {
+      const child = items.find(i => i.id === component.productId)
+      check(child && child !== parent && !child.components?.length, "Use produtos individuais como componentes do combo.")
+    }
+  }
+}
+
+/** Option IDs from another copy that become the ones used here for the same option of the same product. */
+function adoptOptions(pairs: [incoming: MenuItem, here: MenuItem][], incoming: MenuItem[], here: MenuItem[]) {
+  const idsOf = (items: MenuItem[]) => new Set(items.flatMap(item => [...item.groups.flatMap(g => g.options), ...item.extras]).map(o => o.id))
+  const known = idsOf(here), arriving = idsOf(incoming)
+  const ids = new Map<string | undefined, string>()
+  const taken = new Set<string>()
+  const pair = (from: Option[], to: Option[] = []) => {
+    for (const option of from) {
+      const same = to.find(o => o.label.toLowerCase() === option.label.toLowerCase())?.id
+      // Each ID moves once, and never onto one the copy already uses for another option.
+      if (!same || known.has(option.id) || ids.has(option.id) || arriving.has(same) || taken.has(same)) continue
+      ids.set(option.id, same)
+      taken.add(same)
+    }
+  }
+  for (const [item, match] of pairs) {
+    for (const group of item.groups) pair(group.options, match.groups.find(g => g.label.toLowerCase() === group.label.toLowerCase())?.options)
+    pair(item.extras, match.extras)
+  }
+  return (option: Option): Option => ({ ...option, id: ids.get(option.id) ?? option.id })
+}
+
+/** Two names in the copy can be one ingredient here, after a merge. Their amounts add up, as when merging. */
+const joinPortions = (parts: Portion[]) => parts.reduce<Portion[]>((list, part) => {
+  const same = list.find(p => p.ingredientId === part.ingredientId)
+  if (same) same.amount = Math.min(100000, Math.round((same.amount + part.amount) * 1000) / 1000)
+  else list.push({ ...part })
+  return list
+}, [])
+
+/**
+ * Publishes the menu of another copy of Primos as one new revision. Products and options with the same name keep the
+ * IDs they have here. Products only this computer has stay, archived. Ingredients match by name and unit, so tracked
+ * ones keep their balance; new ones start untracked. The caller checks the shape of `copy` and brings its stations.
+ */
+export async function importMenu(tx: Prisma.TransactionClient, copy: MenuItem[],
+  stationsOf: (items: MenuItem[]) => Promise<Map<Station, Station>>, deviceId: string) {
+  await lockService(tx)
+  const { version, items: here } = await currentMenu(tx)
+  const sold = (list: MenuItem[]) => list.filter(item => item.availability !== "archived")
+  const components = new Set(sold(copy).flatMap(item => item.components ?? []).map(c => c.productId))
+  const incoming = copy.filter(item => item.availability !== "archived" || components.has(item.id))
+    .map(item => joinHalves(mapPortions(item, part => ({ ...mergeSizes(part), ingredientId: undefined }))))
+  check(sold(incoming).length, "Esta cópia não tem produtos.")
+  unique(incoming.map(item => item.name))
+  unique(incoming.map(item => item.id))
+
+  const stations = await stationsOf(incoming)
+  const at = (id: Station) => stations.get(id) ?? id
+  const ids = adoptIds(incoming, here, item => item.name.toLowerCase())
+  const product = (id: string) => {
+    const own = ids.get(id)
+    check(own, "Combo com produto que não está na cópia.")
+    return own
+  }
+  const matches = new Map(here.map(item => [item.id, item]))
+  const adopted = adoptOptions(incoming.flatMap((item): [MenuItem, MenuItem][] => {
+    const match = matches.get(product(item.id))
+    return match ? [[item, match]] : []
+  }), incoming, here)
+  const option = (o: Option): Option => ({ ...adopted(o), ...(o.station ? { station: at(o.station) } : {}) })
+  const moved = incoming.map(item => mapPortions({ ...item, id: product(item.id), station: at(item.station),
+    ...(item.routes ? { routes: [...new Set(item.routes.map(at))] } : {}),
+    ...(item.components ? { components: item.components.map(c => ({ ...c, productId: product(c.productId) })) } : {}),
+    groups: item.groups.map(g => ({ ...g, options: g.options.map(option) })), extras: item.extras.map(option),
+  }, part => ({ ...part, station: at(part.station) })))
+
+  const before = await tx.ingredient.count()
+  const linked = (await resolveIngredients(tx, moved)).map(item => {
+    const joined = (o: Option) => ({ ...o, parts: joinPortions(o.parts) })
+    const parts = joinPortions(item.parts)
+    return { ...item, parts, groups: item.groups.map(g => ({ ...g, options: g.options.map(joined) })), extras: item.extras.map(joined),
+      removable: [...new Set(item.removable)].filter(label => parts.some(p => p.name === label)) }
+  })
+  const allowed = new Set((await tx.station.findMany({ where: { archivedAt: null }, select: { id: true } })).map(s => s.id))
+  const imported = linked.map(item => {
+    try { return updateProduct(item, item, linked.filter(other => other !== item), allowed) } catch (error) {
+      throw error instanceof MenuInvalid ? new MenuInvalid(item.name + ": " + error.message) : error
+    }
+  })
+  const own = new Set(imported.map(item => item.id))
+  const absent = here.filter(item => !own.has(item.id))
+  // Stored as JSON, which drops undefined fields.
+  const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
+  const items = plain<MenuItem[]>([...imported, ...absent.map((item): MenuItem => ({ ...item, availability: "archived" }))])
+  checkCombos(items)
+
+  const changed = !isDeepStrictEqual(items, here)
+  if (changed) {
+    await tx.menuRevision.create({ data: { version: version + 1, deviceId, items } })
+    await bump(tx)
+  }
+  // Older revisions leave out optional fields, so both sides are compared as publishing writes them.
+  const altered = (item: MenuItem) => {
+    const match = matches.get(item.id)
+    if (!match) return false
+    try { return !isDeepStrictEqual(plain(item), plain(updateProduct(match, match, here.filter(other => other !== match), allowed))) } catch { return true }
+  }
+  const tracked = await tx.ingredient.findMany({ where: { tracked: true, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } })
+  return { current: sold(here).length, copy: sold(imported).length, changed, ingredients: await tx.ingredient.count() - before,
+    added: imported.filter(item => !matches.has(item.id)).length, altered: imported.filter(altered).length, retired: sold(absent).map(item => item.name),
+    /** Tracked in Estoque and no longer used by any recipe, for example because the copy measures them in another unit. */
+    unused: tracked.filter(({ id }) => usesIngredient(sold(here), id) && !usesIngredient(sold(items), id)).map(row => row.name) }
+}
+
 export async function publish(input: unknown, deviceId: string) {
   if (!record(input) || !record(input.product)) throw new MenuInvalid("Produto inválido.")
   const product = input.product
@@ -493,12 +610,7 @@ export async function publish(input: unknown, deviceId: string) {
     const quantities = quantityEdits(product.groupQuantities, next, items)
     const updated = (previous ? items.map(item => item === previous ? next : item) : [...items, next])
       .map(item => item === next ? item : relinkExtras(relink(item, next, sync, quantities.get(item.id)), next, product.extrasSamePrices === true))
-    for (const parent of updated) {
-      for (const component of parent.components ?? []) {
-        const child = updated.find(i => i.id === component.productId)
-        check(child && child !== parent && !child.components?.length, "Use produtos individuais como componentes do combo.")
-      }
-    }
+    checkCombos(updated)
     await tx.menuRevision.create({ data: { version: version + 1, deviceId, items: updated } })
     return { version: version + 1, items: updated }
   })

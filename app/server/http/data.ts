@@ -3,13 +3,14 @@ import { stat } from "node:fs/promises"
 import { Readable } from "node:stream"
 import type { ReadableStream } from "node:stream/web"
 import { z } from "zod"
-import { exportNames, exportsList, outsidePassword, type BackupsView } from "../../src/backups.ts"
+import { exportNames, exportsList, outsidePassword, partNames, type BackupsView } from "../../src/backups.ts"
 import { financialDate, validPeriod } from "../../src/finance.ts"
 import { backupPath, createBackup, importBackup, listBackups } from "../backups.ts"
 import { db } from "../db.ts"
 import { exportCsv, importCustomers } from "../exports.ts"
 import { isEncrypted, outsideView, removeOutside, sendOutside, setOutside, unlockUpload } from "../outside.ts"
 import { dailyFailed, exclusive, previewRestore, restoreBackup, type Workers } from "../restore.ts"
+import { importFrom, previewParts } from "../partial.ts"
 import { checkUpdates, startUpdate, updateView } from "../updates.ts"
 import { InputError, loopbackHosts, operator, parse, peer, readBounded, readJson, type Api, type RequestContext } from "./context.ts"
 
@@ -21,6 +22,7 @@ function localOperator(c: RequestContext) {
   return { actor, deviceId }
 }
 const copyName = z.strictObject({ name: z.string().min(1).max(200) })
+const partsInput = z.strictObject({ name: copyName.shape.name, parts: z.array(z.enum(partNames)).min(1).max(partNames.length) })
 const exportInput = z.strictObject({ name: z.enum(exportNames), from: z.iso.date(), to: z.iso.date() })
   .refine(({ name, from, to }) => !exportsList[name].period || validPeriod(from, to, financialDate(Date.now())))
 const outsideInput = z.strictObject({ folder: z.string().trim().min(3).max(240),
@@ -116,6 +118,16 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
     const { name } = parse(copyName, await readJson(c))
     await exclusive(() => restoreBackup(name, by, demo, workers))
     return c.json({ ok: true })
+  })
+  app.get("/api/data/parts", async c => {
+    const by = localOperator(c)
+    return c.json(await previewParts(parse(copyName, c.req.query()).name, demo, by))
+  })
+  app.post("/api/data/parts", async c => {
+    const by = localOperator(c)
+    const { name, parts } = parse(partsInput, await readJson(c), "Escolha o que importar.")
+    await exclusive(() => importFrom(name, parts, by, demo))
+    return c.json(await view(c))
   })
   app.get("/api/data/export", async c => {
     const by = localOperator(c)

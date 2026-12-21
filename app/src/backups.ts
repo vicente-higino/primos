@@ -17,6 +17,25 @@ export const encryptedMark = "PRIMOS-COPIA-1\n"
 export type BackupDetails = { orders: number; customers: number; logins: string[] }
 export type RestorePreview = { copy: BackupDetails; current: { orders: number; customers: number } }
 
+/** Parts of a copy that can be imported on their own. The rest depends on this computer's orders, accounts or devices. */
+export const importParts = {
+  menu: { label: "Cardápio" },
+  customers: { label: "Clientes" },
+  areas: { label: "Áreas de entrega" },
+} as const
+export type ImportPart = keyof typeof importParts
+export const partNames = Object.keys(importParts) as ImportPart[]
+export type PartChanges = {
+  current: number
+  copy: number
+  /** False when the copy brings nothing new. */
+  changed: boolean
+  lines: { label: string; value: string }[]
+  /** Why this part cannot be imported. */
+  problem?: string
+}
+export type PartsPreview = Record<ImportPart, PartChanges>
+
 export const exportsList = {
   orders: { label: "Pedidos", period: true },
   payments: { label: "Recebimentos", period: true },

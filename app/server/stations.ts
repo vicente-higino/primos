@@ -26,7 +26,7 @@ export async function activeStations(tx: Tx | typeof db = db) {
   return new Set((await stationList(tx)).filter(s => !s.archived).map(s => s.id))
 }
 
-function productStations(item: MenuItem) {
+export function productStations(item: MenuItem) {
   const options = [...item.groups.flatMap(g => g.options), ...item.extras]
   return new Set([item.station, ...item.routes ?? [], ...item.parts.map(p => p.station),
     ...options.flatMap(o => [...o.station ? [o.station] : [], ...o.parts.map(p => p.station)])])
@@ -55,6 +55,33 @@ async function addToPrinters(tx: Tx, id: Station, others: Station[]) {
     if (printer.stations.includes(id) || !others.every(s => printer.stations.includes(s))) continue
     await tx.printer.update({ where: { id: printer.id }, data: { stations: { push: id }, version: { increment: 1 } } })
   }
+}
+
+/**
+ * Stations that products from another copy of Primos need. Each one becomes a station in use here with the same ID or
+ * name, an archived one brought back, or a new one. Callers hold the ServiceState row lock.
+ */
+export async function bringStations(tx: Tx, needed: { id: Station; name: string }[]) {
+  const ids = new Map<Station, Station>()
+  const created: string[] = [], reactivated: string[] = []
+  for (const { id, name } of needed) {
+    const rows = await tx.station.findMany(sorted)
+    const active = rows.filter(s => !s.archivedAt)
+    const same = (s: { name: string }) => normalize(s.name) === normalize(name)
+    const row = active.find(s => s.id === id) ?? active.find(same) ?? rows.find(s => s.id === id) ?? rows.find(same)
+    ids.set(id, row?.id ?? id)
+    if (row && !row.archivedAt) continue
+    const position = Math.max(0, ...rows.filter(s => s.id !== packingStation).map(s => s.position)) + 1
+    if (row) await tx.station.update({ where: { id: row.id }, data: { archivedAt: null, position, version: { increment: 1 } } })
+    else {
+      if (rows.length >= limit) throw new ManagementError(`Limite de ${limit} estações, contando as arquivadas.`)
+      await tx.station.create({ data: { id, name, position } })
+    }
+    await addToPrinters(tx, row?.id ?? id, active.map(s => s.id))
+    if (row) reactivated.push(row.name)
+    else created.push(name)
+  }
+  return { ids, created, reactivated }
 }
 
 export async function changeStations(command: StationCommand, audit: { actor: string; deviceId: string }) {

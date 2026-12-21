@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process"
-import { existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, closeSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, openSync, readFileSync, readSync, closeSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { MiddlewareHandler } from "hono"
 import { financialDate } from "../src/finance.ts"
 import type { RestorePreview } from "../src/backups.ts"
 import { BackupError, backupFolder, backupPath, createBackup, inspectBackup, keyBeside, labels, listBackups, tool, type Inspection } from "./backups.ts"
+import { includedMigrations } from "./copyData.ts"
 import { db } from "./db.ts"
 import { ordersChanged } from "./live.ts"
 import { ensureMenu } from "./menu.ts"
@@ -38,11 +39,9 @@ async function othersFinished() {
   }
 }
 
-const included = () => readdirSync(join(appDirectory, "prisma", "migrations"), { withFileTypes: true })
-  .filter(entry => entry.isDirectory()).map(entry => entry.name)
-
-function checkCompatible(copy: Inspection, demo: boolean) {
-  if (copy.migrations.some(name => !included().includes(name)))
+export function checkCompatible(copy: Inspection, demo: boolean) {
+  const included = includedMigrations()
+  if (copy.migrations.some(name => !included.includes(name)))
     throw new BackupError("Esta cópia é de uma versão mais nova do Primos. Atualize este computador primeiro.")
   if (copy.demo !== demo)
     throw new BackupError(copy.demo ? "Esta cópia é de uma base de demonstração." : "Esta base é de demonstração e não recebe dados reais.")
@@ -130,7 +129,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
       throw error instanceof BackupError ? error : new BackupError("Não foi possível restaurar. Nada foi alterado.")
     }
     try {
-      if (included().some(migration => !copy.migrations.includes(migration))) await migrate()
+      if (includedMigrations().some(migration => !copy.migrations.includes(migration))) await migrate()
       await db.$transaction(async tx => {
         // A screen dedicated to a station the copy does not have, or has archived, is set up again.
         const stations = await activeStations(tx)

@@ -75,6 +75,56 @@ test("save, download, import and restore a copy, then sign in again", async ({ p
   expect((await found.json()).customers).toEqual([])
 })
 
+test("import only the menu of a copy and stay signed in", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const button = (name: string | RegExp, scope: Locator = page.locator("body")) =>
+    scope.getByRole("button", { name, exact: typeof name === "string" })
+  type Item = { id: string; name: string; base: number }
+  const menu = async (): Promise<{ version: number; items: Item[] }> => (await page.request.get("/api/menu", { headers })).json()
+  const orders = async () => (await (await page.request.get("/api/queue", { headers })).json()).orders.length
+  const publish = async (change: Partial<Item>) => {
+    const { version, items } = await menu()
+    const product = { ...items.find(item => item.name === "X-tudo")!, ...change }
+    expect((await page.request.post("/api/menu", { headers, data: { version, product } })).ok()).toBe(true)
+  }
+  const before = (await menu()).items.find(item => item.name === "X-tudo")!
+  // The first publication fills in optional fields, so the copy holds the menu as Cardápio saves it.
+  await publish({})
+  await tap(button("Gestão"))
+  await tap(button("Dados"))
+  const copies = page.getByRole("region", { name: "Cópias de segurança" })
+  await tap(button("Salvar cópia agora", copies))
+  await expect(copies.getByText("Cópia salva.")).toBeVisible()
+  await publish({ base: before.base + 7 })
+  const total = await orders()
+
+  await tap(button(/^Restaurar cópia/, copies).first())
+  const dialog = page.getByRole("dialog")
+  await tap(button("Escolher partes", dialog))
+  const parts = dialog.getByRole("group", { name: "Partes da cópia" })
+  await expect(button(/^Cardápio/, parts)).toBeEnabled({ timeout: 15_000 })
+  await expect(button(/^Cardápio\s*\d+ agora · \d+ na cópia$/, parts)).toBeVisible()
+  await expect(button(/^Clientes/, parts)).toBeDisabled()
+  await expect(button("Importar", dialog)).toBeDisabled()
+  await tap(button(/^Cardápio/, parts))
+  await expect(button(/^Cardápio/, parts)).toHaveAttribute("aria-pressed", "true")
+  await expect(dialog.getByRole("region", { name: "Cardápio" })).toHaveText(/Produtos alterados1$/)
+  await expect(dialog.getByText("serão substituídos")).toHaveCount(0)
+  for (const target of await dialog.getByRole("button").all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.waitForTimeout(400) // Button colours fade in.
+  await page.screenshot({ path: info.outputPath("parts.png") })
+  await tap(button("Importar", dialog))
+  await expect(copies.getByText("Importado: Cardápio.")).toBeVisible({ timeout: 20_000 })
+  await expect(dialog).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("imported.png") })
+
+  const after = (await menu()).items.find(item => item.name === "X-tudo")!
+  expect([after.id, after.base]).toEqual([before.id, before.base])
+  expect(await orders()).toBe(total)
+})
+
 test("send an encrypted copy outside, open it with its password and turn it off", async ({ page, hasTouch }, info) => {
   await signIn(page)
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()

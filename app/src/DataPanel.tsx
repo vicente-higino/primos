@@ -2,12 +2,12 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { download, request, signInAfterRestore } from "./api"
-import { encryptedMark, exportNames, exportsList, outsidePassword, type BackupCopy, type BackupKind, type BackupsView, type CustomerImport, type ExportName, type RestorePreview } from "./backups"
+import { encryptedMark, exportNames, exportsList, importParts, outsidePassword, partNames, type BackupCopy, type BackupKind, type BackupsView, type CustomerImport, type ExportName, type ImportPart, type PartsPreview, type RestorePreview } from "./backups"
 import { financialDate, validPeriod } from "./finance"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, reviewContent, rowActions, stack } from "./styles"
-import { ChoiceGroup, Field, Modal } from "./ui"
+import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal } from "./ui"
 import UpdatePanel from "./UpdatePanel"
 
 const endpoint = "/api/data"
@@ -52,31 +52,67 @@ function FileButton({ children, accept, disabled, pick }: { children: string; ac
   </>
 }
 
-function RestoreDialog({ copy, preview, close }: { copy: BackupCopy; preview: RestorePreview; close: () => void }) {
+/** Chooses parts of the copy to import. Each choice shows what it would change here. */
+function PartsChoice({ preview, chosen, toggle, disabled }: { preview: PartsPreview; chosen: ImportPart[]; toggle: (part: ImportPart) => void; disabled: boolean }) {
+  const usable = (part: ImportPart) => preview[part].changed
+  return <>
+    <FilterGroup label="Partes da cópia" className="[&>button]:flex-[1_1_140px]">
+      {partNames.map(part => <FilterButton key={part} type="button" pressed={chosen.includes(part)} disabled={disabled || !usable(part)}
+        className="flex-col gap-0 leading-tight normal-case" onClick={() => toggle(part)}>
+        <span>{importParts[part].label}</span>
+        <small className="font-normal text-inherit!">{preview[part].problem ? "Não disponível" : !preview[part].copy ? "Vazio na cópia" : !usable(part) ? "Sem mudanças"
+          : `${count(preview[part].current)} agora · ${count(preview[part].copy)} na cópia`}</small>
+      </FilterButton>)}
+    </FilterGroup>
+    {partNames.map(part => preview[part].problem && <Notice key={part} severity="error"><b>{importParts[part].label}:</b> {preview[part].problem}</Notice>)}
+    {partNames.filter(part => chosen.includes(part)).map(part => <section key={part} aria-label={importParts[part].label}>
+      <b className="mb-2 block">{importParts[part].label}</b>
+      {preview[part].lines.map(({ label, value }) => <div key={label} className={managementRow}><span>{label}</span><b>{value}</b></div>)}
+    </section>)}
+  </>
+}
+
+const scopes = [["all", "Tudo"], ["parts", "Escolher partes"]] as const
+
+function RestoreDialog({ copy, preview, close, imported }: { copy: BackupCopy; preview: RestorePreview; close: () => void; imported: (view: BackupsView, parts: ImportPart[]) => void }) {
   const { busy, run, notice } = useAction()
+  const [scope, setScope] = useState<typeof scopes[number][0]>("all")
+  const [parts, setParts] = useState<PartsPreview>()
+  const [chosen, setChosen] = useState<ImportPart[]>([])
+  const read = () => run(async () => setParts(await request<PartsPreview>(endpoint + "/parts?" + new URLSearchParams({ name: copy.name }))))
   const restore = () => run(async () => {
     await request(endpoint + "/restore", { method: "POST", body: JSON.stringify({ name: copy.name }) })
     signInAfterRestore()
   })
+  const bring = () => run(async () =>
+    imported(await request<BackupsView>(endpoint + "/parts", { method: "POST", body: JSON.stringify({ name: copy.name, parts: chosen }) }), chosen))
   const figures = [["Pedidos", "orders"], ["Clientes", "customers"]] as const
   return <Modal aria-labelledby="restore-data" onCancel={event => { if (busy) event.preventDefault(); else close() }}>
     <div className={reviewContent}>
       <Typography variant="h2" id="restore-data">Restaurar cópia de {when(copy.createdAt)}?</Typography>
-      <table className="w-full border-collapse tabular-nums [&_td]:py-2 [&_td]:text-right [&_th]:py-2 [&_tr]:border-0 [&_tr]:border-b [&_tr]:border-solid [&_tr]:border-rule">
-        <thead><tr><td /><th scope="col" className="text-right">Agora</th><th scope="col" className="text-right">Na cópia</th></tr></thead>
-        <tbody>{figures.map(([label, key]) => <tr key={key}>
-          <th scope="row" className="text-left font-normal">{label}</th><td>{count(preview.current[key])}</td><td><b>{count(preview.copy[key])}</b></td>
-        </tr>)}</tbody>
-      </table>
-      <div><b>Contas na cópia</b><div>{preview.copy.logins.join(", ") || "Nenhuma"}</div></div>
-      <div><b>Mantidos deste computador</b><div>Telas registradas, endereços na rede e token da Cloudflare</div></div>
-      <Notice severity="warning">Todos os dados atuais serão substituídos. Contas e senhas voltam às da cópia e todos precisam entrar de novo.</Notice>
-      <span>Os dados atuais são salvos antes em uma nova cópia.</span>
+      <ChoiceGroup label="Trazer da cópia" options={scopes} value={scope} disabled={busy}
+        change={value => { setScope(value); if (value === "parts" && !parts) void read() }} />
+      {scope === "all" && <>
+        <table className="w-full border-collapse tabular-nums [&_td]:py-2 [&_td]:text-right [&_th]:py-2 [&_tr]:border-0 [&_tr]:border-b [&_tr]:border-solid [&_tr]:border-rule">
+          <thead><tr><td /><th scope="col" className="text-right">Agora</th><th scope="col" className="text-right">Na cópia</th></tr></thead>
+          <tbody>{figures.map(([label, key]) => <tr key={key}>
+            <th scope="row" className="text-left font-normal">{label}</th><td>{count(preview.current[key])}</td><td><b>{count(preview.copy[key])}</b></td>
+          </tr>)}</tbody>
+        </table>
+        <div><b>Contas na cópia</b><div>{preview.copy.logins.join(", ") || "Nenhuma"}</div></div>
+        <div><b>Mantidos deste computador</b><div>Telas registradas, endereços na rede e token da Cloudflare</div></div>
+        <Notice severity="warning">Todos os dados atuais serão substituídos. Contas e senhas voltam às da cópia e todos precisam entrar de novo.</Notice>
+      </>}
+      {scope === "parts" && parts && <PartsChoice preview={parts} chosen={chosen} disabled={busy}
+        toggle={part => setChosen(list => list.includes(part) ? list.filter(other => other !== part) : [...list, part])} />}
+      {(scope === "all" || parts) && <span>Os dados atuais são salvos antes em uma nova cópia.</span>}
       {notice}
-      {busy && <p role="status">Restaurando. Não feche o Primos.</p>}
+      {busy && <p role="status">{scope === "all" ? "Restaurando. Não feche o Primos." : parts ? "Importando. Não feche o Primos." : "Lendo a cópia…"}</p>}
       <div className="flex flex-wrap justify-end gap-3 max-[760px]:[&_button]:flex-1">
         <Button type="button" disabled={busy} onClick={close}>Cancelar</Button>
-        <Button type="button" variant="contained" color="error" disabled={busy} onClick={() => void restore()}>Substituir os dados</Button>
+        {scope === "all" ? <Button type="button" variant="contained" color="error" disabled={busy} onClick={() => void restore()}>Substituir os dados</Button>
+          : parts || busy ? <Button type="button" variant="contained" color="primary" disabled={busy || !chosen.length} onClick={() => void bring()}>Importar</Button>
+          : <Button type="button" onClick={() => void read()}>Tentar de novo</Button>}
       </div>
     </div>
   </Modal>
@@ -230,7 +266,11 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
       {!all && view.copies.length > shown && <Button type="button" onClick={() => setAll(true)}>Mostrar todas ({view.copies.length})</Button>}
     </div>
     {protectedFile && <PasswordDialog file={protectedFile} open={password => send(protectedFile, password)} close={() => setProtectedFile(undefined)} />}
-    {restoring && <RestoreDialog {...restoring} close={() => setRestoring(undefined)} />}
+    {restoring && <RestoreDialog {...restoring} close={() => setRestoring(undefined)} imported={(next, parts) => {
+      setRestoring(undefined)
+      update(next)
+      void run(async () => "Importado: " + partNames.filter(part => parts.includes(part)).map(part => importParts[part].label).join(", ") + ".")
+    }} />}
   </section>
 }
 

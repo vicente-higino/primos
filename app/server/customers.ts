@@ -11,7 +11,7 @@ function present(row: Prisma.CustomerGetPayload<{select: typeof fields}>) {
   return { ...row, addresses: row.addresses as Address[] }
 }
 
-function stored(a: Address): Address {
+export function stored(a: Address): Address {
   return { label: a.label.trim(), address: a.address.trim(), reference: a.reference.trim(),
     ...(a.point ? { point: { lat: a.point.lat, lng: a.point.lng } } : {}) }
 }
