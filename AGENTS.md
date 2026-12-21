@@ -47,6 +47,12 @@
 - After committing and verifying the task, merge your branch into the local default branch (currently `master`). Confirm the target with `git symbolic-ref --short refs/remotes/origin/HEAD`. Coordinate with the owner of its checkout, review incoming commits and check for overlapping edits before merging. If integration would disturb other work, keep the branch and report the blocker. Verify the merged result before marking the task complete. Push only when requested.
 - Always clean up after a merged and verified task: remove your own worktree with `git worktree remove`, delete the merged branch with `git branch -d` and unset its `branch.<name>.description` claim. If you linked `node_modules` or `generated` into the worktree, delete those links first so removal cannot touch the main checkout. Never remove other agents' worktrees or branches. Keep a worktree only when its branch is blocked or unmerged, and say so in the handoff.
 
+## Claude Code subagents
+
+- Claude Code sessions may delegate to the project agents in `.claude/agents/` without asking (owner request, 2026-12-21): `explorer` (Haiku) for broad searches, `fixer` (Sonnet) for well-understood patches and `checker` (Sonnet) to review a patch against its callers. The main session plans, reads their summaries, reviews the final diff and commits.
+- Do single lookups and small edits directly, since each agent starts without context. Give every agent the absolute worktree path. Run one fixer at a time per set of files.
+- `.claude/hooks/check-edit.mjs` lints and type checks after each Edit or Write. It does not run tests; run the relevant ones before committing.
+
 ## Development workflow
 
 - Always use this project's Playwright installation (`@playwright/test` in `app/package.json`) for browser tests. Run `npm run test:browser` from `app/`. If dependencies or browsers are missing, follow the setup in `README.md`. Never use a global Playwright installation, a temporary copy or another project's dependencies.
