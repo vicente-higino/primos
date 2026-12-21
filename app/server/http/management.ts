@@ -60,7 +60,7 @@ const stock = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["count", "waste", "spoilage", "add", "remove"]), version, id: key, quantity, reason: z.string() }),
 ])
 
-const sections = ["printers.manage", "reports.view", "staff.manage", "devices.manage", "audit.view"] as const
+const sections = ["printers.manage", "settings.manage", "reports.view", "staff.manage", "devices.manage", "audit.view"] as const
 
 function manager(c: RequestContext) {
   const { actor, deviceId, access } = operator(c, [...sections], true)

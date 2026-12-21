@@ -1,6 +1,8 @@
-// Google address lookup: Gestão switch, day cache and failures, with a fake Google and a fake audit table.
+// Google address lookup: key import from app/.env, Gestão switch, day cache and failures, with a fake Google and fake tables.
 // No request leaves the machine and no database is opened. Set before db.ts loads app/.env.
-process.env.GOOGLE_MAPS_API_KEY = "fake-test-key"
+process.env.GOOGLE_MAPS_API_KEY = "fake-test-key-for-geocoder"
+delete process.env.PRIMOS_TEST
+process.env.GOOGLE_GEOCODER_DAILY_LIMIT = ""
 process.env.DATABASE_URL = "postgresql://unused:unused@127.0.0.1:1/unused"
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -13,6 +15,13 @@ const audit = db.managementEvent as any
 audit.findFirst = async () => events.filter(e => e.action === geo.switchAction).at(-1) ?? null
 audit.create = async ({ data }: any) => { events.push(data); return data }
 
+// Fake settings table. The key arrives once from the environment, as on an upgraded installation.
+const saved: { name: string; value: string | null }[] = []
+const settings = db.setting as any
+settings.findMany = async () => saved
+settings.createMany = async ({ data }: any) => { saved.push(...data); return { count: data.length } }
+;(db as any).$transaction = async (work: any) => work(db)
+
 // Fake Google: counts calls, never goes online.
 let calls = 0
 let mode: "ok" | "zero" | "down" = "ok"
@@ -21,7 +30,7 @@ const sent: URLSearchParams[] = []
 let far = 0.0002
 globalThis.fetch = (async (url: URL) => {
   calls++
-  assert.equal(url.searchParams.get("key"), "fake-test-key")
+  assert.equal(url.searchParams.get("key"), "fake-test-key-for-geocoder")
   if (mode === "down") throw new Error("offline")
   const latlng = url.searchParams.get("latlng")
   if (latlng) {
@@ -54,6 +63,8 @@ const row = (n = "1") => ({ id: 1, street: "Rua Exemplo Fictícia", district: "B
 
 test("geocoder switch, cache and failures", async () => {
   assert.deepEqual(await geo.onlineLookup(), { configured: true, enabled: true }, "on by default with a key")
+  assert.deepEqual(events.splice(0).map(e => e.action), ["Configuração importada"])
+  assert.ok(saved.length === 1 && !saved[0].value!.includes("fake-test-key"), "stored encrypted")
 
   let [found] = await geo.withGoogle([row()], "150")
   assert.equal(found.source, "google"); assert.equal(found.cep, "21240-010"); assert.equal(calls, 1)
@@ -116,7 +127,8 @@ test("geocoder switch, cache and failures", async () => {
   assert.equal(tapped, road); assert.equal(calls, 8, "switched off: taps do not ask")
   await geo.setOnlineLookup(true, "gerente.teste", "device-test")
 
-  delete process.env.GOOGLE_MAPS_API_KEY
+  // Removing the key in Gestão wins over the environment.
+  saved[0].value = null
   assert.deepEqual(await geo.onlineLookup(), { configured: false, enabled: true })
   await geo.withGoogle([row()], "180")
   assert.equal(calls, 8, "no key: no request")

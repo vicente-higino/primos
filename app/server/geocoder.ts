@@ -1,18 +1,26 @@
 import { cepPattern, cepText, numberKey, type AddressMatch } from "../src/addresses.ts"
 import type { Point } from "../src/areas.ts"
 import { normalize } from "../src/search.ts"
+import { settingFields } from "../src/settings.ts"
 import { db } from "./db.ts"
+import { settingValues } from "./settings.ts"
 
 /*
  * Optional online fallback for house numbers missing from the offline index (owner decision,
- * 2026-12-19). Off unless GOOGLE_MAPS_API_KEY is set. Sends only street, number, district,
+ * 2026-12-19). Off unless a key is saved in Gestão → Integrações. Sends only street, number, district,
  * city and CEP, or for a map tap the tapped point alone (owner request, 2026-12-20): never
  * names, phones or order data. The owner accepted that storing these
  * coordinates and showing them on the OpenStreetMap tiles goes against Google's terms.
  */
-// Read at lookup time: app/.env may be loaded after this module.
-const apiKey = () => process.env.GOOGLE_MAPS_API_KEY?.trim()
-const dailyLimit = () => Number(process.env.GOOGLE_GEOCODER_DAILY_LIMIT) || 300
+// Read at lookup time, so a saved key or limit applies at once. Test databases never go online.
+async function googleAccess() {
+  if (process.env.PRIMOS_TEST === "1") return
+  const values = await settingValues()
+  const key = values.GOOGLE_MAPS_API_KEY
+  const limit = Number(values.GOOGLE_GEOCODER_DAILY_LIMIT ?? settingFields.GOOGLE_GEOCODER_DAILY_LIMIT.initial)
+  return key ? { key, limit } : undefined
+}
+type GoogleAccess = NonNullable<Awaited<ReturnType<typeof googleAccess>>>
 let day = ""
 let used = 0
 // Answers kept in memory for a day, so retyping a number or a repeat order asks Google once.
@@ -38,7 +46,7 @@ async function lookupEnabled() {
 }
 export type OnlineLookup = { configured: boolean; enabled: boolean }
 export async function onlineLookup(): Promise<OnlineLookup> {
-  return { configured: !!apiKey(), enabled: await lookupEnabled() }
+  return { configured: !!await googleAccess(), enabled: await lookupEnabled() }
 }
 export async function setOnlineLookup(enabled: boolean, actor: string, deviceId: string) {
   await db.managementEvent.create({ data: { actor, deviceId, action: switchAction, target: "Endereços",
@@ -74,14 +82,14 @@ function usable(result: Result, row: AddressMatch, number: string) {
 }
 
 /** Asks Google once per cache key, within the daily cap. Undefined: not found, offline, or over the cap. */
-async function ask(key: string, cacheKey: string, query: Record<string, string>,
+async function ask({ key, limit }: GoogleAccess, cacheKey: string, query: Record<string, string>,
   pick: (results: Result[]) => Answer): Promise<Answer> {
   const kept = answers.get(cacheKey)
   if (kept && Date.now() - kept.at < answerTtl) return kept.answer
   answers.delete(cacheKey)
   const today = new Date().toISOString().slice(0, 10)
   if (today !== day) { day = today; used = 0 }
-  if (used >= dailyLimit()) return
+  if (used >= limit) return
   used++
   const keep = (answer: Answer) => {
     if (answers.size >= answerLimit) answers.delete(answers.keys().next().value!)
@@ -111,11 +119,11 @@ function postalCode(result: Result) {
   return cepPattern.test(postal) ? { cep: postal } : {}
 }
 
-function geocode(key: string, row: AddressMatch, number: string, cep?: string) {
+function geocode(google: GoogleAccess, row: AddressMatch, number: string, cep?: string) {
   const address = [row.street + ", " + number.trim(), row.district, row.city, cep].filter(Boolean).join(" - ")
   // The street point is part of the key, since the distance check depends on it.
   const cacheKey = address + "|" + row.point.lat + "," + row.point.lng
-  return ask(key, cacheKey, { address, components: "country:BR", region: "br" }, results => {
+  return ask(google, cacheKey, { address, components: "country:BR", region: "br" }, results => {
     const found = results.find(result => usable(result, row, number))
     return found && { point: { lat: found.geometry.location.lat, lng: found.geometry.location.lng }, ...postalCode(found) }
   })
@@ -127,12 +135,12 @@ function geocode(key: string, row: AddressMatch, number: string, cep?: string) {
  */
 export async function withGoogle(rows: AddressMatch[], number: string, cep?: string) {
   const [first] = rows
-  const key = apiKey()
-  if (!key || !first || !await lookupEnabled()) return rows
+  const google = first && await googleAccess()
+  if (!google || !await lookupEnabled()) return rows
   const needPoint = missing(first, number)
   const needCep = !cep && !first.cep && /^\d/.test(numberKey(number))
   if (!needPoint && !needCep) return rows
-  const found = await geocode(key, first, number, cep)
+  const found = await geocode(google, first, number, cep)
   if (!found) return rows
   const row: AddressMatch = needPoint
     ? { ...first, number: number.trim(), point: found.point, source: "google", label: undefined, cep: found.cep }
@@ -151,12 +159,13 @@ const metres = (a: Point, b: Point) =>
  */
 export async function reverseWithGoogle(rows: AddressMatch[] | null, point: Point) {
   const road = rows?.[0]
-  const key = apiKey()
-  if (!rows || !road || road.number || !key || !await lookupEnabled()) return rows
+  if (!rows || !road || road.number) return rows
+  const google = await googleAccess()
+  if (!google || !await lookupEnabled()) return rows
   // About 1 m, so taps on the same spot ask once.
   const latlng = point.lat.toFixed(5) + "," + point.lng.toFixed(5)
   const street = words(road.street)
-  const found = await ask(key, "reverse|" + latlng + "|" + street, {
+  const found = await ask(google, "reverse|" + latlng + "|" + street, {
     latlng, result_type: "street_address|premise", location_type: "ROOFTOP|RANGE_INTERPOLATED",
   }, results => {
     for (const result of results) {

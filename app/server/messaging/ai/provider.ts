@@ -1,5 +1,6 @@
 import { InputError } from "../../http/context.ts"
 import type { Tx } from "../../stock.ts"
+import type { SettingName } from "../../../src/settings.ts"
 
 export type VoiceFixture = { transcript: string; seconds: number }
 export type DecisionInput = { text: string; candidates: string[][]; needsReview: boolean; unsafe: boolean }
@@ -8,9 +9,9 @@ export interface SimulatedProvider {
   decide(input: DecisionInput): unknown
 }
 
-export function simulationLimit(env: NodeJS.ProcessEnv = process.env) {
-  const value = env.PRIMOS_AI_BUDGET_USD ?? "10"
-  if ((env.PRIMOS_AI_MODE ?? "simulated") !== "simulated" ||
+export function simulationLimit(settings: Partial<Record<SettingName, string>>) {
+  const value = (settings.PRIMOS_AI_BUDGET_USD ?? "10").replace(",", ".")
+  if ((settings.PRIMOS_AI_MODE ?? "simulated") !== "simulated" ||
       !/^\d{1,3}(\.\d{1,2})?$/.test(value) || Number(value) === 0)
     throw new InputError("Simulação de IA desativada. Use a análise no navegador.", 409)
   return Math.round(Number(value) * 100) * 10000

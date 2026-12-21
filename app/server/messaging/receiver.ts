@@ -2,6 +2,7 @@ import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { configuration, packet, status, type RelaySettings } from "../http/actionConnect.ts"
 import { decodeJson, parse, readBounded } from "../http/context.ts"
+import { settingValues } from "../settings.ts"
 import { openPacket } from "./packets.ts"
 
 type Event = ReturnType<typeof openPacket>
@@ -59,7 +60,8 @@ export async function startReceiver() {
   const [database] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`
   if (database.name !== "verify_whatsapp_demo" || process.env.PRIMOS_TEST !== "1" ||
     (await db.serviceState.findUniqueOrThrow({ where: { id: 1 } })).origin !== "demo") throw new Error("Base protegida.")
-  const client = relayClient(configuration(process.env), process.env.WA_RELAY_URL ?? "")
+  const values = await settingValues()
+  const client = relayClient(configuration(values), values.WA_RELAY_URL ?? "")
   let stopped = false
   let delay = 3000
   const stop = () => { stopped = true }

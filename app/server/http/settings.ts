@@ -1,0 +1,52 @@
+import { z } from "zod"
+import { settingField, settingNames, type SettingsView } from "../../src/settings.ts"
+import { ordersChanged } from "../live.ts"
+import { availableSettings, saveSettings, settingStates, settingValues } from "../settings.ts"
+import { checkConnection } from "./actionConnect.ts"
+import { InputError, loopbackHosts, operator, parse, peer, readJson, type Api, type RequestContext } from "./context.ts"
+
+const changes = z.strictObject({
+  values: z.partialRecord(z.enum(settingNames), z.string().trim().max(512).nullable())
+    .refine(values => Object.keys(values).length > 0),
+})
+
+const isLocal = (c: RequestContext) => loopbackHosts.has(peer(c))
+// Credentials must not cross the LAN, which may use plain HTTP.
+function localOperator(c: RequestContext) {
+  const { actor, deviceId } = operator(c, "settings.manage", true)
+  if (!isLocal(c)) throw new InputError("Altere as integrações no computador do servidor.", 403)
+  return { actor, deviceId }
+}
+
+export function registerSettings(app: Api, demo: boolean) {
+  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: isLocal(c), fields: await settingStates(demo) })
+  app.get("/api/settings", async c => {
+    operator(c, "settings.manage", true)
+    return c.json(await view(c))
+  })
+  app.post("/api/settings", async c => {
+    const by = localOperator(c)
+    const { values } = parse(changes, await readJson(c))
+    const available = availableSettings(demo)
+    for (const name of settingNames) {
+      const value = values[name]
+      if (value === undefined) continue
+      if (!available.includes(name)) throw new InputError()
+      if (value !== null && !settingField(name).pattern.test(value))
+        throw new InputError(settingField(name).label + ": " + settingField(name).invalid)
+    }
+    await saveSettings(values, by)
+    ordersChanged()
+    return c.json(await view(c))
+  })
+  // Reads the provider's account with the saved key. Runs only when the operator asks.
+  if (demo) app.post("/api/settings/whatsapp/check", async c => {
+    localOperator(c)
+    const { ACTION_CONNECT_KEY, ACTION_PROFILE, ACTION_ACCOUNT } = await settingValues()
+    if (!ACTION_CONNECT_KEY || !ACTION_PROFILE || !ACTION_ACCOUNT)
+      throw new InputError("Salve a chave de leitura, o perfil e a conta antes de conferir.")
+    try { await checkConnection({ ACTION_CONNECT_KEY, ACTION_PROFILE, ACTION_ACCOUNT }) }
+    catch { throw new InputError("Não foi possível verificar a conta e o perfil na Action Connect.", 409) }
+    return c.json({ ok: true })
+  })
+}

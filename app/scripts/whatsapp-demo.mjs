@@ -10,7 +10,7 @@ if (url.hostname !== "127.0.0.1" || url.port !== "55432" || url.username !== "pr
 const database = "verify_whatsapp_demo"
 url.pathname = "/" + database
 Object.assign(process.env, {
-  DATABASE_URL: url.href, PRIMOS_TEST: "1", GOOGLE_MAPS_API_KEY: "",
+  DATABASE_URL: url.href, PRIMOS_TEST: "1",
   API_HOST: "127.0.0.1", API_PORT: "35832", API_TLS_CERT_PATH: "", API_TLS_KEY_PATH: "",
 })
 const probe = new pg.Client({ connectionString: url.href })

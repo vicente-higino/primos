@@ -1,0 +1,137 @@
+import { useEffect, useState, type FormEvent } from "react"
+import Button from "@mui/material/Button"
+import Typography from "@mui/material/Typography"
+import { request } from "./api"
+import { settingField, settingGroups, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
+import { Notice } from "./Shell"
+import { managementPanel, reviewContent, stack } from "./styles"
+import { ChoiceGroup, Field, Modal } from "./ui"
+
+const endpoint = "/api/settings"
+const when = (date: string) => new Date(date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
+const reason = (error: unknown) => error instanceof Error ? error.message : "Não foi possível salvar."
+
+function stateText(name: SettingName, saved: SettingState) {
+  if (saved.state === "unreadable") return "Ilegível neste computador. Informe novamente."
+  if (saved.state === "saved") return "Salvo em " + when(saved.updatedAt!)
+  const { initial } = settingField(name)
+  return initial ? "Padrão: " + initial : "Não configurado"
+}
+
+function Group({ group, view, online, update }: {
+  group: typeof settingGroups[number]; view: SettingsView; online: boolean; update: (view: SettingsView) => void
+}) {
+  const [draft, setDraft] = useState<Partial<Record<SettingName, string>>>({})
+  const [errors, setErrors] = useState<Partial<Record<SettingName, string>>>({})
+  const [removing, setRemoving] = useState<SettingName>()
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; text: string }>()
+  const locked = busy || !online || !view.local
+  const saved = (name: SettingName) => view.fields[name]!
+  // A blank secret keeps the saved one. Clearing any other field removes it.
+  const changes: SettingChanges = {}
+  for (const name of group.fields) {
+    const text = draft[name]?.trim()
+    if (text === undefined || text === (saved(name).value ?? "")) continue
+    if (text) changes[name] = text
+    else if (!settingField(name).secret) changes[name] = null
+  }
+  const changed = Object.keys(changes).length > 0
+
+  async function run(action: () => Promise<string>) {
+    if (locked) return
+    setBusy(true)
+    setResult(undefined)
+    try { setResult({ ok: true, text: await action() }) }
+    catch (error) { setResult({ ok: false, text: reason(error) }) }
+    finally { setBusy(false) }
+  }
+  const send = async (values: SettingChanges) =>
+    update(await request<SettingsView>(endpoint, { method: "POST", body: JSON.stringify({ values }) }))
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    const invalid = group.fields.filter(name => changes[name] && !settingField(name).pattern.test(changes[name]))
+    setErrors(Object.fromEntries(invalid.map(name => [name, settingField(name).invalid])))
+    if (!invalid.length && changed) void run(async () => {
+      await send(changes)
+      setDraft({})
+      return "Configuração salva."
+    })
+  }
+
+  return <section aria-label={group.title} className={managementPanel}>
+    <form className={stack} onSubmit={submit} noValidate>
+      <Typography variant="h2">{group.title}</Typography>
+      {group.fields.map(name => {
+        const field = settingField(name), state = saved(name)
+        if (field.choices) return <ChoiceGroup key={name} label={field.label} options={field.choices} disabled={locked}
+          value={draft[name] ?? state.value ?? (state.state === "empty" ? field.initial : undefined) ?? ""} error={state.state === "unreadable" ? stateText(name, state) : undefined}
+          change={value => {
+            setDraft({ ...draft, [name]: value })
+            setResult(undefined)
+          }} />
+        return <Field key={name} label={field.label} disabled={locked} error={!!errors[name] || state.state === "unreadable"}
+          type={field.secret ? "password" : "text"} autoComplete={field.secret ? "new-password" : "off"}
+          placeholder={field.secret && state.state === "saved" ? "••••••••••••" : undefined}
+          input={{ inputMode: field.inputMode, maxLength: 512, autoCapitalize: "none", spellCheck: false }}
+          hint={errors[name] ?? stateText(name, state)}
+          value={draft[name] ?? state.value ?? ""}
+          onChange={event => {
+            setDraft({ ...draft, [name]: event.target.value })
+            setErrors({ ...errors, [name]: undefined })
+            setResult(undefined)
+          }}
+          action={field.secret && state.state !== "empty" && <Button type="button" color="error" disabled={locked}
+            aria-label={"Remover " + field.label} onClick={() => setRemoving(name)}>Remover</Button>} />
+      })}
+      {result && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice>}
+      <div className="flex flex-wrap gap-3 max-[760px]:[&_button]:flex-1">
+        <Button type="submit" variant="contained" color="primary" disabled={locked || !changed}>{busy ? "Aguarde…" : "Salvar"}</Button>
+        {group.id === "whatsapp" && <Button type="button" disabled={locked || changed} onClick={() => void run(async () => {
+          await request(endpoint + "/whatsapp/check", { method: "POST" })
+          return "Chave, conta e perfil conferidos."
+        })}>Conferir conta</Button>}
+      </div>
+    </form>
+    {removing && <Modal aria-labelledby="remove-setting" onCancel={() => setRemoving(undefined)}>
+      <div className={reviewContent}>
+        <Typography variant="h2" id="remove-setting">Remover {settingField(removing).label}?</Typography>
+        <p>{group.title}</p>
+        <div className="flex flex-wrap justify-end gap-3 max-[760px]:[&_button]:flex-1">
+          <Button type="button" onClick={() => setRemoving(undefined)}>Cancelar</Button>
+          <Button type="button" variant="contained" color="error" disabled={locked} onClick={() => {
+            setRemoving(undefined)
+            void run(async () => {
+              await send({ [removing]: null })
+              setDraft({ ...draft, [removing]: undefined })
+              return "Configuração removida."
+            })
+          }}>Remover</Button>
+        </div>
+      </div>
+    </Modal>}
+  </section>
+}
+
+export default function SettingsPanel({ online, refresh }: { online: boolean; refresh: number }) {
+  const [view, setView] = useState<SettingsView>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!online) return
+    const controller = new AbortController()
+    request<SettingsView>(endpoint, { signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) return
+      setView(result)
+      setFailed(false)
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [online, refresh])
+  return <div className="grid max-w-[720px] grid-cols-[minmax(0,1fr)] gap-5">
+    {failed && <Notice severity="error">Falha ao carregar as integrações. Toque em Atualizar painel.</Notice>}
+    {!view && !failed && online && <p role="status">Carregando integrações…</p>}
+    {view && !view.local && <Notice severity="warning">Altere as integrações no computador do servidor.</Notice>}
+    {view && settingGroups.filter(group => group.fields.every(name => view.fields[name])).map(group =>
+      <Group key={group.id} group={group} view={view} online={online} update={setView} />)}
+  </div>
+}

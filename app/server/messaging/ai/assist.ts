@@ -1,6 +1,7 @@
 import type { Guide } from "../../../src/guide.ts"
 import { db } from "../../db.ts"
 import { InputError } from "../../http/context.ts"
+import { settingValues } from "../../settings.ts"
 import { stockMenu } from "../../stock.ts"
 import { analyze } from "./openai.ts"
 import { recordEstimate, simulationLimit } from "./provider.ts"
@@ -10,7 +11,7 @@ type Request = {
 }
 
 export async function simulateAssistance(input: Request, actor: string) {
-  const limit = simulationLimit()
+  const limit = simulationLimit(await settingValues())
   const { conversationId: id, messageId, version, menuVersion, stockVersion } = input
   if (id === "action-test") throw new InputError("Use uma conversa fictícia.")
   const menu = await stockMenu()

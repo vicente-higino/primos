@@ -12,6 +12,7 @@ import { audit, isolated, setup } from "./operations.ts"
 test("simulation only, fixed point estimates and local month boundary", () => {
   assert.equal(simulationLimit({}), 10_000_000)
   assert.equal(simulationLimit({ PRIMOS_AI_BUDGET_USD: "0.01" }), 10000)
+  assert.equal(simulationLimit({ PRIMOS_AI_BUDGET_USD: "2,50" }), 2_500_000)
   for (const value of ["-1", "0", "1.001", "NaN", ""])
     assert.throws(() => simulationLimit({ PRIMOS_AI_BUDGET_USD: value }))
   for (const mode of ["live", "off"]) assert.throws(() => simulationLimit({ PRIMOS_AI_MODE: mode }))
