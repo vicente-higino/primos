@@ -830,3 +830,20 @@ model SimulatedAiUsage {
 
   @@index([month])
 }
+
+model SimulatedAiReview {
+  id          Int      @id @default(autoincrement())
+  analysisKey String   @unique
+  summary     String?
+  messageId   Int
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  actor       String
+  outcome     String
+  reason      String?
+  appliedBy   String?
+  editedBy    String?
+  microUsd    Int
+
+  @@index([createdAt])
+  @@index([messageId])
+}

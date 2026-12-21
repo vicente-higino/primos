@@ -1,5 +1,6 @@
 // A local adapter for fictional incoming messages, replies and linked-phone echoes.
 // No provider credentials, webhooks or network calls.
+import { reviewEvent } from "./ai/review.ts"
 import { outage, renewal, risk, takeover } from "./ai/recovery.ts"
 import { quote } from "./guide.ts"
 import { configure, optOut } from "./notices.ts"
@@ -100,6 +101,8 @@ async function ingest(tx: Tx, chat: Conversation, event: Incoming, recapId?: num
   }
   if (hold && origin === "customer") {
     const message = await tx.chatMessage.findUniqueOrThrow({ where: { eventId }, select: { id: true } })
+    if (!chat.disconnected && conversationId !== "action-test" && hold !== withdrawal && hold !== renewal)
+      await reviewEvent(tx, "safety:" + message.id, message.id, actor, "paused", 0, hold)
     await change(tx, conversationId, actor, "IA pausada · " + hold, {
       aiPause: hold, aiAfter: message.id, replyAt: null, mode: chat.assignee ? "human" : "waiting",
     })

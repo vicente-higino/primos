@@ -50,3 +50,84 @@ test("save, replace and remove integration settings without exposing the key", a
   for (const target of await google.getByRole("button").all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(48)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test("manager reviews simulated voice usage, disables assistance and removes only the review", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page)
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  const post = (path: string, data: object) => page.request.post("/api/" + path, { headers, data })
+  const conversationId = hasTouch ? "bia" : "ana"
+  const getChat = async () => (await (await page.request.get("/api/messaging", { headers })).json())
+    .find((row: { id: string }) => row.id === conversationId)
+  expect((await post("messaging", { action: "start" })).ok()).toBe(true)
+  const initial = await getChat()
+  if (initial.aiPause)
+    expect((await post("messaging", { action: "resumeAi", conversationId, version: initial.version })).ok()).toBe(true)
+  const body = "Dois xis tudo sem cebola"
+  expect((await post("messaging", { action: "message", origin: "customer", kind: "voice", conversationId,
+    body, eventId: "dashboard-" + conversationId })).ok()).toBe(true)
+  const menu = await (await page.request.get("/api/menu", { headers })).json()
+  const chat = await getChat()
+  const command = { conversationId, version: chat.version, messageId: chat.messages[0].id,
+    consent: true, menuVersion: menu.version, stockVersion: menu.stockVersion }
+  expect((await post("messaging/ai", command)).ok()).toBe(true)
+  expect((await post("messaging/ai", { ...command, apply: true })).ok()).toBe(true)
+  await tap(button("Gestão"))
+  await tap(button("Integrações"))
+  const ai = page.getByRole("region", { name: "OpenAI (simulação)" })
+  await expect(ai).toContainText("Áudio ·")
+  await tap(button("Revisar conversas"))
+  await tap(ai.locator("summary").first())
+  await expect(ai).toContainText(body)
+  await expect(ai).toContainText("X-tudo · 0 → 2")
+  await expect(ai).toContainText("Aplicada ao rascunho")
+  await button("Remover revisão").scrollIntoViewIfNeeded()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("ai-review.png") })
+  const total = await ai.getByRole("progressbar").getAttribute("value")
+  await tap(button("Remover revisão"))
+  await tap(button("Confirmar remoção"))
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(ai.getByText(body)).toHaveCount(0)
+  await tap(button("Atualizar consumo"))
+  await expect(ai.getByRole("progressbar")).toHaveAttribute("value", total!)
+  expect((await getChat()).messages[0].body).toBe(body)
+  await tap(button("Desligar assistência agora"))
+  await expect(button("Desligada")).toHaveAttribute("aria-pressed", "true")
+  await expect(button("Desligar assistência agora")).toHaveCount(0)
+  const disabled = await post("messaging/ai", command)
+  expect(disabled.status()).toBe(409)
+  expect(await disabled.text()).toContain("desativada")
+  await tap(button("Simulada"))
+  await tap(ai.getByRole("button", { name: "Salvar", exact: true }))
+  await expect(ai.getByText("Configuração salva.")).toBeVisible()
+})
+
+test("monthly AI warning uses simulated minutes and the saved limit", async ({ page, hasTouch }) => {
+  const headers = await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const post = (path: string, data: object) => page.request.post("/api/" + path, { headers, data })
+  const conversationId = hasTouch ? "bia" : "ana"
+  await post("messaging", { action: "start" })
+  const menu = await (await page.request.get("/api/menu", { headers })).json()
+  const getChat = async () => (await (await page.request.get("/api/messaging", { headers })).json())
+    .find((row: { id: string }) => row.id === conversationId)
+  const initial = await getChat()
+  if (initial.aiPause) await post("messaging", { action: "resumeAi", conversationId, version: initial.version })
+  for (let i = 0; i < 2; i++) {
+    const eventId = "minute-" + conversationId + i
+    expect((await post("messaging", { action: "message", conversationId, origin: "customer", kind: "voice",
+      eventId, body: "oi ".repeat(175) + "um xis tudo" })).ok()).toBe(true)
+    const chat = await getChat()
+    expect((await post("messaging/ai", { conversationId, version: chat.version, consent: true,
+      messageId: chat.messages[0].id, menuVersion: menu.version, stockVersion: menu.stockVersion })).ok()).toBe(true)
+  }
+  expect((await post("settings", { values: { PRIMOS_AI_BUDGET_USD: "0,01" } })).ok()).toBe(true)
+  try {
+    await tap(page.getByRole("button", { name: "Gestão", exact: true }))
+    await tap(page.getByRole("button", { name: "Integrações", exact: true }))
+    await expect(page.getByText(/% do limite mensal|Limite mensal atingido/)).toBeVisible()
+  } finally {
+    expect((await post("settings", { values: { PRIMOS_AI_BUDGET_USD: null } })).ok()).toBe(true)
+  }
+})

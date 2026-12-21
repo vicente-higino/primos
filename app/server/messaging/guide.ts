@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util"
 import { takeover } from "./ai/recovery.ts"
 import { randomUUID } from "node:crypto"
 import { Prisma, type Conversation } from "../../generated/prisma/client.ts"
@@ -100,6 +101,14 @@ export async function advanceGuide(input: GuideCommand, audit: { actor: string; 
         const message = await post("customer", "Confirmo o pedido. Aguardo o aceite da equipe.")
         guide = { stage: "confirmed", cart, summary, total: order.total, messageId: message.id }
       }
+    }
+    if (previous?.appliedMessageId && ("cart" in input || action === "discard")) {
+      // The editor regenerates line IDs when opening a draft.
+      const items = (draft: GuideCart) => draft.lines.map(({ productId, quantity, changes, notes }) =>
+        ({ productId, quantity, changes, notes: notes ?? "" }))
+      if (action === "discard" || !isDeepStrictEqual(items(previous.cart), items(cart)))
+        await tx.simulatedAiReview.updateMany({ where: { messageId: previous.appliedMessageId,
+          appliedBy: { not: null }, editedBy: null }, data: { editedBy: audit.actor } })
     }
     await tx.conversation.update({ where: { id }, data: {
       guide: guide ?? Prisma.DbNull, version: { increment: 1 }, replyAt: null,

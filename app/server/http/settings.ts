@@ -2,6 +2,9 @@ import { z } from "zod"
 import { settingField, settingNames, type SettingsView } from "../../src/settings.ts"
 import { ordersChanged } from "../live.ts"
 import { availableSettings, saveSettings, settingStates, settingValues } from "../settings.ts"
+import { removeReview, reviewPage, usageReport } from "../messaging/ai/review.ts"
+import { key } from "./common.ts"
+import { inboxAccess } from "./messaging.ts"
 import { checkConnection } from "./actionConnect.ts"
 import { InputError, loopbackHosts, operator, parse, peer, readJson, type Api, type RequestContext } from "./context.ts"
 
@@ -39,6 +42,25 @@ export function registerSettings(app: Api, demo: boolean) {
     ordersChanged()
     return c.json(await view(c))
   })
+  if (demo) {
+    app.get("/api/settings/ai/usage", async c => {
+      operator(c, "settings.manage", true)
+      return c.json(await usageReport())
+    })
+    app.get("/api/settings/ai/reviews", async c => {
+      operator(c, "settings.manage", true)
+      inboxAccess(c)
+      const { before } = parse(z.strictObject({ before: z.coerce.number().pipe(key).optional() }), c.req.query())
+      return c.json(await reviewPage(before))
+    })
+    app.post("/api/settings/ai/reviews/remove", async c => {
+      const by = localOperator(c)
+      inboxAccess(c)
+      const { id } = parse(z.strictObject({ id: key }), await readJson(c))
+      await removeReview(id, by)
+      return c.json({ ok: true })
+    })
+  }
   // Reads the provider's account with the saved key. Runs only when the operator asks.
   if (demo) app.post("/api/settings/whatsapp/check", async c => {
     localOperator(c)

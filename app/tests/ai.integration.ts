@@ -82,6 +82,10 @@ test("only authorized current demo messages yield reviewable local actions", { s
   const second = await send("mais dois", "voice")
   assert.equal((await post(first)).status, 409)
   assert.equal(await db.simulatedAiUsage.count(), 0)
+  const report = async (path = "usage") => (await app.request("/api/settings/ai/" + path, { headers })).json()
+  await db.simulatedAiReview.create({ data: { messageId: first.messageId, analysisKey: "expired",
+    createdAt: new Date("2020-01-01"), outcome: "suggest", microUsd: 1, actor: audit.actor } })
+  assert.deepEqual((await report("reviews")).events, [])
   const before = [await db.order.count(), await db.chatMessage.count()]
   const result = await (await post(second)).json()
   assert.equal(result.action, "suggest", JSON.stringify(result))
@@ -89,6 +93,12 @@ test("only authorized current demo messages yield reviewable local actions", { s
   assert.equal(result.audioSeconds, 1)
   assert.equal(result.proposal.rows[0].quantity, 2)
   assert.equal((await (await post(second)).json()).budget.repeated, true)
+  const totals = await report()
+  assert.equal(totals.analyses, 1)
+  assert.equal(totals.microUsd, result.budget.microUsd)
+  assert.equal(totals.audioSeconds, 1)
+  assert.equal(await db.simulatedAiReview.count(), 1)
+  assert.equal((await report("reviews")).events[0].text, "mais dois")
   assert.deepEqual([await db.order.count(), await db.chatMessage.count()], before)
   assert.equal((await post(await send("ok", "text", "phone"))).status, 409)
   assert.equal((await post(await send("mais dois"))).status, 409)
@@ -118,6 +128,13 @@ test("only authorized current demo messages yield reviewable local actions", { s
   const guide = (await current()).guide as unknown as Guide
   assert.equal(guide.cart.lines[0].quantity, 3)
   assert.equal(guide.cart.lines[0].changes["-Cebola crua"], "remove")
+  const override = { ...guide.cart, lines: guide.cart.lines.map(line => ({ ...line, notes: "Revisado" })) }
+  assert.ok((await post({ action: "save", conversationId, version: (await current()).version,
+    cart: override }, "/api/messaging/guide")).ok)
+  const reviewed = (await report("reviews")).events[0]
+  assert.equal(reviewed.appliedBy, audit.actor)
+  assert.equal(reviewed.editedBy, audit.actor)
+  assert.match(reviewed.summary, /2 → 3/)
   const unclear = await send("duas batatas")
   const question = await (await post(unclear)).json()
   assert.equal(question.action, "clarify")
@@ -136,7 +153,7 @@ test("only authorized current demo messages yield reviewable local actions", { s
   const remove = await send("remove a batata média")
   assert.ok((await post(remove)).ok)
   assert.ok((await apply(remove)).ok)
-  assert.deepEqual(((await current()).guide as unknown as Guide).cart.lines, guide.cart.lines)
+  assert.deepEqual(((await current()).guide as unknown as Guide).cart.lines, override.lines)
   const plain = await send("adiciona um xis tudo")
   assert.ok((await post(plain)).ok)
   assert.ok((await apply(plain)).ok)
@@ -169,5 +186,10 @@ test("only authorized current demo messages yield reviewable local actions", { s
   await db.ingredient.update({ where: { id: ingredientId }, data: { tracked: true, onHand: 0 } })
   assert.equal((await apply(pending)).ok, false)
   assert.deepEqual((await current()).guide, unchanged)
+  const page = await report("reviews")
+  assert.ok(page.more)
+  assert.ok(page.events.some((e: { outcome: string }) => e.outcome === "paused"))
+  const next = await report("reviews?before=" + page.events.at(-1).id)
+  assert.ok(next.events.length && next.events[0].id < page.events.at(-1).id)
   assert.equal(await db.order.count(), before[0])
 })

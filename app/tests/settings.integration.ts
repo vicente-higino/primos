@@ -58,6 +58,20 @@ test("integration settings are encrypted, audited, local and never returned", { 
     assert.equal((await send("settings", cashier)).status, 403)
     assert.equal((await send("settings", cashier, { values: { GOOGLE_MAPS_API_KEY: null } })).status, 403)
 
+    for (const path of ["settings/ai/usage", "settings/ai/reviews"]) {
+      assert.equal((await send(path, staff, undefined, "127.0.0.1", imported)).status, 404)
+      assert.equal((await send(path, cashier)).status, 403)
+    }
+    assert.equal((await send("settings/ai/reviews?before=-1", staff)).status, 400)
+    assert.equal((await send("settings/ai/reviews/remove", staff, { id: 1 }, "192.168.1.20")).status, 403)
+    assert.equal((await send("manager", staff, { action: "createRole", name: "Integrações",
+      permissions: ["settings.manage"] })).status, 200)
+    const restricted = await (await send("manager", staff, { action: "add", login: "ajustes",
+      roleId: await roleByName("Integrações") })).json()
+    const settingsOnly = await login("ajustes", restricted.secret)
+    assert.equal((await send("settings/ai/usage", settingsOnly)).status, 200)
+    assert.equal((await send("settings/ai/reviews", settingsOnly)).status, 403)
+
     // A value moved to another setting or sealed elsewhere cannot be read.
     const row = await db.setting.findUniqueOrThrow({ where: { name: "GOOGLE_MAPS_API_KEY" } })
     await db.setting.create({ data: { name: "WA_RELAY_KEY", value: row.value } })

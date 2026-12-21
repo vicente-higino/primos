@@ -78,6 +78,14 @@ Use one quantity change or whole-line removal per turn. Simple additions can inc
 
 On the server PC, **Gestão → Integrações → OpenAI (simulação)** turns server assistance on or off and sets the estimated limit per São Paulo calendar month. It starts on with US$ 10 and accepts 0,01 through 999,99. Changes apply at once. The browser-only option remains available. PostgreSQL keeps an estimate per message and conversation, catalog and stock version combination. Identical retries count once. No message text is copied to the usage ledger.
 
+#### Reviewing simulated AI usage
+
+Open **Gestão → Integrações → OpenAI (simulação)**. **Atualizar consumo** reloads the current São Paulo month. The dashboard shows analyses, estimated input and output tokens, fictional audio duration, text and audio costs in USD, and the percentage of the saved monthly budget. An on-screen warning appears at 80% and changes at 100%. There are no billed tokens or minutes and no provider calls. The estimate excludes WhatsApp, Action Connect, currency conversion and taxes. **Desligar assistência agora** saves only the off switch on the server PC. It stops new server analyses and applications. Existing drafts and manual ordering remain available.
+
+**Revisar conversas** requires Ver conversas and Ver pedidos e clientes in addition to Gerenciar integrações. Open an entry to compare the original fictional customer message with the suggestion, clarification or pause, its cost, the operator and any recorded application or subsequent manual change to the last applied item set. Checkout cues still require manual review in the guided editor. The review list starts with new events after the migration. Earlier usage counts toward monthly estimates.
+
+Review metadata is visible for 30 days and pruned when the next review is recorded. Original messages are read from the existing simulated inbox on demand. On the server PC, **Remover revisão** deletes only the selected review after confirmation and logs the removal. It does not delete chat history, drafts or budget entries. A repeated preview does not recreate a removed review.
+
 Estimates use one token per three UTF-8 bytes of simulated input and output, and three words per second of fictional audio (maximum 60 seconds). Planning rates are US$0.10 and US$0.50 per million input and output tokens for [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) and US$0.0045 per minute for [GPT-Transcribe](https://developers.openai.com/api/docs/models/gpt-transcribe). Actual prompts, model usage and audio duration will differ. These figures exclude WhatsApp, Action Connect and taxes.
 
 Matching uses Portuguese rules for simple names, quantities and one supported removal per item. Long requests, alternatives and unclear intent need staff review. Payment, contact details and addresses are entered separately.

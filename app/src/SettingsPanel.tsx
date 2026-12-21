@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
+import AiDashboard from "./AiDashboard"
 import { request } from "./api"
 import { settingField, settingGroups, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
 import { Notice } from "./Shell"
@@ -94,6 +95,12 @@ function Group({ group, view, online, update }: {
         })}>Conferir conta</Button>}
       </div>
     </form>
+    {group.id === "ai" && <AiDashboard local={view.local} refresh={view} locked={locked}
+      disable={() => void run(async () => {
+        await send({ PRIMOS_AI_MODE: "off" })
+        setDraft(current => ({ ...current, PRIMOS_AI_MODE: "off" }))
+        return "Assistência desligada."
+      })} />}
     {removing && <Modal aria-labelledby="remove-setting" onCancel={() => setRemoving(undefined)}>
       <div className={reviewContent}>
         <Typography variant="h2" id="remove-setting">Remover {settingField(removing).label}?</Typography>
