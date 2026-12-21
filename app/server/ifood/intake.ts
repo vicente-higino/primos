@@ -6,6 +6,7 @@ import type { NewRestaurantOrder } from "../../src/domain.ts"
 import { changedParts, itemNotes, linkKey, reviewItem, type ItemPick, type MarketDetails, type MarketInbox } from "../../src/marketplace.ts"
 import { prepMinutes } from "../../src/recipes.ts"
 import { kitchenDelay } from "../../src/times.ts"
+import { ticketStations } from "../../src/kitchen.ts"
 import { deliveryPlan } from "../areas.ts"
 import { db } from "../db.ts"
 import { kitchenLoad } from "../load.ts"
@@ -232,7 +233,7 @@ export function accept(id: string, input: { menuVersion: number; revision: numbe
     }
     const plan = await deliveryPlan(tx)
     const { area, minutes } = quote(plan, delivery?.point)
-    const prep = prepMinutes(priced.lines, menu.items) + kitchenDelay(await kitchenLoad(tx), priced.lines.flatMap(l => l.stations))
+    const prep = prepMinutes(priced.lines, menu.items) + kitchenDelay(await kitchenLoad(tx), ticketStations(priced.lines))
     const leave = details.scheduledFor ? Date.parse(details.scheduledFor) - (delivery ? minutes * 60_000 : 0) : 0
     priced.promisedAt = new Date(Math.max(now.getTime() + prep * 60_000, leave)).toISOString()
     const start = leave - prep * 60_000

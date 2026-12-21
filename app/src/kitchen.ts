@@ -1,4 +1,23 @@
-import type { OrderLine, RestaurantOrder, Station } from "./domain.ts"
+import { stations, type OrderLine, type RestaurantOrder, type Station } from "./domain.ts"
+
+type Routed = Pick<OrderLine, "stations" | "parts">
+
+// Sweets, ingredients and instructions that no other station handles. Combos repeat each item's name at Embalagem.
+function packingWork({ stations, parts = [] }: Routed) {
+  return stations.every(s => s === "Packing") || parts.some(p => p.station === "Packing" && (p.amount > 0
+    || !!p.instruction && !parts.some(other => other.station !== "Packing"
+      && other.instruction === p.instruction && other.component === p.component)))
+}
+
+/**
+ * Stations that get a ticket for these lines. Every line may pass through Embalagem, but a station working
+ * alone packs its own items. Embalagem joins only to gather two or more stations or for its own items.
+ */
+export function ticketStations(lines: Routed[]): Station[] {
+  const routed = new Set(lines.flatMap(line => line.stations))
+  const prep = stations.filter(s => s !== "Packing" && routed.has(s))
+  return routed.has("Packing") && (prep.length !== 1 || lines.some(packingWork)) ? [...prep, "Packing"] : prep
+}
 
 /** Keep the sale intact. Kitchen projections exclude units finished before the last edit. */
 export function kitchenLines(lines: OrderLine[], station?: Station): OrderLine[] {

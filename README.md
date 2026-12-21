@@ -300,7 +300,7 @@ The API validates selections, computes the total and saves portions and instruct
 | Drinks | Bebidas |
 | Packaged sweets | Embalagem directly |
 
-All prepared products finish at Embalagem. Routing is inferred from the restaurant's existing stations. Confirm who handles packaged sweets and fry toppings. H2OH uses the displayed R$ 18 total with Limoneto. Large fries include bacon. Free ingredient removals are local conveniences. Confirm in-store prices and repeated extra limits before operational use.
+An order made by a single station is packed there: marking it **Pronto** finishes the order. Orders with two or more stations finish at Embalagem, which gathers everything. Sweets and ingredients assigned to Embalagem also get a ticket there. Routing is inferred from the restaurant's existing stations. Confirm who handles packaged sweets and fry toppings. H2OH uses the displayed R$ 18 total with Limoneto. Large fries include bacon. Free ingredient removals are local conveniences. Confirm in-store prices and repeated extra limits before operational use.
 
 Open **Ingredientes da fila** to see units, grams and portions. A portion is one serving or application when no weight was listed. Pizza portions refer to half of a specific size. Cozinha counts unfinished preparation once per order line across stations. A station filter or KDS limits demand to that station. Embalagem keeps the full contents for checking until packing finishes. Chapa shows individual and total patty counts. Legacy lines without snapshots use estimates when recognized. Free-text notes do not change totals. The live demand display never deducts inventory. Tracked ingredients are posted separately at packing completion.
 
@@ -399,7 +399,7 @@ When upgrading, stop the old API and run `npm run db:generate`, `npm run db:depl
 - Set **Opção padrão** on each product to preselect the included quantity on new items. For example, **Hambúrguer** starts a single with one beef patty and a double with two. Choose **Nenhuma** to require a manual choice. A sold-out default leaves the quantity group empty. Use **− / +** to substitute, mix or add units. Changing the default preserves the choices saved on existing orders.
 - For a double with two included and a maximum of three, a third patty costs the fixed fee. Set the standard option to R$ 0 and premium options to their upgrade price per patty, including the first two. If the base recipe already contains the patties, move them into the option recipes to avoid counting them twice. Review any separate **Carne** add-on so it cannot bypass the group limit.
 - Expand **Receita e destino** to assign an option to a station and enter its ingredient quantities and units. Ingredients can have their own destinations. Removing a routed ingredient removes that work unless the station is still needed elsewhere.
-- **Estações adicionais fixas** always receive a ticket. Selected options, extras and components add destinations as needed. Each station gets one ticket per order. Stations prepare in parallel and Embalagem waits for every other assigned station.
+- **Estações adicionais fixas** always receive a ticket. Selected options, extras and components add destinations as needed. Each station gets one ticket per order. Stations prepare in parallel. Embalagem joins orders with two or more stations and waits for all of them. A combo made entirely by one station skips it.
 
 ### Combos
 
@@ -415,7 +415,7 @@ Run `node --test tests/*.test.ts` in `app/` to check the original listing, choic
 - Manual order entry using the local Primos Lanches catalog.
 - Filters for Chapa, Fritura, Bebidas, Cachorro-quente, Pizza and Embalagem.
 - Per-station ticket start/ready controls, with an order becoming ready only after its required stations finish.
-- Packing stays blocked until every assigned prep station is ready. Packaged sweets can go directly to Packing.
+- Orders from a single station skip Packing. Otherwise Packing stays blocked until every assigned prep station is ready. Packaged sweets can go directly to Packing.
 - Order progression from new to preparing to ready to completed.
 - Elapsed time, promised time, and overdue indicators.
 - Per-browser device credentials, issued by the first staff login. A manager dedicates a screen from the app.

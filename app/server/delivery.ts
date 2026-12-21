@@ -184,8 +184,7 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
       throw new DeliveryError("Escolha outro motoboy disponível.")
     state = "assigned"
   } else if (action === "depart" && job.state === "assigned") {
-    const packing = await tx.stationTask.findUnique({ where: { orderId_station: { orderId, station: "Packing" } } })
-    if (order.status !== "ready" || packing?.status !== "ready") throw new DeliveryError("Aguarde a embalagem.")
+    if (order.status !== "ready") throw new DeliveryError("Aguarde o preparo.")
     if (prepaid && !await fullyPaid(tx, orderId, order.total))
       throw new DeliveryError("Registre o pagamento antes da saída.")
     if (body.changeFloat !== undefined && body.changeFloat !== "") {

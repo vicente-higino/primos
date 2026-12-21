@@ -187,7 +187,7 @@ function DispatchControls({ order, couriers, online, receive, access, correct }:
         error={floatInvalid} hint={floatInvalid && "Use reais e até duas casas decimais."} />}
     {dispatcher && job.state === "assigned" && <Button variant="contained" color="primary" disabled={!packed || (prepaid && !order.paid) || floatInvalid}
       onClick={() => void save({ ...base, action: "depart", ...job.collection === "cash" ? { changeFloat: float } : {} })}>
-      {!packed ? "Aguarda embalagem" : prepaid && !order.paid ? "Aguarda pagamento" : "Registrar saída"}
+      {!packed ? "Aguarda preparo" : prepaid && !order.paid ? "Aguarda pagamento" : "Registrar saída"}
     </Button>}
     {dispatcher && job.state === "dispatched" && !mode && <>
       <Button variant="contained" color="primary" onClick={() => setMode("deliver")}>Registrar entrega</Button>
@@ -242,7 +242,7 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
     <div>
       <b>{states[job.state]}{job.courierId && " · " + name(job.courierId)}</b>
       {left && <p>{gone > 0 ? `Saiu (${gone}\u00a0min)` : "Saiu"}</p>}
-      <p>{waiting.length ? "Aguarda " + waiting.join(", ") : "Embalagem pronta"}</p>
+      <p>{waiting.length ? "Aguarda " + waiting.join(", ") : "Pedido pronto"}</p>
       <p><strong>{money(order.total)}</strong> · {order.onlinePaid ? "Pago no iFood" : order.paid ? "Pago" : order.status === "completed" ? order.receipt ? "Recebido " + money(order.receipt.remaining) : "Estornado"
         : order.receipt ? "Saldo antes da saída · " + money(amountDue(order))
         : job.collection === "prepaid" ? "Pagar antes da saída" : methods[job.collection] + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>

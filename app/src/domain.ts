@@ -86,9 +86,3 @@ export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks"
   /** Already paid (Pix online, or at the counter): recorded as a receipt in the open Caixa shift with the order. */
   payment?: { method: import("./cash.ts").Method; tendered: string }
 }
-
-
-export function stationsForOrder(order: RestaurantOrder): Station[] {
-  const assigned = new Set(order.lines.flatMap((line) => line.stations))
-  return stations.filter((station) => assigned.has(station))
-}

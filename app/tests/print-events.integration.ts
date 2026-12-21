@@ -16,7 +16,7 @@ test("order changes commit their station slips and receipts exactly once", { ski
     const orderId = order.id
     const list = () => db.printJob.findMany({ where: { orderId }, orderBy: { id: "asc" } })
     const initial = await list()
-    assert.deepEqual(initial.map(j => [j.kind, j.station, j.printerId]), [["kitchen", "Grill", grill.id], ["kitchen", "Packing", 1]])
+    assert.deepEqual(initial.map(j => [j.kind, j.station, j.printerId]), [["kitchen", "Grill", grill.id]])
     for (const job of initial) {
       assert.match(job.content, /Separar/)
       assert.doesNotMatch(job.content, /Cliente reservado|R\$/)
@@ -30,12 +30,12 @@ test("order changes commit their station slips and receipts exactly once", { ski
     await correctOrder(edit, audit, true, await sale(2))
     await assert.rejects(correctOrder(edit, audit, true, await sale(2)))
     const extra = (await list()).filter(j => j.kind === "addition")
-    assert.equal(extra.length, 2)
+    assert.equal(extra.length, 1)
     assert.match(extra[0].content, /1x /)
     assert.doesNotMatch(extra[0].content, /2x /)
     await correctOrder({ ...edit, revision: 1, action: "cancel", shiftId: 1, confirmed: true }, audit, true)
     const final = await list()
-    assert.equal(final.filter(j => j.kind === "cancel").length, 2)
+    assert.equal(final.filter(j => j.kind === "cancel").length, 1)
     assert.equal(final.filter(j => j.kind === "refund").length, 1)
     assert.ok("error" in await changeOrder(orderId, { station: "Grill", status: "preparing" }, audit, 2))
     assert.equal((await list()).length, final.length)
@@ -51,7 +51,7 @@ test("order changes commit their station slips and receipts exactly once", { ski
     const revised = await saveOrder(await sale(3), audit, false)
     await correctOrder({ ...edit, orderId: revised.id, paymentId: null }, audit, true, await sale(1))
     const changed = await db.printJob.findMany({ where: { orderId: revised.id } })
-    assert.equal(changed.filter(j => j.kind === "correction").length, 2)
+    assert.equal(changed.filter(j => j.kind === "correction").length, 1)
     for (const j of changed.filter(j => j.kind === "correction")) {
       assert.match(j.content, /SUBSTITUI/)
       assert.match(j.content, /1x /)

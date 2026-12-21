@@ -145,7 +145,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         {itemsChanged && initial.warnings.length > 0 && history}
         {itemsChanged && order.status === "preparing" && <p role="alert">As estações afetadas vão conferir o preparo novamente.</p>}
         {itemsChanged && order.status === "ready" && <p role="alert">{additions
-          ? "Só os itens acrescentados vão para a cozinha e a embalagem."
+          ? "Só os itens acrescentados vão para a cozinha."
           : "O pedido voltará ao preparo."}</p>}
         {!itemsChanged && <small className="text-muted">Itens e preparo mantidos.</small>}
         {delay > 0 && <p role="status">Novos itens · prazo {clockTime(promised)} → {clockTime(promised + delay)}

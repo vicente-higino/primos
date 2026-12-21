@@ -35,6 +35,7 @@ import { ApiError, logout, advanceOrder as advanceOrderRequest, createOrder as c
 import { MenuPicker } from "./MenuPicker"
 import { available, draftTotal, prepMinutes, previewLine, type Draft } from "./recipes"
 import { kitchenDelay } from "./times"
+import { ticketStations } from "./kitchen"
 import type { NewRestaurantOrder, RestaurantOrder } from "./domain"
 import LiveProvider from "./LiveProvider"
 import { useLive } from "./live"
@@ -281,7 +282,7 @@ function Workspace() {
   const issue = shipping ? placeIssue(delivery) || areaIssue(plan,delivery) || rememberIssue : ""
   const paymentIssue = shipping ? unpaidChoice || collectionIssue(delivery, subtotal) : ""
   // Preview of the server's rule: Preparo plus the open work at the busiest station on the order's route, capped.
-  const busy = kitchenDelay(load, draft.flatMap(line => { try { return previewLine(line, items).stations } catch { return [] } }))
+  const busy = kitchenDelay(load, ticketStations(draft.flatMap(line => { try { return [previewLine(line, items)] } catch { return [] } })))
   const prep = prepMinutes(draft, items) + busy
   const arrival = Math.round((arrivalTime(clock + prep * 60000, delivery.minutes, clock).getTime() - clock) / 60000)
   const area = plan.areas.find(a => a.id === delivery.areaId)?.name ?? "Padrão da loja"

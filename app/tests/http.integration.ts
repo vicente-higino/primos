@@ -87,7 +87,7 @@ test("listener contracts, terminal isolation, concurrent writes and SSE", { skip
     const snapshot = await (await fetch(other + "/api/queue", { headers: grill })).json()
     assert.ok(snapshot.orders.some((row: { id: string; customer: string }) => row.id === order.id && row.customer === ""))
     const patch = (station: string, revision = 0) => api("orders/" + order.id + "/stations/" + station, staff, { status: "preparing", revision }, "PATCH")
-    assert.equal((await patch("Packing")).status, 409)
+    assert.equal((await patch("Packing")).status, 404)
     assert.equal((await patch("Grill", 1)).status, 409)
     const pay = () => api("cash", staff, { action: "pay", method: "pix", shiftId: 1, orderId: order.id })
     const concurrent = await Promise.all([patch("Grill"), patch("Grill"), pay(), pay()])

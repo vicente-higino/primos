@@ -81,12 +81,15 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
       tickets.push({ ...base, kind: "cancel", lines: ["CANCELADO · NÃO PREPARAR", "Revisão " + revision] })
       continue
     }
-    const next = order.lines.filter(l => l.stations.includes(station))
+    // Lines keep Embalagem in their route even when the order has no packing ticket.
+    const items = (from: RestaurantOrder) => from.stationTasks.some(t => t.station === station)
+      ? from.lines.filter(l => l.stations.includes(station)) : []
+    const next = items(order)
     if (!before) {
       tickets.push({ ...base, kind: "kitchen", lines: [...header(order), ...itemLines(next, station)] })
       continue
     }
-    const old = before.lines.filter(l => l.stations.includes(station))
+    const old = items(before)
     const added = difference(next, old)
     const removed = difference(old, next)
     if (!removed.length && added.length && order.notes === before.notes) {

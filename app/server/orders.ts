@@ -22,7 +22,7 @@ import { phoneKey } from "../src/customers.ts"
 import { rememberCustomer } from "./customers.ts"
 import { learn, partsOf } from "./entrances.ts"
 import { kitchenLoad } from "./load.ts"
-import { kitchenLines } from "../src/kitchen.ts"
+import { kitchenLines, ticketStations } from "../src/kitchen.ts"
 import { kitchenDelay } from "../src/times.ts"
 import type { Access } from "../src/permissions.ts"
 
@@ -192,7 +192,6 @@ export async function stationQueue(station: Station) {
 
 export async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?: Audit) {
   const { id, customer, orderType, source, status, total } = order
-  const routed = new Set(order.lines.flatMap(line => line.stations))
   return present(await tx.order.create({
     data: {
       id, chatMessageId: order.chatMessageId, preferredMethod: order.preferredMethod, customer, notes: order.notes?.trim() || null, customerId: order.customerId, contactPhone: order.contactPhone, orderType, source, status, total, number, menuVersion: order.menuVersion,
@@ -200,7 +199,7 @@ export async function insert(tx: Tx, order: NewRestaurantOrder, number: string, 
       lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts, productId, changes }, position) =>
         ({ id, name, notes, quantity, stations, position, productId, choices: changes, ...(parts ? { parts } : {}) })) },
       events: { create: { ...audit, toStatus: status } },
-      stationTasks: { create: stations.filter(s => routed.has(s)).map(station => {
+      stationTasks: { create: ticketStations(order.lines).map(station => {
         const initial: StationTaskStatus = status === "ready" || status === "completed" ? "ready"
           : status === "preparing" && station !== "Packing" ? "preparing" : "pending"
         return { station, status: initial, events: { create: { ...audit, toStatus: initial } } }
@@ -294,7 +293,7 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       throw new MenuInvalid("Produto indisponível ou personalização inválida.")
     }
     // The published Preparo times and the open work at the order's stations set the deadline; the client's value is only its preview.
-    const busy = kitchenDelay(await kitchenLoad(tx), priced.lines.flatMap(line => line.stations))
+    const busy = kitchenDelay(await kitchenLoad(tx), ticketStations(priced.lines))
     priced.promisedAt = new Date(Date.parse(order.createdAt) + (prepMinutes(order.lines, menu.items) + busy) * 60_000).toISOString()
     const delivery = deliveryData(priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
     if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
@@ -424,11 +423,14 @@ function samePortion(a: OrderLine, b: OrderLine) {
 async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: RestaurantOrder["lines"], audit: Operator) {
   const tickets = await tx.stationTask.findMany({ where: { orderId } })
   const prepared: Partial<Record<Station, number>>[] = lines.map(() => ({}))
+  const routed = ticketStations(lines)
+  let open = false
   for (const station of stations) {
     const old = tickets.find(t => t.station === station)
     const work = (items: RestaurantOrder["lines"]) => items.filter(l => l.stations.includes(station))
       .map(l => [l.productId, l.name, l.quantity, l.notes, l.parts])
-    const next = work(lines)
+    // Packing comes last. It also checks an edit that leaves no other ticket open, so the order can still finish.
+    const next = routed.includes(station) || (station === "Packing" && !open) ? work(lines) : []
     if (!next.length) {
       if (old?.active) await tx.stationTask.update({ where: { orderId_station: { orderId, station } }, data: { active: false } })
       continue
@@ -450,7 +452,11 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
       }
       if (done) prepared[index][station] = done
     }
-    if (old?.active && isDeepStrictEqual(work(before.lines), next) && station !== "Packing") continue
+    if (old?.active && isDeepStrictEqual(work(before.lines), next) && station !== "Packing") {
+      open ||= old.status !== "ready"
+      continue
+    }
+    open = true
     const data = { active: true, status: "pending" as const,
       events: { create: { ...audit, fromStatus: old?.status, toStatus: "pending" as const } } }
     await tx.stationTask.upsert({ where: { orderId_station: { orderId, station } }, update: data, create: { orderId, station, ...data } })

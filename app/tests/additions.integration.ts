@@ -41,7 +41,7 @@ test("paid additions reopen only outstanding work and collect each difference on
     assert.equal(revised.status, "preparing")
     assert.equal(amountDue(revised), unit)
     assert.equal(revised.receipt!.id, initial.id)
-    assert.ok("error" in await changeOrder(orderId, { station: "Packing", status: "preparing" }, audit, 1))
+    assert.deepEqual(revised.stationTasks.map(t => t.station), ["Grill"])
     await prepare(1)
     assert.ok("error" in await changeOrder(orderId, { status: "completed" }, audit, 1))
     await assert.rejects(pay(1, "card", unit * 2))
@@ -94,7 +94,8 @@ test("paid additions reopen only outstanding work and collect each difference on
     assert.ok(!(await stationQueue("Grill")).some(o => o.id === secondId))
     for (const station of ["Drinks", "Packing"] as const) {
       const ticket = (await stationQueue(station)).find(o => o.id === secondId)!
-      assert.deepEqual(ticket.lines.map(l => l.name), [drink.name])
+      // Embalagem now gathers two stations, so it also checks the burger the grill had packed alone.
+      assert.deepEqual(ticket.lines.map(l => l.name), station === "Packing" ? [second.lines[0].name, drink.name] : [drink.name])
     }
     const collect = { action: "pay", shiftId: 2, method: "card", orderId: secondId, revision: 1, expectedDueCents: Math.round(extra * 100) }
     await recordCash(collect, manager, audit.deviceId)

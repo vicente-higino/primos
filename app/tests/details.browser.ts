@@ -45,7 +45,7 @@ await browserTest(async ({screen,button,fit}) => {
   await fit(phone,"details-phone")
   await save(phone)
   await job.getByText("Pix na entrega",{exact:false}).waitFor()
-  await job.getByText("Embalagem pronta").waitFor()
+  await job.getByText("Pedido pronto").waitFor()
   await phone.reload()
   for (const text of ["Cliente teste","Rua B, 22","21900000000","Portão verde","28,50"]) await job.getByText(text,{exact:false}).first().waitFor()
   const saved = await db.delivery.findUniqueOrThrow({where:{orderId:order.id}})

@@ -92,7 +92,7 @@ test("24 orders from opening float through courier settlement and counted close"
         await advance("Drinks")
         await expect(ticket("Embalagem").getByRole("button", { name: "Iniciar preparo" })).toBeEnabled()
       } else await Promise.all(stations.map(advance))
-      await advance("Packing")
+      if (order.stationTasks.some(task => task.station === "Packing")) await advance("Packing")
     }
     const pay = { action: "pay", shiftId: 1, orderId, method: (["pix", "cash", "card"] as const)[i % 3],
       ...(i % 3 === 1 && { tendered: "500" }) }
@@ -167,8 +167,8 @@ test("24 orders from opening float through courier settlement and counted close"
   expect(jobs.every(job => ["captured", "obsolete"].includes(job.status))).toBe(true)
   const count = (label: string) => jobs.filter(job => job.label.startsWith(label))
   expect(count("Comanda")).toHaveLength(orders.reduce((sum, row) => sum + row.stationTasks.length, 0))
-  expect(count("Acréscimo")).toHaveLength(2)
-  expect(count("Cancelamento")).toHaveLength(2)
+  expect(count("Acréscimo")).toHaveLength(1)
+  expect(count("Cancelamento")).toHaveLength(1)
   expect(count("Comprovante")).toHaveLength(25)
   expect(count("Conferência")).toHaveLength(24)
   expect(count("Saída")).toHaveLength(6)

@@ -1,9 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { kitchenQueue } from "../src/kitchen.ts"
+import { kitchenQueue, ticketStations } from "../src/kitchen.ts"
 import { demand } from "../src/recipes.ts"
 import { timeUntil } from "../src/ticketLabels.ts"
-import type { RestaurantOrder } from "../src/domain.ts"
+import type { OrderLine, RestaurantOrder } from "../src/domain.ts"
 
 const order: RestaurantOrder = {
   id: "one", number: "1", customer: "", source: "Counter", orderType: "Pickup", total: 20,
@@ -30,4 +30,22 @@ test("finished prep unlocks packing without double counting ingredients", () => 
   assert.deepEqual(demand([packedNext], "Grill"), [])
   assert.deepEqual(demand([packedNext], "Packing"), demand([order]))
   assert.deepEqual(demand([{ ...order, status: "ready" }]), [])
+})
+
+test("packing joins only to gather stations or for its own items", () => {
+  type Line = Pick<OrderLine, "stations" | "parts">
+  const burger: Line = order.lines[0]
+  const drink: Line = { stations: ["Drinks", "Packing"], parts: [{ name: "Lata", station: "Drinks", unit: "un", amount: 1 }] }
+  const sweet: Line = { stations: ["Packing"], parts: [{ name: "Halls", station: "Packing", unit: "un", amount: 1 }] }
+  assert.deepEqual(ticketStations([burger, burger]), ["Grill"])
+  assert.deepEqual(ticketStations([burger, drink]), ["Grill", "Drinks", "Packing"])
+  assert.deepEqual(ticketStations([sweet]), ["Packing"])
+  assert.deepEqual(ticketStations([burger, sweet]), ["Grill", "Packing"])
+  // A combo repeats its items at Embalagem. Only a choice shown nowhere else needs a ticket there.
+  const names = (["Grill", "Packing"] as const).map(station =>
+    ({ name: "X-tudo", station, unit: "un" as const, amount: 0, component: "x", instruction: "1× X-tudo" }))
+  const combo: Line = { stations: ["Packing", "Grill"], parts: [...names, ...burger.parts!] }
+  assert.deepEqual(ticketStations([combo]), ["Grill"])
+  assert.deepEqual(ticketStations([{ ...combo, parts: [...combo.parts!,
+    { name: "Com talher", station: "Packing", unit: "un", amount: 0, instruction: "Com talher" }] }]), ["Grill", "Packing"])
 })
