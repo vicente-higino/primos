@@ -16,7 +16,7 @@ import type { Product, MenuItem } from "../src/catalog.ts"
 import { additionalLines, correctedDeadline, prepare, prepMinutes, withRemovals, type Part } from "../src/recipes.ts"
 import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
-import { stations, type NewRestaurantOrder, type OrderLine, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
+import type { NewRestaurantOrder, OrderLine, OrderStatus, RestaurantOrder, Station, StationTaskStatus } from "../src/domain.ts"
 import { db } from "./db.ts"
 import { phoneKey } from "../src/customers.ts"
 import { rememberCustomer } from "./customers.ts"
@@ -36,7 +36,7 @@ type Tx = Prisma.TransactionClient
 const include = {
   marketplace: { select: { displayId: true, state: true } },
   lines: { orderBy: { position: "asc" } },
-  stationTasks: { where: { active: true }, select: { station: true, status: true }, orderBy: { station: "asc" } },
+  stationTasks: { where: { active: true }, select: { station: true, status: true }, orderBy: { stationInfo: { position: "asc" } } },
 } satisfies Prisma.OrderInclude
 
 function isPart(value: Prisma.JsonValue): value is Part {
@@ -46,7 +46,7 @@ function isPart(value: Prisma.JsonValue): value is Part {
     && (value.unit === "g" || value.unit === "ml" || value.unit === "un" || value.unit === "porção")
     && (value.component === undefined || typeof value.component === "string")
     && (value.instruction === undefined || typeof value.instruction === "string")
-    && stations.some(s => s === value.station)
+    && typeof value.station === "string"
     && (value.change === undefined || value.change === "add" || value.change === "remove" || value.change === "extra")
 }
 
@@ -425,7 +425,9 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
   const prepared: Partial<Record<Station, number>>[] = lines.map(() => ({}))
   const routed = ticketStations(lines)
   let open = false
-  for (const station of stations) {
+  const affected = new Set([...tickets.map(t => t.station), ...routed])
+  affected.delete("Packing")
+  for (const station of [...affected, "Packing"]) {
     const old = tickets.find(t => t.station === station)
     const work = (items: RestaurantOrder["lines"]) => items.filter(l => l.stations.includes(station))
       .map(l => [l.productId, l.name, l.quantity, l.notes, l.parts])

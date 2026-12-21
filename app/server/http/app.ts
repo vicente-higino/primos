@@ -35,6 +35,7 @@ import { registerPrinters } from "./printers.ts"
 import { registerQueue } from "./queue.ts"
 import { registerSettings } from "./settings.ts"
 import { registerSettlement } from "./settlement.ts"
+import { registerStations } from "./stations.ts"
 
 export function jsonHeaders(tls: boolean) {
   return {
@@ -143,6 +144,7 @@ export function createApp(options: {
   }
   registerOrders(app, options.demo)
   registerSettlement(app)
+  registerStations(app)
   registerPrinters(app)
   registerPrintAgents(app)
   registerManagement(app, options.demo)

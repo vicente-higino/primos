@@ -1,9 +1,8 @@
 import type { Delivery, DeliveryInput } from "./delivery.ts"
 import type { Choices, Part } from "./recipes.ts"
 
-export const stations = ["Grill", "Fryer", "Drinks", "HotDog", "Pizza", "Packing"] as const
-
-export type Station = (typeof stations)[number]
+/** Identity of a kitchen station. Names, order and archiving live in the Station table; see stations.ts. */
+export type Station = string
 export type OrderSource = "Counter" | "WhatsApp" | "iFood" | "Kiosk" | "Phone"
 export type OrderStatus = "new" | "preparing" | "ready" | "completed"
 export type StationTaskStatus = "pending" | "preparing" | "ready"

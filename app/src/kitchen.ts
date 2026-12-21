@@ -1,4 +1,4 @@
-import { stations, type OrderLine, type RestaurantOrder, type Station } from "./domain.ts"
+import type { OrderLine, RestaurantOrder, Station } from "./domain.ts"
 
 type Routed = Pick<OrderLine, "stations" | "parts">
 
@@ -15,7 +15,7 @@ function packingWork({ stations, parts = [] }: Routed) {
  */
 export function ticketStations(lines: Routed[]): Station[] {
   const routed = new Set(lines.flatMap(line => line.stations))
-  const prep = stations.filter(s => s !== "Packing" && routed.has(s))
+  const prep = [...routed].filter(s => s !== "Packing")
   return routed.has("Packing") && (prep.length !== 1 || lines.some(packingWork)) ? [...prep, "Packing"] : prep
 }
 

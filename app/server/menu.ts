@@ -4,7 +4,7 @@ import type { Prisma } from "../generated/prisma/client.ts"
 import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group } from "../src/catalog.ts"
 import { ingredientKey } from "../src/stock.ts"
 import { allowsDefault, linkedRules } from "../src/groupRules.ts"
-import { stations, type OrderSource, type Station } from "../src/domain.ts"
+import type { OrderSource, Station } from "../src/domain.ts"
 import { db } from "./db.ts"
 
 export class MenuConflict extends Error {}
@@ -291,10 +291,9 @@ function bounded(value: unknown, low: number, high: number) {
   return value
 }
 
-function destination(value: unknown): Station {
-  const station = stations.find(s => s === value)
-  check(station, "Estação inválida.")
-  return station
+function destination(value: unknown, allowed: Set<Station>): Station {
+  check(typeof value === "string" && allowed.has(value), "Estação arquivada ou inexistente. Escolha outra.")
+  return value
 }
 
 function list(value: unknown, max: number): unknown[] {
@@ -307,7 +306,7 @@ function unique(values: string[]) {
 }
 
 /** `removals`: option and add-on recipes may mark parts removable; base recipes use the product's list instead. */
-function recipe(input: unknown, primary: Station, removals = false) {
+function recipe(input: unknown, primary: Station, allowed: Set<Station>, removals = false) {
   const parts = list(input, 80).map((raw): Portion => {
     check(record(raw), "Ingrediente inválido.")
     const { unit, amount } = raw
@@ -317,7 +316,7 @@ function recipe(input: unknown, primary: Station, removals = false) {
     check(ingredientId === undefined || (typeof ingredientId === "number" && Number.isInteger(ingredientId) && ingredientId > 0),
       "Ingrediente inválido.")
     check(raw.removable === undefined || typeof raw.removable === "boolean", "Ingrediente inválido.")
-    return { ...(ingredientId === undefined ? {} : { ingredientId }), name: text(raw.name), station: destination(raw.station ?? primary), amount, unit,
+    return { ...(ingredientId === undefined ? {} : { ingredientId }), name: text(raw.name), station: destination(raw.station ?? primary, allowed), amount, unit,
       ...(removals && raw.removable === true ? { removable: true } : {}) }
   })
   unique(parts.map(part => part.name))
@@ -339,10 +338,10 @@ function lendableExtras(others: MenuItem[], linkId: string) {
     .flatMap(item => item.extras.flatMap(o => o.id ? [o.id] : [])))
 }
 
-function updateProduct(input: Record<string, unknown>, previous: MenuItem | undefined, others: MenuItem[]): MenuItem {
+function updateProduct(input: Record<string, unknown>, previous: MenuItem | undefined, others: MenuItem[], allowed: Set<Station>): MenuItem {
   const name = text(input.name)
   const category = text(input.category)
-  const station = destination(input.station)
+  const station = destination(input.station, allowed)
   const availability = input.availability
   check(availability === "active" || availability === "soldOut" || availability === "archived", "Disponibilidade inválida.")
   const minutes = input.minutes
@@ -354,7 +353,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
     if (input.prices[source] !== undefined) prices[source] = price(input.prices[source])
   }
   const item = previous ?? identify({ name, category, station, base: 0, groups: [], parts: [], removable: [], limit: 0, extras: [] })
-  const parts = recipe(input.parts, station)
+  const parts = recipe(input.parts, station, allowed)
   const removable = list(input.removable ?? [], 80).map(text)
   check(removable.every(label => parts.some(p => p.name === label)), "Retirada sem ingrediente correspondente.")
   const ids = new Set([...item.extras, ...item.groups.flatMap(g => g.options)].map(o => o.id))
@@ -368,8 +367,8 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
       seen.add(id)
       const override = record(input.optionPrices) ? input.optionPrices[id] : undefined
       return { id, label: text(raw.label), price: price(override ?? raw.price),
-        ...(raw.station !== undefined ? { station: destination(raw.station) } : {}),
-        parts: recipe(raw.parts, station, true) }
+        ...(raw.station !== undefined ? { station: destination(raw.station, allowed) } : {}),
+        parts: recipe(raw.parts, station, allowed, true) }
     })
     unique(parsed.map(o => o.label))
     return parsed
@@ -408,7 +407,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
   const halfExtras = input.halfExtras === undefined ? usesHalves(item) : input.halfExtras
   check(typeof halfExtras === "boolean", "Formato de adicionais inválido.")
   const limit = extras.length ? bounded(input.limit ?? item.limit, 1, 30) : 0
-  const routes = list(input.routes ?? [], stations.length).map(destination)
+  const routes = list(input.routes ?? [], allowed.size).map(value => destination(value, allowed))
   unique(routes)
   const components = list(input.components ?? [], 20).map(raw => {
     check(record(raw), "Componente inválido.")
@@ -484,8 +483,9 @@ export async function publish(input: unknown, deviceId: string) {
     const { version, items } = await currentMenu(tx)
     if (input.version !== version) throw new MenuConflict()
     const previous = items.find(item => item.id === product.id)
+    const allowed = new Set((await tx.station.findMany({ where: { archivedAt: null }, select: { id: true } })).map(s => s.id))
     check(product.id === undefined || previous, "Produto não encontrado.")
-    const next = (await resolveIngredients(tx, [updateProduct(product, previous, items.filter(item => item !== previous))]))[0]
+    const next = (await resolveIngredients(tx, [updateProduct(product, previous, items.filter(item => item !== previous), allowed)]))[0]
     // Names that differ only in case or accents resolve to the same catalog ingredient.
     for (const list of lists(next)) unique(list.map(p => String(p.ingredientId)))
     check(!items.some(item => item !== previous && item.name.toLowerCase() === next.name.toLowerCase()), "Nome de produto já utilizado.")

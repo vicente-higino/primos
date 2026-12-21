@@ -1,4 +1,4 @@
-import type { Station, OrderSource, RestaurantOrder } from "./domain.ts"
+import type { OrderSource, RestaurantOrder } from "./domain.ts"
 
 export function elapsedMinutes(date: string, clock: number): number {
   return Math.max(0, Math.floor((clock - new Date(date).getTime()) / 60_000))
@@ -19,11 +19,6 @@ const menuLabels = new Map([
 
 export function menuLabel(name: string) {
   return menuLabels.get(name) ?? name
-}
-
-export const stationNames: Record<Station, string> = {
-  Grill: "Chapa", Fryer: "Fritura", Drinks: "Bebidas",
-  HotDog: "Cachorro-quente", Pizza: "Pizza", Packing: "Embalagem",
 }
 
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })

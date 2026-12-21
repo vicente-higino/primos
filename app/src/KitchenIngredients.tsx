@@ -10,7 +10,7 @@ import { amountText, demandKey, pinnedFor, relevantTo, type IngredientList } fro
 import { demand } from "./recipes"
 import { normalize } from "./search"
 import { availabilityChoices } from "./styles"
-import { stationNames } from "./ticketLabels"
+import { useStations } from "./useStations"
 import { ChoiceGroup, FilterButton, FilterGroup, Modal } from "./ui"
 
 type Props = {
@@ -64,6 +64,7 @@ export default function KitchenIngredients(props: Props) {
 
 /** Queue totals, summary picks and Disponível / Esgotado for one station, in one list. */
 function IngredientsDialog({ orders, station, online, ingredients: { list, setList }, canEdit, close }: Props & { close: () => void }) {
+  const { stationName } = useStations()
   const [search, setSearch] = useState("")
   const [busy, setBusy] = useState<number | null>(null)
   const [failure, setFailure] = useState<{ id: number; message: string } | null>(null)
@@ -103,7 +104,7 @@ function IngredientsDialog({ orders, station, online, ingredients: { list, setLi
   return <Modal variant="panel" aria-labelledby="kitchen-ingredients-title" onCancel={close}
     className="h-[min(820px,var(--visible-height,100dvh))] max-h-[var(--visible-height,100dvh)] w-[min(720px,100vw)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden open:grid">
     <header className={`${bar} border-b`}>
-      <Typography variant="h2" id="kitchen-ingredients-title">Ingredientes · {station ? stationNames[station] : "Todas"}</Typography>
+      <Typography variant="h2" id="kitchen-ingredients-title">Ingredientes · {station ? stationName(station) : "Todas"}</Typography>
       <Button type="button" className="min-h-12" onClick={close}>Fechar</Button>
     </header>
     <div className="grid gap-3 px-4 pt-3">

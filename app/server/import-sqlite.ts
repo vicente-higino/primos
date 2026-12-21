@@ -1,8 +1,11 @@
 import { DatabaseSync } from "node:sqlite"
 import { resolve } from "node:path"
 import { db } from "./db.ts"
-import { OrderStatus, TaskStatus, Station, Source } from "../generated/prisma/enums.ts"
+import { OrderStatus, TaskStatus, Source } from "../generated/prisma/enums.ts"
 import { Prisma } from "../generated/prisma/client.ts"
+import { defaultStations } from "../src/stations.ts"
+
+const Station = Object.fromEntries(defaultStations.map(s => [s.id, s.id]))
 
 function text(value: unknown) {
   if (typeof value !== "string") throw new Error("Expected text in SQLite")

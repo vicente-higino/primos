@@ -1,6 +1,5 @@
 import { Prisma, type Ingredient } from "../generated/prisma/client.ts"
 import type { OrderLine, Station } from "../src/domain.ts"
-import { stationNames } from "../src/ticketLabels.ts"
 import { neededOf, refTargets, requirements, stockRefs, withAvailability, type MovementKind, type Unit } from "../src/stock.ts"
 import { currentMenu, MenuInvalid } from "./menu.ts"
 import type { IngredientEntry } from "../src/catalog.ts"
@@ -65,10 +64,12 @@ export async function setIngredientHighlight(id: number, station: Station, highl
     const row = await tx.ingredient.findUnique({where:{id}})
     if (!row || row.mergedIntoId !== null) throw new MenuInvalid("Ingrediente não encontrado.")
     if (row.highlightStations.includes(station) === highlighted) return
+    const info = await tx.station.findUnique({where:{id:station}})
+    if (!info || (highlighted && info.archivedAt)) throw new MenuInvalid("Estação arquivada ou inexistente.")
     const highlightStations = highlighted ? [...row.highlightStations,station] : row.highlightStations.filter(s => s !== station)
     await tx.ingredient.update({where:{id},data:{highlightStations,version:{increment:1}}})
     await tx.managementEvent.create({data:{actor:audit.actor ?? "Tela da cozinha",deviceId:audit.deviceId,
-      action:highlighted ? "Ingrediente no resumo da fila" : "Ingrediente fora do resumo da fila",target:row.name,detail:stationNames[station]}})
+      action:highlighted ? "Ingrediente no resumo da fila" : "Ingrediente fora do resumo da fila",target:row.name,detail:info.name}})
     // Not a stock change, but kitchen screens reload their ingredient list when the stock version moves.
     await bumpStock(tx)
   })

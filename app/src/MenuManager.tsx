@@ -11,7 +11,7 @@ import { publishProduct } from "./api"
 import type { Menu, MenuItem, Portion, Option } from "./catalog"
 import type { OrderSource, Station } from "./domain"
 import { available, minimumCharge } from "./recipes"
-import { stationNames } from "./ticketLabels"
+import { useStations } from "./useStations"
 import MeasuredHint from "./MeasuredHint"
 import { useMeasuredTimes } from "./measuredTimes"
 import { doubtfulBursts } from "./times"
@@ -28,9 +28,9 @@ const tabs = ["Produtos", "Grupos", "Ingredientes"] as const
 const channels: Record<OrderSource, string> = {
   Counter: "Balcão", Kiosk: "Totem", iFood: "iFood", WhatsApp: "WhatsApp", Phone: "Telefone",
 }
-const blank = (): MenuItem => ({
-  id: "", name: "", category: "", station: "Grill", base: 0, minutes: null,
-  prices: {}, availability: "active", parts: [{ name: "", amount: 1, unit: "un", station: "Grill" }], groups: [], extras: [], limit: 0, removable: [],
+const blank = (station: Station): MenuItem => ({
+  id: "", name: "", category: "", station, base: 0, minutes: null,
+  prices: {}, availability: "active", parts: [{ name: "", amount: 1, unit: "un", station }], groups: [], extras: [], limit: 0, removable: [],
 })
 
 
@@ -160,6 +160,7 @@ const plainTap = "-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md 
 type Pending = { id: string; availability: MenuItem["availability"]; version?: number }
 
 export default function MenuManager({ menu }: { menu: Menu }) {
+  const { stations, stationName } = useStations()
   const { online } = useLive()
   const [edit, setEdit] = useState<Edit | null>(null)
   const [tab, setTab] = useState<typeof tabs[number]>("Produtos")
@@ -183,14 +184,14 @@ export default function MenuManager({ menu }: { menu: Menu }) {
   const [category, setCategory] = useState("")
   const categories = [...new Set(menu.items.map(item => item.category))]
   const terms = searchTerms(search)
-  const results = menu.items.filter(item => (!category || category === item.category) && matchesProduct(item, menu.items, terms))
+  const results = menu.items.filter(item => (!category || category === item.category) && matchesProduct(item, menu.items, terms, stationName))
   return <main className="mx-auto my-7 w-[min(92%,1100px)] max-[660px]:mt-[18px]">
     <PageHeading title="Cardápio" className="max-[660px]:[&_h1]:basis-full">
       {tab === "Produtos" && <>
         <Button type="button" disabled={!online} onClick={() => setEdit({
-          item: { ...blank(), category: "Combos", station: "Packing", parts: [], components: [] }, version: menu.version,
+          item: { ...blank("Packing"), category: "Combos", parts: [], components: [] }, version: menu.version,
         })}>Novo combo</Button>
-        <Button variant="contained" color="primary" disabled={!online} onClick={() => setEdit({ item: blank(), version: menu.version })}>Novo produto</Button>
+        <Button variant="contained" color="primary" disabled={!online} onClick={() => setEdit({ item: blank(stations[0]), version: menu.version })}>Novo produto</Button>
       </>}
     </PageHeading>
     <FilterGroup label="Cardápio" className="mb-4">
@@ -215,7 +216,7 @@ export default function MenuManager({ menu }: { menu: Menu }) {
       return <article key={item.id} className="grid grid-cols-[minmax(0,1fr)_minmax(270px,330px)_110px_auto] items-center gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[900px]:grid-cols-[minmax(0,1fr)_auto_auto] max-[660px]:gap-2 max-[660px]:px-1 max-[660px]:py-3">
         {/* Name and price are larger targets for the same action as Editar, which stays the keyboard stop. */}
         <button type="button" tabIndex={-1} disabled={!online} onClick={open} className={`${plainTap} text-left font-semibold`}>{item.name}
-          <small className="block font-normal text-muted">{item.category} · {stationNames[item.station]}{item.minutes !== null && " · " + item.minutes + " min"}</small>
+          <small className="block font-normal text-muted">{item.category} · {stationName(item.station)}{item.minutes !== null && " · " + item.minutes + " min"}</small>
           {warning && <small className="block font-semibold text-danger">{warning}</small>}
           {(() => { const hits = productHits(item, terms); return hits.length > 0 &&
             <small className="block font-semibold text-ok">Encontrado em: {hits.slice(0, 4).join(", ")}{hits.length > 4 && " e mais " + (hits.length - 4)}</small> })()}

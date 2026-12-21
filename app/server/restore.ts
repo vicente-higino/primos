@@ -11,6 +11,7 @@ import { ensureMenu } from "./menu.ts"
 import { sendOutside } from "./outside.ts"
 import { appDirectory } from "./paths.ts"
 import { adoptSettings } from "./settings.ts"
+import { activeStations } from "./stations.ts"
 
 let working = false
 /** One copy, import or restore at a time. */
@@ -130,7 +131,9 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
     try {
       if (included().some(migration => !copy.migrations.includes(migration))) await migrate()
       await db.$transaction(async tx => {
-        await tx.device.createMany({ data: devices })
+        // A screen dedicated to a station the copy does not have, or has archived, is set up again.
+        const stations = await activeStations(tx)
+        await tx.device.createMany({ data: devices.filter(d => !d.station || stations.has(d.station)) })
         for (const { id, name, tokenHash, codeHash, codeExpiresAt } of agents)
           await tx.printAgent.updateMany({ where: { id, name }, data: { tokenHash, codeHash, codeExpiresAt } })
         if (existsSync(keyBeside(file))) await adoptSettings(tx, readFileSync(keyBeside(file)))

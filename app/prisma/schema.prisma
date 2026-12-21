@@ -24,13 +24,16 @@ enum Source {
   Phone
 }
 
-enum Station {
-  Grill
-  Fryer
-  Drinks
-  HotDog
-  Pizza
-  Packing
+// Kitchen stations, edited in Gestão → Estações. Rows are archived, never deleted: tickets and recipes keep their IDs.
+model Station {
+  id String @id
+  name String
+  // Embalagem ("Packing") always sorts last.
+  position Int
+  archivedAt DateTime? @db.Timestamptz(3)
+  version Int @default(0)
+  tasks StationTask[]
+  devices Device[]
 }
 
 enum TaskStatus {
@@ -48,7 +51,8 @@ enum Terminal {
 model Device {
   terminal  Terminal?
   logins StaffSession[]
-  station   Station?
+  station   String?
+  stationInfo Station? @relation(fields: [station], references: [id], onDelete: Restrict)
   id        String   @id
   name      String
   tokenHash String   @unique
@@ -228,7 +232,7 @@ model OrderLine {
   quantity Int
   notes    String?
   parts    Json?
-  stations Station[]
+  stations String[]
 
   @@unique([orderId, position])
 }
@@ -250,7 +254,8 @@ model StationTask {
   active Boolean @default(true)
   orderId   String
   order     Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  station   Station
+  station   String
+  stationInfo Station @relation(fields: [station], references: [id], onDelete: Restrict)
   status    TaskStatus
   updatedAt DateTime           @updatedAt @db.Timestamptz(3)
   events    StationTaskEvent[]
@@ -264,7 +269,7 @@ model StationTaskEvent {
   deviceId String?
   id         Int         @id @default(autoincrement())
   orderId    String
-  station    Station
+  station    String
   task       StationTask @relation(fields: [orderId, station], references: [orderId, station], onDelete: Cascade)
   fromStatus TaskStatus?
   toStatus   TaskStatus
@@ -581,7 +586,7 @@ model Ingredient {
   mergedIntoId Int?
   mergedInto Ingredient? @relation("IngredientMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
   // Stations that show this ingredient's queue total in the kitchen "Ingredientes da fila" summary.
-  highlightStations Station[] @default([])
+  highlightStations String[] @default([])
   merged Ingredient[] @relation("IngredientMerge")
   version Int @default(1)
   reservations StockReservation[]
@@ -663,7 +668,7 @@ model Printer {
   large Boolean @default(false)
   spacing Int @default(0)
   cut Boolean @default(true)
-  stations Station[]
+  stations String[]
   triggers String[]
   backupId Int?
   simulation String @default("normal")
@@ -685,7 +690,7 @@ model PrintJob {
   event String
   orderId String?
   kind String
-  station Station?
+  station String?
   label String
   content String
   printerId Int

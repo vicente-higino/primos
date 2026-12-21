@@ -13,7 +13,8 @@ import { useHistoryState } from "./navigation"
 import { useEffect, useState } from "react"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
 import { OrderNote, TicketLine } from "./Ingredients"
-import { elapsedMinutes, money, sourceLabels, stationNames, timeUntil } from "./ticketLabels"
+import { elapsedMinutes, money, sourceLabels, timeUntil } from "./ticketLabels"
+import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { CloseButton, Empty, Field, FilterButton, FilterGroup, Modal, PageHeading } from "./ui"
@@ -70,6 +71,7 @@ function DeliveryDetails({ delivery, order }: { delivery: NonNullable<Restaurant
 }
 
 function OrderRow({ order, online, clock, finish, receive, access, correct, reorder, openDelivery }: Actions & { order: RestaurantOrder; online: boolean; clock: number }) {
+  const { stationName } = useStations()
   const [saving, setSaving] = useState(false)
   const closed = order.canceled || order.status === "completed"
   const ready = order.status === "ready"
@@ -104,7 +106,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
       {order.onlinePaid ? "Pago no iFood" : order.paid ? "Pago" : order.receipt ? "A receber " + money(amountDue(order)) : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}
     </span>
   const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
-    {stationNames[item.station]} <span>{taskStatusLabels[item.status]}</span>
+    {stationName(item.station)} <span>{taskStatusLabels[item.status]}</span>
   </div>)
   const paymentActions = <>
     {!handoff && !closed && !order.paid && canCollect(order.delivery) && receive &&

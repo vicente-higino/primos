@@ -1,6 +1,6 @@
 import type { MenuItem, Option } from "./catalog.ts"
 import { matchesAll, normalize } from "./search.ts"
-import { stationNames } from "./ticketLabels.ts"
+import type { Station } from "./domain.ts"
 
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 const priceTexts = (price: number) => [money(price), price.toFixed(2).replace(".", ",")]
@@ -10,10 +10,10 @@ const optionTexts = (o: Option) => [o.label, ...o.parts.map(p => p.name), ...pri
  * Produtos search: every word must match somewhere in the product: name, category, stations, recipes, options, add-ons,
  * combo items, prices and states (disponível, esgotado, arquivado, sem estoque, combo).
  */
-export function matchesProduct(item: MenuItem, items: MenuItem[], terms: string[]) {
+export function matchesProduct(item: MenuItem, items: MenuItem[], terms: string[], stationName: (id: Station) => string) {
   if (!terms.length) return true
   const components = (item.components ?? []).map(c => items.find(p => p.id === c.productId)?.name)
-  return matchesAll([item.name, item.category, stationNames[item.station], ...(item.routes ?? []).map(s => stationNames[s]),
+  return matchesAll([item.name, item.category, stationName(item.station), ...(item.routes ?? []).map(s => stationName(s)),
     ...item.parts.map(p => p.name), ...item.groups.flatMap(g => [g.label, ...g.options.flatMap(optionTexts)]),
     ...item.extras.flatMap(optionTexts), ...components, ...priceTexts(item.base),
     item.availability === "active" ? "disponível" : item.availability === "soldOut" ? "esgotado" : "arquivado",

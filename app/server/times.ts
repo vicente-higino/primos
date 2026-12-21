@@ -98,7 +98,7 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
         FROM worked w WHERE w.done > w.started
       ),
       parallel AS (SELECT station, percentile_disc(0.5) WITHIN GROUP (ORDER BY n) AS parallel FROM together GROUP BY station)
-      SELECT station::text AS station, (SELECT p.parallel FROM parallel p WHERE p.station = rows.station)::int AS parallel, (count(*) ${kept})::int AS count,
+      SELECT station, (SELECT p.parallel FROM parallel p WHERE p.station = rows.station)::int AS parallel, (count(*) ${kept})::int AS count,
         (count(*) FILTER (WHERE actual > ${cap}))::int AS dropped,
         (count(*) FILTER (WHERE actual <= ${cap} AND NOT quick))::int AS worked,
         (count(*) FILTER (WHERE actual <= ${cap} AND quick))::int AS together,
@@ -107,7 +107,7 @@ export async function timesReport(filter: TimesFilter): Promise<TimesReport> {
         (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM done - started)::float8) FILTER (WHERE actual <= ${cap} AND NOT quick) / 60)::float8 AS work,
         (percentile_cont(0.9) WITHIN GROUP (ORDER BY actual::float8) ${kept} / 60)::float8 AS p90,
         (avg((done > "promisedAt")::int) ${kept})::float8 AS late
-      FROM rows GROUP BY station ORDER BY station`,
+      FROM rows GROUP BY station ORDER BY (SELECT s.position FROM "Station" s WHERE s.id = rows.station)`,
     db.$queryRaw<(FigureRow & { id: string; name: string })[]>`
       WITH ${scope},
       single AS (

@@ -12,7 +12,8 @@ import { amountDue, cents, methods } from "./cash"
 import { deliveryCommand } from "./api"
 import { byNextStep, courierSettlement, departedAt, nextStep, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
-import { money, stationNames, timeUntil } from "./ticketLabels"
+import { money, timeUntil } from "./ticketLabels"
+import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading } from "./ui"
@@ -220,6 +221,7 @@ function DispatchControls({ order, couriers, online, receive, access, correct }:
 }
 
 function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: number; picked?: boolean; toggle?: () => void }) {
+  const { stationName } = useStations()
   const { order, couriers } = props
   const job = order.delivery
   const name = (id: number | null) => couriers.find(c => c.id === id)?.name
@@ -227,7 +229,7 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
   const late = job.state !== "delivered" && remaining < 0
   const left = job.state === "dispatched" ? departedAt(job) : undefined
   const gone = left ? Math.max(0, -timeUntil(left, clock)) : 0
-  const waiting = order.stationTasks.filter(t => t.status !== "ready").map(t => stationNames[t.station])
+  const waiting = order.stationTasks.filter(t => t.status !== "ready").map(t => stationName(t.station))
   return <article className={`${row} grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(290px,.9fr)] [&_p]:mt-1`}>
     <div>
       <Typography variant="h2" className="mb-1 text-[1.18rem]">#{order.number} · {order.customer}{!!order.revision && " · Revisado"}</Typography>

@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from "node:crypto"
-import { stations } from "../../src/domain.ts"
 import { canSignIn, terminals } from "../../src/terminals.ts"
 import { permissions } from "../../src/staff.ts"
 import { employee, renewSession, signIn, signOut } from "../access.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
+import { activeStations, stationNames } from "../stations.ts"
 import { terminalAllows } from "../terminals.ts"
 import { createFirstManager, needsManager } from "../manager.ts"
 import { dedicatedInput, loginInput, setupInput } from "./access.ts"
@@ -118,7 +118,7 @@ export function registerAccess(app: Api) {
     const { deviceName, assignment } = parse(dedicatedInput, await readJson(c))
     const token = randomBytes(32).toString("base64url")
     const target = terminals.find(t => t === assignment)
-    const station = target ? null : stations.find(s => s === assignment)
+    const station = target ? null : assignment
     await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "ServiceState" WHERE id = 1 FOR UPDATE`
       const valid = await tx.staffSession.findFirst({ where: {
@@ -126,11 +126,13 @@ export function registerAccess(app: Api) {
         staff: { enabled: true, role: { OR: [{ system: true }, { permissions: { has: "devices.manage" } }] } },
       } })
       if (!valid) forbidden()
+      if (station && !(await activeStations(tx)).has(station)) throw new InputError("Estação arquivada ou inexistente. Escolha outra.")
       await tx.device.update({ where: { id: deviceId }, data: {
         name: deviceName, terminal: target ?? null, station, tokenHash: hashToken(token).toString("hex"),
       } })
       await tx.staffSession.deleteMany({ where: { deviceId } })
-      await tx.managementEvent.create({ data: { actor, deviceId, action: "Tela dedicada", target: deviceName, detail: assignment } })
+      await tx.managementEvent.create({ data: { actor, deviceId, action: "Tela dedicada", target: deviceName,
+        detail: station ? (await stationNames(tx))(station) : assignment } })
     })
     ordersChanged()
     return c.json({ token })

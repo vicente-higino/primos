@@ -6,7 +6,8 @@ import { amountDue, methods } from "./cash"
 import { OrderNote, TicketLine } from "./Ingredients"
 import { kitchenLines } from "./kitchen"
 import { useLive } from "./live"
-import { money, stationNames, typeLabels } from "./ticketLabels"
+import { money, typeLabels } from "./ticketLabels"
+import { useStations } from "./useStations"
 import { ChoiceGroup, CloseButton, Modal } from "./ui"
 
 const widths = [["58", "58 mm"], ["80", "80 mm"]] as const
@@ -34,6 +35,7 @@ const paperStyle = `
 
 type Props = { order: RestaurantOrder; station?: Station }
 function Paper({ order, station, width }: Props & { width: Width }) {
+  const { stationName } = useStations()
   const lines = station ? kitchenLines(order.lines, station) : order.lines
   const refund = order.corrections?.reduce((sum, c) => sum + c.refund, 0) ?? 0
   const due = amountDue(order)
@@ -42,7 +44,7 @@ function Paper({ order, station, width }: Props & { width: Width }) {
   return <>
     <style>{paperStyle}</style>
     <main style={{ width: width === "58" ? "48mm" : "72mm" }}>
-      <header>PRIMOS · {station ? stationNames[station] : "Pedido"}
+      <header>PRIMOS · {station ? stationName(station) : "Pedido"}
         <h1>#{order.number}</h1>
         {!!order.revision && <p>Revisão {order.revision}</p>}
         <p>{typeLabels[order.orderType]}</p>

@@ -6,8 +6,8 @@ import SearchField from "./SearchField"
 import { matchesAll, searchTerms } from "./search"
 import { changeIngredient, ingredientList, type IngredientCommand } from "./api"
 import type { IngredientEntry, Portion } from "./catalog"
-import { stations, type Station } from "./domain"
-import { stationNames } from "./ticketLabels"
+import type { Station } from "./domain"
+import { useStations } from "./useStations"
 import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal, SelectField } from "./ui"
 import { availabilityChoices, checkLabel, modalHeading } from "./styles"
 
@@ -55,6 +55,7 @@ function NewIngredient({ online, close, saved }: { online: boolean; close: () =>
 function IngredientEditor({ entry, others, menuVersion, online, close, saved }: {
   entry: IngredientEntry; others: IngredientEntry[]; menuVersion: number; online: boolean; close: () => void; saved: Saved
 }) {
+  const { stations, stationName } = useStations()
   const [name, setName] = useState(entry.name)
   const [unit, setUnit] = useState<Portion["unit"]>(entry.unit)
   const [into, setInto] = useState("")
@@ -97,7 +98,7 @@ function IngredientEditor({ entry, others, menuVersion, online, close, saved }: 
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-x-3">
           {stations.map(station => <label key={station} className={checkLabel}>
             <Checkbox color="success" checked={highlight.includes(station)} disabled={picking || saving || !online}
-              onChange={event => void pick(station, event.target.checked)} />{stationNames[station]}
+              onChange={event => void pick(station, event.target.checked)} />{stationName(station)}
           </label>)}
         </div>
         {pickError && <p className="m-0 text-danger" role="alert">{pickError}</p>}
@@ -129,6 +130,7 @@ function IngredientEditor({ entry, others, menuVersion, online, close, saved }: 
 export default function IngredientBoard({ online, stockVersion, menuVersion }: {
   online: boolean; stockVersion?: number; menuVersion?: number
 }) {
+  const { stationName } = useStations()
   const [list, setList] = useState<IngredientEntry[] | null>(null)
   const [search, setSearch] = useState("")
   const [busy, setBusy] = useState<number | null>(null)
@@ -168,7 +170,7 @@ export default function IngredientBoard({ online, stockVersion, menuVersion }: {
   // Ingredients in any station's queue summary come first; the server already sends each group A to Z.
   // Every word must match: name, unit, products using it, stations, or state (disponível, esgotado, oculto, sem estoque controlado).
   const terms = searchTerms(search)
-  const results = showing.filter(entry => matchesAll([entry.name, entry.unit, ...entry.products, ...entry.stations.map(s => stationNames[s]),
+  const results = showing.filter(entry => matchesAll([entry.name, entry.unit, ...entry.products, ...entry.stations.map(s => stationName(s)),
     entry.available ? "disponível" : "esgotado", entry.hidden && "oculto", entry.tracked ? "estoque" : "sem estoque controlado"], terms))
     .sort((a, b) => Number(b.highlight.length > 0) - Number(a.highlight.length > 0))
   return <section className="grid gap-3">
@@ -185,7 +187,7 @@ export default function IngredientBoard({ online, stockVersion, menuVersion }: {
       {results.map(entry => {
         const shown = busy === entry.id ? (entry.available ? "soldOut" : "active") : entry.available ? "active" : "soldOut"
         const details = <>{entry.name}
-          <small className="block font-normal text-muted">{entry.unit} · Usado em {entry.products.length} {entry.products.length === 1 ? "produto" : "produtos"}{entry.tracked && " · Estoque"}{edit && entry.highlight.length > 0 && " · Resumo: " + entry.highlight.map(station => stationNames[station]).join(", ")}</small>
+          <small className="block font-normal text-muted">{entry.unit} · Usado em {entry.products.length} {entry.products.length === 1 ? "produto" : "produtos"}{entry.tracked && " · Estoque"}{edit && entry.highlight.length > 0 && " · Resumo: " + entry.highlight.map(station => stationName(station)).join(", ")}</small>
         </>
         return <article key={entry.id} className={`grid ${edit ? "grid-cols-[minmax(0,1fr)_minmax(220px,280px)_auto]" : "grid-cols-[minmax(0,1fr)_minmax(220px,280px)]"} items-center gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[760px]:grid-cols-[minmax(0,1fr)_auto] max-[660px]:gap-2 max-[660px]:px-1`}>
           {edit ? <button type="button" tabIndex={-1} disabled={!online} onClick={() => setEditing(entry)} className={`${plainTap} font-semibold`}>{details}</button>

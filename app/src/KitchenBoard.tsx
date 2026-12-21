@@ -1,11 +1,12 @@
 import { useLive } from "./live"
 import { useState } from "react"
-import { stations, type RestaurantOrder, type Station } from "./domain"
+import type { RestaurantOrder, Station } from "./domain"
 import KitchenIngredients from "./KitchenIngredients"
 import { pinnedFor, useIngredientList } from "./queuePicks"
 import { kitchenQueue } from "./kitchen"
 import { Ticket } from "./KitchenDisplay"
-import { stationNames, timeUntil } from "./ticketLabels"
+import { timeUntil } from "./ticketLabels"
+import { useStations } from "./useStations"
 import { Empty, FilterButton, FilterGroup, PageHeading, Summary } from "./ui"
 
 export default function KitchenBoard({ orders, canAdvance, canMark = false, stockVersion }: {
@@ -16,8 +17,11 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, stoc
   /** ingredients.availability: mark ingredients Esgotado from the kitchen. */
   canMark?: boolean
 }) {
+  const { stations, stationName } = useStations()
   const { online, clock } = useLive()
-  const [station, setStation] = useState<Station>()
+  const [chosen, setStation] = useState<Station>()
+  // A station archived meanwhile falls back to the full queue.
+  const station = chosen && stations.includes(chosen) ? chosen : undefined
   const queue = kitchenQueue(orders)
   const visible = queue.filter(task => !station || task.station === station)
   const workload = stations.map(name => {
@@ -34,13 +38,13 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, stoc
   const pinned = new Map(stations.map(name => [name, pinnedFor(ingredients.list, name)]))
   return <>
     <PageHeading title="Cozinha">
-      {peak > 1 && busiest.length < stations.length && <strong>Maior carga disponível · {busiest.map(item => stationNames[item.name]).join(", ")} ({peak})</strong>}
+      {peak > 1 && busiest.length < stations.length && <strong>Maior carga disponível · {busiest.map(item => stationName(item.name)).join(", ")} ({peak})</strong>}
     </PageHeading>
     <FilterGroup label="Filtrar por estação" className="max-[540px]:grid max-[540px]:grid-cols-2">
       {[undefined, ...stations].map((name, index) => <FilterButton key={name ?? "all"} pressed={station === name}
         count={name ? workload.find(item => item.name === name)?.total : queue.length} onClick={() => setStation(name)}
         className={`min-h-[52px] flex-auto max-[540px]:px-1 max-[540px]:py-2 max-[540px]:[overflow-wrap:anywhere] ${index === 0 ? "max-[540px]:col-span-full" : ""}`}>
-        {name ? stationNames[name] : "Todas"}
+        {name ? stationName(name) : "Todas"}
       </FilterButton>)}
     </FilterGroup>
     <Summary>

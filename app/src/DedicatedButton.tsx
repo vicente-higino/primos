@@ -2,17 +2,16 @@ import { useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { ApiError, dedicate } from "./api"
-import { stations } from "./domain"
 import { terminalLabels, terminals } from "./terminals"
-import { stationNames } from "./ticketLabels"
+import { useStations } from "./useStations"
 import { Field, Modal, SelectField } from "./ui"
 
-const choices = [
-  ...terminals.map(value => ({ value, label: terminalLabels[value] })),
-  ...stations.map(value => ({ value, label: "KDS · " + stationNames[value] })),
-]
-
 export default function DedicatedButton({ online }: { online: boolean }) {
+  const { stations, stationName } = useStations()
+  const choices = [
+    ...terminals.map(value => ({ value, label: terminalLabels[value] })),
+    ...stations.map(value => ({ value, label: "KDS · " + stationName(value) })),
+  ]
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")

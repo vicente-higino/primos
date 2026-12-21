@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import Typography from "@mui/material/Typography"
 import { getTimes } from "./api"
 import { Notice } from "./Shell"
-import { stationNames } from "./ticketLabels"
+import { useStations } from "./useStations"
 import { doubtfulBursts, minimumSample, outlierMinutes, minutes, orders, plural, type TimeFigure, type TimesFilter, type TimesReport } from "./times"
 import { ChoiceGroup } from "./ui"
 import { managementPanel } from "./styles"
@@ -38,6 +38,7 @@ function Row({ name, figure, plannedLabel, lateLabel }: { name: string; figure: 
 }
 
 export default function TimesPanel({ online }: { online: boolean }) {
+  const { stationName } = useStations()
   const [filter, setFilter] = useState<TimesFilter>({ days: 28, part: "all", week: "all" })
   const [report, setReport] = useState<TimesReport>()
   const [failed, setFailed] = useState(false)
@@ -80,7 +81,7 @@ export default function TimesPanel({ online }: { online: boolean }) {
         <Typography variant="h2">Estações</Typography>
         {report.stations.length === 0 && <p>Nenhuma tarefa concluída no período.</p>}
         {report.stations.map(row => <div className={figureRow} key={row.station}>
-          <b>{stationNames[row.station]}</b>
+          <b>{stationName(row.station)}</b>
           <span>Espera {minutes(row.wait)} · Preparo {row.worked ? minutes(row.work) : "sem medição"}{row.parallel > 1 ? " · " + row.parallel + " ao mesmo tempo" : ""}</span>
           <small>9 em 10 até {minutes(row.p90)} · {percent.format(row.late)} após o prazo</small>
           <small><Sample count={row.count} dropped={row.dropped} /></small>

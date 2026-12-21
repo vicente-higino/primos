@@ -3,15 +3,17 @@ import { useEffect, useState } from "react"
 import { getManagement } from "./api"
 import { useHistoryState } from "./navigation"
 import { methods, type Drawer } from "./cash"
-import { stations, type RestaurantOrder } from "./domain"
+import type { RestaurantOrder } from "./domain"
 import { permissions, type Employee } from "./staff"
 import RolesPanel from "./RolesPanel"
 import type { ManagerData } from "./manager"
 import { kitchenQueue } from "./kitchen"
-import { money, stationNames, timeUntil } from "./ticketLabels"
+import { money, timeUntil } from "./ticketLabels"
+import { useStations } from "./useStations"
 import { History, Statement } from "./ShiftStatement"
 import AccessPanel from "./AccessPanel"
 import PrinterPanel from "./PrinterPanel"
+import StationsPanel from "./StationsPanel"
 import SettingsPanel from "./SettingsPanel"
 import DataPanel from "./DataPanel"
 import FinancePanel from "./FinancePanel"
@@ -32,10 +34,11 @@ type Props = {
   open: (view: "orders" | "kitchen" | "cash") => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Impressoras", "Integrações", "Dados", "Registro"] as const
-const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", Registro: "audit.view" } as const
+const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Registro"] as const
+const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, clock, open, staff }: Props & { clock: number; data: NonNullable<ManagerData["report"]> }) {
+  const { stations, stationName } = useStations()
   const access = permissions(staff)
   const queue = kitchenQueue(orders)
   const overdue = queue.filter(item => timeUntil(item.order.promisedAt, clock) < 0)
@@ -76,7 +79,7 @@ function Overview({ data, orders, drawer, clock, open, staff }: Props & { clock:
         const tasks = overdue.filter(task => task.station === station)
         if (!tasks.length) return null
         return <div key={station} className={managementRow}>
-          <span>{stationNames[station]} ({tasks.length})</span>
+          <span>{stationName(station)} ({tasks.length})</span>
           <b>#{tasks[0].order.number} · {-timeUntil(tasks[0].order.promisedAt, clock)} min</b>
         </div>
       })}
@@ -118,6 +121,7 @@ export default function ManagerPanel(props: Props) {
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && <p role="status">Carregando painel…</p>}
     {data?.report && page === "Hoje" && <Overview {...props} clock={clock} data={data.report} />}
+    {page === "Estações" && <StationsPanel online={online} refresh={retry} />}
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
     {page === "Integrações" && <SettingsPanel online={online} refresh={retry} />}
     {page === "Dados" && <DataPanel online={online} refresh={retry} />}

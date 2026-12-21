@@ -7,7 +7,8 @@ import GroupEditor, { type Use } from "./GroupEditor"
 import ExtrasEditor from "./ExtrasEditor"
 import { groupLimitParts, optionPrices } from "./menuGroups"
 import { usesHalves } from "./recipes"
-import { stationNames } from "./ticketLabels"
+import type { Station } from "./domain"
+import { useStations } from "./useStations"
 import { ChoiceGroup, Summary } from "./ui"
 
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
@@ -78,8 +79,8 @@ function extraEntries(items: MenuItem[]): Entry[] {
  * Everything a search can match: names, products and their categories, ingredients, stations, prices and states.
  * Each typed word must be found somewhere, in any order.
  */
-function words(entry: Entry) {
-  const optionText = entry.options.flatMap(o => [o.label, ...o.parts.map(p => p.name), stationNames[o.station ?? o.parts[0]?.station ?? entry.products[0].station]])
+function words(entry: Entry, stationName: (id: Station) => string) {
+  const optionText = entry.options.flatMap(o => [o.label, ...o.parts.map(p => p.name), stationName(o.station ?? o.parts[0]?.station ?? entry.products[0].station)])
   const prices = entry.prices.flat().flatMap(o => [money(o.price), o.price.toFixed(2).replace(".", ","), String(o.price)])
   const states = [entry.linked ? "vinculado" : "sem vínculo", entry.halves && "meio a meio por metade", entry.uses ? "grupo" : "adicional adicionais"]
   return normalize([entry.title, entry.summary, ...optionText, ...entry.products.flatMap(p => [p.name, p.category]), ...prices, ...states].filter(Boolean).join(" \u0001 "))
@@ -88,6 +89,7 @@ function words(entry: Entry) {
 export default function GroupBoard({ menu, online, open }: {
   menu: Menu; online: boolean; open: (item: MenuItem, group: string) => void
 }) {
+  const { stationName } = useStations()
   const items = menu.items
   const [kind, setKind] = useState<typeof kinds[number][0]>("groups")
   const [editing, setEditing] = useState<string | null>(null)
@@ -98,7 +100,7 @@ export default function GroupBoard({ menu, online, open }: {
     .sort((a, b) => a.title.localeCompare(b.title, "pt-BR") || a.products[0].name.localeCompare(b.products[0].name, "pt-BR"))
   const terms = normalize(search.trim()).split(/\s+/).filter(Boolean)
   const shown = all.filter(entry => (filter === "all" || (filter === "linked") === entry.linked)
-    && terms.every(term => words(entry).includes(term)))
+    && terms.every(term => words(entry, stationName).includes(term)))
   // Point at the options that matched through their own name or ingredients, when the row's title and products did not.
   const found = (entry: Entry) => {
     const outer = normalize([entry.title, ...entry.products.map(p => p.name + " " + p.category)].join(" "))

@@ -72,6 +72,8 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await db.device.deleteMany({ where: { tokenHash: { notIn: (await db.device.findMany()).map(d => d.tokenHash).slice(0, -1) } } })
       await db.printAgent.update({ where: { id: agent.id }, data: { tokenHash: "replaced" } })
       const later = await enroll({ station: "Grill" })
+      await db.station.create({ data: { id: "st-novo", name: "Montagem", position: 9 } })
+      const orphan = await enroll({ station: "st-novo" })
       const preview = await reply(await get("data/restore?" + new URLSearchParams({ name: copy.name }), staff), 200)
       assert.deepEqual([preview.copy.orders, preview.current.orders, preview.copy.customers, preview.current.customers], [orders, orders + 1, 1, 0])
 
@@ -90,6 +92,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       assert.equal((await get("queue", staff)).status, 428, "everyone signs in again")
       assert.equal((await get("queue", revoked)).status, 401, "a revoked device stays out")
       assert.equal((await get("queue", later)).status, 200, "a screen registered after the copy still works")
+      assert.equal((await get("queue", orphan)).status, 401, "a screen of a station missing in the copy is set up again")
       assert.equal((await db.printAgent.findUniqueOrThrow({ where: { id: agent.id } })).tokenHash, "replaced")
       assert.deepEqual((await db.printJob.findMany({ where: { printerId: 900 }, orderBy: { id: "asc" } })).map(j => j.status), ["uncertain", "uncertain", "sent"])
       assert.equal((await db.managementEvent.findFirstOrThrow({ orderBy: { id: "desc" } })).action, "Dados restaurados")
@@ -140,10 +143,26 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       assert.equal((await get("data", staff)).status, 200, "the session survives a refused restore")
 
       await sql(undo)
-      await sql('DROP TABLE "SimulatedAiReview"')
+      // Back to the station enum, as in copies made before stations became rows.
+      await sql(`DO $$ BEGIN
+        ALTER TABLE "StationTaskEvent" DROP CONSTRAINT "StationTaskEvent_orderId_station_fkey";
+        ALTER TABLE "Ingredient" ALTER COLUMN "highlightStations" DROP DEFAULT;
+        DROP TABLE "Station" CASCADE;
+        CREATE TYPE "Station" AS ENUM ('Grill', 'Fryer', 'Drinks', 'HotDog', 'Pizza', 'Packing');
+        ALTER TABLE "Device" ALTER COLUMN station TYPE "Station" USING station::"Station";
+        ALTER TABLE "OrderLine" ALTER COLUMN stations TYPE "Station"[] USING stations::"Station"[];
+        ALTER TABLE "StationTask" ALTER COLUMN station TYPE "Station" USING station::"Station";
+        ALTER TABLE "StationTaskEvent" ALTER COLUMN station TYPE "Station" USING station::"Station";
+        ALTER TABLE "Ingredient" ALTER COLUMN "highlightStations" TYPE "Station"[] USING "highlightStations"::"Station"[];
+        ALTER TABLE "Ingredient" ALTER COLUMN "highlightStations" SET DEFAULT ARRAY[]::"Station"[];
+        ALTER TABLE "Printer" ALTER COLUMN stations TYPE "Station"[] USING stations::"Station"[];
+        ALTER TABLE "PrintJob" ALTER COLUMN station TYPE "Station" USING station::"Station";
+        ALTER TABLE "StationTaskEvent" ADD CONSTRAINT "StationTaskEvent_orderId_station_fkey" FOREIGN KEY ("orderId", station)
+          REFERENCES "StationTask"("orderId", station) ON DELETE CASCADE ON UPDATE CASCADE;
+      END $$`)
       const older = await createBackup("antiga")
       await reply(await restore(older.name), 200)
-      assert.equal(await db.simulatedAiReview.count(), 0, "the missing table was created")
+      assert.equal(await db.station.count(), 6, "the missing table was created")
       staff = await login(manager.login, secret, device)
     })
 

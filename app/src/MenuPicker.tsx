@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import type { Group, MenuItem, Option, Product } from "./catalog"
 import { componentChoices, halfKeys, initialChoices, removableNames, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Choices, type Draft } from "./recipes"
 import { lineLimit, plainLine, replaceLine, restoreLine, type RemovedLine } from "./cart"
-import { stationNames } from "./ticketLabels"
+import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
@@ -231,6 +231,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
   blocked: boolean
   notice: ReactNode
 }) {
+  const { stationName } = useStations()
   const [page, setPage] = useState<Page>(startDetails === "always" ? "details" : lines.length ? "cart" : startDetails ? "details" : "menu")
   const [removed, setRemoved] = useState<RemovedLine>()
   const count = lines.reduce((sum, line) => sum + line.quantity, 0)
@@ -312,7 +313,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
           return <Button type="button" key={item.id} aria-label={(same ? "Adicionar mais um " : "Adicionar ") + item.name} disabled={!same && lines.length >= lineLimit} onClick={() => add(item, changes, same)}
             className="grid grid-rows-[auto_1fr_auto_auto] items-start justify-start justify-items-start gap-1 p-3.5 text-left leading-tight max-[759px]:p-2.5">
             <strong>{item.name}</strong>
-            <small className="font-normal text-muted">{!kiosk && stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationNames[s]).join(" + ")}</small>
+            <small className="font-normal text-muted">{!kiosk && stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationName(s)).join(" + ")}</small>
             <span className="mt-2.5">{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)
               || (group.extraPrice !== undefined && (group.max ?? 1) > (group.min ?? 1) && (group.extraPrice || group.options[0].price))) && "A partir de "}
               {money(price)}</span>

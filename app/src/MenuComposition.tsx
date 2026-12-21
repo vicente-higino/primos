@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import type { CatalogIngredient, Group, MenuItem, Option, Portion } from "./catalog"
 import { normalize } from "./search"
-import { stations, type Station } from "./domain"
-import { stationNames } from "./ticketLabels"
+import type { Station } from "./domain"
+import { useStations } from "./useStations"
 import { usesHalves } from "./recipes"
 import { allowsDefault } from "./groupRules"
 import { copyGroup, copyLabel, copyOptions, editedDefault, groupLimits, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
@@ -25,11 +25,20 @@ function replace<T>(list: T[], index: number, value: T) {
   return list.map((entry, i) => i === index ? value : entry)
 }
 
+/** An archived station stays visible while the recipe still uses it, so it can be replaced. */
+function StationOptions({ value }: { value: Station }) {
+  const { stations, stationName } = useStations()
+  return <>
+    {!stations.includes(value) && <option value={value} disabled>{stationName(value)} · Arquivada</option>}
+    {stations.map(s => <option key={s} value={s}>{stationName(s)}</option>)}
+  </>
+}
+
 function StationPicker({ value, onChange, label, className }: {
   value: Station; onChange: (value: Station) => void; label: string; className?: string
 }) {
   return <PlainSelect className={className} label={label} value={value} onChange={e => onChange(e.target.value as Station)}>
-    {stations.map(s => <option key={s} value={s}>{stationNames[s]}</option>)}
+    <StationOptions value={value} />
   </PlainSelect>
 }
 
@@ -76,21 +85,23 @@ export function RecipeEditor({ parts, update, station, removals }: {
 }
 
 export function Routing({ item, patch, move }: Props & { move: (station: Station) => void }) {
+  const { stations, stationName } = useStations()
   const routes = item.routes ?? []
   return <div className="grid gap-3">
     <SelectField label="Estação principal" value={item.station} onChange={e => move(e.target.value as Station)}>
-      {stations.map(s => <option key={s} value={s}>{stationNames[s]}</option>)}
+      <StationOptions value={item.station} />
     </SelectField>
     <details>
       <summary className={editorSummary}>Estações adicionais fixas · {routes.length}</summary>
-      <div className="flex flex-wrap gap-2">{stations.filter(s => s !== item.station && s !== "Packing").map(s =>
+      <div className="flex flex-wrap gap-2">{[...stations, ...routes.filter(r => !stations.includes(r))].filter(s => s !== item.station && s !== "Packing").map(s =>
         <label className={checkLabel} key={s}><Checkbox color="success" checked={routes.includes(s)} onChange={e =>
-          patch({ routes: e.target.checked ? [...routes, s] : routes.filter(r => r !== s) })} />{stationNames[s]}</label>)}</div>
+          patch({ routes: e.target.checked ? [...routes, s] : routes.filter(r => r !== s) })} />{stationName(s)}</label>)}</div>
     </details>
   </div>
 }
 
 export function Components({ item, patch, items }: Props & { items: MenuItem[] }) {
+  const { stationName } = useStations()
   const components = item.components ?? []
   const choices = items.filter(p => p.id !== item.id && !p.components?.length)
   return <details open={!item.id && !!item.components} className="my-2">
@@ -98,7 +109,7 @@ export function Components({ item, patch, items }: Props & { items: MenuItem[] }
     {components.map((c, index) => {
       const child = choices.find(p => p.id === c.productId)
       return <div className="mb-2 grid grid-cols-[minmax(0,1fr)_100px_48px] items-center gap-2 [overflow-wrap:anywhere] max-[660px]:grid-cols-[minmax(0,1fr)_76px_48px]" key={c.productId}>
-        <span>{child?.name}<small className="block text-muted">{child && stationNames[child.station]}{child?.availability !== "active" && " · Indisponível"}</small></span>
+        <span>{child?.name}<small className="block text-muted">{child && stationName(child.station)}{child?.availability !== "active" && " · Indisponível"}</small></span>
         <PlainInput type="number" required value={c.quantity || ""} label={"Quantidade de " + child?.name} input={{ inputMode: "numeric", min: 1, max: 50 }}
           onChange={e => patch({ components: replace(components, index, { ...c, quantity: Number(e.target.value) }) })} />
         <Button type="button" color="error" className={removeButton} aria-label={"Remover " + child?.name} onClick={() => patch({ components: components.filter(entry => entry !== c) })}>×</Button>
@@ -178,6 +189,7 @@ const optionCount = (count: number) => count + (count === 1 ? " opção" : " op�
 function OptionList({ options, update, primary, addLabel = "+ Opção", actions }: {
   options: Option[]; update: (options: Option[]) => void; primary: Station; addLabel?: string; actions?: ReactNode
 }) {
+  const { stationName } = useStations()
   return <>
     {options.map((option, i) => {
       const change = (fields: Partial<Option>) => update(replace(options, i, { ...option, ...fields }))
@@ -193,7 +205,7 @@ function OptionList({ options, update, primary, addLabel = "+ Opção", actions 
         {/* Duplicar sits on the recipe line, away from the delete button above. */}
         <div className="relative mt-3">
           <details>
-            <summary className="min-h-12 cursor-pointer py-3 pr-[120px] text-[.94rem] font-[650] text-ok [overflow-wrap:anywhere]">{stationNames[target]} · Receita e destino ({option.parts.length})</summary>
+            <summary className="min-h-12 cursor-pointer py-3 pr-[120px] text-[.94rem] font-[650] text-ok [overflow-wrap:anywhere]">{stationName(target)} · Receita e destino ({option.parts.length})</summary>
             <StationPicker label="Estação da opção" value={target} onChange={station =>
               change({ station, parts: option.parts.map(p => p.station === target ? { ...p, station } : p) })} />
             <RecipeEditor station={target} parts={option.parts} update={parts => change({ parts })} removals />

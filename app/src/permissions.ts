@@ -41,6 +41,7 @@ export const catalog = {
   "printers.manage": { area: "management", label: "Gerenciar impressoras", description: "Configurar destinos e consultar ou repetir vias com dados de clientes e do caixa.", sensitive: true },
   "settings.manage": { area: "management", label: "Gerenciar integrações", description: "Cadastrar, trocar e remover chaves e limites de serviços externos no computador do servidor.", sensitive: true },
   "data.manage": { area: "management", label: "Gerenciar dados e cópias", description: "Salvar, baixar, importar e restaurar cópias de todos os dados, exportar planilhas e importar clientes no computador do servidor.", sensitive: true },
+  "stations.manage": { area: "management", label: "Gerenciar estações", description: "Criar, renomear, ordenar e arquivar as estações da cozinha." },
   "devices.manage": { area: "management", label: "Gerenciar dispositivos", description: "Configurar telas dedicadas, renomear e revogar dispositivos e encerrar sessões.", sensitive: true },
   "audit.view": { area: "management", label: "Ver o registro de alterações", description: "Histórico de alterações de acesso." },
 } as const satisfies Record<string, Entry>
@@ -65,5 +66,5 @@ export function accessFrom(granted: readonly Permission[]): Access {
 
 /** Gestão opens for anyone who can use at least one of its sections. */
 export function canOpenManagement(access: Access) {
-  return access["printers.manage"] || access["settings.manage"] || access["data.manage"] || access["reports.view"] || access["staff.manage"] || access["devices.manage"] || access["audit.view"]
+  return access["printers.manage"] || access["settings.manage"] || access["data.manage"] || access["reports.view"] || access["staff.manage"] || access["devices.manage"] || access["stations.manage"] || access["audit.view"]
 }

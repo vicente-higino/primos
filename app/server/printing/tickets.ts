@@ -2,8 +2,9 @@ import type { Prisma, Payment } from "../../generated/prisma/client.ts"
 import type { RestaurantOrder, Station, OrderLine } from "../../src/domain.ts"
 import { printLabels, type Trigger } from "../../src/printing.ts"
 import { methods } from "../../src/cash.ts"
-import { menuLabel, stationNames, typeLabels, money } from "../../src/ticketLabels.ts"
+import { menuLabel, typeLabels, money } from "../../src/ticketLabels.ts"
 import { kitchenLines } from "../../src/kitchen.ts"
+import { stationNames } from "../stations.ts"
 import { isDeepStrictEqual } from "node:util"
 
 type Tx = Prisma.TransactionClient
@@ -16,10 +17,11 @@ export async function enqueue(tx: Tx, tickets: Ticket[]) {
   const state = await tx.serviceState.findUnique({ where: { id: 1 }, select: { origin: true } })
   const footer = state?.origin === "demo" ? "DEMONSTRAÇÃO · SEM VALOR FISCAL" : "SEM VALOR FISCAL"
   const printers = await tx.printer.findMany({ where: { enabled: true } })
+  const nameOf = await stationNames(tx)
   const jobs = tickets.flatMap(({ kind, number, orderId, token, station, lines }) => {
     const matches = printers.filter(p => p.triggers.includes(kind) && (!station || p.stations.includes(station)))
     const dedicated = matches.filter(p => p.id !== 1)
-    const label = [printLabels[kind], station && stationNames[station], "#" + number].filter(Boolean).join(" · ")
+    const label = [printLabels[kind], station && nameOf(station), "#" + number].filter(Boolean).join(" · ")
     const content = ["PRIMOS", label.toUpperCase(), ...lines, footer].join("\n")
     return (dedicated.length ? dedicated : matches).map(p => ({
       event: JSON.stringify([kind, orderId, token, station]), kind, orderId, station, printerId: p.id, target: p.target, label, content,

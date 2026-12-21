@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react"
 import DedicatedButton from "./DedicatedButton"
 import { changeAccess } from "./api"
 import type { ManagementCommand, ManagerData, RoleSummary } from "./manager"
-import { stationNames } from "./ticketLabels"
+import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Field, Modal, SelectField } from "./ui"
@@ -98,6 +98,7 @@ function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "on
 }
 
 export default function AccessPanel({ page, data, login, online, refresh }: Props) {
+  const { stationName } = useStations()
   const [prompt, ask] = useState<Prompt>()
   const [search, setSearch] = useState("")
   const matches = (value: string) => normalize(value).includes(normalize(search))
@@ -105,7 +106,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
   const roles = data.roles ?? []
   const defaultRole = roles.find(role => !role.archived && !role.system)?.id ?? roles[0]?.id ?? 0
   const devices = (data.devices ?? []).filter(device => matches([device.name, device.id,
-    device.station ? stationNames[device.station] : device.terminal ? terminalLabels[device.terminal] : "Painel geral",
+    device.station ? stationName(device.station) : device.terminal ? terminalLabels[device.terminal] : "Painel geral",
     ...device.logins.map(session => session.login)].join(" ")))
   const events = (data.events ?? []).filter(event => matches([event.action, event.target, event.detail, event.actor].join(" ")))
   const labels = { Equipe: "Buscar funcionário ou função", Dispositivos: "Buscar tela ou usuário", Registro: "Buscar alteração" }
@@ -157,7 +158,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         {devices.map(device => <div key={device.id} className="border-0 border-t border-solid border-rule py-3.5">
           <div className={managementRow}>
             <div><b>{device.name}{device.current && " · Esta tela"}</b>
-              <small>{device.station ? "KDS · " + stationNames[device.station] : device.terminal ? terminalLabels[device.terminal] : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
+              <small>{device.station ? "KDS · " + stationName(device.station) : device.terminal ? terminalLabels[device.terminal] : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
             </div>
             <div className={rowActions}>
               <Button onClick={() => ask({ title: "Renomear dispositivo", description: "",

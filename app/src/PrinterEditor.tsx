@@ -1,8 +1,7 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
-import { stationNames } from "./ticketLabels"
-import { stations } from "./domain"
+import { useStations } from "./useStations"
 import PrinterDestination from "./PrinterDestination"
 import { privateIPv4, printLabels, triggers, type PrintPanel, type PrinterConfig, type PrinterSettings } from "./printing"
 import { Notice } from "./Shell"
@@ -24,6 +23,7 @@ type Props = {
   submit: (command: object) => void
 }
 export default function PrinterEditor({ data, printer, close, busy, error, submit }: Props) {
+  const { stations, stationName } = useStations()
   const { id, version, ...saved } = printer ?? { ...initial, id: null, version: 0 }
   const [form, set] = useState<PrinterSettings>(saved)
   const [submitted, setSubmitted] = useState<PrinterSettings>()
@@ -59,9 +59,9 @@ export default function PrinterEditor({ data, printer, close, busy, error, submi
         <h3 className="mb-2 font-bold">Estações atendidas</h3>
         <FilterGroup label="Estações atendidas">
           {stations.map(station => <FilterButton className="min-h-12" key={station} pressed={form.stations.includes(station)}
-            onClick={() => patch({ stations: toggle(form.stations, station) })}>{stationNames[station]}</FilterButton>)}
+            onClick={() => patch({ stations: toggle(form.stations, station) })}>{stationName(station)}</FilterButton>)}
         </FilterGroup>
-        <p className="mt-2 text-sm text-muted">Aplica-se a comandas, acréscimos, correções e cancelamentos. Para a conferência, marque Embalagem.</p>
+        <p className="mt-2 text-sm text-muted">Aplica-se a comandas, acréscimos, correções e cancelamentos. Para a conferência, marque {stationName("Packing")}.</p>
       </div>
       <ChoiceGroup label="Bobina" value={String(form.width)} options={[["58", "58 mm"], ["80", "80 mm"]]}
         change={value => patch({ width: value === "58" ? 58 : 80 })} />

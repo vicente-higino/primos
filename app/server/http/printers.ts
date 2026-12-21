@@ -4,6 +4,7 @@ import { installedPrinters } from "../printing/discovery.ts"
 import { agentTarget, privateIPv4, simulations, triggers } from "../../src/printing.ts"
 import { sendTcp, validTarget, formatSlip } from "../printing/adapters.ts"
 import { pendingStates } from "../printing/worker.ts"
+import { stationList } from "../stations.ts"
 import { lanAddresses, printAgents } from "./printAgents.ts"
 import { cursor, key, station, version } from "./common.ts"
 import { InputError, loopbackHosts, peer, operator, parse, readJson, type Api } from "./context.ts"
@@ -13,7 +14,7 @@ const settings = z.strictObject({
   copies: z.int().min(1).max(3), large: z.boolean(), cut: z.boolean(), spacing: z.int().min(0).max(1),
   backupId: key.nullable(), simulation: z.enum(simulations),
   target: z.string().max(175).refine(validTarget),
-  stations: z.array(station).max(6), triggers: z.array(z.enum(triggers)).max(triggers.length),
+  stations: z.array(station).max(24), triggers: z.array(z.enum(triggers)).max(triggers.length),
 })
 const job = { id: key, updatedAt: z.iso.datetime(), requestId: z.uuid(), reason: z.string().trim().min(1).max(120) }
 const command = z.discriminatedUnion("action", [
@@ -109,13 +110,16 @@ export function registerPrinters(app: Api) {
           throw new InputError("Já existe uma impressora com este nome.", 409)
         if (data.backupId !== null && !printers.some(p => p.id === data.backupId && p.id !== id && p.enabled))
           throw new InputError("Escolha outra impressora ativa para reserva.", 409)
+        const list = await stationList(tx)
+        if (!data.stations.every(s => list.some(item => item.id === s && !item.archived)))
+          throw new InputError("Estação arquivada ou inexistente. Atualize e confira.")
         if (!id && printers.length >= 32) throw new InputError("Limite de 32 impressoras.", 409)
         if (id && !(await tx.printer.updateMany({ where: { id, version: body.version },
           data: { ...data, version: { increment: 1 } } })).count) throw conflict()
         const printerId = id ?? (await tx.printer.create({ data })).id
         await audit("Impressora " + printerId, [data.name, data.enabled ? "ativa" : "pausada", data.target,
           data.width + " mm", "Vias " + data.copies, "Reserva " + (data.backupId ?? "nenhuma"),
-          data.stations.join(", "), data.triggers.join(", ")].filter(Boolean).join(" · "))
+          list.filter(s => data.stations.includes(s.id)).map(s => s.name).join(", "), data.triggers.join(", ")].filter(Boolean).join(" · "))
         return { id: printerId }
       }
       const event = "manual:" + body.requestId

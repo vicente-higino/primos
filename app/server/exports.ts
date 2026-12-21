@@ -3,9 +3,10 @@ import { methods } from "../src/cash.ts"
 import { parseCsv, toCsv } from "../src/csv.ts"
 import { fullPhone, nextLabel, phoneKey, profileIssue, sameAddress, type Address } from "../src/customers.ts"
 import { normalize } from "../src/search.ts"
-import { sourceLabels, stationNames, typeLabels } from "../src/ticketLabels.ts"
+import { sourceLabels, typeLabels } from "../src/ticketLabels.ts"
 import { db } from "./db.ts"
 import { currentMenu } from "./menu.ts"
+import { stationNames } from "./stations.ts"
 
 const clock = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })
 const when = (date: Date | null) => date ? clock.format(date).replace(",", "") : ""
@@ -44,10 +45,11 @@ async function customers() {
 
 async function menu() {
   const { items } = await currentMenu()
+  const nameOf = await stationNames()
   const channels = Object.keys(sourceLabels) as (keyof typeof sourceLabels)[]
   const states = { active: "Disponível", soldOut: "Esgotado", archived: "Arquivado" }
   return [["Categoria", "Produto", "Estação", "Situação", "Preço base", ...channels.map(name => "Preço " + sourceLabels[name])],
-    ...items.map(item => [item.category, item.name, stationNames[item.station], states[item.availability], item.base,
+    ...items.map(item => [item.category, item.name, nameOf(item.station), states[item.availability], item.base,
       ...channels.map(name => item.prices[name] ?? item.base)])]
 }
 
