@@ -1,0 +1,107 @@
+# Updates a test copy named PrimosTeste from Gestao's API: good, tampered and broken releases. Needs an administrator window.
+# Usage: powershell -ExecutionPolicy Bypass -File tests\updates.ps1 <folder> <package folder> <web port> <result file>
+# <folder>\<version> holds setups built with /DName=PrimosTeste and a test key: 0.3.0, a good 0.3.1 with a migration, and
+# 0.3.2 with a migration and a server that cannot start. A web server must serve <folder>\www on the port.
+param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Package, [Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$Result)
+$ErrorActionPreference = 'Stop'
+$name = 'PrimosTeste'
+$programs = Join-Path $env:ProgramFiles $name
+$data = Join-Path $env:ProgramData $name
+$www = Join-Path $Folder 'www'
+$clean = $false
+Set-Content $Result "start $(Get-Date -Format s)" -Encoding UTF8
+function Note($text) { Add-Content $Result $text -Encoding UTF8; Write-Host $text }
+function Check($label, $ok) { if ($ok) { Note "ok   $label" } else { Note "FAIL $label"; throw $label } }
+function Setup($file) { (Start-Process $file '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru).ExitCode }
+function Url($path) { "http://127.0.0.1:$((Get-Content "$data\config.json" -Raw | ConvertFrom-Json).apiPort)$path" }
+function Health { try { Invoke-RestMethod (Url '/api/health') -TimeoutSec 3 } catch { $null } }
+function Until($seconds, $test) { $end = (Get-Date).AddSeconds($seconds); while (-not (& $test) -and (Get-Date) -lt $end) { Start-Sleep 1 }; [bool](& $test) }
+function Publish($version) { Remove-Item "$www\*" -Force; Copy-Item "$Folder\$version\*" $www }
+function Api($path, $method = 'Get', $body = $null) { Invoke-RestMethod (Url $path) -Method $method -Headers $script:headers -Body $body -TimeoutSec 30 }
+function Last { $file = "$programs\update-result.json"; if (Test-Path $file) { Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json } }
+function Begin($version) {
+  $view = Api '/api/data/update/check' Post
+  Check "offers $version" ($view.ready -and $view.available.version -eq $version)
+  $null = Api '/api/data/update' Post (@{ version = $version } | ConvertTo-Json)
+}
+try {
+  if ((Get-Service $name -ErrorAction SilentlyContinue) -or (Test-Path $programs) -or (Test-Path $data)) { throw "$name already exists on this PC" }
+  $clean = $true
+  New-Item -ItemType Directory -Force $www | Out-Null
+
+  # A data folder first made by a person running Primos.cmd.
+  $start = New-Object Diagnostics.ProcessStartInfo "$Package\PrimosService.exe", "console $name `"$data`""
+  $start.UseShellExecute = $false; $start.RedirectStandardInput = $true; $start.CreateNoWindow = $true
+  $manual = [Diagnostics.Process]::Start($start)
+  Check 'runs by hand first' (Until 90 { Health })
+  $login = @{ login = 'teste'; secret = [guid]::NewGuid().ToString() } | ConvertTo-Json
+  $null = Invoke-RestMethod (Url '/api/setup') -Method Post -Body $login
+  $manual.StandardInput.Close(); $null = $manual.WaitForExit(60000)
+  Check 'install takes that folder over' ((Setup "$Folder\0.3.0\$name-Setup-0.3.0.exe") -eq 0 -and (Health).version -eq '0.3.0')
+  Check 'keeps its account' (-not (Invoke-RestMethod (Url '/api/setup')).needed)
+  $access = (Get-Acl $data).Access.IdentityReference.Value
+  Check "only the system, administrators and the service have access ($($access -join ', '))" (@($access).Count -eq 3)
+
+  New-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name" -Name Environment -PropertyType MultiString -Value "PRIMOS_UPDATE_URL=http://127.0.0.1:$Port/" | Out-Null
+  Restart-Service $name; $null = Until 60 { Health }
+  $session = Invoke-RestMethod (Url '/api/session') -Method Post -Body $login
+  $script:headers = @{ authorization = "Bearer $($session.deviceToken)"; 'x-staff-session' = $session.token }
+
+  Publish '0.3.1'
+  $setup = Get-Item "$www\*.exe"
+  $stream = [IO.File]::OpenWrite($setup.FullName); $stream.Position = 1000000; $stream.WriteByte(1); $stream.WriteByte(2); $stream.Close()
+  Begin '0.3.1'
+  Check 'refuses a damaged download' ((Until 120 { (Api '/api/data/update').phase -eq 'idle' }) -and (Api '/api/data/update').problem -and (Health).version -eq '0.3.0')
+
+  Publish '0.3.1'
+  Begin '0.3.1'
+  Check 'updates to 0.3.1' (Until 240 { (Health).version -eq '0.3.1' })
+  Check 'reports success' ((Until 60 { (Last).to -eq '0.3.1' }) -and -not (Last).problem)
+  Check 'the session still works' ((Api '/api/data/update').version -eq '0.3.1')
+  Check 'keeps the previous version for returning' (Test-Path "$programs\versions\0.3.0\PrimosService.exe")
+
+  # What the limited account could do by itself: place its own files and call the helper.
+  $null = New-Item -ItemType Directory -Force "$data\updates"
+  Copy-Item "$Folder\0.3.2\*" "$data\updates"
+  (Get-Content "$data\updates\latest.json" -Raw).Replace('0.3.2', '0.3.9') | Set-Content "$data\updates\latest.json" -NoNewline
+  Rename-Item "$data\updates\$name-Setup-0.3.2.exe" "$name-Setup-0.3.9.exe"
+  $at = (Last).at
+  Start-Service "${name}Updater"
+  Check 'helper refuses a changed release' ((Until 90 { (Last).at -ne $at }) -and (Last).problem -match 'Assinatura' -and (Health).version -eq '0.3.1')
+  Remove-Item "$data\updates" -Recurse -Force
+
+  $at = (Last).at
+  Publish '0.3.2'
+  Begin '0.3.2'
+  Check 'a broken version is tried and reported' ((Until 400 { (Last).at -ne $at }) -and (Last).to -eq '0.3.2' -and (Last).problem)
+  Note "     $((Last).problem)"
+  # 0.3.1 refuses a base that 0.3.2 migrated, so answering proves the data came back too.
+  Check 'returns to 0.3.1 with its data' ((Until 60 { (Health).version -eq '0.3.1' }) -and -not (Invoke-RestMethod (Url '/api/setup')).needed)
+  Check 'the session still works after returning' ((Api '/api/data/update').version -eq '0.3.1')
+  Check 'Windows lists 0.3.1' ((Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$name-restaurante_is1").DisplayVersion -eq '0.3.1')
+  Check 'no data copy is left beside the programs' (-not (Test-Path "$programs\before-update") -and -not (Test-Path "$programs\update"))
+  Check 'can restart afterwards' ($(Restart-Service $name; Until 60 { (Health).version -eq '0.3.1' }))
+
+  $null = Start-Process "$programs\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+  $null = Until 60 { -not (Test-Path "$programs\unins000.exe") }
+  Check 'uninstall removes both services' (-not (Get-Service "$name*" -ErrorAction SilentlyContinue))
+  Note "     left in programs: $(@(Get-ChildItem $programs -Recurse -File -ErrorAction SilentlyContinue).Count) files"
+  Check 'uninstall removes the programs' (-not (Test-Path $programs))
+  Note 'PASS'
+} catch {
+  Note "ERROR $($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
+  Get-Content "$data\logs\primos.log" -Tail 25 -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Note "     $_" }
+  Get-Content "$programs\update-result.json" -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Note "     $_" }
+} finally {
+  # Only what this run created, and only under the test name.
+  if ($clean) {
+    if ($manual -and -not $manual.HasExited) { $manual.StandardInput.Close(); $null = $manual.WaitForExit(60000) }
+    if (Test-Path "$programs\unins000.exe") { $null = Start-Process "$programs\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait; Start-Sleep 5 }
+    foreach ($service in "${name}Updater", $name) {
+      if (Get-Service $service -ErrorAction SilentlyContinue) { Stop-Service $service -Force -ErrorAction SilentlyContinue; $null = sc.exe delete $service }
+    }
+    Remove-Item $data, $programs -Recurse -Force -ErrorAction SilentlyContinue
+    Note "left behind: $(@($data, $programs | Where-Object { Test-Path $_ }) -join ', ')"
+  }
+  Note 'END'
+}

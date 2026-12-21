@@ -3,7 +3,7 @@ import Button from "@mui/material/Button"
 import { ApiError, request, clearDeviceToken, getServerHealth, watchOrders, type QueueSnapshot } from "./api"
 import { initialPlan } from "./areas"
 import { LiveContext } from "./live"
-import type { ConnectionState } from "./Shell"
+import { Notice, type ConnectionState } from "./Shell"
 import StaffLogin from "./StaffLogin"
 import { ScreenCard } from "./ui"
 
@@ -18,6 +18,7 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
   const [locked, setLocked] = useState(false)
   const [demo, setDemo] = useState(false)
   const [version, setVersion] = useState("")
+  const [loaded, setLoaded] = useState("")
   const [attempt, setAttempt] = useState(0)
   const [clock, setClock] = useState(Date.now)
   const unauthorized = useEffectEvent(() => {
@@ -26,15 +27,22 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
   })
   const retry = useCallback(() => setAttempt(current => current + 1), [])
 
+  // Read again after every reconnect: the server may have come back updated.
+  const online = connection === "online"
   useEffect(() => {
     let stopped = false
     void getServerHealth().then(health => {
       if (stopped) return
       setDemo(health.demo)
       setVersion(health.version ?? "")
+      setLoaded(current => current || (health.version ?? ""))
     }).catch(() => {
       if (!stopped) setDemo(false)
     })
+    return () => { stopped = true }
+  }, [attempt, online])
+
+  useEffect(() => {
     const unsubscribe = watchOrders(
       latest => {
         setSnapshot(latest)
@@ -48,10 +56,7 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
       () => setLocked(true),
       unauthorized,
     )
-    return () => {
-      stopped = true
-      unsubscribe()
-    }
+    return unsubscribe
   }, [attempt])
 
   useEffect(() => {
@@ -85,8 +90,13 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
 
   const live = useMemo(() => snapshot && {
     ...snapshot, plan: snapshot.plan ?? initialPlan,
-    connection, online: connection === "online", error, setError, clock, demo, version, retry,
-  }, [snapshot, connection, error, clock, demo, version, retry])
+    connection, online, error, setError, clock, demo, version, retry,
+  }, [snapshot, connection, online, error, clock, demo, version, retry])
+
+  // This page still runs the version it was loaded from. Kitchen screens hold nothing unsaved and Totem customers cannot be asked.
+  const outdated = !!loaded && !!version && loaded !== version
+  const unattended = outdated && (!!snapshot?.station || snapshot?.terminal === "Kiosk")
+  useEffect(() => { if (unattended) location.reload() }, [unattended])
 
   if (locked) return <StaffLogin />
   if (!live) return <ScreenCard>
@@ -94,5 +104,8 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
       {connection === "offline" && <Button onClick={retry}>Reconectar</Button>}
     </div>
   </ScreenCard>
-  return <LiveContext value={live}>{children}</LiveContext>
+  return <LiveContext value={live}>
+    {outdated && <Notice severity="info" action={<Button onClick={() => location.reload()}>Atualizar tela</Button>}>Primos atualizado para {version}. Salve o que estiver aberto.</Notice>}
+    {children}
+  </LiveContext>
 }

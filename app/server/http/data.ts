@@ -10,6 +10,7 @@ import { db } from "../db.ts"
 import { exportCsv, importCustomers } from "../exports.ts"
 import { isEncrypted, outsideView, removeOutside, sendOutside, setOutside, unlockUpload } from "../outside.ts"
 import { dailyFailed, exclusive, previewRestore, restoreBackup, type Workers } from "../restore.ts"
+import { checkUpdates, startUpdate, updateView } from "../updates.ts"
 import { InputError, loopbackHosts, operator, parse, peer, readBounded, readJson, type Api, type RequestContext } from "./context.ts"
 
 const isLocal = (c: RequestContext) => loopbackHosts.has(peer(c))
@@ -24,6 +25,7 @@ const exportInput = z.strictObject({ name: z.enum(exportNames), from: z.iso.date
   .refine(({ name, from, to }) => !exportsList[name].period || validPeriod(from, to, financialDate(Date.now())))
 const outsideInput = z.strictObject({ folder: z.string().trim().min(3).max(240),
   password: z.string().min(outsidePassword.min).max(outsidePassword.max).optional() })
+const updateInput = z.strictObject({ version: z.string().max(20) })
 const importInput = z.strictObject({ save: z.enum(["1"]).optional() })
 
 export function registerData(app: Api, demo: boolean, workers: Workers) {
@@ -35,6 +37,22 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
   app.get("/api/data", async c => {
     operator(c, "data.manage", true)
     return c.json(await view(c))
+  })
+  app.get("/api/data/update", async c => {
+    operator(c, "data.manage", true)
+    return c.json(updateView(isLocal(c)))
+  })
+  app.post("/api/data/update/check", async c => {
+    localOperator(c)
+    await checkUpdates()
+    return c.json(updateView(true))
+  })
+  app.post("/api/data/update", async c => {
+    const by = localOperator(c)
+    const { version } = parse(updateInput, await readJson(c))
+    startUpdate(version)
+    await audit(by, "Atualização iniciada", version)
+    return c.json(updateView(true))
   })
   app.post("/api/data/backup", async c => {
     const by = localOperator(c)

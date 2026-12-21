@@ -117,3 +117,60 @@ test("send an encrypted copy outside, open it with its password and turn it off"
     expect(readdirSync(folder)).toContain(name)
   } finally { rmSync(folder, { recursive: true, force: true }) }
 })
+
+test("find an update, install it and see a failed one", async ({ page, hasTouch }, info) => {
+  await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  // The live server is not a Windows service, so its update answers are replaced. tests/updates.ps1 covers the real ones.
+  const health = await (await page.request.get("/api/health")).json()
+  const view = { version: health.version, ready: true, available: null as unknown, checkedAt: null as string | null, phase: "idle", percent: 0, problem: "", last: null as unknown }
+  let started = ""
+  await page.route("**/api/data/update", route => {
+    if (route.request().method() === "POST") {
+      started = route.request().postDataJSON().version
+      Object.assign(view, { phase: "downloading", percent: 40 })
+    }
+    return route.fulfill({ json: view })
+  })
+  await page.route("**/api/data/update/check", route => {
+    Object.assign(view, { checkedAt: new Date().toISOString(), available: { version: "99.0.0", notes: "Correções na cozinha.", size: 1 } })
+    return route.fulfill({ json: view })
+  })
+  const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
+  await tap(button("Gestão"))
+  await tap(button("Dados"))
+  const panel = page.getByRole("region", { name: "Versão do Primos" })
+  await tap(button("Procurar atualizações", panel))
+  await expect(panel.getByText("Versão 99.0.0 disponível")).toBeVisible()
+  expect((await button("Atualizar", panel).boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await page.screenshot({ path: info.outputPath("update.png") })
+  await tap(button("Atualizar", panel))
+  await expect(page.getByRole("dialog")).toContainText("em andamento")
+  await page.screenshot({ path: info.outputPath("update-review.png") })
+  await tap(button("Atualizar agora", page.getByRole("dialog")))
+  await expect(panel.getByText("Baixando 40%")).toBeVisible()
+  expect(started).toBe("99.0.0")
+  view.phase = "installing"
+  await expect(panel.getByText("Instalando. Não desligue este computador.")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("update-installing.png") })
+
+  // The helper went back to this version, so the page reloads and tells why.
+  Object.assign(view, { phase: "idle", last: { from: health.version, to: "99.0.0", at: new Date().toISOString(), problem: "A versão nova não iniciou." } })
+  await page.waitForEvent("load")
+  await expect(panel.getByRole("alert")).toContainText("A versão nova não iniciou.")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test("a screen left open across an update offers to reload", async ({ page, context, hasTouch }) => {
+  await signIn(page)
+  await expect(page.locator("footer")).toContainText("versão")
+  await page.route("**/api/health", async route => route.fulfill({ json: { ok: true, database: "connected", demo: true, version: "99.0.0", terminals: [] } }))
+  await context.setOffline(true)
+  await expect(page.getByText(/Conexão interrompida/).first()).toBeVisible({ timeout: 40_000 })
+  await context.setOffline(false)
+  const reload = page.getByRole("button", { name: "Atualizar tela" })
+  await expect(reload).toBeVisible({ timeout: 40_000 })
+  await page.unroute("**/api/health")
+  await Promise.all([page.waitForEvent("load"), hasTouch ? reload.tap() : reload.click()])
+  await expect(reload).toHaveCount(0)
+})

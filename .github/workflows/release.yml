@@ -1,0 +1,55 @@
+# Builds, signs and publishes the Windows setup when a version tag is pushed: git tag v0.3.0 && git push origin v0.3.0
+# Needs once: "npm run release:key" run by the owner, with app/installer/release-key.xml committed and the contents of
+# app/data/release-key.pem saved as the RELEASE_KEY secret. Also a release tagged "maps", not marked as latest, holding
+# maps.zip: the files inside app/data/maps, which are not in Git.
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Check that the tag matches the app version
+        run: if ("v$((Get-Content package.json -Raw | ConvertFrom-Json).version)" -ne $env:GITHUB_REF_NAME) { throw "Tag and app/package.json differ" }
+      - name: Tools
+        run: |
+          if (!(Test-Path installer/release-key.xml)) { throw "Run npm run release:key and commit installer/release-key.xml" }
+          if (!(Test-Path "$env:PGBIN\pg_config.exe") -or (& "$env:PGBIN\pg_config.exe" --version) -notmatch '^PostgreSQL 17\.') { throw "The runner has no PostgreSQL 17" }
+          $env:PGBIN | Add-Content $env:GITHUB_PATH
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --version 6.7.3 -y --no-progress }
+      - name: Local maps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download maps --pattern maps.zip --dir $env:RUNNER_TEMP
+          Expand-Archive "$env:RUNNER_TEMP\maps.zip" data/maps
+      - run: npm ci
+      - run: npm run installer
+      - run: node --test tests/package.integration.ts
+      - name: Sign
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+        run: |
+          $setup = (Get-Item "data/package/Primos-Setup-*.exe").FullName
+          git for-each-ref "refs/tags/$env:GITHUB_REF_NAME" --format='%(contents)' | Set-Content "$env:RUNNER_TEMP\notes.txt"
+          node scripts/release.ts $setup "$env:RUNNER_TEMP\notes.txt"
+      # Published last and in one step, so "latest" never points at a release without its files.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-Item "data/package/Primos-Setup-*.exe", data/package/latest.json, data/package/latest.sig).FullName
+          gh release create $env:GITHUB_REF_NAME @files --draft --verify-tag --title "Primos $env:GITHUB_REF_NAME" --notes-file "$env:RUNNER_TEMP\notes.txt"
+          gh release edit $env:GITHUB_REF_NAME --draft=false --latest

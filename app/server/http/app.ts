@@ -7,6 +7,7 @@ import { DeliveryError } from "../delivery.ts"
 import { InventoryError } from "../inventory.ts"
 import { startPrinting, stopPrinting } from "../printing/worker.ts"
 import { BackupError } from "../backups.ts"
+import { UpdateError } from "../updates.ts"
 import { ImportError } from "../exports.ts"
 import { pauseWhileRestoring, startBackups } from "../restore.ts"
 import { subscribe } from "../live.ts"
@@ -93,7 +94,7 @@ export function createApp(options: {
       return c.json({ error: error.message }, path === "/api/orders" || path === "/api/menu" ? 400 : 409)
     if (error instanceof CorrectionError || error instanceof CashError || error instanceof InventoryError
       || error instanceof ManagementError || error instanceof CustomerError || error instanceof MarketplaceError
-      || error instanceof BackupError || error instanceof ImportError)
+      || error instanceof BackupError || error instanceof ImportError || error instanceof UpdateError)
       return c.json({ error: error.message }, 409)
     const duplicate = duplicates.get(path)
     if (duplicate && "code" in error && error.code === "P2002") return c.json({ error: duplicate }, 409)

@@ -1,15 +1,19 @@
 // Windows service that keeps Primos running, plus the elevated steps the installer needs.
 // Built by scripts/package.ts with the C# 5 compiler included in Windows, so it adds no dependency.
-// Usage: PrimosService.exe run|console|install|stop|uninstall [service name] [data folder]
+// Usage: PrimosService.exe run|console|install|stop|uninstall|update [service name] [data folder]
+//        PrimosService.exe verify <folder with latest.json, latest.sig and the setup file>
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Primos")]
 [assembly: AssemblyProduct("Primos")]
@@ -38,6 +42,7 @@ class PrimosService : ServiceBase
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), name);
         try
         {
+            if (verb == "verify") { Console.WriteLine(Release.Verify(args[1]).Version); return 0; }
             if (!Regex.IsMatch(name, @"^\w+$")) throw new Exception("Nome de serviço inválido.");
             switch (verb)
             {
@@ -46,7 +51,8 @@ class PrimosService : ServiceBase
                 case "install": Install(name, home); return 0;
                 case "stop": StopService(name); return 0;
                 case "uninstall": Uninstall(name); return 0;
-                default: throw new Exception("Use run, console, install, stop ou uninstall.");
+                case "update": Run(new UpdaterService(name, home)); return 0;
+                default: throw new Exception("Use run, console, install, stop, uninstall ou update.");
             }
         }
         catch (Exception error)
@@ -83,6 +89,8 @@ class PrimosService : ServiceBase
             RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         start.EnvironmentVariables["PRIMOS_HOME"] = home;
+        // Updates need the helper service, so the server only offers them when it runs as a service itself.
+        if (ServiceHandle != IntPtr.Zero) start.EnvironmentVariables["PRIMOS_SERVICE"] = ServiceName;
         launcher = new Process { StartInfo = start, EnableRaisingEvents = true };
         launcher.OutputDataReceived += (sender, e) => Log(e.Data);
         launcher.ErrorDataReceived += (sender, e) => Log(e.Data);
@@ -136,43 +144,234 @@ class PrimosService : ServiceBase
 
     // ---- Installer steps, run as administrator ----
 
+    static string Root { get { return Path.GetDirectoryName(Path.GetDirectoryName(Folder)); } } // versions\<version> → Primos
+    static string Updater(string name) { return name + "Updater"; }
+
     static void Install(string name, string home)
     {
+        string previous = InstalledFolder(name);
+        if (previous != null && (previous.Equals(Folder, StringComparison.OrdinalIgnoreCase) || !File.Exists(Path.Combine(previous, "PrimosService.exe")))) previous = null;
         StopService(name);
-        string version = Path.GetFileName(Folder);
         if (Health(home) != null) throw new Exception("O Primos já está aberto fora do serviço. Feche-o e instale de novo.");
 
-        string command = "\\\"" + Path.Combine(Folder, "PrimosService.exe") + "\\\" run " + name + " \\\"" + home + "\\\"";
+        string cluster = Path.Combine(home, "pg17"), saved = Path.Combine(Root, "before-update");
+        bool snapshot = previous != null && Directory.Exists(cluster);
+        if (snapshot)
+        {
+            // PostgreSQL is stopped, so a plain copy is exact. It stays where only administrators can read it.
+            try
+            {
+                DeleteFolder(saved);
+                Directory.CreateDirectory(saved);
+                Tool("icacls.exe", "\"" + saved + "\" /inheritance:r /grant *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F");
+                CopyFolder(cluster, saved);
+            }
+            catch (Exception error)
+            {
+                DeleteFolder(saved);
+                Register(name, home, previous);
+                StartService(name);
+                throw new Exception("Não foi possível guardar os dados antes de atualizar. A versão anterior continua. " + error.Message);
+            }
+        }
+        try
+        {
+            Register(name, home, Folder);
+            Protect(name, home);
+            StartAndWait(name, home, Path.GetFileName(Folder));
+        }
+        catch (Exception error)
+        {
+            if (previous == null) throw;
+            StopService(name);
+            if (snapshot) RestoreFolder(saved, cluster);
+            Register(name, home, previous);
+            string back = Path.GetFileName(previous);
+            // Setup already recorded the new version. The earlier one must stay installable over it.
+            using (var key = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + name + "-restaurante_is1", true))
+                if (key != null) key.SetValue("DisplayVersion", back);
+            StartAndWait(name, home, back);
+            if (snapshot) DeleteFolder(saved);
+            throw new Exception("A versão " + Path.GetFileName(Folder) + " não iniciou. A versão " + back + " voltou com os dados de antes. " + error.Message);
+        }
+        if (snapshot) DeleteFolder(saved);
+        File.WriteAllText(Path.Combine(Root, "Primos.url"), "[InternetShortcut]\r\nURL=" + Address(home) + "/\r\n");
+        // Keep the version just replaced and drop older ones.
+        if (previous != null)
+            foreach (string folder in Directory.GetDirectories(Path.GetDirectoryName(Folder)))
+                if (!folder.Equals(Folder, StringComparison.OrdinalIgnoreCase) && !folder.Equals(previous, StringComparison.OrdinalIgnoreCase))
+                    try { DeleteFolder(folder); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Points both services at one version folder.</summary>
+    static void Register(string name, string home, string folder)
+    {
         string account = @"NT SERVICE\" + name;
         // The service has its own Windows account: it cannot change programs or read other users' files.
-        Tool("sc.exe", (Find(name) == null ? "create " : "config ") + name + " binPath= \"" + command + "\" start= auto obj= \"" + account + "\" DisplayName= \"" + name + "\"");
+        Tool("sc.exe", Create(name) + " binPath= \"" + Command(folder, "run", name, home) + "\" start= auto obj= \"" + account + "\" DisplayName= \"" + name + "\"");
         Tool("sc.exe", "description " + name + " \"Servidor local do restaurante e sua base de dados.\"");
         Tool("sc.exe", "failure " + name + " reset= 86400 actions= restart/5000/restart/30000/restart/60000");
+        // Installing needs the system account. This helper runs only when asked, and only installs signed versions.
+        string helper = Updater(name);
+        Tool("sc.exe", Create(helper) + " binPath= \"" + Command(folder, "update", name, home) + "\" start= demand obj= LocalSystem DisplayName= \"" + name + " - atualização\"");
+        Tool("sc.exe", "description " + helper + " \"Instala uma versão assinada do Primos quando pedido em Gestão.\"");
+        string sid = new NTAccount(account).Translate(typeof(SecurityIdentifier)).Value;
+        // Windows defaults, plus permission for the Primos account to start it. It cannot change or stop it.
+        Tool("sc.exe", "sdset " + helper + " D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)(A;;LCRP;;;" + sid + ")");
+    }
 
+    static string Create(string service) { return (Find(service) == null ? "create " : "config ") + service; }
+    static string Command(string folder, string verb, string name, string home)
+    {
+        return "\\\"" + Path.Combine(folder, "PrimosService.exe") + "\\\" " + verb + " " + name + " \\\"" + home + "\\\"";
+    }
+
+    /// <summary>Keeps passwords and customer data from other Windows users.</summary>
+    static void Protect(string name, string home)
+    {
         Directory.CreateDirectory(home);
-        // Keep passwords and customer data from other Windows users. S-1-5-18 is the system and S-1-5-32-544 the administrators.
         // A folder first made by Primos.cmd belongs to whoever ran it, so take it over and drop that access.
-        Tool("icacls.exe", "\"" + home + "\" /setowner *S-1-5-32-544 /T /C /Q");
-        Tool("icacls.exe", "\"" + home + "\" /reset");
-        Tool("icacls.exe", "\"" + home + "\" /inheritance:r /grant *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F \"" + account + ":(OI)(CI)F\"");
+        // S-1-5-18 is the system and S-1-5-32-544 the administrators. /L never follows a link out of the folder.
+        Tool("icacls.exe", "\"" + home + "\" /setowner *S-1-5-32-544 /T /C /L /Q");
+        Tool("icacls.exe", "\"" + home + "\" /reset /L");
+        Tool("icacls.exe", "\"" + home + "\" /inheritance:r /grant *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F \"NT SERVICE\\" + name + ":(OI)(CI)F\"");
+    }
 
-        using (var service = new ServiceController(name)) service.Start();
+    static void StartAndWait(string name, string home, string version)
+    {
+        StartService(name);
         var deadline = DateTime.UtcNow.AddMinutes(5);
         while (Health(home) != version)
         {
             // Stopped here means the start failed. Windows keeps retrying, but the reason is already in the log.
-            if (Find(name).Status == ServiceControllerStatus.Stopped || DateTime.UtcNow > deadline) throw new Exception("O Primos foi instalado, mas não respondeu. Veja " + Path.Combine(home, @"logs\primos.log"));
+            if (Find(name).Status == ServiceControllerStatus.Stopped || DateTime.UtcNow > deadline)
+                throw new Exception("Veja " + Path.Combine(home, @"logs\primos.log"));
             Thread.Sleep(500);
         }
-        // versions\<version> → the folder that stays the same across updates.
-        string root = Path.GetDirectoryName(Path.GetDirectoryName(Folder));
-        File.WriteAllText(Path.Combine(root, "Primos.url"), "[InternetShortcut]\r\nURL=" + Address(home) + "/\r\n");
+    }
+
+    static void StartService(string name)
+    {
+        using (var service = new ServiceController(name))
+            if (service.Status == ServiceControllerStatus.Stopped) service.Start();
+    }
+
+    static string InstalledFolder(string name)
+    {
+        using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + name))
+        {
+            var match = Regex.Match(key == null ? "" : key.GetValue("ImagePath", "").ToString(), "^\"([^\"]+)\"");
+            return match.Success ? Path.GetDirectoryName(match.Groups[1].Value) : null;
+        }
+    }
+
+    static void DeleteFolder(string folder) { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+
+    static void CopyFolder(string source, string target)
+    {
+        // /XJ leaves out links. Robocopy reports success with any code below 8.
+        int code = Start("robocopy.exe", "\"" + source + "\" \"" + target + "\" /E /XJ /COPY:DAT /DCOPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP").Item1;
+        if (code >= 8) throw new Exception("Cópia dos dados falhou (" + code + ").");
+    }
+
+    static void RestoreFolder(string saved, string cluster)
+    {
+        string fresh = cluster + "." + Guid.NewGuid().ToString("N"), failed = fresh + ".failed";
+        CopyFolder(saved, fresh);
+        Directory.Move(cluster, failed);
+        Directory.Move(fresh, cluster);
+        try { DeleteFolder(failed); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     static void Uninstall(string name)
     {
-        StopService(name);
-        if (Find(name) != null) Tool("sc.exe", "delete " + name);
+        foreach (string service in new[] { Updater(name), name })
+        {
+            StopService(service);
+            if (Find(service) != null) Tool("sc.exe", "delete " + service);
+        }
+    }
+
+    // ---- Updates, run by the helper service as the system account ----
+
+    /// <summary>What a release says about itself, after its signature was checked.</summary>
+    class Release
+    {
+        public string Version, File;
+
+        static string Field(string json, string name)
+        {
+            var match = Regex.Match(json, "\"" + name + "\":\\s*\"([^\"\\\\]+)\"");
+            if (!match.Success) throw new Exception("Versão publicada incompleta.");
+            return match.Groups[1].Value;
+        }
+
+        public static Release Verify(string folder)
+        {
+            string keyFile = Path.Combine(Folder, "release-key.xml");
+            if (!System.IO.File.Exists(keyFile)) throw new Exception("Este Primos não tem a chave de atualizações.");
+            byte[] manifest = System.IO.File.ReadAllBytes(Path.Combine(folder, "latest.json"));
+            byte[] signature = Convert.FromBase64String(System.IO.File.ReadAllText(Path.Combine(folder, "latest.sig")).Trim());
+            using (var key = new RSACryptoServiceProvider())
+            {
+                key.PersistKeyInCsp = false;
+                key.FromXmlString(System.IO.File.ReadAllText(keyFile));
+                if (!key.VerifyData(manifest, "SHA256", signature)) throw new Exception("Assinatura inválida.");
+            }
+            string json = Encoding.UTF8.GetString(manifest);
+            var release = new Release { Version = Field(json, "version"), File = Field(json, "file") };
+            if (!Regex.IsMatch(release.Version, @"^\d+\.\d+\.\d+$") || !Regex.IsMatch(release.File, @"^\w+-Setup-[\d.]+\.exe$")) throw new Exception("Versão publicada inválida.");
+            using (var stream = System.IO.File.OpenRead(Path.Combine(folder, release.File)))
+            using (var hash = SHA256.Create())
+                if (BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant() != Field(json, "sha256")) throw new Exception("O arquivo baixado não confere.");
+            return release;
+        }
+    }
+
+    class UpdaterService : ServiceBase
+    {
+        readonly string name, home;
+        public UpdaterService(string name, string home) { this.name = name; this.home = home; ServiceName = Updater(name); }
+
+        protected override void OnStart(string[] args)
+        {
+            new Thread(() => { Update(); Stop(); }).Start();
+        }
+
+        void Update()
+        {
+            string current = Path.GetFileName(Folder), offered = "", problem = "";
+            string work = Path.Combine(Root, "update"), source = Path.Combine(home, "updates");
+            try
+            {
+                // Check a private copy: the Primos account can write to the original until the last moment.
+                DeleteFolder(work);
+                Directory.CreateDirectory(work);
+                foreach (string file in new[] { "latest.json", "latest.sig" }) File.Copy(Path.Combine(source, file), Path.Combine(work, file));
+                foreach (string file in Directory.GetFiles(source, name + "-Setup-*.exe")) File.Copy(file, Path.Combine(work, Path.GetFileName(file)));
+                var release = Release.Verify(work);
+                offered = release.Version;
+                if (new Version(offered) <= new Version(current)) throw new Exception("A versão " + offered + " não é mais nova.");
+                int code = Start(Path.Combine(work, release.File), "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART").Item1;
+                if (code != 0)
+                {
+                    // 10 is the setup's own code for "copied, but did not start". Any other code means nothing was switched.
+                    problem = code == 10 && Health(home) == current ? "A versão nova não iniciou. A anterior voltou com os dados de antes."
+                        : "A instalação falhou (" + code + ").";
+                }
+            }
+            catch (Exception error) { problem = error.Message; }
+            try { if (Find(name).Status == ServiceControllerStatus.Stopped) StartService(name); } catch (Exception) { }
+            try { DeleteFolder(work); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            // Beside the programs, where the Primos account can read it but not plant a link for the system account to follow.
+            File.WriteAllText(Path.Combine(Root, "update-result.json"), "{\"from\":" + Json(current) + ",\"to\":" + Json(offered)
+                + ",\"at\":" + Json(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")) + ",\"problem\":" + Json(problem) + "}");
+        }
+
+        static string Json(string text)
+        {
+            return "\"" + Regex.Replace(text, "[\"\\\\\\x00-\\x1f]", match => "\\u" + ((int)match.Value[0]).ToString("x4")) + "\"";
+        }
     }
 
     static ServiceController Find(string name)
@@ -227,13 +426,20 @@ class PrimosService : ServiceBase
 
     static void Tool(string program, string arguments)
     {
+        var result = Start(program, arguments);
+        if (result.Item1 != 0) throw new Exception(program + " falhou (" + result.Item1 + "): " + result.Item2.Trim());
+    }
+
+    /// <summary>Exit code and output. A bare name means the Windows program, whatever PATH says.</summary>
+    static Tuple<int, string> Start(string program, string arguments)
+    {
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, program), arguments)
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
         using (var process = Process.Start(start))
         {
             string output = process.StandardOutput.ReadToEnd();
             process.WaitForExit();
-            if (process.ExitCode != 0) throw new Exception(program + " falhou (" + process.ExitCode + "): " + output.Trim());
+            return Tuple.Create(process.ExitCode, output);
         }
     }
 }

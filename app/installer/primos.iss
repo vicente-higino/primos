@@ -46,6 +46,9 @@ Filename: "{app}\versions\{#Version}\PrimosService.exe"; Parameters: "uninstall 
 
 [UninstallDelete]
 Type: files; Name: "{app}\Primos.url"
+Type: files; Name: "{app}\update-result.json"
+Type: filesandordirs; Name: "{app}\update"
+Type: filesandordirs; Name: "{app}\before-update"
 
 [Code]
 var
@@ -88,7 +91,7 @@ begin
   WizardForm.StatusLabel.Caption := 'Iniciando o Primos…';
   Failed := not Exec(ExpandConstant('{app}\versions\{#Version}\PrimosService.exe'), 'install {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0);
   if Failed then
-    SuppressibleMsgBox('O Primos foi copiado, mas não iniciou.' + #13#10 + 'Veja ' + ExpandConstant('{commonappdata}\{#Name}\logs\primos.log'), mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('O Primos {#Version} não iniciou. Se havia uma versão anterior, ela voltou com os dados de antes.' + #13#10 + 'Veja ' + ExpandConstant('{commonappdata}\{#Name}\logs\primos.log'), mbError, MB_OK, IDOK);
 end;
 
 function GetCustomSetupExitCode: Integer;

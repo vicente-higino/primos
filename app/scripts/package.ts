@@ -55,6 +55,11 @@ writeFileSync(join(target, "Primos.cmd"), '@echo off\r\nchcp 65001 >nul\r\n"%~dp
 run(join(windows, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"), ["/nologo", "/target:exe", "/optimize", "/codepage:65001",
   "/reference:System.ServiceProcess.dll", "/out:" + join(target, "PrimosService.exe"), join(appDirectory, "installer", "PrimosService.cs")])
 
+// PRIMOS_RELEASE_KEY replaces the public key in test builds.
+const releaseKey = process.env.PRIMOS_RELEASE_KEY ?? join(appDirectory, "installer", "release-key.xml")
+if (existsSync(releaseKey)) cpSync(releaseKey, join(target, "release-key.xml"))
+else console.warn("Sem installer/release-key.xml: este pacote não recebe atualizações. Veja npm run release:key.")
+
 writeFileSync(join(target, "manifest.json"), JSON.stringify({ version, commit: run("git", ["rev-parse", "HEAD"]),
   changed: run("git", ["status", "--porcelain", "--untracked-files=no"]) !== "", node: process.version, postgres: postgresVersion }, null, 2))
 console.log("Pacote pronto: " + target)

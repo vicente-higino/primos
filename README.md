@@ -139,6 +139,25 @@ After building, `node --test tests/package.integration.ts` checks the package in
 
 `tests/installer.ps1` installs, crashes, upgrades and removes a separate `PrimosTeste` copy from an administrator window. Its header has the instructions.
 
+### Updates
+
+On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gestão → Dados** on the server PC and chooses **Procurar atualizações**. **Atualizar** downloads the version, closes Primos on every screen for a few minutes and opens it again. Nothing installs by itself, and nothing about the restaurant is sent.
+
+- A copy of the database is made with Primos stopped. If the new version does not answer, the previous version and that copy return by themselves, and Dados shows what happened. Running a setup file by hand has the same protection.
+- The previous version stays in `Program Files\Primos\versions`. Older ones are removed.
+- Kitchen screens and Totem reload after an update. Other screens offer **Atualizar tela**.
+- Only files signed with the owner's release key are installed. The `PrimosUpdater` service checks them again before installing.
+
+**Publishing (owner).** Do this once, with the repository public so installed copies can download:
+
+1. Run `npm run release:key` in `app`. Commit `app/installer/release-key.xml`. Keep a private copy of `app/data/release-key.pem` outside this PC. Losing it means installed copies need a new setup run by hand. Anyone holding it can install programs on every Primos PC.
+2. Save the contents of `release-key.pem` as the repository secret `RELEASE_KEY`.
+3. Zip the files inside `app/data/maps` as `maps.zip` and publish it in a release tagged `maps`, not marked as latest.
+
+For each version, raise `version` in `app/package.json` and its lock file, commit, then push an annotated tag such as `v0.3.0`. Its message becomes the notes shown in Gestão. [The workflow](.github/workflows/release.yml) builds, tests, signs and publishes.
+
+`tests/updates.ps1` rehearses good, damaged, tampered and broken updates on a `PrimosTeste` copy. Its header has the instructions.
+
 ### Data and backups
 
 Gerente, or a role with the sensitive **Gerenciar dados e cópias** permission, uses **Gestão → Dados** in a browser on the server PC. Every action is recorded in Registro.

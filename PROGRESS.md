@@ -500,20 +500,23 @@ Keep these milestones on hold until the owner confirms readiness to continue.
 
 ### Final rollout preparation
 
-**Milestone 54 — Windows installer and updates (steps 1 and 2 verified on the development PC)**
+**Milestone 54 — Windows installer and updates (steps 1, 2 and 4 verified on the development PC)**
 
 Owner request (2026-12-21): install and update Primos like a normal Windows program, without handling Node.js or PostgreSQL. Each version has its own program folder. The database, passwords, settings key and backups stay in `%ProgramData%\Primos`.
 
 1. [x] **Self-contained package.** `npm run package` builds `app/data/package/<version>` with Node.js, PostgreSQL 17, the built client, local maps and server libraries. `Primos.cmd` creates a private, non-demo database on first start, applies migrations after a backup, refuses a base from a newer version and allows one instance per data folder. The version shows in the page footer and `/api/health`.
 2. [x] **Installer and Windows service.** `npm run installer` builds `Primos-Setup-<version>.exe` with Inno Setup 6. One service runs Primos and its PostgreSQL under its own limited Windows account, restarts after a failure and keeps rotating logs. Setup upgrades in place, refuses older versions and keeps the data on uninstall.
    - [x] `tests/installer.ps1` as administrator on the development PC, 2026-12-21: 19 checks passed.
-   - [ ] Repeat on a Windows PC without development tools, and install over a data folder first made by `Primos.cmd`.
+   - [x] Install over a data folder first made by `Primos.cmd` (2026-12-21).
+   - [ ] Repeat on a Windows PC without development tools.
    - [ ] Print from the service on the physical printer.
    - [ ] Decide on code signing. Unsigned, Windows may warn about an unknown publisher.
    - The LAN address and firewall rule moved to step 5, since other screens connect through HTTPS.
-   - A failed upgrade leaves the service on the new version until step 4 adds automatic return.
 3. [ ] **Backups** (with Milestone 30): daily copies, encrypted copies outside the PC with the settings key, and restore from the package are done in Gestão → Dados. Still missing: a check with the installed service's account on a synced and a network folder.
-4. [ ] **Updates from Gestão**: signed download, health check and automatic return to the previous version and backup. Built by GitHub Actions from a `v*` tag. The owner is willing to make the repository public for downloads.
+4. [x] **Updates from Gestão → Dados.** Signed releases, download, a stopped copy of the database, health check and automatic return to the previous version and data. Rehearsed with `tests/updates.ps1` as administrator on 2026-12-21: 21 checks passed with good, damaged, tampered and broken releases from a local web server.
+   - [ ] Owner, once: create and store the release key, save the `RELEASE_KEY` secret, publish the maps release and make the repository public. Steps are in [README](README.md#updates). Until then packages have no key and do not offer updates.
+   - [ ] First run of `.github/workflows/release.yml`. It has never run, and an update downloaded from GitHub has not been tried.
+   - Copies installed before 0.3.0 need one setup run by hand.
 5. [ ] **HTTPS** (Milestone 14), then move the current restaurant data into the installed version.
 
 Limits: the package listens only on this PC, so other screens cannot connect yet. It has run only on the development PC. Do not use it for real orders before step 3.
@@ -533,6 +536,8 @@ Keep using `npm run phone:http` with test data during development. Complete the 
 The API uses local PostgreSQL with Prisma. SQLite is retained for one-time imports. Registered screens reload on SSE notifications and reconnect. One API process serves all screens. Production serving is implemented; normal LAN binding requires TLS files, the opt-in phone launcher shares PC test data over HTTP and each browser is registered by staff login. Kitchen work is tracked per station, with Packing waiting for other routed prep stations. The local server is TypeScript with strict type checking. Certificate trust setup is an operator task. General, Caixa and Delivery screens require staff accounts. KDS and customer kiosks use restricted device access. One shared drawer records manual payments only. Local staff record delivery events and courier collections manually. External ordering, payment processing, fiscal issuance and remote driver tracking remain future work.
 
 ## Change log
+
+- 2026-12-21 — Updates from Gestão → Dados (Milestone 54 step 4, owner request), version 0.3.0. New `server/updates.ts`, `src/UpdatePanel.tsx`, `scripts/release.ts`, `scripts/release-key.ts`, `tests/updates.ps1` and the release workflow. The `PrimosUpdater` helper service installs as the system account and verifies its own copy of the files. Installing by hand now returns to the previous version too. Screens notice a new server version after reconnecting: kitchen screens and Totem reload, others offer it. No migration. Verified: both administrator tests, package, unit, Playwright and live tests. Not tested: publishing through GitHub, a PC without development tools.
 
 - 2026-12-21 — Encrypted copies outside the PC (owner request). New `server/outside.ts`: AES-256-GCM with a scrypt key, verified after writing, retried every 30 minutes, 30 kept per computer. Importing a `.primos` file asks for its password, and restoring it seals integration settings again with the local key. No migration. Not checked on a real USB drive, network share or synced folder.
 

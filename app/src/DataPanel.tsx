@@ -8,6 +8,7 @@ import { useLive } from "./live"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, reviewContent, rowActions, stack } from "./styles"
 import { ChoiceGroup, Field, Modal } from "./ui"
+import UpdatePanel from "./UpdatePanel"
 
 const endpoint = "/api/data"
 const kinds: Record<BackupKind, string> = { automatic: "Automática", manual: "Manual", update: "Antes de atualizar", safety: "Antes de restaurar", imported: "Importada" }
@@ -328,6 +329,7 @@ export default function DataPanel({ online, refresh }: { online: boolean; refres
     {!view && !failed && online && <p role="status">Carregando dados…</p>}
     {view && <>
       {!view.local && <Notice severity="warning">Use os dados no computador do servidor.</Notice>}
+      <UpdatePanel locked={locked} />
       <Copies view={view} locked={locked} update={setView} />
       <Outside view={view} locked={locked} update={setView} />
       <Exports locked={locked} />

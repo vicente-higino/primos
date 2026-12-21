@@ -60,6 +60,9 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | POST data/outside/send | Same access, loopback, no body | Sends the newest copy unless it is already there. 409 on failure |
 | POST data/outside/remove | Same access, loopback, no body | Stops sending. Files already sent stay |
 | GET data/backup/file | Same access, loopback, listed copy name | The copy file. Audited |
+| GET data/update | General screen, data.manage | Installed version, whether this screen can update, the newer version found, progress and the last result |
+| POST data/update/check | Same access, loopback, no body | Reads the signed release description from GitHub. Sends no restaurant data. 409 when offline or badly signed |
+| POST data/update | Same access, loopback. Body `{ version }`, the one just found | Starts the download and returns the view. The helper service then stops the server and installs. Audited |
 | GET data/restore | Same access, loopback, listed copy name | Orders and customers now and in the copy, and its active logins. 409 for a newer version or another kind of base |
 | POST data/restore | Same access, loopback. Body `{ name }` | Saves the current data, replaces everything in one transaction and migrates it. Other API requests get 503 meanwhile. Ends every session |
 | GET data/export | Same access, loopback. name (orders, payments, customers, menu or stock), from and to | CSV for Excel. Orders and payments take up to 366 days. Audited |
