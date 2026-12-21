@@ -58,8 +58,9 @@ export default function UpdatePanel({ locked }: { locked: boolean }) {
     {!view.ready && !locked && <p>Atualizações só no Primos instalado pelo instalador do Windows.</p>}
     {error && <Notice severity="error">{error}</Notice>}
     {!active && view.problem && <Notice severity="error">{view.problem}</Notice>}
+    {/* A failure matters only while the version that tried is still running, not after another one was installed by hand. */}
     {!active && !view.problem && last && (last.problem
-      ? <Notice severity="error">Atualização para {last.to || "outra versão"} em {when(last.at)}: {last.problem}</Notice>
+      ? last.from === view.version && <Notice severity="error">Atualização para {last.to || "outra versão"} em {when(last.at)}: {last.problem}</Notice>
       : last.to === view.version && <p>Atualizado de {last.from} em {when(last.at)}</p>)}
     {!active && !available && view.checkedAt && <p role="status">Nenhuma versão mais nova.</p>}
     {active ? <div role="status" className="mt-4 grid gap-2">

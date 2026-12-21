@@ -215,6 +215,11 @@ test("find an update, install it and see a failed one", async ({ page, hasTouch 
   Object.assign(view, { phase: "idle", last: { from: health.version, to: "99.0.0", at: new Date().toISOString(), problem: "A versão nova não iniciou." } })
   await page.waitForEvent("load")
   await expect(panel.getByRole("alert")).toContainText("A versão nova não iniciou.")
+  // Another version was installed by hand since, so that failure is over.
+  Object.assign(view, { last: { ...view.last as object, from: "0.0.1" } })
+  await page.reload()
+  await expect(button("Procurar atualizações", panel)).toBeVisible()
+  await expect(panel.getByRole("alert")).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
