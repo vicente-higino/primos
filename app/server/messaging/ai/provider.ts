@@ -2,7 +2,7 @@ import { InputError } from "../../http/context.ts"
 import type { Tx } from "../../stock.ts"
 
 export type VoiceFixture = { transcript: string; seconds: number }
-export type DecisionInput = { text: string; candidates: string[][]; needsReview: boolean }
+export type DecisionInput = { text: string; candidates: string[][]; needsReview: boolean; unsafe: boolean }
 export interface SimulatedProvider {
   transcribe(clip: VoiceFixture): unknown
   decide(input: DecisionInput): unknown

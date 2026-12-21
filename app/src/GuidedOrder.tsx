@@ -70,7 +70,7 @@ export default function GuidedOrder(props: Props) {
     </details>}
     {assist && source && assist.message === source.id && assist.version === thread.version &&
       menu?.version === assist.menu.version && menu.stockVersion === assist.menu.stockVersion &&
-      <MessageAssist source={source} menu={menu} newId={props.newId} disabled={disabled}
+      <MessageAssist conversationId={thread.id} version={thread.version} source={source} menu={menu} newId={props.newId} disabled={disabled}
         existing={guide?.cart.lines.length ?? 0} canAsk={props.canAsk} ask={props.ask}
         transfer={() => guide ? action("handoff") : props.release()} close={() => analyze(undefined)}
         addLines={lines => { analyze(undefined); edit(lines) }} />}

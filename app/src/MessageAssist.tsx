@@ -1,5 +1,6 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
+import { ApiError, request } from "./api"
 import type { Menu } from "./catalog"
 import { suggestItems, type Proposal } from "./messageSuggestions"
 import type { Draft } from "./recipes"
@@ -7,7 +8,19 @@ import { actionLine, reviewContent } from "./styles"
 import { ChoiceGroup, Modal, Stepper } from "./ui"
 
 export type AssistSource = { id: number; body: string; voice: boolean }
+type Analysis = {
+  proposal: Proposal
+  action: "suggest" | "clarify" | "handoff"
+  audioSeconds: number
+  context?: string
+  budget: { total: number; limit: number; microUsd: number; repeated: boolean }
+}
+const usd = (micro: number) => "US$ " + (micro / 1e6).toFixed(6).replace(".", ",")
+const labels = { suggest: "Sugestão", clarify: "Pedir detalhes", handoff: "Atendimento humano" }
+
 type Props = {
+  conversationId: string
+  version: number
   source: AssistSource
   menu: Menu
   disabled: boolean
@@ -20,8 +33,27 @@ type Props = {
   newId: () => string
 }
 
-export default function MessageAssist({ source, menu, existing, disabled, canAsk, close, transfer, ask, addLines, newId }: Props) {
+export default function MessageAssist({ conversationId, version, source, menu, existing, disabled, canAsk, close, transfer, ask, addLines, newId }: Props) {
   const [proposal, setProposal] = useState<Proposal>()
+  const [analysis, setAnalysis] = useState<Analysis>()
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState("")
+  async function simulate() {
+    setBusy(true)
+    setFailure("")
+    try {
+      const result = await request<Analysis>("/api/messaging/ai", {
+        method: "POST", body: JSON.stringify({ conversationId, version, messageId: source.id,
+          menuVersion: menu.version, stockVersion: menu.stockVersion, consent: true }),
+      })
+      setAnalysis(result)
+      setProposal(result.proposal)
+    } catch (error) {
+      setFailure(error instanceof ApiError ? error.message : "Simulação indisponível. Use a análise no navegador.")
+    } finally {
+      setBusy(false)
+    }
+  }
   const [checked, check] = useState(false)
   const rows = proposal?.rows ?? []
   const chosen = rows.filter(row => row.selected && row.selected !== "skip")
@@ -45,11 +77,23 @@ export default function MessageAssist({ source, menu, existing, disabled, canAsk
         <p className="text-sm text-muted">Simulação no navegador. A mensagem fica no histórico. Fechar descarta as sugestões. Nenhum áudio é gravado.</p>
         <div className={actionLine}>
           <Button onClick={close}>Recusar</Button>
-          <Button variant="contained" disabled={disabled} onClick={() => setProposal(suggestItems(source.body, menu.items))}>
+          <Button variant="contained" disabled={disabled || busy} onClick={() => setProposal(suggestItems(source.body, menu.items))}>
             Autorizar e analisar
           </Button>
         </div>
+        <p className="border-t border-rule pt-3">Para pedidos como “mais dois”, a simulação no servidor local também pode consultar o texto anterior do cliente. Nada sai do restaurante.</p>
+        <Button variant="outlined" disabled={disabled || busy} onClick={simulate}>
+          {busy ? "Analisando…" : "Autorizar e simular OpenAI"}
+        </Button>
+        {failure && <p role="alert">{failure}</p>}
       </> : <>
+        {analysis && <div className="grid gap-1 text-sm">
+          <strong>OpenAI · Simulação local · {labels[analysis.action]}</strong>
+          {analysis.context && <p>Item anterior usado · {analysis.context}</p>}
+          {!!analysis.audioSeconds && <p>Áudio fictício · cerca de {analysis.audioSeconds} s</p>}
+          <p>Estimativa sem cobrança · {usd(analysis.budget.microUsd)}{analysis.budget.repeated && " (já registrada)"}</p>
+          <p>Mês · {usd(analysis.budget.total)} de {usd(analysis.budget.limit)}</p>
+        </div>}
         <strong role="status">{rows.length ? "Confira os itens sugeridos" : "Nenhum item seguro para sugerir"}</strong>
         {rows.map((row, index) => {
           const option = row.options.find(o => o.id === row.selected)
@@ -79,7 +123,7 @@ export default function MessageAssist({ source, menu, existing, disabled, canAsk
         </Button>
         {!canAsk && <p>Termine a mensagem em edição antes de preparar uma pergunta.</p>}
       </>}
-      <Button disabled={disabled} onClick={async () => { if (await transfer()) close() }}>Encaminhar à equipe</Button>
+      <Button disabled={disabled || busy} onClick={async () => { if (await transfer()) close() }}>Encaminhar à equipe</Button>
     </div>
   </Modal>
 }
