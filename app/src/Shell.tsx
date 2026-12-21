@@ -102,6 +102,11 @@ export function Operator({ name, role, logout, children }: { name: string, role:
   </div>
 }
 
+/** Top bar, page body and footer. At least as tall as the screen, so the footer stays at the bottom when the content is short. */
+export function Screen({ children }: { children: ReactNode }) {
+  return <div className="flex min-h-dvh flex-col">{children}</div>
+}
+
 /** Page body below the top bar. */
 export function Page({ children }: { children: ReactNode }) {
   return <main className="mx-auto my-7 w-[min(92%,1600px)] max-[660px]:mt-[18px]">{children}</main>
@@ -120,8 +125,9 @@ export function Notice({ severity, action, children, role }: {
   </Alert>
 }
 
+/** Goes after the page body, directly inside Screen. */
 export function PageFooter({ version, children }: { version?: string; children?: ReactNode }) {
-  return <footer className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-rule py-4 text-[.9rem] text-muted">
+  return <footer className="mx-auto mt-auto flex w-[min(92%,1600px)] flex-wrap items-center justify-between gap-3 border-t border-rule py-4 text-[.9rem] text-muted">
     {version ? "Protótipo local · versão " + version : "Protótipo local"}
     {children}
   </footer>

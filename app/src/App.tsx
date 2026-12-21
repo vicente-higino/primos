@@ -44,7 +44,7 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Brand, ChoiceGroup, Field, Modal, ScreenCard } from "./ui"
 import { actionLine, entryForm, reviewContent } from "./styles"
-import { Connection, Notice, Operator, Page, PageFooter, TerminalTitle, TopBar, ViewNav, type NavItem } from "./Shell"
+import { Connection, Notice, Operator, Page, PageFooter, Screen, TerminalTitle, TopBar, ViewNav, type NavItem } from "./Shell"
 import KitchenDisplay from "./KitchenDisplay"
 import { useHistoryView } from "./navigation"
 
@@ -187,7 +187,7 @@ function Workspace() {
     {!terminal && (access["orders.cancel"] || access["orders.refund"]) && <PinButton />}
   </Operator>
   // The server scopes these snapshots to the courier or the kitchen.
-  if (!access["orders.view"]) return <div>
+  if (!access["orders.view"]) return <Screen>
     <TopBar><Brand /><Connection state={connection} />{operator}</TopBar>
     <Page>
       {!online && <Notice severity="error">{apiError}</Notice>}
@@ -196,9 +196,9 @@ function Workspace() {
         : access["delivery.own"] ? <CourierScreen orders={activeOrders} />
         : access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
         : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}
-      <PageFooter version={version} />
     </Page>
-  </div>
+    <PageFooter version={version} />
+  </Screen>
   if (!menu) return <ScreenCard><p role="status">Carregando cardápio…</p></ScreenCard>
   const counter = terminal === "Cashier"
   const dispatch = terminal === "Delivery"
@@ -365,7 +365,7 @@ function Workspace() {
 
 
   return (
-    <div>
+    <Screen>
       <TopBar terminal={!!terminal}>
         <Brand />
         {terminal ? <TerminalTitle>{terminalLabels[terminal]}</TerminalTitle>
@@ -426,9 +426,9 @@ function Workspace() {
               receive={cashier ? (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setActiveView("cash") } : undefined}
               openDelivery={() => setActiveView("delivery")}
               create={() => { if (plan.version && delivery.areaVersion === undefined) updateSale({ delivery: locate(plan,delivery) }); setShowNewOrder(true) }} finish={advanceOrder} />}
-        <PageFooter version={version}>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
-          && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
       </Page>}
+      <PageFooter version={version}>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
+        && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
 
       {dispatch && receiving && (() => {
         const order = orders.find(o => o.id === receiving)
@@ -500,7 +500,7 @@ function Workspace() {
           </div>
         </div>
       </Modal>}
-    </div>
+    </Screen>
   )
 }
 

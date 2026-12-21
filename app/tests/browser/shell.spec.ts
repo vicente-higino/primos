@@ -145,3 +145,24 @@ test("Back returns to the previous Gestão section, and a reload keeps the secti
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedidos")
   await expect(sections).toHaveCount(0)
 })
+
+test("the footer stays at the bottom of the screen on short views and after the content on long ones", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.goto("/tests/browser/shell.html?tall=cash")
+  const nav = page.getByRole("navigation", { name: "Visualização" })
+  const footer = page.getByRole("contentinfo")
+  const bottom = () => footer.evaluate(node => Math.round(node.getBoundingClientRect().bottom + scrollY))
+  const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight)
+  const screen = page.viewportSize()!.height
+  await expect.poll(bottom).toBe(screen)
+  expect(await pageHeight()).toBe(screen)
+
+  await activate(nav.getByRole("button", { name: "Caixa" }))
+  await expect.poll(bottom).toBeGreaterThan(screen)
+  expect(await bottom()).toBe(await pageHeight())
+  const last = (await page.getByText("Linha 80", { exact: true }).boundingBox())!
+  expect(last.y + last.height).toBeLessThanOrEqual((await footer.boundingBox())!.y)
+
+  await activate(nav.getByRole("button", { name: "Estoque" }))
+  await expect.poll(bottom).toBe(screen)
+})
