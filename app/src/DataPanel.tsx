@@ -69,6 +69,7 @@ function RestoreDialog({ copy, preview, close }: { copy: BackupCopy; preview: Re
         </tr>)}</tbody>
       </table>
       <div><b>Contas na cópia</b><div>{preview.copy.logins.join(", ") || "Nenhuma"}</div></div>
+      <div><b>Mantidos deste computador</b><div>Telas registradas, endereços na rede e token da Cloudflare</div></div>
       <Notice severity="warning">Todos os dados atuais serão substituídos. Contas e senhas voltam às da cópia e todos precisam entrar de novo.</Notice>
       <span>Os dados atuais são salvos antes em uma nova cópia.</span>
       {notice}

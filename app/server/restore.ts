@@ -10,7 +10,7 @@ import { ordersChanged } from "./live.ts"
 import { ensureMenu } from "./menu.ts"
 import { sendOutside } from "./outside.ts"
 import { appDirectory } from "./paths.ts"
-import { adoptSettings } from "./settings.ts"
+import { adoptSettings, keepSettings } from "./settings.ts"
 import { activeStations } from "./stations.ts"
 
 let working = false
@@ -112,7 +112,8 @@ export type Workers = { start: () => void; stop: () => void }
 
 /**
  * Saves the current data, then replaces it with the copy. Screens registered now stay registered and those
- * only in the copy do not come back. Every employee signs in again, with the accounts of the copy.
+ * only in the copy do not come back. This computer's address and integration keys stay too. Every employee signs
+ * in again, with the accounts of the copy.
  */
 export async function restoreBackup(name: string, by: { actor: string; deviceId: string }, demo: boolean, workers: Workers) {
   const file = backupPath(name)
@@ -123,7 +124,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
   try {
     await othersFinished()
     const safety = await createBackup(labels.safety)
-    const [devices, agents] = [await db.device.findMany(), await db.printAgent.findMany()]
+    const [devices, agents, settings] = [await db.device.findMany(), await db.printAgent.findMany(), await db.setting.findMany()]
     try { await replaceData(file, true) } catch (error) {
       console.error("Restore not applied:", error instanceof Error ? error.message : error)
       throw error instanceof BackupError ? error : new BackupError("Não foi possível restaurar. Nada foi alterado.")
@@ -137,6 +138,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
         for (const { id, name, tokenHash, codeHash, codeExpiresAt } of agents)
           await tx.printAgent.updateMany({ where: { id, name }, data: { tokenHash, codeHash, codeExpiresAt } })
         if (existsSync(keyBeside(file))) await adoptSettings(tx, readFileSync(keyBeside(file)))
+        await keepSettings(tx, settings)
         await tx.managementEvent.create({ data: { ...by, action: "Dados restaurados", target: name, detail: "Cópia anterior: " + safety.name } })
       })
       await ensureMenu()

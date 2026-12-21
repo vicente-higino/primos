@@ -74,6 +74,7 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 
 Newest first. Move older entries to the archive.
 
+- 2026-12-21 — A restore keeps this computer's HTTPS address, network card, courier address and Cloudflare token, and never takes them from the copy, so a rehearsal on another PC cannot move the live domain (owner request). Other integration keys saved here win too; the copy fills in missing ones. The review lists what stays. No migration. Not released yet. `tests/data.integration.ts` failed on master since 0.5.0 because its "older copy" did not undo the newest migration; repaired.
 - 2026-12-21 — README split into a short entry page and guides in `docs/`. History moved from this file to the archive.
 - 2026-12-21 — 0.6.0: payments on the Delivery screen, and staff stay signed in after closing the tab.
 - 2026-12-21 — 0.5.0: couriers on mobile data, and a choice of network card for the HTTPS address.

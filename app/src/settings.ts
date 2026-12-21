@@ -37,6 +37,8 @@ export const settingFields = {
 } as const satisfies Record<string, Field>
 
 export type SettingName = keyof typeof settingFields
+/** These point the owner's domain at one computer, so a restore never takes them from a copy. */
+export const connectionSettings: readonly SettingName[] = ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN"]
 export const settingNames = Object.keys(settingFields) as SettingName[]
 export const settingField = (name: SettingName): Field => settingFields[name]
 

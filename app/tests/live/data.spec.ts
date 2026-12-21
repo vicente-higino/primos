@@ -51,6 +51,7 @@ test("save, download, import and restore a copy, then sign in again", async ({ p
   await copies.locator("input[type=file]").setInputFiles(path)
   dialog = page.getByRole("dialog")
   await expect(dialog).toContainText(session.login)
+  await expect(dialog).toContainText("endereços na rede")
   await page.screenshot({ path: info.outputPath("restore.png") })
   await tap(button("Cancelar", dialog))
   await expect(copies.getByText(/Importada/).first()).toBeVisible()

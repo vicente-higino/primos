@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -64,6 +65,27 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
     const agent = await db.printAgent.create({ data: { name: "PC", tokenHash: "old" } })
     const [copy] = (await reply(await post("data/backup", staff), 200)).copies
     const orders = await db.order.count()
+    const by = { actor: "gerente", deviceId: "x" }
+
+    await t.test("a restore keeps this computer's address and keys, and never takes an address from the copy", async () => {
+      const again = async (name: string) => {
+        await reply(await restore(name), 200)
+        staff = await login(manager.login, secret, device)
+        return settingValues()
+      }
+      const address = { NETWORK_DOMAIN: "caixa.exemplo.com.br", NETWORK_ADAPTER: "Ethernet", CLOUDFLARE_TOKEN: "token-ficticio-deste-computador-1", COURIER_DOMAIN: "entregas.exemplo.com.br" }
+      await saveSettings(address, by)
+      assert.deepEqual(await again(copy.name), address, "a copy without settings")
+
+      await saveSettings({ NETWORK_DOMAIN: "outro.exemplo.com.br", COURIER_DOMAIN: null, GOOGLE_MAPS_API_KEY: "chave-da-copia-ficticia-1", GOOGLE_GEOCODER_DAILY_LIMIT: "50" }, by)
+      const other = await createBackup("outra")
+      await saveSettings({ ...address, GOOGLE_MAPS_API_KEY: "chave-deste-computador-1", GOOGLE_GEOCODER_DAILY_LIMIT: null }, by)
+      assert.deepEqual(await again(other.name), { ...address, GOOGLE_MAPS_API_KEY: "chave-deste-computador-1", GOOGLE_GEOCODER_DAILY_LIMIT: "50" })
+
+      await db.setting.deleteMany()
+      assert.deepEqual(await again(other.name), { GOOGLE_MAPS_API_KEY: "chave-da-copia-ficticia-1", GOOGLE_GEOCODER_DAILY_LIMIT: "50" }, "a computer with no address stays without one")
+      await db.setting.deleteMany()
+    })
 
     await t.test("a restore replaces the data, keeps current devices and revocations, and saves the previous data", async () => {
       assert.deepEqual((await inspectBackup(join(home, "backups", copy.name))).logins.sort(), ["caixa", "gerente"])
@@ -142,8 +164,9 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       assert.equal(await db.order.count(), before)
       assert.equal((await get("data", staff)).status, 200, "the session survives a refused restore")
 
-      await sql(undo)
-      // Back to the station enum, as in copies made before stations became rows.
+      // Back to the station enum, as in copies made before stations became rows. Undoes that migration and the later ones.
+      await sql(`DELETE FROM "_prisma_migrations" WHERE migration_name >= '202612210023_stations'`)
+      await sql('ALTER TABLE "Device" DROP COLUMN "outside", DROP COLUMN "outsideLogin"')
       await sql(`DO $$ BEGIN
         ALTER TABLE "StationTaskEvent" DROP CONSTRAINT "StationTaskEvent_orderId_station_fkey";
         ALTER TABLE "Ingredient" ALTER COLUMN "highlightStations" DROP DEFAULT;
@@ -161,6 +184,9 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
           REFERENCES "StationTask"("orderId", station) ON DELETE CASCADE ON UPDATE CASCADE;
       END $$`)
       const older = await createBackup("antiga")
+      // Only the copy is old. The running base goes back to the current version.
+      execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], { stdio: "ignore" })
+      await db.$disconnect()
       await reply(await restore(older.name), 200)
       assert.equal(await db.station.count(), 6, "the missing table was created")
       staff = await login(manager.login, secret, device)
@@ -195,7 +221,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
     await t.test("encrypted copies outside open on a new computer with the password alone", async () => {
       const folder = join(home, "pendrive"), password = "café com açúcar"
       const outside = (path: string, body: object = {}) => post("data/outside" + path, staff, JSON.stringify(body))
-      await saveSettings({ GOOGLE_MAPS_API_KEY: "chave-ficticia-de-teste-123" }, { actor: "gerente", deviceId: "x" })
+      await saveSettings({ GOOGLE_MAPS_API_KEY: "chave-ficticia-de-teste-123", NETWORK_DOMAIN: "caixa.exemplo.com.br", CLOUDFLARE_TOKEN: "token-ficticio-do-outro-computador" }, by)
       await reply(await post("data/backup", staff), 200)
       assert.equal((await outside("", { folder, password: "curta" })).status, 400)
       assert.equal((await outside("", { folder })).status, 409, "the first time needs a password")
@@ -212,6 +238,8 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
 
       // A drive that is away is reported, never recreated, and catches up later.
       renameSync(folder, folder + "-fora")
+      // Copies are named by the second. The next one needs a name of its own.
+      await new Promise(done => setTimeout(done, 1000))
       const away = await reply(await post("data/backup", staff), 200)
       assert.equal(away.outside.failed, true)
       assert.equal(existsSync(folder), false)
@@ -239,9 +267,10 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       rmSync(join(home, "settings.key"))
       await reply(await outside("/remove"), 200)
       assert.ok(readdirSync(folder).includes(sent), "turning it off keeps the files")
+      await db.setting.deleteMany()
       const { name } = await reply(await send(bytes, password), 200)
       await reply(await restore(name), 200)
-      assert.equal((await settingValues()).GOOGLE_MAPS_API_KEY, "chave-ficticia-de-teste-123")
+      assert.deepEqual(await settingValues(), { GOOGLE_MAPS_API_KEY: "chave-ficticia-de-teste-123" }, "the other computer's address stays with it")
       assert.notDeepEqual(readFileSync(join(home, "settings.key")), oldKey)
       staff = await login(manager.login, secret, device)
     })

@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { settingField, settingGroups, settingNames, type SettingChanges, type SettingName, type SettingsView } from "../src/settings.ts"
+import { connectionSettings, settingField, settingGroups, settingNames, type SettingChanges, type SettingName, type SettingsView } from "../src/settings.ts"
 import type { Prisma } from "../generated/prisma/client.ts"
 import { db } from "./db.ts"
 import { dataDirectory } from "./paths.ts"
@@ -53,6 +53,19 @@ export async function adoptSettings(tx: Prisma.TransactionClient, key: Buffer) {
     const text = value === null ? undefined : open(name, value, () => key)
     if (text !== undefined) await tx.setting.update({ where: { name }, data: { value: seal(name as SettingName, text) } })
   }
+}
+
+/**
+ * After a restore: this computer's own values win over the copy's, which only fill what is missing here. The connection
+ * settings are never filled in, or a copy opened on a second computer would move the domain to it.
+ */
+export async function keepSettings(tx: Prisma.TransactionClient, own: { name: string; value: string | null; updatedAt: Date }[]) {
+  await tx.setting.deleteMany({ where: { name: { in: [...connectionSettings] } } })
+  const usable = own.filter(({ name, value }) => connectionSettings.includes(name as SettingName) || (value !== null && open(name, value) !== undefined))
+  await tx.setting.deleteMany({ where: { name: { in: usable.map(row => row.name) } } })
+  await tx.setting.createMany({ data: usable })
+  // Emptied or unreadable here: keep the row only when the copy has none.
+  await tx.setting.createMany({ data: own, skipDuplicates: true })
 }
 
 const target = (name: SettingName) =>
