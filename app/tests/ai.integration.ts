@@ -1,0 +1,84 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { db } from "../server/db.ts"
+import { estimate, localMonth, recordEstimate, simulationLimit } from "../server/messaging/ai/provider.ts"
+import { createApp } from "../server/http/app.ts"
+import { analyze } from "../server/messaging/ai/openai.ts"
+import { simulateTranscription } from "../server/messaging/ai/voice.ts"
+import { startSimulation } from "../server/messaging/simulator.ts"
+import { stockMenu } from "../server/stock.ts"
+import { audit, isolated, setup } from "./operations.ts"
+
+test("simulation only, fixed point estimates and local month boundary", () => {
+  assert.equal(simulationLimit({}), 10_000_000)
+  assert.equal(simulationLimit({ PRIMOS_AI_BUDGET_USD: "0.01" }), 10000)
+  for (const value of ["-1", "0", "1.001", "NaN", ""])
+    assert.throws(() => simulationLimit({ PRIMOS_AI_BUDGET_USD: value }))
+  for (const mode of ["live", "off"]) assert.throws(() => simulationLimit({ PRIMOS_AI_MODE: mode }))
+  assert.equal(localMonth(new Date("2026-02-01T02:59:59Z")), "2026-01")
+  assert.equal(localMonth(new Date("2026-02-01T03:00:00Z")), "2026-02")
+  assert.equal(estimate("a", "b", 60).microUsd, 4501)
+})
+
+test("concurrent simulations share a cap and retries count once", { skip: !isolated }, async () => {
+  const usage = estimate("a", "b", 60)
+  const record = (key: string) => db.$transaction(tx => recordEstimate(tx, key, usage, 4501))
+  const results = await Promise.allSettled([record("a"), record("b")])
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1)
+  const entry = await db.simulatedAiUsage.findFirstOrThrow()
+  assert.equal((await record(entry.key)).repeated, true)
+  assert.equal(await db.simulatedAiUsage.count(), 1)
+  await db.simulatedAiUsage.delete({ where: { key: entry.key } })
+})
+
+test("only authorized current demo messages yield reviewable local actions", { skip: !isolated }, async t => {
+  t.after(() => db.$disconnect())
+  const secret = await setup()
+  await startSimulation()
+  const config = { demo: true, tls: true, pairingCode: "12345678", checkDatabase: async () => {} }
+  const app = createApp(config)
+  const login = await app.request("/api/session", { method: "POST", body: JSON.stringify({ login: audit.actor, secret }) })
+  const { deviceToken, token } = await login.json()
+  const headers = { authorization: "Bearer " + deviceToken, "x-staff-session": token }
+  const path = "/api/messaging/ai"
+  const post = (data: object, url = path) => app.request(url, { method: "POST", headers, body: JSON.stringify(data) })
+  assert.equal((await createApp({ ...config, demo: false }).request(path, { method: "POST", headers, body: "{}" })).status, 404)
+  assert.equal((await app.request(path, { method: "POST", body: "{}" })).ok, false)
+  const menu = await stockMenu()
+  for (const bad of [{ action: "accept" }, { action: "suggest", productIds: ["invented"] },
+    { action: "suggest", productIds: [], price: 0 }])
+    assert.throws(() => analyze("um xis tudo", false, undefined, menu.items,
+      { transcribe: simulateTranscription, decide: () => bad }), /inválida/)
+  const conversationId = "ana"
+  let counter = 0
+  async function send(body: string, kind = "text", origin = "customer") {
+    const response = await post({ action: "message", conversationId, origin, body, kind,
+      eventId: "fixture-" + ++counter }, "/api/messaging")
+    assert.equal(response.status, 200, await response.text())
+    const chat = await db.conversation.findUniqueOrThrow({ where: { id: conversationId },
+      include: { messages: { take: 1, orderBy: { id: "desc" } } } })
+    return { conversationId, version: chat.version, consent: true, messageId: chat.messages[0].id,
+      menuVersion: menu.version, stockVersion: menu.stockVersion }
+  }
+  const first = await send("Quero um xis tudo")
+  assert.equal((await post({ ...first, consent: false })).status, 400)
+  assert.equal((await post({ ...first, conversationId: "action-test" })).status, 400)
+  assert.equal((await post({ ...first, stockVersion: 999 })).status, 409)
+  const second = await send("mais dois", "voice")
+  assert.equal((await post(first)).status, 409)
+  assert.equal(await db.simulatedAiUsage.count(), 0)
+  const before = [await db.order.count(), await db.chatMessage.count()]
+  const result = await (await post(second)).json()
+  assert.equal(result.action, "suggest", JSON.stringify(result))
+  assert.equal(result.context, "X-tudo")
+  assert.equal(result.audioSeconds, 1)
+  assert.equal(result.proposal.rows[0].quantity, 2)
+  assert.equal((await (await post(second)).json()).budget.repeated, true)
+  assert.deepEqual([await db.order.count(), await db.chatMessage.count()], before)
+  assert.equal((await post(await send("ok", "text", "phone"))).status, 409)
+  assert.equal((await (await post(await send("mais dois"))).json()).action, "clarify")
+  const audio = await (await post(await send("um xis tudo e [inaudível]", "voice"))).json()
+  assert.equal(audio.action, "handoff")
+  assert.deepEqual(audio.proposal.rows, [])
+  assert.equal((await db.conversation.findUniqueOrThrow({ where: { id: conversationId } })).guide, null)
+})

@@ -1,5 +1,6 @@
 import { kinds } from "../messaging/notices.ts"
 import { z } from "zod"
+import { simulateAssistance } from "../messaging/ai/assist.ts"
 import { ordersChanged } from "../live.ts"
 import { agents, history, inbox, simulate, startSimulation } from "../messaging/simulator.ts"
 import { cursor, key, version } from "./common.ts"
@@ -30,6 +31,14 @@ export function inboxAccess(c: RequestContext) {
 }
 
 export function registerMessaging(app: Api) {
+  app.post("/api/messaging/ai", async c => {
+    const { actor, access } = inboxAccess(c)
+    if (!access["orders.create"] || !access["messaging.reply"]) forbidden()
+    const input = parse(z.strictObject({
+      ...control, messageId: key, menuVersion: version, stockVersion: version, consent: z.literal(true),
+    }), await readJson(c), "Autorize a análise da mensagem atual.")
+    return c.json(await simulateAssistance(input, actor))
+  })
   app.get("/api/messaging", async c => {
     const { access } = inboxAccess(c)
     return c.json(await inbox(access["orders.create"] && access["messaging.reply"]))
