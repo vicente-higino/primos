@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
 import { stations, type NewRestaurantOrder, type OrderLine, type OrderStatus, type RestaurantOrder, type Station, type StationTaskStatus } from "../src/domain.ts"
 import { db } from "./db.ts"
+import { phoneKey } from "../src/customers.ts"
 import { rememberCustomer } from "./customers.ts"
 import { learn, partsOf } from "./entrances.ts"
 import { kitchenLoad } from "./load.ts"
@@ -74,6 +75,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
   const { id, number, source, orderType, customer, status, stationTasks } = row
   if (orderType !== "Dine in" && orderType !== "Pickup" && orderType !== "Delivery") throw new Error("Invalid order type")
   return {
+    ...(row.chatMessageId != null ? { simulatedChat: true } : {}),
     id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined, ...(row.notes ? { notes: row.notes } : {}),
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
@@ -188,7 +190,7 @@ async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?:
   const routed = new Set(order.lines.flatMap(line => line.stations))
   return present(await tx.order.create({
     data: {
-      id, customer, notes: order.notes?.trim() || null, customerId: order.customerId, contactPhone: order.contactPhone, orderType, source, status, total, number, menuVersion: order.menuVersion,
+      id, chatMessageId: order.chatMessageId, customer, notes: order.notes?.trim() || null, customerId: order.customerId, contactPhone: order.contactPhone, orderType, source, status, total, number, menuVersion: order.menuVersion,
       createdAt: new Date(order.createdAt), promisedAt: new Date(order.promisedAt),
       lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts, productId, changes }, position) =>
         ({ id, name, notes, quantity, stations, position, productId, choices: changes, ...(parts ? { parts } : {}) })) },
@@ -235,6 +237,7 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       if (existing) return present(existing)
     }
     let contactPhone: string | undefined
+    let profilePhone: string | undefined
     if (order.customerId !== undefined) {
       if (kiosk || !Number.isSafeInteger(order.customerId) || !Number.isSafeInteger(order.customerVersion))
         throw new MenuInvalid("Confira o cadastro do cliente.")
@@ -244,9 +247,24 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
         `SELECT name, version, phone FROM "Customer" WHERE id = ${order.customerId} ${lock}`
       if (!profile || profile.version !== order.customerVersion || profile.name !== order.customer)
         throw new MenuInvalid("Cadastro alterado. Selecione o cliente novamente.")
+      profilePhone = profile.phone
       if (!order.delivery) contactPhone = profile.phone
     }
     const state = await tx.serviceState.update({ where: { id: 1 }, data: { lastNumber: { increment: 1 } } })
+    if (order.chatMessageId !== undefined) {
+      // The service-state update serializes order creation. The unique FK also protects retries.
+      const message = await tx.chatMessage.findUnique({
+        where: { id: order.chatMessageId },
+        select: { origin: true, conversation: { select: { phone: true } }, order: { select: { number: true } } },
+      })
+      if (!message || message.origin !== "customer" || order.source !== "WhatsApp")
+        throw new MenuInvalid("Selecione uma mensagem do cliente.")
+      if (message.order) throw new MenuInvalid("Mensagem já vinculada ao pedido #" + message.order.number + ".")
+      const phone = phoneKey(message.conversation.phone)
+      if ((order.delivery && phoneKey(order.delivery.phone) !== phone) || (profilePhone && phoneKey(profilePhone) !== phone))
+        throw new MenuInvalid("O telefone precisa corresponder à conversa.")
+      if (!order.delivery) contactPhone = phone
+    }
     const menu = await currentMenu(tx)
     if (menu.version !== order.menuVersion) throw new MenuConflict()
     let priced

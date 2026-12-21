@@ -6,6 +6,7 @@ import type { Draft } from "./recipes"
 
 /** The order being keyed in Novo pedido. It survives closing the dialog so the operator can continue it. */
 export type Sale = {
+  chat?: { id: number; phone: string; body: string }
   customer: string
   profile?: Customer
   remember: { on: boolean; label: string }

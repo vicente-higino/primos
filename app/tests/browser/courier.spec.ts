@@ -30,6 +30,7 @@ test("courier screen records delivery and failure for the courier's own stops", 
   expect((await box(chat)).height).toBeGreaterThanOrEqual(48)
   expect((await box(chat)).width).toBeGreaterThanOrEqual(48)
   await expect(stops.filter({ hasText: "#33" }).getByRole("link", { name: "WhatsApp" })).toHaveCount(0)
+  await expect(stops.filter({ hasText: "#34" }).getByRole("link")).toHaveCount(0)
   const deliver = road.getByRole("button", { name: "Registrar entrega" })
   const fail = road.getByRole("button", { name: "Tentativa falhou" })
   expect((await box(deliver)).height).toBeGreaterThanOrEqual(48)

@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test"
-import { signIn } from "./session"
+import { session, signIn } from "./session"
 
 test("WhatsApp demo matches a customer and mirrors staff and phone replies", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
@@ -24,5 +24,33 @@ test("WhatsApp demo matches a customer and mirrors staff and phone replies", asy
   }
   await expect(log).toContainText("Celular da equipe")
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await expect(button("Novo pedido")).toBeEnabled()
   await page.screenshot({ path: info.outputPath("inbox.png"), fullPage: true })
+  await tap(button("Novo pedido"))
+  const form = page.getByRole("dialog")
+  await expect(form.getByLabel("Nome ou identificação")).toHaveValue(profile.name)
+  await expect(form).toContainText("Quero retirar.")
+  await tap(button("Entrega"))
+  await expect(form.getByLabel("Telefone", { exact: true })).toHaveValue(phone)
+  await expect(form.getByText(profile.addresses[0].address)).toBeVisible()
+  await tap(button("Retirada"))
+  await tap(button("Fechar"))
+  await tap(button("Continuar pedido"))
+  await tap(button("Escolher itens"))
+  const item = session.draft.lines[0].name
+  await form.getByLabel("Buscar produto").fill(item)
+  await tap(button("Adicionar " + item))
+  const response = page.waitForResponse(r => r.url().endsWith("/api/orders") && r.request().method() === "POST")
+  await tap(button("Adicionar à fila"))
+  const result = await response
+  expect(result.status()).toBe(201)
+  const saved = await result.json()
+  expect(saved.simulatedChat).toBe(true)
+  expect(saved.source).toBe("WhatsApp")
+  expect(saved.customerId).toBeTruthy()
+  await expect(log).toContainText("Pedido #" + saved.number)
+  await expect(button("Novo pedido")).toHaveCount(0)
+  await page.reload()
+  await tap(page.getByRole("button", { name: new RegExp(name) }))
+  await expect(log).toContainText("Pedido #" + saved.number)
 })

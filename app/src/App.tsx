@@ -1,7 +1,7 @@
 import Messaging from "./Messaging"
 import CustomerBook from "./CustomerBook"
 import { OrderCorrection, type CorrectionAction, type Correct } from "./OrderCorrection"
-import { nextLabel, rememberMode, sameAddress, savedAddress, type Customer, type Address } from "./customers"
+import { phoneKey, nextLabel, rememberMode, sameAddress, savedAddress, type Customer, type Address } from "./customers"
 import { PhoneMatch, RememberCustomer, SavedAddresses } from "./CustomerLink"
 import usePhoneMatch from "./usePhoneMatch"
 import { reviewOrder } from "./review"
@@ -106,7 +106,7 @@ function Workspace() {
     setProposal(undefined)
     updateSale("sent")
     setSelectedOrder(id)
-    setActiveView(view => view === "cash" || receive ? "cash" : "orders")
+    setActiveView(view => view === "cash" || receive ? "cash" : view === "messaging" ? view : "orders")
     setApiError("")
   }
   // The stream can confirm a committed sale even if its POST response was lost.
@@ -199,7 +199,7 @@ function Workspace() {
   const dispatch = terminal === "Delivery"
   function startSale() {
     if (plan.version && delivery.areaVersion === undefined) updateSale({ delivery: locate(plan,delivery) })
-    if (!draft.length && !customer && !delivery.phone && !delivery.address) {
+    if (!sale.chat && !draft.length && !customer && !delivery.phone && !delivery.address) {
       updateSale({ source: dispatch ? "Phone" : "Counter", orderType: dispatch ? "Delivery" : "Dine in" })
     }
     setShowNewOrder(true)
@@ -217,12 +217,18 @@ function Workspace() {
   }
   function unlinkCustomer() {
     const kept = { ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered, paid: delivery.paid }
+    if (sale.chat) kept.phone = sale.chat.phone
     updateSale({ profile: undefined, customer: "", remember: blankRemember, delivery: plan.version ? locate(plan, kept) : kept })
   }
   function selectCustomer(c: Customer, address?: Address, previous?: RestaurantOrder) {
     if (!menu || pendingId.current) return
     if (previous) { setProposal({ previous, customer:c, address }); return }
-    linkCustomer(c, address)
+    if (sale.chat) {
+      if (!window.confirm("Substituir o rascunho do WhatsApp por um pedido separado?")) return
+      const input = { ...blankDelivery, phone: c.phone, address: address?.address ?? "", reference: address?.reference ?? "" }
+      updateSale({ ...blankSale, chat: undefined, customer: c.name, profile: c, orderType: "Pickup",
+        delivery: plan.version ? locate(plan, input, address?.point) : { ...input, point: address?.point } })
+    } else linkCustomer(c, address)
     if (address) updateSale({ orderType: "Delivery" })
     setBook(false)
     setShowNewOrder(true)
@@ -241,7 +247,7 @@ function Workspace() {
     updateSale({
       delivery: plan.version ? locate(plan,repeated,pin) : { ...repeated, point: pin },
       remember: blankRemember, customer: c?.name ?? previous.customer, profile: c,
-      source: previous.source, orderType: previous.orderType,
+      chat: undefined, source: previous.source, orderType: previous.orderType,
       draft: repeating.lines.map(line => ({ ...line, id:createLocalId() })), cartMenu: menu,
     })
     setProposal(undefined)
@@ -312,7 +318,7 @@ function Workspace() {
     const order: NewRestaurantOrder = {
       id: pendingId.current || createLocalId(),
       menuVersion: menu.version,
-      source,
+      source, chatMessageId: sale.chat?.id,
       customerId: profile?.id, customerVersion: profile?.version,
       customer: customer.trim() || (orderType === "Dine in" ? "Mesa sem identificação" : "Cliente"),
       orderType,
@@ -380,7 +386,19 @@ function Workspace() {
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
         {activeView === "messaging" && demo && !terminal && access["messaging.view"]
-          ? <Messaging reply={access["messaging.reply"]} newId={createLocalId} />
+          ? <Messaging reply={access["messaging.reply"]} newId={createLocalId} draftId={sale.chat?.id}
+              start={(message, thread, match) => {
+                if (sale.chat?.id === message.id) { setShowNewOrder(true); return }
+                if (pendingId.current) { setApiError("Confira o pedido pendente antes de iniciar outro."); return }
+                if ((sale.chat || draft.length || customer || delivery.phone || delivery.address || notes) &&
+                  !window.confirm("Substituir o rascunho atual pelo pedido de " + thread.name + "?")) return
+                const phone = phoneKey(thread.phone)
+                const input = { ...blankDelivery, phone }
+                updateSale({ ...blankSale, chat: { id: message.id, body: message.body, phone },
+                  profile: match, customer: match?.name ?? thread.name, source: "WhatsApp", orderType: "Pickup",
+                  delivery: plan.version ? locate(plan, input) : input, remember: { ...blankRemember, on: false } })
+                setShowNewOrder(true)
+              }} />
           : dispatch || activeView === "delivery"
           ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} access={access} areas={!terminal && access["delivery.areas"]}
               receive={!dispatch && cashier ? id => { setSelectedOrder(id); setActiveView("cash") } : undefined} />
@@ -414,7 +432,7 @@ function Workspace() {
       }}><form noValidate className={entryForm} onKeyDown={event => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
       }} onSubmit={createOrder}>
-        <MenuPicker startDetails={dispatch || !!profile} key={(cartMenu ?? menu).version} menuItems={items} lines={draft}
+        <MenuPicker startDetails={dispatch || !!profile || !!sale.chat} key={(cartMenu ?? menu).version} menuItems={items} lines={draft}
           update={lines => updateSale({ draft: lines, cartMenu: lines.length ? cartMenu ?? menu : null })} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
           summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", draft.length > 0 && busy > 0 && "Cozinha cheia +" + busy + " min", !shipping && draft.length > 0 && "Pronto em ~" + prep + " min", shipping && !issue && (plan.version ? area + " · " : "") + "Chegada em ~" + arrival + " min"].filter(Boolean).join(" · ")}
           note={{ value: notes, change: notes => updateSale({ notes }) }}
@@ -427,16 +445,21 @@ function Workspace() {
               action={<Button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</Button>}>O cardápio mudou. Confira o total após atualizar.</Notice>}
             {apiError && <p className="mb-2 text-danger" role="alert">{apiError}</p>}
           </>}>
+          {sale.chat && <div className="grid gap-2 [overflow-wrap:anywhere]">
+            <strong>WhatsApp · Simulação · {sale.chat.phone}</strong>
+            <p className="whitespace-pre-wrap">{sale.chat.body}</p>
+            <Button type="button" disabled={savingOrder} onClick={() => updateSale({ chat: undefined })}>Desvincular conversa</Button>
+          </div>}
           <div className={actionLine}>
-            <Button type="button" onClick={() => setBook(true)} disabled={savingOrder}>{profile ? "Trocar cliente" : "Buscar cliente"}</Button>
-            {profile && <Button type="button" disabled={savingOrder} onClick={unlinkCustomer}>Desvincular</Button>}
+            {!sale.chat && <Button type="button" onClick={() => setBook(true)} disabled={savingOrder}>{profile ? "Trocar cliente" : "Buscar cliente"}</Button>}
+            {profile && <Button type="button" disabled={savingOrder} onClick={unlinkCustomer}>{sale.chat ? "Desvincular cadastro" : "Desvincular"}</Button>}
           </div>
           <Field label="Nome ou identificação" readOnly={!!profile} value={customer} onChange={(event) => updateSale({ customer: event.target.value })} placeholder="Ex.: Mesa 4 ou Ana Souza" />
-          {!counter && <ChoiceGroup label="Canal" value={source} change={source => updateSale({ source })} disabled={savingOrder}
+          {!counter && !sale.chat && <ChoiceGroup label="Canal" value={source} change={source => updateSale({ source })} disabled={savingOrder}
             options={channels.filter(id => !dispatch || id !== "Kiosk").map(id => [id, sourceLabels[id]] as const)} />}
           {!dispatch && <ChoiceGroup label="Tipo" value={orderType} change={orderType => updateSale({ orderType })} disabled={savingOrder}
-            options={orderTypes.map(id => [id, typeLabels[id]] as const)} />}
-          {shipping && <DeliveryFields plan={plan} value={delivery} update={delivery => updateSale({ delivery })} total={total}
+            options={orderTypes.filter(id => !sale.chat || id !== "Dine in").map(id => [id, typeLabels[id]] as const)} />}
+          {shipping && <DeliveryFields fixedPhone={!!sale.chat} plan={plan} value={delivery} update={delivery => updateSale({ delivery })} total={total}
             customer={profile ? <SavedAddresses title={`Endereços de ${profile.name}`} addresses={profile.addresses} disabled={savingOrder}
                 selected={a => sameAddress(a.address, delivery.address)} choose={a => linkCustomer(profile, a)}
                 other={{ pressed: !!delivery.address.trim() && !savedAddress(profile, delivery.address), choose: otherAddress }} />
@@ -452,7 +475,7 @@ function Workspace() {
       {repeat && repeating && <Modal aria-labelledby="repeat-title" onCancel={() => setProposal(undefined)}>
         <div className={reviewContent}>
           <Typography variant="h2" id="repeat-title">Repetir #{repeat.number}</Typography>
-          {!!draft.length && <strong className="text-danger">Ao continuar, o rascunho atual será substituído.</strong>}
+          {(!!draft.length || sale.chat) && <strong className="text-danger">Ao continuar, o rascunho atual será substituído.</strong>}
           <p>Pedido anterior · {money(repeat.total)}. Confira os preços de hoje e as opções antes de enviar.</p>
           {repeating.lines.map(line => <p key={line.id}>{line.quantity}× {line.name} · {money(previewLine(line,repeating.items).price*line.quantity)}
             {line.notes && " · " + line.notes}</p>)}

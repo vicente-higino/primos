@@ -18,7 +18,7 @@ const stop = (number, state, collection, extra = {}) => ({
     state, version: 2, courierId: 1, tendered: null, events: [], ...extra },
 })
 const orders = [stop(31, "assigned", "pix"), { ...stop(32, "dispatched", "cash", { tendered: 50, changeFloat: 10 }), source: "WhatsApp" }, stop(33, "failed", "card", { arrival: at(-4) }),
-  stop(34, "dispatched", "prepaid", { arrival: at(-6), reference: "" })]
+  { ...stop(34, "dispatched", "prepaid", { arrival: at(-6), reference: "" }), source: "WhatsApp", simulatedChat: true }]
 
 createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>

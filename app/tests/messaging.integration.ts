@@ -3,7 +3,7 @@ import test from "node:test"
 import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { manage, roleByName } from "../server/manager.ts"
-import { isolated, manager, setup } from "./operations.ts"
+import { isolated, manager, sale, setup } from "./operations.ts"
 
 test("simulated inbox is private, demo-only and idempotent", { skip: !isolated }, async t => {
   t.after(() => db.$disconnect())
@@ -32,4 +32,22 @@ test("simulated inbox is private, demo-only and idempotent", { skip: !isolated }
   assert.equal(ana.messages.length, 2)
   assert.equal(ana.messages[0].origin, "phone")
   assert.equal(ana.messages[0].actor, undefined)
+  const draft = { ...await sale(), chatMessageId: ana.messages[1].id }
+  const orders = "/api/orders"
+  assert.equal((await post(draft, orders)).status, 403)
+  const linked = { ...draft, source: "WhatsApp" }
+  assert.equal((await make(false).request(orders, { method: "POST", headers, body: JSON.stringify(linked) })).status, 403)
+  assert.equal((await post({ ...linked, chatMessageId: ana.messages[0].id }, orders)).status, 400)
+  assert.equal((await post({ ...linked, menuVersion: 999 }, orders)).status, 409)
+  assert.equal(await db.order.count({ where: { chatMessageId: draft.chatMessageId } }), 0)
+  const other = { ...await sale(), source: "WhatsApp", chatMessageId: draft.chatMessageId }
+  const results = await Promise.all([post(linked, orders), post(other, orders)])
+  assert.deepEqual(results.map(r => r.status).sort(), [201, 400])
+  const saved = await results.find(r => r.status === 201)!.json()
+  assert.equal(saved.simulatedChat, true)
+  assert.equal(saved.contactPhone, "11900000101")
+  assert.ok(saved.stationTasks.length > 0)
+  const [updated] = await (await app.request(path, { headers })).json()
+  assert.equal(updated.messages[1].order.number, saved.number)
+  assert.equal(await db.order.count({ where: { chatMessageId: draft.chatMessageId } }), 1)
 })

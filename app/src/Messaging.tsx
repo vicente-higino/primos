@@ -5,6 +5,7 @@ import { useLive } from "./live"
 import { Notice } from "./Shell"
 import { ChoiceGroup, Field } from "./ui"
 import usePhoneMatch from "./usePhoneMatch"
+import type { Customer } from "./customers"
 import type { OrderStatus } from "./domain"
 
 type Origin = "customer" | "staff" | "phone"
@@ -20,9 +21,15 @@ const authors = { customer: "Cliente", phone: "Celular da equipe", staff: "Equip
 const time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })
 const endpoint = "/api/messaging"
 
-type Props = { reply: boolean; newId: () => string }
+const statuses = { new: "Novo", preparing: "Em preparo", ready: "Pronto", completed: "Concluído" }
+type Props = {
+  reply: boolean
+  newId: () => string
+  draftId?: number
+  start: (message: Message, thread: Conversation, profile?: Customer) => void
+}
 
-export default function Messaging({ reply, newId }: Props) {
+export default function Messaging({ reply, newId, draftId, start }: Props) {
   const { orders, online } = useLive()
   const [threads, setThreads] = useState<Conversation[]>()
   const [selected, select] = useState("")
@@ -58,7 +65,7 @@ export default function Messaging({ reply, newId }: Props) {
   const thread = threads?.find(t => t.id === selected)
   return <section aria-label="Atendimento simulado">
     <h1 className="text-2xl font-bold">WhatsApp · Simulação</h1>
-    <p className="mb-4 text-muted">Use dados fictícios. As mensagens ficam no servidor local e não chegam ao WhatsApp.</p>
+    <p className="mb-4 text-muted">Use dados fictícios. Nenhuma mensagem sai do Primos.</p>
     {error && <Notice severity="error" action={<Button onClick={() => reload(n => n + 1)}>Atualizar</Button>}>{error}</Notice>}
     {failure && <Notice severity="error">{failure}</Notice>}
     {!threads && !error && <p role="status">Carregando conversas…</p>}
@@ -75,18 +82,18 @@ export default function Messaging({ reply, newId }: Props) {
             className="grid w-full cursor-pointer gap-1 border-b border-rule p-4 text-left hover:bg-chip focus-visible:outline-2 focus-visible:-outline-offset-2 aria-pressed:bg-pressed aria-pressed:text-white">
             <strong>{t.name}</strong>
             <span className="truncate">{last.body}</span>
-            <small>{last.origin === "customer" ? "Aguardando resposta" : authors[last.origin]} · {time.format(new Date(last.createdAt))}</small>
+            <small>{last.order ? "Pedido #" + last.order.number : last.origin === "customer" ? "Aguardando resposta" : authors[last.origin]} · {time.format(new Date(last.createdAt))}</small>
           </button>
         })}
       </div>
-      {thread ? <Thread key={thread.id} thread={thread} newId={newId} reply={reply} submit={submit}
+      {thread ? <Thread key={thread.id} thread={thread} newId={newId} start={start} draftId={draftId} reply={reply} submit={submit}
         disabled={!online || pending} back={() => select("")} />
         : <p className="m-auto p-6 text-muted max-[799px]:hidden">Selecione uma conversa para começar.</p>}
     </div>}
   </section>
 }
 
-function Thread({ thread, reply, newId, disabled, submit, back }: Props & {
+function Thread({ thread, reply, newId, disabled, submit, back, start, draftId }: Props & {
   thread: Conversation; disabled: boolean; submit: (data: object) => Promise<boolean>; back: () => void
 }) {
   const [body, setBody] = useState("")
@@ -100,6 +107,7 @@ function Thread({ thread, reply, newId, disabled, submit, back }: Props & {
     if (window.matchMedia("(max-width: 799px)").matches)
       log.current?.closest("section")?.scrollIntoView({ block: "start" })
   }, [])
+  const customerMessage = thread.messages.find(m => m.origin === "customer")
   const latest = thread.messages[0].id
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
@@ -119,12 +127,17 @@ function Thread({ thread, reply, newId, disabled, submit, back }: Props & {
   return <div className="min-w-0">
     <header className="flex flex-wrap items-center gap-3 p-3">
       <Button className="min-[800px]:hidden" onClick={back}>Voltar</Button>
-      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+      <div className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
         <h2 className="font-bold">{thread.name}</h2>
         <p className="text-sm text-muted">{thread.phone}</p>
         {lookup && <p className="text-sm">{match ? "Cadastro encontrado · " + match.name
           : match === null ? "Sem cadastro" : "Cadastro não confirmado"}</p>}
       </div>
+      {lookup && customerMessage && !customerMessage.order &&
+        <Button variant="contained" className="max-[500px]:w-full" disabled={disabled}
+          onClick={() => start(customerMessage, thread, match ?? undefined)}>
+          {draftId === customerMessage.id ? "Continuar pedido" : "Novo pedido"}
+        </Button>}
     </header>
     <div ref={log} role="log" aria-label="Mensagens" tabIndex={0}
       className="flex h-[clamp(11rem,36dvh,30rem)] flex-col gap-3 overflow-y-auto border-y border-rule bg-canvas p-3">
@@ -132,6 +145,7 @@ function Thread({ thread, reply, newId, disabled, submit, back }: Props & {
         <div key={message.id} className={`max-w-[90%] rounded-lg px-3 py-2 [overflow-wrap:anywhere] ${message.origin === "customer" ? "self-start bg-white" : "self-end bg-pressed text-white"}`}>
           <small>{authors[message.origin]} · {time.format(new Date(message.createdAt))}</small>
           <p className="whitespace-pre-wrap">{message.body}</p>
+          {message.order && <strong className="block text-ok">Pedido #{message.order.number} · {message.order.canceledAt ? "Cancelado" : statuses[message.order.status]}</strong>}
         </div>)}
     </div>
     {reply && <form onSubmit={send} className="grid gap-3 p-3">

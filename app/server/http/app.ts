@@ -104,7 +104,7 @@ export function createApp(options: {
   registerAddresses(app)
   registerCatalog(app)
   if (options.demo) registerMessaging(app)
-  registerOrders(app)
+  registerOrders(app, options.demo)
   registerSettlement(app)
   registerPrinters(app)
   registerManagement(app, options.demo, pairing)

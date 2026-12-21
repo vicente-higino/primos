@@ -23,7 +23,8 @@ const collections: [DeliveryInput["collection"], string, string][] = [
   ["card", "Cartão", "Na entrega"],
 ]
 
-export default function DeliveryFields({ value, update, total, plan, original, paid, customer, save }: {
+export default function DeliveryFields({ value, update, total, plan, original, paid, customer, save, fixedPhone }: {
+  fixedPhone?: boolean
   plan: DeliveryPlan
   /** Profile match and saved addresses, shown under the phone. */
   customer?: ReactNode
@@ -39,7 +40,7 @@ export default function DeliveryFields({ value, update, total, plan, original, p
     onChange={e => update({ ...value, fee: e.target.value, manualFee:!!original })} />
   return <fieldset className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-0 p-0">
     <legend className="pb-3 text-[1.12rem] font-bold">Dados da entrega</legend>
-    <Field label="Telefone" required type="tel" value={value.phone} input={{ maxLength: 24 }}
+    <Field label="Telefone" readOnly={fixedPhone} required type="tel" value={value.phone} input={{ maxLength: 24 }}
       onChange={e => update({ ...value, phone: e.target.value })} />
     {customer}
     <AddressEditor value={value} plan={plan} update={update} />

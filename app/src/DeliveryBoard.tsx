@@ -235,7 +235,7 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
       <p>{job.address}</p>
       {job.draft?.label && <p>Entrada · {job.draft.label}</p>}
       {job.reference && <p>{job.reference}</p>}
-      <p><a className="inline-flex min-h-12 items-center font-bold" href={"tel:" + job.phone.replace(/[^\d+]/g, "")}>{job.phone}</a></p>
+      <p>{order.simulatedChat ? "Conversa simulada · " + job.phone : <a className="inline-flex min-h-12 items-center font-bold" href={"tel:" + job.phone.replace(/[^\d+]/g, "")}>{job.phone}</a>}</p>
       {toggle && <FilterButton className="mt-2 min-h-12" pressed={!!picked} onClick={toggle}>{picked ? "Selecionado" : "Selecionar"}</FilterButton>}
     </div>
     <div>

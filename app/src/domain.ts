@@ -39,6 +39,7 @@ export interface Correction {
 }
 
 export interface RestaurantOrder {
+  simulatedChat?: boolean
   contactPhone?: string
   preferredMethod?: import("./cash.ts").Method
   customerId?: number
@@ -71,6 +72,8 @@ export interface RestaurantOrder {
 }
 
 export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid" | "delivery"> & {
+  /** Optional originating customer message, validated in the order transaction. */
+  chatMessageId?: number
   delivery?: DeliveryInput
   /** Save the delivery customer with the order: a new profile, a new address or a refreshed saved one. */
   remember?: { label: string }

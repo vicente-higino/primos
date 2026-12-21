@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { addressParts } from "../entrances.ts"
+import { inboxAccess } from "./messaging.ts"
 import { acceptsOrder } from "../../src/terminals.ts"
 import { ordersChanged } from "../live.ts"
 import { changeOrder, correctOrder, customerOrders, ordersOnDay, saveOrder, stationView } from "../orders.ts"
@@ -23,7 +24,7 @@ const delivery = z.object({
 // Price, recipe parts and station tasks are computed again inside the transaction.
 export const orderNote = z.string().max(200)
 const order = z.object({
-  notes: orderNote.optional(),
+  notes: orderNote.optional(), chatMessageId: key.optional(),
   id: orderId, number: z.string().min(1).max(30).optional(), source, customer: z.string().max(160),
   customerId: key.optional(), customerVersion: version.optional(), menuVersion: version.optional(),
   orderType: z.enum(["Dine in", "Pickup", "Delivery"]), status: z.literal("new"),
@@ -65,7 +66,7 @@ const historyQuery = z.object({
 })
 const customerPath = z.object({ id: z.coerce.number().pipe(key) })
 
-export function registerOrders(app: Api) {
+export function registerOrders(app: Api, demo: boolean) {
   // Closed orders of an earlier service day; the live list only carries the current one.
   app.get("/api/orders/history", async c => {
     operator(c, "orders.view")
@@ -83,6 +84,10 @@ export function registerOrders(app: Api) {
     const kiosk = terminal === "Kiosk"
     if (!kiosk && !access?.["orders.create"]) forbidden()
     const sale = parse(order, await readJson(c), "Confira os itens do pedido.")
+    if (sale.chatMessageId !== undefined) {
+      if (!demo || sale.source !== "WhatsApp") forbidden()
+      inboxAccess(c)
+    }
     if (terminal && !acceptsOrder(terminal, sale)) forbidden()
     if (kiosk && (sale.customerId !== undefined || sale.remember || sale.payment)) forbidden()
     // Pix and card can be recorded by anyone who takes orders. Cash puts money in the drawer, so it needs drawer access.

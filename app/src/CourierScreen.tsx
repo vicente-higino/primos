@@ -59,10 +59,10 @@ function Stop({ order, online, clock }: { order: Job; online: boolean; clock: nu
       <p className="m-0 text-[1.3rem] font-bold leading-snug">{job.address}</p>
       {job.reference && <p className="m-0 mt-1 text-[1.05rem] text-muted">{job.reference}</p>}
     </div>
-    <div className="flex flex-wrap gap-3 [&>a]:flex-auto">
+    {order.simulatedChat ? <p>Conversa simulada · {job.phone}</p> : <div className="flex flex-wrap gap-3 [&>a]:flex-auto">
       <Button href={"tel:" + job.phone.replace(/[^\d+]/g, "")} className="justify-start text-[1.05rem]">Ligar · {job.phone}</Button>
       {order.source === "WhatsApp" && <Button href={whatsappLink(job.phone)} target="_blank" rel="noreferrer" className="text-[1.05rem]">WhatsApp</Button>}
-    </div>
+    </div>}
     <Collect order={order} />
     <fieldset disabled={!online || busy} className="m-0 grid min-w-0 gap-3 border-0 p-0 empty:hidden">
       {job.state === "dispatched" && !mode && <>
