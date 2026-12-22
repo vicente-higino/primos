@@ -1,9 +1,11 @@
-import { normalize } from "./search"
+import { findProducts, type Found } from "./productSearch"
+import { itemBlocks } from "./kitchen"
+import type { RepeatFlag } from "./review"
 import SearchField from "./SearchField"
-import { useState, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import type { Group, MenuItem, Option, Product } from "./catalog"
 import { componentChoices, halfKeys, initialChoices, removableNames, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Choices, type Draft } from "./recipes"
-import { lineLimit, plainLine, replaceLine, restoreLine, type RemovedLine } from "./cart"
+import { duplicateLine, lineLimit, plainLine, replaceLine, restoreLine, type RemovedLine } from "./cart"
 import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
@@ -20,6 +22,9 @@ const pressed = "aria-pressed:border-pressed aria-pressed:bg-pressed aria-presse
 const money = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 const description = (item: Product) => item.parts.map(p =>
   (p.amount > 1 && p.unit === "un" ? p.amount + "× " : "") + p.name).join(", ")
+
+/** A mouse is the main pointer, so a physical keyboard is likely and focusing a field opens no on-screen one. */
+const withKeyboard = () => matchMedia("(hover: hover) and (pointer: fine)").matches
 
 const splits = [["whole", "Inteira"], ["split", "Meio a meio"]] as const
 
@@ -56,7 +61,9 @@ function Section({ label, detail, count, limit }: { label: string; detail?: stri
   </summary>
 }
 
-export function Options({ line, update, menuItems, child = false, hideNotes = false, flag = false }: {
+export function Options({ line, update, menuItems, child = false, hideNotes = false, flag = false, expanded = false }: {
+  /** Show Retirar and Adicionais open from the start. Pizza add-ons, set per half, stay folded. */
+  expanded?: boolean
   hideNotes?: boolean; menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void; child?: boolean
   /** Mark every required choice still missing, after "Completar item". */
   flag?: boolean
@@ -156,9 +163,9 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
         options={[...(min === 0 ? [["", "Nenhuma"] as const] : []), ...group.options.map(option => [option.label, option.label,
           { disabled: option.stockOut, detail: [option.stockOut && "esgotado", price(option)].filter(Boolean).join(" · ") }] as const)]} />
     })}
-    {removable.length > 0 && <details className="group/section">
+    {removable.length > 0 && <details className="group/section" open={expanded || undefined}>
       <Section label="Retirar ingredientes" count={removedCount} limit={removable.length} />
-      <div className="mb-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,128px),1fr))] gap-2">{removable.map(name => {
+      <div className="mb-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,104px),1fr))] gap-2">{removable.map(name => {
         const key = "-" + name
         // Ingredients marked Esgotado go out removed and cannot be added back.
         const out = missing.includes(name)
@@ -169,7 +176,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
         </Button>
       })}</div>
     </details>}
-    {item.extras.length > 0 && <details className="group/section">
+    {item.extras.length > 0 && <details className="group/section" open={expanded && !pizza || undefined}>
       <Section label="Adicionais" detail={pizza ? "por metade" : undefined} count={extraTotal} limit={item.limit} />
       {item.extras.map(extra => {
         const key = "+" + extra.label
@@ -203,9 +210,34 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
   </div>
 }
 
+/** What a folded cart line differs in: choices, then what leaves and what is added, one per line of text. */
+function LineSummary({ line, parts }: { line: Draft; parts: ReturnType<typeof previewLine>["parts"] }) {
+  const blocks = itemBlocks({ ...line, stations: [], parts })
+    .map(block => ({ ...block, changes: block.changes.filter(text => !/^[\d.]+ (un|g|ml|porção) · /.test(text)) }))
+    .filter(block => block.changes.length)
+  const rank = (text: string) => text.startsWith("Sem ") ? 1 : text.startsWith("+ ") ? 2 : 0
+  if (!blocks.length && !line.notes?.trim()) return null
+  return <div className="grid gap-1 pb-1 text-[.94rem] leading-snug">
+    {blocks.map(({ component, name, changes }) => <ul key={component ?? ""} className="m-0 flex list-none flex-wrap gap-x-3 gap-y-0.5 p-0">
+      {name && <li className="basis-full text-muted">{name}</li>}
+      {changes.toSorted((a, b) => rank(a) - rank(b)).map(text => <li key={text}
+        className={["text-ink", "font-semibold text-danger", "font-semibold text-ok"][rank(text)]}>{text}</li>)}
+    </ul>)}
+    {line.notes?.trim() && <p className="m-0 font-semibold text-warning"><span className="font-normal">Obs. · </span>{line.notes}</p>}
+  </div>
+}
+
 type Page = "menu" | "cart" | "details" | "checkout"
 
-export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, blocked, notice, receiveLabel, checkout }: {
+export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion }: {
+  /** Product ids that open the menu as Mais pedidos. */
+  frequent?: string[]
+  /** Lines of a repeated order to check, each until its choices change. */
+  flags?: RepeatFlag[]
+  /** Shown above the items. */
+  cartNotice?: ReactNode
+  /** Shown while the order has no items, such as a customer's last orders. */
+  suggestion?: ReactNode
   /** Last step before saving, such as Recebimento for deliveries. Its issue keeps the order from being saved. */
   checkout?: { title: string; content: ReactNode; issue: string }
   /** Note for the whole order, edited below the items. */
@@ -232,27 +264,83 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
   notice: ReactNode
 }) {
   const { stationName } = useStations()
-  const [page, setPage] = useState<Page>(startDetails === "always" ? "details" : lines.length ? "cart" : startDetails ? "details" : "menu")
+  const [page, setPage] = useState<Page>(startDetails === "always" ? "details" : lines.length || cartNotice ? "cart" : startDetails ? "details" : "menu")
   const [removed, setRemoved] = useState<RemovedLine>()
   const count = lines.reduce((sum, line) => sum + line.quantity, 0)
   const missingLine = lines.find(line => previewLine(line, menuItems).missing.length)
   const categories = [...new Set(menuItems.map(item => item.category))]
-  const [category, setCategory] = useState(categories[0])
+  // Kept for as long as the order is open, so products never move under a finger.
+  const [usual] = useState(() => frequent.filter(id => menuItems.some(item => item.id === id)))
+  const favourites = usual.length > 2
+  const [chosen, setCategory] = useState(favourites ? "" : categories[0])
+  const category = chosen === "" && favourites || categories.includes(chosen) ? chosen : categories[0]
   const [search, setSearch] = useState("")
   const [editing, setEditing] = useState("")
   // Set by "Completar item": open editors outline each required choice still missing.
   const [flag, setFlag] = useState(false)
-  const query = normalize(search.trim())
-  const products = menuItems.filter(item => query ? normalize(item.name + " " + item.category).includes(query) : item.category === (categories.includes(category) ? category : categories[0]))
+  const query = search.trim()
+  const plain = (list: MenuItem[]): Found[] => list.map(item => ({ item }))
+  const sections: { title?: string; products: Found[] }[] = query ? [{ products: findProducts(menuItems, query) }]
+    : category === "" ? [
+      { title: "Mais pedidos", products: plain(usual.flatMap(id => menuItems.find(item => item.id === id) ?? [])) },
+      { title: "Outros produtos", products: plain(menuItems.filter(item => !usual.includes(item.id))) },
+    ] : [{ products: plain(menuItems.filter(item => item.category === category)) }]
+  const [keyboard] = useState(withKeyboard)
+  const menuArea = useRef<HTMLElement>(null)
+  const searchField = useRef<HTMLDivElement>(null)
+  const footer = useRef<HTMLDivElement>(null)
+  const focusSearch = () => searchField.current?.querySelector("input")?.focus()
+  const opened = useEffectEvent(() => { if (keyboard && !kiosk && page === "menu") focusSearch() })
+  useEffect(() => opened(), [])
+  // Staff shortcuts: / goes to the search and Ctrl+Enter presses the main button. Repeats of a held key are ignored.
+  const shortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (kiosk || saving || event.repeat || event.defaultPrevented) return
+    if (event.key === "/" && !(event.target as Element).closest("input, textarea, select")) {
+      event.preventDefault()
+      // On a narrow window the menu may be behind the cart.
+      if (!searchField.current?.offsetParent) setPage("menu")
+      requestAnimationFrame(focusSearch)
+    } else if (event.key === "Enter" && event.ctrlKey) {
+      event.preventDefault()
+      footer.current?.querySelector<HTMLElement>("[data-next]:enabled")?.click()
+    }
+  })
+  useEffect(() => {
+    const form = footer.current?.closest("form")
+    const listen = (event: globalThis.KeyboardEvent) => shortcut(event)
+    form?.addEventListener("keydown", listen)
+    return () => form?.removeEventListener("keydown", listen)
+  }, [])
+  function show(name: string) {
+    setCategory(name)
+    setSearch("")
+    menuArea.current?.scrollTo({ top: 0 })
+  }
+  function searchKey(event: KeyboardEvent) {
+    if (event.key === "Escape" && search) {
+      event.preventDefault()
+      setSearch("")
+    } else if (event.key === "Enter" && !event.ctrlKey && !event.nativeEvent.isComposing && keyboard && query) {
+      event.preventDefault()
+      const [best] = sections[0].products
+      if (!best || event.repeat) return
+      const { changes, same } = addition(best)
+      if (!same && lines.length >= lineLimit) return
+      add(best.item, changes, same)
+      setSearch("")
+      // Products that still need a choice open on it; the others leave the search ready for the next one.
+      if (!prepare(best.item, changes, true, menuItems).missing.length) requestAnimationFrame(focusSearch)
+    }
+  }
 
-  function edit(id: string) {
+  function edit(id: string, required = false) {
     setPage("cart")
     setEditing(id)
     requestAnimationFrame(() => {
       const row = document.getElementById(id)
       // With choices flagged, go to the first one still missing.
       const gap = row?.querySelector("[data-missing]")
-      ;(gap?.querySelector<HTMLElement>("button:enabled, select:enabled") ?? row?.querySelector("button"))?.focus({ preventScroll: true })
+      ;(gap?.querySelector<HTMLElement>("button:enabled, select:enabled") ?? (required ? row?.querySelector<HTMLElement>("fieldset button:enabled, [role=group] button:enabled, fieldset select, fieldset input") : null) ?? row?.querySelector("button"))?.focus({ preventScroll: true })
       ;(gap ?? row)?.scrollIntoView({ block: gap ? "center" : "start" })
     })
   }
@@ -266,6 +354,12 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
     if (result.removed) setRemoved(result.removed)
     update(result.lines)
   }
+  /** The choices a product is added with, and the untouched line it would join. */
+  function addition({ item, choice }: Found) {
+    const changes = { ...initialChoices(item, menuItems), ...(choice?.set ? { [choice.group]: choice.label } : {}) }
+    const line = plainLine(lines, item.id, changes)
+    return { changes, same: line && line.quantity < 1000 ? line : undefined }
+  }
   // Tapping a product again adds one more to its untouched line, even before required choices; customised lines stay separate versions.
   function add(item: MenuItem, changes: Choices, same?: Draft) {
     if (same) {
@@ -275,6 +369,12 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
     const id = newId()
     setFlag(false)
     update([...lines, { id, productId: item.id, name: item.name, quantity: 1, changes }])
+    edit(id, keyboard && prepare(item, changes, true, menuItems).missing.length > 0)
+  }
+  function duplicate(line: Draft) {
+    const id = newId()
+    setFlag(false)
+    update(duplicateLine(lines, line.id, id))
     edit(id)
   }
 
@@ -285,6 +385,8 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
     edit(removed.line.id)
   }
 
+  // Two or three rows on a phone; a longer list would leave too little room for the products.
+  const sticky = categories.length + (favourites ? 1 : 0) <= 9
   const section = "min-w-0 overflow-y-auto overscroll-contain p-[var(--space)] scroll-p-[var(--space)]"
   const heading = `${pressed} max-[759px]:flex-auto max-[759px]:px-[5px] ${kiosk ? "max-[759px]:text-[.86rem]" : "max-[759px]:text-[.92rem]"}`
   return <>
@@ -296,31 +398,36 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
       <Button type="button" className={kiosk ? "text-base text-accent" : "text-[1.4rem] leading-none"} aria-label={kiosk ? "Cancelar pedido" : "Fechar"} disabled={saving} onClick={close}>{kiosk ? "Cancelar" : "×"}</Button>
     </header>
     <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_clamp(380px,40%,560px)] max-[759px]:grid-cols-[minmax(0,1fr)]" inert={saving}>
-      <section className={`${section} border-0 border-r border-solid border-rule bg-[#f5f6f3] ${page === "menu" ? "" : "max-[759px]:hidden"}`} aria-label="Cardápio">
-        <div className="mb-4 flex items-center gap-2.5">
-          <SearchField className="flex-1" label="Buscar produto" placeholder="Buscar no cardápio" value={search} update={setSearch} />
+      <section ref={menuArea} className={`${section} ${sticky ? "scroll-pt-[190px] short:scroll-pt-[var(--space)]" : ""} border-0 border-r border-solid border-rule bg-[#f5f6f3] ${page === "menu" ? "" : "max-[759px]:hidden"}`} aria-label="Cardápio">
+        {/* Search and categories stay in reach while the products scroll. */}
+        <div className={`-mx-[var(--space)] -mt-[var(--space)] mb-2 grid gap-2.5 bg-[#f5f6f3] px-[var(--space)] pt-[var(--space)] pb-2 max-[759px]:gap-2 ${sticky ? "sticky -top-[var(--space)] z-10 short:static" : ""}`}>
+          <SearchField field={searchField} label="Buscar produto" placeholder={keyboard && !kiosk ? "Buscar no cardápio (tecla /)" : "Buscar no cardápio"} value={search} update={setSearch} onKey={searchKey} />
+          <FilterGroup label="Categorias" className={`max-[759px]:grid max-[759px]:grid-cols-3 max-[340px]:grid-cols-2 ${query ? "max-[759px]:hidden short:hidden" : ""}`}>
+            {(favourites ? ["", ...categories] : categories).map(name =>
+              <FilterButton type="button" key={name} className="min-w-0 grow px-[9px] text-[.92rem] leading-tight max-[759px]:px-1" pressed={!query && name === category}
+                onClick={() => show(name)}>{name || "Mais pedidos"}</FilterButton>)}</FilterGroup>
         </div>
-        {!query && <FilterGroup className="mb-4">{categories.map(name =>
-          <FilterButton type="button" key={name} className="grow px-[9px] text-[.92rem]" pressed={name === (categories.includes(category) ? category : categories[0])}
-            onClick={() => setCategory(name)}>{name}</FilterButton>)}</FilterGroup>}
-        {!products.length && <p role="status">Nenhum produto encontrado.</p>}
+        {!sections.some(({ products }) => products.length) && <p role="status">Nenhum produto encontrado.</p>}
         {lines.length >= lineLimit && <p role="status">Limite de {lineLimit} itens diferentes por pedido.</p>}
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-2.5 max-[759px]:grid-cols-[repeat(auto-fill,minmax(min(100%,138px),1fr))] max-[759px]:gap-2">{products.map(item => {
-          const { price, stations } = prepare(item, {}, true, menuItems)
-          const changes = initialChoices(item, menuItems)
-          const line = plainLine(lines, item.id, changes)
-          const same = line && line.quantity < 1000 ? line : undefined
-          return <Button type="button" key={item.id} aria-label={(same ? "Adicionar mais um " : "Adicionar ") + item.name} disabled={!same && lines.length >= lineLimit} onClick={() => add(item, changes, same)}
-            className="grid grid-rows-[auto_1fr_auto_auto] items-start justify-start justify-items-start gap-1 p-3.5 text-left leading-tight max-[759px]:p-2.5">
-            <strong>{item.name}</strong>
+        {sections.map(({ title, products }, index) => <div key={title ?? ""}>
+        {title && products.length > 0 && <h3 className={`mb-2 text-base ${index ? "mt-5" : "mt-0"}`}>{title}</h3>}
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-2.5 max-[759px]:grid-cols-[repeat(auto-fill,minmax(min(100%,138px),1fr))] max-[759px]:gap-2">{products.map((found, position) => {
+          const { item, choice } = found
+          const { price, stations } = prepare(item, choice?.set ? { [choice.group]: choice.label } : {}, true, menuItems)
+          const { changes, same } = addition(found)
+          // Enter in the search adds the first result.
+          const next = keyboard && !!query && position === 0
+          return <Button type="button" key={item.id} aria-label={(same ? "Adicionar mais um " : "Adicionar ") + item.name + (choice?.set ? " · " + choice.label : "")} disabled={!same && lines.length >= lineLimit} onClick={() => add(item, changes, same)}
+            className={`grid grid-rows-[auto_1fr_auto_auto] items-start justify-start justify-items-start gap-1 p-3.5 text-left leading-tight max-[759px]:p-2.5 ${next ? "border-pressed shadow-[inset_0_0_0_1px_var(--color-pressed)]" : ""}`}>
+            <strong>{item.name}{choice && <span className="block font-semibold text-ok">{choice.group} · {choice.label}</span>}</strong>
             <small className="font-normal text-muted">{!kiosk && stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationName(s)).join(" + ")}</small>
             <span className="mt-2.5">{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)
               || (group.extraPrice !== undefined && (group.max ?? 1) > (group.min ?? 1) && (group.extraPrice || group.options[0].price))) && "A partir de "}
               {money(price)}</span>
             <small className="font-[650] text-ok">{same ? `+ Mais um · ${same.quantity} no pedido`
-              : lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}</small>
+              : lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}{next && " · Enter"}</small>
           </Button>
-        })}</div>
+        })}</div></div>)}
       </section>
       <section className={`${section} ${page === "details" ? "grid content-start gap-4" : "hidden"}`} aria-label="Dados do pedido">
         {children}
@@ -337,23 +444,30 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
         <Button type="button" variant="text" className="mb-4 flex w-full items-center justify-between gap-2.5 text-left" onClick={() => setPage("details")}>
           {summary} <small className="shrink-0 font-[650] text-ok">{kiosk ? "Alterar" : "Editar dados"}</small>
         </Button>
+        {cartNotice}
+        {!lines.length && suggestion}
         {!lines.length && <p>Escolha um produto no cardápio para começar.</p>}
         {lines.map(line => {
           const { price, parts, missing } = previewLine(line, menuItems)
           const open = editing === line.id
-          const instructions = [...new Set(parts.map(p => p.instruction).filter(Boolean))].join(" · ")
+          const warning = flags.find(flag => flag.id === line.id && flag.changes === line.changes)?.text
           return <section className="min-w-0 border-0 border-t-2 border-solid border-ok pb-3 [overflow-wrap:anywhere]" key={line.id} id={line.id}>
             <div className="flex flex-wrap items-center justify-between gap-2 py-1">
-              <Button variant="text" className="block flex-[1_1_130px] px-0 py-1 text-left" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
+              <Button variant="text" className="block flex-[1_1_110px] px-0 py-1 text-left" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
                 {line.name}<small className={hint}>{missing.length ? "A partir de " : ""}{money(price * line.quantity)} · {open ? "Recolher" : "Personalizar"}</small>
               </Button>
-              <Stepper value={line.quantity} name={line.name} decreaseLabel={"Remover " + line.name} canIncrease={line.quantity < 1000}
+              {!kiosk && <Button type="button" variant="text" className="min-w-14 flex-col gap-0.5 px-1 text-[.8rem]" disabled={lines.length >= lineLimit}
+                aria-label={"Duplicar " + line.name} onClick={() => duplicate(line)}>
+                <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></svg>
+                Duplicar
+              </Button>}
+              <Stepper className="gap-1.5" value={line.quantity} name={line.name} decreaseLabel={"Remover " + line.name} canIncrease={line.quantity < 1000}
                 decrease={() => replace({ ...line, quantity: line.quantity - 1 })} increase={() => replace({ ...line, quantity: line.quantity + 1 })} />
             </div>
-            {!open && instructions && <p className="text-warning">{instructions}</p>}
-            {!open && line.notes && <p>{line.notes}</p>}
+            {warning && <p className="mb-1 rounded-md bg-[#fff0e8] px-2 py-1.5 font-semibold text-danger">Confira · {warning}</p>}
+            {!open && <LineSummary line={line} parts={parts} />}
             {!open && missing.length > 0 && <Button variant="text" color="error" className="block px-0 py-1 text-left" type="button" onClick={() => complete(line.id)}>Escolha: {missing.join(", ")}</Button>}
-            {open && <Options flag={flag} menuItems={menuItems} line={line} update={replace} />}
+            {open && <Options expanded={!kiosk} flag={flag} menuItems={menuItems} line={line} update={replace} />}
           </section>
         })}
         {note && lines.length > 0 && <Field className="border-0 border-t-2 border-solid border-ok pt-3" multiline minRows={2} maxRows={4}
@@ -363,7 +477,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
         <Button className="mt-3 hidden max-[759px]:inline-flex" type="button" onClick={() => setPage("menu")}>+ Mais itens</Button>
       </section>
     </div>
-    <div className="max-h-[calc(var(--visible-height,100dvh)*.42)] overflow-y-auto bg-white border-0 border-t border-solid border-rule px-[var(--space)] pt-2 pb-[max(8px,env(safe-area-inset-bottom))] short:py-1">
+    <div ref={footer} className="max-h-[calc(var(--visible-height,100dvh)*.42)] overflow-y-auto bg-white border-0 border-t border-solid border-rule px-[var(--space)] pt-2 pb-[max(8px,env(safe-area-inset-bottom))] short:py-1">
       {notice}
       {removed && <div className="mb-2 flex items-center justify-between gap-2.5" role="status">
         <span>{removed.line.name} removido</span>
@@ -377,15 +491,15 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
           <strong className="text-[1.35rem] max-[759px]:text-[1.15rem]">{money(total)}</strong>
           {kiosk && <small className="hidden text-[.85rem] max-[759px]:block">Pague no caixa</small>}
         </div>
-        {page === "details" && detailsOnly ? <Button key="review-details" type="submit" variant="contained" color="primary" disabled={blocked || saving || !!issue}>{submitLabel}</Button>
+        {page === "details" && detailsOnly ? <Button key="review-details" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving || !!issue}>{submitLabel}</Button>
           : page === "details" || (page === "menu" && lines.length > 0) ?
-          <Button type="button" variant="contained" color="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</Button>
-          : missingLine ? <Button type="button" onClick={() => complete(missingLine.id)}>Completar item</Button>
-          : issue && lines.length ? <Button type="button" onClick={() => setPage("details")}>{detailsOnly !== undefined ? "Revisar dados" : "Revisar entrega"}</Button>
-          : checkout && page !== "checkout" && lines.length ? <Button type="button" variant="contained" color="primary" onClick={() => setPage("checkout")}>Continuar</Button>
+          <Button type="button" data-next variant="contained" color="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</Button>
+          : missingLine ? <Button type="button" data-next onClick={() => complete(missingLine.id)}>Completar item</Button>
+          : issue && lines.length ? <Button type="button" data-next onClick={() => setPage("details")}>{detailsOnly !== undefined ? "Revisar dados" : "Revisar entrega"}</Button>
+          : checkout && page !== "checkout" && lines.length ? <Button type="button" data-next variant="contained" color="primary" onClick={() => setPage("checkout")}>Continuar</Button>
           : <>
             {receiveLabel && <Button key="receive" type="submit" name="receive" disabled={blocked || saving || !lines.length}>{receiveLabel}</Button>}
-            <Button key="submit" type="submit" variant="contained" color="primary" disabled={blocked || saving || !lines.length || !!checkout?.issue}>
+            <Button key="submit" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving || !lines.length || !!checkout?.issue}>
               {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : submitLabel ?? "Adicionar à fila"}
             </Button>
           </>}

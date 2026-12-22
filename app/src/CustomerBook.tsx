@@ -2,10 +2,10 @@ import { useLive } from "./live"
 import { useEffect, useRef, useState } from "react"
 import { customerOrders, request } from "./api"
 import { TicketLine } from "./Ingredients"
-import { type Address, type Customer, type ProfileInput, type SearchResult, profileIssue } from "./customers"
+import { type Address, type Customer, type ProfileInput, type SearchResult, profileIssue, savedAddress } from "./customers"
 import type { RestaurantOrder } from "./domain"
 import SearchField from "./SearchField"
-import { money, typeLabels } from "./ticketLabels"
+import { menuLabel, money, typeLabels } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Field, Modal } from "./ui"
@@ -30,6 +30,8 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
   const [current, setCurrent] = useState(initial)
   const [profile, setProfile] = useState<ProfileInput>()
   const [index, setIndex] = useState(0)
+  // Until the operator picks an address, repeating uses the one that order went to.
+  const [picked, setPicked] = useState(false)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -71,7 +73,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
     setOffset(start); setQuery(text); setRefresh(refresh+1); setSaved(false)
   }
   function show(c: Customer) {
-    setCurrent(c); setProfile(undefined); setError(""); setIndex(0)
+    setCurrent(c); setProfile(undefined); setError(""); setIndex(0); setPicked(false)
   }
   async function save() {
     if (saving || !profile) return
@@ -123,16 +125,19 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
           <Button type="button" onClick={() => search(query)}>Voltar à busca</Button>
           <Button type="button" onClick={() => setProfile(current)}>Editar cadastro</Button>
         </div>
-        <SavedAddresses title="Endereço para entrega" addresses={current.addresses} selected={(_,i) => i === index} choose={(_,i) => setIndex(i)} />
+        <SavedAddresses title="Endereço para entrega" addresses={current.addresses} selected={(_,i) => i === index} choose={(_,i) => { setIndex(i); setPicked(true) }} />
         {!current.addresses.length && <p>Nenhum endereço salvo.</p>}
         <h3 className="m-0">Pedidos anteriores{loaded?.id === current.id && ` (${history.length === 30 ? "últimos 30" : history.length})`}</h3>
         {loaded?.id !== current.id ? <p role="status">Carregando pedidos…</p> : !history.length && <p>Nenhum pedido vinculado.</p>}
-        {history.map(o => <details key={o.id} className="border-0 border-t border-solid border-rule pt-3">
-          <summary className={summaryClass}>#{o.number} · {new Date(o.createdAt).toLocaleDateString("pt-BR")} · {money(o.total)} · {o.canceled ? "Cancelado" : o.status === "completed" ? "Concluído" : "Em aberto"}</summary>
+        {history.map(o => <div key={o.id} className="flex flex-wrap items-start justify-between gap-x-3 border-0 border-t border-solid border-rule pt-3">
+          <details className="min-w-0 flex-[1_1_220px]">
+          <summary className={summaryClass}>#{o.number} · {new Date(o.createdAt).toLocaleDateString("pt-BR")} · {money(o.total)} · {o.canceled ? "Cancelado" : o.status === "completed" ? "Concluído" : "Em aberto"}
+            <small className="block font-normal text-ink">{o.lines.map(l => l.quantity + "× " + menuLabel(l.name)).join(", ")}</small></summary>
           <p>{typeLabels[o.orderType]} {o.delivery?.address}</p>
           <ul className="my-3 p-0">{o.lines.map(l => <TicketLine line={l} key={l.id} demo={false} />)}</ul>
-          <Button type="button" disabled={!online} onClick={() => select(current,selected,o)}>Repetir pedido</Button>
-        </details>)}
+          </details>
+          <Button type="button" className="ml-auto" aria-label={"Repetir pedido #" + o.number} disabled={!online} onClick={() => select(current, (!picked && o.delivery && savedAddress(current, o.delivery.address)) || selected, o)}>Repetir</Button>
+        </div>)}
       </> : <>
         <SearchField label="Buscar por nome ou telefone" value={query} update={search} />
         {result ? <>

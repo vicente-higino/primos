@@ -336,6 +336,11 @@ export function searchOrders(query: string, offset: number, signal: AbortSignal)
   return request<{ orders: RestaurantOrder[]; more: boolean }>("/api/orders/search", { method: "POST", signal, body: JSON.stringify({ query, offset }) })
 }
 
+/** Ids of the products in most orders lately, most frequent first. */
+export function frequentProducts(signal?: AbortSignal) {
+  return request<{ products: string[] }>("/api/menu/frequent", { signal })
+}
+
 /** A customer's 30 most recent orders. */
 export function customerOrders(id: number, signal?: AbortSignal) {
   return request<RestaurantOrder[]>(`/api/customers/${id}/orders`, { signal })

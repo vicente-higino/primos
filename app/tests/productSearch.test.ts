@@ -1,0 +1,36 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { menuItems } from "../src/catalog.ts"
+import type { MenuItem } from "../src/catalog.ts"
+import { findProducts } from "../src/productSearch.ts"
+
+const items: MenuItem[] = menuItems.map(item => ({ ...item, id: item.name, availability: "active", minutes: null, prices: {} }))
+const names = (query: string) => findProducts(items, query).map(({ item }) => item.name)
+const first = (query: string) => names(query)[0]
+
+test("the order search ignores accents, case, hyphens and spaces", () => {
+  assert.equal(first("HAMBURGUER"), "Hambúrguer")
+  assert.equal(first("agua"), "Água mineral")
+  for (const query of ["x-duplo", "xduplo", "x duplo", "duplo x"]) assert.equal(first(query), "X-duplo")
+})
+
+test("partial words, initials and skipped letters find products", () => {
+  assert.equal(first("bat gr"), "Batata grande 465g")
+  assert.equal(first("pizza 45"), "Pizza Gigante 45cm")
+  assert.equal(first("xd"), "X-duplo")
+  assert.equal(first("bp"), "Big primo")
+  assert.equal(first("chdr"), "Duplo cheddar")
+  assert.ok(!names("coca").includes("Chokito 32g"), "skipped letters count only when nothing else matches")
+  assert.deepEqual(names("zzz"), [])
+  assert.deepEqual(names("- "), [])
+})
+
+test("a flavour finds its product, and is chosen only when unambiguous", () => {
+  assert.deepEqual(findProducts(items, "coca")[0].choice, { group: "Sabor", label: "Coca", set: true })
+  assert.equal(findProducts(items, "fanta")[0].choice, undefined, "two flavours")
+  const pizza = findProducts(items, "pizza portuguesa")
+  assert.equal(pizza.length, 3)
+  assert.equal(pizza[0].choice?.set, false, "a pizza may be whole or half")
+  const out = items.map(item => item.name !== "Lata" ? item : { ...item, groups: item.groups.map(g => ({ ...g, options: g.options.map(o => ({ ...o, stockOut: true })) })) })
+  assert.equal(findProducts(out, "coca")[0].choice?.set, false, "a sold-out flavour is not chosen")
+})

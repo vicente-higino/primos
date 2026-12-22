@@ -207,6 +207,15 @@ export async function ensureIngredientCatalog() {
   })
 }
 
+/** Ids of the products found in most orders of the last 30 days, most frequent first. Canceled orders do not count. */
+export async function frequentProducts(count = 8, now = new Date()) {
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT l."productId" AS id FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
+    WHERE l."productId" IS NOT NULL AND o."canceledAt" IS NULL AND o."createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)}
+    GROUP BY l."productId" ORDER BY count(DISTINCT o.id) DESC, l."productId" LIMIT ${count}`
+  return rows.map(row => row.id)
+}
+
 export async function currentMenu(tx: Prisma.TransactionClient = db) {
   const revision = await tx.menuRevision.findFirstOrThrow({
     orderBy: { version: "desc" }, select: { version: true, items: true },

@@ -1,7 +1,7 @@
 import type { Access } from "./permissions.ts"
 import type { RestaurantOrder } from "./domain.ts"
-import type { Menu } from "./catalog.ts"
-import { available, previewLine, type Draft } from "./recipes.ts"
+import type { Menu, MenuItem } from "./catalog.ts"
+import { available, componentChoices, draftTotal, halfKeys, previewLine, type Choices, type Draft } from "./recipes.ts"
 
 /** Orders that can still be cancelled: not closed, and any delivery not yet on its way or delivered. */
 export function canCancelOrder(order: RestaurantOrder) {
@@ -57,4 +57,70 @@ export function reviewOrder(order: { source: RestaurantOrder["source"]; lines: O
     }
   }
   return { items, lines, warnings }
+}
+
+/** Points at one repeated line until the operator changes its choices. */
+export type RepeatFlag = { id: string; changes: Choices; text: string }
+
+/** Choices of this line, its combo items included, that are sold out today. */
+function soldOutChoices(item: MenuItem, changes: Choices, items: MenuItem[]): string[] {
+  const chosen = item.groups.flatMap(group => {
+    const labels = group.halves ? halfKeys.map(key => changes[key] ?? group.defaultLabel)
+      : [changes[group.label] ?? group.defaultLabel ?? ((group.min ?? 1) === 1 && group.options.length === 1 ? group.options[0].label : undefined)]
+    return group.options.filter(option => !group.halves && (group.max ?? 1) > 1 ? changes["#" + option.id] : labels.includes(option.label))
+  })
+  const extras = item.extras.filter(extra => changes["+" + extra.label])
+  return [...[...chosen, ...extras].filter(option => option.stockOut).map(option => option.label),
+    ...(item.components ?? []).flatMap(component => {
+      const child = items.find(i => i.id === component.productId)
+      return child ? soldOutChoices(child, componentChoices(changes, child.id), items) : []
+    })]
+}
+
+function choiceText(key: string, value: string) {
+  const name = key.replace(/^@[^:]+:/, "")
+  return name.startsWith("+") ? "+ " + name.slice(1) : name.startsWith("-") ? "Sem " + name.slice(1).toLowerCase()
+    : name.startsWith("#") ? "uma opção escolhida" : name + ": " + value
+}
+
+/**
+ * An earlier order as a new draft at today's menu. Unavailable products are left out and listed. A choice that no longer
+ * exists is dropped, never replaced, and the line is flagged; required choices left open must still be made before sending.
+ */
+export function repeatOrder(order: Pick<RestaurantOrder, "lines">, source: RestaurantOrder["source"], menu: Menu, newId: () => string) {
+  const items = menu.items.filter(i => available(i, menu.items)).map(i => ({ ...i, base: i.prices[source] ?? i.base }))
+  const lines: Draft[] = []
+  const flags: RepeatFlag[] = []
+  const unavailable: string[] = []
+  for (const line of order.lines) {
+    const item = items.find(i => i.id === line.productId || (!line.productId && i.name === line.name))
+    if (!item) { unavailable.push(line.quantity + "× " + line.name); continue }
+    const draft: Draft = { id: newId(), productId: item.id, name: item.name, quantity: line.quantity, changes: {}, notes: line.notes }
+    const dropped: string[] = []
+    for (const [key, value] of Object.entries(line.changes ?? {})) {
+      const next = { ...draft, changes: { ...draft.changes, [key]: value } }
+      try { previewLine(next, items); draft.changes = next.changes }
+      catch { dropped.push(choiceText(key, value)) }
+    }
+    const out = soldOutChoices(item, draft.changes, items)
+    const removed = (item.missing ?? []).filter(name => !draft.changes["-" + name])
+    const text = [dropped.length && "Saiu do cardápio: " + [...new Set(dropped)].join(", "),
+      out.length && "Esgotado: " + [...new Set(out)].join(", "), removed.length && "Em falta: " + removed.join(", "),
+      !line.changes && "Pedido antigo sem opções salvas"].filter(Boolean).join(" · ")
+    lines.push(draft)
+    if (text) flags.push({ id: draft.id, changes: draft.changes, text })
+  }
+  return { items, lines, flags, unavailable, subtotal: draftTotal(lines, items) }
+}
+
+/** The latest distinct orders worth repeating, newest first. Canceled ones do not count. */
+export function recentOrders(orders: RestaurantOrder[], count: number) {
+  const seen = new Set<string>()
+  return orders.filter(order => {
+    const key = JSON.stringify(order.lines.map(line => JSON.stringify([line.productId ?? line.name, line.quantity, line.notes ?? "",
+      Object.entries(line.changes ?? {}).sort(([a], [b]) => a < b ? -1 : 1)])).sort())
+    if (order.canceled || seen.has(key)) return false
+    seen.add(key)
+    return true
+  }).slice(0, count)
 }

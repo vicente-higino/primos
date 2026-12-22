@@ -33,3 +33,55 @@ export function productHits(item: MenuItem, terms: string[]) {
     ...item.extras.filter(o => has([o.label, ...o.parts.map(p => p.name)])).map(o => "Adicional: " + o.label),
   ]
 }
+
+const words = (text: string) => normalize(text).split(/[^\p{L}\p{N}½]+/u).filter(Boolean)
+const subsequence = (term: string, word: string) => {
+  let at = 0
+  for (const letter of word) if (letter === term[at]) at++
+  return at === term.length
+}
+// Above this score a term matched only by skipping letters, as in "chdr" for Cheddar.
+const loose = 100
+
+/** How well one typed word fits the product: lower is better, undefined when it does not match. */
+function termScore(term: string, item: MenuItem) {
+  const name = words(item.name)
+  const joined = name.join("")
+  if (name.includes(term)) return 0
+  if (joined.startsWith(term) || name.some(word => word.startsWith(term))) return 1
+  if (term.length > 1 && name.map(word => word[0]).join("").startsWith(term)) return 2
+  if (term.length > 1 && joined.includes(term)) return 3
+  if (words(item.category).some(word => word.startsWith(term))) return 5
+  if (item.groups.some(group => group.options.some(option => optionHas(option, term)))) return 6
+  return term.length > 2 && name.some(word => word[0] === term[0] && subsequence(term, word)) ? loose : undefined
+}
+
+const optionHas = (option: Option, term: string) => {
+  const label = words(option.label)
+  return label[0] !== "sem" && term.length > 1 && label.some(word => word.startsWith(term))
+}
+
+export type Found = { item: MenuItem; /** The choice the words named, such as Coca for Lata. */ choice?: { group: string; label: string; set: boolean } }
+
+/**
+ * Novo pedido search, best match first. Every word must match the name (whole, start, initials or inside), the category
+ * or a choice such as a flavour. Accents, hyphens and spaces do not matter. Skipped letters count only when nothing else matches.
+ */
+export function findProducts(items: MenuItem[], query: string): Found[] {
+  const terms = words(query)
+  if (!terms.length) return []
+  const found = items.flatMap(item => {
+    const scores = terms.map(term => termScore(term, item))
+    if (scores.some(score => score === undefined)) return []
+    const inner = terms.filter((_, index) => scores[index] === 6)
+    // Name the choice only when the words leave a single one, so nothing is guessed for the operator.
+    const hits = !inner.length ? [] : item.groups.flatMap(group => group.options
+      .filter(option => inner.every(term => optionHas(option, term))).map(option => ({ group, option })))
+    const [hit] = hits
+    const choice = hits.length === 1 ? { group: hit.group.label, label: hit.option.label,
+      set: !hit.group.halves && (hit.group.max ?? 1) === 1 && !hit.option.stockOut } : undefined
+    return [{ item, choice, score: scores.reduce<number>((sum, score) => sum + (score ?? 0), 0) }]
+  })
+  const strict = found.filter(match => match.score < loose)
+  return (strict.length ? strict : found).sort((a, b) => a.score - b.score).map(({ item, choice }) => ({ item, choice }))
+}

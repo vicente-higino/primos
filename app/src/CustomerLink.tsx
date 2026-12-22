@@ -1,18 +1,56 @@
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import { type Address, type Customer, type RememberMode } from "./customers"
+import type { RestaurantOrder } from "./domain"
+import type { Repeated } from "./sale"
+import { menuLabel, money } from "./ticketLabels"
 import { Field } from "./ui"
 import { checkLabel } from "./styles"
 
 const pressed = "aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
 
+/** Offers appear below the phone being typed, often behind the action bar or the on-screen keyboard. */
+const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: "nearest" })
+
 /** Offer the saved profile for the phone just typed. */
 export function PhoneMatch({ customer, use, disabled }: { customer: Customer; use: () => void; disabled?: boolean }) {
   const count = customer.addresses.length
-  return <div role="status" className="grid gap-2 rounded-md border border-solid border-ok bg-[#e5f4e9] p-3 [overflow-wrap:anywhere]">
+  return <div ref={reveal} role="status" className="grid gap-2 rounded-md border border-solid border-ok bg-[#e5f4e9] p-3 [overflow-wrap:anywhere]">
     <span>Telefone já cadastrado · <strong>{customer.name}</strong>
       {" · "}{count === 0 ? "sem endereço salvo" : count === 1 ? "1 endereço salvo" : `${count} endereços salvos`}</span>
     <Button type="button" variant="contained" color="primary" disabled={disabled} onClick={use}>Usar cadastro</Button>
+  </div>
+}
+
+/** The customer's last orders, one tap each to bring back at today's prices. */
+export function RepeatOrders({ orders, repeat, disabled, offer }: {
+  orders: RestaurantOrder[]; repeat: (order: RestaurantOrder) => void; disabled?: boolean
+  /** Appears while the operator types the phone, so it scrolls into view. */
+  offer?: boolean
+}) {
+  if (!orders.length) return null
+  return <div ref={offer ? reveal : undefined} role="group" aria-label="Repetir pedido" className="grid gap-2">
+    {orders.map(order => <Button type="button" key={order.id} disabled={disabled} aria-label={"Repetir pedido #" + order.number}
+      className="flex min-h-14 items-center justify-between gap-3 border-ok text-left [overflow-wrap:anywhere]" onClick={() => repeat(order)}>
+      <span className="min-w-0">{order.lines.map(line => line.quantity + "× " + menuLabel(line.name)).join(", ")}
+        <small className="block font-normal text-muted">#{order.number} · {new Date(order.createdAt).toLocaleDateString("pt-BR")} · {money(order.total)}</small></span>
+      <strong className="shrink-0 text-ok">Repetir</strong>
+    </Button>)}
+  </div>
+}
+
+/** What changed since the repeated order, above its items. */
+export function RepeatNotice({ repeated, dismiss }: { repeated: Repeated; dismiss: () => void }) {
+  const { number, before, now, unavailable, flags, address, otherAddress } = repeated
+  const attention = unavailable.length > 0 || flags.length > 0 || otherAddress
+  return <div role={attention ? "alert" : "status"} className={`mb-3 flex items-start justify-between gap-2 rounded-md border border-solid p-3 [overflow-wrap:anywhere] ${attention ? "border-danger bg-[#fff0e8]" : "border-ok bg-[#e5f4e9]"}`}>
+    <div className="grid min-w-0 gap-1">
+      <strong>Repetido do #{number}{before !== now && !unavailable.length && <> · itens {money(before)} → {money(now)}</>}</strong>
+      {unavailable.length > 0 && <strong className="text-danger">Indisponível, ficou de fora: {unavailable.join(", ")}</strong>}
+      {flags.length > 0 && <span className="text-danger">{flags.length === 1 ? "1 item com opções para conferir" : flags.length + " itens com opções para conferir"}</span>}
+      {address && <span className={otherAddress ? "font-semibold text-danger" : ""}>{otherAddress ? "Endereço diferente do pedido anterior: " : "Entrega em "}{address}</span>}
+    </div>
+    <Button type="button" variant="text" className="-my-2 -mr-2 shrink-0 text-[1.4rem] leading-none" aria-label="Dispensar aviso" onClick={dismiss}>×</Button>
   </div>
 }
 

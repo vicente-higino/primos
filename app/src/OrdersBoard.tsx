@@ -50,6 +50,8 @@ type Actions = {
   /** Opens the Caixa on this order; with finish, a ready counter order is completed once paid. */
   receive?: (id: string, finish?: boolean) => void
   openDelivery: () => void
+  /** An unfinished order waits in Novo pedido. */
+  started?: boolean
 }
 
 function DeliveryDetails({ delivery, order }: { delivery: NonNullable<RestaurantOrder["delivery"]>; order: RestaurantOrder }) {
@@ -180,7 +182,7 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
         <ThermalPrint order={order} />
         <div className={actionLine}>
           {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "cancel") }}>Cancelar pedido</Button>}
-          {closed && !order.customerId && <Button disabled={!online} onClick={() => { close(); reorder(order) }}>Repetir pedido</Button>}
+          {closed && access["orders.create"] && <Button disabled={!online} onClick={() => { close(); reorder(order) }}>Repetir pedido</Button>}
           {mayRequestRefund(access) && canRefundOrder(order) &&
             <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "refund") }}>Reembolsar</Button>}
         </div>
@@ -282,7 +284,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
       <div className="flex flex-wrap gap-3">
         {actions.access["orders.create"] && <Button disabled={!online} onClick={customers}>Clientes</Button>}
         <Button aria-pressed={closed} onClick={() => { filter({ ...noFilters, closed: !closed }); setQuery("") }}>{closed ? "Voltar à fila" : "Histórico"}</Button>
-        {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={!online} onClick={create}>Novo pedido</Button>}
+        {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={!online} onClick={create}>{actions.started ? "Continuar pedido" : "Novo pedido"}</Button>}
       </div>
     </PageHeading>
     <div className={`mb-[18px] flex flex-wrap gap-2.5 ${closed ? "items-end" : ""}`}>

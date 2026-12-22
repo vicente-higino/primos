@@ -3,9 +3,10 @@ import IfoodBoard, { MarketAlert } from "./IfoodBoard"
 import CustomerBook from "./CustomerBook"
 import { OrderCorrection, type CorrectionAction, type Correct } from "./OrderCorrection"
 import { phoneKey, nextLabel, rememberMode, sameAddress, savedAddress, type Customer, type Address } from "./customers"
-import { PhoneMatch, RememberCustomer, SavedAddresses } from "./CustomerLink"
+import { PhoneMatch, RememberCustomer, RepeatNotice, RepeatOrders, SavedAddresses } from "./CustomerLink"
 import usePhoneMatch from "./usePhoneMatch"
-import { reviewOrder } from "./review"
+import useCustomerOrders from "./useCustomerOrders"
+import { recentOrders, repeatOrder } from "./review"
 import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
 import StaffLogin from "./StaffLogin"
@@ -32,7 +33,7 @@ import KitchenBoard from "./KitchenBoard"
 import CourierScreen from "./CourierScreen"
 import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
 import type { FormEvent } from "react"
-import { ApiError, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, hasDeviceToken, watchDevice, resetDemoOrders } from "./api"
+import { ApiError, request, frequentProducts, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, hasDeviceToken, watchDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
 import { available, draftTotal, prepMinutes, previewLine, type Draft } from "./recipes"
 import { kitchenDelay } from "./times"
@@ -74,7 +75,7 @@ function Workspace() {
   const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load,
     connection, online, error: apiError, setError: setApiError, clock, demo, version, retry } = useLive()
   const [sale, updateSale] = useReducer(saleReducer, blankSale)
-  const { customer, profile, remember, source, orderType, delivery, draft, notes, cartMenu } = sale
+  const { customer, profile, remember, source, orderType, delivery, draft, notes, repeated, cartMenu } = sale
   const [selectedOrder, setSelectedOrder] = useState("")
   const [change, setChange] = useState<{ order: RestaurantOrder; action: CorrectionAction }>()
   const [doneMessage, setDoneMessage] = useState("")
@@ -95,6 +96,7 @@ function Workspace() {
   const [book, setBook] = useState(false)
   const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
   const repeat = proposal?.previous
+  const [frequent, setFrequent] = useState<string[]>([])
   const submitting = useRef(false)
   const pendingId = useRef("")
   // Salvar e receber: open the Caixa on the order once its save is confirmed.
@@ -125,6 +127,18 @@ function Workspace() {
     if (id && orders.some(order => order.id === id)) confirmed(id)
   }, [orders])
   const phoneMatch = usePhoneMatch(delivery.phone, showNewOrder && orderType === "Delivery" && !profile && online)
+
+  const lastOrders = recentOrders(useCustomerOrders((profile ?? phoneMatch)?.id, showNewOrder && online && !sale.chat), 2)
+  // Read ahead of time, so Novo pedido opens with its products already in place.
+  const takesOrders = !assigned && !!staff && permissions(staff)["orders.create"]
+  useEffect(() => {
+    if (!takesOrders || !online) return
+    const controller = new AbortController()
+    void frequentProducts(controller.signal).then(({ products }) => { if (!controller.signal.aborted) setFrequent(products) })
+      // Without the list the menu opens on its first category.
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [takesOrders, online, lastCreated])
 
   const activeOrders = useMemo(() => orders.filter((order) => !order.canceled && order.status !== "completed"), [orders])
 
@@ -242,7 +256,7 @@ function Workspace() {
   }
   function selectCustomer(c: Customer, address?: Address, previous?: RestaurantOrder) {
     if (!menu || pendingId.current) return
-    if (previous) { setProposal({ previous, customer:c, address }); return }
+    if (previous) { startRepeat({ previous, customer:c, address }); return }
     if (sale.chat) {
       if (!window.confirm("Substituir o rascunho do WhatsApp por um pedido separado?")) return
       const input = { ...blankDelivery, phone: c.phone, address: address?.address ?? "", reference: address?.reference ?? "" }
@@ -253,28 +267,55 @@ function Workspace() {
     setBook(false)
     setShowNewOrder(true)
   }
-  function acceptRepeat() {
-    if (!proposal || !menu || !repeating || pendingId.current) return
-    const { previous, customer:c, address } = proposal
-    const info = { ...blankDelivery, phone:c?.phone ?? previous.delivery?.phone ?? "",
-      address:c ? address?.address ?? "" : previous.delivery?.address ?? "",
-      reference:c ? address?.reference ?? "" : previous.delivery?.reference ?? "" }
+  // Inside a delivery being keyed in, the channel, type and any address already typed stay.
+  const inDelivery = showNewOrder && orderType === "Delivery"
+  /** Repeats at once; only an unfinished order that would be replaced needs a confirmation. */
+  function startRepeat(next: NonNullable<typeof proposal>) {
+    if (draft.length || sale.chat) setProposal(next)
+    else applyRepeat(next)
+  }
+  function applyRepeat({ previous, customer:c, address }: NonNullable<typeof proposal>) {
+    if (!menu || pendingId.current) return
+    const type = inDelivery ? "Delivery" : previous.orderType
+    const channel = inDelivery ? source : previous.source
     const job = previous.delivery
-    const point = job?.address === info.address && job?.latitude != null && job.longitude != null
-      ? { lat: job.latitude, lng: job.longitude } : undefined
-    const repeated = { ...info, draft: job?.address === info.address ? job.draft : undefined }
-    const pin = point ?? (c ? address?.point : undefined)
+    const typed = inDelivery && !!delivery.address.trim()
+    // Clientes without a saved address and orders without a profile use the address of the order itself.
+    const place = typed ? delivery : address ?? (c && !inDelivery ? undefined : job)
+    const info = { ...blankDelivery, phone: c?.phone ?? job?.phone ?? "", address: place?.address ?? "", reference: place?.reference ?? "" }
+    const point = typed ? delivery.point : job && sameAddress(job.address, info.address) && job.latitude != null && job.longitude != null
+      ? { lat: job.latitude, lng: job.longitude } : address?.point
+    const input = { ...info, draft: typed ? delivery.draft : job?.address === info.address ? job.draft : undefined }
+    const again = repeatOrder(previous, channel, menu, createLocalId)
     updateSale({
-      delivery: plan.version ? locate(plan,repeated,pin) : { ...repeated, point: pin },
+      delivery: plan.version ? locate(plan, input, point) : { ...input, point },
       remember: blankRemember, customer: c?.name ?? previous.customer, profile: c,
-      chat: undefined, source: previous.source, orderType: previous.orderType,
-      draft: repeating.lines.map(line => ({ ...line, id:createLocalId() })), cartMenu: menu,
+      chat: undefined, source: channel, orderType: type, notes: draft.length || sale.chat ? "" : notes,
+      draft: again.lines, cartMenu: again.lines.length ? menu : null,
+      repeated: { id: createLocalId(), number: previous.number, now: again.subtotal,
+        before: Math.round((previous.total - (job?.fee ?? 0)) * 100) / 100, unavailable: again.unavailable, flags: again.flags,
+        address: type === "Delivery" ? info.address : undefined, otherAddress: type === "Delivery" && !!job && !!info.address && !sameAddress(job.address, info.address) },
     })
     setProposal(undefined)
     setBook(false)
     setShowNewOrder(true)
   }
-  const repeating = repeat ? reviewOrder(repeat, menu) : null
+  /** Repeats for the customer on screen, at the saved address of that order or else the first one. */
+  function repeatFor(c: Customer, previous: RestaurantOrder) {
+    startRepeat({ previous, customer: c, address: (previous.delivery && savedAddress(c, previous.delivery.address)) ?? c.addresses[0] })
+  }
+  // From the history. A linked customer comes back with today's profile, found by the phone on the order.
+  async function reorder(previous: RestaurantOrder) {
+    const phone = previous.delivery?.phone ?? previous.contactPhone
+    if (previous.customerId === undefined || !phone) { startRepeat({ previous }); return }
+    try {
+      const { customer: found } = await request<{ customer: Customer | null }>("/api/customers", { method: "POST",
+        body: JSON.stringify({ action: "phone", phone: phoneKey(phone) }) })
+      if (found?.id === previous.customerId) repeatFor(found, previous)
+      else startRepeat({ previous })
+    } catch (error) { setApiError(error instanceof Error ? error.message : "Não foi possível consultar o cliente.") }
+  }
+  const repeating = repeat ? repeatOrder(repeat, inDelivery ? source : repeat.source, menu, createLocalId) : null
   const stale = cartMenu !== null && (cartMenu.version !== menu.version ||
     (cartMenu.stockVersion !== menu.stockVersion && draft.some(line =>
       !menu.items.some(item => item.id === line.productId && available(item, menu.items)))))
@@ -379,6 +420,9 @@ function Workspace() {
   }
 
 
+  const customerNow = profile ?? phoneMatch
+  const repeatRows = customerNow && <RepeatOrders orders={lastOrders} offer={!profile} disabled={savingOrder} repeat={order => repeatFor(customerNow, order)} />
+
   const stockAlert = !terminal && lowStock > 0 && activeView !== "stock" && <Notice severity="warning"
     action={access["stock.manage"] && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>
     Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
@@ -438,7 +482,7 @@ function Workspace() {
               afterPay={!counter && afterPay?.id === selectedOrder ? afterPay : undefined} paid={returnAfterPay} />
           : access["kitchen.view"] && activeView === "kitchen"
           ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
-          : <OrdersBoard correct={correct} reorder={previous => setProposal({previous})} customers={() => setBook(true)} key={lastCreated} access={access}
+          : <OrdersBoard correct={correct} reorder={previous => void reorder(previous)} started={started} customers={() => setBook(true)} key={lastCreated} access={access}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
               receive={cashier ? (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setActiveView("cash") } : undefined}
               openDelivery={() => setActiveView("delivery")}
@@ -462,10 +506,13 @@ function Workspace() {
       }}><form noValidate className={entryForm} onKeyDown={event => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
       }} onSubmit={createOrder}>
-        <MenuPicker startDetails={forDelivery || !!profile || !!sale.chat} key={(cartMenu ?? menu).version} menuItems={items} lines={draft}
+        <MenuPicker startDetails={forDelivery || !!profile || !!sale.chat} key={(cartMenu ?? menu).version + ":" + (repeated?.id ?? "")} menuItems={items} lines={draft}
           update={lines => updateSale({ draft: lines, cartMenu: lines.length ? cartMenu ?? menu : null })} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
           summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", draft.length > 0 && busy > 0 && "Cozinha cheia +" + busy + " min", !shipping && draft.length > 0 && "Pronto em ~" + prep + " min", shipping && !issue && (plan.version ? area + " · " : "") + "Chegada em ~" + arrival + " min"].filter(Boolean).join(" · ")}
           note={{ value: notes, change: notes => updateSale({ notes }) }}
+          frequent={frequent} flags={repeated?.flags}
+          cartNotice={repeated && !repeated.dismissed && <RepeatNotice repeated={repeated} dismiss={() => updateSale({ repeated: { ...repeated, dismissed: true } })} />}
+          suggestion={repeatRows}
           issue={issue} saving={savingOrder} blocked={!online || stale} receiveLabel={canReceiveNow ? "Salvar e receber" : undefined}
           close={() => setShowNewOrder(false)}
           checkout={shipping ? { title: "Recebimento", issue: paymentIssue, content: <Collection value={delivery}
@@ -484,6 +531,7 @@ function Workspace() {
             {!sale.chat && <Button type="button" onClick={() => setBook(true)} disabled={savingOrder}>{profile ? "Trocar cliente" : "Buscar cliente"}</Button>}
             {profile && <Button type="button" disabled={savingOrder} onClick={unlinkCustomer}>{sale.chat ? "Desvincular cadastro" : "Desvincular"}</Button>}
           </div>
+          {profile && repeatRows}
           <Field label="Nome ou identificação" readOnly={!!profile} value={customer} onChange={(event) => updateSale({ customer: event.target.value })} placeholder="Ex.: Mesa 4 ou Ana Souza" />
           {!counter && !sale.chat && <ChoiceGroup label="Canal" value={source} change={source => updateSale({ source })} disabled={savingOrder}
             options={channels.filter(id => !dispatch || id !== "Kiosk").map(id => [id, sourceLabels[id]] as const)} />}
@@ -493,8 +541,11 @@ function Workspace() {
             customer={profile ? <SavedAddresses title={`Endereços de ${profile.name}`} addresses={profile.addresses} disabled={savingOrder}
                 selected={a => sameAddress(a.address, delivery.address)} choose={a => linkCustomer(profile, a)}
                 other={{ pressed: !!delivery.address.trim() && !savedAddress(profile, delivery.address), choose: otherAddress }} />
-              : phoneMatch && <PhoneMatch customer={phoneMatch} disabled={savingOrder}
-                use={() => linkCustomer(phoneMatch, delivery.address.trim() ? undefined : phoneMatch.addresses[0])} />}
+              : phoneMatch && <>
+                <PhoneMatch customer={phoneMatch} disabled={savingOrder}
+                  use={() => linkCustomer(phoneMatch, delivery.address.trim() ? undefined : phoneMatch.addresses[0])} />
+                {repeatRows}
+              </>}
             save={saveMode && <RememberCustomer mode={saveMode} name={profile?.name ?? customer.trim()} on={remember.on} label={remember.label}
               suggested={nextLabel(profile?.addresses ?? [])} used={usedLabels} change={remember => updateSale({ remember })} problem={rememberIssue} disabled={savingOrder} />} />}
         </MenuPicker>
@@ -506,14 +557,15 @@ function Workspace() {
         <div className={reviewContent}>
           <Typography variant="h2" id="repeat-title">Repetir #{repeat.number}</Typography>
           {(!!draft.length || sale.chat) && <strong className="text-danger">Ao continuar, o rascunho atual será substituído.</strong>}
-          <p>Pedido anterior · {money(repeat.total)}. Confira os preços de hoje e as opções antes de enviar.</p>
+          <p>Pedido anterior · {money(repeat.total)}</p>
           {repeating.lines.map(line => <p key={line.id}>{line.quantity}× {line.name} · {money(previewLine(line,repeating.items).price*line.quantity)}
             {line.notes && " · " + line.notes}</p>)}
-          {repeating.warnings.map((w,i) => <strong key={i} className="text-danger">{w}</strong>)}
-          <strong>Itens disponíveis · {money(draftTotal(repeating.lines,repeating.items))}</strong>
+          {repeating.unavailable.map((name,i) => <strong key={i} className="text-danger">{name} · indisponível</strong>)}
+          {repeating.flags.map(flag => <strong key={flag.id} className="text-danger">{repeating.lines.find(line => line.id === flag.id)?.name} · {flag.text}</strong>)}
+          <strong>Itens com preços de hoje · {money(repeating.subtotal)}</strong>
           <div className={actionLine}>
             <Button onClick={() => setProposal(undefined)}>Voltar</Button>
-            <Button variant="contained" color="primary" disabled={savingOrder || !online} onClick={acceptRepeat}>Revisar no pedido</Button>
+            <Button variant="contained" color="primary" disabled={savingOrder || !online} onClick={() => { if (proposal) applyRepeat(proposal) }}>Substituir rascunho</Button>
           </div>
         </div>
       </Modal>}

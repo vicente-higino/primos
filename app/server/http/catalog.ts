@@ -3,7 +3,7 @@ import { units } from "../../src/stock.ts"
 import { publishAreas } from "../areas.ts"
 import { findByPhone, findCustomers, saveCustomer } from "../customers.ts"
 import { ordersChanged } from "../live.ts"
-import { createIngredient, editIngredient, mergeIngredient, publish, setIngredientHidden } from "../menu.ts"
+import { createIngredient, editIngredient, frequentProducts, mergeIngredient, publish, setIngredientHidden } from "../menu.ts"
 import { ingredientCatalog, ingredientEntries, setIngredientAvailability, setIngredientHighlight, stockMenu } from "../stock.ts"
 import { kioskMenu } from "../terminals.ts"
 import { key, point, source, station, version } from "./common.ts"
@@ -71,6 +71,11 @@ export function registerCatalog(app: Api) {
     if (kiosk) return c.json({ version: menu.version, stockVersion: menu.stockVersion, items: kioskMenu(menu.items), canEdit: false })
     const canEdit = !device.terminal && !!access?.["menu.edit"] && loopbackHosts.has(peer(c))
     return c.json({ ...menu, canEdit, ...(canEdit ? { ingredients: await ingredientCatalog() } : {}) })
+  })
+  // Product ids only, for the first screen of Novo pedido.
+  app.get("/api/menu/frequent", async c => {
+    operator(c, "orders.create")
+    return c.json({ products: await frequentProducts() })
   })
   app.post("/api/menu", async c => {
     const { deviceId } = operator(c, "menu.edit", true)

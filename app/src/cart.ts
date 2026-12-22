@@ -29,3 +29,11 @@ export function restoreLine(lines: Draft[], removed: RemovedLine) {
   next.splice(removed.index, 0, removed.line)
   return next
 }
+
+/** A single unit with the same choices and note, right below the original, to be changed on its own. */
+export function duplicateLine(lines: Draft[], id: string, newId: string): Draft[] {
+  const index = lines.findIndex(line => line.id === id)
+  if (index < 0 || lines.length >= lineLimit) return lines
+  const copy = { ...lines[index], id: newId, quantity: 1, changes: { ...lines[index].changes } }
+  return [...lines.slice(0, index + 1), copy, ...lines.slice(index + 1)]
+}
