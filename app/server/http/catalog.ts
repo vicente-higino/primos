@@ -1,13 +1,16 @@
 import { z } from "zod"
+import { bulkChanges, maxProducts, maxSheetBytes, priceTargets, type PriceTarget } from "../../src/menuChanges.ts"
 import { units } from "../../src/stock.ts"
 import { publishAreas } from "../areas.ts"
 import { findByPhone, findCustomers, saveCustomer } from "../customers.ts"
 import { ordersChanged } from "../live.ts"
-import { createIngredient, editIngredient, frequentProducts, mergeIngredient, publish, setIngredientHidden } from "../menu.ts"
+import { changeMenu, createIngredient, editIngredient, currentMenu, frequentProducts, mergeIngredient, publish, setIngredientHidden } from "../menu.ts"
+import { proposeSheet, writeSheet } from "../menuSheet.ts"
+import { stationList } from "../stations.ts"
 import { ingredientCatalog, ingredientEntries, setIngredientAvailability, setIngredientHighlight, stockMenu } from "../stock.ts"
 import { kioskMenu } from "../terminals.ts"
 import { key, point, source, station, version } from "./common.ts"
-import { forbidden, loopbackHosts, operator, parse, peer, readJson, type Api } from "./context.ts"
+import { forbidden, InputError, loopbackHosts, operator, parse, peer, readBounded, readJson, type Api, type RequestContext } from "./context.ts"
 
 const parts = z.array(z.object({
   ingredientId: z.int().positive().optional(), name: z.string(), unit: z.enum(units), amount: z.number(), station: station.optional(),
@@ -62,6 +65,30 @@ const plan = z.object({
   })).max(100),
 })
 
+const digest = z.string().regex(/^[0-9a-f]{64}$/)
+const cents = (low: number) => z.number().min(low).max(99999).refine(value => Number(value.toFixed(2)) === value)
+const targets = z.array(z.enum(Object.keys(priceTargets) as PriceTarget[])).min(1).max(4)
+const bulk = z.strictObject({
+  ids: z.array(z.string().max(64)).min(1).max(maxProducts),
+  edit: z.strictObject({
+    category: z.string().trim().min(1).max(100).optional(), station: station.optional(), availability: z.enum(["active", "soldOut"]).optional(),
+    price: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("percent"), value: z.number().min(-100).max(1000), targets }),
+      z.strictObject({ kind: z.literal("amount"), value: cents(-99999), targets }),
+      z.strictObject({ kind: z.literal("fixed"), value: cents(0) }),
+    ]).optional(),
+  }).refine(edit => Object.values(edit).some(value => value !== undefined)),
+  digest: digest.optional(),
+})
+const sheetFile = z.strictObject({ format: z.enum(["csv", "xlsx"]), template: z.literal("1").optional() })
+const sheetImport = z.strictObject({ digest: digest.optional() })
+
+function menuEditor(c: RequestContext) {
+  operator(c, "menu.edit", true)
+  if (!loopbackHosts.has(peer(c))) throw new InputError("Use o painel geral no computador do servidor.", 403)
+  return c.var.audit
+}
+
 export function registerCatalog(app: Api) {
   app.get("/api/menu", async c => {
     const { device, access } = c.var
@@ -85,6 +112,32 @@ export function registerCatalog(app: Api) {
     const menu = await publish(body, deviceId)
     ordersChanged()
     return c.json({ ...menu, canEdit: true })
+  })
+  // Without a digest these two only review. Sending back the digest of a review publishes exactly that.
+  app.post("/api/menu/bulk", async c => {
+    const audit = menuEditor(c)
+    const { ids, edit, digest } = parse(bulk, await readJson(c), "Confira as alterações.")
+    const review = await changeMenu(audit, async ({ items }) => {
+      if (ids.some(id => !items.some(item => item.id === id))) throw new InputError("Um dos produtos não existe mais.", 409)
+      return { changes: bulkChanges(items, ids, edit), action: "Cardápio alterado em lote" }
+    }, digest)
+    if (digest) ordersChanged()
+    return c.json(review)
+  })
+  app.get("/api/menu/sheet", async c => {
+    menuEditor(c)
+    const { format, template } = parse(sheetFile, c.req.query())
+    const [menu, stations] = await Promise.all([currentMenu(), stationList()])
+    const file = await writeSheet({ ...menu, stations }, format, template === "1")
+    return c.body(new Uint8Array(file), 200, { "content-type": format === "csv" ? "text/csv; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })
+  })
+  app.post("/api/menu/sheet", async c => {
+    const audit = menuEditor(c)
+    const { digest } = parse(sheetImport, c.req.query())
+    const bytes = await readBounded(c.req.raw.body, maxSheetBytes, "O arquivo passa de 2 MB.")
+    const review = await changeMenu(audit, menu => proposeSheet(bytes, menu), digest)
+    if (digest) ordersChanged()
+    return c.json(review)
   })
   // Kitchen roles and assigned KDS screens may mark ingredients Esgotado; editing stays with Cardápio.
   app.get("/api/ingredients", async c => {

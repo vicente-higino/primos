@@ -1,11 +1,13 @@
 import { halfKeys, minimumCharge, usesHalves } from "../src/recipes.ts"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
 import type { Prisma } from "../generated/prisma/client.ts"
 import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group } from "../src/catalog.ts"
 import { ingredientKey } from "../src/stock.ts"
 import { allowsDefault, linkedRules } from "../src/groupRules.ts"
 import type { OrderSource, Station } from "../src/domain.ts"
+import { applyChanges, describe, type MenuReview, type ProductChange, type ReviewProblem } from "../src/menuChanges.ts"
+import type { StationInfo } from "../src/stations.ts"
 import { adoptIds } from "./copyIds.ts"
 import { db } from "./db.ts"
 
@@ -622,5 +624,64 @@ export async function publish(input: unknown, deviceId: string) {
     checkCombos(updated)
     await tx.menuRevision.create({ data: { version: version + 1, deviceId, items: updated } })
     return { version: version + 1, items: updated }
+  })
+}
+
+export type MenuContext = { version: number; items: MenuItem[]; stations: StationInfo[]
+  /** The menu as it was published in an earlier version. */
+  published: (version: number) => Promise<MenuItem[] | undefined> }
+export type MenuProposal = { changes: ProductChange[]; problems?: ReviewProblem[]; sheet?: MenuReview["sheet"]
+  /** Recorded in the audit when applied. */
+  action: string }
+
+/**
+ * Reviews changes to many products, or publishes them all as one revision when `digest` names a review of the same
+ * changes to the same version. Nothing is written while reviewing, and any problem keeps everything as it is.
+ */
+export async function changeMenu(audit: Audit, propose: (menu: MenuContext) => Promise<MenuProposal>, digest?: string): Promise<MenuReview> {
+  return db.$transaction(async tx => {
+    if (digest) await lockService(tx)
+    const { version, items } = await currentMenu(tx)
+    const rows = await tx.station.findMany({ orderBy: [{ position: "asc" }, { id: "asc" }] })
+    const stations = rows.map(({ id, name, archivedAt }) => ({ id, name, archived: archivedAt !== null }))
+    const { changes, problems: found = [], sheet, action } = await propose({ version, items, stations, published: async wanted => {
+      const revision = await tx.menuRevision.findUnique({ where: { version: wanted }, select: { items: true } })
+      return revision?.items as MenuItem[] | undefined
+    } })
+    const applied = applyChanges(items, changes, randomUUID)
+    const problems = [...found, ...applied.problems]
+    const before = new Map(items.map(item => [item.id, item]))
+    const allowed = new Set(stations.filter(s => !s.archived).map(s => s.id))
+    const asked = new Map(changes.flatMap(change => change.id === undefined ? [] : [[change.id, change]]))
+    const added = changes.filter(change => change.id === undefined)
+    const next = applied.items.map((item, i) => {
+      if (item === before.get(item.id)) return item
+      try { return updateProduct(item, item, applied.items.filter(other => other !== item), allowed) } catch (error) {
+        if (!(error instanceof MenuInvalid)) throw error
+        const line = (before.has(item.id) ? asked.get(item.id) : added[i - items.length])?.lines?.[0]
+        problems.push({ ...(line ? { line } : {}), product: item.name, message: error.message })
+        return item
+      }
+    })
+    const touched = next.filter(item => item !== before.get(item.id))
+    const nameOf = (id: Station) => stations.find(s => s.id === id)?.name ?? id
+    const products = touched.map(item => ({ id: item.id, name: before.get(item.id)?.name ?? item.name, added: !before.has(item.id),
+      linked: before.has(item.id) && !asked.has(item.id), changes: describe(before.get(item.id), item, nameOf) }))
+    const review: MenuReview = { version, products, problems, ...(sheet ? { sheet } : {}),
+      digest: createHash("sha256").update(JSON.stringify([version, changes, products.map(p => [p.added, p.changes])])).digest("hex") }
+    if (!digest) return review
+    if (digest !== review.digest) throw new MenuConflict()
+    check(!problems.length, "Corrija os problemas antes de publicar.")
+    check(touched.length, "Nada para alterar.")
+    const resolved = await resolveIngredients(tx, touched)
+    for (const list of resolved.flatMap(lists)) unique(list.map(p => String(p.ingredientId)))
+    const saved = new Map(resolved.map(item => [item.id, item]))
+    const published = next.map(item => saved.get(item.id) ?? item)
+    checkCombos(published)
+    await tx.menuRevision.create({ data: { version: version + 1, deviceId: audit.deviceId, items: published } })
+    const count = products.filter(p => p.added).length
+    await audited(tx, audit, action, "Versão " + (version + 1), `${touched.length - count} alterados, ${count} novos`)
+    await bump(tx)
+    return { ...review, version: version + 1 }
   })
 }

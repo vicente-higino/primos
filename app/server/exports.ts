@@ -66,7 +66,7 @@ export async function exportCsv(name: ExportName, from: string, to: string) {
 export class ImportError extends Error {}
 
 /** Excel saves plain CSV in the Windows encoding, so bytes that are not valid UTF-8 are read that way. */
-function decode(bytes: Buffer) {
+export function decode(bytes: Buffer) {
   try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes) }
   catch { return new TextDecoder("windows-1252").decode(bytes) }
 }
