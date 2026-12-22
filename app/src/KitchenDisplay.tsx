@@ -3,8 +3,9 @@ import FullscreenButton from "./FullscreenButton"
 import { dependencies, kitchenLines } from "./kitchen"
 import { OrderNote, TicketLine } from "./Ingredients"
 import KitchenIngredients from "./KitchenIngredients"
+import { SoundButton, useOrderSound } from "./orderSound"
 import { pinnedFor, useIngredientList } from "./queuePicks"
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { updateStationTask } from "./api"
 import type { RestaurantOrder, Station } from "./domain"
 import { elapsedMinutes, timeUntil } from "./ticketLabels"
@@ -25,6 +26,14 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
   const { stationName } = useStations()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
+  // Saving disables the button, which drops the keyboard's place; give it back for the next step.
+  const action = useRef<HTMLButtonElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (saving || !refocus.current) return
+    refocus.current = false
+    if (document.activeElement === document.body) action.current?.focus({ preventScroll: true })
+  }, [saving])
   const task = order.stationTasks.find(item => item.station === station)
   if (!task || task.status === "ready") return null
   const started = task.status === "preparing"
@@ -35,6 +44,7 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
 
   async function advance() {
     if (saving || !online || waiting.length) return
+    refocus.current = document.activeElement === action.current
     setSaving(true)
     const tapped = performance.now()
     setError(false)
@@ -69,7 +79,7 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
     </ul>
     <ThermalPrint order={order} station={station} />
     {error && <p className="text-danger" role="alert">Não foi possível atualizar. Confira a fila e tente novamente.</p>}
-    {!readOnly && <Button variant="contained" color={started ? "success" : "primary"} disabled={!online || saving || waiting.length > 0}
+    {!readOnly && <Button ref={action} variant="contained" color={started ? "success" : "primary"} disabled={!online || saving || waiting.length > 0}
       className="mt-3.5 min-h-[60px] text-[1.1rem] font-bold" onClick={advance}>
       {waiting.length ? `Aguarda ${waiting.join(", ")}` : saving ? "Salvando…" : started ? "Marcar como pronto" : "Iniciar preparo"}
     </Button>}
@@ -90,6 +100,8 @@ export default function KitchenDisplay({ notices, station, orders, stockVersion 
     task.station === station && task.status === "preparing")).length
   const ingredients = useIngredientList(online, stockVersion)
   const pinned = pinnedFor(ingredients.list, station)
+  const sound = useOrderSound({ screen: "kds", initial: true, tickets: orders.filter(order => !dependencies(order, station).length
+    && order.stationTasks.some(task => task.station === station && task.status !== "ready")).map(order => order.id) })
   return <main className="min-h-dvh bg-kitchen px-[clamp(12px,2vw,32px)] pb-6">
     <header className="sticky top-0 z-[1] flex flex-wrap items-center gap-x-5 gap-y-2 border-b-2 border-current bg-kitchen py-3 max-[540px]:static [@media(max-height:520px)]:static">
       <div className="mr-auto">
@@ -97,6 +109,7 @@ export default function KitchenDisplay({ notices, station, orders, stockVersion 
         <Typography variant="h1" className="leading-[1.1]">{stationName(station)}</Typography>
       </div>
       <div className="max-[540px]:order-3 max-[540px]:w-full"><Connection state={connection} /></div>
+      <SoundButton sound={sound} />
       <FullscreenButton />
     </header>
     {!online && <Notice severity="error" action={<Button onClick={retry}>Reconectar agora</Button>}>Fila pausada. Reconectando…</Notice>}

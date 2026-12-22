@@ -5,6 +5,7 @@ import KitchenIngredients from "./KitchenIngredients"
 import { pinnedFor, useIngredientList } from "./queuePicks"
 import { kitchenQueue } from "./kitchen"
 import { Ticket } from "./KitchenDisplay"
+import { SoundButton, useOrderSound } from "./orderSound"
 import { timeUntil } from "./ticketLabels"
 import { useStations } from "./useStations"
 import { Empty, FilterButton, FilterGroup, PageHeading, Summary } from "./ui"
@@ -24,6 +25,8 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, stoc
   const station = chosen && stations.includes(chosen) ? chosen : undefined
   const queue = kitchenQueue(orders)
   const visible = queue.filter(task => !station || task.station === station)
+  const sound = useOrderSound({ screen: "kitchen", initial: false, tickets: queue.filter(task => !task.blocked).map(task => task.station + ":" + task.order.id),
+    heard: ticket => !station || ticket.startsWith(station + ":") })
   const workload = stations.map(name => {
     const tasks = queue.filter(task => task.station === name)
     return { name, total: tasks.length, available: tasks.filter(task => !task.blocked).length }
@@ -39,6 +42,7 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, stoc
   return <>
     <PageHeading title="Cozinha">
       {peak > 1 && busiest.length < stations.length && <strong>Maior carga disponível · {busiest.map(item => stationName(item.name)).join(", ")} ({peak})</strong>}
+      <SoundButton sound={sound} />
     </PageHeading>
     <FilterGroup label="Filtrar por estação" className="max-[540px]:grid max-[540px]:grid-cols-2">
       {[undefined, ...stations].map((name, index) => <FilterButton key={name ?? "all"} pressed={station === name}
