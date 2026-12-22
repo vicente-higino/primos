@@ -4,8 +4,8 @@ type Cell = string | number | null | undefined
 function cell(value: Cell) {
   if (value === null || value === undefined) return ""
   if (typeof value === "number") return String(value).replace(".", ",")
-  // A leading = + - or @ would run as a formula. The apostrophe keeps it as text.
-  const text = /^[=+\-@\t\r]/.test(value) ? "'" + value : value
+  // A leading = + - or @ would run as a formula. The apostrophe keeps it as text. One already there gets another, so reading gives it back.
+  const text = /^'*[=+\-@\t\r]/.test(value) ? "'" + value : value
   return /[;"\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
@@ -20,7 +20,7 @@ export function parseCsv(source: string): { line: number; cells: string[] }[] {
   const separator = [";", ",", "\t"].reduce((best, mark) => header.split(mark).length > header.split(best).length ? mark : best)
   const rows: { line: number; cells: string[] }[] = []
   let cells: string[] = [], value = "", quoted = false, line = 1, start = 1
-  const endCell = () => { cells.push(value.trim().replace(/^'(?=[=+\-@])/, "")); value = "" }
+  const endCell = () => { cells.push(value.trim().replace(/^'(?='*[=+\-@])/, "")); value = "" }
   const endRow = () => {
     endCell()
     if (cells.some(Boolean)) rows.push({ line: start, cells })

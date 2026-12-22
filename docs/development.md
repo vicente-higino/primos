@@ -98,6 +98,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `remember` | saving delivery customers with orders |
 | `couriers` | courier accounts created with their roster entry, rename, archive, settlement, batch dispatch, pay and the courier screen |
 | `links` | linked option groups |
+| `menu-sheet` | bulk menu edits, spreadsheet round trips, refused rows and files, linked options and rollback |
 | `halves` | the pizza Sabores group and its menu upgrade |
 | `extras` | linked add-ons and removable option ingredients |
 | `roles` | manager-defined roles |

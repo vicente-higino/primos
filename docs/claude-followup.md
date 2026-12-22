@@ -18,10 +18,6 @@ Follow [Windows setup](windows.md) and the [on-site checks](../ON-SITE-CHECKS.md
 
 Coordinate with the order-entry owner. Measure taps for existing repeat-order and combo flows before proposing shortcuts. Confirm which bundles staff sell frequently.
 
-## Menu bulk editing and spreadsheet imports
-
-Ask for a fictional sample spreadsheet and confirm which fields are editable. Match stable product and option IDs, preview changes, flag ambiguous matches and preserve the existing publication process.
-
 ## Payment mistakes and duplicates
 
 Test double taps and lost acknowledgements with fictional receipts. Review the existing correction flow and preserve manager approval, permissions and audit records.

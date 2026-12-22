@@ -167,6 +167,21 @@ The API imports the initial catalog once on startup. You can also run `npm run d
 2. Search for a product or choose **Novo produto**. Edit the category, availability, base price, prep time, main station and recipe. Use **Preços por canal** to override the base. Option charges are added to that base. Expand existing groups to edit option prices. Prep times are informational.
 3. Check the price preview and choose **Publicar alterações**. Each publication writes a complete PostgreSQL revision with its timestamp and publishing device. Connected screens refresh through SSE. Open carts require review before submission. Archived and sold-out products stay in the editor and disappear from order entry. Accepted orders retain their prices, portions and routing.
 
+### Changing many products and using a spreadsheet
+
+**Selecionar** marks several products, also across searches. **Alterar** sets the category, station or availability, or adjusts prices by percentage, by an amount in R$ or to a fixed base price. A percentage or amount applies to the base price, channel prices, options and add-ons you choose; options and add-ons at R$ 0,00 stay free. **Conferir alterações** lists every affected product with old and new values, including products that change only because they share a linked group. Everything is published as one version.
+
+**Planilha** downloads the menu or an empty template in XLSX or CSV, and imports either. One table holds a row per product, option and add-on:
+
+- Rows match by **Código** and **Código do produto** only. A row without a code is new, and one whose name already exists is refused.
+- Missing rows and empty cells change nothing. Write `remover` in a channel price or **Preparo (min)** to erase it.
+- New products get a one-item recipe with their own name and stay archived. Complete the recipe and make them available in Cardápio.
+- Recipes, group names and the fee per extra unit are not in the file.
+- **Versão** records the menu the file came from. A cell you did not edit never undoes a later change. One edited in both places is reported.
+- The review separates new products, changes, products changed by a link, unchanged rows and problems with their line. Any problem blocks the whole file, and nothing is saved before **Publicar**.
+
+Files can have up to 2 MB and 20,000 rows. Paste values instead of formulas, and save old XLS files as XLSX.
+
 ### Choices and station routing
 
 - **Grupo de opções** creates a named group. Set minimum zero for an optional group. Set maximum one for a single choice with an optional default. Higher maximums allow multiple distinct selections by default. Use **Adicionais por quantidade** for separate extras with a shared limit or half-pizza placement.

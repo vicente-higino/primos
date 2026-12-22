@@ -29,7 +29,7 @@ else console.warn("Sem data/maps: o pacote não terá mapa local. Veja scripts/m
 
 // The browser libraries are already inside dist. Install what the server imports, at the locked versions.
 const source = JSON.parse(readFileSync(join(appDirectory, "package.json"), "utf8"))
-const needed = ["@hono/node-server", "@prisma/adapter-pg", "@prisma/client", "acme-client", "dotenv", "hono", "pg", "zod"]
+const needed = ["@hono/node-server", "@prisma/adapter-pg", "@prisma/client", "acme-client", "dotenv", "fflate", "hono", "pg", "read-excel-file", "write-excel-file", "zod"]
 const dependencies = Object.fromEntries(needed.map(name => [name, source.dependencies[name]]))
 dependencies.prisma = source.devDependencies.prisma
 writeFileSync(join(app, "package.json"), JSON.stringify({ name: "primos", private: true, version, type: "module", overrides: source.overrides, dependencies }, null, 2))

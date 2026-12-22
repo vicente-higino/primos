@@ -54,7 +54,7 @@ export function operator(c: RequestContext, permission: Permission | Permission[
 }
 
 // Limit actual bytes, including requests without Content-Length. Never echo parser excerpts.
-export async function readBounded(body: ReadableStream<Uint8Array> | null, limit = 1_000_000) {
+export async function readBounded(body: ReadableStream<Uint8Array> | null, limit = 1_000_000, tooLarge = "Request body is too large") {
   const reader = body?.getReader()
   if (!reader) throw new InputError()
   const chunks: Uint8Array[] = []
@@ -65,7 +65,7 @@ export async function readBounded(body: ReadableStream<Uint8Array> | null, limit
     size += value.byteLength
     if (size > limit) {
       reader.releaseLock()
-      throw new InputError("Request body is too large")
+      throw new InputError(tooLarge)
     }
     chunks.push(value)
   }

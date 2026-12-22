@@ -5,6 +5,9 @@ import GroupBoard from "./GroupBoard"
 import { searchTerms } from "./search"
 import { matchesProduct, productHits } from "./productSearch"
 import { ChoiceEditor, Components, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
+import MenuBulk from "./MenuBulk"
+import MenuSheets from "./MenuSheets"
+import { availabilityLabels, moveStation } from "./menuChanges"
 import { confirmLinked, copyLabel, copyOptions } from "./menuGroups"
 import { useState, type FormEvent } from "react"
 import { publishProduct } from "./api"
@@ -65,12 +68,9 @@ function ProductEditor({ edit, menu, close, online, duplicate }: {
   const measured = times?.products.find(product => product.id === item.id)
   const doubtful = (times?.stations.find(row => row.station === item.station)?.bursts ?? 0) >= doubtfulBursts
   function move(station: Station) {
-    const movePart = <T extends Portion>(p: T) => p.station === item.station ? { ...p, station } : p
-    const moveOption = (o: Option) => ({ ...o, station: o.station === item.station ? station : o.station, parts: o.parts.map(movePart) })
-    setParts(parts.map(movePart))
-    patch({ station, routes: item.routes?.filter(s => s !== station),
-      groups: item.groups.map(g => ({ ...g, options: g.options.map(moveOption) })),
-      extras: item.extras.map(moveOption) })
+    const { parts: moved, ...rest } = moveStation(item, parts, station)
+    setParts(moved)
+    patch(rest)
   }
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -180,14 +180,27 @@ export default function MenuManager({ menu }: { menu: Menu }) {
       setFailure({ id: item.id, message: reason instanceof Error ? reason.message : "Não foi possível publicar." })
     }
   }
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null)
+  const [bulk, setBulk] = useState(false)
+  const [sheets, setSheets] = useState(false)
+  const toggle = (id: string) => setSelected(current => {
+    const next = new Set(current)
+    if (!next.delete(id)) next.add(id)
+    return next
+  })
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("")
   const categories = [...new Set(menu.items.map(item => item.category))]
   const terms = searchTerms(search)
   const results = menu.items.filter(item => (!category || category === item.category) && matchesProduct(item, menu.items, terms, stationName))
+  const chosen = selected ? menu.items.filter(item => selected.has(item.id)) : []
+  const allShown = results.length > 0 && results.every(item => selected?.has(item.id))
   return <main className="mx-auto my-7 w-[min(92%,1100px)] max-[660px]:mt-[18px]">
     <PageHeading title="Cardápio" className="max-[660px]:[&_h1]:basis-full">
       {tab === "Produtos" && <>
+        <Button type="button" onClick={() => setSheets(true)}>Planilha</Button>
+        <Button type="button" aria-pressed={!!selected} className="aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white"
+          onClick={() => setSelected(selected ? null : new Set())}>Selecionar</Button>
         <Button type="button" disabled={!online} onClick={() => setEdit({
           item: { ...blank("Packing"), category: "Combos", parts: [], components: [] }, version: menu.version,
         })}>Novo combo</Button>
@@ -207,12 +220,24 @@ export default function MenuManager({ menu }: { menu: Menu }) {
         {categories.map(name => <option key={name}>{name}</option>)}
       </PlainSelect>
     </div>
-    <Summary><span role="status">{results.length} de {menu.items.length} produtos · Versão {menu.version}</span></Summary>
+    <Summary><span role="status">{results.length} de {menu.items.length} produtos · Versão {menu.version}</span>
+      {selected && <Button type="button" className="min-h-12" disabled={!results.length} onClick={() => setSelected(current => {
+        const next = new Set(current)
+        for (const item of results) if (allShown) next.delete(item.id); else next.add(item.id)
+        return next
+      })}>{allShown ? "Desmarcar" : "Marcar"} {results.length === 1 ? "este" : "estes " + results.length}</Button>}
+    </Summary>
     {results.map(item => {
       const shown = busy && pending?.id === item.id ? pending.availability : item.availability
       const warning = shown === "archived" ? "Arquivado · fora do cardápio" : shown !== "active" ? ""
         : item.stockOut ? "Sem estoque" : !available({ ...item, availability: shown }, menu.items) ? "Falta componente" : ""
       const open = () => setEdit({ item, version: menu.version })
+      if (selected) return <label key={item.id} className="grid min-h-16 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-0 border-b border-solid border-rule py-1 pr-2 [overflow-wrap:anywhere] has-checked:bg-[#e5f4e9]">
+        <Checkbox checked={selected.has(item.id)} onChange={() => toggle(item.id)} />
+        <span className="font-semibold">{item.name}
+          <small className="block font-normal text-muted">{item.category} · {stationName(item.station)} · {availabilityLabels[item.availability]}</small></span>
+        <span>{money(item.base)}</span>
+      </label>
       return <article key={item.id} className="grid grid-cols-[minmax(0,1fr)_minmax(270px,330px)_110px_auto] items-center gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[900px]:grid-cols-[minmax(0,1fr)_auto_auto] max-[660px]:gap-2 max-[660px]:px-1 max-[660px]:py-3">
         {/* Name and price are larger targets for the same action as Editar, which stays the keyboard stop. */}
         <button type="button" tabIndex={-1} disabled={!online} onClick={open} className={`${plainTap} text-left font-semibold`}>{item.name}
@@ -232,6 +257,15 @@ export default function MenuManager({ menu }: { menu: Menu }) {
       </article>
     })}
     </>}
+    {tab === "Produtos" && selected && <div role="region" aria-label="Produtos selecionados" className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-0 border-t-2 border-solid border-current bg-white px-3 py-3">
+      <strong role="status">{chosen.length} {chosen.length === 1 ? "selecionado" : "selecionados"}</strong>
+      <div className="flex gap-3">
+        <Button type="button" onClick={() => setSelected(null)}>Cancelar</Button>
+        <Button type="button" variant="contained" color="primary" disabled={!online || !chosen.length} onClick={() => setBulk(true)}>Alterar</Button>
+      </div>
+    </div>}
+    {bulk && <MenuBulk products={chosen} items={menu.items} online={online} close={done => { setBulk(false); if (done) setSelected(null) }} />}
+    {sheets && <MenuSheets online={online} close={() => setSheets(false)} />}
     {edit && <ProductEditor key={edit.item.id + ":" + edit.item.name} menu={menu} edit={edit} online={online} close={() => setEdit(null)}
       duplicate={item => setEdit({ item, version: menu.version })} />}
   </main>
