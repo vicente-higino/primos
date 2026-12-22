@@ -38,6 +38,10 @@ Checked on this branch: 132 unit and 126 fixture browser tests; every integratio
 
 Known limits: the version installed now has none of this, so the first update to it has the old protection. An installed copy from before cannot settle an update that was cut off before the new version was registered; it just keeps running, and the next update cleans up. If the cut falls between a migration's commit and Prisma's note of it, the start fails with the data intact, and an update returns to the previous version.
 
+## Paused: configurable payments
+
+Branch `codex/payment-methods`, worktree `C:/dev/primos-payments`. Dependencies mapped and design recorded in [payments-plan.md](docs/payments-plan.md). None of the 15 milestones is implemented and no tests were run. Next: the Milestone 1 migration and its totals test.
+
 ## Next: move the restaurant to the installed version
 
 1. [ ] Set up HTTPS with the owner's Cloudflare domain and token (Milestone 14). [Steps](docs/windows.md#other-screens-over-https).
