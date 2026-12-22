@@ -276,7 +276,7 @@ A Windows queue requires a locally installed driver visible to the API account, 
 
 ## Browser thermal printing
 
-In Pedidos open the order and choose Imprimir comprovante. On a kitchen ticket use Imprimir comanda. Choose 58 or 80 mm and confirm in the browser print dialog using the same roll, 100% scale, no margins and no page headers or footers. Content widths are 48 and 72 mm respectively. Set continuous paper and cutting in the local driver if supported. Test on actual hardware before relying on it. Repeating the action prints another copy. This browser dialog is independent of the server queue and has no delivery confirmation or fiscal issuance. Receipts show quantities and the saved order total, since ticket lines have no saved unit price.
+In Pedidos open the order and choose Imprimir comprovante. In Caixa the same button is in the order being received, below the confirmation after a payment, and in each receipt of the current shift while its order is in the live list. In Entregas, Imprimir entrega prints a slip for the courier with the customer's name, phone, address, deadline and amount to collect. On a kitchen ticket use Imprimir comanda. Choose 58 or 80 mm and confirm in the browser print dialog using the same roll, 100% scale, no margins and no page headers or footers. Content widths are 48 and 72 mm respectively. Set continuous paper and cutting in the local driver if supported. Test on actual hardware before relying on it. Repeating the action prints another copy. This browser dialog is independent of the server queue and has no delivery confirmation or fiscal issuance. Receipts show quantities and the saved order total, since ticket lines have no saved unit price.
 
 ## Financial reports
 
