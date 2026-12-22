@@ -29,6 +29,7 @@ const paperStyle = `
   li { display: flex; gap: 2mm; padding: 1mm 0; break-inside: avoid }
   li b { flex: none }
   li strong, small { display: block; white-space: pre-line }
+  [data-item] + [data-item] { margin-top: 1.5mm; padding-top: 1.5mm; border-top: 1px dashed }
   section, footer, header { break-inside: avoid }
   footer { margin-top: 3mm; font-size: 9pt }
 `

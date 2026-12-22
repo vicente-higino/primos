@@ -37,12 +37,24 @@ const orders = scenario === "just"
   : [late, { ...ready, paid: scenario === "paid", receipt: scenario === "paid" ? { id: 2, method: "pix", remaining: 40,
     parts: [{ id: 2, method: "pix", remaining: 10 }, { id: 1, method: "cash", remaining: 30 }] } : undefined }]
 
+// ?scenario=combo: two burgers with their own changes, then an option of the combo itself.
+const comboPart = (component, name, instruction) => ({ station: "Grill", name, amount: 0, unit: "un", component, instruction })
+const combo = { ...late, stationTasks: [{ station: "Grill", status: "pending" }], lines: [{
+  id: "combo", name: "Combo casal", quantity: 1, stations: ["Grill", "Packing"], parts: [
+    comboPart("duplo", "X-duplo", "1× X-duplo"),
+    ...["Sem maionese", "Sem milho", "Carne: 2× Hambúrguer"].map(text => comboPart("duplo", text, text)),
+    { station: "Grill", name: "Hambúrguer", amount: 2, unit: "un", component: "duplo" },
+    comboPart("simples", "Hambúrguer", "1× Hambúrguer"),
+    ...["Sem maionese", "Carne: Hambúrguer de picanha"].map(text => comboPart("simples", text, text)),
+    comboPart(undefined, "Molho: Barbecue", "Molho: Barbecue"),
+  ] }] }
+
 createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
     <ThemeProvider theme={theme}>
       <LiveContext.Provider value={{ online: true, clock, couriers: [] }}>
-        {scenario === "kitchen" ? <Ticket station="Packing" clock={clock} online readOnly order={{
+        {scenario === "combo" ? <Ticket station="Grill" clock={clock} online readOnly order={combo} /> : scenario === "kitchen" ? <Ticket station="Packing" clock={clock} online readOnly order={{
           ...late, revision: 1, notes: "Tudo sem sal", stationTasks: [{ station: "Packing", status: "pending" }],
           lines: late.lines.map((line, i) => ({ ...line, quantity: line.quantity + (i === 0 ? 1 : 0), prepared: { Packing: line.quantity } })),
         }} /> : <OrdersBoard orders={orders} history={[{ ...late, status: "completed" }]}

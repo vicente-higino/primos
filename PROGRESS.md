@@ -33,6 +33,7 @@ The restaurant still runs the source copy over plain HTTP.
 
 ## Known issues
 
+- Automatically printed station slips (`app/server/printing/tickets.ts`) still list combo items and changes together, and print a change shared by two items, such as "Sem maionese", only once.
 - `settings.spec.ts` "removes only the review" fails when `messaging.spec.ts` runs before it. It passes alone.
 - Every station's median work time was 0 min on the restaurant database (2026-12-19), because staff tap **Iniciar preparo** and **Pronto** together. Load-aware deadlines stay off until that changes.
 - Pizza's short drink line ("Com …") recognizes only the original Pizza and Bebidas stations. Products move between stations one at a time.
@@ -78,6 +79,7 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 
 Newest first. Move older entries to the archive.
 
+- 2026-12-21 — Tickets show each combo item in its own block with only its own changes highlighted, and the combo's own options in a last block (owner request). Applies to kitchen screens, order details and the paper opened from **Imprimir comanda**. No server change. Not released yet. Checked with the browser suite at desktop and emulated phone sizes, not on a physical tablet or printer.
 - 2026-12-21 — **Entregas** on general screens has **Nova entrega** for roles that can register orders (owner request). It opens on Dados as Telefone and Entrega, returns to Entregas after saving with a confirmation, and leaves the Pedidos channel and type as they were. The dedicated Delivery screen now shows the same confirmation. No server change. Not released yet. Checked with `tests/live/entregas.spec.ts` and the browser suite, with desktop mouse and emulated phone touch. Not checked on a physical phone.
 - 2026-12-21 — A motoboy who uses the phone screen is set up once (owner request). In Gestão → Equipe, adding an account or changing its role to a courier role also registers the motoboy or links one already on the roster, in the same transaction. Accounts show their motoboy, or **Sem motoboy ligado**. In Entregas → Motoboys, **Login no celular** offers the free courier accounts as buttons instead of a text box. No migration. Not released yet. Checked with `tests/couriers.integration.ts` (one database per scenario), the role, access, approval and tunnel suites, and browser flows with desktop mouse and emulated phone touch. Not checked on a physical phone.
 - 2026-12-21 — **Abrir Primos** in the clock icon and the desktop and Start menu shortcuts open the HTTPS address saved in Gestão, or the local one when none is set or its name does not lead to this computer, as in an internet outage (owner request). Released in 0.7.4. Checked with `tests/network.integration.ts`, the courier tunnel suite and the built package. Not checked with a real domain or an installed copy.
