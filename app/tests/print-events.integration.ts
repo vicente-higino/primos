@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { db } from "../server/db.ts"
 import { changeOrder, correctOrder, saveOrder } from "../server/orders.ts"
+import { kitchenTickets } from "../server/printing/tickets.ts"
 import { recordCash } from "../server/cash.ts"
 import { audit, isolated, manager, sale, setup } from "./operations.ts"
 
@@ -47,6 +48,18 @@ test("order changes commit their station slips and receipts exactly once", { ski
     const real = await saveOrder(await sale(), audit, false)
     const slip = await db.printJob.findFirstOrThrow({ where: { orderId: real.id } })
     assert.match(slip.content, /\nSEM VALOR FISCAL$/)
+
+    // Two combo items with the same change both print it, each under its own name.
+    const part = (component: string | undefined, name: string, instruction = name) =>
+      ({ station: "Grill" as const, name, amount: 0, unit: "un" as const, instruction, ...(component ? { component } : {}) })
+    await db.$transaction(tx => kitchenTickets(tx, { ...real, revision: 9, lines: [{ id: "combo", name: "Combo casal", quantity: 1,
+      stations: ["Grill", "Packing"], notes: "Cortar ao meio", parts: [
+        part("duplo", "X-duplo", "1× X-duplo"), part("duplo", "Sem maionese"), part("duplo", "Sem milho"),
+        part("simples", "Hambúrguer", "1× Hambúrguer"), part("simples", "Sem maionese"), part(undefined, "Molho: Barbecue"),
+      ] }] }))
+    const combo = await db.printJob.findFirstOrThrow({ where: { orderId: real.id }, orderBy: { id: "desc" } })
+    assert.ok(combo.content.includes(["1x Combo casal", "  1× X-duplo", "    Sem maionese", "    Sem milho",
+      "  1× Hambúrguer", "    Sem maionese", "  Molho: Barbecue", "  OBS: Cortar ao meio"].join("\n")), combo.content)
 
     const revised = await saveOrder(await sale(3), audit, false)
     await correctOrder({ ...edit, orderId: revised.id, paymentId: null }, audit, true, await sale(1))

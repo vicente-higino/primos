@@ -59,13 +59,13 @@ test("loopback printer receives ESC/POS bytes with one cut per copy and no embed
   try {
     const address = device.address()
     assert.ok(address && typeof address !== "string")
-    const slips = formatSlip("R$\u00a040,00 · Pão de açúcar\x1b@\x1dV\x01", { width: 80, large: false, spacing: 0, copies: 2 })
+    const slips = formatSlip("R$\u00a040,00 · 1× Pão de açúcar\x1b@\x1dV\x01", { width: 80, large: false, spacing: 0, copies: 2 })
     const bytes = escpos(slips, false, true)
     assert.equal((await sendTcp("127.0.0.1", bytes, address.port)).status, "sent")
     await finished
     const packet = Buffer.concat(chunks)
     assert.deepEqual(packet, bytes)
-    assert.match(packet.toString(), /R\$ 40,00 - Pao de acucar/)
+    assert.match(packet.toString(), /R\$ 40,00 - 1x Pao de acucar/)
     assert.equal(packet.toString().split("\x1dV\x01").length, 3)
     assert.ok(!escpos(slips, true, false).includes(Buffer.from([29,86,1])))
   } finally { device.close() }

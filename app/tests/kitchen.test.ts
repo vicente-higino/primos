@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { kitchenQueue, ticketStations } from "../src/kitchen.ts"
+import { itemBlocks, kitchenQueue, ticketStations } from "../src/kitchen.ts"
 import { demand } from "../src/recipes.ts"
 import { timeUntil } from "../src/ticketLabels.ts"
 import type { OrderLine, RestaurantOrder } from "../src/domain.ts"
@@ -48,4 +48,19 @@ test("packing joins only to gather stations or for its own items", () => {
   assert.deepEqual(ticketStations([combo]), ["Grill"])
   assert.deepEqual(ticketStations([{ ...combo, parts: [...combo.parts!,
     { name: "Com talher", station: "Packing", unit: "un", amount: 0, instruction: "Com talher" }] }]), ["Grill", "Packing"])
+})
+
+test("combo items keep their own changes at each station", () => {
+  const part = (station: "Grill" | "Fryer", component: string | undefined, name: string, instruction = name) =>
+    ({ station, name, amount: 0, unit: "un" as const, component, instruction })
+  const line: OrderLine = { id: "c", name: "Combo", quantity: 1, stations: ["Grill", "Fryer", "Packing"], parts: [
+    part("Grill", "x", "X-duplo", "1× X-duplo"), part("Grill", "x", "Sem maionese"),
+    part("Grill", "h", "Hambúrguer", "1× Hambúrguer"), part("Grill", "h", "Sem maionese"),
+    part("Fryer", "b", "Batata", "2× Batata"), part("Grill", undefined, "Molho: Barbecue")] }
+  assert.deepEqual(itemBlocks(line, "Grill"), [
+    { component: "x", name: "1× X-duplo", changes: ["Sem maionese"] },
+    { component: "h", name: "1× Hambúrguer", changes: ["Sem maionese"] },
+    { component: undefined, name: undefined, changes: ["Molho: Barbecue"] }])
+  assert.deepEqual(itemBlocks(line, "Fryer"), [{ component: "b", name: "2× Batata", changes: [] }])
+  assert.equal(itemBlocks(line, "Packing").length, 4)
 })

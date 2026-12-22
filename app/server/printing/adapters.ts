@@ -39,7 +39,7 @@ export function formatSlip(content: string, printer: Pick<Printer, "width" | "la
 export function escpos(slips: string[], large: boolean, cut: boolean) {
   return Buffer.concat(slips.flatMap(text => [
     Buffer.from([27, 64, 29, 33, large ? 17 : 0]),
-    Buffer.from(text.normalize("NFD").replace(/\p{M}/gu, "").replace(/·/g, "-").replace(/º/g, "o")
+    Buffer.from(text.normalize("NFD").replace(/\p{M}/gu, "").replace(/·/g, "-").replace(/×/g, "x").replace(/º/g, "o")
       .replace(/ª/g, "a").replace(/[^ -~\n]/g, "?") + "\n\n\n\n", "ascii"),
     Buffer.from(cut ? [29, 86, 1] : []),
   ]))

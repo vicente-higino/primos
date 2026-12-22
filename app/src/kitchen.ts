@@ -32,6 +32,27 @@ export function kitchenLines(lines: OrderLine[], station?: Station): OrderLine[]
   })
 }
 
+const changeLabels = { remove: "Sem", extra: "Extra de", add: "Com" }
+
+/**
+ * What a station reads under an order line: one block per combo item, holding only its own changes. Changes of the
+ * line itself, such as a combo's own options, form a block without a name.
+ */
+export function itemBlocks(line: OrderLine, station?: Station) {
+  const blocks = new Map<string | undefined, { name?: string; changes: Set<string> }>()
+  for (const part of line.parts ?? []) {
+    if (station && station !== "Packing" && part.station !== station) continue
+    const text = part.instruction ?? (part.change && changeLabels[part.change] + " " + part.name.toLowerCase())
+    if (!text) continue
+    const block = blocks.get(part.component) ?? { changes: new Set<string>() }
+    blocks.set(part.component, block)
+    // A combo item opens with its count and name, such as "1× X-duplo", repeated for each of its stations.
+    if (part.component && !part.amount && text.endsWith("× " + part.name)) block.name = text
+    else block.changes.add(text)
+  }
+  return [...blocks].map(([component, { name, changes }]) => ({ component, name, changes: [...changes] }))
+}
+
 export function dependencies(order: RestaurantOrder, station: Station) {
   return station === "Packing"
     ? order.stationTasks.filter(task => task.station !== station && task.status !== "ready").map(task => task.station)

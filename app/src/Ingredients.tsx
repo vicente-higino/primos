@@ -1,9 +1,8 @@
 import { partsFor } from "./recipes"
 import { amountText, demandKey } from "./queuePicks"
 import type { OrderLine, Station } from "./domain"
+import { itemBlocks } from "./kitchen"
 import { menuLabel } from "./ticketLabels"
-
-const labels = { remove: "Sem", extra: "Extra de", add: "Com" }
 
 function Modifiers({ line, station, note, pinned }: { line: OrderLine; station?: Station; note: string; pinned?: Set<string> }) {
   // Per-line totals of the ingredients this station checked for its summary.
@@ -14,24 +13,12 @@ function Modifiers({ line, station, note, pinned }: { line: OrderLine; station?:
     total.amount += part.amount * line.quantity
     totals.set(demandKey(part), total)
   }
-  // One block per combo item, holding only its own changes. The combo's own options come last, without a name.
-  const blocks = new Map<string | undefined, { name?: string; changes: Set<string> }>()
-  for (const part of line.parts ?? []) {
-    if (station && station !== "Packing" && part.station !== station) continue
-    const text = part.instruction ?? (part.change && labels[part.change] + " " + part.name.toLowerCase())
-    if (!text) continue
-    const block = blocks.get(part.component) ?? { changes: new Set<string>() }
-    blocks.set(part.component, block)
-    // A combo item opens with its count and name, such as "1× X-duplo", repeated for each of its stations.
-    if (part.component && !part.amount && text.endsWith("× " + part.name)) block.name = text
-    else block.changes.add(text)
-  }
   return <>
     {[...totals].map(([key, { name, unit, amount }]) => <small key={key} className="block text-ok">{name} · {amountText(amount, unit)} no total</small>)}
-    {[...blocks].map(([component, { name, changes }]) => <div key={component ?? ""} data-item={component ?? ""}
+    {itemBlocks(line, station).map(({ component, name, changes }) => <div key={component ?? ""} data-item={component ?? ""}
       className="[[data-item]+&]:mt-2.5 [[data-item]+&]:border-0 [[data-item]+&]:border-t [[data-item]+&]:border-solid [[data-item]+&]:border-rule [[data-item]+&]:pt-2">
       {name && <span className="block">{name}</span>}
-      {[...changes].map(text => <strong key={text} className={note}>{text}</strong>)}
+      {changes.map(text => <strong key={text} className={note}>{text}</strong>)}
     </div>)}
   </>
 }
