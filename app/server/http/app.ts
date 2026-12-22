@@ -11,7 +11,7 @@ import { UpdateError } from "../updates.ts"
 import { ImportError } from "../exports.ts"
 import { pauseWhileRestoring, startBackups } from "../restore.ts"
 import { subscribe } from "../live.ts"
-import { shareApi } from "../network.ts"
+import { homeAddress, shareApi } from "../network.ts"
 import { version } from "../paths.ts"
 import { ManagementError } from "../manager.ts"
 import { ApprovalError } from "../approval.ts"
@@ -19,7 +19,7 @@ import { MenuConflict, MenuInvalid } from "../menu.ts"
 import { CorrectionError } from "../orders.ts"
 import { registerAccess } from "./auth.ts"
 import { registerCatalog } from "./catalog.ts"
-import { InputError, type Env } from "./context.ts"
+import { InputError, loopbackHosts, peer, type Env } from "./context.ts"
 import { registerManagement } from "./management.ts"
 import { registerAddresses, registerBaseMap } from "./maps.ts"
 import { registerMarketplace } from "./ifood.ts"
@@ -121,6 +121,11 @@ export function createApp(options: {
     if (c.req.method === "HEAD") return next()
     await options.checkDatabase()
     return c.json({ ok: true, database: "connected", demo: options.demo, version, terminals })
+  })
+  // The clock icon and the shortcuts open this, so they follow the domain saved in Gestão.
+  app.get("/api/open", async (c, next) => {
+    if (c.req.method === "HEAD") return next()
+    return c.redirect(loopbackHosts.has(peer(c)) ? await homeAddress() : "/")
   })
   registerBaseMap(app)
   registerAgentAccess(app)

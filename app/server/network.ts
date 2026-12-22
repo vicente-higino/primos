@@ -1,7 +1,9 @@
 import { X509Certificate } from "node:crypto"
+import dns from "node:dns/promises"
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { createServer as createHttpServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import { createServer as createHttpsServer, type Server as SecureServer } from "node:https"
+import { networkInterfaces } from "node:os"
 import { join } from "node:path"
 import { getRequestListener } from "@hono/node-server"
 import acme from "acme-client"
@@ -125,6 +127,19 @@ async function serve({ host, cert, key }: Certificate) {
   if (serving !== origin) console.log("Telas da rede: " + origin)
   serving = origin
   Object.assign(status, { origin, expiresAt: new Date(new X509Certificate(cert).validTo).toISOString() })
+}
+
+/** Where the shortcuts of this computer lead: the domain while it answers and its name leads here, otherwise the local address. */
+export async function homeAddress() {
+  const { origin, expiresAt } = status
+  if (!origin || !expiresAt || Date.parse(expiresAt) <= Date.now()) return "/"
+  // Without internet the name may not be found, and the local address always works. The wait keeps the click quick.
+  const found = await Promise.race([
+    dns.lookup(new URL(origin).hostname, { family: 4 }).then(({ address }) => address, () => ""),
+    new Promise<string>(done => setTimeout(done, 2000, "").unref()),
+  ])
+  const own = Object.values(networkInterfaces()).flat().some(card => card?.address === found)
+  return own ? origin + "/" : "/"
 }
 
 function stopServing() {

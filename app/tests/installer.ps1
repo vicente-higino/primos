@@ -32,7 +32,7 @@ try {
   Check 'other Windows users cannot read the data' (-not ($access | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -in 'S-1-5-32-545', 'S-1-1-0', 'S-1-5-11' }))
   $rule = @(Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)
   Check 'firewall opens HTTPS to the local network only' ($rule.Count -eq 1 -and ($rule | Get-NetFirewallAddressFilter).RemoteAddress -eq 'LocalSubnet' -and (($rule | Get-NetFirewallPortFilter).LocalPort -join ',') -eq '443,80')
-  Check 'shortcut points to Primos' ((Get-Content "$programs\Primos.url" -Raw) -match [regex]::Escape((Url '/')))
+  Check 'shortcut points to Primos' ((Get-Content "$programs\Primos.url" -Raw) -match [regex]::Escape((Url '/api/open')))
 
   $run = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
   function TrayPath($version) { "$programs\versions\$version\PrimosTray.exe" }

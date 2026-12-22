@@ -3,12 +3,14 @@ import "reflect-metadata"
 import assert from "node:assert/strict"
 import { webcrypto, X509Certificate } from "node:crypto"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import dns from "node:dns/promises"
 import { createServer, type IncomingMessage } from "node:http"
 import { request } from "node:https"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
+import { getRequestListener } from "@hono/node-server"
 import * as x509 from "@peculiar/x509"
 import { isolated } from "./operations.ts"
 
@@ -101,6 +103,14 @@ test("other screens connect over HTTPS with the owner's domain", { skip: !isolat
       call.end(body)
     })
   }
+  /** Where the clock icon of this computer ends up. */
+  const local = createServer(getRequestListener(app.fetch, { overrideGlobalObjects: false }))
+  await new Promise<void>(done => local.listen(0, "127.0.0.1", done))
+  const shortcut = async () => {
+    const response = await fetch(`http://127.0.0.1:${(local.address() as AddressInfo).port}/api/open`, { redirect: "manual" })
+    assert.equal(response.headers.get("cache-control"), "no-store")
+    return [response.status, response.headers.get("location")]
+  }
   const settled = async () => { await syncNetwork(); return networkStatus() }
   const stop = startNetwork()
   try {
@@ -108,6 +118,7 @@ test("other screens connect over HTTPS with the owner's domain", { skip: !isolat
       await settled()
       assert.equal(networkStatus().phase, "off")
       await assert.rejects(open("/"))
+      assert.deepEqual(await shortcut(), [302, "/"])
     })
     await t.test("wrong tokens, foreign domains and used names explain themselves and change nothing", async () => {
       await saveSettings({ NETWORK_DOMAIN: host, CLOUDFLARE_TOKEN: token + "x" }, by)
@@ -133,6 +144,17 @@ test("other screens connect over HTTPS with the owner's domain", { skip: !isolat
       assert.match((await open("/pedidos")).body, /id=root/)
       const redirect = await fetch("http://127.0.0.1:34080/x", { redirect: "manual" })
       assert.deepEqual([redirect.status, redirect.headers.get("location")], [301, `https://${host}:${securePort}/x`])
+    })
+    await t.test("shortcuts open the domain only while its name leads here", async t => {
+      const lookup = t.mock.method(dns, "lookup", async () => ({ address: networkStatus().lan!, family: 4 }))
+      assert.deepEqual(await shortcut(), [302, `https://${host}:${securePort}/`])
+      assert.equal((await open("/api/open")).headers.location, "/", "other computers are not told")
+      lookup.mock.mockImplementation(async () => ({ address: "203.0.113.9", family: 4 }))
+      assert.deepEqual(await shortcut(), [302, "/"])
+      lookup.mock.mockImplementation(async () => { throw new Error("ENOTFOUND") })
+      assert.deepEqual(await shortcut(), [302, "/"])
+      lookup.mock.mockImplementation(() => new Promise(() => {}))
+      assert.deepEqual(await shortcut(), [302, "/"])
     })
     await t.test("only this computer counts as the server computer", async () => {
       const post = (path: string, body: object, headers = {}) => open("/api/" + path, { method: "POST", body: JSON.stringify(body), headers })
@@ -220,6 +242,8 @@ test("other screens connect over HTTPS with the owner's domain", { skip: !isolat
     })
   } finally {
     stop()
+    local.close()
+    local.closeAllConnections()
     page.close()
     page.closeAllConnections()
     close()

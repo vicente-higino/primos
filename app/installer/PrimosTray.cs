@@ -195,7 +195,7 @@ class PrimosTray : ApplicationContext
     {
         string file = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Folder)), "Primos.url"); // versions\<version> → Primos
         if (!File.Exists(file)) return null;
-        var match = Regex.Match(File.ReadAllText(file), @"^URL=(http://127\.0\.0\.1:\d+/)\r?$", RegexOptions.Multiline);
+        var match = Regex.Match(File.ReadAllText(file), @"^URL=(http://127\.0\.0\.1:\d+/)", RegexOptions.Multiline);
         return match.Success ? match.Groups[1].Value : null;
     }
 
@@ -223,7 +223,8 @@ class PrimosTray : ApplicationContext
 
     void Open()
     {
-        try { Process.Start(Address()); }
+        // The server answers with the domain saved in Gestão, or the local address while there is none.
+        try { Process.Start(Address() + "api/open"); }
         catch (Exception error) { Say("Não foi possível abrir o Primos. " + error.Message); }
     }
 

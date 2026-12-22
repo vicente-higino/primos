@@ -200,7 +200,7 @@ class PrimosService : ServiceBase
             throw new Exception("A versão " + Path.GetFileName(Folder) + " não iniciou. A versão " + back + " voltou com os dados de antes. " + error.Message);
         }
         if (snapshot) DeleteFolder(saved);
-        File.WriteAllText(Path.Combine(Root, "Primos.url"), "[InternetShortcut]\r\nURL=" + Address(home) + "/\r\n");
+        File.WriteAllText(Path.Combine(Root, "Primos.url"), "[InternetShortcut]\r\nURL=" + Address(home) + "/api/open\r\n");
         // Keep the version just replaced and drop older ones.
         if (previous != null)
             foreach (string folder in Directory.GetDirectories(Path.GetDirectoryName(Folder)))

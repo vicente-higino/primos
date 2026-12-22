@@ -69,6 +69,8 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
       assert.deepEqual([health.ok, health.demo, health.version], [true, false, version])
       assert.match(await (await fetch(url("/"))).text(), /<div id="root">/)
       assert.equal((await get("/api/setup")).needed, true)
+      const opened = await fetch(url("/api/open"), { redirect: "manual" })
+      assert.deepEqual([opened.status, opened.headers.get("location")], [302, "/"])
       assert.deepEqual(await query('SELECT origin, "lastNumber" FROM "ServiceState"'), [{ origin: "local", lastNumber: 1000 }])
       assert.equal((await query('SELECT count(*)::int AS n FROM "Order"'))[0].n, 0)
       // Only SYSTEM, Administrators and this user: no inherited entries for everyone else.
