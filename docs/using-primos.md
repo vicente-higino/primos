@@ -230,6 +230,14 @@ Off by default. To turn it on, open **Gestão → Integrações** on the server 
 
 When staff choose a street and enter a number the offline map lacks (or only estimates), or no CEP is known for it, the server asks Google for that address. An empty **CEP** field is filled from Google or from the newest earlier order to that number. A CEP typed by staff is kept. When the offline map already has the number, its pin stays and only the CEP comes from Google. It sends the street, number, neighborhood, city and CEP only. A result is used only if Google returns that exact number on that street within 3 km. Staff see **Posição do Google Maps (online, demonstração)** and still confirm the pin. Once the order is saved, the position is remembered like any other confirmed delivery. Lookups stop for the day at the limit (300 by default), and without internet the local result stays. Each answer is kept in memory for a day, so the same address is asked once. With the key set, a manager with **Gerenciar áreas de entrega** can switch the lookup off and on again in **Entregas → Áreas → Números pelo Google Maps**; each change is recorded in the audit log. Google bills per request. Known limits: Google’s terms allow caching its coordinates for only 30 days and forbid showing them on a non-Google map. Primos stores them and shows them on the OpenStreetMap tiles anyway, at the owner’s request. Customer addresses typed for these lookups leave the restaurant network.
 
+## Unfinished orders
+
+An order being keyed in is saved on the server about half a second after each change. After a refresh, a closed browser or a restart, the same employee on the same screen sees **Pedido não finalizado** with **Continuar pedido** and **Descartar**. Other employees and other screens never see it. A draft holds no stock, reaches no kitchen screen and expires 12 hours after its last change.
+
+Continuing checks the order against today's menu. Unavailable products are left out and listed, and changed options, prices and delivery fees are marked on the order. An order open in one browser tab is not offered in another.
+
+**Envio não confirmado** means the server did not answer. The items stay locked: tap **Tentar novamente**. The same order is never saved twice.
+
 ## Customers and repeat orders
 
 On general boards, use **Pedidos → Clientes** or **Novo pedido → Dados → Buscar cliente**. Search by name or phone, create a profile, and add up to twelve named addresses. One normalized phone number identifies one profile. Choose the appropriate address and tap **Usar no pedido**. Staff can still enter an unlinked sale. Caixa and Delivery terminals can open the customer directory too. KDS, Totem and kitchen roles cannot.

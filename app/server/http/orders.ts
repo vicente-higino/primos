@@ -25,6 +25,7 @@ const delivery = z.object({
 export const orderNote = z.string().max(200)
 const order = z.object({
   notes: orderNote.optional(), chatMessageId: key.optional(),
+  draftHolder: z.string().min(1).max(64).optional(),
   id: orderId, number: z.string().min(1).max(30).optional(), source, customer: z.string().max(160),
   customerId: key.optional(), customerVersion: version.optional(), menuVersion: version.optional(),
   orderType: z.enum(["Dine in", "Pickup", "Delivery"]), status: z.literal("new"),

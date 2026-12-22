@@ -109,6 +109,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `receipts` | Caixa receipt items and their shift scope |
 | `delivery-payments` | receiving deliveries on the Delivery screen |
 | `order-notes` | the order-wide note |
+| `drafts` | unfinished orders: privacy between employees and screens, tab takeover, expiry and repeated submissions |
 | `additions` | additions to paid orders and collecting the difference |
 | `ifood` | the simulated iFood order flow |
 | `hono` | handler checks |

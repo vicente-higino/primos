@@ -7,6 +7,7 @@ import type { Courier, DeliveryCommand } from "./delivery"
 import type { ManagerData, ManagementCommand } from "./manager"
 import type { CashCommand, Drawer } from "./cash"
 import type { Employee } from "./staff"
+import type { DraftSummary, OpenedDraft, SavedSale, SaveResult } from "./drafts"
 /** Kept by the browser, so closing the tab does not sign out. All its tabs share it, and Sair ends it in each. */
 const sessionKey = "primos-staff"
 const restoredKey = "primos-restored"
@@ -14,6 +15,9 @@ function staffHeaders(): Record<string, string> {
   const session = localStorage.getItem(sessionKey)
   return session ? { "x-staff-session": session } : {}
 }
+
+/** The signed-in session of this browser, to notice when another tab changes it. */
+export const sessionToken = () => localStorage.getItem(sessionKey)
 
 /** False while a phone outside the restaurant waits for a manager's approval. It keeps its registration meanwhile. */
 export async function login(login: string, secret: string) {
@@ -236,7 +240,28 @@ export function watchOrders(
 }
 
 export function createOrder(order: NewRestaurantOrder): Promise<RestaurantOrder> {
-  return request<RestaurantOrder>("/api/orders", { method: "POST", body: JSON.stringify(order) })
+  // No answer in this time counts as unconfirmed. Sending the same order again is safe.
+  return request<RestaurantOrder>("/api/orders", { method: "POST", body: JSON.stringify(order), signal: AbortSignal.timeout(20_000) })
+}
+
+const draftPath = (id: string) => "/api/drafts/" + encodeURIComponent(id)
+
+/** Unfinished orders of this employee on this screen. */
+export function listDrafts() {
+  return request<{ drafts: DraftSummary[] }>("/api/drafts", { signal: AbortSignal.timeout(10_000) })
+}
+
+/** `leaving` lets the request outlive the page. */
+export function saveDraft(id: string, body: { holder: string; seq: number; sale: SavedSale }, leaving = false) {
+  return request<SaveResult>(draftPath(id), { method: "PUT", body: JSON.stringify(body), keepalive: leaving, signal: leaving ? undefined : AbortSignal.timeout(10_000) })
+}
+
+export function openDraft(id: string, holder: string) {
+  return request<OpenedDraft>(draftPath(id) + "/open", { method: "POST", body: JSON.stringify({ holder }), signal: AbortSignal.timeout(10_000) })
+}
+
+export function discardDraft(id: string) {
+  return request(draftPath(id), { method: "DELETE", signal: AbortSignal.timeout(10_000) })
 }
 
 export function getStations(signal: AbortSignal) {

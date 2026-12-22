@@ -51,6 +51,7 @@ enum Terminal {
 model Device {
   terminal  Terminal?
   logins StaffSession[]
+  drafts OrderDraft[]
   station   String?
   stationInfo Station? @relation(fields: [station], references: [id], onDelete: Restrict)
   id        String   @id
@@ -322,6 +323,7 @@ model Staff {
   pinFailures Int @default(0)
   pinLockedUntil DateTime? @db.Timestamptz(3)
   sessions StaffSession[]
+  drafts OrderDraft[]
   opened CashShift[] @relation("opened")
   reversals Payment[] @relation("reversals")
   recordedPayments Payment[] @relation("recordedPayments")
@@ -329,6 +331,25 @@ model Staff {
   closed CashShift[] @relation("closed")
 
   @@index([roleId])
+}
+
+/// An unfinished order in Novo pedido. Never reserves stock or reaches the kitchen. The id becomes the order's id.
+model OrderDraft {
+  id String @id
+  deviceId String
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  login String
+  staff Staff @relation(fields: [login], references: [login], onDelete: Cascade)
+  /// The browser tab editing it. Another tab that continues the draft takes over.
+  holder String
+  /// Counts the holder's saves, so a late one never replaces a newer one.
+  seq Int
+  sale Json
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([deviceId, login])
+  @@index([login])
+  @@index([updatedAt])
 }
 
 model StaffSession {
