@@ -23,6 +23,7 @@ import Typography from "@mui/material/Typography"
 import { FilterButton, FilterGroup, PageHeading } from "./ui"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, summaryClass } from "./styles"
+import type { StockTab } from "./StockBoard"
 
 const total = "my-2 mb-2.5 block text-[clamp(1.8rem,4vw,2.4rem)] text-ok"
 const card = `${managementPanel} [&>button]:mt-3 max-[760px]:[&>button]:w-full`
@@ -32,7 +33,7 @@ export type ManagerProps = {
   staff: Employee
   orders: RestaurantOrder[]
   drawer: Drawer | null
-  open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock") => void
+  open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockTab) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
 const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const

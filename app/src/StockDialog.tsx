@@ -13,7 +13,7 @@ export type Operation =
   | { action:"opening" }
   | { action:"configure" | "count" | "movement"; item:StockItem }
   | { action:"supplier"; supplier?:Supplier }
-  | { action:"purchase"; item?:StockItem }
+  | { action:"purchase"; item?:StockItem; quantity?:number }
   | { action:"receipt" | "closePurchase"; purchase:Purchase }
 
 const operations = [["waste","Desperdício"],["spoilage","Validade / perda"],["add","Ajuste de entrada"],["remove","Ajuste de saída"]] as const
@@ -53,7 +53,8 @@ export default function StockDialog({data,operation,options,online,close,stale}:
   const [kind,setKind] = useState<typeof operations[number][0]>("waste")
   const [minimum,setMinimum] = useState(format(base?.minimum ?? 0))
   const [cost,setCost] = useState(base ? format(base.unitCost) : "")
-  const [quantity,setQuantity] = useState(purchase ? format(purchase.quantity-purchase.received) : "")
+  const [quantity,setQuantity] = useState(purchase ? format(purchase.quantity-purchase.received)
+    : operation.action === "purchase" && operation.quantity ? format(operation.quantity) : "")
   const [total,setTotal] = useState("")
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState("")

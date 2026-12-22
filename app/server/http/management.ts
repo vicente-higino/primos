@@ -3,6 +3,8 @@ import { movementLabels, units } from "../../src/stock.ts"
 import { permissionList } from "../../src/permissions.ts"
 import { db } from "../db.ts"
 import { changeInventory, inventory } from "../inventory.ts"
+import { stockForecast } from "../forecast.ts"
+import { coverageChoices } from "../../src/forecast.ts"
 import { ordersChanged } from "../live.ts"
 import { manage, managerData } from "../manager.ts"
 import { setPin } from "../approval.ts"
@@ -56,6 +58,9 @@ const stock = z.discriminatedUnion("action", [
   // Open a catalog ingredient by id, or register a new one by name and unit.
   z.object({ action: z.literal("opening"), version, id: key.optional(), name: z.string().optional(), unit: z.enum(units).optional(), minimum: quantity, cost, quantity }),
   z.object({ action: z.literal("configure"), version, id: key, minimum: quantity, cost, reason: z.string() }),
+  // Without an id, the general coverage. With one, null returns the ingredient to it.
+  z.object({ action: z.literal("coverage"), version, id: key.optional(), days: z.literal(coverageChoices).nullable() })
+    .refine(body => body.id !== undefined || body.days !== null),
   z.object({ action: z.literal("receipt"), version, id: key, quantity, reference: z.string() }),
   z.object({ action: z.literal("purchase"), version, id: key, quantity, supplierId: key, total, reference: z.string() }),
   z.object({ action: z.literal("closePurchase"), version, id: key, reason: z.string() }),
@@ -103,6 +108,11 @@ export function registerManagement(app: Api, demo: boolean) {
     operator(c, "stock.manage", true)
     const { before, kind, item } = parse(query, c.req.query(), "Selecione um registro.", 409)
     return c.json(await inventory(before, kind, item))
+  })
+  // Estimates from the ledger. Read only: it never records a purchase or a movement.
+  app.get("/api/inventory/forecast", async c => {
+    operator(c, "stock.manage", true)
+    return c.json(await stockForecast())
   })
   app.post("/api/inventory", async c => {
     const { actor, deviceId } = operator(c, "stock.manage", true)

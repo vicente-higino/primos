@@ -72,6 +72,22 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
       await tx.managementEvent.create({data:{...audit,action:"Fornecedor",target:name,detail:data.active ? "Ativo" : "Inativo"}})
       return
     }
+    if (action === "coverage") {
+      // Only how far suggestions look ahead. No balance, minimum or movement changes.
+      const days = body.days as number | null
+      let target = "Todos os ingredientes"
+      if (body.id === undefined) {
+        check(days,"Escolha a cobertura.")
+        await tx.serviceState.update({where:{id:1},data:{stockCoverage:days}})
+      } else {
+        const item = await tx.ingredient.findUnique({where:{id:id(body.id)}})
+        check(item?.tracked,"Ingrediente não encontrado.")
+        await tx.ingredient.update({where:{id:item.id},data:{coverageDays:days,version:{increment:1}}})
+        target = item.name
+      }
+      await tx.managementEvent.create({data:{...audit,action:"Cobertura de compra",target,detail:days === null ? "Padrão" : days+" dias"}})
+      return
+    }
     if (action === "opening") {
       const costs = {minimum:decimal(body.minimum),unitCost:decimal(body.cost,6),tracked:true}
       let item

@@ -17,7 +17,7 @@ import { areaIssue, locate } from "./areas"
 import DeliveryFields, { Collection } from "./DeliveryFields"
 import { arrivalTime, collectionIssue, placeIssue } from "./delivery"
 import { cents } from "./cash"
-import StockBoard from "./StockBoard"
+import StockBoard, { type StockTab } from "./StockBoard"
 import { PrinterAlert } from "./PrinterPanel"
 import ManagerPanel from "./ManagerPanel"
 import CashBoard, { ReceiveDialog } from "./CashBoard"
@@ -95,6 +95,7 @@ function Workspace() {
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
   const [requestedView, setActiveView] = useHistoryView(viewPaths, "orders", !terminal && !assigned)
+  const [stockStart, setStockStart] = useState<StockTab>()
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [book, setBook] = useState(false)
   const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
@@ -546,10 +547,10 @@ function Workspace() {
               receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : id => { setSelectedOrder(id); setActiveView("cash") }}
               here={dispatch} />
           : !terminal && access["stock.manage"] && activeView === "stock"
-          ? <StockBoard menu={menu}/>
+          ? <StockBoard menu={menu} start={stockStart} leave={() => setStockStart(undefined)}/>
           : canOpenManagement(access) && activeView === "manager"
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash}
-              stockAlert={stockAlert} open={view => setActiveView(view)} />
+              stockAlert={stockAlert} open={(view, section) => { setStockStart(section); setActiveView(view) }} />
           : counter || (cashier && activeView === "cash")
           ? <CashBoard correct={correct} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}
               finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder}
