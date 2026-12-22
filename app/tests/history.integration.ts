@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { db } from "../server/db.ts"
-import { changeOrder, customerOrders, listOrders, ordersOnDay, saveOrder, serviceDay } from "../server/orders.ts"
+import { changeOrder, customerOrders, listOrders, ordersOnDay, saveOrder, searchOrders, serviceDay } from "../server/orders.ts"
 import { serviceDate } from "../src/orderQueue.ts"
 import { audit, checkout, isolated, sale, setup } from "./operations.ts"
 
@@ -66,6 +66,14 @@ test("The live list keeps open orders and this service day; older days load on r
     assert.ok(!earlier.has(open.id), "open orders stay out of the day history")
     assert.equal(day.more, false)
     assert.equal(day.orders.find(o => o.id === paid.id)?.receipt?.method, "pix")
+
+    // Search reaches every day, ignores accents and case, and leaves open orders out.
+    await db.order.update({ where: { id: paid.id }, data: { customer: "José Conceição", contactPhone: "(21) 97777-0042" } })
+    await db.order.update({ where: { id: open.id }, data: { customer: "José Aberto" } })
+    for (const query of ["jose conc", "CONCEIÇÃO", "#" + paid.number, "97777-0042", "21 97777"])
+      assert.deepEqual([...ids((await searchOrders(query)).orders)], [paid.id], query)
+    assert.deepEqual((await searchOrders("jose", true)).orders, [], "delivery screens see deliveries only")
+    assert.deepEqual((await searchOrders("%")).orders, [], "wildcards are plain text")
 
     const customer = await db.customer.create({ data: { name: "Cliente Teste", searchName: "cliente teste", phone: "11900000000", addresses: [], actor: audit.actor } })
     await db.order.update({ where: { id: paid.id }, data: { customerId: customer.id } })

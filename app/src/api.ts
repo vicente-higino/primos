@@ -286,7 +286,7 @@ export function recordCash(command: CashCommand) {
 }
 
 export function receiptItems(id: number, signal?: AbortSignal) {
-  return request<{ lines: OrderLine[]; demo: boolean }>("/api/cash/receipts/" + id + "/items", { signal })
+  return request<{ lines: OrderLine[]; demo: boolean; order?: RestaurantOrder }>("/api/cash/receipts/" + id + "/items", { signal })
 }
 
 export function shiftHistory(before?: number) {
@@ -329,6 +329,11 @@ export function findAddress(input: AddressRequest, signal: AbortSignal) {
 /** Closed orders of an earlier service day (YYYY-MM-DD), newest first, in pages. */
 export function ordersOnDay(day: string, offset = 0, signal?: AbortSignal) {
   return request<{ orders: RestaurantOrder[]; more: boolean }>(`/api/orders/history?day=${day}&offset=${offset}`, { signal })
+}
+
+/** Closed orders of any day by number, name or phone, newest first, in pages. */
+export function searchOrders(query: string, offset: number, signal: AbortSignal) {
+  return request<{ orders: RestaurantOrder[]; more: boolean }>("/api/orders/search", { method: "POST", signal, body: JSON.stringify({ query, offset }) })
 }
 
 /** A customer's 30 most recent orders. */

@@ -25,7 +25,10 @@ const receipts = [receipt(11, "old", "cash", 42.5, "Ana Teste"), receipt(12, "ol
   receipt(13, "old3", "card", 9, "Ana Teste", { actor: "gerente", reason: "Teste", at: new Date(clock).toISOString() }), receipt(14, "old4", "cash", 12)]
 const drawer = { id: 7, openedBy: "caixa", openedAt: new Date(clock).toISOString(), opening: 100, totals: { cash: 0, pix: 0, card: 0 },
   expected: 100, refunds: [], receipts, correctionCount: 0, movements: [], deposits: 0, withdrawals: 0, closedAt: null, closedBy: null, counted: null, difference: null }
-const staff = { login: "caixa", role: { id: 1, name: "Gerente" }, permissions: permissionList }
+window.drawer = drawer
+// ?operator: may run their own drawer but not see every shift.
+const staff = { login: "caixa", role: { id: 1, name: "Gerente" },
+  permissions: new URLSearchParams(location.search).has("operator") ? ["orders.view", "cash.operate"] : permissionList }
 
 // ?counter: a counter sale whose payment comes back in the live list, as after a reload of the snapshot.
 const query = new URLSearchParams(location.search)

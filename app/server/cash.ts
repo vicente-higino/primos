@@ -6,7 +6,7 @@ import { cents, type Drawer } from "../src/cash.ts"
 import { canOperateShift, canReceive, permissions, type Employee } from "../src/staff.ts"
 import type { Terminal } from "../src/terminals.ts"
 import { db } from "./db.ts"
-import { orderItems, printableOrder } from "./orders.ts"
+import { orderReceipt, printableOrder } from "./orders.ts"
 import { enqueue, receiptTicket, timestamp } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
 
@@ -71,7 +71,7 @@ export async function history(staff: Employee, before?: number, reports = false)
 }
 
 /**
- * Items of the order behind one receipt, for the shifts this employee may already read:
+ * The order behind one receipt, without customer details, to read its items and print it again. For the shifts this employee may already read:
  * any shift with cash.allShifts or reports.view, otherwise the open shift and their own.
  */
 export async function receiptItems(staff: Employee, paymentId: number, reports = false) {
@@ -80,8 +80,8 @@ export async function receiptItems(staff: Employee, paymentId: number, reports =
   if (!row) return null
   const all = reports || permissions(staff)["cash.allShifts"]
   if (!all && row.shift.closedAt && row.shift.openedBy !== staff.login) return null
-  const lines = await orderItems(row.orderId)
-  return lines && { lines, demo: row.orderId.startsWith("demo-") }
+  const order = await orderReceipt(row.orderId)
+  return order && { lines: order.lines, demo: row.orderId.startsWith("demo-"), order }
 }
 
 export async function recordCash(body: Record<string, unknown>, staff: Employee, deviceId: string, terminal: Terminal | null = null) {

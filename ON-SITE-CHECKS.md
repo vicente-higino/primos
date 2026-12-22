@@ -25,6 +25,8 @@ Owner checks that software tests cannot cover. Use fictional orders, or cancel t
 - [ ] Kitchen tablets: create or rename a station in Gestão → Estações and check the screens and menu follow.
 - [ ] Leave a Caixa screen in use for a long shift, and let a tablet sleep and wake. The staff session and live updates should continue.
 
+- [ ] On each kitchen tablet, tap the sound button, send a test order from the cashier and check that the sound is loud enough during service. Reload the page and check that one tap brings the sound back.
+
 ## HTTPS and couriers (Milestones 14, 55)
 
 - [ ] On the router, reserve the PC's address and add the local DNS entry.

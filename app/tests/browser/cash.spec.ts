@@ -86,3 +86,61 @@ test("Histórico de turnos is a Back step, and Voltar ao caixa steps back rather
   await page.goForward()
   await expect(heading).toHaveText("Histórico de turnos")
 })
+
+test("Closing lists what is left unpaid and hides the expected cash until the count is confirmed", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: Record<string, unknown>[] = []
+  await page.route("**/api/cash", async route => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.goto("/tests/browser/cash.html?order=")
+  await expect(page.getByText("Dinheiro esperado").locator("..")).toContainText("R$ 100,00")
+  await activate(page.getByRole("button", { name: "Fechar caixa" }))
+  const open = page.getByRole("region", { name: "Pendências do turno" })
+  await expect(open).toContainText("Acerto · Ana Teste#21, #22, #23R$ 95,00")
+  await expect(open).toContainText("Em rota, a receber#24R$ 50,00")
+  await expect(page.getByText("Dinheiro esperado").locator("..")).toContainText("Após o fechamento")
+  await page.getByLabel("Dinheiro contado (R$)").fill("98,00")
+  await expect(page.getByText("Diferença")).toHaveCount(0)
+  await activate(page.getByRole("button", { name: "Conferir valor" }))
+  expect(sent).toHaveLength(0)
+  await expect(page.getByText("Diferença")).toHaveCount(0)
+  // A mistyped count can still be corrected, and focus follows for keyboards.
+  await expect(page.getByRole("button", { name: "Corrigir valor" })).toBeFocused()
+  await activate(page.getByRole("button", { name: "Corrigir valor" }))
+  await expect(page.getByLabel("Dinheiro contado (R$)")).toBeFocused()
+  await page.getByLabel("Dinheiro contado (R$)").fill("89,00")
+  await activate(page.getByRole("button", { name: "Conferir valor" }))
+  await activate(page.getByRole("button", { name: "Confirmar fechamento" }))
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "close", counted: "89,00", shiftId: 7, paymentCount: 4, correctionCount: 0 })
+})
+
+test("An operator without access to every shift never sees the expected cash of the open one", async ({ page }) => {
+  await page.goto("/tests/browser/cash.html?order=&operator")
+  await expect(page.getByText("Dinheiro esperado").locator("..")).toContainText("Após o fechamento")
+  await expect(page.locator("#statement dt").filter({ hasText: /^Dinheiro$/ })).toHaveCount(0)
+})
+
+test("Closed shifts print the closing summary and older receipts", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.goto("/tests/browser/cash.html?order=")
+  const shift = await page.evaluate(() => (window as unknown as { drawer: object }).drawer)
+  await page.route("**/api/cash/history**", route => route.fulfill({ json: { more: false, shifts: [{ ...shift, id: 6,
+    closedAt: new Date().toISOString(), closedBy: "caixa", counted: 98, difference: -2 }] } }))
+  const lines = [{ id: "l1", name: "X-Teste", quantity: 2, stations: ["Grill"] }]
+  await page.route("**/api/cash/receipts/*/items", route => route.fulfill({ json: { demo: false, lines, order: { id: "old4", number: "14", source: "Counter",
+    orderType: "Pickup", customer: "", status: "completed", paid: true, total: 12, revision: 0, lines, stationTasks: [], createdAt: new Date().toISOString(),
+    promisedAt: new Date().toISOString(), receipt: { id: 14, method: "cash", remaining: 12 } } } }))
+  await activate(page.getByRole("button", { name: "Histórico de turnos" }))
+  await activate(page.getByRole("button", { name: "Imprimir fechamento" }))
+  const paper = page.frameLocator('iframe[title="Prévia da impressão"]')
+  await expect(paper.getByText("Turno #6")).toBeVisible()
+  await expect(paper.getByText("Diferença").locator("..")).toContainText("R$ 2,00")
+  await expect(page.getByRole("button", { name: "Imprimir turno #6" })).toBeEnabled()
+  await activate(page.getByRole("button", { name: "Fechar" }))
+  await activate(page.getByRole("button", { name: /^#14/ }))
+  await activate(page.getByRole("button", { name: "Imprimir comprovante" }))
+  await expect(paper.getByText("Total · R$ 12,00")).toBeVisible()
+  await expect(paper.getByText("X-Teste")).toBeVisible()
+})

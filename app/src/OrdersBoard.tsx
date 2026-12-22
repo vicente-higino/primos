@@ -7,8 +7,8 @@ import { amountDue, methods } from "./cash"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
-import { awaitsCounterHandoff, byUrgency, historyPage, isLate, newestFirst, readyMinutes, readyWaitAlert, serviceDate } from "./orderQueue"
-import { ordersOnDay } from "./api"
+import { awaitsCounterHandoff, byUrgency, historyPage, isLate, newestFirst, readyMinutes, readyWaitAlert, searchPage, serviceDate } from "./orderQueue"
+import { ordersOnDay, searchOrders } from "./api"
 import { useHistoryState } from "./navigation"
 import { useEffect, useState } from "react"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
@@ -70,7 +70,7 @@ function DeliveryDetails({ delivery, order }: { delivery: NonNullable<Restaurant
   </section>
 }
 
-function OrderRow({ order, online, clock, finish, receive, access, correct, reorder, openDelivery }: Actions & { order: RestaurantOrder; online: boolean; clock: number }) {
+function OrderRow({ order, online, clock, dated, finish, receive, access, correct, reorder, openDelivery }: Actions & { order: RestaurantOrder; online: boolean; clock: number; /** Show the day it was placed: rows of several days. */ dated?: boolean }) {
   const { stationName } = useStations()
   const [saving, setSaving] = useState(false)
   const closed = order.canceled || order.status === "completed"
@@ -131,6 +131,7 @@ function OrderRow({ order, online, clock, finish, receive, access, correct, reor
     <div>
       <Typography variant="h2" className="text-[1.14rem]">{title}</Typography>
       <small className={detail}>{channel} <span className="whitespace-nowrap">· {count} {count === 1 ? "item" : "itens"}</span></small>
+      {dated && <small className={detail}>{new Date(order.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</small>}
     </div>
     <div className={`max-[1000px]:text-right max-[420px]:text-sm ${ready ? "min-[1000px]:col-span-2" : ""}`}>
       {status}
@@ -212,13 +213,38 @@ function useDayHistory(day: string | undefined, reload: unknown, online: boolean
   return { orders: current?.orders, more: !!current?.more, error: current?.error, next: () => setPages({ day, count: count + 1 }) }
 }
 
+/** Closed orders of every day that match the search, in pages. Waits for a pause in typing. */
+function useOrderSearch(query: string | undefined, reload: unknown, online: boolean) {
+  const [settled, setSettled] = useState(query)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(query), 300)
+    return () => window.clearTimeout(timer)
+  }, [query])
+  const active = query === settled ? query : undefined
+  const [pages, setPages] = useState({ query, count: 1 })
+  const count = pages.query === active ? pages.count : 1
+  const [loaded, setLoaded] = useState<{ query: string; orders: RestaurantOrder[]; more: boolean; error?: string }>()
+  useEffect(() => {
+    if (!active || !online) return
+    const controller = new AbortController()
+    Promise.all(Array.from({ length: count }, (_, page) => searchOrders(active, page * searchPage, controller.signal)))
+      .then(results => { if (!controller.signal.aborted) setLoaded({ query: active, orders: results.flatMap(r => r.orders), more: !!results.at(-1)?.more }) })
+      .catch((e: Error) => { if (!controller.signal.aborted) setLoaded({ query: active, orders: [], more: false, error: e.message }) })
+    return () => controller.abort()
+  }, [active, count, reload, online])
+  const current = query && loaded?.query === query ? loaded : undefined
+  return { orders: current?.orders, more: !!current?.more, error: current?.error, next: () => setPages({ query, count: count + 1 }) }
+}
+
 type Filters = { closed: boolean, status: OrderStatus | "late" | "", day: string, field: string }
 const noFilters: Filters = { closed: false, status: "", day: "", field: "" }
 const statusFilters = ["", "late", "new", "preparing", "ready"] as const
+/** Filters.day while the search covers every day. */
+const everyDay = "all"
 const isDate = (value: unknown) => value === "" || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value))
 const isFilters = (value: unknown): value is Filters => !!value && typeof value === "object"
   && "closed" in value && typeof value.closed === "boolean" && "status" in value && statusFilters.some(s => s === value.status)
-  && "day" in value && isDate(value.day) && "field" in value && isDate(value.field)
+  && "day" in value && (value.day === everyDay || isDate(value.day)) && "field" in value && isDate(value.field)
 
 export default function OrdersBoard({ customers, orders, history, create, ...actions }: Actions & { customers: () => void; history: RestaurantOrder[]; orders: RestaurantOrder[]; create: () => void }) {
   const { online, clock } = useLive()
@@ -238,13 +264,17 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
   const today = serviceDate(clock)
   const yesterday = serviceDate(clock, 1)
   const chosen = day || today
-  const past = useDayHistory(closed && chosen !== today ? chosen : undefined, history, online)
-  const loading = closed && chosen !== today && !past.orders
+  const every = closed && chosen === everyDay
   const search = normalize(query)
+  const byDay = useDayHistory(closed && !every && chosen !== today ? chosen : undefined, history, online)
+  const found = useOrderSearch(every && search ? search : undefined, history, online)
+  const past = every ? found : byDay
+  const loading = closed && chosen !== today && !past.orders && (!every || !!search)
   const shown = !closed ? orders : chosen === today ? history : past.orders ?? []
   const fits = (order: RestaurantOrder, value: typeof status) => !value || (value === "late" ? isLate(order, clock) : order.status === value)
   const lateCount = orders.filter(order => isLate(order, clock)).length
-  const matching = shown.filter(order => fits(order, status)
+  // The server already searched every day.
+  const matching = every ? shown : shown.filter(order => fits(order, status)
     && normalize("#" + order.number + " " + identification(order) + " " + (order.delivery?.phone ?? order.contactPhone ?? "")).includes(search))
   const visible = closed ? newestFirst(matching) : byUrgency(matching, clock)
   return <>
@@ -269,6 +299,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
         <FilterGroup label="Dia do histórico" className="max-[540px]:contents">
           {([[today, "Hoje"], [yesterday, "Ontem"]] as const).map(([value, label]) =>
             <FilterButton key={label} tone="muted" className="min-h-12 min-w-[96px] bg-kitchen" pressed={chosen === value} onClick={() => filter({ ...filters, day: value === today ? "" : value, field: "" })}>{label}</FilterButton>)}
+          <FilterButton tone="muted" className="min-h-12 bg-kitchen max-[540px]:col-span-full" pressed={every} onClick={() => filter({ ...filters, day: everyDay, field: "" })}>Todos os dias</FilterButton>
         </FilterGroup>
         <Field type="date" label="Outro dia" className="w-[190px] max-[540px]:col-span-full max-[540px]:w-full" value={typed}
           input={{ min: "2020-01-01", max: today, "aria-label": "Outro dia" }}
@@ -277,13 +308,13 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
             if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "2020-01-01" && value <= today) filter({ ...filters, day: value === today ? "" : value, field: value }, !!filters.field) }} />
       </div>}
     </div>
-    {(search || status) && <div className="mb-3 flex items-center justify-between gap-3">
-      <span role="status">{visible.length} de {shown.length} pedidos</span>
+    {(search || status) && !loading && <div className="mb-3 flex items-center justify-between gap-3">
+      <span role="status">{every ? `${visible.length}${past.more ? "+" : ""} ${visible.length === 1 ? "pedido" : "pedidos"}` : `${visible.length} de ${shown.length} pedidos`}</span>
       <Button onClick={() => { if (status) filter({ ...filters, status: "" }); setQuery("") }}>Ver todos</Button>
     </div>}
     <section aria-label="Pedidos da fila">
-      {visible.map(order => <OrderRow key={order.id} order={order} online={online} clock={clock} {...actions} />)}
-      {!visible.length && <Empty>{!online ? "Fila indisponível" : loading ? "Carregando…" : closed && past.error ? past.error :
+      {visible.map(order => <OrderRow key={order.id} order={order} online={online} clock={clock} dated={every} {...actions} />)}
+      {!visible.length && <Empty>{!online ? "Fila indisponível" : loading ? "Carregando…" : closed && past.error ? past.error : every ? search ? "Nenhum pedido encontrado." : "Busque por número, nome ou telefone." :
         shown.length ? "Nenhum pedido encontrado." : closed ? "Nenhum pedido concluído." : "Nenhum pedido pendente."}</Empty>}
       {closed && past.more && <Button className="mt-3 min-h-[52px] w-full" disabled={!online} onClick={past.next}>Carregar mais</Button>}
     </section>

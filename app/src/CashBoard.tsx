@@ -24,9 +24,9 @@ import { cashLayout, ledgerLine, modalHeading, panel, stack } from "./styles"
 
 type Submit = (command: CashCommand) => Promise<boolean>
 
-function Amount({ label, value, update }: { label: string; value: string; update: (next: string) => void }) {
+function Amount({ label, value, update, autoFocus }: { label: string; value: string; update: (next: string) => void; autoFocus?: boolean }) {
   const invalid = !!value && cents(value) === null
-  return <Field label={label} required placeholder="0,00" value={value} onChange={e => update(e.target.value)}
+  return <Field label={label} required placeholder="0,00" value={value} autoFocus={autoFocus} onChange={e => update(e.target.value)}
     input={{ inputMode: "decimal", maxLength: 15 }} error={invalid} hint={invalid && "Use reais e até duas casas decimais."} />
 }
 
@@ -106,17 +106,43 @@ function CounterPayment({ order, shiftId, submit, finishing }: { order: Restaura
   </form>
 }
 
-function CloseShift({ drawer, submit }: { drawer: Drawer; submit: Submit }) {
+/** Money this shift will not hold: deliveries still out, courier settlements and unpaid orders. */
+function OpenPayments({ orders, pending }: { orders: RestaurantOrder[]; pending: Pending[] }) {
+  const settling = new Set(pending.flatMap(p => p.batch.map(o => o.id)))
+  const road = orders.filter(o => !o.paid && o.delivery && ["dispatched", "failed"].includes(o.delivery.state))
+  const unpaid = orders.filter(o => !o.paid && !settling.has(o.id) && !road.includes(o))
+  const sum = (list: RestaurantOrder[]) => money(list.reduce((total, o) => total + Math.round(amountDue(o) * 100), 0) / 100)
+  const numbers = (list: RestaurantOrder[]) => list.slice(0, 8).map(o => "#" + o.number).join(", ") + (list.length > 8 ? ` e mais ${list.length - 8}` : "")
+  if (!settling.size && !road.length && !unpaid.length) return null
+  return <section aria-label="Pendências do turno" className="grid gap-1 border-0 border-s-4 border-solid border-warning bg-amber-50 p-3.5">
+    <b>Fica para o próximo turno</b>
+    {pending.map(p => <div key={p.courierId} className={ledgerLine}><span>Acerto · {p.name}<small className="block text-muted">{numbers(p.batch)}</small></span><b>{money(p.total / 100)}</b></div>)}
+    {road.length > 0 && <div className={ledgerLine}><span>Em rota, a receber<small className="block text-muted">{numbers(road)}</small></span><b>{sum(road)}</b></div>}
+    {unpaid.length > 0 && <div className={ledgerLine}><span>Pedidos a receber<small className="block text-muted">{numbers(unpaid)}</small></span><b>{sum(unpaid)}</b></div>}
+  </section>
+}
+
+/** The count is confirmed before the expected cash and the difference show, so it is never adjusted to match. */
+function CloseShift({ drawer, submit, orders, pending }: { drawer: Drawer; submit: Submit; orders: RestaurantOrder[]; pending: Pending[] }) {
   const [counted, setCounted] = useState("")
+  const [checking, setChecking] = useState(false)
   const value = cents(counted)
   return <form className={stack} onSubmit={e => {
     e.preventDefault()
+    if (!checking) { setChecking(true); return }
     void submit({ action: "close", counted, shiftId: drawer.id, paymentCount: drawer.receipts.length, correctionCount: drawer.correctionCount })
   }}>
     <Typography variant="h2">Fechar caixa #{drawer.id}</Typography>
-    <Amount label="Dinheiro contado (R$)" value={counted} update={setCounted} />
-    {value !== null && <div className={ledgerLine}><b>Diferença</b><strong>{money(value / 100 - drawer.expected)}</strong></div>}
-    <Button type="submit" variant="contained" color="primary" disabled={value === null}>Confirmar fechamento</Button>
+    <OpenPayments orders={orders} pending={pending} />
+    {checking && value !== null ? <>
+      <div role="status" className={`${ledgerLine} text-[1.25rem]`}><b>Dinheiro contado</b><strong>{money(value / 100)}</strong></div>
+      <p>O fechamento não pode ser desfeito.</p>
+      <Button key="edit" type="button" autoFocus onClick={() => setChecking(false)}>Corrigir valor</Button>
+      <Button key="confirm" type="submit" variant="contained" color="primary">Confirmar fechamento</Button>
+    </> : <>
+      <Amount label="Dinheiro contado (R$)" value={counted} update={setCounted} autoFocus={!!counted} />
+      <Button key="check" type="submit" variant="contained" color="primary" disabled={value === null}>Conferir valor</Button>
+    </>}
   </form>
 }
 
@@ -309,7 +335,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
             <Amount label="Fundo inicial (R$)" value={opening} update={setOpening} />
             <Button type="submit" variant="contained" color="primary" disabled={cents(opening) === null}>Abrir caixa</Button>
           </form> : <>
-            {closing === active.id ? <CloseShift key={active.receipts.length + ":" + active.correctionCount} drawer={active} submit={submit} />
+            {closing === active.id ? <CloseShift key={active.receipts.length + ":" + active.correctionCount} drawer={active} submit={submit} orders={orders} pending={pending} />
               : canOperate ? <>
                 <Typography variant="h2">Receber pedido</Typography>
                 {!unpaid.length ? <p>Nenhum recebimento disponível no caixa.</p> : <>
@@ -384,7 +410,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
         {error && <p className="mt-2.5 text-danger" role="alert">{error}</p>}
         <small className="mt-5 block text-muted">Registro manual. Sem cobrança automática ou emissão fiscal.</small>
       </section>
-      {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount} drawer={drawer} orders={[...orders, ...finished]}
+      {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount} drawer={drawer} orders={[...orders, ...finished]} blind={!access["cash.allShifts"] || closing === active?.id}
         edit={active && access["cash.correct"] && closing !== active.id ? { submit, disabled: busy || !online } : undefined} />}
     </div>
   </>

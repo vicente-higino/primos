@@ -3,7 +3,7 @@ import { addressParts } from "../entrances.ts"
 import { inboxAccess } from "./messaging.ts"
 import { acceptsOrder } from "../../src/terminals.ts"
 import { ordersChanged } from "../live.ts"
-import { changeOrder, correctOrder, customerOrders, ordersOnDay, saveOrder, stationView } from "../orders.ts"
+import { changeOrder, correctOrder, customerOrders, ordersOnDay, saveOrder, searchOrders, stationView } from "../orders.ts"
 import { key, method, money, point, source, station, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
@@ -64,6 +64,7 @@ const historyQuery = z.object({
   day: z.iso.date().refine(day => day >= "2020-01-01" && Date.parse(day) <= Date.now(), "out of range"),
   offset: z.coerce.number().int().nonnegative().max(1_000_000).optional(),
 })
+const orderSearch = z.object({ query: z.string().trim().min(1).max(120), offset: z.int().nonnegative().max(1_000_000).default(0) })
 const customerPath = z.object({ id: z.coerce.number().pipe(key) })
 
 export function registerOrders(app: Api, demo: boolean) {
@@ -72,6 +73,12 @@ export function registerOrders(app: Api, demo: boolean) {
     operator(c, "orders.view")
     const { day, offset } = parse(historyQuery, c.req.query(), "Escolha um dia válido.")
     return c.json(await ordersOnDay(day, c.var.device.terminal === "Delivery", offset ?? 0))
+  })
+  // A POST keeps names and phones out of addresses and logs.
+  app.post("/api/orders/search", async c => {
+    operator(c, "orders.view")
+    const { query, offset } = parse(orderSearch, await readJson(c), "Digite um número, nome ou telefone.")
+    return c.json(await searchOrders(query, c.var.device.terminal === "Delivery", offset))
   })
   // Same scope as the customer lookup in POST /api/customers.
   app.get("/api/customers/:id/orders", async c => {

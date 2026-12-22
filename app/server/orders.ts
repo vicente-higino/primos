@@ -7,7 +7,7 @@ import { cents, methods, refundParts } from "../src/cash.ts"
 import { activeReceipts, fullyPaid, receiptSummary } from "./receipts.ts"
 import { deliveryPlan } from "./areas.ts"
 import { quote } from "../src/areas.ts"
-import { historyPage, serviceDayHour } from "../src/orderQueue.ts"
+import { historyPage, searchPage, serviceDayHour } from "../src/orderQueue.ts"
 import { detailsIssue, moved, type OrderDetails } from "../src/orderDetails.ts"
 import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { arrivalTime } from "../src/delivery.ts"
@@ -19,6 +19,7 @@ import { Prisma } from "../generated/prisma/client.ts"
 import type { NewRestaurantOrder, OrderLine, OrderStatus, RestaurantOrder, Station, StationTaskStatus } from "../src/domain.ts"
 import { db } from "./db.ts"
 import { phoneKey } from "../src/customers.ts"
+import { normalize } from "../src/search.ts"
 import { rememberCustomer } from "./customers.ts"
 import { learn, partsOf } from "./entrances.ts"
 import { kitchenLoad } from "./load.ts"
@@ -144,10 +145,33 @@ export async function ordersOnDay(day: string, deliveryOnly = false, offset = 0)
   return { orders: listed(rows.slice(0, historyPage)), more: rows.length > historyPage }
 }
 
-/** The items of one order, as the ticket shows them. Caixa reads them for receipts outside the live list. */
-export async function orderItems(id: string) {
-  const row = await db.order.findUnique({ where: { id }, include })
-  return row ? present(row).lines : null
+/** Closed orders of any day by number, customer name or phone, newest first. */
+export async function searchOrders(query: string, deliveryOnly = false, offset = 0) {
+  const text = normalize(query).replace(/^#\s*/, "")
+  if (!text) return { orders: [], more: false }
+  const pattern = "%" + text.replace(/[\\%_]/g, "\\$&") + "%"
+  const phone = phoneKey(text)
+  const digits = phone.length >= 4 && !/[a-z]/.test(text) ? "%" + phone + "%" : null
+  // Folds accents and case in the database as normalize() does here.
+  const found = await db.$queryRaw<{ id: string }[]>`
+    SELECT o.id FROM "Order" o LEFT JOIN "Delivery" d ON d."orderId" = o.id
+    WHERE (o."canceledAt" IS NOT NULL OR o.status = 'completed') AND (NOT ${deliveryOnly}::boolean OR d."orderId" IS NOT NULL)
+      AND (lower(o.number) = ${text}
+        OR lower(regexp_replace(normalize(o.customer, NFD), '[\\u0300-\\u036f]', '', 'g')) LIKE ${pattern}
+        OR regexp_replace(coalesce(d.phone, o."contactPhone", ''), '[^0-9]', '', 'g') LIKE ${digits}::text)
+    ORDER BY o."createdAt" DESC, o.number DESC LIMIT ${searchPage + 1} OFFSET ${offset}`
+  const rows = await db.order.findMany({ where: { id: { in: found.slice(0, searchPage).map(o => o.id) } }, include: detailed, orderBy: newest })
+  return { orders: listed(rows), more: found.length > searchPage }
+}
+
+/** One order as its receipt needs it, without the customer. Caixa reads it for receipts outside the live list. */
+export async function orderReceipt(id: string): Promise<RestaurantOrder | null> {
+  const row = await db.order.findUnique({ where: { id }, include: detailed })
+  if (!row) return null
+  const [order] = listed([row])
+  return { ...order, customer: "", notes: undefined, contactPhone: undefined, customerId: undefined,
+    delivery: order.delivery && { ...order.delivery, phone: "", address: "", reference: "", draft: undefined,
+      latitude: null, longitude: null, localizer: null, events: [] } }
 }
 
 /** A customer's most recent orders, for Clientes and Repetir pedido. */

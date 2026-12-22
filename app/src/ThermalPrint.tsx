@@ -1,8 +1,8 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import Button from "@mui/material/Button"
 import type { RestaurantOrder, Station } from "./domain"
-import { amountDue, methods } from "./cash"
+import { amountDue, methods, type Drawer } from "./cash"
 import { OrderNote, TicketLine } from "./Ingredients"
 import { kitchenLines } from "./kitchen"
 import { useLive } from "./live"
@@ -95,7 +95,39 @@ function Paper({ order, station, dispatch, width }: Props & { width: Width }) {
   </>
 }
 
-export default function ThermalPrint({ order, station, dispatch }: Props) {
+const amountRow = { display: "flex", justifyContent: "space-between", gap: "2mm" }
+
+/** Totals of a closed shift, as on the slip printed automatically at closing. */
+function ClosingPaper({ drawer, width }: { drawer: Drawer; width: Width }) {
+  const { demo } = useLive()
+  const at = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
+  const rows: [string, number][] = [["Fundo inicial", drawer.opening], ...(["cash", "pix", "card"] as const).map((m): [string, number] => [methods[m], drawer.totals[m]]),
+    ["Suprimentos", drawer.deposits], ["Sangrias", drawer.withdrawals], ["Dinheiro esperado", drawer.expected],
+    ["Dinheiro contado", drawer.counted ?? 0], ["Diferença", drawer.difference ?? 0]]
+  return <>
+    <style>{paperStyle}</style>
+    <main style={{ width: width === "58" ? "48mm" : "72mm" }}>
+      <header>PRIMOS · Fechamento<h1>Turno #{drawer.id}</h1></header>
+      <p>Aberto · {drawer.openedBy} · {at(drawer.openedAt)}</p>
+      {drawer.closedAt && <p>Fechado · {drawer.closedBy} · {at(drawer.closedAt)}</p>}
+      <section>{rows.map(([label, value]) => <p key={label} style={amountRow}><span>{label}</span><b>{money(value)}</b></p>)}</section>
+      <footer>{demo && <>DEMONSTRAÇÃO<br /></>}SEM VALOR FISCAL</footer>
+    </main>
+  </>
+}
+
+export function ClosingPrint({ drawer }: { drawer: Drawer }) {
+  return <PaperPrint label="Imprimir fechamento" action={"Imprimir turno #" + drawer.id} paper={width => <ClosingPaper drawer={drawer} width={width} />} />
+}
+
+export default function ThermalPrint(props: Props) {
+  const { order, station, dispatch } = props
+  return <PaperPrint label={station ? "Imprimir comanda" : dispatch ? "Imprimir entrega" : "Imprimir comprovante"}
+    action={"Imprimir #" + order.number} paper={width => <Paper {...props} width={width} />} />
+}
+
+/** Button that opens a preview for the browser's print dialog. */
+function PaperPrint({ label, action, paper: content }: { label: string; action: string; paper: (width: Width) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const [width, setWidth] = useState<Width>(savedWidth)
   const [paper, setPaper] = useState<HTMLElement | null>(null)
@@ -110,7 +142,7 @@ export default function ThermalPrint({ order, station, dispatch }: Props) {
     } catch { setError(true) }
   }
   return <>
-    <Button className="min-h-12" onClick={() => setOpen(true)}>{station ? "Imprimir comanda" : dispatch ? "Imprimir entrega" : "Imprimir comprovante"}</Button>
+    <Button className="min-h-12" onClick={() => setOpen(true)}>{label}</Button>
     {open && <Modal variant="panel" aria-label="Impressão térmica" onClose={close} onCancel={close}
       className="w-[min(420px,96vw)] max-h-[95dvh]">
       <header className="flex items-center justify-between px-4 py-2"><h2 className="text-xl font-bold">Impressão térmica</h2><CloseButton onClick={close} /></header>
@@ -123,11 +155,11 @@ export default function ThermalPrint({ order, station, dispatch }: Props) {
         <iframe className="h-[42dvh] w-full border border-rule" title="Prévia da impressão"
           onLoad={event => setPaper(event.currentTarget.contentDocument?.body ?? null)}
           srcDoc='<!doctype html><html lang="pt-BR"><head><title>Primos</title></head><body></body></html>' />
-        {paper && createPortal(<Paper order={order} station={station} dispatch={dispatch} width={width} />, paper)}
+        {paper && createPortal(content(width), paper)}
         {error && <p role="alert">Impressão indisponível. Confira o navegador e a impressora.</p>}
       </div>
       <footer className="sticky bottom-0 bg-white p-4">
-        <Button className="min-h-12 w-full" variant="contained" color="success" disabled={!paper} onClick={print}>Imprimir #{order.number}</Button>
+        <Button className="min-h-12 w-full" variant="contained" color="success" disabled={!paper} onClick={print}>{action}</Button>
       </footer>
     </Modal>}
   </>

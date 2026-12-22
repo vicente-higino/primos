@@ -1,4 +1,4 @@
-import ThermalPrint from "./ThermalPrint"
+import ThermalPrint, { ClosingPrint } from "./ThermalPrint"
 import SearchField from "./SearchField"
 import { useEffect, useState } from "react"
 import { receiptItems, shiftHistory } from "./api"
@@ -22,9 +22,9 @@ function Lines({ lines, demo }: { lines: OrderLine[]; demo: boolean }) {
   return <ul className={itemList} aria-label="Itens do pedido">{lines.map(l => <TicketLine key={l.id} line={l} demo={demo} />)}</ul>
 }
 
-/** Items of a receipt's order that is no longer in the live list, read from the server. */
+/** Items and print button of a receipt's order that is no longer in the live list, read from the server. */
 function StoredItems({ id }: { id: number }) {
-  const [items, setItems] = useState<{ lines: OrderLine[]; demo: boolean } | "loading" | "failed">("loading")
+  const [items, setItems] = useState<{ lines: OrderLine[]; demo: boolean; order?: RestaurantOrder } | "loading" | "failed">("loading")
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const request = new AbortController()
@@ -36,13 +36,16 @@ function StoredItems({ id }: { id: number }) {
     <p role="alert" className="text-danger">Não foi possível carregar os itens.</p>
     <Button onClick={() => { setItems("loading"); setAttempt(n => n + 1) }}>Tentar novamente</Button>
   </div>
-  return <Lines {...items} />
+  return <>
+    <Lines lines={items.lines} demo={items.demo} />
+    {items.order && <ThermalPrint order={items.order} />}
+  </>
 }
 
 type Edit = { submit: (command: CashCommand) => Promise<boolean>; disabled: boolean }
 
-function Correction({ drawer, edit, receipt, cancel }: {
-  drawer: Drawer; edit: Edit; receipt?: Receipt; cancel: () => void
+function Correction({ drawer, edit, receipt, blind, cancel }: {
+  drawer: Drawer; edit: Edit; receipt?: Receipt; blind?: boolean; cancel: () => void
 }) {
   const [kind, setKind] = useState<MovementKind>("withdrawal")
   const [amount, setAmount] = useState("")
@@ -74,7 +77,7 @@ function Correction({ drawer, edit, receipt, cancel }: {
     </>}
     <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
     {projected < 0 ? <strong className="text-danger">Dinheiro insuficiente no caixa.</strong>
-      : <div className={ledgerLine}>Dinheiro após a operação <b>{money(projected / 100)}</b></div>}
+      : !blind && <div className={ledgerLine}>Dinheiro após a operação <b>{money(projected / 100)}</b></div>}
     <div className="flex flex-wrap gap-3 [&_button]:flex-auto max-[760px]:[&_button]:basis-full">
       <Button type="button" onClick={cancel}>Cancelar</Button>
       <Button type="submit" variant="contained" color="primary" disabled={!valid || edit.disabled}>
@@ -84,7 +87,12 @@ function Correction({ drawer, edit, receipt, cancel }: {
   </form>
 }
 
-export function Statement({ drawer, edit, historical, orders = [] }: { drawer: Drawer; edit?: Edit; historical?: boolean; orders?: RestaurantOrder[] }) {
+export function Statement({ drawer, edit, historical, blind: counting, orders = [] }: {
+  drawer: Drawer; edit?: Edit; historical?: boolean; orders?: RestaurantOrder[]
+  /** Keep the cash that should be in the drawer out of sight until the shift is closed. */
+  blind?: boolean
+}) {
+  const blind = counting && !drawer.closedAt
   const [target, setTarget] = useState<number | "move">()
   const [search, setSearch] = useState("")
   const receipts = drawer.receipts.filter(row => ("#" + row.number).includes(search.trim()))
@@ -105,18 +113,19 @@ export function Statement({ drawer, edit, historical, orders = [] }: { drawer: D
     <p className="mt-2.5">Aberto por {drawer.openedBy} · {time(drawer.openedAt)}</p>
     <dl className="my-3 [&_dd]:m-0 [&_dd]:font-bold">
       <div className={row()}><dt>Fundo inicial</dt><dd>{money(drawer.opening)}</dd></div>
-      {(["cash", "pix", "card"] as const).map(key => <div className={row()} key={key}><dt>{methods[key]}</dt><dd>{money(drawer.totals[key])}</dd></div>)}
+      {(["cash", "pix", "card"] as const).filter(key => !blind || key !== "cash").map(key => <div className={row()} key={key}><dt>{methods[key]}</dt><dd>{money(drawer.totals[key])}</dd></div>)}
       {drawer.movements.length > 0 && <>
         <div className={row()}><dt>Suprimentos</dt><dd>{money(drawer.deposits)}</dd></div>
         <div className={row()}><dt>Sangrias</dt><dd>− {money(drawer.withdrawals)}</dd></div>
       </>}
-      <div className={row("border-current text-[1.25rem]")}><dt>Dinheiro esperado</dt><dd>{money(drawer.expected)}</dd></div>
+      <div className={row("border-current text-[1.25rem]")}><dt>Dinheiro esperado</dt><dd>{blind ? "Após o fechamento" : money(drawer.expected)}</dd></div>
       {drawer.counted !== null && <div className={row()}><dt>Dinheiro contado</dt><dd>{money(drawer.counted)}</dd></div>}
       {drawer.difference !== null && <div className={row(drawer.difference ? "text-danger" : "text-ok")}><dt>Diferença</dt><dd>{money(drawer.difference)}</dd></div>}
     </dl>
     {drawer.closedAt && <p className="mt-2.5">Fechado por {drawer.closedBy} · {time(drawer.closedAt)}</p>}
+    {drawer.closedAt && <div className="my-3"><ClosingPrint drawer={drawer} /></div>}
     {edit && (target === "move"
-      ? <Correction drawer={drawer} edit={edit} cancel={cancel} />
+      ? <Correction drawer={drawer} edit={edit} blind={blind} cancel={cancel} />
       : <Button className="my-3" disabled={edit.disabled || target !== undefined} onClick={() => setTarget("move")}>Sangria ou suprimento</Button>)}
     {drawer.movements.length > 0 && <h3>Movimentações</h3>}
     {drawer.movements.map(row => <div key={row.id} className={ledgerLine}>
@@ -169,7 +178,7 @@ export function Statement({ drawer, edit, historical, orders = [] }: { drawer: D
         {paid ? <Lines lines={paid.lines} demo={paid.id.startsWith("demo-")} /> : <StoredItems key={open.id} id={open.id} />}
         {paid && <ThermalPrint order={paid} />}
         {edit && !open.reversal && !open.refunded && (target === open.id
-          ? <Correction key={String(open.completed)} drawer={drawer} receipt={open} edit={edit} cancel={close} />
+          ? <Correction key={String(open.completed)} drawer={drawer} receipt={open} edit={edit} blind={blind} cancel={close} />
           : <Button color="error" className="justify-self-end" disabled={edit.disabled || target !== undefined}
             onClick={() => setTarget(open.id)}>Estornar recebimento</Button>)}
       </div>

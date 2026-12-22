@@ -133,3 +133,30 @@ test("Back undoes Pedidos filter steps, and a reload keeps them; search text sta
   await page.goBack()
   await expect(status.getByRole("button", { name: /Todos/ })).toHaveAttribute("aria-pressed", "true")
 })
+
+test("Histórico searches every day by number, name or phone", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: { query: string; offset: number }[] = []
+  await page.route("**/api/orders/search", async route => {
+    const body = route.request().postDataJSON()
+    sent.push(body)
+    const order = { id: "old" + body.offset, number: body.offset ? "101" : "100", source: "Counter", orderType: "Pickup", customer: "José Teste", status: "completed", paid: true,
+      total: 12, lines: [], stationTasks: [], createdAt: "2026-10-05T18:30:00Z", promisedAt: "2026-10-05T18:50:00Z" }
+    await route.fulfill({ json: { orders: body.query === "ninguem" ? [] : [order], more: body.query !== "ninguem" && !body.offset } })
+  })
+  await page.goto("/tests/browser/orders.html")
+  await activate(page.getByRole("button", { name: "Histórico" }))
+  await activate(page.getByRole("button", { name: "Todos os dias" }))
+  await expect(page.getByText("Busque por número, nome ou telefone.")).toBeVisible()
+  await page.getByLabel("Buscar pedido").fill("José")
+  const rows = page.getByRole("article")
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText("05/10/2026")
+  expect(sent).toEqual([{ query: "jose", offset: 0 }])
+  await activate(page.getByRole("button", { name: "Carregar mais" }))
+  await expect(rows).toHaveCount(2)
+  await page.getByLabel("Buscar pedido").fill("ninguém")
+  await expect(page.getByText("Nenhum pedido encontrado.")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(page.url()).not.toContain("jose")
+})

@@ -38,7 +38,11 @@ test("receipt items follow the shift scope of the drawer and history", { skip: !
     const own = await items(payment.id, boss)
     assert.equal(own.status, 200)
     const body = await own.json()
-    assert.deepEqual(Object.keys(body).sort(), ["demo", "lines"])
+    assert.deepEqual(Object.keys(body).sort(), ["demo", "lines", "order"])
+    // Enough to print the receipt again, without who bought it.
+    assert.equal(body.order.number, order.number)
+    assert.equal(body.order.paid, true)
+    assert.equal(body.order.customer, "")
     assert.equal(body.demo, false)
     assert.equal(body.lines[0].quantity, 2)
     assert.equal(body.lines[0].name, order.lines[0].name)

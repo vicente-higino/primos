@@ -55,3 +55,5 @@ export function serviceDate(clock: number, daysBack = 0) {
 
 /** Closed orders per page of an earlier day in Histórico. */
 export const historyPage = 100
+/** Closed orders per page of a search across every day. */
+export const searchPage = 50
