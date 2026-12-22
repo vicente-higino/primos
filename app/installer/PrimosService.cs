@@ -2,6 +2,7 @@
 // Built by scripts/package.ts with the C# 5 compiler included in Windows, so it adds no dependency.
 // Usage: PrimosService.exe run|console|install|start|stop|restart|uninstall|update [service name] [data folder]
 //        PrimosService.exe close-tray <version folder>
+//        PrimosService.exe setup-stop|setup-start <service name>   (around the copying of files)
 //        PrimosService.exe verify <folder with latest.json, latest.sig and the setup file>
 using System;
 using System.Diagnostics;
@@ -55,6 +56,7 @@ class PrimosService : ServiceBase
                 case "stop": NotUpdating(name); StopService(name); return 0;
                 case "restart": NotUpdating(name); StopService(name); StartService(name); return 0;
                 case "setup-stop": StopService(name); return 0;
+                case "setup-start": if (Find(name) != null) StartService(name); return 0;
                 case "uninstall": Uninstall(name); return 0;
                 case "update": Run(new UpdaterService(name, home)); return 0;
                 default: throw new Exception("Use run, console, install, start, stop, restart, uninstall ou update.");
@@ -69,7 +71,28 @@ class PrimosService : ServiceBase
 
     // ---- Service ----
 
-    protected override void OnStart(string[] args) { Launch(() => Environment.Exit(1)); }
+    protected override void OnStart(string[] args)
+    {
+        Launch(() => Environment.Exit(1));
+        if (Journal.Interrupted(Root)) AskHelper();
+    }
+
+    /// <summary>This account can neither change versions nor the shortcut. The helper decides by itself what is left to do.</summary>
+    void AskHelper()
+    {
+        // In the background: Windows is still waiting for this service to report that it started.
+        new Thread(() => { try { Start("sc.exe", "start " + Updater(ServiceName) + " recover"); } catch (Exception) { } }) { IsBackground = true }.Start();
+    }
+
+    /// <summary>The launcher moved to another web port because another program took the usual one.</summary>
+    void CheckShortcut(string line)
+    {
+        if (ServiceHandle == IntPtr.Zero || !line.StartsWith("Pronto: ")) return;
+        string file = Path.Combine(Root, "Primos.url");
+        try { if (File.Exists(file) && File.ReadAllText(file) != Shortcut(home)) AskHelper(); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
     protected override void OnStop() { Finish(); }
     protected override void OnShutdown() { Finish(); }
 
@@ -97,7 +120,7 @@ class PrimosService : ServiceBase
         // Updates need the helper service, so the server only offers them when it runs as a service itself.
         if (ServiceHandle != IntPtr.Zero) start.EnvironmentVariables["PRIMOS_SERVICE"] = ServiceName;
         launcher = new Process { StartInfo = start, EnableRaisingEvents = true };
-        launcher.OutputDataReceived += (sender, e) => Log(e.Data);
+        launcher.OutputDataReceived += (sender, e) => { Log(e.Data); if (e.Data != null) CheckShortcut(e.Data); };
         launcher.ErrorDataReceived += (sender, e) => Log(e.Data);
         launcher.Exited += (sender, e) =>
         {
@@ -149,63 +172,244 @@ class PrimosService : ServiceBase
 
     // ---- Installer steps, run as administrator ----
 
-    static string Root { get { return Path.GetDirectoryName(Path.GetDirectoryName(Folder)); } } // versions\<version> → Primos
+    internal static string Root { get { return Path.GetDirectoryName(Path.GetDirectoryName(Folder)); } } // versions\<version> → Primos
     static string Updater(string name) { return name + "Updater"; }
 
-    static void Install(string name, string home)
+    /// <summary>What Install changes in Windows. The test of interrupted updates replaces it, since services need an administrator.</summary>
+    internal class Machine
     {
-        string previous = InstalledFolder(name);
+        public virtual string Installed(string name) { return InstalledFolder(name); }
+        public virtual void Register(string name, string home, string folder) { PrimosService.Register(name, home, folder); }
+        public virtual void Protect(string name, string home) { PrimosService.Protect(name, home); }
+        public virtual void Close(string folder) { Tool("icacls.exe", "\"" + folder + "\" /inheritance:r /grant *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F"); }
+        public virtual void Start(string name) { StartService(name); }
+        public virtual void Stop(string name) { StopService(name); }
+        public virtual bool Stopped(string name) { return Find(name).Status == ServiceControllerStatus.Stopped; }
+        /// <summary>Setup already recorded the new version. The earlier one must stay installable over it.</summary>
+        public virtual void List(string name, string version)
+        {
+            using (var key = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + name + "-restaurante_is1", true))
+                if (key != null) key.SetValue("DisplayVersion", version);
+        }
+    }
+    internal static Machine machine = new Machine();
+
+    /// <summary>
+    /// How far an update got, so one cut off by a power failure can be finished or undone at the next start. It lies beside
+    /// the programs, where the Primos account can read it but not change it. Steps are only added, never rewritten, and the
+    /// file stays open during an install: who can open it knows that nobody is working.
+    /// </summary>
+    internal class Journal : IDisposable
+    {
+        // Copying: nothing changed yet. Trying: the new version may be in use. Returning: the data is being put back, until
+        // Windows points to the previous version again.
+        public const string Copying = "copying", Trying = "trying", Returning = "returning";
+        readonly FileStream file;
+        public string Previous, Step = Copying;
+
+        Journal(FileStream file) { this.file = file; }
+        static string At(string root) { return Path.Combine(root, "update-steps.txt"); }
+
+        public static Journal Begin(string root, string previous)
+        {
+            var journal = new Journal(new FileStream(At(root), FileMode.Create, FileAccess.ReadWrite, FileShare.Read)) { Previous = previous };
+            journal.Add(previous);
+            journal.Add(Copying);
+            return journal;
+        }
+
+        /// <summary>The steps of an interrupted install, or null when there is none or one is running now.</summary>
+        public static Journal Resume(string root)
+        {
+            if (!File.Exists(At(root))) return null;
+            FileStream file;
+            try { file = new FileStream(At(root), FileMode.Open, FileAccess.ReadWrite, FileShare.Read); }
+            catch (IOException) { return null; }
+            var bytes = new byte[file.Length];
+            file.Read(bytes, 0, bytes.Length);
+            // The last line counts only when complete.
+            string[] lines = Encoding.UTF8.GetString(bytes).Split('\n');
+            var journal = new Journal(file) { Previous = lines[0] };
+            if (lines.Length > 2) journal.Step = lines[lines.Length - 2];
+            if (lines.Length > 2) return journal;
+            journal.Finish(root); // Cut while the first lines were written, before anything else.
+            return null;
+        }
+
+        public static bool Interrupted(string root)
+        {
+            if (!File.Exists(At(root))) return false;
+            try { using (new FileStream(At(root), FileMode.Open, FileAccess.Read, FileShare.Read)) return true; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        /// <summary>The helper may be settling an interrupted update while a person runs a setup file.</summary>
+        public static void WaitForOthers(string root)
+        {
+            for (var limit = DateTime.UtcNow.AddMinutes(10); File.Exists(At(root)) && !Interrupted(root); Thread.Sleep(500))
+                if (DateTime.UtcNow > limit) throw new Exception("Outra atualização está em andamento.");
+        }
+
+        public void Add(string step)
+        {
+            byte[] line = Encoding.UTF8.GetBytes(step + "\n");
+            file.Seek(0, SeekOrigin.End);
+            file.Write(line, 0, line.Length);
+            file.Flush(true);
+            Step = step;
+        }
+
+        /// <summary>Ends it. Always before the saved data is deleted: a step without that data could not be undone.</summary>
+        public void Finish(string root)
+        {
+            file.Dispose();
+            for (int i = 0; ; i++)
+                try { File.Delete(At(root)); return; }
+                catch (IOException) { if (i == 20) throw; Thread.Sleep(100); }
+        }
+
+        public void Dispose() { file.Dispose(); }
+    }
+
+    static string Cluster(string home) { return Path.Combine(home, "pg17"); }
+    static string Saved { get { return Path.Combine(Root, "before-update"); } }
+
+    internal static void Install(string name, string home)
+    {
+        Journal.WaitForOthers(Root);
+        machine.Stop(name);
+        // An earlier update that was cut off comes first, or its data would be taken for good.
+        using (var journal = Journal.Resume(Root))
+            if (journal != null)
+            {
+                Recover(name, home, journal);
+                machine.Stop(name);
+                machine.List(name, Path.GetFileName(Folder));
+            }
+        string previous = machine.Installed(name);
         if (previous != null && (previous.Equals(Folder, StringComparison.OrdinalIgnoreCase) || !File.Exists(Path.Combine(previous, "PrimosService.exe")))) previous = null;
-        StopService(name);
         if (Health(home) != null) throw new Exception("O Primos já está aberto fora do serviço. Feche-o e instale de novo.");
 
-        string cluster = Path.Combine(home, "pg17"), saved = Path.Combine(Root, "before-update");
-        bool snapshot = previous != null && Directory.Exists(cluster);
-        if (snapshot)
+        if (previous == null)
         {
-            // PostgreSQL is stopped, so a plain copy is exact. It stays where only administrators can read it.
-            try
-            {
-                DeleteFolder(saved);
-                Directory.CreateDirectory(saved);
-                Tool("icacls.exe", "\"" + saved + "\" /inheritance:r /grant *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F");
-                CopyFolder(cluster, saved);
-            }
-            catch (Exception error)
-            {
-                DeleteFolder(saved);
-                Register(name, home, previous);
-                StartService(name);
-                throw new Exception("Não foi possível guardar os dados antes de atualizar. A versão anterior continua. " + error.Message);
-            }
-        }
-        try
-        {
-            Register(name, home, Folder);
-            Protect(name, home);
+            machine.Register(name, home, Folder);
+            machine.Protect(name, home);
             StartAndWait(name, home, Path.GetFileName(Folder));
         }
-        catch (Exception error)
-        {
-            if (previous == null) throw;
-            StopService(name);
-            if (snapshot) RestoreFolder(saved, cluster);
-            Register(name, home, previous);
-            string back = Path.GetFileName(previous);
-            // Setup already recorded the new version. The earlier one must stay installable over it.
-            using (var key = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + name + "-restaurante_is1", true))
-                if (key != null) key.SetValue("DisplayVersion", back);
-            StartAndWait(name, home, back);
-            if (snapshot) DeleteFolder(saved);
-            throw new Exception("A versão " + Path.GetFileName(Folder) + " não iniciou. A versão " + back + " voltou com os dados de antes. " + error.Message);
-        }
-        if (snapshot) DeleteFolder(saved);
-        File.WriteAllText(Path.Combine(Root, "Primos.url"), "[InternetShortcut]\r\nURL=" + Address(home) + "/api/open\r\n");
+        else
+            using (var journal = Journal.Begin(Root, previous))
+            {
+                if (Directory.Exists(Cluster(home)))
+                    try
+                    {
+                        StopDatabase(previous, home);
+                        DeleteFolder(Saved);
+                        Directory.CreateDirectory(Saved);
+                        machine.Close(Saved);
+                        CopyFolder(Cluster(home), Saved);
+                    }
+                    catch (Exception error)
+                    {
+                        journal.Finish(Root);
+                        DeleteFolder(Saved);
+                        machine.Register(name, home, previous);
+                        machine.Start(name);
+                        throw new Exception("Não foi possível guardar os dados antes de atualizar. A versão anterior continua. " + error.Message);
+                    }
+                journal.Add(Journal.Trying);
+                try
+                {
+                    machine.Register(name, home, Folder);
+                    machine.Protect(name, home);
+                    StartAndWait(name, home, Path.GetFileName(Folder));
+                }
+                catch (Exception error)
+                {
+                    GoBack(name, home, journal, false);
+                    throw new Exception("A versão " + Path.GetFileName(Folder) + " não iniciou. A versão " + Path.GetFileName(previous) + " voltou com os dados de antes. " + error.Message);
+                }
+                journal.Finish(Root);
+                DeleteFolder(Saved);
+            }
+        Installed(home, previous);
+    }
+
+    /// <summary>After a version answered: its shortcut, and room for the next one.</summary>
+    static void Installed(string home, string previous)
+    {
+        WriteShortcut(home);
         // Keep the version just replaced and drop older ones.
         if (previous != null)
             foreach (string folder in Directory.GetDirectories(Path.GetDirectoryName(Folder)))
                 if (!folder.Equals(Folder, StringComparison.OrdinalIgnoreCase) && !folder.Equals(previous, StringComparison.OrdinalIgnoreCase))
                     try { DeleteFolder(folder); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    static string Shortcut(string home) { return "[InternetShortcut]\r\nURL=" + Address(home) + "/api/open\r\n"; }
+    static void WriteShortcut(string home) { File.WriteAllText(Path.Combine(Root, "Primos.url"), Shortcut(home)); }
+
+    /// <summary>Puts the previous version back, with its data as it was. Can be repeated from the start after being cut off.</summary>
+    static void GoBack(string name, string home, Journal journal, bool keepFailed)
+    {
+        string current = machine.Installed(name) ?? journal.Previous;
+        machine.Stop(name);
+        // Windows points to the previous version only after its data is back. From then on it may hold new orders.
+        if (journal.Step != Journal.Returning || !current.Equals(journal.Previous, StringComparison.OrdinalIgnoreCase))
+        {
+            journal.Add(Journal.Returning);
+            if (Directory.Exists(Saved))
+            {
+                StopDatabase(current, home);
+                RestoreFolder(Saved, Cluster(home), keepFailed);
+            }
+        }
+        machine.Register(name, home, journal.Previous);
+        machine.List(name, Path.GetFileName(journal.Previous));
+        StartAndWait(name, home, Path.GetFileName(journal.Previous));
+        journal.Finish(Root);
+        DeleteFolder(Saved);
+    }
+
+    /// <summary>
+    /// Finishes or undoes an update that was cut off. Runs at once when Windows starts, before new orders depend on it.
+    /// Returns what the owner should know, or nothing when the new version simply works.
+    /// </summary>
+    internal static string Recover(string name, string home, Journal journal)
+    {
+        string current = machine.Installed(name), previous = journal.Previous, back = Path.GetFileName(previous);
+        if (journal.Step == Journal.Copying || (journal.Step == Journal.Trying && previous.Equals(current, StringComparison.OrdinalIgnoreCase)))
+        {
+            // The new version never ran, so the data is untouched.
+            journal.Finish(Root);
+            DeleteFolder(Saved);
+            machine.List(name, back);
+            machine.Start(name);
+            return "A atualização foi interrompida antes de trocar a versão. A versão " + back + " continua.";
+        }
+        if (journal.Step == Journal.Trying)
+            try
+            {
+                // PostgreSQL may have to repair its files first, so this waits longer than a normal install.
+                StartAndWait(name, home, Path.GetFileName(current), 35);
+                journal.Finish(Root);
+                DeleteFolder(Saved);
+                WriteShortcut(home);
+                return "";
+            }
+            catch (Exception) { }
+        // The database that did not open stays in the data folder, in case the new version did run for a while.
+        GoBack(name, home, journal, journal.Step == Journal.Trying);
+        return "A atualização foi interrompida e a versão nova não iniciou. A versão " + back + " voltou com os dados de antes.";
+    }
+
+    /// <summary>A database left open by a launcher that crashed would make the copy of its files useless.</summary>
+    static void StopDatabase(string version, string home)
+    {
+        string cluster = Cluster(home), program = Path.Combine(version, @"pgsql\bin\pg_ctl.exe");
+        if (!File.Exists(Path.Combine(cluster, "postmaster.pid"))) return;
+        Start(program, "-D \"" + cluster + "\" -m fast -w -t 120 stop");
+        if (Start(program, "-D \"" + cluster + "\" status").Item1 == 0) throw new Exception("A base de dados não fechou.");
     }
 
     /// <summary>Points both services at one version folder.</summary>
@@ -254,15 +458,14 @@ class PrimosService : ServiceBase
         Tool("icacls.exe", "\"" + home + "\" /inheritance:r /grant *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F \"NT SERVICE\\" + name + ":(OI)(CI)F\"");
     }
 
-    static void StartAndWait(string name, string home, string version)
+    static void StartAndWait(string name, string home, string version, int minutes = 5)
     {
-        StartService(name);
-        var deadline = DateTime.UtcNow.AddMinutes(5);
+        machine.Start(name);
+        var deadline = DateTime.UtcNow.AddMinutes(minutes);
         while (Health(home) != version)
         {
             // Stopped here means the start failed. Windows keeps retrying, but the reason is already in the log.
-            if (Find(name).Status == ServiceControllerStatus.Stopped || DateTime.UtcNow > deadline)
-                throw new Exception("Veja " + Path.Combine(home, @"logs\primos.log"));
+            if (machine.Stopped(name) || DateTime.UtcNow > deadline) throw new Exception("Veja " + Path.Combine(home, @"logs\primos.log"));
             Thread.Sleep(500);
         }
     }
@@ -291,12 +494,17 @@ class PrimosService : ServiceBase
         if (code >= 8) throw new Exception("Cópia dos dados falhou (" + code + ").");
     }
 
-    static void RestoreFolder(string saved, string cluster)
+    static void RestoreFolder(string saved, string cluster, bool keepFailed)
     {
+        if (!File.Exists(Path.Combine(saved, "PG_VERSION"))) throw new Exception("Os dados guardados antes da atualização não estão completos.");
+        // Left by an earlier try that was cut off.
+        foreach (string folder in Directory.GetDirectories(Path.GetDirectoryName(cluster), "pg17.*"))
+            if (Regex.IsMatch(folder, @"\.[0-9a-f]{32}$")) DeleteFolder(folder);
         string fresh = cluster + "." + Guid.NewGuid().ToString("N"), failed = fresh + ".failed";
         CopyFolder(saved, fresh);
-        Directory.Move(cluster, failed);
+        if (Directory.Exists(cluster)) Directory.Move(cluster, failed);
         Directory.Move(fresh, cluster);
+        if (keepFailed) return;
         try { DeleteFolder(failed); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
@@ -377,7 +585,33 @@ class PrimosService : ServiceBase
 
         protected override void OnStart(string[] args)
         {
-            new Thread(() => { Update(); Stop(); }).Start();
+            // Asked by the Primos service, which only knows that something is unfinished. Never installs a download.
+            bool repair = args.Length > 0 && args[0] == "recover";
+            new Thread(() => { try { if (!Resume() && !repair) Update(); if (repair) WriteShortcut(home); } catch (Exception) { } Stop(); }).Start();
+        }
+
+        /// <summary>Whether an update that was cut off had to be settled first.</summary>
+        bool Resume()
+        {
+            string to = "", from = "", problem;
+            using (var journal = Journal.Resume(Root))
+            {
+                if (journal == null) return false;
+                from = Path.GetFileName(journal.Previous);
+                string current = machine.Installed(name);
+                if (current != null && !current.Equals(journal.Previous, StringComparison.OrdinalIgnoreCase)) to = Path.GetFileName(current);
+                try { problem = Recover(name, home, journal); }
+                catch (Exception error) { problem = "A atualização foi interrompida e não pôde ser desfeita. " + error.Message; }
+            }
+            Report(from, to, problem);
+            return true;
+        }
+
+        static void Report(string from, string to, string problem)
+        {
+            // Beside the programs, where the Primos account can read it but not plant a link for the system account to follow.
+            File.WriteAllText(Path.Combine(Root, "update-result.json"), "{\"from\":" + Json(from) + ",\"to\":" + Json(to)
+                + ",\"at\":" + Json(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")) + ",\"problem\":" + Json(problem) + "}");
         }
 
         void Update()
@@ -395,6 +629,7 @@ class PrimosService : ServiceBase
                 offered = release.Version;
                 if (new Version(offered) <= new Version(current)) throw new Exception("A versão " + offered + " não é mais nova.");
                 int code = Start(Path.Combine(work, release.File), "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART").Item1;
+                if (Resume()) return; // The setup itself was ended halfway.
                 if (code != 0)
                 {
                     // 10 is the setup's own code for "copied, but did not start". Any other code means nothing was switched.
@@ -405,9 +640,7 @@ class PrimosService : ServiceBase
             catch (Exception error) { problem = error.Message; }
             try { if (Find(name).Status == ServiceControllerStatus.Stopped) StartService(name); } catch (Exception) { }
             try { DeleteFolder(work); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            // Beside the programs, where the Primos account can read it but not plant a link for the system account to follow.
-            File.WriteAllText(Path.Combine(Root, "update-result.json"), "{\"from\":" + Json(current) + ",\"to\":" + Json(offered)
-                + ",\"at\":" + Json(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")) + ",\"problem\":" + Json(problem) + "}");
+            Report(current, offered, problem);
         }
 
         static string Json(string text)
@@ -437,7 +670,7 @@ class PrimosService : ServiceBase
         }
     }
 
-    static string Address(string home)
+    internal static string Address(string home)
     {
         string file = Path.Combine(home, "config.json");
         if (!File.Exists(file)) return null;

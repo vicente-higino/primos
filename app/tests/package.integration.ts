@@ -60,6 +60,9 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
 
   try {
     await t.test("first start is empty, private and not a demo", async () => {
+      // As left by a power cut during an earlier first start.
+      mkdirSync(join(home, "logs"), { recursive: true })
+      writeFileSync(join(home, "config.json.new"), '{"apiPort": 30')
       const files = () => readdirSync(folder, { recursive: true }) as string[]
       const before = new Set(files())
       assert.ok(before.has("PrimosTray.exe"))

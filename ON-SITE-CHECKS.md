@@ -2,6 +2,31 @@
 
 Owner checks that software tests cannot cover. Use fictional orders, or cancel test orders afterwards. Tick an item here and in its milestone in [PROGRESS.md](PROGRESS.md) once done, and note anything that looked wrong.
 
+## Installation and recovery (Milestones 14, 30, 54, 55)
+
+What remains after the software review of 2026-12-22 ([results](PROGRESS.md#production-readiness)). Everything here needs an administrator, an owner's credential or real equipment. Do the first group on a test PC or as `PrimosTeste`, never on the restaurant's data.
+
+**Administrator, no restaurant data**
+
+- [ ] Rehearse on the development PC: `npm run package`, then `node tests/updates-prepare.ts` in `app`, and run the two commands it prints in an administrator window. Both results must end in `PASS`. This is the only check of real services, permissions, the firewall rule and an interrupted update with the real helper.
+- [ ] Install the setup file on a clean Windows PC without Node.js or PostgreSQL. Restart it and check that Primos answers before anyone signs in.
+- [ ] Cancel the setup in the middle of an update. The installed version must answer again by itself.
+- [ ] On a test PC, pull the power during **Atualizar**, then turn it on. Within a few minutes one version answers with the test data, and Dados says what happened.
+- [ ] Update an installed copy from Gestão → Dados. It has not yet succeeded on the owner's PC.
+
+**Owner's credentials**
+
+- [ ] HTTPS: enter the domain and the Cloudflare token in Gestão → Integrações. The certificate appears and a phone opens the address without a warning.
+- [ ] Couriers: enter the second name. On mobile data the courier screen opens, and any other account is refused.
+- [ ] Copy outside the PC: choose the real folder and password. The Windows account `NT SERVICE\Primos` needs write access, and a network share must accept the PC's account. Check once on a USB drive and once on a synced or network folder, then unplug it and see the failure in Dados.
+- [ ] Restore rehearsal: on another PC, import the newest `.primos` file with its password and compare orders and customers. Do not enter the domain there.
+- [ ] Keep `release-key.pem` and the copy password outside the PC, and confirm both can be read.
+
+**Equipment**
+
+- [ ] Unplug the internet for a whole order, as described under Devices and network, after adding the router's local DNS entry. Without it, screens cannot find the HTTPS name.
+- [ ] Pull the server PC's power during service with test orders. It starts by itself, orders are there, and slips that were being printed ask for a check instead of printing twice.
+
 ## Before the first service
 
 - [ ] Restart the API and refresh every screen so menu revision 80 and today's changes load.

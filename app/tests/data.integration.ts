@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
@@ -11,10 +11,10 @@ const home = process.env.PRIMOS_HOME = mkdtempSync(join(tmpdir(), "primos-data-"
 const { db } = await import("../server/db.ts")
 const { createApp } = await import("../server/http/app.ts")
 const { roleByName } = await import("../server/manager.ts")
-const { createBackup, inspectBackup, listBackups } = await import("../server/backups.ts")
-const { dailyBackup } = await import("../server/restore.ts")
+const { clearInterrupted, createBackup, inspectBackup, listBackups } = await import("../server/backups.ts")
+const { dailyBackup, replaceData } = await import("../server/restore.ts")
 const { saveSettings, settingValues } = await import("../server/settings.ts")
-const { sendOutside } = await import("../server/outside.ts")
+const { outsideStatus, sendOutside } = await import("../server/outside.ts")
 const { checkout, enroll, isolated, manager, setup } = await import("./operations.ts")
 
 type Headers = Record<string, string>
@@ -262,6 +262,28 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       assert.ok(foreign.every(name => now.includes(name)))
       await sendOutside()
 
+      // An older copy held open by the program that syncs the folder must not turn a delivered copy into a failure.
+      const stuck = join(folder, `${id}verify-20190101-000000.primos`)
+      mkdirSync(stuck)
+      // Left by a power cut while an earlier copy was being written.
+      writeFileSync(join(folder, `${id}verify-20190102-000000.primos.part`), "")
+      writeFileSync(join(folder, "primos-00000000-verify-20190102-000000.primos.part"), "")
+      await new Promise(done => setTimeout(done, 1000))
+      assert.equal((await reply(await post("data/backup", staff), 200)).outside.failed, false, "the new copy arrived")
+      assert.ok(existsSync(stuck))
+      assert.deepEqual(readdirSync(folder).filter(name => name.endsWith(".part")), ["primos-00000000-verify-20190102-000000.primos.part"], "only this computer's leftovers go")
+      rmdirSync(stuck)
+
+      // Half a file, as after a power cut: said out loud, and fixed by choosing the folder again.
+      const saved = readFileSync(join(home, "outside.json"))
+      writeFileSync(join(home, "outside.json"), saved.subarray(0, 40))
+      const damaged = await reply(await get("data", staff), 200)
+      assert.deepEqual([damaged.outside.failed, damaged.outside.folder], [true, ""])
+      assert.equal(outsideStatus(Date.now())?.failed, true)
+      assert.equal((await outside("", { folder })).status, 409, "the password is needed again")
+      assert.equal((await reply(await outside("", { folder, password }), 200)).outside.failed, false)
+      writeFileSync(join(home, "outside.json"), saved)
+
       const send = (file: Buffer, secret?: string) => post("data/backup/import", { ...staff, ...(secret ? { "x-copy-password": encodeURIComponent(secret) } : {}) }, new Uint8Array(file))
       const changed = Buffer.from(bytes)
       changed[changed.length >> 1] ^= 1
@@ -282,6 +304,20 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       staff = await login(manager.login, secret, device)
     })
 
+    await t.test("what a power cut left half done is removed, and nothing else", async () => {
+      const folder = join(home, "backups"), before = readdirSync(folder)
+      const prefix = copy.name.replace(/\d{8}-\d{6}\.dump$/, "")
+      for (const name of [prefix + "20250101-000000-auto.dump.part", "importada.part", "importada.part.aberta"]) writeFileSync(join(folder, name), "dados")
+      mkdirSync(join(folder, "restaurar-aB3xYz"))
+      writeFileSync(join(folder, "restaurar-aB3xYz", "data.sql"), "dados")
+      mkdirSync(join(folder, "leitura-aB3xYz"))
+      const foreign = ["minhas-notas.part", "outra_base-20250101-000000.dump.part"]
+      for (const name of foreign) writeFileSync(join(folder, name), "")
+      clearInterrupted()
+      assert.deepEqual(readdirSync(folder).sort(), [...before, ...foreign].sort())
+      for (const name of foreign) rmSync(join(folder, name))
+    })
+
     await t.test("one daily copy, and daily and manual copies are pruned apart", async () => {
       await dailyBackup()
       await dailyBackup()
@@ -292,6 +328,16 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       const copies = listBackups()
       assert.equal(copies.filter(item => item.kind === "automatic").length, 30)
       assert.ok(copies.some(item => item.name === copy.name))
+    })
+
+    // Last: it leaves the database as a power cut right after the data was replaced would.
+    await t.test("a restore cut short brings no address, session or old slip from the copy", async () => {
+      await saveSettings({ NETWORK_DOMAIN: "copia.exemplo.com.br", COURIER_DOMAIN: "motoboy.exemplo.com.br", CLOUDFLARE_TOKEN: "token-ficticio-da-copia-12345", GOOGLE_MAPS_API_KEY: "chave-da-copia-ficticia-1" }, by)
+      await db.printJob.create({ data: { event: "cut", kind: "test", label: "x", content: "x", printerId: 900, target: "virtual" } })
+      const other = await createBackup("cortada")
+      await replaceData(join(home, "backups", other.name), true)
+      assert.deepEqual(await settingValues(), { GOOGLE_MAPS_API_KEY: "chave-da-copia-ficticia-1" })
+      assert.deepEqual([await db.device.count(), await db.staffSession.count(), await db.printJob.count({ where: { status: "pending" } })], [0, 0, 0])
     })
   } finally {
     await db.$disconnect()

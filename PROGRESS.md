@@ -14,6 +14,30 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Production readiness
+
+Software review of 2026-12-22, unreleased. Nothing was installed, published or changed in the running `Primos` service, DNS or the network.
+
+| Area | Automated, passed | Simulated only | Still on site |
+| --- | --- | --- | --- |
+| Install without tools | Package runs with only Windows on PATH | — | Real setup on a clean PC |
+| PostgreSQL and ports | Taken database and web ports, slow repair, missing folder, crash | Power cuts, by ending the processes | Real power cut |
+| Updates | Signature, tampered and broken downloads, failed version returns | Interruption at each step, with a stand-in for Windows Services | `updates.ps1` as administrator, a real update |
+| HTTPS | Certificate, renewal, outage, address change | Cloudflare and Let's Encrypt | Domain, token, router DNS |
+| Courier tunnel | Every other API route refused, roles, revocation, throttling | Cloudflare's tunnel | Phone on mobile data |
+| Outside copy | Missing folder, stuck old file, damaged settings, wrong password | Folder on the same disk | USB, network and synced folders |
+| Restore | Fictional data, other key, older and refused copies, cut short | Second computer, by a new key | Another PC |
+| Printing | Server restart, agent killed with a slip, no repeats | Paper, by replacing the last step | Every real printer |
+| No internet | Start, sale, kitchen, payment, slip, copy, restart | Blocked inside the server's programs | Cable unplugged, with screens |
+
+Fixed: a power cut during a migration blocked every later start; a power cut during an update had no way back, and one while returning opened an empty restaurant; a taken web port stopped Primos; a version that never started pushed out 30 older copies; a PostgreSQL still repairing its files counted as failed; the files of an open database could be copied before an update; cancelling the setup left Primos stopped; an old outside copy held open marked a delivered one as failed; damaged outside settings broke Dados; an interrupted restore could keep the copy's HTTPS address and token; and unfinished copies with customer data were never removed.
+
+The setup's cancel fix was found by reading and is only compiled, never exercised: it needs an administrator. `installer.ps1` and `updates.ps1` were not run either, for the same reason.
+
+Checked on this branch: 132 unit and 126 fixture browser tests; every integration suite except the paid `whatsapp-eval`; the new `package-recovery` (6) and `update-recovery` (10). The live suite passed 146 of 148, with 4 skipped. Its two failures came from scenarios sharing one database, not from the product, and pass after correcting the two tests.
+
+Known limits: the version installed now has none of this, so the first update to it has the old protection. An installed copy from before cannot settle an update that was cut off before the new version was registered; it just keeps running, and the next update cleans up. If the cut falls between a migration's commit and Prisma's note of it, the start fails with the data intact, and an update returns to the previous version.
+
 ## Next: move the restaurant to the installed version
 
 1. [ ] Set up HTTPS with the owner's Cloudflare domain and token (Milestone 14). [Steps](docs/windows.md#other-screens-over-https).

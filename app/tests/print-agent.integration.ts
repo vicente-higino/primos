@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { once } from "node:events"
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -12,7 +12,7 @@ import { db } from "../server/db.ts"
 import { signIn } from "../server/access.ts"
 import { createApp } from "../server/http/app.ts"
 import { manage, roleByName } from "../server/manager.ts"
-import { waits } from "../server/printing/agents.ts"
+import { agentsSeen, waits } from "../server/printing/agents.ts"
 import { processOne } from "../server/printing/worker.ts"
 import type { PrintPanel } from "../src/printing.ts"
 import { isolated, manager, setup } from "./operations.ts"
@@ -151,6 +151,42 @@ test("agents enroll once, print each slip once, report failures and lose access 
       await processOne()
       assert.equal(await status(real), "sent")
       assert.deepEqual(JSON.parse(readFileSync(join(folder, "saida.json"), "utf8")), { queue: "Térmica", slips: ["Feijão"], large: false })
+      // The server goes away and returns, as after an update or a power cut. The agent finds it again by itself.
+      const { port } = address
+      server.closeAllConnections()
+      await new Promise(done => server.close(done))
+      const meanwhile = await slip()
+      waits.take = 500
+      await processOne()
+      waits.take = 8000
+      assert.equal(await status(meanwhile), "retry", "nobody took it, so it may be sent again")
+      rmSync(join(folder, "saida.json"))
+      server.listen(port, "127.0.0.1")
+      await once(server, "listening")
+      await db.printJob.update({ where: { id: meanwhile.id }, data: { availableAt: new Date(0) } })
+      const seen = agentsSeen().get(id)!
+      for (let i = 0; i < 100 && agentsSeen().get(id) === seen; i++) await new Promise(resolve => setTimeout(resolve, 200))
+      await processOne()
+      assert.equal(await status(meanwhile), "sent")
+      assert.ok(readFileSync(join(folder, "saida.json"), "utf8").includes("Feijão"))
+
+      // That computer loses power with the slip in its hands. A person checks the paper, and the restarted agent prints nothing.
+      writeFileSync(join(folder, "imprimir.ps1"), "\ufeff[IO.File]::AppendAllText((Join-Path $PSScriptRoot 'vezes.txt'), 'x')\r\nStart-Sleep 60\r\n")
+      const start = () => spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", join(folder, "agente.ps1")], { windowsHide: true, stdio: "ignore" })
+      const times = () => existsSync(join(folder, "vezes.txt")) ? readFileSync(join(folder, "vezes.txt"), "utf8") : ""
+      const held = await slip()
+      waits.print = 8000
+      const working = processOne()
+      for (let i = 0; i < 100 && !times(); i++) await new Promise(resolve => setTimeout(resolve, 100))
+      spawnSync("taskkill.exe", ["/PID", String(agentProcess.pid), "/T", "/F"], { stdio: "ignore" })
+      const cut = agentsSeen().get(id)!
+      agentProcess = start()
+      await working
+      waits.print = 45_000
+      assert.equal(await status(held), "uncertain")
+      for (let i = 0; i < 100 && agentsSeen().get(id) === cut; i++) await new Promise(resolve => setTimeout(resolve, 200))
+      assert.equal(await processOne(), false, "an uncertain slip is never sent again by itself")
+      assert.equal(times(), "x")
       // The real print script refuses a queue this Windows does not have, before anything is spooled.
       copyFileSync(join(folder, "real.ps1"), join(folder, "imprimir.ps1"))
       const missing = await slip()

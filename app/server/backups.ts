@@ -85,6 +85,16 @@ function prune(automatic: boolean) {
   return Math.min(group.length, kept)
 }
 
+/** Unfinished work of a server that was cut off. Some of it is plain customer data, and nothing would use or remove it later. */
+export function clearInterrupted() {
+  mkdirSync(backupFolder, { recursive: true })
+  for (const name of readdirSync(backupFolder)) {
+    const copy = name.endsWith(".dump.part") && own(name.slice(0, -5))
+    if (!copy && !/^(importada\.part(\.aberta)?|(restaurar|leitura)-\w{6})$/.test(name)) continue
+    try { rmSync(join(backupFolder, name), { recursive: true, force: true }) } catch { /* Still open. The next start tries again. */ }
+  }
+}
+
 export async function createBackup(label = "") {
   mkdirSync(backupFolder, { recursive: true })
   const name = `${databaseName()}-${stampOf(new Date())}${label ? "-" + label : ""}.dump`

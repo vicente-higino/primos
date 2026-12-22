@@ -27,21 +27,21 @@ function run(program: string, args: string[], env = process.env) {
 // Windows lends ports from 49152 up to any program that opens a connection, so the database looks below them.
 const databasePorts = 15440
 
-async function freePort(from: number): Promise<number> {
+async function isFree(port: number) {
   // Try every interface: a server on 0.0.0.0 does not stop Windows from also binding 127.0.0.1.
-  for (let port = from; port < from + 100; port++) {
-    const taken = await new Promise<boolean>(done => {
-      const socket = connect({ port, host: "127.0.0.1" })
-      socket.once("connect", () => { socket.destroy(); done(true) })
-      socket.once("error", () => done(false))
-    })
-    if (taken) continue
-    const free = await new Promise<boolean>(done => {
-      const probe = createServer().once("error", () => done(false))
-      probe.listen(port, "127.0.0.1", () => probe.close(() => done(true)))
-    })
-    if (free) return port
-  }
+  const taken = await new Promise<boolean>(done => {
+    const socket = connect({ port, host: "127.0.0.1" })
+    socket.once("connect", () => { socket.destroy(); done(true) })
+    socket.once("error", () => done(false))
+  })
+  return !taken && new Promise<boolean>(done => {
+    const probe = createServer().once("error", () => done(false))
+    probe.listen(port, "127.0.0.1", () => probe.close(() => done(true)))
+  })
+}
+
+async function freePort(from: number): Promise<number> {
+  for (let port = from; port < from + 100; port++) if (await isFree(port)) return port
   throw new Error("Nenhuma porta livre a partir de " + from + ".")
 }
 
@@ -52,22 +52,31 @@ function restrictHome() {
     ...["S-1-5-18", "S-1-5-32-544", user].map(sid => `*${sid}:(OI)(CI)F`)], { windowsHide: true, stdio: "ignore" })
 }
 
+/** Written beside and moved into place, so a power cut never leaves half a file with the passwords. */
+function saveConfig(config: Config) {
+  writeFileSync(configFile + ".new", JSON.stringify(config, null, 2), { flush: true })
+  renameSync(configFile + ".new", configFile)
+}
+
 async function configure(): Promise<Config> {
   if (existsSync(configFile)) return JSON.parse(readFileSync(configFile, "utf8"))
-  // The service host may already have written its log.
-  if (existsSync(home) && readdirSync(home).some(name => name !== "logs"))
+  // The service host may already have written its log, and a first start may have been cut short.
+  if (existsSync(home) && readdirSync(home).some(name => !["logs", "config.json.new"].includes(name)))
     throw new Error(`${home} tem arquivos, mas não config.json. Nada foi alterado.`)
   mkdirSync(home, { recursive: true })
   restrictHome()
   const secret = () => randomBytes(32).toString("hex")
   const config = { apiPort: await freePort(3001), databasePort: await freePort(databasePorts), databasePassword: secret(), adminPassword: secret() }
-  writeFileSync(configFile, JSON.stringify(config, null, 2), { flag: "wx" })
+  saveConfig(config)
   return config
 }
 
 /** Returns the port in use. It can differ from the configured one for this run only, so an earlier version still finds its own. */
-async function startDatabase(config: Config) {
+async function startDatabase(config: Config, stopping: () => boolean) {
   if (!existsSync(cluster)) {
+    // Only a first start creates a database. Anything saved before means the restaurant's own is out of place.
+    if (readdirSync(home).some(name => ["backups", "settings.key"].includes(name) || (name.startsWith("pg17.") && name !== "pg17.new")))
+      throw new Error(`A base de dados não está em ${cluster}, mas esta pasta já foi usada. Nada foi alterado.`)
     // Build beside the final folder: an interrupted first start leaves nothing that looks finished.
     const unfinished = cluster + ".new", passwordFile = join(home, "initdb.tmp")
     rmSync(unfinished, { recursive: true, force: true })
@@ -79,16 +88,40 @@ async function startDatabase(config: Config) {
     } finally { rmSync(passwordFile, { force: true }) }
     renameSync(unfinished, cluster)
   }
-  // Still running after a crash of this launcher: keep using it.
   const active = () => run("pg_ctl", ["-D", cluster, "status"]) === 0
-  if (active()) return Number(readFileSync(join(cluster, "postmaster.pid"), "utf8").split("\n")[3])
+  // After a power cut PostgreSQL first repairs its files, and stopping it then would only start the repair over.
+  async function waitUntilOpen() {
+    for (const limit = Date.now() + 30 * 60_000; !stopping() && active() && Date.now() < limit;) {
+      try {
+        const port = Number(readFileSync(join(cluster, "postmaster.pid"), "utf8").split("\n")[3])
+        const client = new pg.Client({ host: "127.0.0.1", port, user: "postgres", password: config.adminPassword, database: "postgres" })
+        client.on("error", () => {})
+        await client.connect()
+        await client.end()
+        return port
+      } catch (error) {
+        // 57P03: starting up. The others: not listening yet, or ending.
+        if (!["57P03", "ECONNREFUSED", "ENOENT"].includes((error as { code?: string }).code ?? "")) throw error
+        await new Promise(done => setTimeout(done, 500))
+      }
+    }
+  }
+  // Still running after a crash of this launcher: keep using it.
+  if (active()) {
+    const port = await waitUntilOpen()
+    if (port) return port
+  }
   // One log file per weekday, reused the next week, in pg17/log. postgres.log only receives start failures.
   const logging = "-c logging_collector=on -c log_filename=postgresql-%a.log -c log_truncate_on_rotation=on -c log_rotation_age=1d -c log_rotation_size=0"
   const start = (port: number) =>
-    run("pg_ctl", ["-D", cluster, "-l", join(home, "postgres.log"), "-w", "-t", "120", "-o", logging + " -p " + port, "start"]) === 0
+    run("pg_ctl", ["-D", cluster, "-l", join(home, "postgres.log"), "-w", "-t", process.env.PRIMOS_DATABASE_WAIT ?? "120", "-o", logging + " -p " + port, "start"]) === 0
   if (start(config.databasePort)) return config.databasePort
   // Another program may hold the port, as after an update that had the database stopped. Still active means only slow.
-  if (!active()) {
+  if (active()) {
+    console.log("A base de dados está demorando para abrir. Aguardando.")
+    const port = await waitUntilOpen()
+    if (port) return port
+  } else if (!stopping()) {
     const other = await freePort(databasePorts)
     if (start(other)) {
       console.log(`A base de dados não abriu na porta ${config.databasePort}. Usando a porta ${other}.`)
@@ -116,24 +149,47 @@ async function prepareDatabase(config: Config, port: number, env: NodeJS.Process
     .filter(entry => entry.isDirectory()).map(entry => entry.name)
   const client = new pg.Client({ ...server, user: "primos", password: config.databasePassword, database: "primos" })
   await client.connect()
-  let applied: string[] = []
+  let applied: string[] = [], unfinished: string[] = []
   try {
-    if ((await client.query(`SELECT to_regclass('"_prisma_migrations"') AS name`)).rows[0].name)
-      applied = (await client.query('SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL'))
-        .rows.map(row => row.migration_name)
+    if ((await client.query(`SELECT to_regclass('"_prisma_migrations"') AS name`)).rows[0].name) {
+      const rows: { name: string; finished: boolean }[] = (await client.query(
+        'SELECT DISTINCT migration_name AS name, finished_at IS NOT NULL AS finished FROM "_prisma_migrations" WHERE rolled_back_at IS NULL')).rows
+      applied = rows.filter(row => row.finished).map(row => row.name)
+      unfinished = rows.filter(row => !row.finished && included.includes(row.name)).map(row => row.name)
+    }
   } finally { await client.end() }
   if (applied.some(name => !included.includes(name)))
     throw new Error(`A base foi atualizada por uma versão mais nova que a ${version}. Nada foi alterado.`)
   if (included.every(name => applied.includes(name))) return
 
   const node = (...args: string[]) => spawnSync(process.execPath, args, { cwd: appDirectory, env, windowsHide: true, encoding: "utf8" })
+  const label = "before-" + version.replaceAll(".", "-")
   if (applied.length) {
-    const backup = node("scripts/db-backup.ts", "before-" + version.replaceAll(".", "-"))
+    const backup = node("scripts/db-backup.ts", label)
     if (backup.status !== 0) throw new Error("A cópia antes da atualização falhou. Nada foi alterado.\n" + backup.stderr)
     console.log(backup.stdout.trim())
   }
+  // Each migration is one transaction: one cut in the middle changed nothing, but Prisma refuses to go on until told so.
+  for (const name of unfinished) node("node_modules/prisma/build/index.js", "migrate", "resolve", "--rolled-back", name)
   const migration = node("node_modules/prisma/build/index.js", "migrate", "deploy")
-  if (migration.status !== 0) throw new Error("A atualização da base falhou.\n" + migration.stdout + migration.stderr)
+  if (migration.status === 0) return
+  // Windows starts a failing version again and again. One copy of what came before is enough, or they would push out the others.
+  const folder = join(home, "backups")
+  const repeated = existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith(`-${label}.dump`)).sort().slice(1) : []
+  for (const name of repeated) rmSync(join(folder, name))
+  throw new Error("A atualização da base falhou.\n" + migration.stdout + migration.stderr)
+}
+
+/** The web port was free when Primos was installed. Another program may have taken it since. */
+async function openWebPort(config: Config) {
+  // The server of a launcher that was cut off needs a moment to close.
+  for (const limit = Date.now() + 15_000; Date.now() < limit; await new Promise(done => setTimeout(done, 500)))
+    if (await isFree(config.apiPort)) return
+  const usual = config.apiPort
+  // Kept from now on, so the address does not change at every start.
+  config.apiPort = await freePort(3001)
+  saveConfig(config)
+  console.log(`A porta ${usual} está em uso por outro programa. O endereço deste computador agora usa a porta ${config.apiPort}.`)
 }
 
 /** Reports the address once the server really answers, not when its process starts. */
@@ -176,7 +232,7 @@ async function serve() {
     console.log(`Primos ${version} · ${home}`)
     const config = await configure()
     started = true
-    const databasePort = await startDatabase(config)
+    const databasePort = await startDatabase(config, () => stopping)
     const env = {
       ...process.env, PRIMOS_HOME: home, PATH: programs + delimiter + process.env.PATH, CHECKPOINT_DISABLE: "1",
       // Prisma's config loader would cache inside the program folder, which the service account cannot write.
@@ -184,10 +240,12 @@ async function serve() {
       // Named outright, or Prisma prepares a download folder there too.
       PRISMA_SCHEMA_ENGINE_BINARY: join(appDirectory, "node_modules", "@prisma", "engines", "schema-engine-windows.exe"),
       DATABASE_URL: `postgresql://primos:${config.databasePassword}@127.0.0.1:${databasePort}/primos`,
-      API_HOST: "127.0.0.1", API_PORT: String(config.apiPort),
-    }
-    await prepareDatabase(config, databasePort, env)
+      API_HOST: "127.0.0.1",
+    } as NodeJS.ProcessEnv
+    if (!stopping) await prepareDatabase(config, databasePort, env)
     if (!stopping) {
+      await openWebPort(config)
+      env.API_PORT = String(config.apiPort)
       // Not the input: this process is waiting on that pipe, and Windows would block a child that opens it too.
       const running = child = fork(join(appDirectory, "server", "service.ts"), { cwd: appDirectory, env, stdio: ["ignore", "inherit", "inherit", "ipc"] })
       void announce(running, `http://127.0.0.1:${config.apiPort}`)
