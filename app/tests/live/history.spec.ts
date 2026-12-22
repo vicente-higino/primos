@@ -11,6 +11,7 @@ test("Histórico finds a closed order of any day by name without accents or by p
   const now = new Date().toISOString()
   const created = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), menuVersion: await menuVersion(page, headers),
     createdAt: now, promisedAt: now, customer, source: "Phone", orderType: "Delivery", total: session.draft.total + 5,
+    lines: session.draft.lines.map(line => ({ ...line, id: randomUUID() })),
     delivery: { phone, address: "Rua Fictícia, 50", reference: "", fee: "5.00", minutes: 30, collection: "pix", tendered: "" } } })
   expect(created.status()).toBe(201)
   const order = await created.json()
