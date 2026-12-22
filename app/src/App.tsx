@@ -35,6 +35,8 @@ import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from
 import type { FormEvent } from "react"
 import { ApiError, request, frequentProducts, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, hasDeviceToken, watchDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
+import { ManageShortcuts, PinShortcut } from "./ShortcutCards"
+import { addShortcut, readyShortcut, readyShortcuts, type MenuShortcuts, type ReadyShortcut } from "./shortcuts"
 import { available, draftTotal, prepMinutes, previewLine, type Draft } from "./recipes"
 import { kitchenDelay } from "./times"
 import { ticketStations } from "./kitchen"
@@ -101,6 +103,8 @@ function Workspace() {
   const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
   const repeat = proposal?.previous
   const [frequent, setFrequent] = useState<string[]>([])
+  const [combinations, setCombinations] = useState<MenuShortcuts>({ shortcuts: [], canPin: false })
+  const [pinning, setPinning] = useState<"pin" | "manage">()
   const submitting = useRef(false)
   const pendingId = useRef("")
   // A submission that got no answer. Its content stays locked until the same order is sent again and answered.
@@ -185,15 +189,19 @@ function Workspace() {
   const phoneMatch = usePhoneMatch(delivery.phone, showNewOrder && orderType === "Delivery" && !profile && online)
 
   const lastOrders = recentOrders(useCustomerOrders((profile ?? phoneMatch)?.id, showNewOrder && online && !sale.chat), 2)
-  // Read ahead of time, so Novo pedido opens with its products already in place.
+  // Read ahead of time, so Novo pedido opens with its products already in place, and never while it is open.
   useEffect(() => {
-    if (!takesOrders || !online) return
+    if (!takesOrders || !online || showNewOrder) return
     const controller = new AbortController()
-    void frequentProducts(controller.signal).then(({ products }) => { if (!controller.signal.aborted) setFrequent(products) })
+    void frequentProducts(controller.signal).then(({ products, ...rest }) => {
+      if (controller.signal.aborted) return
+      setFrequent(products)
+      setCombinations(rest)
+    })
       // Without the list the menu opens on its first category.
       .catch(() => undefined)
     return () => controller.abort()
-  }, [takesOrders, online, lastCreated])
+  }, [takesOrders, online, lastCreated, showNewOrder])
 
   const activeOrders = useMemo(() => orders.filter((order) => !order.canceled && order.status !== "completed"), [orders])
 
@@ -378,6 +386,18 @@ function Workspace() {
   const items = catalog.filter(item => available(item, catalog))
     .map(item => ({ ...item, base: item.prices[source] ?? item.base }))
   const subtotal = draftTotal(draft, items)
+  // Against the menu the open order uses, so a card and the order never disagree on a price.
+  const offered = showNewOrder ? readyShortcuts(combinations.shortcuts, source, { ...menu, items: catalog }) : []
+  function addCombination(shortcut: ReadyShortcut) {
+    const added = addShortcut(draft, shortcut, createLocalId)
+    const { flags, unavailable } = { flags: added.flags, unavailable: shortcut.unavailable }
+    // An earlier notice keeps its own warnings; the picker stays mounted, so its id does not change.
+    const open = repeated && !repeated.dismissed ? repeated : undefined
+    updateSale({ draft: added.lines, cartMenu: cartMenu ?? menu, ...(flags.length || unavailable.length ? { repeated: {
+      ...(open ?? { id: repeated?.id ?? "", shortcut: true, before: 0, now: 0 }),
+      flags: [...repeated?.flags ?? [], ...flags], unavailable: [...open?.unavailable ?? [], ...unavailable] } } : {}) })
+    return added.first
+  }
   const shipping = orderType === "Delivery"
   // Pagar: counter, pickup and table orders saved outside the Caixa by whoever runs the open drawer.
   const canReceiveNow = !terminal && activeView !== "cash" && !shipping && !!cash && !cash.closedAt && canOperateShift(staff, cash.openedBy)
@@ -588,6 +608,7 @@ function Workspace() {
           frequent={frequent} flags={repeated?.flags}
           cartNotice={repeated && !repeated.dismissed && <RepeatNotice repeated={repeated} dismiss={() => updateSale({ repeated: { ...repeated, dismissed: true } })} />}
           suggestion={repeatRows}
+          combinations={{ list: offered, add: addCombination, ...(combinations.canPin && online ? { pin: () => setPinning("pin"), manage: () => setPinning("manage") } : {}) }}
           issue={issue} saving={savingOrder} unconfirmed={!!unconfirmed} blocked={!online || (stale && !unconfirmed)} receiveLabel={canReceiveNow ? "Pagar" : undefined}
           close={() => setShowNewOrder(false)}
           checkout={shipping ? { title: "Recebimento", issue: paymentIssue, content: <Collection value={delivery}
@@ -626,6 +647,9 @@ function Workspace() {
               suggested={nextLabel(profile?.addresses ?? [])} used={usedLabels} change={remember => updateSale({ remember })} problem={rememberIssue} disabled={savingOrder} />} />}
         </MenuPicker>
       </form></Modal>}
+      {showNewOrder && pinning === "pin" && <PinShortcut online={online} done={setCombinations} close={() => setPinning(undefined)}
+        shortcut={readyShortcut({ name: "", lines: draft }, source, { ...menu, items: catalog })} />}
+      {showNewOrder && pinning === "manage" && <ManageShortcuts online={online} done={setCombinations} close={() => setPinning(undefined)} shortcuts={combinations.shortcuts} />}
       {book && <CustomerBook orders={orders} close={() => setBook(false)}
         initial={profile ?? phoneMatch ?? undefined} select={selectCustomer} seed={{ name:customer, phone:delivery.phone, addresses:delivery.address
           ? [{ label:"Casa", address:delivery.address, reference:delivery.reference, ...(delivery.point ? { point: delivery.point } : {}) }] : [] }} />}

@@ -24,7 +24,7 @@ export type Sale = {
 }
 
 /** `before` and `now` are item subtotals without the delivery fee. */
-export type Repeated = { id: string; /** Absent for a recovered draft. */ number?: string; warnings?: string[]; before: number; now: number; unavailable: string[]; flags: RepeatFlag[]; address?: string; otherAddress?: boolean; dismissed?: boolean }
+export type Repeated = { id: string; /** Absent for a recovered draft or a combination. */ number?: string; /** Came from a combination of Novo pedido. */ shortcut?: boolean; warnings?: string[]; before: number; now: number; unavailable: string[]; flags: RepeatFlag[]; address?: string; otherAddress?: boolean; dismissed?: boolean }
 
 export const blankRemember = { on: true, label: "" }
 export const blankDelivery: DeliveryInput = {

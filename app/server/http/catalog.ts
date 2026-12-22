@@ -1,11 +1,13 @@
 import { z } from "zod"
 import { bulkChanges, maxProducts, maxSheetBytes, priceTargets, type PriceTarget } from "../../src/menuChanges.ts"
+import { pinLimit, pinLines } from "../../src/shortcuts.ts"
 import { units } from "../../src/stock.ts"
 import { publishAreas } from "../areas.ts"
 import { findByPhone, findCustomers, saveCustomer } from "../customers.ts"
 import { ordersChanged } from "../live.ts"
 import { changeMenu, createIngredient, editIngredient, currentMenu, frequentProducts, mergeIngredient, publish, setIngredientHidden } from "../menu.ts"
 import { proposeSheet, writeSheet } from "../menuSheet.ts"
+import { changeShortcuts, menuShortcuts } from "../shortcuts.ts"
 import { stationList } from "../stations.ts"
 import { ingredientCatalog, ingredientEntries, setIngredientAvailability, setIngredientHighlight, stockMenu } from "../stock.ts"
 import { kioskMenu } from "../terminals.ts"
@@ -83,6 +85,18 @@ const bulk = z.strictObject({
 const sheetFile = z.strictObject({ format: z.enum(["csv", "xlsx"]), template: z.literal("1").optional() })
 const sheetImport = z.strictObject({ digest: digest.optional() })
 
+const shortcutName = z.string().transform(value => value.trim().replace(/\s+/g, " ")).pipe(z.string().min(2).max(40))
+const shortcut = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("pin"), name: shortcutName, lines: z.array(z.strictObject({
+    productId: z.string().max(64), name: z.string().max(200), quantity: z.int().min(1).max(99),
+    changes: z.record(z.string().max(300), z.string().max(200)).refine(changes => Object.keys(changes).length <= 200),
+    notes: z.string().trim().max(140).optional(),
+  })).min(1).max(pinLines) }),
+  z.strictObject({ action: z.literal("rename"), id: key, name: shortcutName }),
+  z.strictObject({ action: z.literal("reorder"), ids: z.array(key).min(1).max(pinLimit) }),
+  z.strictObject({ action: z.literal("remove"), id: key }),
+])
+
 function menuEditor(c: RequestContext) {
   operator(c, "menu.edit", true)
   if (!loopbackHosts.has(peer(c))) throw new InputError("Use o painel geral no computador do servidor.", 403)
@@ -99,10 +113,17 @@ export function registerCatalog(app: Api) {
     const canEdit = !device.terminal && !!access?.["menu.edit"] && loopbackHosts.has(peer(c))
     return c.json({ ...menu, canEdit, ...(canEdit ? { ingredients: await ingredientCatalog() } : {}) })
   })
-  // Product ids only, for the first screen of Novo pedido.
+  // Products and combinations for the first screen of Novo pedido.
   app.get("/api/menu/frequent", async c => {
-    operator(c, "orders.create")
-    return c.json({ products: await frequentProducts() })
+    const { access } = operator(c, "orders.create")
+    const [products, shortcuts] = await Promise.all([frequentProducts(), menuShortcuts()])
+    return c.json({ products, shortcuts, canPin: access["menu.edit"] && !c.var.device.terminal })
+  })
+  // Pins add no product and no price, so any general screen may change them, not only the server's.
+  app.post("/api/menu/shortcuts", async c => {
+    const { actor, deviceId } = operator(c, "menu.edit", true)
+    const shortcuts = await changeShortcuts(parse(shortcut, await readJson(c), "Confira a combinação."), { actor, deviceId })
+    return c.json({ shortcuts, canPin: true })
   })
   app.post("/api/menu", async c => {
     const { deviceId } = operator(c, "menu.edit", true)

@@ -34,7 +34,7 @@ export const catalog = {
   "cash.operate": { area: "cash", label: "Operar o próprio caixa", description: "Abrir, receber e fechar o próprio turno." },
   "cash.allShifts": { area: "cash", label: "Operar todos os caixas", description: "Receber e fechar turnos de outros e ver todo o histórico." },
   "cash.correct": { area: "cash", label: "Corrigir o caixa", description: "Estornar recebimentos e registrar sangrias e suprimentos.", sensitive: true },
-  "menu.edit": { area: "catalog", label: "Editar o cardápio", description: "Publicar produtos e preços no computador do servidor." },
+  "menu.edit": { area: "catalog", label: "Editar o cardápio", description: "Publicar produtos e preços no computador do servidor e fixar combinações em Novo pedido." },
   "stock.manage": { area: "catalog", label: "Gerenciar o estoque", description: "Saldos, compras, fornecedores, contagens e custos." },
   "reports.view": { area: "management", label: "Ver o painel do gerente", description: "Vendas, custos agregados, resultado parcial, situação da operação e turnos fechados." },
   "staff.manage": { area: "management", label: "Gerenciar equipe e funções", description: "Criar contas, redefinir senhas e definir o que cada função pode fazer.", sensitive: true },

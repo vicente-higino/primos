@@ -30,7 +30,7 @@ test("frequent products count recent orders, not units, and only staff who take 
     const session = await app.request("/api/session", { method: "POST", headers: device, body: JSON.stringify({ login: manager.login, secret }) })
     const allowed = await read({ ...device, "x-staff-session": (await session.json()).token })
     assert.equal(allowed.status, 200)
-    assert.deepEqual(await allowed.json(), { products: [second.id, first.id] })
+    assert.deepEqual(await allowed.json(), { products: [second.id, first.id], shortcuts: [], canPin: true })
     assert.equal((await read({})).status, 401)
     assert.notEqual((await read(device)).status, 200, "no employee signed in")
     assert.equal((await read(await enroll({ terminal: "Kiosk" }))).status, 403)

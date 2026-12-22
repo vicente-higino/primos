@@ -1,5 +1,6 @@
 import { findProducts, type Found } from "./productSearch"
-import { itemBlocks } from "./kitchen"
+import { changeBlocks, pinLines, tapsSaved, type ReadyShortcut } from "./shortcuts"
+import { ShortcutCard } from "./ShortcutCards"
 import type { RepeatFlag } from "./review"
 import SearchField from "./SearchField"
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
@@ -213,9 +214,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
 
 /** What a folded cart line differs in: choices, then what leaves and what is added, one per line of text. */
 function LineSummary({ line, parts }: { line: Draft; parts: ReturnType<typeof previewLine>["parts"] }) {
-  const blocks = itemBlocks({ ...line, stations: [], parts })
-    .map(block => ({ ...block, changes: block.changes.filter(text => !/^[\d.]+ (un|g|ml|porção) · /.test(text)) }))
-    .filter(block => block.changes.length)
+  const blocks = changeBlocks(line, parts)
   const rank = (text: string) => text.startsWith("Sem ") ? 1 : text.startsWith("+ ") ? 2 : 0
   if (!blocks.length && !line.notes?.trim()) return null
   return <div className="grid gap-1 pb-1 text-[.94rem] leading-snug">
@@ -230,7 +229,11 @@ function LineSummary({ line, parts }: { line: Draft; parts: ReturnType<typeof pr
 
 type Page = "menu" | "cart" | "details" | "checkout"
 
-export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion }: {
+export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, combinations }: {
+  /** Combinations offered above Mais pedidos. add puts one in the order and returns its first line. */
+  combinations?: { list: ReadyShortcut[]; add: (shortcut: ReadyShortcut) => string
+    /** Menu editors only: pin the items of this order, or order, rename and remove pins. */
+    pin?: () => void; manage?: () => void }
   /** Product ids that open the menu as Mais pedidos. */
   frequent?: string[]
   /** Lines of a repeated order to check, each until its choices change. */
@@ -274,7 +277,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
   const categories = [...new Set(menuItems.map(item => item.category))]
   // Kept for as long as the order is open, so products never move under a finger.
   const [usual] = useState(() => frequent.filter(id => menuItems.some(item => item.id === id)))
-  const favourites = usual.length > 2
+  const favourites = usual.length > 2 || !!combinations?.list.length
   const [chosen, setCategory] = useState(favourites ? "" : categories[0])
   const category = chosen === "" && favourites || categories.includes(chosen) ? chosen : categories[0]
   const [search, setSearch] = useState("")
@@ -286,7 +289,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
   const sections: { title?: string; products: Found[] }[] = query ? [{ products: findProducts(menuItems, query) }]
     : category === "" ? [
       { title: "Mais pedidos", products: plain(usual.flatMap(id => menuItems.find(item => item.id === id) ?? [])) },
-      { title: "Outros produtos", products: plain(menuItems.filter(item => !usual.includes(item.id))) },
+      { title: usual.length ? "Outros produtos" : "Produtos", products: plain(menuItems.filter(item => !usual.includes(item.id))) },
     ] : [{ products: plain(menuItems.filter(item => item.category === category)) }]
   const [keyboard] = useState(withKeyboard)
   const menuArea = useRef<HTMLElement>(null)
@@ -374,6 +377,19 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
     update([...lines, { id, productId: item.id, name: item.name, quantity: 1, changes }])
     edit(id, keyboard && prepare(item, changes, true, menuItems).missing.length > 0)
   }
+  // Everything goes in folded, each item with its choices in view and its own Personalizar.
+  function addCombination(shortcut: ReadyShortcut) {
+    const first = combinations!.add(shortcut)
+    setFlag(false)
+    setPage("cart")
+    setEditing("")
+    requestAnimationFrame(() => {
+      const row = document.getElementById(first)
+      // What is missing or changed is said above the items.
+      if (shortcut.unavailable.length || shortcut.flags.length) row?.parentElement?.scrollTo({ top: 0 })
+      else row?.scrollIntoView({ block: "nearest" })
+    })
+  }
   function duplicate(line: Draft) {
     const id = newId()
     setFlag(false)
@@ -412,6 +428,16 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
         </div>
         {!sections.some(({ products }) => products.length) && <p role="status">Nenhum produto encontrado.</p>}
         {lines.length >= lineLimit && <p role="status">Limite de {lineLimit} itens diferentes por pedido.</p>}
+        {!query && category === "" && !!combinations?.list.length && <div className="mb-5">
+          <div className="mb-2 flex min-h-12 items-center justify-between gap-2">
+            <h3 className="m-0 text-base">Combinações</h3>
+            {combinations.manage && <Button type="button" variant="text" onClick={combinations.manage}>Organizar</Button>}
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] gap-2.5 max-[759px]:grid-cols-[repeat(auto-fill,minmax(min(100%,138px),1fr))] max-[759px]:gap-2">
+            {combinations.list.map(shortcut => <ShortcutCard key={shortcut.key} shortcut={shortcut} disabled={lines.length + shortcut.ready.length > lineLimit}
+              add={() => addCombination(shortcut)} />)}
+          </div>
+        </div>}
         {sections.map(({ title, products }, index) => <div key={title ?? ""}>
         {title && products.length > 0 && <h3 className={`mb-2 text-base ${index ? "mt-5" : "mt-0"}`}>{title}</h3>}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-2.5 max-[759px]:grid-cols-[repeat(auto-fill,minmax(min(100%,138px),1fr))] max-[759px]:gap-2">{products.map((found, position) => {
@@ -477,7 +503,11 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
           label={<span className="flex items-baseline justify-between gap-2">Observação do pedido
             {note.value && <small className="font-normal tabular-nums text-muted">{note.value.length}/200</small>}</span>}
           input={{ maxLength: 200, enterKeyHint: "done" }} value={note.value} onChange={event => note.change(event.target.value)} />}
-        <Button className="mt-3 hidden max-[759px]:inline-flex" type="button" onClick={() => setPage("menu")}>+ Mais itens</Button>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 empty:hidden">
+          <Button className="hidden max-[759px]:inline-flex" type="button" onClick={() => setPage("menu")}>+ Mais itens</Button>
+          {combinations?.pin && !missingLine && lines.length <= pinLines && tapsSaved(lines, menuItems) > 0
+            && <Button className="ml-auto" type="button" variant="text" onClick={combinations.pin}>Fixar combinação</Button>}
+        </div>
       </section>
     </div>
     <div ref={footer} className="max-h-[calc(var(--visible-height,100dvh)*.42)] overflow-y-auto bg-white border-0 border-t border-solid border-rule px-[var(--space)] pt-2 pb-[max(8px,env(safe-area-inset-bottom))] short:py-1">

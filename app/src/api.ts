@@ -9,6 +9,7 @@ import type { ManagerData, ManagementCommand } from "./manager"
 import type { CashCommand, Drawer } from "./cash"
 import type { Employee } from "./staff"
 import type { DraftSummary, OpenedDraft, SavedSale, SaveResult } from "./drafts"
+import type { MenuShortcuts, ShortcutCommand } from "./shortcuts"
 import { clearView } from "./savedView.ts"
 /** Kept by the browser, so closing the tab does not sign out. All its tabs share it, and Sair ends it in each. */
 const sessionKey = "primos-staff"
@@ -401,9 +402,13 @@ export function searchOrders(query: string, offset: number, signal: AbortSignal)
   return request<{ orders: RestaurantOrder[]; more: boolean }>("/api/orders/search", { method: "POST", signal, body: JSON.stringify({ query, offset }) })
 }
 
-/** Ids of the products in most orders lately, most frequent first. */
+/** Ids of the products in most orders lately, most frequent first, and the combinations to offer. */
 export function frequentProducts(signal?: AbortSignal) {
-  return request<{ products: string[] }>("/api/menu/frequent", { signal })
+  return request<{ products: string[] } & MenuShortcuts>("/api/menu/frequent", { signal })
+}
+
+export function changeShortcuts(command: ShortcutCommand) {
+  return request<MenuShortcuts>("/api/menu/shortcuts", { method: "POST", body: JSON.stringify(command) })
 }
 
 /** A customer's 30 most recent orders. */

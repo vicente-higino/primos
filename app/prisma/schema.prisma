@@ -184,6 +184,14 @@ model ChatMessage {
   @@index([conversationId, id])
 }
 
+/// A combination pinned for one-tap entry in Novo pedido. `lines` holds products, choices, quantities and notes, never prices.
+model MenuShortcut {
+  id Int @id @default(autoincrement())
+  name String
+  position Int
+  lines Json
+}
+
 model Order {
   notices ChatNotice[]
   marketplace MarketplaceOrder?

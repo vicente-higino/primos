@@ -41,11 +41,11 @@ export function RepeatOrders({ orders, repeat, disabled, offer }: {
 
 /** What changed since the repeated or recovered order, above its items. */
 export function RepeatNotice({ repeated, dismiss }: { repeated: Repeated; dismiss: () => void }) {
-  const { number, before, now, unavailable, flags, address, otherAddress, warnings = [] } = repeated
+  const { number, shortcut, before, now, unavailable, flags, address, otherAddress, warnings = [] } = repeated
   const attention = unavailable.length > 0 || flags.length > 0 || warnings.length > 0 || otherAddress
   return <div role={attention ? "alert" : "status"} className={`mb-3 flex items-start justify-between gap-2 rounded-md border border-solid p-3 [overflow-wrap:anywhere] ${attention ? "border-danger bg-[#fff0e8]" : "border-ok bg-[#e5f4e9]"}`}>
     <div className="grid min-w-0 gap-1">
-      <strong>{number ? "Repetido do #" + number : "Pedido recuperado"}{before !== now && !unavailable.length && <> · itens {money(before)} → {money(now)}</>}</strong>
+      <strong>{number ? "Repetido do #" + number : shortcut ? "Confira a combinação" : "Pedido recuperado"}{before !== now && !unavailable.length && <> · itens {money(before)} → {money(now)}</>}</strong>
       {unavailable.length > 0 && <strong className="text-danger">Indisponível, ficou de fora: {unavailable.join(", ")}</strong>}
       {flags.length > 0 && <span className="text-danger">{flags.length === 1 ? "1 item com opções para conferir" : flags.length + " itens com opções para conferir"}</span>}
       {warnings.map(text => <strong key={text} className="text-danger">{text}</strong>)}

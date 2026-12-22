@@ -82,7 +82,7 @@ The initial seed in `app/src/catalog.ts` reflects the 29 products visible on the
 
 Open **Pedidos → Novo pedido**. On wide screens the menu stays on the left. On phones, switch between **Cardápio**, **Dados** and **Pedido**. Use **Dados** to select the channel and order type, identify the customer or table, and enter delivery details. Channel selection applies the corresponding local prices. Orders from external channels still require manual entry.
 
-The menu opens on **Mais pedidos**, the products found in most orders of the last 30 days, with all others below. The search accepts partial words, initials and flavours: "bat gr", "xd" or "coca". **Duplicar** adds one more unit with the same choices and note, to change on its own. On a computer, press `/` to search, Enter to add the first result and Ctrl+Enter for the main button.
+The menu opens on **Mais pedidos**, the products found in most orders of the last 30 days, with all others below. The search accepts partial words, initials and flavours: "bat gr", "xd" or "coca". **Duplicar** adds one more unit with the same choices and note, to change on its own. **Combinações**, above Mais pedidos, adds several items with their choices and notes in one tap. See [Combinations](#combinations). On a computer, press `/` to search, Enter to add the first result and Ctrl+Enter for the main button.
 
 For deliveries, type the phone with DDD first. A saved profile for that number shows **Usar cadastro**, which fills the name and the first saved address. Saved addresses appear as rows under the phone, each with its map pin when one was saved. Tap one, or **Outro endereço** to type a new one. When the phone has no profile, **Salvar cliente para os próximos pedidos** saves the name, phone and address with the order. A new address for a linked customer offers **Adicionar este endereço ao cadastro**, with **Casa**, **Trabalho** or a custom name. A changed reference or pin offers to update the saved address. Saving happens in the same transaction as the order, so a failed order saves nothing. **Buscar cliente** opens the full customer book, including on Caixa and Delivery screens.
 
@@ -208,6 +208,15 @@ Files can have up to 2 MB and 20,000 rows. Paste values instead of formulas, and
 - For a double with two included and a maximum of three, a third patty costs the fixed fee. Set the standard option to R$ 0 and premium options to their upgrade price per patty, including the first two. If the base recipe already contains the patties, move them into the option recipes to avoid counting them twice. Review any separate **Carne** add-on so it cannot bypass the group limit.
 - Expand **Receita e destino** to assign an option to a station and enter its ingredient quantities and units. Ingredients can have their own destinations. Removing a routed ingredient removes that work unless the station is still needed elsewhere.
 - **Estações adicionais fixas** always receive a ticket. Selected options, extras and components add destinations as needed. Each station gets one ticket per order. Stations prepare in parallel. Embalagem joins orders with two or more stations and waits for all of them. A combo made entirely by one station skips it.
+
+### Combinations
+
+Cards under **Combinações** in Novo pedido add existing products or combos, with their choices and notes. Each item becomes a normal order line: change it, use **Duplicar** or remove it before sending. Prices always come from the current menu and channel. There is no discount, and the kitchen gets the same tickets as when the items are entered one by one. For a price of its own, publish a combo in Cardápio.
+
+- **Pinned:** whoever may edit the menu enters the items, taps **Fixar combinação** below them and gives it a name. **Organizar** changes the order and names or removes a card. Up to 6, shared by every screen. Notes are pinned too, so do not include a customer's name.
+- **Suggested:** up to 3 in the places left, for an exact combination found in at least 5 orders in the last 30 days. Whole orders of two or more items count, as do single items with choices. Items with a note and canceled orders do not count, nor does a product that is already one tap.
+
+A pinned card names what is out and adds the rest. Items with a sold-out or changed option show **Confira**. Suggestions with anything out are hidden. Other screens show a new pin after they close Novo pedido or reload.
 
 ### Combos
 
