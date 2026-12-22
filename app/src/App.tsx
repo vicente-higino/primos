@@ -15,6 +15,8 @@ import { terminalLabels } from "./terminals"
 import DeliveryBoard from "./DeliveryBoard"
 import { areaIssue, locate } from "./areas"
 import DeliveryFields, { Collection } from "./DeliveryFields"
+import { paidWith, payingIssue } from "./PaymentFields"
+import { usePayments } from "./usePayments"
 import { arrivalTime, collectionIssue, placeIssue } from "./delivery"
 import { cents } from "./cash"
 import StockBoard, { type StockTab } from "./StockBoard"
@@ -80,6 +82,7 @@ function App() {
 function Workspace() {
   const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load,
     connection, online, error: apiError, setError: setApiError, clock, demo, version, retry } = useLive()
+  const { methodsFor, plansFor } = usePayments()
   const [sale, updateSale] = useReducer(saleReducer, blankSale)
   const { customer, profile, remember, source, orderType, delivery, draft, notes, repeated, cartMenu } = sale
   const [selectedOrder, setSelectedOrder] = useState("")
@@ -264,7 +267,7 @@ function Workspace() {
   </ScreenCard>
   const operator = <Operator name={staff.login} role={staff.role.name} logout={() => void leave()}>
     {choose && <Button onClick={() => setActiveView("screens")}>Trocar tela</Button>}
-    {!terminal && (access["orders.cancel"] || access["orders.refund"]) && <PinButton />}
+    {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"]) && <PinButton />}
     <PasswordButton />
   </Operator>
   // The server scopes these snapshots to the courier or the kitchen.
@@ -311,7 +314,7 @@ function Workspace() {
     updateSale({ delivery: plan.version ? locate(plan, input) : { ...input, point: undefined } })
   }
   function unlinkCustomer() {
-    const kept = { ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered, paid: delivery.paid }
+    const kept = { ...blankDelivery, collection: delivery.collection, tendered: delivery.tendered, paid: delivery.paid, paidTerminal: delivery.paidTerminal, paidConfirmed: delivery.paidConfirmed }
     if (sale.chat) kept.phone = sale.chat.phone
     updateSale({ profile: undefined, customer: "", remember: blankRemember, delivery: plan.version ? locate(plan, kept) : kept })
   }
@@ -408,7 +411,11 @@ function Workspace() {
     : saveMode !== "update" && usedLabels.includes(addressLabel.toLowerCase()) ? "Já existe um endereço com este nome no cadastro. Escolha outro nome."
     : ""
   // New deliveries start with no payment choice: "prepaid" without Já pago means none was made.
-  const unpaidChoice = shipping && delivery.collection === "prepaid" && !delivery.paid ? "Escolha o recebimento." : ""
+  // The choice is checked against the methods in force now, which a manager may have changed since it was made.
+  const doorSale = { source, orderType: "Delivery" } as const
+  const paidMethod = shipping && delivery.paid ? methodsFor(doorSale).find(m => m.id === delivery.paid) : undefined
+  const unpaidChoice = !shipping ? "" : delivery.collection !== "prepaid" ? plansFor(doorSale).some(m => m.id === delivery.collection) ? "" : "Escolha o recebimento."
+    : !delivery.paid ? "Escolha o recebimento." : payingIssue(paidMethod, { terminalId: delivery.paidTerminal, confirmed: delivery.paidConfirmed })
   // Recebimento is the last step, so its problems stay there instead of sending the operator back to the address.
   const issue = shipping ? placeIssue(delivery) || areaIssue(plan,delivery) || rememberIssue : ""
   const paymentIssue = shipping ? unpaidChoice || collectionIssue(delivery, subtotal) : ""
@@ -465,7 +472,7 @@ function Workspace() {
       promisedAt: new Date(now.getTime() + prep * 60_000).toISOString(),
       total, delivery: shipping ? delivery : undefined,
       remember: saveMode && remember.on ? { label: addressLabel } : undefined,
-      payment: shipping && delivery.paid ? { method: delivery.paid, tendered: delivery.paid === "cash" ? delivery.tendered : "" } : undefined,
+      payment: shipping && paidMethod ? { ...paidWith(paidMethod, { terminalId: delivery.paidTerminal, confirmed: delivery.paidConfirmed }), tendered: delivery.paid === "cash" ? delivery.tendered : "" } : undefined,
     }
     pendingId.current = order.id
     receiveAfterSave.current = canReceiveNow && (event.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "receive"
@@ -610,7 +617,7 @@ function Workspace() {
           combinations={{ list: offered, add: addCombination, ...(combinations.canPin && online ? { pin: () => setPinning("pin"), manage: () => setPinning("manage") } : {}) }}
           issue={issue} saving={savingOrder} unconfirmed={!!unconfirmed} blocked={!online || (stale && !unconfirmed)} receiveLabel={canReceiveNow ? "Pagar" : undefined}
           close={() => setShowNewOrder(false)}
-          checkout={shipping ? { title: "Recebimento", issue: paymentIssue, content: <Collection value={delivery}
+          checkout={shipping ? { title: "Recebimento", issue: paymentIssue, content: <Collection source={source} value={delivery}
             update={delivery => updateSale({ delivery })} total={total} takesCash={cashier} /> } : undefined}
           notice={<>
             {unconfirmed && !savingOrder && <Notice severity="warning" role="alert">Envio não confirmado. Tente novamente: o pedido não será duplicado.</Notice>}
@@ -633,7 +640,7 @@ function Workspace() {
             options={channels.filter(id => !dispatch || id !== "Kiosk").map(id => [id, sourceLabels[id]] as const)} />}
           {!dispatch && <ChoiceGroup label="Tipo" value={orderType} change={orderType => updateSale({ orderType })} disabled={savingOrder}
             options={orderTypes.filter(id => !sale.chat || id !== "Dine in").map(id => [id, typeLabels[id]] as const)} />}
-          {shipping && <DeliveryFields fixedPhone={!!sale.chat} plan={plan} value={delivery} update={delivery => updateSale({ delivery })} total={total}
+          {shipping && <DeliveryFields source={source} fixedPhone={!!sale.chat} plan={plan} value={delivery} update={delivery => updateSale({ delivery })} total={total}
             customer={profile ? <SavedAddresses title={`Endereços de ${profile.name}`} addresses={profile.addresses} disabled={savingOrder}
                 selected={a => sameAddress(a.address, delivery.address)} choose={a => linkCustomer(profile, a)}
                 other={{ pressed: !!delivery.address.trim() && !savedAddress(profile, delivery.address), choose: otherAddress }} />

@@ -1,11 +1,15 @@
-export const methods = { cash: "Dinheiro", pix: "Pix", card: "Cartão" }
-export type Method = keyof typeof methods
+import type { Category } from "./payments.ts"
 
-type PaymentPart = { id: number; method: Method; remaining: number }
+/** Identity of a payment method. Names, order and rules live in the PaymentMethod table; see payments.ts. Only "cash" is physical money. */
+export type Method = string
+
+/** name and terminal are the ones in use when the money was received. */
+type PaymentPart = { id: number; method: Method; name: string; terminal?: string; remaining: number }
 export type OrderReceipt = PaymentPart & { parts?: PaymentPart[] }
 
-export function amountDue(order: { total: number; receipt?: OrderReceipt }) {
-  return Math.max(0, Math.round(order.total * 100) - Math.round((order.receipt?.remaining ?? 0) * 100)) / 100
+/** What the customer still owes: the total without what was received or given away. */
+export function amountDue(order: { total: number; receipt?: OrderReceipt; courtesy?: number }) {
+  return Math.max(0, Math.round(order.total * 100) - Math.round((order.receipt?.remaining ?? 0) * 100) - Math.round((order.courtesy ?? 0) * 100)) / 100
 }
 
 /** Split a confirmed refund across the original payment methods, newest first. */
@@ -14,7 +18,7 @@ export function refundParts(receipt: OrderReceipt, refund: number) {
   return (receipt.parts ?? [receipt]).flatMap(part => {
     const units = Math.min(left, Math.round(part.remaining * 100))
     left -= units
-    return units > 0 ? [{ id: part.id, method: part.method, amount: units / 100 }] : []
+    return units > 0 ? [{ id: part.id, method: part.method, name: part.name, amount: units / 100 }] : []
   })
 }
 
@@ -22,14 +26,19 @@ export type MovementKind = "deposit" | "withdrawal"
 export type Movement = {
   id: number; kind: MovementKind; amount: number; reason: string; actor: string; createdAt: string
 }
+/** How money is being received: the method, its terminal, and the operator's word that it was checked when the method asks for it. */
+export type PaidWith = { method: Method; terminalId?: string; confirmed?: boolean; methodVersion?: number }
 export type CashCommand =
-  | { action: "move"; shiftId: number; kind: MovementKind; amount: string; reason: string; correctionCount: number }
-  | { action: "reverse"; shiftId: number; paymentId: number; completed: boolean; reason: string; correctionCount: number }
-  | { action: "replace"; shiftId: number; paymentId: number; method: Method; tendered?: string; reason: string; correctionCount: number }
+  | { action: "move"; shiftId: number; kind: MovementKind; amount: string; reason: string; correctionCount?: number }
+  | { action: "reverse"; shiftId: number; paymentId: number; completed: boolean; reason: string; correctionCount?: number }
+  | { action: "replace"; shiftId: number; paymentId: number; tendered?: string; reason: string; correctionCount?: number } & PaidWith
   | { action: "open"; opening: string }
-  | { action: "pay"; revision?: number; shiftId: number; orderId: string; method: Method; tendered?: string; courierId?: number; expectedDueCents?: number }
-  | { action: "settle"; shiftId: number; courierId: number; orders: { orderId: string; revision: number }[] }
-  | { action: "close"; shiftId: number; counted: string; paymentCount: number; correctionCount: number }
+  /** amountCents: one part of a split payment; without it, the whole balance. planned: the method agreed for the door, when another one was used. */
+  | { action: "pay"; revision?: number; shiftId: number; orderId: string; tendered?: string; courierId?: number; expectedDueCents?: number; amountCents?: number; planned?: Method } & PaidWith
+  | { action: "settle"; shiftId: number; courierId: number; orders: { orderId: string; revision: number }[]; terminals?: Record<Method, string>; confirmed?: boolean }
+  /** Money for a Fiado debt. Never another sale. */
+  | { action: "repay"; shiftId: number; customerId: number; amountCents: number; expectedDebtCents: number; tendered?: string } & PaidWith
+  | { action: "close"; shiftId: number; counted: string; paymentCount: number; correctionCount?: number }
 
 /**
  * R$ 200,00 or more in change. The largest note is R$ 200, so nobody hands over that much extra: it is almost
@@ -54,17 +63,26 @@ export type Receipt = {
   refunded: boolean
   courier?: string
   id: number
-  orderId: string
+  /** Null for a Fiado repayment, which names its customer. */
+  orderId: string | null
+  customer?: string
   completed: boolean
   reversal: { actor: string; reason: string; at: string } | null
   number: string
   method: Method
+  /** As it was called when the money was received. */
+  methodName: string
+  terminalId?: string
+  terminal?: string
   amount: number
   tendered: number
   paidAt: string
 }
 
-export type CourierTotal = { courier: string; count: number; total: number; methods: Partial<Record<Method, number>> }
+/** A shift's net receipts in one method. */
+export type MethodTotal = { method: Method; name: string; category: Category; amount: number; count: number }
+
+export type CourierTotal = { courier: string; count: number; total: number; methods: Record<Method, { name: string; amount: number }> }
 
 /** Settled courier collections in a shift, per courier, in centavos. Reversed receipts are left out. */
 export function courierTotals(receipts: Receipt[]): CourierTotal[] {
@@ -75,7 +93,7 @@ export function courierTotals(receipts: Receipt[]): CourierTotal[] {
     const entry = rows.get(row.courier) ?? { courier: row.courier, count: 0, total: 0, methods: {} }
     entry.count++
     entry.total += units
-    entry.methods[row.method] = (entry.methods[row.method] ?? 0) + units
+    entry.methods[row.method] = { name: row.methodName, amount: (entry.methods[row.method]?.amount ?? 0) + units }
     rows.set(row.courier, entry)
   }
   return [...rows.values()].sort((a, b) => b.total - a.total || a.courier.localeCompare(b.courier, "pt-BR"))
@@ -86,9 +104,15 @@ export type Drawer = {
   openedBy: string
   openedAt: string
   opening: number
+  /** Net receipts per method ID. Leaves cash out while the count is blind. */
   totals: Record<Method, number>
-  expected: number
-  refunds: { number: string; method: Method; amount: number; reason: string; actor: string; at: string }[]
+  /** The same totals with their names, in the managers' order. */
+  methods: MethodTotal[]
+  /** Fiado debts received in this shift, already inside the totals. */
+  repaid: number
+  /** Null while the shift is open for staff who must count without knowing it. */
+  expected: number | null
+  refunds: { number: string; method: Method; name: string; amount: number; reason: string; actor: string; at: string }[]
   receipts: Receipt[]
   correctionCount: number
   movements: Movement[]

@@ -3,7 +3,7 @@ import { history, receiptItems, recordCash } from "../cash.ts"
 import { requestRecorded } from "../once.ts"
 import { courierStep, DeliveryConflict, dispatch, dispatchMany, freeCourierLogins, manageCourier } from "../delivery.ts"
 import { ordersChanged } from "../live.ts"
-import { cursor, key, method, money, version } from "./common.ts"
+import { cursor, key, method, money, paidWith, version } from "./common.ts"
 import { forbidden, InputError, operator, parse, readJson, type Api } from "./context.ts"
 
 const historyQuery = z.object({ before: cursor })
@@ -17,15 +17,18 @@ const cash = z.discriminatedUnion("action", [
   z.object({ action: z.literal("close"), ...shift, counted: money, paymentCount: version }),
   z.object({ action: z.literal("move"), ...shift, kind: z.enum(["deposit", "withdrawal"]), amount: money, reason: z.string() }),
   z.object({ action: z.literal("reverse"), ...shift, paymentId: key, completed: z.boolean(), reason: z.string() }),
-  z.object({ action: z.literal("replace"), ...shift, paymentId: key, method, tendered: money.optional(), reason: z.string() }),
+  z.object({ action: z.literal("replace"), ...shift, paymentId: key, ...paidWith, tendered: money.optional(), reason: z.string() }),
   z.object({
-    action: z.literal("pay"), ...request, shiftId: key, orderId: z.string(), method,
+    action: z.literal("pay"), ...request, shiftId: key, orderId: z.string(), ...paidWith, amountCents: z.int().positive().optional(), planned: method.optional(),
     revision: version.optional(), tendered: money.optional(), courierId: key.optional(), expectedDueCents: version.optional(),
   }),
   z.object({
     action: z.literal("settle"), ...request, shiftId: key, courierId: key,
     orders: z.array(z.object({ orderId: z.string(), revision: version })).min(1).max(50),
+    terminals: z.record(method, z.string().max(40)).optional(), confirmed: z.boolean().optional(),
   }),
+  z.object({ action: z.literal("repay"), ...request, shiftId: key, customerId: key, ...paidWith, tendered: money.optional(),
+    amountCents: z.int().positive().max(99_999_999), expectedDebtCents: version }),
 ])
 const job = { orderId: z.string(), version }
 const delivery = z.discriminatedUnion("action", [
@@ -101,6 +104,7 @@ export function registerSettlement(app: Api) {
     const { staff, deviceId, access } = operator(c, ["cash.operate", "cash.allShifts"])
     const body = parse(cash, await readJson(c), "Confira a operação e os valores em reais.", 409)
     if ((body.action === "move" || body.action === "reverse" || body.action === "replace") && !access["cash.correct"]) forbidden()
+    if (body.action === "repay" && !access["credit.view"]) forbidden()
     const { terminal } = c.var.device
     if (terminal === "Delivery" && body.action !== "pay" && body.action !== "settle") forbidden()
     await recordCash(body, staff, deviceId, terminal)

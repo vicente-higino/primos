@@ -3,7 +3,8 @@ import { useLive } from "./live"
 import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
 import type { Access } from "./permissions"
-import { amountDue, methods } from "./cash"
+import { amountDue } from "./cash"
+import { usePayments } from "./usePayments"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
@@ -56,6 +57,7 @@ type Actions = {
 
 function DeliveryDetails({ delivery, order }: { delivery: NonNullable<RestaurantOrder["delivery"]>; order: RestaurantOrder }) {
   const { couriers } = useLive()
+  const { methodName } = usePayments()
   const courier = couriers.find(c => c.id === delivery.courierId)
   return <section className="border-t border-rule pt-2">
     <strong>Entrega · {states[delivery.state]}{courier && " · " + courier.name}</strong>
@@ -64,7 +66,7 @@ function DeliveryDetails({ delivery, order }: { delivery: NonNullable<Restaurant
     {delivery.reference && <p>Referência · {delivery.reference}</p>}
     {delivery.phone !== order.contactPhone && <p>Telefone · {delivery.phone}</p>}
     {delivery.localizer && <p>Localizador · {delivery.localizer}</p>}
-    <p>{delivery.collection === "prepaid" ? order.onlinePaid ? "Pago no iFood" : order.paid ? "Pré-pago" : "Pagamento antes da saída" : "Na entrega · " + methods[delivery.collection]}</p>
+    <p>{delivery.collection === "prepaid" ? order.onlinePaid ? "Pago no iFood" : order.paid ? "Pré-pago" : "Pagamento antes da saída" : "Na entrega · " + methodName(delivery.collection)}</p>
     {delivery.tendered !== null && <p>Dinheiro · {money(delivery.tendered)} · Troco {money(delivery.tendered - order.total)}</p>}
     {delivery.events.map(event => <small key={event.id} className={detail}>
       {new Date(event.createdAt).toLocaleString("pt-BR")} · {states[event.state]} · {event.actor}{event.reason && " · " + event.reason}
@@ -73,6 +75,7 @@ function DeliveryDetails({ delivery, order }: { delivery: NonNullable<Restaurant
 }
 
 function OrderRow({ order, online, clock, dated, finish, receive, access, correct, reorder, openDelivery }: Actions & { order: RestaurantOrder; online: boolean; clock: number; /** Show the day it was placed: rows of several days. */ dated?: boolean }) {
+  const { methodName } = usePayments()
   const { stationName } = useStations()
   const [saving, setSaving] = useState(false)
   const closed = order.canceled || order.status === "completed"
@@ -170,9 +173,10 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
         <div>
           <strong>Total · {money(order.total)}</strong>
           {order.receipt && (order.receipt.parts ?? [order.receipt]).map(part =>
-            <p key={part.id}>Recebido · {methods[part.method]} · {money(part.remaining)}</p>)}
+            <p key={part.id}>Recebido · {part.name}{part.terminal && " · " + part.terminal} · {money(part.remaining)}</p>)}
+          {!!order.courtesy && <p>Cortesia · {money(order.courtesy)}</p>}
           <p>{paymentLabel}</p>
-          {!order.receipt && order.preferredMethod && <p>Pagamento previsto · {methods[order.preferredMethod]}</p>}
+          {!order.receipt && order.preferredMethod && <p>Pagamento previsto · {methodName(order.preferredMethod)}</p>}
         </div>
         {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas.</p>}
         {order.delivery && <DeliveryDetails order={order} delivery={order.delivery} />}

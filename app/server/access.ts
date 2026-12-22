@@ -130,7 +130,7 @@ export async function employee(deviceId: string, token: string) {
   if (!session) return null
   const { login, role } = session.staff
   // Permissions come from the role as it is now, so manager edits apply to the next request.
-  const staff: Employee = { login, role: { id: role.id, name: role.name }, permissions: resolvePermissions(role.permissions, role.system) }
+  const staff: Employee = { login, role: { id: role.id, name: role.name, ...(role.system ? { system: true } : {}) }, permissions: resolvePermissions(role.permissions, role.system) }
   return { ...staff, expiresAt: session.expiresAt }
 }
 

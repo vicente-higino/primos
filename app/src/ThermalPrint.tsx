@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import Button from "@mui/material/Button"
 import type { RestaurantOrder, Station } from "./domain"
-import { amountDue, methods, type Drawer } from "./cash"
+import { amountDue, type Drawer } from "./cash"
+import { usePayments } from "./usePayments"
 import { OrderNote, TicketLine } from "./Ingredients"
 import { kitchenLines } from "./kitchen"
 import { useLive } from "./live"
@@ -57,6 +58,7 @@ function Paper({ order, station, dispatch, width }: Props & { width: Width }) {
   const due = amountDue(order)
   const payment = order.receipt
   const { demo } = useLive()
+  const { methodName } = usePayments()
   return <>
     <style>{paperStyle}</style>
     <main style={{ width: width === "58" ? "48mm" : "72mm" }}>
@@ -80,13 +82,14 @@ function Paper({ order, station, dispatch, width }: Props & { width: Width }) {
         {refund > 0 && <p>Devolvido · {money(refund)}</p>}
         {payment && <>
           <p>Recebido líquido</p>
-          {(payment.parts ?? [payment]).map(part => <p key={part.id}>{methods[part.method]} · {money(part.remaining)}</p>)}
+          {(payment.parts ?? [payment]).map(part => <p key={part.id}>{part.name}{part.terminal && " · " + part.terminal} · {money(part.remaining)}</p>)}
         </>}
-        {!order.canceled && (order.paid && due === 0 ? <p>Pago</p>
+        {!!order.courtesy && <p>Cortesia · {money(order.courtesy)}</p>}
+        {!order.canceled && (order.paid && due === 0 ? <p>{payment || !order.courtesy ? "Pago" : "Nada a pagar"}</p>
           : order.status === "completed" ? !payment && <p>Sem recebimento registrado</p>
           : due > 0 && <p><b>A receber · {money(due)}</b></p>)}
         {dispatch && order.delivery && !order.paid && order.status !== "completed" && <>
-          {order.delivery.collection !== "prepaid" && <p>Cobrar · {methods[order.delivery.collection]}</p>}
+          {order.delivery.collection !== "prepaid" && <p>Cobrar · {methodName(order.delivery.collection)}</p>}
           {order.delivery.tendered !== null && <p>Dinheiro · {money(order.delivery.tendered)} · Troco {money(order.delivery.tendered - order.total)}</p>}
         </>}
       </section>}
@@ -101,8 +104,8 @@ const amountRow = { display: "flex", justifyContent: "space-between", gap: "2mm"
 function ClosingPaper({ drawer, width }: { drawer: Drawer; width: Width }) {
   const { demo } = useLive()
   const at = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
-  const rows: [string, number][] = [["Fundo inicial", drawer.opening], ...(["cash", "pix", "card"] as const).map((m): [string, number] => [methods[m], drawer.totals[m]]),
-    ["Suprimentos", drawer.deposits], ["Sangrias", drawer.withdrawals], ["Dinheiro esperado", drawer.expected],
+  const rows: [string, number][] = [["Fundo inicial", drawer.opening], ...drawer.methods.map((m): [string, number] => [m.name, m.amount]),
+    ["Suprimentos", drawer.deposits], ["Sangrias", drawer.withdrawals], ["Dinheiro esperado", drawer.expected ?? 0],
     ["Dinheiro contado", drawer.counted ?? 0], ["Diferença", drawer.difference ?? 0]]
   return <>
     <style>{paperStyle}</style>
@@ -114,6 +117,20 @@ function ClosingPaper({ drawer, width }: { drawer: Drawer; width: Width }) {
       <footer>{demo && <>DEMONSTRAÇÃO<br /></>}SEM VALOR FISCAL</footer>
     </main>
   </>
+}
+
+/** Title, lines and totals on the same paper as the other slips. */
+export function SlipPrint({ label, title, number, lines, totals }: { label: string; title: string; number: string; lines: ReactNode[]; totals: [string, number][] }) {
+  const { demo } = useLive()
+  return <PaperPrint label={label} action={label} paper={width => <>
+    <style>{paperStyle}</style>
+    <main style={{ width: width === "58" ? "48mm" : "72mm" }}>
+      <header>PRIMOS · {title}<h1>{number}</h1></header>
+      {lines.map((line, i) => <p key={i}>{line}</p>)}
+      <section>{totals.map(([name, value], i) => <p key={i} style={amountRow}><span>{name}</span><b>{money(value)}</b></p>)}</section>
+      <footer>{demo && <>DEMONSTRAÇÃO<br /></>}SEM VALOR FISCAL</footer>
+    </main>
+  </>} />
 }
 
 export function ClosingPrint({ drawer }: { drawer: Drawer }) {

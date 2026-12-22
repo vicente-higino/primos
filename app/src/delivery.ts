@@ -13,9 +13,12 @@ export type DeliveryInput = {
   reschedule?: boolean
   areaId?: string; areaVersion?: number; point?: import("./areas.ts").Point
   phone: string; address: string; reference: string; fee: string; minutes: number
-  collection: "prepaid" | Method; tendered: string
+  /** "prepaid", or the method planned for the door. */
+  collection: Method; tendered: string
   /** New orders only: already paid with this method. Collection stays prepaid; cash uses tendered as the amount received. */
   paid?: Method
+  paidTerminal?: string
+  paidConfirmed?: boolean
 }
 export type Delivery = Pick<DeliveryInput, "phone" | "address" | "reference" | "collection" | "draft"> & {
   areaVersion?: number | null; areaId?: string | null; areaName?: string | null; latitude?: number | null; longitude?: number | null; estimatedMinutes?: number | null
@@ -69,10 +72,11 @@ export function placeIssue(input: DeliveryInput) {
 
 /** Already paid, or collected on delivery with optional change. */
 export function collectionIssue(input: DeliveryInput, subtotal: number) {
-  if (input.paid !== undefined && (input.collection !== "prepaid" || !["cash", "pix", "card"].includes(input.paid)))
+  // Whether each method is in use, and for this kind of order, is checked against the settings by the server.
+  if (input.paid !== undefined && (input.collection !== "prepaid" || typeof input.paid !== "string" || !input.paid || input.paid === "prepaid"))
     return "Escolha como o pedido foi pago."
   const fee = cents(input.fee) ?? 0
-  if (!["prepaid", "cash", "pix", "card"].includes(input.collection)) return "Escolha a forma de recebimento."
+  if (typeof input.collection !== "string" || !input.collection) return "Escolha a forma de recebimento."
   if ((input.collection === "cash" || input.paid === "cash") && (typeof input.tendered !== "string" || (input.tendered !== "" && (cents(input.tendered) ?? -1) < Math.round(subtotal * 100) + fee)))
     return input.paid ? "O valor recebido deve cobrir o pedido e a taxa." : "O valor para troco deve cobrir o pedido e a taxa."
   return ""

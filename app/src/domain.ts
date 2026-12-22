@@ -48,7 +48,10 @@ export interface RestaurantOrder {
   corrections?: Correction[]
   /** Latest receipt ID and method, net collected across all receipts, and a breakdown for split payments. */
   receipt?: import("./cash.ts").OrderReceipt
+  /** Cortesia in force: the part of the total the customer will not pay. */
+  courtesy?: number
   delivery?: Delivery
+  /** Nothing left to receive: paid, given away, or both. */
   paid?: boolean
   menuVersion?: number
   id: string
@@ -76,7 +79,7 @@ export interface RestaurantOrder {
   stationTasks: StationTask[]
 }
 
-export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid" | "delivery"> & {
+export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid" | "delivery" | "courtesy"> & {
   /** Optional originating customer message, validated in the order transaction. */
   chatMessageId?: number
   /** The browser tab sending the draft, refused once another tab has taken it over. */
@@ -85,5 +88,5 @@ export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks"
   /** Save the delivery customer with the order: a new profile, a new address or a refreshed saved one. */
   remember?: { label: string }
   /** Already paid (Pix online, or at the counter): recorded as a receipt in the open Caixa shift with the order. */
-  payment?: { method: import("./cash.ts").Method; tendered: string }
+  payment?: import("./cash.ts").PaidWith & { tendered: string }
 }

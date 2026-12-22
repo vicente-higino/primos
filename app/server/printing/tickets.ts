@@ -1,7 +1,6 @@
 import type { Prisma, Payment } from "../../generated/prisma/client.ts"
 import type { RestaurantOrder, Station, OrderLine } from "../../src/domain.ts"
 import { printLabels, type Trigger } from "../../src/printing.ts"
-import { methods } from "../../src/cash.ts"
 import { menuLabel, typeLabels, money } from "../../src/ticketLabels.ts"
 import { itemBlocks, kitchenLines, pizzaSide } from "../../src/kitchen.ts"
 import { stationNames } from "../stations.ts"
@@ -111,9 +110,18 @@ export function packingTicket(tx: Tx, order: RestaurantOrder) {
 }
 
 export function receiptTicket(tx: Tx, order: RestaurantOrder, payment: Payment) {
+  const label = payment.methodName + (payment.terminalName ? " · " + payment.terminalName : "")
   return enqueue(tx, [{ kind: "receipt", orderId: order.id, number: order.number, token: payment.id,
     lines: ["Recebimento " + payment.id, timestamp(payment.paidAt), ...itemLines(order.lines),
-      "Total do pedido " + money(order.total), "Nesta via · " + methods[payment.method] + " " + money(payment.amount.toNumber()),
+      "Total do pedido " + money(order.total), ...(order.courtesy ? ["Cortesia " + money(order.courtesy)] : []), "Nesta via · " + label + " " + money(payment.amount.toNumber()),
       ...(payment.method === "cash" ? ["Dinheiro " + money(payment.tendered.toNumber()),
         "Troco " + money(payment.tendered.minus(payment.amount).toNumber())] : [])] }])
+}
+
+/** Money for a Fiado debt, with what is left of it. */
+export function repaymentTicket(tx: Tx, payment: Payment, customer: string, debt: Prisma.Decimal) {
+  return enqueue(tx, [{ kind: "receipt", number: "F" + payment.id, token: payment.id,
+    lines: ["PAGAMENTO DE FIADO", timestamp(payment.paidAt), customer, payment.methodName + " " + money(payment.amount.toNumber()),
+      ...(payment.method === "cash" ? ["Dinheiro " + money(payment.tendered.toNumber()), "Troco " + money(payment.tendered.minus(payment.amount).toNumber())] : []),
+      "Dívida restante " + money(debt.toNumber())] }])
 }

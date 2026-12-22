@@ -166,6 +166,28 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
 
       // Back to the station enum, as in copies made before stations became rows. Undoes that migration and the later ones.
       await sql(`DELETE FROM "_prisma_migrations" WHERE migration_name >= '202612210023_stations'`)
+      // Payment methods back to the two enums, with only the three methods there were.
+      await sql(`DO $$ BEGIN
+        ALTER TABLE "Payment" DROP CONSTRAINT "valid_payment", DROP CONSTRAINT "payment_target", DROP CONSTRAINT "payment_fee";
+        ALTER TABLE "Delivery" DROP CONSTRAINT "delivery_amounts";
+        DROP TABLE "SettlementItem", "SettlementAdjustment", "Settlement", "CreditEntry", "CreditAccount", "Courtesy", "PaymentFee",
+          "PaymentTerminalMethod", "PaymentTerminal", "PaymentPolicy", "PaymentMethod", "PaymentAccount" CASCADE;
+        DROP INDEX "Payment_method_idx", "OrderCorrection_method_idx", "Order_preferredMethod_idx";
+        CREATE TYPE "Method" AS ENUM ('cash', 'pix', 'card');
+        CREATE TYPE "Collection" AS ENUM ('prepaid', 'cash', 'pix', 'card');
+        ALTER TABLE "Payment" DROP COLUMN category, DROP COLUMN "methodName", DROP COLUMN "terminalId", DROP COLUMN "terminalName", DROP COLUMN "accountId",
+          DROP COLUMN "accountName", DROP COLUMN "feePercent", DROP COLUMN "feeFixed", DROP COLUMN "feeRefundable", DROP COLUMN fee, DROP COLUMN net,
+          DROP COLUMN "settlesOn", DROP COLUMN "customerId", ALTER COLUMN "orderId" SET NOT NULL, ALTER COLUMN method TYPE "Method" USING method::"Method";
+        ALTER TABLE "OrderCorrection" DROP COLUMN "feeRefund", ALTER COLUMN method TYPE "Method" USING method::"Method";
+        ALTER TABLE "Order" ALTER COLUMN "preferredMethod" TYPE "Method" USING "preferredMethod"::"Method";
+        ALTER TABLE "Delivery" ALTER COLUMN collection TYPE "Collection" USING collection::"Collection";
+        ALTER TABLE "CashShift" DROP COLUMN summary;
+        DROP TYPE "PaymentCategory"; DROP TYPE "CreditKind";
+        ALTER TABLE "Payment" ADD CONSTRAINT "valid_payment" CHECK (amount >= 0 AND tendered >= amount AND (method = 'cash' OR tendered = amount));
+        ALTER TABLE "Delivery" ADD CONSTRAINT "delivery_amounts" CHECK (fee >= 0 AND (tendered IS NULL OR (collection = 'cash' AND tendered >= 0)));
+      END $$`)
+      const money = () => db.$queryRaw`SELECT method::text, count(*)::int AS n, sum(amount)::text AS total FROM "Payment" GROUP BY 1 ORDER BY 1`
+      const paid = await money()
       await sql('DROP TABLE "CashRequest"')
       await sql('ALTER TABLE "Payment" DROP COLUMN "replacesId"')
       await sql('DROP TABLE "CourierAction", "OrderDraft", "MenuShortcut"')
@@ -196,6 +218,8 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await db.$disconnect()
       await reply(await restore(older.name), 200)
       assert.equal(await db.station.count(), 6, "the missing table was created")
+      assert.deepEqual(await money(), paid, "the copy's payments keep their methods and totals")
+      assert.deepEqual((await db.paymentMethod.findMany({ where: { active: true }, orderBy: { position: "asc" } })).map(m => m.id), ["cash", "pix", "card"])
       staff = await login(manager.login, secret, device)
     })
 

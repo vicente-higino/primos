@@ -41,7 +41,7 @@ export function detailsIssue(details: OrderDetails, original: Destination | null
   if (typeof customer !== "string" || !customer.trim() || customer.length > 160) return "Confira o nome ou identificação."
   if (typeof phone !== "string" || (phone && (!/^[+()\d -]{8,24}$/.test(phone) || phone.replace(/\D/g,"").length < 8)))
     return "Confira o telefone."
-  if (method !== null && method !== "cash" && method !== "pix" && method !== "card") return "Confira a forma de pagamento."
+  if (method !== null && (typeof method !== "string" || !method)) return "Confira a forma de pagamento."
   if (!original) return delivery === undefined ? "" : "Pedido sem entrega."
   if (!delivery) return "Preencha os dados da entrega."
   const issue = deliveryIssue(delivery, subtotal)

@@ -19,11 +19,13 @@ const delivered = (number, collection, total, state = "delivered") => ({
 })
 const orders = [delivered(21, "cash", 40), delivered(22, "pix", 30), delivered(23, "card", 25), delivered(24, "cash", 50, "dispatched")]
 // Settled earlier in the shift: two by Ana, one reversed, and a counter sale. Order "old" is not in the live list.
-const receipt = (id, orderId, method, amount, courier, reversal = null) => ({ id, orderId, number: String(id), method, amount, tendered: amount, courier,
+const names = { cash: "Dinheiro", pix: "Pix", card: "Cartão" }
+const receipt = (id, orderId, method, amount, courier, reversal = null) => ({ id, orderId, number: String(id), method, methodName: names[method], amount, tendered: amount, courier,
   recordedBy: "caixa", refunded: false, completed: true, paidAt: new Date(clock).toISOString(), reversal })
 const receipts = [receipt(11, "old", "cash", 42.5, "Ana Teste"), receipt(12, "old2", "pix", 18, "Ana Teste"),
   receipt(13, "old3", "card", 9, "Ana Teste", { actor: "gerente", reason: "Teste", at: new Date(clock).toISOString() }), receipt(14, "old4", "cash", 12)]
-const drawer = { id: 7, openedBy: "caixa", openedAt: new Date(clock).toISOString(), opening: 100, totals: { cash: 0, pix: 0, card: 0 },
+const drawer = { id: 7, openedBy: "caixa", openedAt: new Date(clock).toISOString(), opening: 100, totals: { cash: 0, pix: 0, card: 0 }, repaid: 0,
+  methods: Object.keys(names).map(method => ({ method, name: names[method], category: method, amount: 0, count: 0 })),
   expected: 100, refunds: [], receipts, correctionCount: 0, movements: [], deposits: 0, withdrawals: 0, closedAt: null, closedBy: null, counted: null, difference: null }
 window.drawer = drawer
 // ?operator: may run their own drawer but not see every shift.
@@ -33,7 +35,7 @@ const staff = { login: "caixa", role: { id: 1, name: "Gerente" },
 // ?counter: a counter sale whose payment comes back in the live list, as after a reload of the snapshot.
 const query = new URLSearchParams(location.search)
 const sale = { ...fixture[0], id: "c30", number: "30", customer: "Cliente 30", orderType: "Pickup", status: "ready", paid: false, total: 12, revision: 0 }
-const paidSale = { ...sale, paid: true, receipt: { id: 30, method: "pix", remaining: 12 } }
+const paidSale = { ...sale, paid: true, receipt: { id: 30, method: "pix", name: "Pix", remaining: 12 } }
 function Caixa() {
   const [paid, setPaid] = useState(false)
   useEffect(() => {

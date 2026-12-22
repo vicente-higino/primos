@@ -9,6 +9,7 @@ const street = z.object({ street: text(240), city: text(120), district: text(120
 const delivery = z.object({
   phone: text(24), address: text(500), reference: text(160), fee: text(20), minutes: z.number().min(0).max(100_000),
   collection: z.union([method, z.literal("prepaid")]), tendered: text(20), paid: method.optional(),
+  paidTerminal: text(40).optional(), paidConfirmed: z.boolean().optional(),
   manualFee: z.boolean().optional(), areaId: text(100).optional(), areaVersion: version.optional(), point: point.optional(),
   draft: z.object({ text: text(500), number: text(40), extra: text(160), match: street.optional(), cep: text(20).optional(),
     pending: z.enum(["reverse", "number"]).optional(), review: text(200).optional(), label: text(100).optional(), correctionLabel: text(100).optional() }).optional(),

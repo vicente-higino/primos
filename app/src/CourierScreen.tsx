@@ -1,7 +1,8 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { cents, methods } from "./cash"
+import { cents } from "./cash"
+import { usePayments } from "./usePayments"
 import { states, type Delivery } from "./delivery"
 import type { RestaurantOrder } from "./domain"
 import { useLive } from "./live"
@@ -26,10 +27,11 @@ const tones: Partial<Record<Delivery["state"], string>> = { dispatched: "bg-info
 
 /** What the courier collects at the door, and the change to hand back. */
 function Collect({ order }: { order: Job }) {
+  const { methodName } = usePayments()
   const job = order.delivery
   if (job.collection === "prepaid") return <p className="m-0 rounded-md bg-chip px-3 py-2.5 text-[1.1rem] font-bold text-ok">Já pago</p>
   return <div className="grid gap-1 rounded-md bg-chip px-3 py-2.5">
-    <p className="m-0 text-[1.25rem]"><b>Cobrar {money(order.total)}</b> · {methods[job.collection]}</p>
+    <p className="m-0 text-[1.25rem]"><b>Cobrar {money(order.total)}</b> · {methodName(job.collection)}</p>
     {job.tendered !== null && <p className="m-0">Paga com {money(job.tendered)} · <b>Troco {money(job.tendered - order.total)}</b></p>}
     {!!job.changeFloat && <p className="m-0 text-muted">Troco levado {money(job.changeFloat)}</p>}
   </div>
@@ -81,6 +83,7 @@ function Steps({ steps, send }: { steps: ShownStep[]; send: () => Promise<void> 
 
 function Stop({ order, steps, seenAt, record, clock }: { order: Job; steps: ShownStep[]; seenAt?: number; record: (step: NewStep) => Promise<void>; clock: number }) {
   const job = order.delivery
+  const { methodName } = usePayments()
   // The badge keeps what the server last said. A step it has not confirmed shows apart from it.
   const next = afterSteps(job, steps.filter(step => !step.stranded), seenAt)
   const step = steps.find(({ id }) => id === next.step?.id)
@@ -130,7 +133,7 @@ function Stop({ order, steps, seenAt, record, clock }: { order: Job; steps: Show
           reasons={mode === "fail" ? failReasons : returnReasons} value={reason} change={setReason} />
           : job.collection === "cash" ? <Field label="Dinheiro recebido (R$)" required value={amount} autoFocus input={{ inputMode: "decimal", enterKeyHint: "done" }}
             onChange={e => setAmount(e.target.value)} error={change < 0} hint={change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."} />
-          : <p className="m-0 text-[1.1rem] font-bold">{job.collection === "prepaid" ? "Entregue ao cliente?" : "Recebeu " + money(order.total) + " em " + methods[job.collection] + "?"}</p>}
+          : <p className="m-0 text-[1.1rem] font-bold">{job.collection === "prepaid" ? "Entregue ao cliente?" : "Recebeu " + money(order.total) + " em " + methodName(job.collection) + "?"}</p>}
         <div className="grid grid-cols-2 gap-3">
           <Button type="button" onClick={() => { setMode(undefined); setError("") }}>Voltar</Button>
           <Button type="submit" variant="contained" color={mode === "fail" ? "error" : "primary"}

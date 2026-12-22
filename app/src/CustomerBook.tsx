@@ -4,6 +4,8 @@ import { customerOrders, request } from "./api"
 import { TicketLine } from "./Ingredients"
 import { type Address, type Customer, type ProfileInput, type SearchResult, profileIssue, savedAddress } from "./customers"
 import type { RestaurantOrder } from "./domain"
+import { CreditDetails } from "./CreditPanel"
+import { permissions } from "./staff"
 import SearchField from "./SearchField"
 import { menuLabel, money, typeLabels } from "./ticketLabels"
 import Button from "@mui/material/Button"
@@ -22,7 +24,9 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
   select: (customer: Customer, address?: Address, order?: RestaurantOrder) => void
   initial?: Customer; seed: ProfileInput
 }) {
-  const { online } = useLive()
+  const { online, staff, terminal } = useLive()
+  const access = staff && permissions(staff)
+  const credit = access && terminal !== "Delivery" && (access["credit.view"] || access["credit.manage"])
   const [query, setQuery] = useState(initial?.phone ?? seed.phone)
   const [offset, setOffset] = useState(0)
   const [refresh, setRefresh] = useState(0)
@@ -127,6 +131,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
         </div>
         <SavedAddresses title="Endereço para entrega" addresses={current.addresses} selected={(_,i) => i === index} choose={(_,i) => { setIndex(i); setPicked(true) }} />
         {!current.addresses.length && <p>Nenhum endereço salvo.</p>}
+        {credit && <details><summary className={summaryClass}>Fiado</summary><CreditDetails key={current.id} customerId={current.id!} name={current.name} /></details>}
         <h3 className="m-0">Pedidos anteriores{loaded?.id === current.id && ` (${history.length === 30 ? "últimos 30" : history.length})`}</h3>
         {loaded?.id !== current.id ? <p role="status">Carregando pedidos…</p> : !history.length && <p>Nenhum pedido vinculado.</p>}
         {history.map(o => <div key={o.id} className="flex flex-wrap items-start justify-between gap-x-3 border-0 border-t border-solid border-rule pt-3">

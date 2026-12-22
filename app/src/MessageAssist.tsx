@@ -1,7 +1,7 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import { ApiError, request } from "./api"
-import { methods } from "./cash"
+import { usePayments } from "./usePayments"
 import type { CartPreview, CheckoutIntent } from "./guide"
 import { money } from "./ticketLabels"
 import type { Menu } from "./catalog"
@@ -44,6 +44,7 @@ type Props = {
 }
 
 export default function MessageAssist({ canRecover, checkout, applyAi, alreadyApplied, saveError, conversationId, version, source, menu, existing, disabled, canAsk, close, transfer, ask, addLines, newId }: Props) {
+  const { methodName } = usePayments()
   const [proposal, setProposal] = useState<Proposal>()
   const [analysis, setAnalysis] = useState<Analysis>()
   const [busy, setBusy] = useState(false)
@@ -121,7 +122,7 @@ export default function MessageAssist({ canRecover, checkout, applyAi, alreadyAp
             "Repita os itens após conferir a identidade e os preços atuais."}</p>}
           {intent.type && <p>{intent.type === "Pickup" ? "Retirada" : "Entrega"}{intent.saved && " · confirmar endereço salvo"}</p>}
           {intent.address && <p>{intent.address}</p>}
-          {intent.method && <p>Pagamento · {methods[intent.method]}</p>}
+          {intent.method && <p>Pagamento · {methodName(intent.method)}</p>}
           <Button variant="contained" disabled={disabled || (intent.repeat && !!existing)}
             onClick={() => checkout(intent)}>Revisar no pedido guiado</Button>
         </> : analysis?.preview ? <>

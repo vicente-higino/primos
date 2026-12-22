@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { request } from "./api"
+import { ApiError, request } from "./api"
 
 /**
  * One report by address. The last result stays while the next loads, so the page keeps its place;
@@ -8,6 +8,8 @@ import { request } from "./api"
 export function useReport<T>(path: string, enabled: boolean, refresh: number, live?: unknown) {
   const [result, setResult] = useState<{ path: string; data: T }>()
   const [failure, setFailure] = useState("")
+  // Why the server refused, when it said so in words for the operator.
+  const [problem, setProblem] = useState("")
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
@@ -15,8 +17,12 @@ export function useReport<T>(path: string, enabled: boolean, refresh: number, li
       if (controller.signal.aborted) return
       setResult({ path, data })
       setFailure("")
-    }).catch(() => { if (!controller.signal.aborted) setFailure(path) })
+    }).catch(reason => {
+      if (controller.signal.aborted) return
+      setFailure(path)
+      setProblem(reason instanceof ApiError && reason.status === 409 ? reason.message : "")
+    })
     return () => controller.abort()
   }, [path, enabled, refresh, live])
-  return { data: result?.data, current: result?.path === path, failed: failure === path }
+  return { data: result?.data, current: result?.path === path, failed: failure === path, problem }
 }

@@ -1,7 +1,7 @@
 // The boundary with iFood. Only adapters know the provider's own formats, addresses and credentials.
 import { z } from "zod"
 import type { UpdateKind } from "../../src/marketplace.ts"
-import { method, point } from "../http/common.ts"
+import { point } from "../http/common.ts"
 
 /** `data` is the dispute of DISPUTE and DISPUTE_SETTLED events, still unchecked. */
 export type ProviderEvent = { id: string; code: string; orderId: string; data?: unknown }
@@ -45,7 +45,8 @@ export const marketDetails = z.object({
   serviceCents: units,
   discounts: z.array(z.object({ cents: units, sponsor: z.enum(["iFood", "Loja"]) })).max(20),
   totalCents: units,
-  payment: z.object({ online: z.boolean(), method, brand: text(40).optional(), changeForCents: units.optional() }),
+  // iFood's own words. Each one is also the ID of the method that receives it here.
+  payment: z.object({ online: z.boolean(), method: z.enum(["pix", "cash", "card"]), brand: text(40).optional(), changeForCents: units.optional() }),
 }).refine(o => (o.type === "Delivery") === !!o.delivery, "delivery")
   // The amount to collect depends on these figures agreeing, so a mismatch needs a person.
   .refine(o => o.subtotalCents + o.serviceCents + (o.delivery?.feeCents ?? 0)

@@ -3,7 +3,7 @@ import type { Terminal } from "./terminals.ts"
 
 export type Employee = {
   login: string
-  role: { id: number; name: string }
+  role: { id: number; name: string; system?: boolean }
   /** Resolved by the server from the employee's current role on every request. */
   permissions: Permission[]
 }

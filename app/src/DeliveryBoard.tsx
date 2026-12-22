@@ -9,7 +9,8 @@ import { LocalMap } from "./LocalMap"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { useEffect, useState } from "react"
-import { amountDue, cents, methods, unusualChange } from "./cash"
+import { amountDue, cents, unusualChange } from "./cash"
+import { usePayments } from "./usePayments"
 import { courierLogins, deliveryCommand } from "./api"
 import { byNextStep, courierSettlement, departedAt, nextStep, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
@@ -96,6 +97,7 @@ function LoginForm({ courier, online, busy, save, close }: { courier: Courier; o
 
 function CourierRow({ courier, jobs, manage, online, receive, here }: { courier: Courier; jobs: Job[]; manage: boolean; online: boolean; receive?: (id: string) => void; here?: boolean }) {
   const { busy, error, save } = useDispatch()
+  const { config } = usePayments()
   const [renaming, setRenaming] = useState(false)
   const [pricing, setPricing] = useState(false)
   const [linking, setLinking] = useState(false)
@@ -116,9 +118,9 @@ function CourierRow({ courier, jobs, manage, online, receive, here }: { courier:
       <p className="mt-1 text-muted">Hoje · {today.length} {today.length === 1 ? "entrega" : "entregas"}{earned > 0 && <> · a pagar <b>{money(earned / 100)}</b></>}</p>
       {floats > 0 && <p className="mt-1 text-muted">Troco levado · <b>{money(floats / 100)}</b></p>}
     </div>
-    <div>{(["cash", "pix", "card"] as const).map(method => {
-      const total = pending.filter(o => o.delivery.collection === method).reduce((sum, o) => sum + Math.round(o.total * 100), 0)
-      return total > 0 && <p className="mt-1 text-muted" key={method}>{methods[method]} · <b>{money(total / 100)}</b></p>
+    <div>{config.methods.map(({ id, name }) => {
+      const total = pending.filter(o => o.delivery.collection === id).reduce((sum, o) => sum + Math.round(amountDue(o) * 100), 0)
+      return total > 0 && <p className="mt-1 text-muted" key={id}>{name} · <b>{money(total / 100)}</b></p>
     })}</div>
     {(manage || receive) && <div className="grid gap-2 max-[900px]:col-span-full">
       {receive && pending.length > 0 && <Button variant="contained" color="primary" onClick={() => receive(courierSettlement(pending, courier.id)[0].id)}>
@@ -222,6 +224,7 @@ function DispatchControls({ order, couriers, online, receive, here, access, corr
   const dispatcher = access["delivery.dispatch"]
   const job = order.delivery
   const { busy, error, save } = useDispatch()
+  const { methodName } = usePayments()
   const [selected, setSelected] = useState("")
   const [mode, setMode] = useState<"fail" | "deliver" | "return">()
   const [reason, setReason] = useState("")
@@ -266,7 +269,7 @@ function DispatchControls({ order, couriers, online, receive, here, access, corr
           reasons={mode === "fail" ? failReasons : returnReasons} value={reason} change={setReason} />
         : job.collection === "cash" ? <Field className="w-full" label="Dinheiro recebido (R$)" required value={amount} input={{ inputMode: "decimal" }}
           onChange={e => setAmount(e.target.value)} error={change < 0 || unusual} hint={change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."} />
-        : <p className="w-full">{job.collection === "prepaid" ? "Confirmar entrega e finalizar pedido?" : "Confira o pagamento em " + methods[job.collection] + " com o motoboy."}</p>}
+        : <p className="w-full">{job.collection === "prepaid" ? "Confirmar entrega e finalizar pedido?" : "Confira o pagamento em " + methodName(job.collection) + " com o motoboy."}</p>}
       {mode === "deliver" && job.collection === "cash" && unusual && <label className="flex min-h-12 w-full cursor-pointer items-center gap-1 font-semibold text-danger">
         <Checkbox color="error" checked={checked === amount} onChange={e => setChecked(e.target.checked ? amount : "")} />
         Troco alto. Confirmo {money((cents(amount) ?? 0) / 100)} recebidos em dinheiro.
@@ -289,6 +292,7 @@ function DispatchControls({ order, couriers, online, receive, here, access, corr
 
 function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: number; picked?: boolean; toggle?: () => void }) {
   const { stationName } = useStations()
+  const { methodName } = usePayments()
   const { order, couriers } = props
   const job = order.delivery
   const name = (id: number | null) => couriers.find(c => c.id === id)?.name
@@ -312,9 +316,9 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
       <b>{states[job.state]}{job.courierId && " · " + name(job.courierId)}</b>
       {left && <p>{gone > 0 ? `Saiu (${gone}\u00a0min)` : "Saiu"}</p>}
       <p>{waiting.length ? "Aguarda " + waiting.join(", ") : "Pedido pronto"}</p>
-      <p><strong>{money(order.total)}</strong> · {order.onlinePaid ? "Pago no iFood" : order.paid ? "Pago" : order.status === "completed" ? order.receipt ? "Recebido " + money(order.receipt.remaining) : "Estornado"
+      <p><strong>{money(order.total)}</strong> · {order.onlinePaid ? "Pago no iFood" : order.paid ? order.receipt || !order.courtesy ? "Pago" : "Cortesia" : order.status === "completed" ? order.receipt ? "Recebido " + money(order.receipt.remaining) : "Estornado"
         : order.receipt ? "Saldo antes da saída · " + money(amountDue(order))
-        : job.collection === "prepaid" ? "Pagar antes da saída" : methods[job.collection] + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>
+        : job.collection === "prepaid" ? "Pagar antes da saída" : methodName(job.collection) + (job.state === "delivered" ? " · Acerto pendente" : " na entrega")}</p>
       {job.tendered !== null && <p>{job.state === "delivered" ? "Recebido" : "Receber"} {money(job.tendered)} · Troco {money(job.tendered - order.total)}</p>}
       {!!job.changeFloat && <p>Troco levado {money(job.changeFloat)}</p>}
       <details className="mt-2 [&_p]:text-[.92rem]"><summary className={summaryClass}>Histórico da entrega</summary>

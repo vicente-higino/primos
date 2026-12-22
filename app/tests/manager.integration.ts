@@ -13,10 +13,10 @@ test("daily sales use the local receipt day, ignore reversals and retain centavo
       assert.equal(zone.zone, "UTC")
       // Shadow only this connection's payment source. Never insert into the restaurant ledger.
       await tx.$executeRaw`CREATE TEMP TABLE "Payment" (
-        id serial, method text, amount numeric(14,2), "paidAt" timestamptz, "reversedAt" timestamptz
+        id serial, method text, amount numeric(14,2), "paidAt" timestamptz, "reversedAt" timestamptz, "customerId" int, fee numeric(14,2)
       ) ON COMMIT DROP`
       await tx.$executeRaw`CREATE TEMP TABLE "OrderCorrection" (
-        "paymentId" int, method text, refund numeric(14,2), "createdAt" timestamptz
+        "paymentId" int, method text, refund numeric(14,2), "createdAt" timestamptz, "feeRefund" numeric(14,2)
       ) ON COMMIT DROP`
       const empty = await dailySales(tx)
       assert.equal(empty.total, 0)
@@ -32,7 +32,7 @@ test("daily sales use the local receipt day, ignore reversals and retain centavo
         (1, 'cash', 1.25, ${midnight}), (2, 'pix', 8, ${midnight}::timestamptz - interval '1 ms')`
       assert.deepEqual(await dailySales(tx), {
         day: empty.day, total: 18.75,
-        sales: { cash: { amount: 8.70, count: 1 }, pix: { amount: 10.05, count: 2 }, card: { amount: 0, count: 0 } },
+        sales: { cash: { name: "Dinheiro", amount: 8.70, count: 1 }, pix: { name: "Pix", amount: 10.05, count: 2 }, card: { name: "Cartão", amount: 0, count: 0 } },
       })
       await tx.$executeRaw`ALTER TABLE pg_temp."Payment" ADD COLUMN "orderId" text DEFAULT 'one'`
       await tx.$executeRaw`CREATE TEMP TABLE "StockMovement" (
@@ -49,7 +49,7 @@ test("daily sales use the local receipt day, ignore reversals and retain centavo
       await tx.$executeRaw`INSERT INTO pg_temp."DeliveryEvent" VALUES
         ('one', 'assigned', ${midnight}), ('one', 'delivered', ${midnight}), ('two', 'delivered', ${midnight})`
       const { days } = await financeReport(empty.day, empty.day, tx)
-      assert.deepEqual(days, [{ day: empty.day, gross: 2000, refunds: 125, cash: 870, pix: 1005, card: 0,
+      assert.deepEqual(days, [{ day: empty.day, gross: 2000, refunds: 125, methods: { cash: 870, pix: 1005 }, credit: 0, repaid: 0, courtesies: 0, fees: 0, unknownFees: 2,
         receipts: 3, ingredients: 156, waste: 102, couriers: 505, withoutStock: 0, uncosted: 1, unrated: 1 }])
       assert.equal(contribution(sumDays(days)), 1112)
       const yesterday = new Date(+midnight - 86400000).toISOString().slice(0, 10)
@@ -57,7 +57,7 @@ test("daily sales use the local receipt day, ignore reversals and retain centavo
       assert.equal(period.days[1].withoutStock, 0)
       assert.equal(period.days[1].waste, 900)
       assert.equal(sumDays(period.days).refunds, 925)
-      assert.equal(sumDays(period.days).pix, 50205)
+      assert.equal(sumDays(period.days).methods.pix, 50205)
       // Peak hours cut the day at the same local midnight, for creation and for payment.
       await tx.$executeRaw`CREATE TEMP TABLE "Order" (id text, "createdAt" timestamptz, "canceledAt" timestamptz, "onlinePaid" boolean,
         total numeric(14,2), source text, "orderType" text) ON COMMIT DROP`

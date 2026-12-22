@@ -3,7 +3,8 @@ import { takeover } from "./ai/recovery.ts"
 import { randomUUID } from "node:crypto"
 import { Prisma, type Conversation } from "../../generated/prisma/client.ts"
 import { locate } from "../../src/areas.ts"
-import { methods } from "../../src/cash.ts"
+import { fits, plannable } from "../../src/payments.ts"
+import { paymentConfig } from "../payments/config.ts"
 import { phoneKey, type Address } from "../../src/customers.ts"
 import type { NewRestaurantOrder } from "../../src/domain.ts"
 import type { Guide, GuideCart } from "../../src/guide.ts"
@@ -23,6 +24,8 @@ function conflict(message = "A conversa mudou. Confira o pedido novamente."): ne
 
 export async function quote(tx: Tx, chat: Conversation, cart: GuideCart) {
   if (!cart.lines.length || !cart.method) throw new InputError("Escolha os itens e a forma de pagamento.")
+  const method = plannable((await paymentConfig(tx)).methods).find(m => m.id === cart.method)
+  if (!method?.active || !fits(method, { source: "WhatsApp", orderType: cart.type })) throw new InputError("Forma de pagamento indisponível. Escolha outra.")
   const phone = phoneKey(chat.phone)
   const profile = await tx.customer.findUnique({ where: { phone } })
   if (profile?.version !== cart.customerVersion) conflict("Cadastro alterado. Reabra a conversa e confira os dados.")
@@ -61,7 +64,7 @@ export async function quote(tx: Tx, chat: Conversation, cart: GuideCart) {
     priced.total = delivery.fee.plus(priced.total).toNumber()
     lines.push("Entrega · " + [cart.address, cart.reference, delivery.areaName, money(delivery.fee.toNumber())].filter(Boolean).join(" · "))
   } else lines.push("Retirada na loja")
-  lines.push("Pagamento · " + methods[cart.method] + " · Total " + money(priced.total))
+  lines.push("Pagamento · " + method.name + " · Total " + money(priced.total))
   return { order: priced, summary: lines.join("\n") }
 }
 

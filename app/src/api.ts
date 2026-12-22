@@ -7,6 +7,7 @@ import type { Terminal } from "./terminals"
 import type { ConflictCode, Courier, CourierStep, DeliveryCommand, DispatchState } from "./delivery"
 import type { ManagerData, ManagementCommand } from "./manager"
 import type { Drawer } from "./cash"
+import type { PaymentConfig } from "./payments"
 import type { Employee } from "./staff"
 import type { DraftSummary, OpenedDraft, SavedSale, SaveResult } from "./drafts"
 import type { MenuShortcuts, ShortcutCommand } from "./shortcuts"
@@ -166,6 +167,8 @@ export type QueueSnapshot = {
   couriers: Courier[]; terminal: Terminal | null; notices: QueueNotice[]; lowStock: number; plan?: DeliveryPlan
   /** Minutes of open work per station, for the deadline preview. Absent on station screens and without orders.create. */
   load?: KitchenLoad
+  /** Payment methods in force, for every screen that shows or receives money. */
+  payments?: PaymentConfig
   /** iFood orders waiting for staff; general screens only. */
   marketplace?: MarketSummary
   /** This phone's registration; courier screen only. */

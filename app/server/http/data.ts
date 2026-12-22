@@ -8,6 +8,7 @@ import { financialDate, validPeriod } from "../../src/finance.ts"
 import { backupPath, createBackup, importBackup, listBackups } from "../backups.ts"
 import { db } from "../db.ts"
 import { exportCsv, importCustomers } from "../exports.ts"
+import { refuseWhileCounting } from "../cash.ts"
 import { isEncrypted, outsideView, removeOutside, sendOutside, setOutside, unlockUpload } from "../outside.ts"
 import { dailyFailed, exclusive, previewRestore, restoreBackup, type Workers } from "../restore.ts"
 import { importFrom, previewParts } from "../partial.ts"
@@ -132,7 +133,8 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
   app.get("/api/data/export", async c => {
     const by = localOperator(c)
     const { name, from, to } = parse(exportInput, c.req.query(), "Escolha até 366 dias, sem datas futuras.")
-    const csv = await exportCsv(name, from, to)
+    if (name !== "customers" && name !== "menu" && name !== "stock") await refuseWhileCounting(c.var.staff!, to)
+    const csv = await exportCsv(name, from, to, c.var.access!["payments.fees"])
     await audit(by, "Planilha exportada", exportsList[name].label, exportsList[name].period ? from + " a " + to : "")
     return c.body(csv, 200, { "content-type": "text/csv; charset=utf-8" })
   })

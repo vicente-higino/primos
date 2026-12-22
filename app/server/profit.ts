@@ -8,7 +8,7 @@ import { share, type ProductReport, type ProductSales } from "../src/analysis.ts
 import { currentMenu } from "./menu.ts"
 
 type Tx = Prisma.TransactionClient
-type Sale = { id: string; paid: number; refunded: number }
+type Sale = { id: string; paid: number; refunded: number; courtesy: number; processing: number; unknownFees: number }
 type Used = { orderId: string; ingredientId: number; cost: number; uncosted: boolean }
 const cents = (value: Prisma.Decimal) => Math.round(value.toNumber() * 100)
 const batchSize = 300
@@ -100,24 +100,33 @@ async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
         (${to}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo' AS hi
     ), receipts AS (
       SELECT p."orderId", max(p."paidAt") AS at, sum(p.amount) AS paid,
-        sum(coalesce((SELECT sum(c.refund) FROM "OrderCorrection" c WHERE c."paymentId" = p.id), 0)) AS refunded
+        sum(coalesce((SELECT sum(c.refund) FROM "OrderCorrection" c WHERE c."paymentId" = p.id), 0)) AS refunded,
+        sum(coalesce(p.fee, 0) - coalesce((SELECT sum(c."feeRefund") FROM "OrderCorrection" c WHERE c."paymentId" = p.id), 0)) AS processing,
+        count(*) FILTER (WHERE p.fee IS NULL AND p.category NOT IN ('cash', 'customerCredit')) AS unknown
       FROM "Payment" p
       WHERE p."reversedAt" IS NULL AND p."orderId" IN
         (SELECT q."orderId" FROM "Payment" q, bounds WHERE q."reversedAt" IS NULL AND q."paidAt" >= lo AND q."paidAt" < hi)
       GROUP BY p."orderId"
-    )
-    SELECT o.id, round(r.paid * 100)::float8 AS paid, round(r.refunded * 100)::float8 AS refunded, r.paid >= o.total AS complete,
+    ), gifts AS (SELECT "orderId", sum(amount) AS amount FROM "Courtesy" WHERE "revokedAt" IS NULL GROUP BY 1)
+    SELECT o.id, round(coalesce(g.amount, 0) * 100)::float8 AS courtesy, round(r.processing * 100)::float8 AS processing, r.unknown::int AS "unknownFees", round(r.paid * 100)::float8 AS paid, round(r.refunded * 100)::float8 AS refunded, r.paid + coalesce(g.amount, 0) >= o.total AS complete,
       o."canceledAt" IS NOT NULL AS canceled
-    FROM receipts r JOIN "Order" o ON o.id = r."orderId", bounds
+    FROM receipts r JOIN "Order" o ON o.id = r."orderId" LEFT JOIN gifts g ON g."orderId" = o.id, bounds
     WHERE r.at >= lo AND r.at < hi ORDER BY r.at, o.id`
   const [online] = await tx.$queryRaw<{ orders: number; total: number }[]>`
     SELECT count(*)::int AS orders, round(coalesce(sum(total), 0) * 100)::float8 AS total FROM "Order"
     WHERE "onlinePaid" AND "canceledAt" IS NULL
       AND "createdAt" >= ${from}::date::timestamp AT TIME ZONE 'America/Sao_Paulo'
       AND "createdAt" < (${to}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`
+  // Given away whole, so without a receipt: outside the products, by the day of the gift.
+  const [free] = await tx.$queryRaw<{ orders: number; total: number }[]>`
+    SELECT count(DISTINCT c."orderId")::int AS orders, round(coalesce(sum(c.amount), 0) * 100)::float8 AS total FROM "Courtesy" c
+    WHERE c."revokedAt" IS NULL AND NOT EXISTS (SELECT FROM "Payment" p WHERE p."orderId" = c."orderId" AND p."reversedAt" IS NULL)
+      AND c."createdAt" >= ${from}::date::timestamp AT TIME ZONE 'America/Sao_Paulo'
+      AND c."createdAt" < (${to}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`
   const sales = found.filter(sale => sale.complete)
   const report: ProductReport = { from, to, products: [], orders: sales.length, received: 0, refunded: 0, fees: 0,
-    unpriced: { orders: 0, total: 0 }, looseCost: 0, partial: found.filter(sale => !sale.complete && !sale.canceled).length, online }
+    unpriced: { orders: 0, total: 0 }, looseCost: 0, partial: found.filter(sale => !sale.complete && !sale.canceled).length, online, free,
+    processing: { total: sales.reduce((sum, sale) => sum + sale.processing, 0), unknown: sales.reduce((sum, sale) => sum + sale.unknownFees, 0) } }
 
   const ingredients = await tx.ingredient.findMany({ select: { id: true, key: true, unitCost: true, mergedIntoId: true } })
   const byId = new Map(ingredients.map(row => [row.id, row]))
@@ -152,14 +161,14 @@ async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
     const usedBy = new Map<string, Used[]>()
     for (const row of movements) usedBy.set(row.orderId, [...usedBy.get(row.orderId) ?? [], row])
 
-    for (const { id, paid, refunded } of batch) {
+    for (const { id, paid, refunded, courtesy } of batch) {
       const order = orders.get(id)!
       const total = cents(order.total)
       const canceled = !!order.canceledAt
       report.received += paid
       report.refunded += refunded
       // An order edited down refunds the items it lost. They are off the order, so only what is missing from the current total counts.
-      const reversal = Math.max(0, total - (paid - refunded))
+      const reversal = Math.max(0, total - courtesy - (paid - refunded))
       const market = order.marketplace?.details ? marketValues(order, order.marketplace.details as unknown as MarketDetails) : null
       const fees = market ? market.fees : order.delivery ? cents(order.delivery.fee) : 0
       const priced = market ?? lineValues(order, total - fees, versionsOf(order), menus)
@@ -168,9 +177,11 @@ async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
         report.unpriced.total += total - reversal
         continue
       }
-      report.fees += fees
       const { values, approximate } = priced
-      const discounts = share(market?.discount ?? 0, values)
+      // A partial Cortesia comes off the items like a discount, and off the delivery fee once they are free.
+      const gift = Math.min(courtesy, values.reduce((a, b) => a + b, 0))
+      report.fees += fees - (courtesy - gift)
+      const discounts = share((market?.discount ?? 0) + gift, values)
       // A refund names no item, so it is shared by value, the fee included.
       const reversals = share(reversal, [...values.map((value, i) => Math.max(0, value - discounts[i])), fees])
       report.fees -= reversals.at(-1)!

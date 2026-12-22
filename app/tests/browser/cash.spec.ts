@@ -133,7 +133,7 @@ test("Closed shifts print the closing summary and older receipts", async ({ page
   const lines = [{ id: "l1", name: "X-Teste", quantity: 2, stations: ["Grill"] }]
   await page.route("**/api/cash/receipts/*/items", route => route.fulfill({ json: { demo: false, lines, order: { id: "old4", number: "14", source: "Counter",
     orderType: "Pickup", customer: "", status: "completed", paid: true, total: 12, revision: 0, lines, stationTasks: [], createdAt: new Date().toISOString(),
-    promisedAt: new Date().toISOString(), receipt: { id: 14, method: "cash", remaining: 12 } } } }))
+    promisedAt: new Date().toISOString(), receipt: { id: 14, method: "cash", name: "Dinheiro", remaining: 12 } } } }))
   await activate(page.getByRole("button", { name: "Histórico de turnos" }))
   await activate(page.getByRole("button", { name: "Imprimir fechamento" }))
   const paper = page.frameLocator('iframe[title="Prévia da impressão"]')
@@ -264,7 +264,7 @@ test("A manager corrects the method of a completed payment without losing it; an
   await expect(dialog.getByRole("alert")).toHaveText("O caixa mudou.")
   await activate(confirm)
   await expect(page.getByText("Pagamento corrigido · #12 · Pix → Dinheiro · R$ 18,00")).toBeVisible()
-  expect(sent.at(-1)).toEqual({ action: "replace", shiftId: 7, correctionCount: 0, paymentId: 12, method: "cash", tendered: "18,00", reason: "Era dinheiro", requestId })
+  expect(sent.at(-1)).toEqual({ action: "replace", shiftId: 7, correctionCount: 0, paymentId: 12, method: "cash", methodVersion: 0, tendered: "18,00", reason: "Era dinheiro", requestId })
 
   await page.goto("/tests/browser/cash.html?order=&operator")
   await activate(page.getByRole("button", { name: /^#12/ }))

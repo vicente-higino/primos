@@ -24,6 +24,7 @@ export const catalog = {
   "orders.editAny": { area: "orders", label: "Editar qualquer pedido aberto", description: "Alterar pedidos em preparo, prontos ou já pagos." },
   "orders.cancel": { area: "orders", label: "Cancelar pedidos", description: "Retirar pedidos das filas de preparo e entrega.", sensitive: true },
   "orders.refund": { area: "orders", label: "Registrar reembolsos", description: "Registrar devoluções de pedidos pagos.", sensitive: true },
+  "orders.courtesy": { area: "orders", label: "Autorizar cortesias", description: "Dar de graça parte ou todo o valor de um pedido e desfazer cortesias.", sensitive: true },
   "kitchen.view": { area: "kitchen", label: "Ver a cozinha", description: "Painel de todas as estações, sem dados de clientes." },
   "kitchen.advance": { area: "kitchen", label: "Avançar tarefas da cozinha", description: "Iniciar e concluir tarefas pelo painel geral." },
   "ingredients.availability": { area: "kitchen", label: "Marcar ingredientes em falta", description: "Marcar ingredientes como esgotados ou disponíveis, o que bloqueia os produtos que dependem deles." },
@@ -34,9 +35,14 @@ export const catalog = {
   "cash.operate": { area: "cash", label: "Operar o próprio caixa", description: "Abrir, receber e fechar o próprio turno." },
   "cash.allShifts": { area: "cash", label: "Operar todos os caixas", description: "Receber e fechar turnos de outros e ver todo o histórico." },
   "cash.correct": { area: "cash", label: "Corrigir o caixa", description: "Estornar recebimentos e registrar sangrias e suprimentos.", sensitive: true },
+  "credit.view": { area: "cash", label: "Ver contas de fiado", description: "Dívidas, limites e extratos dos clientes. Com acesso ao caixa, receber pagamentos de fiado." },
+  "credit.manage": { area: "cash", label: "Gerenciar fiado", description: "Abrir contas, mudar limites e prazos, bloquear clientes e ajustar dívidas.", sensitive: true },
   "menu.edit": { area: "catalog", label: "Editar o cardápio", description: "Publicar produtos e preços no computador do servidor e fixar combinações em Novo pedido." },
   "stock.manage": { area: "catalog", label: "Gerenciar o estoque", description: "Saldos, compras, fornecedores, contagens e custos." },
   "reports.view": { area: "management", label: "Ver o painel do gerente", description: "Vendas, custos agregados, resultado parcial, situação da operação e turnos fechados." },
+  "payments.manage": { area: "management", label: "Gerenciar formas de pagamento", description: "Formas de pagamento, maquininhas, contas de recebimento, fiado e cortesias.", sensitive: true },
+  "payments.fees": { area: "management", label: "Ver taxas de pagamento", description: "Taxas das operadoras e valores líquidos. Com Gerenciar formas de pagamento, também alterar." },
+  "payments.reconcile": { area: "management", label: "Conciliar recebimentos", description: "Confirmar o que as operadoras depositaram e corrigir conciliações.", sensitive: true },
   "staff.manage": { area: "management", label: "Gerenciar equipe e funções", description: "Criar contas, redefinir senhas e definir o que cada função pode fazer.", sensitive: true },
   "printers.manage": { area: "management", label: "Gerenciar impressoras", description: "Configurar destinos e consultar ou repetir vias com dados de clientes e do caixa.", sensitive: true },
   "settings.manage": { area: "management", label: "Gerenciar integrações", description: "Cadastrar, trocar e remover chaves e limites de serviços externos no computador do servidor.", sensitive: true },
@@ -71,5 +77,5 @@ export function isCourierRole(permissions: readonly Permission[]) {
 
 /** Gestão opens for anyone who can use at least one of its sections. */
 export function canOpenManagement(access: Access) {
-  return access["printers.manage"] || access["settings.manage"] || access["data.manage"] || access["reports.view"] || access["staff.manage"] || access["devices.manage"] || access["stations.manage"] || access["audit.view"]
+  return access["printers.manage"] || access["settings.manage"] || access["data.manage"] || access["reports.view"] || access["payments.manage"] || access["payments.reconcile"] || access["credit.view"] || access["credit.manage"] || access["staff.manage"] || access["devices.manage"] || access["stations.manage"] || access["audit.view"]
 }

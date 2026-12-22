@@ -1,19 +1,21 @@
 import { randomBytes } from "node:crypto"
-import { Prisma, type Method } from "../generated/prisma/client.ts"
+import { Prisma } from "../generated/prisma/client.ts"
 import type { ManagerData } from "../src/manager.ts"
 import { catalog, isCourierRole, isPermission, permissionList, resolvePermissions, type Access, type Permission } from "../src/permissions.ts"
 import { encode } from "./access.ts"
 import { db } from "./db.ts"
+import { paymentConfig } from "./payments/config.ts"
 
 export class ManagementError extends Error {}
 
 type Operator = { login: string; deviceId: string; hash: string }
 
+/** Money and Fiado purchases of today's orders. A Fiado repayment is left out: its purchase was already a sale. */
 export async function dailySales(tx: Prisma.TransactionClient = db) {
-  const rows = await tx.$queryRaw<{ day: string; method: Method | null; total: Prisma.Decimal; count: number }[]>`
+  const rows = await tx.$queryRaw<{ day: string; method: string | null; total: Prisma.Decimal; count: number }[]>`
     WITH local_day AS (SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date AS day),
     ledger AS (
-      SELECT id, method, amount, "paidAt" FROM "Payment" WHERE "reversedAt" IS NULL
+      SELECT id, method, amount, "paidAt" FROM "Payment" WHERE "reversedAt" IS NULL AND "customerId" IS NULL
       UNION ALL
       SELECT NULL, method, -refund, "createdAt" FROM "OrderCorrection" WHERE "paymentId" IS NOT NULL
     )
@@ -21,10 +23,12 @@ export async function dailySales(tx: Prisma.TransactionClient = db) {
     FROM local_day LEFT JOIN ledger p ON p."paidAt" >= (day::timestamp AT TIME ZONE 'America/Sao_Paulo')
       AND p."paidAt" < ((day + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
     GROUP BY day, method`
-  const sales = { cash: { amount: 0, count: 0 }, pix: { amount: 0, count: 0 }, card: { amount: 0, count: 0 } }
+  const config = await paymentConfig(tx)
+  const sales: Record<string, { name: string; amount: number; count: number }> =
+    Object.fromEntries(config.methods.filter(m => m.active || rows.some(row => row.method === m.id)).map(m => [m.id, { name: m.name, amount: 0, count: 0 }]))
   let total = new Prisma.Decimal(0)
   for (const row of rows) {
-    if (row.method) sales[row.method] = { amount: row.total.toNumber(), count: row.count }
+    if (row.method) Object.assign(sales[row.method], { amount: row.total.toNumber(), count: row.count })
     total = total.plus(row.total)
   }
   return { day: rows[0].day, sales, total: total.toNumber() }
@@ -33,9 +37,9 @@ export async function dailySales(tx: Prisma.TransactionClient = db) {
 const holder = { OR: [{ system: true }, { permissions: { has: "staff.manage" } }] } satisfies Prisma.RoleWhereInput
 const label = (list: readonly string[]) => list.map(p => isPermission(p) ? catalog[p].label : p).join(", ")
 
-export async function managerData(operator: Operator, access: Access): Promise<ManagerData> {
+export async function managerData(operator: Operator, access: Access, blind = false): Promise<ManagerData> {
   const [report, accounts, couriers, roles, devices, events] = await Promise.all([
-    access["reports.view"] ? dailySales() : null,
+    access["reports.view"] && !blind ? dailySales() : null,
     access["staff.manage"] ? db.staff.findMany({ orderBy: { login: "asc" },
       select: { login: true, enabled: true, approvalPinHash: true, pinLockedUntil: true,
         role: { select: { id: true, name: true } }, courier: { select: { name: true } } } }) : null,
@@ -52,7 +56,7 @@ export async function managerData(operator: Operator, access: Access): Promise<M
       select: { id: true, actor: true, action: true, target: true, detail: true, createdAt: true } }) : null,
   ])
   return {
-    report,
+    report, blind,
     accounts: accounts?.map(({ approvalPinHash, pinLockedUntil, courier, ...account }) => ({
       ...account, courier: courier?.name ?? null, pin: !!approvalPinHash, pinLocked: !!pinLockedUntil && pinLockedUntil > new Date() })) ?? null,
     couriers,

@@ -37,8 +37,8 @@ const orders = scenario === "just"
   : scenario === "colors"
   ? [late, { ...ready, readyAt: readySince(2) }, { ...late, ...onTime, id: "cooking", number: "996" },
     { ...late, ...onTime, id: "fresh", number: "995", status: "new", stationTasks: [{ station: "Grill", status: "pending" }] }]
-  : [late, { ...ready, paid: scenario === "paid", receipt: scenario === "paid" ? { id: 2, method: "pix", remaining: 40,
-    parts: [{ id: 2, method: "pix", remaining: 10 }, { id: 1, method: "cash", remaining: 30 }] } : undefined }]
+  : [late, { ...ready, paid: scenario === "paid", receipt: scenario === "paid" ? { id: 2, method: "pix", name: "Pix", remaining: 40,
+    parts: [{ id: 2, method: "pix", name: "Pix", remaining: 10 }, { id: 1, method: "cash", name: "Dinheiro", remaining: 30 }] } : undefined }]
 
 // ?scenario=combo: two burgers with their own changes, then an option of the combo itself.
 const comboPart = (component, name, instruction) => ({ station: "Grill", name, amount: 0, unit: "un", component, instruction })

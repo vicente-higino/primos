@@ -4,7 +4,7 @@ import { inboxAccess } from "./messaging.ts"
 import { acceptsOrder } from "../../src/terminals.ts"
 import { ordersChanged } from "../live.ts"
 import { changeOrder, correctOrder, customerOrders, ordersOnDay, saveOrder, searchOrders, stationView } from "../orders.ts"
-import { key, method, money, point, source, station, version } from "./common.ts"
+import { key, method, money, paidWith, point, source, station, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
 import { approve } from "../approval.ts"
@@ -30,7 +30,7 @@ const order = z.object({
   orderType: z.enum(["Dine in", "Pickup", "Delivery"]), status: z.literal("new"),
   createdAt: timestamp, promisedAt: timestamp, total: z.number().nonnegative(), delivery: delivery.optional(),
   remember: z.object({ label: z.string().max(40) }).optional(),
-  payment: z.object({ method, tendered: z.union([money, z.literal("")]) }).optional(),
+  payment: z.object({ ...paidWith, tendered: z.union([money, z.literal("")]) }).optional(),
   lines: z.array(z.object({
     id: z.string().min(1), name: z.string().min(1), productId: z.string().optional(),
     quantity: z.int().min(1).max(1000), stations: z.array(station).min(1), notes: z.string().max(140).optional(),
@@ -51,7 +51,7 @@ const correction = z.discriminatedUnion("action", [
   z.object({ ...snapshot, action: z.literal("refund"), amount: money, approval }),
   z.object({
     ...snapshot, action: z.literal("edit"), order: order.optional(), total: z.number().optional(),
-    cashReceived: money.optional(), details: z.object({
+    cashReceived: money.optional(), terminalId: paidWith.terminalId, methodConfirmed: z.boolean().optional(), details: z.object({
       customer: z.string(), phone: z.string(), method: method.nullable(), delivery: delivery.optional(), notes: orderNote.optional(),
     }).optional(),
   }),

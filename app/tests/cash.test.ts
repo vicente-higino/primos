@@ -40,7 +40,7 @@ test("a reversal retains its receipt but removes the original tender from sales 
   assert.equal(result.correctionCount, 4)
   assert.equal(result.expected.toFixed(2), "50.00")
   assert.equal(result.totals.cash.toNumber(), 0)
-  assert.equal(result.totals.card.toNumber(), 0)
+  assert.equal(result.totals.card, undefined)
   assert.equal(result.totals.pix.toFixed(2), "19.95")
 })
 
@@ -65,7 +65,7 @@ test("refunds affect only their original tender and increment the close guard", 
 
 test("courier totals group settled receipts per courier and method, leaving out reversals and counter receipts", () => {
   const receipt = (id: number, courier: string | undefined, method: "cash" | "pix" | "card", amount: number, reversed = false) => ({
-    id, orderId: "o" + id, number: String(id), courier, method, amount, tendered: amount, recordedBy: "caixa", refunded: false,
+    id, orderId: "o" + id, number: String(id), courier, method, methodName: { cash: "Dinheiro", pix: "Pix", card: "Cartão" }[method], amount, tendered: amount, recordedBy: "caixa", refunded: false,
     completed: true, paidAt: "2026-12-20T20:00:00.000Z", reversal: reversed ? { actor: "gerente", reason: "teste", at: "2026-12-20T21:00:00.000Z" } : null,
   })
   const totals = courierTotals([
@@ -73,7 +73,7 @@ test("courier totals group settled receipts per courier and method, leaving out 
     receipt(4, "Ana", "cash", 0.1), receipt(5, "Bruno", "card", 5, true), receipt(6, undefined, "cash", 99),
   ])
   assert.deepEqual(totals, [
-    { courier: "Bruno", count: 1, total: 4500, methods: { cash: 4500 } },
-    { courier: "Ana", count: 3, total: 3040, methods: { cash: 1020, pix: 2020 } },
+    { courier: "Bruno", count: 1, total: 4500, methods: { cash: { name: "Dinheiro", amount: 4500 } } },
+    { courier: "Ana", count: 3, total: 3040, methods: { cash: { name: "Dinheiro", amount: 1020 }, pix: { name: "Pix", amount: 2020 } } },
   ])
 })

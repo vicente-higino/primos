@@ -46,6 +46,10 @@ export type ProductReport = {
   partial: number
   /** Paid at iFood, with no receipt in the Caixa. By creation date. */
   online: { orders: number; total: number }
+  /** Whole orders given away, by the day of the Cortesia. */
+  free: { orders: number; total: number }
+  /** Provider fees of these receipts, apart from ingredient costs and never shared among products. Null without permission. */
+  processing: { total: number; unknown: number } | null
 }
 
 type Amounts = Pick<ProductSales, "gross" | "discounts" | "reversals" | "recorded" | "estimated" | "missingUnits">

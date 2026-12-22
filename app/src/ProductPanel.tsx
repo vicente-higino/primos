@@ -73,6 +73,7 @@ function Products({ report }: { report: ProductReport }) {
   const excluded = [
     unpriced.orders > 0 && `Sem preço por produto · ${orders(unpriced.orders)}, ${reais(unpriced.total)}`,
     online.orders > 0 && `Pagos no iFood · ${orders(online.orders)}, ${reais(online.total)}`,
+    report.free.orders > 0 && `Cortesias completas · ${orders(report.free.orders)}, ${reais(report.free.total)}`,
     partial > 0 && `Com pagamento incompleto · ${orders(partial)}`,
   ].filter(text => text !== false)
   return <>
@@ -95,6 +96,8 @@ function Products({ report }: { report: ProductReport }) {
           ["Ingredientes, custo na data do consumo", total.recorded], ["Ingredientes, estimado pelo preço atual", total.estimated]] as const)
           .map(([label, value]) => <div key={label} className={managementRow}><span>{label}</span><b>{reais(value)}</b></div>)}
         {looseCost > 0 && <div className={managementRow}><span>Ingredientes de itens retirados, fora dos produtos</span><b>{reais(looseCost)}</b></div>}
+        {report.processing && report.processing.total > 0 && <div className={managementRow}><span>Taxas de pagamento, fora da contribuição</span><b>{reais(report.processing.total)}</b></div>}
+        {report.processing && report.processing.unknown > 0 && <small className="!text-warning">{report.processing.unknown} recebimentos sem taxa cadastrada</small>}
         <small>Não é lucro líquido: só desconta ingredientes. {orders(report.orders)} pela data do pagamento, sem taxas de entrega. Devoluções entram na venda de origem.</small>
       </section>
       <section className={managementPanel + " mt-4"} aria-label="Produtos">
@@ -109,8 +112,8 @@ function Products({ report }: { report: ProductReport }) {
 }
 
 export default function ProductPanel({ from, to, online, refresh }: { from: string; to: string; online: boolean; refresh: number }) {
-  const { data, current, failed } = useReport<ProductReport>("/api/manager/products?" + new URLSearchParams({ from, to }), online, refresh)
-  if (failed) return <Notice severity="error">Falha ao consultar. Toque em Atualizar painel para tentar novamente.</Notice>
+  const { data, current, failed, problem } = useReport<ProductReport>("/api/manager/products?" + new URLSearchParams({ from, to }), online, refresh)
+  if (failed) return <Notice severity="error">{problem || "Falha ao consultar."} Toque em Atualizar painel para tentar novamente.</Notice>
   return <>
     {!current && <p role="status">Calculando produtos…</p>}
     {data && <div className={current ? "" : "opacity-60"} aria-busy={!current}><Products report={data} /></div>}

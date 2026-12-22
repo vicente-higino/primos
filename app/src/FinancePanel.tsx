@@ -1,13 +1,14 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { contribution, costs, dateLabel, financeCsv, financialDate, net, sumDays, validPeriod, type FinanceReport } from "./finance"
+import { afterFees, collected, contribution, costs, dateLabel, financeCsv, financialDate, net, sumDays, validPeriod, type FinanceReport, type PaymentReport, type PaymentSlice } from "./finance"
+import { categories } from "./payments"
 import { useLive } from "./live"
 import PeakPanel from "./PeakPanel"
 import ProductPanel from "./ProductPanel"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow } from "./styles"
-import { money } from "./ticketLabels"
+import { money, sourceLabels } from "./ticketLabels"
 import { ChoiceGroup, Field } from "./ui"
 import { useReport } from "./useReport"
 
@@ -20,17 +21,61 @@ function Amount({ label, value }: { label: string; value: number }) {
   return <div className={managementRow}><span>{label}</span><b>{reais(value)}</b></div>
 }
 
+const dimensions = [["method", "Forma"], ["category", "Categoria"], ["terminal", "Maquininha"], ["account", "Conta"], ["source", "Canal"]] as const
+type Dimension = typeof dimensions[number][0]
+const sliceName = (slice: PaymentSlice, by: Dimension) => by === "method" ? slice.name : by === "category" ? categories[slice.category]
+  : by === "source" ? slice.source ? sourceLabels[slice.source] : "" : slice[by] ?? (by === "terminal" ? "Sem maquininha" : "Sem conta")
+
+/** The period's sales by where the money came through, then provider and Fiado balances, which are not sales. */
+function Breakdown({ report }: { report: PaymentReport }) {
+  const [by, setBy] = useState<Dimension>("method")
+  const { slices, settled, receivable, debt } = report
+  const rows = new Map<string, { receipts: number; gross: number; refunds: number; fees: number; unknown: number }>()
+  for (const slice of slices) {
+    // Terminals and accounts only say something about money that went through a provider.
+    if (!slice.source || ((by === "terminal" || by === "account") && ["cash", "customerCredit"].includes(slice.category))) continue
+    const name = sliceName(slice, by), row = rows.get(name) ?? { receipts: 0, gross: 0, refunds: 0, fees: 0, unknown: 0 }
+    rows.set(name, { receipts: row.receipts + slice.receipts, gross: row.gross + slice.gross, refunds: row.refunds + slice.refunds,
+      fees: row.fees + (slice.fees ?? 0), unknown: row.unknown + slice.unknownFees })
+  }
+  const fees = slices.every(s => s.fees !== null)
+  return <section className={managementPanel + " mt-4"} aria-label="Recebimentos por origem">
+    <ChoiceGroup label="Recebimentos por" value={by} change={setBy} options={dimensions} />
+    <ul className="m-0 mt-3 list-none p-0">
+      {[...rows].map(([name, row]) => <li key={name} className="grid gap-x-4 gap-y-1 border-0 border-t border-solid border-rule py-3 tabular-nums min-[761px]:grid-cols-5 max-[760px]:[&>span]:flex max-[760px]:[&>span]:justify-between">
+        <b className="[overflow-wrap:anywhere]">{name}<small>{row.receipts} {row.receipts === 1 ? "recebimento" : "recebimentos"}</small></b>
+        <span>Bruto<b className="block">{reais(row.gross)}</b></span>
+        <span>Devoluções<b className="block">{reais(row.refunds)}</b></span>
+        {fees && <span>Taxas<b className="block">{reais(row.fees)}</b>{row.unknown > 0 && <small className="!text-warning">{row.unknown} sem taxa</small>}</span>}
+        <span>{fees ? "Líquido após taxas" : "Líquido"}<b className="block">{reais(row.gross - row.refunds - row.fees)}</b></span>
+      </li>)}
+      {!rows.size && <li>Nenhum recebimento desta origem.</li>}
+    </ul>
+    {(settled || receivable || debt) && <div className="mt-4">
+      {settled && <Amount label="Repasses recebidos no período" value={settled.received} />}
+      {settled && settled.received !== settled.expected && <Amount label="Diferença dos repasses do período" value={settled.received - settled.expected} />}
+      {receivable && <Amount label={`A receber das operadoras hoje (${receivable.count})`} value={receivable.total} />}
+      {!!receivable?.overdue && <div className="text-danger"><Amount label="Repasses atrasados" value={receivable.overdue} /></div>}
+      {debt && debt.total !== 0 && <Amount label="Fiado em aberto hoje" value={debt.total} />}
+      {!!debt?.overdue && <div className="text-danger"><Amount label="Fiado vencido" value={debt.overdue} /></div>}
+    </div>}
+  </section>
+}
+
 function Results({ report }: { report: FinanceReport }) {
   const { days, from, to, couriers } = report
   const all = sumDays(days)
   const result = contribution(all)
+  const after = afterFees(all)
+  const order = Object.keys(report.names ?? {})
+  const methods = Object.entries(all.methods).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
   const incomplete = all.withoutStock > 0 || all.uncosted > 0 || all.unrated > 0
   const margin = !incomplete && net(all) > 0 ? (result / net(all)).toLocaleString("pt-BR", { style: "percent", maximumFractionDigits: 1 }) : null
   return <>
     <div className="my-4 flex flex-wrap items-center justify-between gap-2">
       <b>{dateLabel(from)} a {dateLabel(to)} · Brasília</b>
       {days.length > 0 && <Button component="a" className="min-h-12" download={`primos-${from}-${to}.csv`}
-        href={"data:text/csv;charset=utf-8," + encodeURIComponent(financeCsv(days))}>Baixar CSV</Button>}
+        href={"data:text/csv;charset=utf-8," + encodeURIComponent(financeCsv(days, report.names))}>Baixar CSV</Button>}
     </div>
     {!days.length ? <p role="status">Sem movimentação financeira neste período.</p> : <>
       {incomplete && <Notice severity="warning">Custos incompletos. O resultado pode estar acima do real.
@@ -45,10 +90,14 @@ function Results({ report }: { report: FinanceReport }) {
           <Amount label={`Recebimentos (${all.receipts})`} value={all.gross} />
           <Amount label="Devoluções" value={all.refunds} />
           <h3 className="mt-3 font-bold">Líquido por forma de pagamento</h3>
-          <Amount label="Dinheiro" value={all.cash} />
-          <Amount label="Pix" value={all.pix} />
-          <Amount label="Cartão" value={all.card} />
+          {methods.map(([id, amount]) => <Amount key={id} label={report.names?.[id] ?? id} value={amount} />)}
           <small>Por data de pagamento e de devolução. Recebimentos estornados ficam fora da conta.</small>
+          {(all.credit !== 0 || all.repaid !== 0) && <>
+            <h3 className="mt-3 font-bold">Recebido dos clientes · {reais(collected(all))}</h3>
+            <Amount label="Vendido no fiado, ainda não recebido na venda" value={-all.credit} />
+            <Amount label="Pagamentos de fiado, fora da receita" value={all.repaid} />
+          </>}
+          {all.courtesies > 0 && <Amount label="Cortesias, fora da receita" value={all.courtesies} />}
         </section>
         <section className={managementPanel}>
           <Typography variant="h2">Resultado parcial</Typography>
@@ -59,10 +108,16 @@ function Results({ report }: { report: FinanceReport }) {
           <Amount label="Desperdício e perdas" value={all.waste} />
           <Amount label="Motoboys" value={all.couriers} />
           <Amount label="Total de custos registrados" value={costs(all)} />
+          {after !== null && (all.fees !== 0 || all.unknownFees > 0) && <>
+            <Amount label="Taxas de pagamento" value={all.fees!} />
+            <Amount label="Resultado parcial após taxas" value={after} />
+            {all.unknownFees > 0 && <small className="!text-warning">{all.unknownFees} recebimentos sem taxa cadastrada</small>}
+          </>}
           <small>Receita líquida menos custos registrados na data de consumo, retorno, perda ou entrega.
-            Estimativa de demonstração. Exclui insumos sem controle, salários, aluguel, taxas e impostos.</small>
+            Estimativa de demonstração. Exclui insumos sem controle, salários, aluguel e impostos.</small>
         </section>
       </div>
+      {report.payments && <Breakdown report={report.payments} />}
       {couriers.length > 0 && <section className={managementPanel + " mt-4"} aria-label="Pagamento por motoboy">
         <Typography variant="h2">Pagamento por motoboy</Typography>
         {couriers.map(c => <div key={c.id} className={managementRow}>
@@ -87,8 +142,9 @@ function Results({ report }: { report: FinanceReport }) {
 function ResultPanel({ from, to, refresh }: { from: string; to: string; refresh: number }) {
   const { online, orders } = useLive()
   // Each new receipt updates this one. The other two read far more rows and refresh on request.
-  const { data, failed, current } = useReport<FinanceReport>("/api/manager/finance?" + new URLSearchParams({ from, to }), online, refresh, orders)
-  return failed ? <Notice severity="error">Falha ao consultar. Toque em Atualizar painel para tentar novamente.</Notice>
+  const { data, failed, current, problem } = useReport<FinanceReport>("/api/manager/finance?" + new URLSearchParams({ from, to }), online, refresh, orders)
+  // The server refuses while this employee still has a drawer to count.
+  return failed ? <Notice severity="error">{problem || "Falha ao consultar."} Toque em Atualizar painel para tentar novamente.</Notice>
     : data && current ? <Results report={data} />
     : <p role="status">Consultando movimentações…</p>
 }

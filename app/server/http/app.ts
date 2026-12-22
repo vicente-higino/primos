@@ -2,6 +2,7 @@ import { Hono } from "hono"
 import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response"
 import { terminals } from "../../src/terminals.ts"
 import { CashError } from "../cash.ts"
+import { PaymentError } from "../payments/config.ts"
 import { CustomerError } from "../customers.ts"
 import { RepeatError } from "../once.ts"
 import { DeliveryConflict, DeliveryError } from "../delivery.ts"
@@ -35,6 +36,7 @@ import { registerHealth } from "./health.ts"
 import { registerGuide } from "./guide.ts"
 import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
+import { registerPayments } from "./payments.ts"
 import { registerAgentAccess, registerPrintAgents } from "./printAgents.ts"
 import { registerPrinters } from "./printers.ts"
 import { registerQueue } from "./queue.ts"
@@ -102,7 +104,7 @@ export function createApp(options: {
     if (error instanceof DeliveryConflict) return c.json({ error: error.message, code: error.code }, 409)
     if (error instanceof MenuInvalid || error instanceof DeliveryError)
       return c.json({ error: error.message }, path === "/api/orders" || path === "/api/menu" ? 400 : 409)
-    if (error instanceof CorrectionError || error instanceof CashError || error instanceof RepeatError || error instanceof InventoryError
+    if (error instanceof CorrectionError || error instanceof CashError || error instanceof PaymentError || error instanceof RepeatError || error instanceof InventoryError
       || error instanceof ManagementError || error instanceof CustomerError || error instanceof MarketplaceError
       || error instanceof BackupError || error instanceof ImportError || error instanceof UpdateError)
       return c.json({ error: error.message }, 409)
@@ -159,6 +161,7 @@ export function createApp(options: {
   registerOrders(app, options.demo)
   registerDrafts(app, options.demo)
   registerSettlement(app)
+  registerPayments(app)
   registerStations(app)
   registerPrinters(app)
   registerPrintAgents(app)

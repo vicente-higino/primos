@@ -17,8 +17,9 @@ export function checkoutIntent(text: string): CheckoutIntent | undefined {
     } else if (!intent.type && /^entrega (?:na|no|em) .{3,220}\s\d+[a-z]?$/.test(phrase)) {
       intent.type = "Delivery"
       intent.address = part.replace(/^entrega (?:na|no|em) /i, "")
-    } else if (!intent.method && /^(?:pagamento |pago )?(?:no |em )?(pix|cartao|dinheiro)$/.test(phrase)) {
-      intent.method = phrase.endsWith("pix") ? "pix" : phrase.endsWith("cartao") ? "card" : "cash"
+    } else if (!intent.method && /^(?:pagamento |pago )?(?:no |em )?(pix|cartao(?: de (?:credito|debito))?|credito|debito|dinheiro)$/.test(phrase)) {
+      // The editor offers it only if the restaurant still accepts it. Plain "cartão" never becomes credit or debit.
+      intent.method = phrase.endsWith("pix") ? "pix" : phrase.endsWith("credito") ? "credit" : phrase.endsWith("debito") ? "debit" : phrase.endsWith("cartao") ? "card" : "cash"
     } else return
   }
   return intent

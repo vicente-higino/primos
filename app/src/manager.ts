@@ -28,7 +28,9 @@ export type RoleSummary = {
 
 /** Each section is null when the employee's role does not include it. */
 export type ManagerData = {
-  report: { day: string; total: number; sales: Record<Method, { amount: number; count: number }> } | null
+  /** Own drawer still open and not counted: sales totals stay hidden until it closes. */
+  blind?: boolean
+  report: { day: string; total: number; sales: Record<Method, { name: string; amount: number; count: number }> } | null
   accounts: (Pick<Employee, "login" | "role"> & { enabled: boolean; pin: boolean; pinLocked: boolean; courier: string | null })[] | null
   /** Couriers on the roster without a login. */
   couriers: { id: number; name: string }[] | null

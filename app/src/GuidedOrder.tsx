@@ -9,6 +9,7 @@ import type { RestaurantOrder } from "./domain"
 import { normalize } from "./search"
 import type { CheckoutIntent, Guide, GuideCart } from "./guide"
 import { useLive } from "./live"
+import { usePayments } from "./usePayments"
 import MessageAssist, { type AssistSource } from "./MessageAssist"
 import type { Draft } from "./recipes"
 import { MenuPicker } from "./MenuPicker"
@@ -127,6 +128,7 @@ function Editor(props: Props & { extra: Draft[]; intent?: CheckoutIntent; menu: 
     setCart(value => ({ ...value, ...changes }))
   }
   const shipping = cart.type === "Delivery"
+  const plans = usePayments().plansFor({ source: "WhatsApp", orderType: cart.type })
   const saved = profile?.addresses.find(a => a.label === cart.savedLabel)
   const route = quote(plan, saved?.point, cart.areaId)
   const fee = shipping ? route.feeCents / 100 : null
@@ -135,7 +137,7 @@ function Editor(props: Props & { extra: Draft[]; intent?: CheckoutIntent; menu: 
     : shipping && cart.savedLabel && (!saved || cart.address !== saved.address || cart.reference !== saved.reference)
       ? "Confirme o endereço atualizado."
     : shipping && !route.resolved ? "Escolha a área de entrega."
-    : !cart.method ? "Escolha a forma de pagamento." : ""
+    : !plans.some(m => m.id === cart.method) ? "Escolha a forma de pagamento." : ""
   const stale = props.thread.version !== thread.version || props.menu.version !== menu.version ||
     props.menu.stockVersion !== menu.stockVersion || props.plan.version !== plan.version || props.profile?.id !== profile?.id || props.profile?.version !== profile?.version
   async function persist(action: "save" | "review" | "handoff") {
@@ -199,8 +201,8 @@ function Editor(props: Props & { extra: Draft[]; intent?: CheckoutIntent; menu: 
             change={areaId => update({ areaId })} />}
           {route.resolved && <p>Taxa de entrega · {money(route.feeCents / 100)} · {route.minutes} min de trajeto</p>}
         </>}
-        <ChoiceGroup label={shipping ? "Pagamento na entrega" : "Pagamento na retirada"} value={cart.method}
-          options={[["pix", "Pix"], ["card", "Cartão"], ["cash", "Dinheiro"]]} change={method => update({ method })} />
+        <ChoiceGroup label={shipping ? "Pagamento na entrega" : "Pagamento na retirada"} value={plans.some(m => m.id === cart.method) ? cart.method : ""}
+          options={plans.map(m => [m.id, m.name] as const)} change={method => update({ method })} />
         {issue && <p className="text-danger">{issue}</p>}
       </MenuPicker>
     </form>

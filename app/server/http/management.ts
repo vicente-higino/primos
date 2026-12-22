@@ -8,7 +8,8 @@ import { coverageChoices } from "../../src/forecast.ts"
 import { ordersChanged } from "../live.ts"
 import { manage, managerData } from "../manager.ts"
 import { setPin } from "../approval.ts"
-import { financeReport } from "../finance.ts"
+import { fullReport } from "../finance.ts"
+import { counting, refuseWhileCounting } from "../cash.ts"
 import { financialDate, validPeriod } from "../../src/finance.ts"
 import { productReport } from "../profit.ts"
 import { peakReport } from "../peaks.ts"
@@ -76,7 +77,7 @@ const stock = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["count", "waste", "spoilage", "add", "remove"]), version, id: key, quantity, reason: z.string() }),
 ])
 
-const sections = ["printers.manage", "settings.manage", "data.manage", "reports.view", "staff.manage", "devices.manage", "stations.manage", "audit.view"] as const
+const sections = ["payments.manage", "payments.reconcile", "credit.view", "credit.manage", "printers.manage", "settings.manage", "data.manage", "reports.view", "staff.manage", "devices.manage", "stations.manage", "audit.view"] as const
 
 function manager(c: RequestContext) {
   const { actor, deviceId, access } = operator(c, [...sections], true)
@@ -86,7 +87,7 @@ function manager(c: RequestContext) {
 export function registerManagement(app: Api, demo: boolean) {
   app.get("/api/manager", async c => {
     const { identity, access } = manager(c)
-    return c.json(await managerData(identity, access))
+    return c.json(await managerData(identity, access, access["reports.view"] && !!await counting(c.var.staff!)))
   })
   app.post("/api/manager", async c => {
     // manage() re-checks staff.manage or devices.manage inside its transaction.
@@ -96,19 +97,23 @@ export function registerManagement(app: Api, demo: boolean) {
     return c.json(result)
   })
   app.get("/api/manager/finance", async c => {
-    operator(c, "reports.view", true)
+    const { access, staff } = operator(c, "reports.view", true)
     const { from, to } = parse(financeQuery, c.req.query(), "Escolha até 366 dias, sem datas futuras.")
-    return c.json(await financeReport(from, to))
+    await refuseWhileCounting(staff, to)
+    return c.json(await fullReport(from, to, access))
   })
   // Contribution per product and orders by hour. Aggregates only, no customer data.
   app.get("/api/manager/products", async c => {
-    operator(c, "reports.view", true)
+    const { access, staff } = operator(c, "reports.view", true)
     const { from, to } = parse(financeQuery, c.req.query(), "Escolha até 366 dias, sem datas futuras.")
-    return c.json(await productReport(from, to))
+    await refuseWhileCounting(staff, to)
+    const report = await productReport(from, to)
+    return c.json(access["payments.fees"] ? report : { ...report, processing: null })
   })
   app.get("/api/manager/peaks", async c => {
-    operator(c, "reports.view", true)
+    const { staff } = operator(c, "reports.view", true)
     const { from, to, compareFrom, compareTo, source, type } = parse(peakQuery, c.req.query(), "Escolha até 366 dias, sem datas futuras.")
+    await refuseWhileCounting(staff, compareTo && compareTo > to ? compareTo : to)
     return c.json(await peakReport({ from, to }, compareFrom && compareTo ? { from: compareFrom, to: compareTo } : null, { source, type }))
   })
   // Planned against actual times from stored order, station and delivery events. Read only, no customer data.
@@ -119,7 +124,7 @@ export function registerManagement(app: Api, demo: boolean) {
   })
   // Employees who can cancel or refund set their own counter-approval PIN after re-entering their password.
   app.post("/api/pin", async c => {
-    const { actor, deviceId } = operator(c, ["orders.cancel", "orders.refund"], true)
+    const { actor, deviceId } = operator(c, ["orders.cancel", "orders.refund", "orders.courtesy"], true)
     const body = parse(pinInput, await readJson(c), "Use um PIN de 4 a 8 números.")
     await setPin(actor, body.secret, body.pin, deviceId)
     ordersChanged()

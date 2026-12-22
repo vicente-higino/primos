@@ -1,8 +1,8 @@
 import type { CustomerImport, ExportName } from "../src/backups.ts"
-import { methods } from "../src/cash.ts"
 import { parseCsv, toCsv } from "../src/csv.ts"
 import { fullPhone, nextLabel, phoneKey, profileIssue, sameAddress, type Address } from "../src/customers.ts"
 import { normalize } from "../src/search.ts"
+import { categories } from "../src/payments.ts"
 import { sourceLabels, typeLabels } from "../src/ticketLabels.ts"
 import { db } from "./db.ts"
 import { currentMenu } from "./menu.ts"
@@ -25,12 +25,18 @@ async function orders(from: string, to: string) {
       row.lines.map(line => line.quantity + "x " + line.name).join(" | "), row.delivery ? Number(row.delivery.fee) : "", Number(row.total)])]
 }
 
-async function payments(from: string, to: string) {
+async function payments(from: string, to: string, fees: boolean) {
   const rows = await db.payment.findMany({ where: { paidAt: range(from, to) }, orderBy: { id: "asc" },
-    include: { order: { select: { number: true } }, refunds: { select: { refund: true } } } })
-  return [["Data", "Pedido", "Forma", "Valor", "Devolvido", "Estornado em", "Motivo do estorno", "Registrado por", "Turno"],
-    ...rows.map(row => [when(row.paidAt), row.order.number, methods[row.method], Number(row.amount),
-      Math.round(row.refunds.reduce((sum, r) => sum + Number(r.refund), 0) * 100) / 100, when(row.reversedAt), row.reversalReason, row.recordedBy, row.shiftId])]
+    include: { order: { select: { number: true, source: true } }, customer: { select: { name: true } }, refunds: { select: { refund: true, feeRefund: true } },
+      settlements: { where: { active: true }, select: { settlement: { select: { receivedOn: true } } } } } })
+  const day = (date?: Date | null) => date ? date.toISOString().slice(0, 10).split("-").reverse().join("/") : ""
+  return [["Data", "Pedido", "Forma", "Valor", "Devolvido", "Estornado em", "Motivo do estorno", "Registrado por", "Turno", "Categoria", "Maquininha", "Conta", "Canal", "Operação",
+    ...(fees ? ["Taxa", "Taxa devolvida", "Previsão do repasse", "Repasse conciliado em"] : [])],
+    ...rows.map(row => [when(row.paidAt), row.order?.number ?? "", row.methodName, Number(row.amount),
+      Math.round(row.refunds.reduce((sum, r) => sum + Number(r.refund), 0) * 100) / 100, when(row.reversedAt), row.reversalReason, row.recordedBy, row.shiftId,
+      categories[row.category], row.terminalName, row.accountName, row.order ? sourceLabels[row.order.source] : "", row.customer ? "Pagamento de fiado · " + row.customer.name : "Venda",
+      ...(fees ? [row.fee === null ? "" : Number(row.fee), Number(row.refunds.reduce((sum, r) => sum + Number(r.feeRefund ?? 0), 0).toFixed(2)),
+        day(row.settlesOn), day(row.settlements[0]?.settlement.receivedOn)] : [])])]
 }
 
 const customerColumns = ["Nome", "Telefone", "Nome do endereço", "Endereço", "Referência", "Latitude", "Longitude"]
@@ -59,8 +65,8 @@ async function stock() {
     ...rows.map(row => [row.name, row.unit, Number(row.onHand), Number(row.reserved), Number(row.minimum), Number(row.unitCost)])]
 }
 
-export async function exportCsv(name: ExportName, from: string, to: string) {
-  return toCsv(await { orders, payments, customers, menu, stock }[name](from, to))
+export async function exportCsv(name: ExportName, from: string, to: string, fees = false) {
+  return toCsv(await { orders, payments, customers, menu, stock }[name](from, to, fees))
 }
 
 export class ImportError extends Error {}

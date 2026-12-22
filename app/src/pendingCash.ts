@@ -10,7 +10,7 @@ type Saved = { id: string; command: CashCommand; summary: string }
 export type PendingCash = Saved & { state: "sending" | "unknown" | "unrecorded" | "recorded" | "refused"; message?: string }
 
 const names: Record<CashCommand["action"], string> = { pay: "Pagamento", settle: "Acerto", open: "Abertura do caixa", close: "Fechamento do caixa",
-  move: "Movimentação", reverse: "Estorno", replace: "Correção do pagamento" }
+  move: "Movimentação", reverse: "Estorno", replace: "Correção do pagamento", repay: "Pagamento de fiado" }
 export const operationName = ({ command }: Saved) => names[command.action]
 /** Money may already have changed hands: nothing else goes to the drawer until this is settled. */
 export const unresolved = (pending?: PendingCash) => pending?.state === "unknown" || pending?.state === "unrecorded"

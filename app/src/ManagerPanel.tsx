@@ -2,7 +2,7 @@ import { useLive } from "./live"
 import { useEffect, useState } from "react"
 import { getManagement } from "./api"
 import { useHistoryState } from "./navigation"
-import { methods, type Drawer } from "./cash"
+import type { Drawer } from "./cash"
 import type { RestaurantOrder } from "./domain"
 import { permissions, type Employee } from "./staff"
 import RolesPanel from "./RolesPanel"
@@ -12,7 +12,10 @@ import Operations from "./Operations"
 import { money } from "./ticketLabels"
 import { History, Statement } from "./ShiftStatement"
 import AccessPanel from "./AccessPanel"
+import CreditPanel from "./CreditPanel"
+import PaymentsPanel from "./PaymentsPanel"
 import PrinterPanel from "./PrinterPanel"
+import ReceivablesPanel from "./ReceivablesPanel"
 import StationsPanel from "./StationsPanel"
 import SettingsPanel from "./SettingsPanel"
 import DataPanel from "./DataPanel"
@@ -36,8 +39,8 @@ export type ManagerProps = {
   open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockTab) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const
-const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
+const pages = ["Hoje", "Financeiro", "Turnos", "Formas de pagamento", "Repasses", "Fiado", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const
+const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", "Formas de pagamento": "payments.manage", Repasses: "payments.reconcile", Fiado: ["credit.view", "credit.manage"], Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: NonNullable<ManagerData["report"]> }) {
   const access = permissions(staff)
@@ -49,16 +52,16 @@ function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: 
     <section className={card}>
       <Typography variant="h2">Vendas do dia</Typography>
       <strong className={total}>{money(data.total)}</strong>
-      {(["cash", "pix", "card"] as const).map(method => <div className={managementRow} key={method}>
-        <span>{methods[method]} ({data.sales[method].count})</span><b>{money(data.sales[method].amount)}</b>
+      {Object.entries(data.sales).map(([method, { name, count, amount }]) => <div className={managementRow} key={method}>
+        <span>{name} ({count})</span><b>{money(amount)}</b>
       </div>)}
       <small>Pagamentos de {data.day.split("-").reverse().join("/")} no horário de Brasília, descontados os estornos.</small>
     </section>
     <section className={card}>
       <Typography variant="h2">Caixa {active ? "aberto" : "fechado"}</Typography>
       {active ? <>
-        <strong className={total}>{money(active.expected)}</strong>
-        <div className={managementRow}>Dinheiro esperado <b>#{active.id} · {active.openedBy}</b></div>
+        {active.expected !== null && <strong className={total}>{money(active.expected)}</strong>}
+        <div className={managementRow}>{active.expected === null ? "Dinheiro esperado após o fechamento" : "Dinheiro esperado"} <b>#{active.id} · {active.openedBy}</b></div>
         <div className={managementRow}>Fundo inicial <b>{money(active.opening)}</b></div>
       </> : <p>{drawer ? "Último turno #" + drawer.id + " · Diferença " + money(drawer.difference ?? 0) : "Nenhum turno registrado."}</p>}
       {access["orders.view"] && (access["cash.operate"] || access["cash.allShifts"]) && <Button onClick={() => open("cash")}>Ver caixa</Button>}
@@ -112,7 +115,11 @@ export default function ManagerPanel(props: ManagerProps) {
     {page === "Hoje" && access["reports.view"] && <>
       <Operations {...props} refresh={retry} section={setPage} />
       {data?.report && <Overview {...props} data={data.report} />}
+      {data?.blind && <Notice severity="info">Vendas do dia aparecem depois que você fechar seu caixa.</Notice>}
     </>}
+    {page === "Formas de pagamento" && <PaymentsPanel online={online} refresh={retry} />}
+    {page === "Repasses" && <ReceivablesPanel refresh={retry} />}
+    {page === "Fiado" && <CreditPanel online={online} refresh={retry} />}
     {page === "Estações" && <StationsPanel online={online} refresh={retry} />}
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
     {page === "Integrações" && <SettingsPanel online={online} refresh={retry} />}

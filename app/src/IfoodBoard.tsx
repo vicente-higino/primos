@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { request } from "./api"
-import { methods } from "./cash"
+import { usePayments } from "./usePayments"
 import type { Menu } from "./catalog"
 import { useLive } from "./live"
 import { exampleKinds, itemNotes, reviewItem, type ExampleKind, type ItemPick, type MarketDispute, type MarketInbox, type MarketItem, type MarketOrder, type UpdateKind } from "./marketplace"
@@ -47,10 +47,11 @@ export function MarketAlert({ open }: { open: () => void }) {
 
 function Payment({ order }: { order: NonNullable<MarketOrder["details"]> }) {
   const { payment, totalCents, discounts } = order
+  const { methodName } = usePayments()
   const change = payment.changeForCents === undefined ? 0 : payment.changeForCents - totalCents
   return <div className="grid gap-0.5">
     <p><strong className="text-[1.15rem]">{reais(totalCents)}</strong> · <b className={payment.online ? "text-ok" : "text-warning"}>
-      {payment.online ? "Pago no iFood" : "Cobrar · " + methods[payment.method]}</b>{payment.brand && " · " + payment.brand}</p>
+      {payment.online ? "Pago no iFood" : "Cobrar · " + methodName(payment.method)}</b>{payment.brand && " · " + payment.brand}</p>
     {change > 0 && <p>Troco para {reais(payment.changeForCents!)} · levar {reais(change)}</p>}
     <p className="text-[.92rem] text-muted">Itens {reais(order.subtotalCents)}
       {order.delivery && " · Entrega " + reais(order.delivery.feeCents)}{order.serviceCents > 0 && " · Serviço " + reais(order.serviceCents)}</p>

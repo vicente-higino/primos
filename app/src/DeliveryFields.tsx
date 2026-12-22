@@ -5,7 +5,10 @@ import { AddressEditor } from "./AddressEditor"
 import { moved } from "./orderDetails"
 import { quote } from "./areas"
 import type { Delivery, DeliveryInput } from "./delivery"
-import { cents, unusualChange, type Method } from "./cash"
+import { cents, unusualChange } from "./cash"
+import type { OrderSource } from "./domain"
+import { MethodDetails, MethodPicker } from "./PaymentFields"
+import { usePayments } from "./usePayments"
 import { money } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
@@ -14,16 +17,9 @@ import { Field } from "./ui"
 import { formRow } from "./styles"
 
 const choice = "flex min-h-14 flex-col items-start justify-center gap-0.5 text-left normal-case [overflow-wrap:anywhere] aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white disabled:opacity-60 disabled:aria-pressed:opacity-100"
-const paidWith: [Method, string][] = [["pix", "Pix"], ["card", "Cartão"], ["cash", "Dinheiro"]]
-const collections: [DeliveryInput["collection"], string, string][] = [
-  // Kept for editing orders placed before Já pago existed. New orders choose Já pago or payment on delivery.
-  ["prepaid", "No caixa", "Pagar antes da saída"],
-  ["cash", "Dinheiro", "Na entrega, com troco"],
-  ["pix", "Pix", "Na entrega"],
-  ["card", "Cartão", "Na entrega"],
-]
 
-export default function DeliveryFields({ value, update, total, plan, original, paid, customer, save, fixedPhone }: {
+export default function DeliveryFields({ value, update, total, plan, original, paid, customer, save, fixedPhone, source = "Phone" }: {
+  source?: OrderSource
   fixedPhone?: boolean
   plan: DeliveryPlan
   /** Profile match and saved addresses, shown under the phone. */
@@ -64,12 +60,15 @@ export default function DeliveryFields({ value, update, total, plan, original, p
       <Field label="Trajeto (min)" required type="number" value={value.minutes || ""} input={{ inputMode: "numeric", min: 1, max: 1440 }}
         onChange={e => update({ ...value, minutes: Number(e.target.value) })} />
     </div>}
-    {original && <Collection value={value} update={update} total={total} original={original} paid={paid} />}
+    {original && <Collection source={source} value={value} update={update} total={total} original={original} paid={paid} />}
   </fieldset>
 }
 
+const unpaid = { paid: undefined, paidTerminal: undefined, paidConfirmed: undefined, tendered: "" }
+
 /** Recebimento: already paid, or collected on delivery. New orders choose it as the last step. */
-export function Collection({ value, update, total, original, paid, takesCash }: {
+export function Collection({ value, update, total, original, paid, takesCash, source }: {
+  source: OrderSource
   value: DeliveryInput; update: (fields: DeliveryInput) => void; total: number
   original?: Delivery
   paid?: boolean
@@ -77,30 +76,31 @@ export function Collection({ value, update, total, original, paid, takesCash }: 
   takesCash?: boolean
 }) {
   const id = useId()
+  const { config, methodsFor, plansFor } = usePayments()
+  const sale = { source, orderType: "Delivery" } as const
+  const plans = plansFor(sale)
+  // The method already agreed stays visible even after it was turned off.
+  const agreed = original && config.methods.find(m => m.id === original.collection && !plans.includes(m))
+  const doors = agreed ? [agreed, ...plans] : plans
+  const receiving = methodsFor(sale).filter(m => m.category !== "customerCredit" && (m.category !== "cash" || takesCash))
+  const paidMethod = receiving.find(m => m.id === value.paid)
   const change = (cents(value.tendered) ?? 0) - Math.round(total * 100)
   const unusual = unusualChange(0, change)
   return <>
-    <div role="group" aria-labelledby={`${id}-collection`} aria-describedby={paid ? `${id}-paid` : undefined} className="grid gap-2">
-      <span id={`${id}-collection`} className="font-semibold">Recebimento</span>
-      <div className="grid grid-cols-2 gap-2 max-[340px]:grid-cols-1">
-        {collections.filter(([option]) => original || option !== "prepaid").map(([option, title, detail]) => <Button type="button" key={option} disabled={paid}
-          aria-pressed={value.collection === option && !value.paid} className={choice}
-          onClick={() => { if (value.collection !== option || value.paid) update({ ...value, collection: option, paid: undefined, tendered: "" }) }}>
-          <strong>{title}</strong><small>{detail}</small>
-        </Button>)}
-        {!original && <Button type="button" aria-pressed={!!value.paid} className={`${choice} col-span-full`}
-          onClick={() => { if (!value.paid) update({ ...value, collection: "prepaid", paid: "pix", tendered: "" }) }}>
+    <div aria-describedby={paid ? `${id}-paid` : undefined} className="grid gap-2">
+      <MethodPicker label="Recebimento" methods={doors} value={value.paid ? "" : value.collection} disabled={paid} detail={m => m.category === "cash" ? "Na entrega, com troco" : "Na entrega"}
+        change={option => update({ ...value, ...unpaid, collection: option })}>
+        {original ? <Button type="button" disabled={paid} aria-pressed={value.collection === "prepaid"} className={choice}
+          onClick={() => { if (value.collection !== "prepaid") update({ ...value, ...unpaid, collection: "prepaid" }) }}>
+          <strong>No caixa</strong><small>Pagar antes da saída</small>
+        </Button> : receiving.length > 0 && <Button type="button" aria-pressed={!!value.paid} className={`${choice} col-span-full`}
+          onClick={() => { if (!value.paid) update({ ...value, ...unpaid, collection: "prepaid", paid: (receiving.find(m => m.category === "pix") ?? receiving[0]).id }) }}>
           <strong>Já pago</strong>
         </Button>}
-      </div>
-      {value.paid && <div role="group" aria-labelledby={`${id}-paid-with`} className="grid gap-2">
-        <span id={`${id}-paid-with`} className="font-semibold">Pago com</span>
-        <div className="grid grid-cols-3 gap-2 max-[340px]:grid-cols-1">
-          {paidWith.filter(([method]) => method !== "cash" || takesCash).map(([method, title]) => <Button type="button" key={method}
-            aria-pressed={value.paid === method} className={`${choice} items-center`}
-            onClick={() => { if (value.paid !== method) update({ ...value, paid: method, tendered: "" }) }}>{title}</Button>)}
-        </div>
-      </div>}
+      </MethodPicker>
+      {value.paid && <MethodPicker label="Pago com" methods={receiving} value={value.paid} change={method => update({ ...value, ...unpaid, paid: method })} />}
+      {paidMethod && (paidMethod.confirm || paidMethod.terminals.length > 1 || paidMethod.pickTerminal) && <MethodDetails method={paidMethod}
+        value={{ terminalId: value.paidTerminal, confirmed: value.paidConfirmed }} update={v => update({ ...value, paidTerminal: v.terminalId, paidConfirmed: v.confirmed })} />}
       {paid && <small id={`${id}-paid`} className="text-muted">Há recebimento registrado. Confira o saldo no Caixa antes da saída.</small>}
     </div>
     {value.paid === "cash" && <Field label="Valor recebido (R$)" placeholder="Em branco para valor exato" value={value.tendered}

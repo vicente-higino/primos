@@ -21,8 +21,8 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   // Delivery also receives payments; the /api/cash route refuses opening, closing and corrections there.
   if (terminal === "Delivery") return (method === "POST" && (path === "/api/delivery" || path === "/api/cash"))
     || (method === "GET" && path === "/api/delivery/logins")
-  return (method === "GET" && (path === "/api/cash/history" || /^\/api\/cash\/receipts\/\d+\/items$/.test(path)))
-    || (method === "POST" && path === "/api/cash")
+  return (method === "GET" && (path === "/api/cash/history" || /^\/api\/credit(\/\d+(\/available)?)?$/.test(path) || /^\/api\/cash\/receipts\/\d+\/items$/.test(path)))
+    || (method === "POST" && (path === "/api/cash" || path === "/api/courtesies"))
 }
 
 // Provide ingredient names for customization without publishing stock quantities,

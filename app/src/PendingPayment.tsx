@@ -18,7 +18,7 @@ export default function PendingPayment({ login }: { login: string }) {
   }, [unknown, online, login])
   if (!pending || pending.state === "sending") return null
   const name = operationName(pending)
-  const charge = pending.command.action === "pay" || pending.command.action === "settle"
+  const charge = pending.command.action === "pay" || pending.command.action === "settle" || pending.command.action === "repay"
   const recorded = pending.state === "recorded"
   return <section ref={show} key={pending.state} role={recorded ? "status" : "alert"} aria-label={"Situação: " + name}
     className={`clear-both mb-4 grid scroll-mt-3 gap-3 border-0 border-s-4 border-solid p-3.5 [overflow-wrap:anywhere] ${recorded ? "border-ok bg-green-50" : "border-warning bg-amber-50"}`}>

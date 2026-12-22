@@ -220,7 +220,10 @@ model Order {
   /** Free-text note for the whole order, shown on every station ticket. */
   notes        String?
   contactPhone String?
-  preferredMethod Method?
+  preferredMethod String?
+  preferred PaymentMethod? @relation(fields: [preferredMethod], references: [id], onDelete: Restrict)
+  courtesies Courtesy[]
+  @@index([preferredMethod])
   orderType    String
   status       OrderStatus
   createdAt    DateTime      @db.Timestamptz(3)
@@ -301,10 +304,243 @@ enum StaffRole {
   kitchen
 }
 
-enum Method {
+/// How money behaves. Fixed: managers name and arrange methods inside these, and rules follow the category only.
+enum PaymentCategory {
   cash
   pix
+  credit
+  debit
+  /// Card receipts from before credit and debit were told apart.
   card
+  meal
+  food
+  wallet
+  transfer
+  other
+  /// Fiado: settles the order and becomes a debt in CreditEntry. Never money received.
+  customerCredit
+}
+
+/// Payment methods, edited in Gestão → Formas de pagamento. Archived, never deleted: receipts keep their IDs.
+/// Only "cash" has the cash category and only "fiado" the customerCredit one, by a check in the migration.
+model PaymentMethod {
+  id String @id
+  name String
+  /// Short name for slips.
+  receiptName String
+  icon String
+  category PaymentCategory
+  active Boolean @default(false)
+  position Int
+  accountId String?
+  account PaymentAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  terminalRequired Boolean @default(false)
+  /// The operator must state that the money was checked before recording it.
+  confirm Boolean @default(false)
+  counter Boolean @default(true)
+  delivery Boolean @default(true)
+  pickup Boolean @default(true)
+  dineIn Boolean @default(true)
+  kiosk Boolean @default(true)
+  phone Boolean @default(true)
+  /// Roles that may record it. Empty means everyone allowed to receive.
+  roleIds Int[] @default([])
+  notes String @default("")
+  archivedAt DateTime? @db.Timestamptz(3)
+  version Int @default(0)
+  terminals PaymentTerminalMethod[]
+  fees PaymentFee[]
+  payments Payment[]
+  corrections OrderCorrection[]
+  preferredBy Order[]
+
+  @@index([accountId])
+}
+
+/// Where the money arrives. A label only, never a bank connection.
+model PaymentAccount {
+  id String @id
+  name String
+  institution String @default("")
+  notes String @default("")
+  position Int
+  active Boolean @default(true)
+  archivedAt DateTime? @db.Timestamptz(3)
+  version Int @default(0)
+  methods PaymentMethod[]
+  terminals PaymentTerminal[]
+  payments Payment[]
+  settlements Settlement[]
+}
+
+/// A card machine. A label only, never a connection to its provider.
+model PaymentTerminal {
+  id String @id
+  name String
+  provider String @default("")
+  identifier String @default("")
+  notes String @default("")
+  position Int
+  active Boolean @default(true)
+  accountId String?
+  account PaymentAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  archivedAt DateTime? @db.Timestamptz(3)
+  version Int @default(0)
+  methods PaymentTerminalMethod[]
+  fees PaymentFee[]
+  payments Payment[]
+
+  @@index([accountId])
+}
+
+model PaymentTerminalMethod {
+  terminalId String
+  terminal PaymentTerminal @relation(fields: [terminalId], references: [id], onDelete: Cascade)
+  methodId String
+  method PaymentMethod @relation(fields: [methodId], references: [id], onDelete: Cascade)
+
+  @@id([terminalId, methodId])
+  @@index([methodId])
+}
+
+/// What a provider keeps and when it pays. Rows are added, never changed: the latest one in force on the payment's day
+/// applies, and a terminal's own rule replaces the method's as a whole. Without a rule the fee is unknown, not zero.
+model PaymentFee {
+  id Int @id @default(autoincrement())
+  methodId String
+  method PaymentMethod @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  terminalId String?
+  terminal PaymentTerminal? @relation(fields: [terminalId], references: [id], onDelete: Restrict)
+  percent Decimal @db.Decimal(7, 4)
+  fixed Decimal @db.Decimal(14, 2)
+  settlementDays Int
+  businessDays Boolean
+  /// Whether the provider gives the percentage part back on a refund.
+  refundable Boolean @default(false)
+  /// A terminal row that ends its own rule and returns to the method's.
+  inherits Boolean @default(false)
+  effectiveFrom DateTime @db.Date
+  actor String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([methodId, terminalId, effectiveFrom])
+  @@index([terminalId])
+}
+
+/// One row. The version grows with every change to methods, terminals, accounts, fees or this row.
+model PaymentPolicy {
+  id Int @id
+  version Int @default(0)
+  courtesies Boolean @default(false)
+}
+
+/// Provider money that reached an account, for one or more payments. Never a sale.
+model Settlement {
+  id Int @id @default(autoincrement())
+  accountId String?
+  account PaymentAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  receivedOn DateTime @db.Date
+  /// Net expected for its payments when it was recorded.
+  expected Decimal @db.Decimal(14, 2)
+  received Decimal @db.Decimal(14, 2)
+  note String @default("")
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  canceledAt DateTime? @db.Timestamptz(3)
+  canceledBy String?
+  cancelReason String?
+  items SettlementItem[]
+  adjustments SettlementAdjustment[]
+
+  @@index([accountId])
+  @@index([receivedOn])
+}
+
+model SettlementItem {
+  settlementId Int
+  settlement Settlement @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  paymentId Int
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  expected Decimal @db.Decimal(14, 2)
+  /// False once the settlement is undone. A partial unique index allows one active item per payment.
+  active Boolean @default(true)
+
+  @@id([settlementId, paymentId])
+  @@index([paymentId])
+}
+
+model SettlementAdjustment {
+  id Int @id @default(autoincrement())
+  settlementId Int
+  settlement Settlement @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  /// Positive when more money arrived, negative when some was taken back.
+  amount Decimal @db.Decimal(14, 2)
+  adjustedOn DateTime @db.Date
+  reason String
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([settlementId])
+}
+
+/// Fiado terms of a registered customer. The balance is always the sum of the entries.
+model CreditAccount {
+  customerId Int @id
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  limit Decimal @db.Decimal(14, 2)
+  /// Days from a purchase to its due date.
+  dueDays Int
+  blocked Boolean @default(false)
+  version Int @default(0)
+  entries CreditEntry[]
+}
+
+enum CreditKind {
+  sale
+  repayment
+  reversal
+  refund
+  adjustment
+}
+
+/// Ledger of a Fiado account. Rows are only added. Positive amounts are owed by the customer.
+model CreditEntry {
+  id Int @id @default(autoincrement())
+  customerId Int
+  account CreditAccount @relation(fields: [customerId], references: [customerId], onDelete: Restrict)
+  kind CreditKind
+  amount Decimal @db.Decimal(14, 2)
+  paymentId Int?
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  dueOn DateTime? @db.Date
+  reason String @default("")
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([customerId, id])
+  @@index([paymentId])
+}
+
+/// Cortesia: part or all of an order the restaurant gives away. Not a payment, so no money total can include it.
+model Courtesy {
+  id Int @id @default(autoincrement())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount Decimal @db.Decimal(14, 2)
+  reason String
+  actor String
+  approvedBy String?
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  revokedBy String?
+  revokeReason String?
+
+  @@index([orderId])
+  @@index([createdAt])
 }
 
 // Manager-defined roles. Permission names come from app/src/permissions.ts; unknown names grant nothing.
@@ -390,6 +626,8 @@ model CashShift {
   closer Staff? @relation("closed", fields: [closedBy], references: [login])
   counted Decimal? @db.Decimal(14, 2)
   expected Decimal? @db.Decimal(16, 2)
+  /// Totals per method as shown at closing. Null for shifts closed before methods could be configured.
+  summary Json?
   payments Payment[]
   movements CashMovement[]
 
@@ -400,7 +638,12 @@ model CashShift {
 model Payment {
   refunds OrderCorrection[]
   id Int @id @default(autoincrement())
-  orderId String
+  /// Null only for a Fiado repayment, which names the customer instead.
+  orderId String?
+  customerId Int?
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  creditEntries CreditEntry[]
+  settlements SettlementItem[]
   reversedAt DateTime? @db.Timestamptz(3)
   reversedBy String?
   manager Staff? @relation("reversals", fields: [reversedBy], references: [login], onDelete: Restrict)
@@ -408,10 +651,28 @@ model Payment {
   recorder Staff? @relation("recordedPayments", fields: [recordedBy], references: [login], onDelete: Restrict)
   reversalReason String?
   reversalDevice String?
-  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
   shiftId Int
   shift CashShift @relation(fields: [shiftId], references: [id])
-  method Method
+  method String
+  methodInfo PaymentMethod @relation(fields: [method], references: [id], onDelete: Restrict)
+  /// What the settings said when it was recorded. Later changes never reach these.
+  category PaymentCategory
+  methodName String
+  terminalId String?
+  terminal PaymentTerminal? @relation(fields: [terminalId], references: [id], onDelete: Restrict)
+  terminalName String?
+  accountId String?
+  account PaymentAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  accountName String?
+  feePercent Decimal? @db.Decimal(7, 4)
+  feeFixed Decimal? @db.Decimal(14, 2)
+  feeRefundable Boolean?
+  /// Null when no rule was set, including every payment from before fees existed.
+  fee Decimal? @db.Decimal(14, 2)
+  net Decimal? @db.Decimal(14, 2)
+  /// Day the provider should pay. Null when no provider owes this money or no schedule was set.
+  settlesOn DateTime? @db.Date
   amount Decimal @db.Decimal(14, 2)
   tendered Decimal @db.Decimal(14, 2)
   paidAt DateTime @default(now()) @db.Timestamptz(3)
@@ -422,6 +683,11 @@ model Payment {
   replacement Payment? @relation("replacement")
 
   @@index([paidAt])
+  @@index([method])
+  @@index([terminalId])
+  @@index([accountId])
+  @@index([customerId])
+  @@index([settlesOn])
   @@index([reversedBy])
   @@index([recordedBy])
   @@index([orderId])
@@ -479,13 +745,6 @@ enum DispatchState {
   delivered
 }
 
-enum Collection {
-  prepaid
-  cash
-  pix
-  card
-}
-
 model Courier {
   id         Int             @id @default(autoincrement())
   name       String          @unique
@@ -538,7 +797,8 @@ model Delivery {
   reference  String
   fee        Decimal         @db.Decimal(14, 2)
   arrival    DateTime        @db.Timestamptz(3)
-  collection Collection
+  /// "prepaid", or the ID of the method planned for the door. What was really received is in Payment.
+  collection String
   tendered   Decimal?        @db.Decimal(14, 2)
   /// Change money the courier took from the restaurant at departure; recorded for the settlement, not a drawer movement.
   changeFloat Decimal?       @db.Decimal(14, 2)
@@ -602,7 +862,10 @@ model OrderCorrection {
   beforeTotal Decimal @db.Decimal(14,2)
   afterTotal Decimal @db.Decimal(14,2)
   refund Decimal @db.Decimal(14,2)
-  method Method?
+  method String?
+  methodInfo PaymentMethod? @relation(fields: [method], references: [id], onDelete: Restrict)
+  /// Part of the provider's fee given back with this refund. Null when unknown.
+  feeRefund Decimal? @db.Decimal(14, 2)
   paymentId Int?
   payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   shiftId Int?
@@ -612,6 +875,7 @@ model OrderCorrection {
   @@index([paymentId])
   @@index([shiftId])
   @@index([createdAt])
+  @@index([method])
 }
 
 model DeliveryPlan {
@@ -634,6 +898,8 @@ model Customer {
   actor String
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   orders Order[]
+  payments Payment[]
+  credit CreditAccount?
 }
 
 model Ingredient {
