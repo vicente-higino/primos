@@ -4,7 +4,8 @@ import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles"
 import "../../src/index.css"
 import { theme } from "../../src/theme"
 import OrdersBoard from "../../src/OrdersBoard"
-import { Ticket } from "../../src/KitchenDisplay"
+import KitchenBoard from "../../src/KitchenBoard"
+import KitchenDisplay, { Ticket } from "../../src/KitchenDisplay"
 import { LiveContext } from "../../src/live"
 import fixture from "../../shared/demo-orders.json"
 
@@ -15,6 +16,8 @@ const late = {
   preparingAt: new Date(clock - 300_000).toISOString(),
   stationTasks: [{ station: "Grill", status: "preparing" }],
 }
+const deadlines = [late, { ...late, id: "warning", number: "1101", promisedAt: new Date(clock + 300_000).toISOString() },
+  { ...late, id: "later", number: "1102", promisedAt: new Date(clock + 360_000).toISOString() }]
 const ready = {
   ...late, id: "ready", number: "999", customer: "Mesa sem identificação", status: "ready",
   stationTasks: [{ station: "Grill", status: "ready" }],
@@ -53,8 +56,10 @@ createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
     <ThemeProvider theme={theme}>
-      <LiveContext.Provider value={{ online: true, clock, couriers: [] }}>
-        {scenario === "combo" ? <Ticket station="Grill" clock={clock} online readOnly order={combo} /> : scenario === "kitchen" ? <Ticket station="Packing" clock={clock} online readOnly order={{
+      <LiveContext.Provider value={{ online: true, clock, couriers: [], connection: "online", demo: true }}>
+        {scenario === "board" ? <KitchenBoard orders={deadlines} canAdvance={false} />
+          : scenario === "station" ? <KitchenDisplay orders={deadlines} station="Grill" />
+          : scenario === "combo" ? <Ticket station="Grill" clock={clock} online readOnly order={combo} /> : scenario === "kitchen" ? <Ticket station="Packing" clock={clock} online readOnly order={{
           ...late, revision: 1, notes: "Tudo sem sal", stationTasks: [{ station: "Packing", status: "pending" }],
           lines: late.lines.map((line, i) => ({ ...line, quantity: line.quantity + (i === 0 ? 1 : 0), prepared: { Packing: line.quantity } })),
         }} /> : <OrdersBoard orders={orders} history={[{ ...late, status: "completed" }]}

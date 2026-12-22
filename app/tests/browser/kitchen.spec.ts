@@ -34,3 +34,28 @@ test("each combo item keeps its own changes, on screen and on paper", async ({ p
   await check(page.getByRole("dialog", { name: "Impressão térmica" }).frameLocator("iframe").locator("[data-item]"))
   await page.screenshot({ path: info.outputPath("combo-paper.png") })
 })
+
+for (const scenario of ["board", "station"]) {
+  test("deadline warnings on " + scenario, async ({ page, hasTouch }) => {
+    await page.route("**/api/**", route => route.fulfill({ json: [] }))
+    await page.goto("/tests/browser/orders.html?scenario=" + scenario)
+    const tickets = page.getByRole("article")
+    await expect(tickets).toHaveCount(3)
+    await expect(page.getByText("1 em risco", { exact: true })).toBeVisible()
+    await expect(page.getByText("1 fora do prazo", { exact: true })).toBeVisible()
+    await expect(tickets.nth(0)).toContainText("10 min de atraso")
+    await expect(tickets.nth(1)).toContainText("Prazo em 5 min")
+    await expect(tickets.nth(2)).toContainText(/Prazo \d\d:\d\d/)
+    const colors = await tickets.evaluateAll(items => items.map(item => getComputedStyle(item).borderTopColor))
+    expect(new Set(colors).size).toBe(3)
+    if (scenario === "board") {
+      const choose = (button: Locator) => hasTouch ? button.tap() : button.click()
+      await choose(page.getByRole("button", { name: /Fritura/ }))
+      await expect(page.getByText("1 em risco")).toHaveCount(0)
+      await choose(page.getByRole("button", { name: /Chapa/ }))
+      await expect(page.getByText("1 em risco")).toBeVisible()
+    }
+    await tickets.nth(1).scrollIntoViewIfNeeded()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+}

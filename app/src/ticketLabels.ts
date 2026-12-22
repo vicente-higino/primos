@@ -9,6 +9,24 @@ export function timeUntil(date: string, clock: number): number {
   return minutes < 0 ? Math.floor(minutes) : Math.ceil(minutes)
 }
 
+export const warningMinutes = 5
+
+export function urgencyLevel(remaining: number) {
+  if (remaining < 0) return "late"
+  if (remaining <= warningMinutes) return "warning"
+  return null
+}
+
+export function deadlineCounts(tickets: { promisedAt: string }[], clock: number) {
+  let late = 0, atRisk = 0
+  for (const ticket of tickets) {
+    const level = urgencyLevel(timeUntil(ticket.promisedAt, clock))
+    if (level === "late") late++
+    if (level === "warning") atRisk++
+  }
+  return { late, atRisk }
+}
+
 const menuLabels = new Map([
   ["Smash burger", "Smash burger"],
   ["Chicken sandwich", "Sanduíche de frango"],

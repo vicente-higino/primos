@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { itemBlocks, kitchenQueue, ticketStations } from "../src/kitchen.ts"
 import { demand } from "../src/recipes.ts"
-import { timeUntil } from "../src/ticketLabels.ts"
+import { timeUntil, urgencyLevel } from "../src/ticketLabels.ts"
 import type { OrderLine, RestaurantOrder } from "../src/domain.ts"
 
 const order: RestaurantOrder = {
@@ -20,6 +20,18 @@ test("earliest deadline first, blocked packing last, ready orders leave producti
     ["two", "Grill", false], ["one", "Grill", false], ["two", "Packing", true], ["one", "Packing", true],
   ])
   assert.equal(timeUntil(urgent.promisedAt, Date.parse(urgent.promisedAt) + 1000), -1)
+})
+
+test("urgencyLevel returns the right level for time remaining", () => {
+  const at = "2026-01-01T12:00Z"
+  const t = Date.parse(at)
+  const level = (clock: number) => urgencyLevel(timeUntil(at, clock))
+  assert.equal(level(t - 5 * 60_000 - 1), null, "just outside 5 min")
+  assert.equal(level(t - 5 * 60_000), "warning", "exactly 5 min")
+  assert.equal(level(t - 5 * 60_000 + 1), "warning", "just inside 5 min")
+  assert.equal(level(t), "warning", "exactly at deadline rounds to 0 min")
+  assert.equal(level(t + 1), "late", "1 ms past deadline")
+  assert.equal(level(t + 30 * 60_000), "late", "30 min late")
 })
 
 test("finished prep unlocks packing without double counting ingredients", () => {

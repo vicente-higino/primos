@@ -6,11 +6,9 @@ import type { ManagerProps } from "./ManagerPanel"
 import { Notice } from "./Shell"
 import { permissions } from "./staff"
 import { managementPanel, managementRow, summaryClass } from "./styles"
-import { timeUntil } from "./ticketLabels"
+import { timeUntil, warningMinutes } from "./ticketLabels"
 import { usePolling } from "./usePolling"
 import { useStations } from "./useStations"
-
-const warningMinutes = 5
 
 function backupStatus(view: BackupsView) {
   const latest = view.copies.find(copy => copy.kind !== "imported")

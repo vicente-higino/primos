@@ -77,6 +77,8 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 
 ## Recent changes
 
+- 2026-12-22 — Cozinha and station screens count at-risk tickets and show an amber countdown in the five minutes before the deadline, using the same threshold as Gestão → Hoje. Overdue tickets keep their delay in red. No workflow or timing measurement changes. All 100 Playwright browser fixtures passed with desktop mouse and emulated phone touch, plus five kitchen unit tests, client TypeScript and targeted lint. Physical kitchen tablet check pending. See [follow-up](docs/claude-followup.md). Unreleased.
+
 - 2026-12-22 — Gestão → Hoje now opens with Operação agora. Counts kitchen orders once, flags deadlines within five minutes, expands overdue tasks by station and shows ready deliveries without a courier, low stock, print issues (10 s) and the latest local copy (60 s), subject to permissions. Existing server data only. Browser fixtures passed on desktop and emulated touch (14 shell checks, then both dashboard cases after spacing and station detail changes), client TypeScript passed. Next check on physical screens with the restaurant printer and backup folder. Unreleased.
 
 Newest first. Move older entries to the archive.

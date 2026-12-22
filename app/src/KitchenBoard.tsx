@@ -6,7 +6,7 @@ import { pinnedFor, useIngredientList } from "./queuePicks"
 import { kitchenQueue } from "./kitchen"
 import { Ticket } from "./KitchenDisplay"
 import { SoundButton, useOrderSound } from "./orderSound"
-import { timeUntil } from "./ticketLabels"
+import { deadlineCounts } from "./ticketLabels"
 import { useStations } from "./useStations"
 import { Empty, FilterButton, FilterGroup, PageHeading, Summary } from "./ui"
 
@@ -33,7 +33,7 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, stoc
   })
   const peak = Math.max(...workload.map(item => item.available))
   const busiest = workload.filter(item => item.available === peak)
-  const late = visible.filter(task => timeUntil(task.order.promisedAt, clock) < 0).length
+  const { late, atRisk } = deadlineCounts(visible.map(task => task.order), clock)
   const blocked = visible.filter(task => task.blocked).length
   const started = visible.filter(task => task.status === "preparing").length
   const selected = [...new Set(visible.map(task => task.order))]
@@ -55,6 +55,7 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, stoc
       <span>{visible.length - blocked - started} na fila</span>
       <span>{started} em preparo</span>
       {blocked > 0 && <span>{blocked} aguardando outras estações</span>}
+      {atRisk > 0 && <span className="text-warning">{atRisk} em risco</span>}
       {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
     </Summary>
     <KitchenIngredients key={"ingredients:" + (station ?? "all")} orders={selected} station={station} online={online} ingredients={ingredients} canEdit={canMark} />

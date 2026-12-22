@@ -8,7 +8,7 @@ import { pinnedFor, useIngredientList } from "./queuePicks"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { updateStationTask } from "./api"
 import type { RestaurantOrder, Station } from "./domain"
-import { elapsedMinutes, timeUntil } from "./ticketLabels"
+import { deadlineCounts, elapsedMinutes, timeUntil, urgencyLevel } from "./ticketLabels"
 import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -60,12 +60,20 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
     }
   }
 
-  const late = remaining < 0
-  return <article aria-busy={saving} className={`${card} border-t-[5px] max-[540px]:p-3.5 short:p-3.5 ${supervisor ? "text-[1.07rem]" : "text-[1.25rem]"} ${late ? "border-x-[#cc543d] border-b-[#cc543d] border-t-accent" : "border-t-[#59665a]"}`}>
-    <header className={`mb-2.5 flex items-center justify-between gap-3 ${late ? "-mx-[15px] -mt-[15px] bg-[#fff0ea] px-[15px] py-3 max-[540px]:-mx-[13px] max-[540px]:-mt-[13px] short:-mx-[13px] short:-mt-[13px]" : ""}`}>
+  const urgency = urgencyLevel(remaining)
+  const borderColors = urgency === "late"
+    ? "border-x-[#cc543d] border-b-[#cc543d] border-t-accent"
+    : urgency === "warning"
+      ? "border-x-[#c47e08] border-b-[#c47e08] border-t-warning"
+      : "border-t-[#59665a]"
+  const headerBg = urgency === "late" ? "bg-[#fff0ea]" : urgency === "warning" ? "bg-[#fffae8]" : ""
+  const headerInset = urgency ? "-mx-[15px] -mt-[15px] px-[15px] py-3 max-[540px]:-mx-[13px] max-[540px]:-mt-[13px] short:-mx-[13px] short:-mt-[13px]" : ""
+  const timeColor = urgency === "late" ? "text-danger" : urgency === "warning" ? "text-warning" : ""
+  return <article aria-busy={saving} className={`${card} border-t-[5px] max-[540px]:p-3.5 short:p-3.5 ${supervisor ? "text-[1.07rem]" : "text-[1.25rem]"} ${borderColors}`}>
+    <header className={`mb-2.5 flex items-center justify-between gap-3 ${headerInset} ${headerBg}`}>
       <Typography variant="h2" className={supervisor ? "text-[1.28rem]" : "text-[1.9rem]"}>{supervisor && stationName(station) + " "}#{order.number}{!!order.revision && " · Revisado " + order.revision}</Typography>
-      <strong className={`text-right text-base ${late ? "text-danger" : ""}`}>
-        {remaining < 0 ? `${-remaining} min de atraso` : remaining === 0 ? "Prazo agora" : `Prazo ${due}`}
+      <strong className={`text-right text-base ${timeColor}`}>
+        {remaining < 0 ? `${-remaining} min de atraso` : remaining === 0 ? "Prazo agora" : urgency === "warning" ? `Prazo em ${remaining} min` : `Prazo ${due}`}
       </strong>
     </header>
     <div className="flex flex-wrap justify-between gap-3 text-base text-muted">
@@ -95,7 +103,7 @@ export default function KitchenDisplay({ notices, station, orders, stockVersion 
 }) {
   const { stationName } = useStations()
   const { online, clock, connection, demo, retry } = useLive()
-  const late = orders.filter(order => timeUntil(order.promisedAt, clock) < 0).length
+  const { late, atRisk } = deadlineCounts(orders, clock)
   const started = orders.filter(order => order.stationTasks.some(task =>
     task.station === station && task.status === "preparing")).length
   const ingredients = useIngredientList(online, stockVersion)
@@ -116,6 +124,7 @@ export default function KitchenDisplay({ notices, station, orders, stockVersion 
     <Summary className="text-base max-[540px]:gap-x-3 max-[540px]:text-[.93rem]">
       <b>{orders.length} na fila</b>
       <span>{started} em preparo</span>
+      {atRisk > 0 && <span className="text-warning">{atRisk} em risco</span>}
       {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
     </Summary>
     {notices}
