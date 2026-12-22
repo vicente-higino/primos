@@ -290,6 +290,27 @@ Managers on general boards open **Estoque**. No opening balances or suppliers ar
 - Use **Movimentar** for waste, spoilage and manual adjustments. **Contar** shows the discrepancy before confirmation. **Movimentos** filters the ledger by ingredient and event, including expected and actual counts, reasons and order or purchase references. Low stock means free quantity at or below the configured minimum.
 - **Custos** estimates cost and margin at menu base prices using the chosen options. Missing ingredient costs are listed and suppress margin. Labor, taxes, fees and overhead are excluded.
 
+### Shortage forecast
+
+**Estoque → Comprar em breve** estimates when each controlled ingredient runs out and how much to buy. Gestão → Hoje shows how many may run out during the next service, for accounts with `stock.manage` and `orders.view`. The minimum-stock alert is separate and works as before. Primos never places a purchase or changes a balance from an estimate. **Registrar compra** opens the usual form with the suggested quantity, for you to check and save.
+
+**Estoque registrado** comes from the ledger. **Estimativa** is a projection, rounded to two digits and shown as a range when busy days differ from ordinary ones. **Como foi calculado** lists the figures for each ingredient:
+
+- **Livre** is physical stock less reservations. It is negative when accepted orders need more than there is.
+- **Daily use** reads up to 28 complete service days (05:00 to 05:00) since the ingredient was registered. It adds what orders consumed, including extras, removals and combos, to waste and spoilage. An order canceled before it was ready consumed nothing. Items returned to stock are taken off the day they were consumed.
+- **Unusual days:** a day above three times the ordinary day counts only up to that amount, and is listed.
+- **Dia comum** is the average. **Dia forte** is a busy day: about one in ten is busier. They give the two ends of **Dura** and **Falta prevista**.
+- **Closed weekdays**, those without orders more than half the time, are skipped. Today counts only what is still expected beyond what was used and reserved. After the hour when the last order usually arrives, the next service is the next open day. Projections stop at 30 days.
+- **Suggested purchase** is the expected use until the coverage ends, plus the minimum, less free stock and purchases still to receive, rounded up. Choose 3, 7, 14 or 30 days under **Comprar para**, or for one ingredient inside **Como foi calculado**. Allow for the supplier's delivery time, which Primos does not know.
+
+| State | Meaning |
+| --- | --- |
+| Dados insuficientes | Fewer than 7 complete service days, or used on fewer than 3. No estimate; the suggestion only reaches the minimum |
+| Sem consumo | Enough days and no use. No shortage date |
+| Estimativa pouco confiável | The records contradict the estimate, for a reason shown on the card: negative physical balance, not in any current recipe, the same name used in recipes in another unit without control, counts and manual exits above 30% of recorded use, or use that varies too much. The first two show no projection |
+
+Grams, milliliters, units and portions are never converted into each other. Thousands of grams and milliliters are only displayed as kg and L. Recipe ingredients without stock control and products without a recipe are listed as **Fora da previsão**. A recent recipe change, a holiday or days when the ingredient had already run out are not recognized, so check the estimate then.
+
 ## Automatic thermal printing
 
 The queue starts with one virtual 80 mm printer named Compartilhada. The server runs it, so no browser has to stay open.

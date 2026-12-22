@@ -1,5 +1,6 @@
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
+import { atNextService, buySoon, withoutForecast, type ForecastView } from "./forecast"
 import { healthWarnings, type HealthView } from "./health"
 import { useLive } from "./live"
 import type { ManagerProps } from "./ManagerPanel"
@@ -14,6 +15,20 @@ function backupStatus(latest: string | null) {
   return latest ? new Date(latest).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Nenhuma cópia local"
 }
 
+/** Estimated shortages, apart from the recorded balances in the row above. */
+function StockForecast({ view, failed, open }: { view?: ForecastView; failed: boolean; open: () => void }) {
+  const next = view ? atNextService(view.items) : [], soon = view ? buySoon(view.items).length : 0
+  const unknown = view ? withoutForecast(view.items).length : 0
+  return <div className={managementRow}>
+    <div><span className={failed || next.length ? "font-semibold text-warning" : ""}>Comprar em breve · {failed ? "Indisponível" : !view ? "Consultando…"
+      : next.length ? next.length + (next.length === 1 ? " pode faltar" : " podem faltar") + " no próximo atendimento" : soon + (soon === 1 ? " ingrediente" : " ingredientes")}</span>
+      {!failed && next.length > 0 && <small>{next.slice(0, 3).map(item => item.name).join(", ")}{next.length > 3 && " e mais " + (next.length - 3)}</small>}
+      {!failed && unknown > 0 && <small>{unknown} sem previsão</small>}
+    </div>
+    <Button onClick={open}>Ver previsão</Button>
+  </div>
+}
+
 type Props = ManagerProps & { refresh: number; section: (page: "Impressoras" | "Dados" | "Saúde do sistema") => void }
 
 export default function Operations({ staff, orders, open, refresh, section }: Props) {
@@ -24,6 +39,7 @@ export default function Operations({ staff, orders, open, refresh, section }: Pr
   // One read for screens, printers and copies.
   const health = usePolling<HealthView>("/api/manager/health", online && canHealth, 15_000, refresh)
   const unavailable = health.failed || !online
+  const forecast = usePolling<ForecastView>("/api/inventory/forecast", online && access["stock.manage"], 60_000, refresh)
   const warnings = health.data ? healthWarnings(health.data) : undefined
   const printing = health.data?.printing
   const problems = printing ? printing.failed + printing.uncertain + printing.retry : undefined
@@ -83,6 +99,7 @@ export default function Operations({ staff, orders, open, refresh, section }: Pr
       <span className={lowStock ? "font-semibold text-warning" : ""}>Estoque no mínimo ou abaixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"}</span>
       {access["stock.manage"] && <Button onClick={() => open("stock")}>Ver estoque</Button>}
     </div>}
+    {access["orders.view"] && access["stock.manage"] && <StockForecast view={forecast.data} failed={forecast.failed || !online} open={() => open("stock", "Comprar em breve")} />}
     {canHealth && <div className={managementRow}>
       <span className={unavailable || warnings?.length ? "font-semibold text-warning" : ""}>Saúde do sistema · {unavailable ? "Indisponível" : !warnings ? "Consultando…"
         : !warnings.length ? "Nenhum aviso" : warnings.length === 1 ? warnings[0].text : warnings.length + " avisos"}</span>

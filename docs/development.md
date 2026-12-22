@@ -113,6 +113,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `receipts` | Caixa receipt items and their shift scope |
 | `payments` | repeated and concurrent payments, lost answers, method corrections, reversals and closed shifts |
 | `delivery-payments` | receiving deliveries on the Delivery screen |
+| `forecast` | shortage forecast from the real ledger: customizations, cancellations, returns to an earlier day, waste, counts, merged names, coverage, and that reading it writes nothing |
 | `order-notes` | the order-wide note |
 | `drafts` | unfinished orders: privacy between employees and screens, tab takeover, expiry and repeated submissions |
 | `additions` | additions to paid orders and collecting the difference |

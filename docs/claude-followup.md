@@ -20,8 +20,8 @@ Test double taps and lost acknowledgements with fictional receipts. Review the e
 
 ## Ingredient shortage prediction
 
-Existing minimum alerts account for reserved stock. Compare recent consumption against available quantity and restocking lead time before suggesting a forecast. Check the impact of missing recipe quantities.
+Built on 2026-12-22 as **Estoque → Comprar em breve**. See [shortage forecast](using-primos.md#shortage-forecast). Supplier lead times are not recorded, so coverage has to allow for them. Compare the first weeks of estimates with physical counts.
 
 ## Profitability and peak hours
 
-Built on 2026-12-22 in Financeiro → Produtos and Horários. See [how the figures are calculated](using-primos.md#financial-reports). The owner may still want another low-margin limit than 30%.
+Built on 2026-12-22 in Financeiro → Produtos and Horários. See [how the figures are calculated](using-primos.md#financial-reports). The owner confirmed the 30% low-margin limit.

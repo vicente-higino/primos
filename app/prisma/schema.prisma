@@ -66,6 +66,8 @@ model Device {
 }
 
 model ServiceState {
+  /// Days a suggested purchase should last, unless the ingredient sets its own.
+  stockCoverage Int @default(7)
   stockVersion Int @default(0)
   id         Int    @id
   lastNumber Int
@@ -645,6 +647,8 @@ model Ingredient {
   mergedInto Ingredient? @relation("IngredientMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
   // Stations that show this ingredient's queue total in the kitchen "Ingredientes da fila" summary.
   highlightStations String[] @default([])
+  /// Days a suggested purchase should last. Null follows ServiceState.stockCoverage.
+  coverageDays Int?
   merged Ingredient[] @relation("IngredientMerge")
   version Int @default(1)
   reservations StockReservation[]
@@ -712,6 +716,7 @@ model StockMovement {
 
   @@index([orderId])
   @@index([ingredientId,id])
+  @@index([createdAt])
   @@index([purchaseId])
 }
 

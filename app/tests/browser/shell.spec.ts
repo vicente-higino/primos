@@ -263,10 +263,14 @@ test("live operations counts orders once and links to the relevant work", async 
   } } }))
   let failed = false
   await page.route("**/api/manager/health", route => route.fulfill({ status: failed ? 503 : 200, json: health() }))
+  const shortage = (id: number, risk: string | null, state = "estimated") => ({ id, name: "Ingrediente " + id, risk, state, available: 1, doubts: [],
+    projection: state === "insufficient" ? null : { shortage: ["2026-12-22", "2026-12-23"] } })
+  await page.route("**/api/inventory/forecast", route => route.fulfill({ status: failed ? 503 : 200, json: { version: 1, coverage: 7, today: "2026-12-22", next: "2026-12-22",
+    gaps: { untracked: [], withoutRecipe: [] }, items: [shortage(1, "maybe"), shortage(2, "out"), shortage(3, "next"), shortage(4, "next"), shortage(5, "coverage"), shortage(6, null, "insufficient")] } }))
   await page.goto("/tests/browser/shell.html?manager=1&operations=1#/gestao")
   const panel = page.getByRole("region", { name: "Operação agora" })
   for (const text of ["Cozinha · 3 na fila", "1 em preparo", "Em atraso · 1", "Prazo em até 5 min · 1",
-    "#100", "#101", "Sem motoboy · 1", "#104", "2 ingredientes", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Saúde do sistema · 4 avisos"]) {
+    "#100", "#101", "Sem motoboy · 1", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Saúde do sistema · 4 avisos"]) {
     await expect(panel).toContainText(text)
   }
   await expect(panel).not.toContainText("#102")
@@ -278,10 +282,11 @@ test("live operations counts orders once and links to the relevant work", async 
   failed = true
   await activate(page.getByRole("button", { name: "Atualizar painel" }))
   await expect(panel).toContainText("Impressões para conferir · Indisponível")
+  await expect(panel).toContainText("Comprar em breve · Indisponível")
   await activate(panel.getByRole("button", { name: "Ver saúde" }))
   await expect(page.getByRole("region", { name: "Saúde do sistema" })).toBeVisible()
   await page.goBack()
-  for (const [action, heading] of [["Ver cozinha", "Cozinha"], ["Ver estoque", "Estoque"], ["Ver entregas", "Entregas"]]) {
+  for (const [action, heading] of [["Ver cozinha", "Cozinha"], ["Ver estoque", "Estoque"], ["Ver previsão", "Estoque"], ["Ver entregas", "Entregas"]]) {
     await activate(panel.getByRole("button", { name: action }))
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading)
     await page.goBack()

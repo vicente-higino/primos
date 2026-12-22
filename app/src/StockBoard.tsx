@@ -1,5 +1,5 @@
 import { useLive } from "./live"
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import { request } from "./api"
 import type { Menu } from "./catalog"
 import { availableQuantity, movementLabels, recipeIngredients, unitPrice, type Inventory } from "./stock"
@@ -8,6 +8,7 @@ import { normalize } from "./search"
 import { money } from "./ticketLabels"
 import StockDialog, { type Operation } from "./StockDialog"
 import StockCosts from "./StockCosts"
+import BuySoon from "./BuySoon"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Empty, FilterButton, FilterGroup, PageHeading, SelectField } from "./ui"
@@ -19,15 +20,16 @@ const title = "text-[1.12rem]"
 const actions = "flex flex-wrap items-center justify-end gap-2.5 max-[920px]:col-span-full max-[920px]:justify-start max-[650px]:gap-2 max-[650px]:[&_button]:px-2.5"
 const more = "font-semibold text-ok min-h-12 cursor-pointer px-1.5 py-3"
 
-const tabs = ["Saldos","Compras","Fornecedores","Movimentos","Custos"] as const
-type Tab = typeof tabs[number]
+const tabs = ["Saldos","Comprar em breve","Compras","Fornecedores","Movimentos","Custos"] as const
+export type StockTab = typeof tabs[number]
 const qty = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:3})
 const date = (value:string) => new Date(value).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})
 const signed = (n:number) => (n > 0 ? "+" : "") + qty(n)
 
-export default function StockBoard({menu}:{menu:Menu}) {
+/** `start` opens a section asked for by another screen; `leave` runs on the way out, so the next visit starts at Saldos. */
+export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start?:StockTab; leave?:()=>void}) {
   const { online } = useLive()
-  const [tab,setTab] = useState<Tab>("Saldos")
+  const [tab,setTab] = useState<StockTab>(start)
   const [data,setData] = useState<Inventory>()
   const [loadedUrl,setLoadedUrl] = useState("")
   const [active,setActive] = useState<{operation:Operation; snapshot:Inventory}>()
@@ -40,6 +42,8 @@ export default function StockBoard({menu}:{menu:Menu}) {
   const [retry,setRetry] = useState(0)
   const [error,setError] = useState("")
   const [notice,setNotice] = useState("")
+  const left = useEffectEvent(()=>leave?.())
+  useEffect(()=>()=>left(),[])
   const params = new URLSearchParams()
   if (tab === "Movimentos") {
     if (kind) params.set("kind",kind)
@@ -62,7 +66,7 @@ export default function StockBoard({menu}:{menu:Menu}) {
   function open(operation:Operation) {
     if (data && !stale) {setActive({operation,snapshot:data}); setNotice("")}
   }
-  function go(next:Tab) {
+  function go(next:StockTab) {
     setTab(next); setQuery(""); setNotice(""); setBefore([]); setFilter(""); setKind("")
   }
   const search = normalize(query)
@@ -114,6 +118,8 @@ export default function StockBoard({menu}:{menu:Menu}) {
         </article>
       })}
     </>}
+    {tab==="Comprar em breve" && <BuySoon version={data.version} stale={stale} canBuy={canBuy} items={items}
+      buy={(item,quantity)=>open({action:"purchase",item,quantity})} count={item=>open({action:"count",item})}/>}
     {tab==="Fornecedores" && <>
       <SearchField className="max-w-[480px]" label="Buscar fornecedor" value={query} update={setQuery}/>
       {!vendors.length && <p>Nenhum fornecedor encontrado.</p>}
