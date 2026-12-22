@@ -238,3 +238,23 @@ test("An order can be keyed in without the mouse", async ({ page }, info) => {
   expect(order.lines.map(line => line.name)).toEqual(["X-duplo", "Batata grande 465g", "Lata"])
   await expect(dialog).toHaveCount(0)
 })
+
+test("A linked customer's order can be repeated from Histórico with today's profile", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const before = await returning(page, headers, info.project.name === "phone" ? "21977771006" : "21977771005", "Caio Fictício " + info.project.name)
+  const { delivery } = (await (await page.request.get("/api/orders", { headers })).json()).find((order: RestaurantOrder) => order.id === before.id)
+  const canceled = await page.request.post("/api/corrections", { headers, data: { action: "cancel", orderId: before.id, status: "new",
+    revision: before.revision ?? 0, paymentId: null, deliveryVersion: delivery.version, reason: "Teste fictício", confirmed: true } })
+  expect(canceled.ok(), await canceled.text()).toBe(true)
+  await tap(button(page, "Histórico"))
+  const row = page.getByRole("article").filter({ hasText: "#" + before.number })
+  await tap(row.getByRole("button", { name: /Detalhes/ }))
+  await tap(button(page.getByRole("dialog"), "Repetir pedido"))
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText("Repetido do #" + before.number)).toBeVisible()
+  await expect(dialog.getByText("Entrega em Rua Fictícia, 10")).toBeVisible()
+  await tap(button(dialog, "Dados"))
+  await expect(button(dialog, "Trocar cliente")).toBeVisible()
+  await expect(dialog.getByLabel("Nome ou identificação")).toHaveValue(before.customer)
+})
