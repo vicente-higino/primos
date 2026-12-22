@@ -175,9 +175,12 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       const { courierId, orders } = body
       if (!Array.isArray(orders) || !orders.length || orders.length > 50 || typeof courierId !== "number"
         || new Set(orders.map(o => o?.orderId)).size !== orders.length) throw new CashError("Acerto inválido.")
-      // Each order passes the single-payment checks; one refusal records nothing. Locked in the same order as dispatchMany.
+      // Each order passes the single-payment checks; one refusal records nothing. All are locked first, in
+      // the same order as dispatchMany; receipts follow the list on screen.
       const sorted = [...orders as { orderId: unknown; revision: unknown }[]].sort((a, b) => String(a.orderId).localeCompare(String(b.orderId)))
-      for (const { orderId, revision } of sorted) {
+      for (const { orderId } of sorted)
+        if (typeof orderId === "string") await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
+      for (const { orderId, revision } of orders as { orderId: unknown; revision: unknown }[]) {
         const job = typeof orderId === "string" ? await tx.delivery.findUnique({ where: { orderId } }) : null
         if (!job || job.collection === "prepaid" || job.courierId !== courierId)
           throw new CashError("A lista de acerto mudou. Confira as entregas do motoboy.")
