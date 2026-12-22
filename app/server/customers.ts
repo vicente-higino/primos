@@ -29,6 +29,11 @@ export async function findCustomers(query: unknown, offset: unknown) {
   return { customers: rows.slice(0,20).map(present), more: rows.length > 20 }
 }
 
+export async function findCustomer(tx: Prisma.TransactionClient, id: number) {
+  const row = await tx.customer.findUnique({ where: { id }, select: fields })
+  return row && present(row)
+}
+
 /** Exact match for the phone typed in the order form. */
 export async function findByPhone(phone: string) {
   const key = phoneKey(phone)

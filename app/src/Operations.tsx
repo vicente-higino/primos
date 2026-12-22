@@ -1,6 +1,6 @@
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import type { BackupsView } from "./backups"
+import { healthWarnings, type HealthView } from "./health"
 import { useLive } from "./live"
 import type { ManagerProps } from "./ManagerPanel"
 import { Notice } from "./Shell"
@@ -10,22 +10,24 @@ import { timeUntil, warningMinutes } from "./ticketLabels"
 import { usePolling } from "./usePolling"
 import { useStations } from "./useStations"
 
-function backupStatus(view: BackupsView) {
-  const latest = view.copies.find(copy => copy.kind !== "imported")
-  return latest ? new Date(latest.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
-    : "Nenhuma cópia local"
+function backupStatus(latest: string | null) {
+  return latest ? new Date(latest).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Nenhuma cópia local"
 }
 
-type Props = ManagerProps & { refresh: number; section: (page: "Impressoras" | "Dados") => void }
+type Props = ManagerProps & { refresh: number; section: (page: "Impressoras" | "Dados" | "Saúde do sistema") => void }
 
 export default function Operations({ staff, orders, open, refresh, section }: Props) {
   const { clock, online, lowStock } = useLive()
   const { stations, stationName } = useStations()
   const access = permissions(staff)
-  const printers = usePolling<{ problems: number }>("/api/printers/alerts", online && access["printers.manage"], 10000, refresh)
-  const backups = usePolling<BackupsView>("/api/data", online && access["data.manage"], 60000, refresh)
-  const problems = printers.data?.problems
-  const copy = backups.data
+  const canHealth = access["devices.manage"] || access["printers.manage"] || access["data.manage"]
+  // One read for screens, printers and copies.
+  const health = usePolling<HealthView>("/api/manager/health", online && canHealth, 15_000, refresh)
+  const unavailable = health.failed || !online
+  const warnings = health.data ? healthWarnings(health.data) : undefined
+  const printing = health.data?.printing
+  const problems = printing ? printing.failed + printing.uncertain + printing.retry : undefined
+  const copy = health.data?.data?.backups
   const canKitchen = access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"])
   const kitchen = orders.filter(order => !order.heldUntil && (order.status === "new" || order.status === "preparing"))
   const urgent = kitchen.map(order => ({ order, minutes: timeUntil(order.promisedAt, clock) }))
@@ -33,7 +35,7 @@ export default function Operations({ staff, orders, open, refresh, section }: Pr
   const late = urgent.filter(item => item.minutes < 0).length
   const waiting = orders.filter(order => order.status === "ready" && order.delivery?.state === "waiting")
   const assigned = orders.filter(order => order.status === "ready" && order.delivery?.state === "assigned")
-  if (!canKitchen && !access["orders.view"] && !access["printers.manage"] && !access["data.manage"]) return null
+  if (!canKitchen && !access["orders.view"] && !canHealth) return null
   return <section aria-label="Operação agora" className={managementPanel + " mb-5"}>
     <Typography variant="h2">Operação agora</Typography>
     {!online && <Notice severity="warning">Sem conexão. Os números podem estar desatualizados.</Notice>}
@@ -81,14 +83,19 @@ export default function Operations({ staff, orders, open, refresh, section }: Pr
       <span className={lowStock ? "font-semibold text-warning" : ""}>Estoque no mínimo ou abaixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"}</span>
       {access["stock.manage"] && <Button onClick={() => open("stock")}>Ver estoque</Button>}
     </div>}
+    {canHealth && <div className={managementRow}>
+      <span className={unavailable || warnings?.length ? "font-semibold text-warning" : ""}>Saúde do sistema · {unavailable ? "Indisponível" : !warnings ? "Consultando…"
+        : !warnings.length ? "Nenhum aviso" : warnings.length === 1 ? warnings[0].text : warnings.length + " avisos"}</span>
+      <Button onClick={() => section("Saúde do sistema")}>Ver saúde</Button>
+    </div>}
     {access["printers.manage"] && <div className={managementRow}>
-      <span className={printers.failed || problems ? "font-semibold text-warning" : ""}>Impressões para conferir · {printers.failed || !online ? "Indisponível" : problems ?? "Consultando…"}</span>
+      <span className={health.failed || problems ? "font-semibold text-warning" : ""}>Impressões para conferir · {unavailable ? "Indisponível" : problems ?? "Consultando…"}</span>
       <Button onClick={() => section("Impressoras")}>Ver impressoras</Button>
     </div>}
     {access["data.manage"] && <div className={managementRow}>
-      <div>Última cópia local · {!online || backups.failed ? "Indisponível" : copy ? backupStatus(copy) : "Consultando…"}
-        {online && !backups.failed && copy?.dailyFailed && <div className="font-semibold text-danger">Falha na cópia diária</div>}
-        {online && !backups.failed && copy?.outside?.failed && <div className="font-semibold text-danger">Falha na cópia externa</div>}
+      <div>Última cópia local · {unavailable || copy === "unavailable" ? "Indisponível" : copy ? backupStatus(copy.latest) : "Consultando…"}
+        {!unavailable && copy && copy !== "unavailable" && copy.dailyFailed && <div className="font-semibold text-danger">Falha na cópia diária</div>}
+        {!unavailable && copy && copy !== "unavailable" && copy.outside?.failed && <div className="font-semibold text-danger">Falha na cópia externa</div>}
       </div>
       <Button onClick={() => section("Dados")}>Ver cópias</Button>
     </div>}

@@ -42,6 +42,9 @@ import { ticketStations } from "./kitchen"
 import type { NewRestaurantOrder, RestaurantOrder } from "./domain"
 import LiveProvider from "./LiveProvider"
 import { useLive } from "./live"
+import DraftNotice from "./DraftNotice"
+import { restoreSale, saleStarted } from "./drafts"
+import { useDrafts, type DraftLoss } from "./useDrafts"
 import { blankDelivery, blankRemember, blankSale, saleReducer, type Sale } from "./sale"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -100,10 +103,56 @@ function Workspace() {
   const [frequent, setFrequent] = useState<string[]>([])
   const submitting = useRef(false)
   const pendingId = useRef("")
+  // A submission that got no answer. Its content stays locked until the same order is sent again and answered.
+  const [unconfirmed, setUnconfirmed] = useState<NewRestaurantOrder>()
+  const [draftMessage, setDraftMessage] = useState("")
+  const takesOrders = !assigned && !!staff && permissions(staff)["orders.create"]
+  const drafts = useDrafts({ enabled: takesOrders, online, sale, menu, newId: createLocalId, lost: draftLost, failed: setDraftMessage })
   // Pagar: open the Caixa on the order once its save is confirmed.
   const receiveAfterSave = useRef(false)
   // Entregas starts orders as Telefone and Entrega. Pedidos gets its own last choice back.
   const beforeDelivery = useRef<Pick<Sale, "source" | "orderType">>(undefined)
+
+  /** Empties the form without touching what the server has. */
+  function leaveSale(message: string) {
+    pendingId.current = ""
+    receiveAfterSave.current = false
+    setUnconfirmed(undefined)
+    setShowNewOrder(false)
+    setBook(false)
+    setProposal(undefined)
+    drafts.next()
+    updateSale("clear")
+    setDraftMessage(message)
+  }
+  function draftLost(reason: DraftLoss, id: string) {
+    if (reason === "sent" && pendingId.current === id) confirmOrder(id)
+    else leaveSale(reason === "sent" ? "Este pedido já estava salvo. Confira em Pedidos."
+      : reason === "moved" ? "O pedido foi aberto em outra aba." : "O pedido foi descartado em outra aba.")
+  }
+  async function resumeDraft(id: string) {
+    if (!menu) return
+    if (pendingId.current) { setDraftMessage("Confira o pedido pendente antes de continuar outro."); return }
+    try {
+      const opened = await drafts.open(id)
+      updateSale(restoreSale(opened, menu, plan, terminal, createLocalId))
+      setDraftMessage("")
+      setDoneMessage("")
+      setShowNewOrder(true)
+    } catch (error) { setDraftMessage(error instanceof Error ? error.message : "Não foi possível abrir o pedido.") }
+  }
+  async function discardSale(id: string) {
+    const open = id === drafts.id()
+    try {
+      await drafts.discard(id)
+      if (open) updateSale("clear")
+      setDraftMessage("")
+    } catch { setDraftMessage("Não foi possível descartar o pedido. Tente novamente.") }
+  }
+  async function leave() {
+    await Promise.race([drafts.save(), new Promise(done => setTimeout(done, 1500))])
+    logout()
+  }
 
   function confirmOrder(id: string) {
     if (pendingId.current !== id) return
@@ -114,7 +163,9 @@ function Workspace() {
     setLastCreated(id)
     setShowNewOrder(false)
     setProposal(undefined)
-    updateSale("sent")
+    setUnconfirmed(undefined)
+    drafts.next()
+    updateSale("clear")
     setSelectedOrder(id)
     const stay = (terminal === "Delivery" || requestedView === "delivery") && orderType === "Delivery"
     if (stay) setDoneMessage("Entrega adicionada à fila.")
@@ -122,16 +173,19 @@ function Workspace() {
     setApiError("")
   }
   // The stream can confirm a committed sale even if its POST response was lost.
-  const confirmed = useEffectEvent(confirmOrder)
-  useEffect(() => {
-    const id = pendingId.current
-    if (id && orders.some(order => order.id === id)) confirmed(id)
-  }, [orders])
+  const confirmed = useEffectEvent(() => {
+    const id = drafts.id()
+    const order = orders.find(order => order.id === id)
+    if (!order) return
+    if (pendingId.current) confirmOrder(id)
+    // Sent before a refresh and saved only after the draft was continued.
+    else leaveSale("Este pedido já estava salvo como #" + order.number + ". Confira os itens.")
+  })
+  useEffect(() => confirmed(), [orders])
   const phoneMatch = usePhoneMatch(delivery.phone, showNewOrder && orderType === "Delivery" && !profile && online)
 
   const lastOrders = recentOrders(useCustomerOrders((profile ?? phoneMatch)?.id, showNewOrder && online && !sale.chat), 2)
   // Read ahead of time, so Novo pedido opens with its products already in place.
-  const takesOrders = !assigned && !!staff && permissions(staff)["orders.create"]
   useEffect(() => {
     if (!takesOrders || !online) return
     const controller = new AbortController()
@@ -190,7 +244,7 @@ function Workspace() {
   ] satisfies (NavItem<typeof requestedView> | false)[]).filter(item => item !== false)
   const activeView = views.find(item => item.view === requestedView)?.view ?? views[0]?.view ?? "orders"
   const choose = !terminal && views.length > 1
-  if (choose && requestedView === "screens") return <ScreenCard header={<><Brand /><Button onClick={logout}>Sair</Button></>}>
+  if (choose && requestedView === "screens") return <ScreenCard header={<><Brand /><Button onClick={() => void leave()}>Sair</Button></>}>
     <Typography variant="h1">Escolha uma tela</Typography>
     <p className="mb-5 break-words text-muted">{staff.login} · {staff.role.name}</p>
     <nav aria-label="Telas disponíveis" className="grid grid-cols-2 gap-3">
@@ -201,7 +255,7 @@ function Workspace() {
     {!online && <Notice severity="error">{apiError}</Notice>}
     <small className="mt-4 block text-muted">Protótipo local</small>
   </ScreenCard>
-  const operator = <Operator name={staff.login} role={staff.role.name} logout={logout}>
+  const operator = <Operator name={staff.login} role={staff.role.name} logout={() => void leave()}>
     {choose && <Button onClick={() => setActiveView("screens")}>Trocar tela</Button>}
     {!terminal && (access["orders.cancel"] || access["orders.refund"]) && <PinButton />}
     <PasswordButton />
@@ -223,7 +277,7 @@ function Workspace() {
   const counter = terminal === "Cashier"
   const dispatch = terminal === "Delivery"
   const forDelivery = dispatch || activeView === "delivery"
-  const started = !!sale.chat || draft.length > 0 || !!customer || !!delivery.phone || !!delivery.address
+  const started = saleStarted(sale)
   function startSale() {
     if (plan.version && delivery.areaVersion === undefined) updateSale({ delivery: locate(plan,delivery) })
     if (!started) {
@@ -368,16 +422,18 @@ function Workspace() {
 
   async function createOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting.current || !online) return
+    if (unconfirmed) { await sendOrder({ ...unconfirmed, createdAt: new Date().toISOString() }); return }
     if (!menu || stale) return
     const lines = draft.map(line => ({
       ...line, stations: previewLine(line, items).stations,
     }))
     if (issue || paymentIssue) { setApiError(issue || paymentIssue); return }
-    if (incomplete || submitting.current || savingOrder || !online || !lines.length) return
+    if (incomplete || savingOrder || !lines.length) return
 
     const now = new Date()
     const order: NewRestaurantOrder = {
-      id: pendingId.current || createLocalId(),
+      id: drafts.id(), draftHolder: drafts.holder,
       menuVersion: menu.version,
       source, chatMessageId: sale.chat?.id,
       customerId: profile?.id, customerVersion: profile?.version,
@@ -392,19 +448,30 @@ function Workspace() {
       remember: saveMode && remember.on ? { label: addressLabel } : undefined,
       payment: shipping && delivery.paid ? { method: delivery.paid, tendered: delivery.paid === "cash" ? delivery.tendered : "" } : undefined,
     }
-    submitting.current = true
     pendingId.current = order.id
     receiveAfterSave.current = canReceiveNow && (event.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "receive"
+    // The draft goes first, so a refresh during the submission still finds everything.
+    await sendOrder(order, () => Promise.race([drafts.save(), new Promise(done => setTimeout(done, 2000))]))
+  }
+
+  async function sendOrder(order: NewRestaurantOrder, before?: () => Promise<unknown>) {
+    submitting.current = true
     setSavingOrder(true)
     try {
+      await before?.()
+      if (pendingId.current !== order.id) return
       await createOrderRequest(order)
       confirmOrder(order.id)
     } catch (error) {
       if (pendingId.current !== order.id) return
-      // Without a clear refusal the order may already be saved. Its id stays, so sending again never duplicates it or its payment.
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500) pendingId.current = ""
-      setApiError(error instanceof ApiError && error.status < 500 ? error.message
-        : "Sem confirmação do servidor. Confirme de novo: o pedido não será duplicado.")
+      // Only a refusal proves that nothing was saved.
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        pendingId.current = ""
+        setUnconfirmed(undefined)
+        setApiError(error.message)
+        // Learns at once if another tab has the draft or the order exists.
+        void drafts.save(true)
+      } else setUnconfirmed(order)
     } finally {
       submitting.current = false
       setSavingOrder(false)
@@ -452,6 +519,11 @@ function Workspace() {
           </Button>
         </div>}
         {cashier && !counter && activeView !== "cash" && !receiving && <PendingPayment login={staff.login} />}
+        {draftMessage && <Notice severity="info" action={<Button onClick={() => setDraftMessage("")}>Fechar</Button>}>{draftMessage}</Notice>}
+        {started && <DraftNotice draft={{ customer, orderType, items: draft.reduce((sum, line) => sum + line.quantity, 0) }}
+          unconfirmed={!!unconfirmed} disabled={!online || savingOrder} resume={() => setShowNewOrder(true)} discard={() => void discardSale(drafts.id())} />}
+        {takesOrders && drafts.list.map(saved => <DraftNotice key={saved.id} draft={saved} disabled={!online || savingOrder || !!unconfirmed}
+          resume={() => void resumeDraft(saved.id)} discard={() => void discardSale(saved.id)} />)}
         {doneMessage && <Notice severity="success">{doneMessage}</Notice>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
@@ -516,12 +588,13 @@ function Workspace() {
           frequent={frequent} flags={repeated?.flags}
           cartNotice={repeated && !repeated.dismissed && <RepeatNotice repeated={repeated} dismiss={() => updateSale({ repeated: { ...repeated, dismissed: true } })} />}
           suggestion={repeatRows}
-          issue={issue} saving={savingOrder} blocked={!online || stale} receiveLabel={canReceiveNow ? "Pagar" : undefined}
+          issue={issue} saving={savingOrder} unconfirmed={!!unconfirmed} blocked={!online || (stale && !unconfirmed)} receiveLabel={canReceiveNow ? "Pagar" : undefined}
           close={() => setShowNewOrder(false)}
           checkout={shipping ? { title: "Recebimento", issue: paymentIssue, content: <Collection value={delivery}
             update={delivery => updateSale({ delivery })} total={total} takesCash={cashier} /> } : undefined}
           notice={<>
-            {stale && <Notice severity="warning" role="alert"
+            {unconfirmed && !savingOrder && <Notice severity="warning" role="alert">Envio não confirmado. Tente novamente: o pedido não será duplicado.</Notice>}
+            {stale && !unconfirmed && <Notice severity="warning" role="alert"
               action={<Button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</Button>}>O cardápio mudou. Confira o total após atualizar.</Notice>}
             {apiError && <p className="mb-2 text-danger" role="alert">{apiError}</p>}
           </>}>

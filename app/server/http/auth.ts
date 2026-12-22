@@ -5,6 +5,7 @@ import { changePassword, checkAccount, courierOnly, employee, renewSession, requ
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { activeStations, stationNames } from "../stations.ts"
+import { touch } from "../presence.ts"
 import { terminalAllows } from "../terminals.ts"
 import { createFirstManager, needsManager } from "../manager.ts"
 import { dedicatedInput, loginInput, passwordInput, setupInput } from "./access.ts"
@@ -97,8 +98,12 @@ export function registerAccess(app: Api) {
     })
     if (!device) return c.json({ error: "Dispositivo não registrado" }, 401)
     c.set("device", device)
+    touch(device.id)
     await next()
   })
+
+  // A screen confirms the stream's heartbeat. Reading the device above already recorded it, whatever its assignment.
+  app.post("/api/presence", c => c.body(null, 204))
 
   app.post("/api/session", c => login(c, c.var.device))
   app.delete("/api/session", async c => {

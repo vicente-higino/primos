@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto"
 import { balance } from "./balance.ts"
 import { cents, methods, refundParts } from "../src/cash.ts"
 import { activeReceipts, fullyPaid, receiptSummary, replaceReceipt } from "./receipts.ts"
-import { lockRequest, repeated } from "./once.ts"
+import { repeated } from "./once.ts"
 import { deliveryPlan } from "./areas.ts"
 import { quote } from "../src/areas.ts"
 import { historyPage, searchPage, serviceDayHour } from "../src/orderQueue.ts"
@@ -23,6 +23,7 @@ import { phoneKey } from "../src/customers.ts"
 import { normalize } from "../src/search.ts"
 import { rememberCustomer } from "./customers.ts"
 import { learn, partsOf } from "./entrances.ts"
+import { lockDraft } from "./drafts.ts"
 import { kitchenLoad } from "./load.ts"
 import { kitchenLines, ticketStations } from "../src/kitchen.ts"
 import { kitchenDelay } from "../src/times.ts"
@@ -256,29 +257,25 @@ async function payOnCreate(tx: Tx, order: RestaurantOrder, payment: NonNullable<
   await receiptTicket(tx, order, paymentRow)
 }
 
-/** A staff screen sending an order again after losing the answer: the saved one, with its payment, is returned as it is. */
-async function savedBefore(tx: Tx, order: NewRestaurantOrder, audit: Audit): Promise<RestaurantOrder | undefined> {
-  await lockRequest(tx, order.id)
-  const row = await tx.order.findFirst({
-    where: { id: order.id, chatMessageId: order.chatMessageId ?? null, events: { some: { deviceId: audit.deviceId, actor: audit.actor ?? null, fromStatus: null } } },
-    include: { ...include, delivery: deliveryDetails, payments: { orderBy: { id: "asc" }, take: 1 } },
-  })
-  if (!row) return
-  const [first] = row.payments, { payment, delivery } = order
-  // The server may have added removals of ingredients that are out of stock.
-  const sameChoices = (saved: unknown, sent: Record<string, string> = {}) => {
-    const stored = saved && typeof saved === "object" ? saved as Record<string, unknown> : {}
-    return Object.entries(sent).every(([key, value]) => stored[key] === value) && Object.keys(stored).every(key => key in sent || key.startsWith("-"))
-  }
-  const same = row.customer === order.customer && row.orderType === order.orderType && row.source === order.source && (row.notes ?? "") === (order.notes?.trim() ?? "")
-    && row.lines.length === order.lines.length && row.lines.every((line, i) => {
-      const sent = order.lines[i]
-      return line.id === sent.id && line.quantity === sent.quantity && (line.notes ?? "") === (sent.notes ?? "") && sameChoices(line.choices, sent.changes)
+type SavedOrder = Prisma.OrderGetPayload<{ include: typeof include & { delivery: typeof deliveryDetails } }>
+  & { payments: { method: string; tendered: Prisma.Decimal }[] }
+/** Whether a saved order is this same submission. The server may have added removals for ingredients marked Esgotado. */
+function sameOrder(saved: SavedOrder, order: NewRestaurantOrder) {
+  const [first] = saved.payments, { payment } = order
+  return saved.orderType === order.orderType && saved.source === order.source && saved.customer === order.customer
+    && (saved.notes ?? "") === (order.notes?.trim() ?? "")
+    && (saved.delivery?.address ?? "") === (order.delivery?.address.trim() ?? "")
+    && phoneKey(saved.delivery?.phone ?? "") === phoneKey(order.delivery?.phone ?? "")
+    && saved.delivery?.collection === order.delivery?.collection && saved.chatMessageId === (order.chatMessageId ?? null)
+    && (!payment || (first?.method === payment.method && (!payment.tendered || first.tendered.times(100).equals(cents(payment.tendered) ?? -1))))
+    && saved.lines.length === order.lines.length && saved.lines.every((line, i) => {
+      const next = order.lines[i]
+      const choices = (line.choices ?? {}) as Record<string, string>
+      const requested = next.changes ?? {}
+      return line.productId === (next.productId ?? null) && line.quantity === next.quantity && (line.notes ?? "") === (next.notes ?? "")
+        && Object.entries(requested).every(([key, value]) => choices[key] === value)
+        && Object.keys(choices).every(key => key in requested || key.startsWith("-"))
     })
-    && first?.method === payment?.method && (!payment?.tendered || !!first?.tendered.times(100).equals(cents(payment.tendered) ?? -1))
-    && row.delivery?.collection === delivery?.collection && row.delivery?.phone === delivery?.phone.trim() && row.delivery?.address === delivery?.address.trim()
-  if (!same) throw new CorrectionError("Pedido já salvo como #" + row.number + ", sem as últimas alterações. Confira em Pedidos.")
-  return { ...present(row, await fullyPaid(tx, row.id, row.total)), delivery: row.delivery ? presentDelivery(row.delivery) : undefined }
 }
 
 export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access, guideVersion?: number, terminal: Terminal | null = null) {
@@ -291,9 +288,20 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
         include,
       })
       if (existing) return present(existing)
-    } else if (guideVersion === undefined) {
-      const existing = await savedBefore(tx, order, audit)
-      if (existing) return existing
+    } else {
+      await lockDraft(tx, order.id)
+      // A repeat of a submission whose answer was lost gets the order it already saved.
+      const existing = await tx.order.findFirst({
+        where: { id: order.id, events: { some: { ...audit, fromStatus: null } } },
+        include: { ...include, delivery: deliveryDetails, payments: { orderBy: { id: "asc" }, take: 1 } },
+      })
+      if (existing) {
+        if (sameOrder(existing, order)) return { ...present(existing, await fullyPaid(tx, existing.id, existing.total)),
+          delivery: existing.delivery ? presentDelivery(existing.delivery) : undefined }
+        throw new MenuInvalid("Este pedido já foi salvo como #" + existing.number + ". Confira em Pedidos.")
+      }
+      if (order.draftHolder !== undefined && await tx.orderDraft.count({ where: { id: order.id, holder: { not: order.draftHolder } } }))
+        throw new MenuInvalid("Este pedido foi aberto em outra aba.")
     }
     let contactPhone: string | undefined
     let profilePhone: string | undefined
@@ -374,6 +382,8 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
     }
     if (order.chatMessageId !== undefined) await queueNotice(tx, saved.id, "confirmed")
     await kitchenTickets(tx, saved)
+    // Saved for certain: the draft goes in the same transaction.
+    if (audit.actor) await tx.orderDraft.deleteMany({ where: { id: saved.id, deviceId: audit.deviceId, login: audit.actor } })
     return saved
   })
 }

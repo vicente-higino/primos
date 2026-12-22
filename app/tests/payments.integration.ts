@@ -162,8 +162,8 @@ test("payments are recorded once across taps, retries, screens, reversals and cl
     assert.equal((await receipts(paid.id)).length, 1)
     // Changed meanwhile: refused with the number to look for, never silently dropped.
     const changed = await post("orders", boss, { ...paid, notes: "Sem cebola" })
-    assert.equal(changed.status, 409)
-    assert.match((await changed.json()).error, new RegExp("já salvo como #" + saved[0].number))
+    assert.equal(changed.status, 400)
+    assert.match((await changed.json()).error, new RegExp("já foi salvo como #" + saved[0].number))
 
     // A payment racing the close is either counted in it or refused by it.
     const late = await place(), snapshot = await shift()

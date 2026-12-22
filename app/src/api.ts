@@ -7,6 +7,7 @@ import type { ConflictCode, Courier, CourierStep, DeliveryCommand, DispatchState
 import type { ManagerData, ManagementCommand } from "./manager"
 import type { Drawer } from "./cash"
 import type { Employee } from "./staff"
+import type { DraftSummary, OpenedDraft, SavedSale, SaveResult } from "./drafts"
 import { clearView } from "./savedView.ts"
 /** Kept by the browser, so closing the tab does not sign out. All its tabs share it, and Sair ends it in each. */
 const sessionKey = "primos-staff"
@@ -19,6 +20,9 @@ function staffHeaders(): Record<string, string> {
   const session = localStorage.getItem(sessionKey)
   return session ? { "x-staff-session": session } : {}
 }
+
+/** The signed-in session of this browser, to notice when another tab changes it. */
+export const sessionToken = () => localStorage.getItem(sessionKey)
 
 /** False while a phone outside the restaurant waits for a manager's approval. It keeps its registration meanwhile. */
 export async function login(login: string, secret: string) {
@@ -180,6 +184,16 @@ export function watchOrders(
     else location.reload()
   }
   let menu: Menu | null = null
+  // Tells the server this screen is really receiving. A sleeping or unplugged one stops, even if its stream stays open.
+  let confirmed = 0
+  function confirmHeartbeat() {
+    if (Date.now() - confirmed < 25_000) return
+    confirmed = Date.now()
+    void request("/api/presence", { method: "POST", signal: AbortSignal.timeout(10_000) }).catch(error => {
+      // Not offered through the couriers' internet address.
+      if (error instanceof ApiError && error.status === 404) confirmed = Infinity
+    })
+  }
   let stopped = false
   let delay = 1000
   let retry: number | undefined
@@ -214,6 +228,7 @@ export function watchOrders(
         // and serialize reads so an older snapshot cannot replace a newer one.
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
+        if (frames.some(frame => frame.startsWith(": heartbeat"))) confirmHeartbeat()
         if (!frames.some(frame => frame.startsWith("data:"))) continue
         const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; marketplace?: MarketSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; device?: string; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
@@ -251,7 +266,28 @@ export function watchOrders(
 }
 
 export function createOrder(order: NewRestaurantOrder): Promise<RestaurantOrder> {
-  return request<RestaurantOrder>("/api/orders", { method: "POST", body: JSON.stringify(order), signal: AbortSignal.timeout(15_000) })
+  // No answer in this time counts as unconfirmed. Sending the same order again is safe.
+  return request<RestaurantOrder>("/api/orders", { method: "POST", body: JSON.stringify(order), signal: AbortSignal.timeout(20_000) })
+}
+
+const draftPath = (id: string) => "/api/drafts/" + encodeURIComponent(id)
+
+/** Unfinished orders of this employee on this screen. */
+export function listDrafts() {
+  return request<{ drafts: DraftSummary[] }>("/api/drafts", { signal: AbortSignal.timeout(10_000) })
+}
+
+/** `leaving` lets the request outlive the page. */
+export function saveDraft(id: string, body: { holder: string; seq: number; sale: SavedSale }, leaving = false) {
+  return request<SaveResult>(draftPath(id), { method: "PUT", body: JSON.stringify(body), keepalive: leaving, signal: leaving ? undefined : AbortSignal.timeout(10_000) })
+}
+
+export function openDraft(id: string, holder: string) {
+  return request<OpenedDraft>(draftPath(id) + "/open", { method: "POST", body: JSON.stringify({ holder }), signal: AbortSignal.timeout(10_000) })
+}
+
+export function discardDraft(id: string) {
+  return request(draftPath(id), { method: "DELETE", signal: AbortSignal.timeout(10_000) })
 }
 
 export function getStations(signal: AbortSignal) {

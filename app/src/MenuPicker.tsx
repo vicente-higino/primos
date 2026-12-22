@@ -31,7 +31,8 @@ const splits = [["whole", "Inteira"], ["split", "Meio a meio"]] as const
 /** Pizza flavours: one flavour for the whole pizza, or one per half. Always buttons, however many there are. Stored under the half keys either way. */
 function Halves({ group, changes, set, flag }: { group: Group; changes: Choices; set: (values: Choices) => void; flag?: boolean }) {
   const [first, second] = halfKeys.map(key => changes[key] ?? group.defaultLabel ?? "")
-  const [split, setSplit] = useState(!!first && !!second && first !== second)
+  // One half still open counts too, so reopening or recovering the item shows the flavour already chosen.
+  const [split, setSplit] = useState(first !== second)
   const flavours = (halves: number) => group.options.map(option => [option.label, option.label, { disabled: option.stockOut,
     detail: [option.stockOut && "esgotado", option.price ? money(option.price * halves) : ""].filter(Boolean).join(" · ") }] as const)
   const toppings = (label: string) => group.options.find(o => o.label === label)?.parts.map(part => part.name.split(" · ")[0]).join(", ")
@@ -229,7 +230,7 @@ function LineSummary({ line, parts }: { line: Draft; parts: ReturnType<typeof pr
 
 type Page = "menu" | "cart" | "details" | "checkout"
 
-export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion }: {
+export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion }: {
   /** Product ids that open the menu as Mais pedidos. */
   frequent?: string[]
   /** Lines of a repeated order to check, each until its choices change. */
@@ -260,6 +261,8 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
   issue: string
   fee: number | null
   saving: boolean
+  /** The last submission got no answer: the items stay as sent, and the only step is sending them again. */
+  unconfirmed?: boolean
   blocked: boolean
   notice: ReactNode
 }) {
@@ -397,7 +400,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
       <Button type="button" className={heading} aria-pressed={page === "cart"} onClick={() => setPage("cart")}>Pedido ({count})</Button>
       <Button type="button" className={kiosk ? "text-base text-accent" : "text-[1.4rem] leading-none"} aria-label={kiosk ? "Cancelar pedido" : "Fechar"} disabled={saving} onClick={close}>{kiosk ? "Cancelar" : "×"}</Button>
     </header>
-    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_clamp(380px,40%,560px)] max-[759px]:grid-cols-[minmax(0,1fr)]" inert={saving}>
+    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_clamp(380px,40%,560px)] max-[759px]:grid-cols-[minmax(0,1fr)]" inert={saving || unconfirmed}>
       <section ref={menuArea} className={`${section} ${sticky ? "scroll-pt-[190px] short:scroll-pt-[var(--space)]" : ""} border-0 border-r border-solid border-rule bg-[#f5f6f3] ${page === "menu" ? "" : "max-[759px]:hidden"}`} aria-label="Cardápio">
         {/* Search and categories stay in reach while the products scroll. */}
         <div className={`-mx-[var(--space)] -mt-[var(--space)] mb-2 grid gap-2.5 bg-[#f5f6f3] px-[var(--space)] pt-[var(--space)] pb-2 max-[759px]:gap-2 ${sticky ? "sticky -top-[var(--space)] z-10 short:static" : ""}`}>
@@ -481,7 +484,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
       {notice}
       {removed && <div className="mb-2 flex items-center justify-between gap-2.5" role="status">
         <span>{removed.line.name} removido</span>
-        <Button type="button" disabled={saving || lines.length >= lineLimit} onClick={restore}>Desfazer</Button>
+        <Button type="button" disabled={saving || unconfirmed || lines.length >= lineLimit} onClick={restore}>Desfazer</Button>
       </div>}
       <div className={`flex items-center justify-end gap-6 max-[759px]:justify-between max-[759px]:gap-2 [&_button]:min-h-[54px] [&_button]:min-w-[200px] max-[759px]:[&_button]:min-w-0 max-[759px]:[&_button]:px-2.5 short:[&_button]:min-h-12
         ${receiveLabel ? "flex-wrap max-[759px]:[&>div:first-child]:basis-full max-[759px]:[&_button]:flex-1" : "max-[759px]:[&_button]:max-w-[52%]"}`}>
@@ -491,7 +494,8 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
           <strong className="text-[1.35rem] max-[759px]:text-[1.15rem]">{money(total)}</strong>
           {kiosk && <small className="hidden text-[.85rem] max-[759px]:block">Pague no caixa</small>}
         </div>
-        {page === "details" && detailsOnly ? <Button key="review-details" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving || !!issue}>{submitLabel}</Button>
+        {unconfirmed ? <Button key="again" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving}>{saving ? "Salvando…" : "Tentar novamente"}</Button>
+          : page === "details" && detailsOnly ? <Button key="review-details" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving || !!issue}>{submitLabel}</Button>
           : page === "details" || (page === "menu" && lines.length > 0) ?
           <Button type="button" data-next variant="contained" color="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</Button>
           : missingLine ? <Button type="button" data-next onClick={() => complete(missingLine.id)}>Completar item</Button>

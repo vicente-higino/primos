@@ -106,6 +106,15 @@ export async function outsideView(): Promise<OutsideView | null> {
   return current && { folder: current.folder, sentAt: current.sent?.at ?? null, failed, sameDisk: await sameDisk(current.folder) }
 }
 
+/** For the health screen: no folder name, and no disk access that a disconnected drive could hold up. */
+export function outsideStatus(now: number) {
+  const current = config()
+  if (!current) return null
+  const newest = listBackups().find(copy => copy.kind !== "imported" && copy.kind !== "safety")
+  const waiting = !!newest && !sending && current.sent?.name !== newest.name
+  return { sentAt: current.sent?.at ?? null, failed, late: waiting && now - Date.parse(newest.createdAt) > 3600_000 }
+}
+
 export async function setOutside(input: string, password?: string) {
   const current = config()
   if (!password && !current) throw new BackupError("Escolha uma senha.")

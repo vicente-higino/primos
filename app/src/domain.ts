@@ -79,6 +79,8 @@ export interface RestaurantOrder {
 export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid" | "delivery"> & {
   /** Optional originating customer message, validated in the order transaction. */
   chatMessageId?: number
+  /** The browser tab sending the draft, refused once another tab has taken it over. */
+  draftHolder?: string
   delivery?: DeliveryInput
   /** Save the delivery customer with the order: a new profile, a new address or a refreshed saved one. */
   remember?: { label: string }

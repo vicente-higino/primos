@@ -5,6 +5,7 @@ import { CashError } from "../cash.ts"
 import { CustomerError } from "../customers.ts"
 import { RepeatError } from "../once.ts"
 import { DeliveryConflict, DeliveryError } from "../delivery.ts"
+import { startDraftCleanup } from "../drafts.ts"
 import { InventoryError } from "../inventory.ts"
 import { startPrinting, stopPrinting } from "../printing/worker.ts"
 import { BackupError } from "../backups.ts"
@@ -29,6 +30,8 @@ import { simulator } from "../ifood/simulator.ts"
 import { startMarketplace, stopMarketplace } from "../ifood/worker.ts"
 import { startReplies, stopReplies } from "../messaging/replies.ts"
 import { registerData } from "./data.ts"
+import { registerDrafts } from "./drafts.ts"
+import { registerHealth } from "./health.ts"
 import { registerGuide } from "./guide.ts"
 import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
@@ -82,6 +85,7 @@ export function createApp(options: {
   }
   workers.start()
   if (live && !options.demo) startBackups()
+  if (live) startDraftCleanup()
   const app = new Hono<Env>()
   const headers = jsonHeaders(options.tls)
   app.notFound(c => c.json({ error: "Not found" }, 404))
@@ -152,11 +156,13 @@ export function createApp(options: {
     registerMarketplace(app)
   }
   registerOrders(app, options.demo)
+  registerDrafts(app, options.demo)
   registerSettlement(app)
   registerStations(app)
   registerPrinters(app)
   registerPrintAgents(app)
   registerManagement(app, options.demo)
+  registerHealth(app, options.demo)
   registerSettings(app, options.demo)
   registerData(app, options.demo, workers)
   shareApi(app.fetch)
