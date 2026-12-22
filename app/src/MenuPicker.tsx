@@ -408,7 +408,8 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
 
   // Two or three rows on a phone; a longer list would leave too little room for the products.
   const sticky = categories.length + (favourites ? 1 : 0) <= 9
-  const section = "min-w-0 overflow-y-auto overscroll-contain p-[var(--space)] scroll-p-[var(--space)]"
+  // The scrollbar keeps its space, so opening an item does not move the controls sideways.
+  const section = "min-w-0 overflow-y-auto [scrollbar-gutter:stable] overscroll-contain p-[var(--space)] scroll-p-[var(--space)]"
   const heading = `${pressed} max-[759px]:flex-auto max-[759px]:px-[5px] ${kiosk ? "max-[759px]:text-[.86rem]" : "max-[759px]:text-[.92rem]"}`
   return <>
     <header className="flex items-center justify-between gap-2.5 border-0 border-b border-solid border-rule px-[var(--space)] py-2.5 max-[759px]:gap-1.5 max-[759px]:p-2 short:py-1">
