@@ -79,7 +79,9 @@ export default function ManagerPanel(props: ManagerProps) {
   const access = permissions(props.staff)
   const available = pages.filter(name => [needs[name]].flat().some(permission => access[permission]))
   // Each section is a history step, so Back returns to the previous one.
-  const [page, setPage] = useHistoryState("gestao", available[0] ?? "Hoje", (value): value is typeof pages[number] => available.some(name => name === value))
+  const [chosen, setPage] = useHistoryState("gestao", available[0] ?? "Hoje", (value): value is typeof pages[number] => available.some(name => name === value))
+  // A permission change can take the open section away while it is on screen.
+  const page = available.find(name => name === chosen) ?? available[0]
   const [data, setData] = useState<ManagerData>()
   const [retry, setRetry] = useState(0)
   const [failed, setFailed] = useState(false)

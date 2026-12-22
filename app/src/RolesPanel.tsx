@@ -52,13 +52,14 @@ function Editor({ draft, original, online, close, saved }: {
 
   return <Modal variant="panel" aria-labelledby="role-title" onCancel={e => busy ? e.preventDefault() : close()}
     className="h-[min(920px,var(--visible-height,100dvh))] max-h-[min(96dvh,var(--visible-height,100dvh))] w-[min(680px,96vw)] overflow-hidden max-[660px]:max-h-[var(--visible-height,100dvh)] max-[660px]:w-full max-[660px]:rounded-none">
-    <form className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]" onSubmit={e => { e.preventDefault(); void save() }}
+    {/* On short screens the heading scrolls away, leaving the room to the permissions. */}
+    <form className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] short:block short:overflow-y-auto short:overscroll-contain short:scroll-pb-36" onSubmit={e => { e.preventDefault(); void save() }}
       onKeyDown={e => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault() }}>
       <div className="flex items-center justify-between gap-3 border-0 border-b border-solid border-rule px-[18px] py-2 max-[660px]:px-3">
         <Typography variant="h2" id="role-title">{draft.id !== undefined ? "Editar função" : "Nova função"}</Typography>
         <Button className="text-[1.4rem] leading-none" type="button" aria-label="Fechar" disabled={busy} onClick={close}>×</Button>
       </div>
-      <div className="grid min-h-0 content-start gap-4 overflow-y-auto overscroll-contain px-[18px] py-3.5 scroll-p-3 max-[660px]:p-3">
+      <div className="grid min-h-0 content-start gap-4 overflow-y-auto overscroll-contain px-[18px] py-3.5 scroll-p-3 max-[660px]:p-3 short:overflow-visible">
         <Field label="Nome da função" required value={name} placeholder="Ex.: Caixa noturno" input={{ maxLength: 40 }}
           onChange={e => setName(e.target.value)} />
         {(Object.keys(areas) as (keyof typeof areas)[]).map(area => <fieldset key={area} className="m-0 grid min-w-0 gap-1 border-0 border-t border-solid border-rule p-0 pt-3">
@@ -74,7 +75,7 @@ function Editor({ draft, original, online, close, saved }: {
           })}
         </fieldset>)}
       </div>
-      <div className="grid max-h-[40dvh] gap-2 overflow-auto border-0 border-t border-solid border-rule px-[18px] py-2.5 max-[660px]:px-3">
+      <div className="grid max-h-[40dvh] gap-2 overflow-auto short:sticky short:bottom-0 short:z-10 short:bg-white border-0 border-t border-solid border-rule px-[18px] py-2.5 max-[660px]:px-3">
         {queueless && <p className="text-[.94rem] text-warning">Caixa, Entregas, Cardápio e Estoque também exigem “Ver pedidos e clientes”.</p>}
         {risky.length > 0 && <label className={checkLabel}>
           <Checkbox color="error" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />

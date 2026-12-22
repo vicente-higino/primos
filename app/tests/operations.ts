@@ -42,9 +42,9 @@ export async function sale(quantity = 1) {
     lines: [{ productId: item.id, name: item.name, id: randomUUID(), quantity, stations: [item.station], changes: {} }] }
 }
 
-export async function checkout() {
+export async function checkout(shiftId = 1) {
   const order = await saveOrder(await sale(), audit, false)
-  await recordCash({ action: "pay", shiftId: 1, method: "pix", orderId: order.id }, manager, audit.deviceId)
+  await recordCash({ action: "pay", shiftId, method: "pix", orderId: order.id }, manager, audit.deviceId)
   for (const { station } of order.stationTasks) {
     for (const status of ["preparing", "ready"] as const)
       assert.ok("order" in await changeOrder(order.id, { station, status }, audit))

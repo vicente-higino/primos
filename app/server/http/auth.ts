@@ -59,8 +59,9 @@ export function registerAccess(app: Api) {
     if (device?.station || device?.terminal === "Kiosk") forbidden()
     if (outside(c)) return outsideLogin(c, device)
     const bucket = device ? "staff:" + device.id : "enroll:" + peer(c)
-    if (rateLimit(bucket)) return c.json({ error: "Aguarde 10 minutos antes de tentar novamente." }, 429)
+    // Read first: nothing may wait between the check and the count, or attempts sent at once all pass.
     const credentials = parse(loginInput, await readJson(c), "Confira o usuário e a senha.")
+    if (rateLimit(bucket)) return c.json({ error: "Aguarde 10 minutos antes de tentar novamente." }, 429)
     recordFailure(bucket)
     const session = await signIn(device?.id ?? null, credentials.login, credentials.secret, device?.terminal ?? null)
     if (!session) return c.json({ error: "Usuário ou senha inválidos." }, 403)

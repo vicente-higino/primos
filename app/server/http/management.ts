@@ -122,6 +122,7 @@ export function registerManagement(app: Api, demo: boolean) {
     const { actor, deviceId } = operator(c, ["orders.cancel", "orders.refund"], true)
     const body = parse(pinInput, await readJson(c), "Use um PIN de 4 a 8 números.")
     await setPin(actor, body.secret, body.pin, deviceId)
+    ordersChanged()
     return c.json({ ok: true })
   })
   app.get("/api/inventory", async c => {

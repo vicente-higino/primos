@@ -51,6 +51,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
   const [confirmed, setConfirmed] = useState(false)
   const [approver, setApprover] = useState("")
   const [pin, setPin] = useState("")
+  const pinField = useRef<HTMLInputElement>(null)
   // Units per line that went back to stock unused, for cancelling an order whose ingredients were already used.
   const [returns, setReturns] = useState<Record<string, number>>({})
   const prepared = action === "cancel" && order.status === "ready" && !!menu.stockVersion
@@ -111,6 +112,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       setError(e instanceof ApiError ? e.message : e instanceof Error
         ? e.message + (refund > 0 ? " Não devolva o dinheiro de novo." : "") + " Confirme de novo: a alteração não será duplicada." : "Falha ao registrar.")
       setPin("")
+      pinField.current?.focus()
     } finally { sending.current = false; setSaving(false) }
   }
   const history = <><p>Original · #{order.number} · {order.customer} · {money(order.total)}</p>
@@ -210,7 +212,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         <p className="text-muted">Sua função não permite esta ação. Peça aprovação com usuário e PIN.</p>
         <Field label="Usuário de quem aprova" autoComplete="off" value={approver}
           input={{ autoCapitalize: "none", spellCheck: false, maxLength: 32 }} onChange={e => setApprover(e.target.value)} />
-        <Field label="PIN" type="password" autoComplete="off" value={pin}
+        <Field label="PIN" type="password" autoComplete="off" value={pin} inputRef={pinField}
           input={{ inputMode: "numeric", pattern: "[0-9]*", maxLength: 8, enterKeyHint: "done" }}
           onChange={e => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))} />
       </fieldset>}

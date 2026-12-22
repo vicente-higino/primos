@@ -447,7 +447,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
         <small className="mt-5 block text-muted">Registro manual. Sem cobrança automática ou emissão fiscal.</small>
       </section>
       {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount + ":" + waiting} drawer={drawer} orders={[...orders, ...finished]} blind={!access["cash.allShifts"] || closing === active?.id}
-        edit={active && access["cash.correct"] && closing !== active.id ? { submit, disabled: busy || !online || waiting, error, clearError: () => setError("") } : undefined} />}
+        edit={active && canOperate && access["cash.correct"] && closing !== active.id ? { submit, disabled: busy || !online || waiting, error, clearError: () => setError("") } : undefined} />}
     </div>
   </>
 }

@@ -2,21 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { randomUUID } from "node:crypto"
 import type { RestaurantOrder } from "../../src/domain"
 import type { Inventory } from "../../src/stock"
+import { uncovered } from "./reach"
 import { menuVersion, session, signIn } from "./session"
 
 const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: true })
 const landscape = { width: 740, height: 360 }
-
-/** For enabled controls: disabled buttons ignore hit tests. The whole control is on screen and nothing covers its corners, such as an action bar or the dialog's own edge. */
-async function uncovered(target: Locator) {
-  await expect.poll(() => target.evaluate(element => {
-    const { left, right, top, bottom } = element.getBoundingClientRect()
-    return [[left + 6, top + 6], [right - 6, bottom - 6]].every(([x, y]) => {
-      const hit = document.elementFromPoint(x, y)
-      return !!hit && element.contains(hit)
-    })
-  })).toBe(true)
-}
 
 test("Estoque records a movement on a landscape phone", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)

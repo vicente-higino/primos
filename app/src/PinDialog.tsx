@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { request } from "./api"
@@ -16,6 +16,7 @@ export default function PinButton() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [done, setDone] = useState(false)
+  const password = useRef<HTMLInputElement>(null)
   function close() {
     setOpen(false); setSecret(""); setPin(""); setRepeat(""); setError(""); setDone(false)
   }
@@ -28,6 +29,7 @@ export default function PinButton() {
       setDone(true)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível salvar o PIN.")
+      password.current?.focus()
     } finally {
       setSecret("")
       setBusy(false)
@@ -38,11 +40,11 @@ export default function PinButton() {
     {open && <Modal aria-labelledby="pin-title" onCancel={e => busy ? e.preventDefault() : close()}>
       {done ? <div className="grid gap-4">
         <Typography variant="h2" id="pin-title">PIN salvo</Typography>
-        <Button variant="contained" color="primary" onClick={close}>Concluir</Button>
+        <Button variant="contained" color="primary" autoFocus onClick={close}>Concluir</Button>
       </div> : <form className="grid gap-4" onSubmit={e => { e.preventDefault(); void save() }}>
         <Typography variant="h2" id="pin-title">PIN de aprovação</Typography>
         <p className="text-muted">4 a 8 números, sem sequências.</p>
-        <Field label="Sua senha" type="password" autoComplete="current-password" required value={secret}
+        <Field label="Sua senha" type="password" autoComplete="current-password" required value={secret} inputRef={password}
           input={{ maxLength: 128 }} onChange={e => setSecret(e.target.value)} />
         <Field label="Novo PIN" type="password" required value={pin} input={pinInput} onChange={e => setPin(digits(e.target.value))} />
         <Field label="Repita o PIN" type="password" required value={repeat} input={pinInput}
