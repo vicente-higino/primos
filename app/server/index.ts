@@ -2,8 +2,7 @@ import { getRequestListener } from "@hono/node-server"
 import { createApp, jsonHeaders } from "./http/app.ts"
 import { loopbackHosts } from "./http/context.ts"
 import { ensureMenu } from "./menu.ts"
-import { BlockList } from "node:net"
-import { networkInterfaces } from "node:os"
+import { httpTestNetwork } from "./httpTestNetwork.ts"
 import { closeStreams } from "./live.ts"
 import { createServer as createHttpServer } from "node:http"
 import { createServer as createHttpsServer } from "node:https"
@@ -17,27 +16,20 @@ const serverDirectory = dirname(fileURLToPath(import.meta.url))
 const appDirectory = resolve(serverDirectory, "..")
 const builtAppDirectory = resolve(appDirectory, "dist")
 const port = Number(process.env.API_PORT ?? 3001)
-const host = process.env.API_HOST ?? "127.0.0.1"
+const requestedHost = process.env.API_HOST ?? "127.0.0.1"
 const tlsCertPath = process.env.API_TLS_CERT_PATH ? resolve(process.env.API_TLS_CERT_PATH) : ""
 const tlsKeyPath = process.env.API_TLS_KEY_PATH ? resolve(process.env.API_TLS_KEY_PATH) : ""
-const isLoopback = loopbackHosts.has(host)
 if (Boolean(tlsCertPath) !== Boolean(tlsKeyPath)) throw new Error("Set both API_TLS_CERT_PATH and API_TLS_KEY_PATH")
-const testHost = process.argv[2] === "--http-test" ? process.argv[3] : undefined
-const allowedPeers = new BlockList()
-if (testHost) {
-  const lan = Object.values(networkInterfaces()).flat().find(item => item?.address === testHost && item.family === "IPv4")
-  if (!lan?.cidr || !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(testHost)
-    || tlsCertPath || !isLoopback) {
-    throw new Error("HTTP phone testing requires a private IPv4 interface and a loopback API.")
-  }
-  allowedPeers.addSubnet(testHost, Number(lan.cidr.split("/")[1]))
-}
-if (!isLoopback && (!tlsCertPath || !tlsKeyPath)) {
-  throw new Error("LAN binding requires trusted TLS files. Set API_TLS_CERT_PATH and API_TLS_KEY_PATH before using a non-loopback API_HOST.")
-}
+const phoneTest = process.argv[2] === "--http-test"
 if (tlsCertPath && (!existsSync(tlsCertPath) || !existsSync(tlsKeyPath))) {
   throw new Error("The configured TLS certificate or private key file does not exist")
 }
+const testNetwork = httpTestNetwork({
+  host: requestedHost, loopback: loopbackHosts.has(requestedHost), tls: Boolean(tlsCertPath),
+  flag: process.env.API_ALLOW_HTTP, phoneAddress: phoneTest ? process.argv[3] ?? "" : undefined,
+})
+const host = testNetwork && !phoneTest ? "127.0.0.1" : requestedHost
+const testPort = phoneTest ? 8088 : port
 
 const state = await db.serviceState.findUnique({ where: { id: 1 } })
 if (!state) throw new Error("Run npm run db:import or npm run db:demo before starting the API.")
@@ -60,7 +52,7 @@ function send(response: ServerResponse, statusCode: number, value: unknown): voi
 }
 
 const serverHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
-  if (testHost && request.socket.localAddress === testHost && !allowedPeers.check(request.socket.remoteAddress ?? "")) {
+  if (testNetwork && request.socket.localAddress === testNetwork.address && !testNetwork.allowedPeers.check(request.socket.remoteAddress ?? "")) {
     return send(response, 403, { error: "Acesso restrito à rede local" })
   }
   const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`)
@@ -130,9 +122,11 @@ const server = tlsCertPath
   : createHttpServer(handle)
 
 // Both listeners share the same Prisma client and SSE subscribers.
-const phoneServer = testHost ? createHttpServer(handle) : undefined
+const phoneServer = testNetwork ? createHttpServer(handle) : undefined
 server.listen(port, host, () => {
-  phoneServer?.listen(8088, testHost, () => console.log(`Phone (HTTP test only): http://${testHost}:8088`))
+  if (testNetwork) phoneServer?.listen(testPort, testNetwork.address, () => {
+    console.warn(`HTTP test only: http://${testNetwork.address}:${testPort} — unencrypted. Use fictional data on a trusted private network.`)
+  })
   console.log(`Restaurant app listening on ${tlsCertPath ? "https" : "http"}://${host}:${port}`)
   console.log("PostgreSQL connected")
 })
