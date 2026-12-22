@@ -1,5 +1,6 @@
 import { awaitsCounterHandoff as finishable } from "./orderQueue"
 import { useLive } from "./live"
+import ThermalPrint from "./ThermalPrint"
 import SearchField from "./SearchField"
 import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
@@ -213,6 +214,7 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
             <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision + ":" + amountDue(current)}
               order={current} shiftId={active.id} submit={submit} />
           </fieldset>
+          <ThermalPrint order={current} />
           <small className="text-muted">Caixa aberto · {active.openedBy}</small>
         </>}
       {error && <p className="text-danger" role="alert">{error}</p>}
@@ -238,6 +240,9 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
+  // The order just paid, so its receipt can be printed once the live list shows the payment.
+  const [paidId, setPaidId] = useState("")
+  const settled = [...orders, ...finished].find(order => order.id === paidId && order.paid)
   const unpaid = orders.filter(order => !order.paid && canCollect(order.delivery))
   const matches = unpaid.filter(order => normalize("#" + order.number + " " + order.customer).includes(normalize(search)))
   const current = unpaid.find(order => order.id === selected)
@@ -254,6 +259,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
     if (busy || !online) return false
     setError("")
     setNotice("")
+    setPaidId("")
     setBusy(true)
     try {
       await recordCash(command)
@@ -264,6 +270,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
         setSelected("")
       } else if (command.action === "pay") {
         setNotice("Pagamento registrado · #" + current?.number)
+        setPaidId(command.orderId)
         setSearch("")
         setSelected("")
         // Back to Pedidos. If completing fails, App shows the error and the row keeps Finalizar pedido.
@@ -337,6 +344,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                       <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision + ":" + amountDue(current)} order={current} shiftId={active.id} submit={submit}
                         finishing={!!afterPay?.finish && current.id === afterPay.id && finishable(current)} />
                       {error && <p className="text-danger" role="alert">{error}</p>}
+                      <ThermalPrint order={current} />
                       <OrderActions order={current} access={access} disabled={busy} open={action => { setSelected(""); correct(current, action) }} />
                     </div>
                   </Modal>}
@@ -354,6 +362,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                 </div>
                 <p>{typeLabels[other.orderType]} · {money(other.total)} · {other.paid ? "Pago" : "A receber"}</p>
                 <Items order={other} />
+                <ThermalPrint order={other} />
                 <OrderActions order={other} access={access} open={action => { setOtherId(""); correct(other, action) }} />
               </div>
             </Modal>}
@@ -371,6 +380,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
             }}>{closing === active.id ? "Cancelar" : "Fechar caixa"}</Button>}
         </fieldset>
         {notice && <p className="mt-2.5 text-ok" role="status">{notice}</p>}
+        {notice && settled && <div className="mt-2.5"><ThermalPrint order={settled} /></div>}
         {error && <p className="mt-2.5 text-danger" role="alert">{error}</p>}
         <small className="mt-5 block text-muted">Registro manual. Sem cobrança automática ou emissão fiscal.</small>
       </section>

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import GlobalStyles from "@mui/material/GlobalStyles"
 import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles"
@@ -26,13 +27,33 @@ const drawer = { id: 7, openedBy: "caixa", openedAt: new Date(clock).toISOString
   expected: 100, refunds: [], receipts, correctionCount: 0, movements: [], deposits: 0, withdrawals: 0, closedAt: null, closedBy: null, counted: null, difference: null }
 const staff = { login: "caixa", role: { id: 1, name: "Gerente" }, permissions: permissionList }
 
+// ?counter: a counter sale whose payment comes back in the live list, as after a reload of the snapshot.
+const query = new URLSearchParams(location.search)
+const sale = { ...fixture[0], id: "c30", number: "30", customer: "Cliente 30", orderType: "Pickup", status: "ready", paid: false, total: 12, revision: 0 }
+const paidSale = { ...sale, paid: true, receipt: { id: 30, method: "pix", remaining: 12 } }
+function Caixa() {
+  const [paid, setPaid] = useState(false)
+  useEffect(() => {
+    if (!query.has("counter")) return
+    const original = window.fetch
+    window.fetch = async (...args) => {
+      const response = await original(...args)
+      if (String(args[0]).endsWith("/api/cash")) setTimeout(() => setPaid(true), 50)
+      return response
+    }
+    return () => { window.fetch = original }
+  }, [])
+  const counter = query.has("counter")
+  return <CashBoard couriers={couriers} orders={counter ? [paid ? paidSale : sale] : orders} finished={[]} staff={staff} correct={() => {}}
+    drawer={paid ? { ...drawer, receipts: [receipt(30, "c30", "pix", 12)] } : drawer} initialOrder={counter ? "" : query.get("order") ?? "d22"} />
+}
+
 createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
     <ThemeProvider theme={theme}>
       <LiveContext.Provider value={{ online: true, clock, couriers }}>
-        <CashBoard couriers={couriers} orders={orders} finished={[]} drawer={drawer} staff={staff} initialOrder={new URLSearchParams(location.search).get("order") ?? "d22"}
-          correct={() => {}} />
+        <Caixa />
       </LiveContext.Provider>
     </ThemeProvider>
   </StyledEngineProvider>,

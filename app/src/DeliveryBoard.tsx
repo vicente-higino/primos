@@ -3,6 +3,7 @@ import type { DeliveryPlan } from "./areas"
 import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, mayRequestCancel } from "./review"
 import type { Access } from "./permissions"
+import ThermalPrint from "./ThermalPrint"
 import AreaManager from "./AreaManager"
 import { LocalMap } from "./LocalMap"
 import SearchField from "./SearchField"
@@ -282,6 +283,7 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
         {job.events.map(event => <p key={event.id}>{dateTime(event.createdAt)} · {states[event.state]} · {name(event.courierId)} · {event.actor}
           {event.reason && <strong> · {event.reason}</strong>}</p>)}
       </details>
+      <div className="mt-2"><ThermalPrint order={order} dispatch /></div>
     </div>
     {order.status !== "completed" && <DispatchControls key={job.version} {...props} />}
   </article>
