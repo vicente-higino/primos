@@ -112,6 +112,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `history` | the live order list's service-day limit and day history |
 | `profit` | product contribution, sale prices and costs kept after later changes, estimates and gaps, refunds, iFood discounts, and peak hours against Financeiro |
 | `receipts` | Caixa receipt items and their shift scope |
+| `payments` | repeated and concurrent payments, lost answers, method corrections, reversals and closed shifts |
 | `delivery-payments` | receiving deliveries on the Delivery screen |
 | `forecast` | shortage forecast from the real ledger: customizations, cancellations, returns to an earlier day, waste, counts, merged names, coverage, and that reading it writes nothing |
 | `order-notes` | the order-wide note |

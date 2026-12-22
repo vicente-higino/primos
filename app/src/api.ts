@@ -6,7 +6,7 @@ import type { DeliveryPlan } from "./areas"
 import type { Terminal } from "./terminals"
 import type { ConflictCode, Courier, CourierStep, DeliveryCommand, DispatchState } from "./delivery"
 import type { ManagerData, ManagementCommand } from "./manager"
-import type { CashCommand, Drawer } from "./cash"
+import type { Drawer } from "./cash"
 import type { Employee } from "./staff"
 import type { DraftSummary, OpenedDraft, SavedSale, SaveResult } from "./drafts"
 import { clearView } from "./savedView.ts"
@@ -333,16 +333,50 @@ export function publishProduct(version: number, product: unknown) {
   return request<Menu>("/api/menu", { method: "POST", body: JSON.stringify({ version, product }) })
 }
 
+/** An id for one confirmed operation. randomUUID is missing on screens that use plain HTTP. */
+export function requestId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = bytes[6] & 0x0f | 0x40
+  bytes[8] = bytes[8] & 0x3f | 0x80
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-")
+}
+
+/** The answer was lost. recorded is false once the server said the operation was not saved, and undefined while unknown. */
+export class Unconfirmed extends Error {
+  recorded?: false
+  constructor(recorded?: false) {
+    super(recorded === false ? "Não foi registrado." : "Sem confirmação do servidor.")
+    this.recorded = recorded
+  }
+}
+
+export async function requestRecorded(id: string) {
+  const { recorded } = await request<{ recorded: boolean }>("/api/cash/requests/" + id, { signal: AbortSignal.timeout(8_000) })
+  return recorded
+}
+
+/**
+ * Sends an operation that must happen once. A refusal throws ApiError. When the answer is lost, asks the server
+ * whether it was saved and throws Unconfirmed unless it was. Sending again with the same id never repeats it.
+ */
+export async function sendOnce(path: string, id: string, body: object) {
+  try {
+    await request(path, { method: "POST", body: JSON.stringify({ ...body, requestId: id }), signal: AbortSignal.timeout(10_000) })
+  } catch (error) {
+    // An expired session says nothing about an earlier attempt with this id.
+    if (error instanceof ApiError && error.status < 500 && error.status !== 401 && error.status !== 428) throw error
+    const recorded = await requestRecorded(id).catch(() => undefined)
+    if (!recorded) throw new Unconfirmed(recorded)
+  }
+}
+
 /** Without a digest these only review. With the digest of a review they publish it. */
 export function changeProducts(ids: string[], edit: BulkEdit, digest?: string) {
   return request<MenuReview>("/api/menu/bulk", { method: "POST", body: JSON.stringify({ ids, edit, digest }) })
 }
 export function importMenuSheet(file: File, digest?: string) {
   return request<MenuReview>("/api/menu/sheet" + (digest ? "?digest=" + digest : ""), { method: "POST", body: file })
-}
-
-export function recordCash(command: CashCommand) {
-  return request("/api/cash", { method: "POST", body: JSON.stringify(command) })
 }
 
 export function receiptItems(id: number, signal?: AbortSignal) {

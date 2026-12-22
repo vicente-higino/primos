@@ -1,8 +1,9 @@
 import { useLive } from "./live"
-import { useState } from "react"
-import { request } from "./api"
+import { useRef, useState } from "react"
+import { ApiError, requestId, sendOnce } from "./api"
+import CashInput from "./CashInput"
 import type { Menu } from "./catalog"
-import { amountDue, cents, methods, refundParts, type Method } from "./cash"
+import { amountDue, cashSettles, cents, methods, refundParts, type Method } from "./cash"
 import type { DeliveryPlan } from "./areas"
 import DeliveryFields from "./DeliveryFields"
 import { detailsIssue, orderDetails } from "./orderDetails"
@@ -16,7 +17,7 @@ import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
 import { ChoiceGroup, Field, Modal, Stepper } from "./ui"
-import { entryForm, formRow, modalActions, reviewContent, summaryClass } from "./styles"
+import { entryForm, modalActions, reviewContent, summaryClass } from "./styles"
 
 const checkAction = "flex min-h-12 cursor-pointer items-center gap-1"
 // Reviewing replaces the form inside the open dialog, so continue from its heading. autoFocus skips headings.
@@ -42,7 +43,11 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
   const [review, setReview] = useState(action !== "edit")
   const [reason, setReason] = useState("")
   const [amount, setAmount] = useState("")
-  const [cashReceived, setCashReceived] = useState("")
+  const [received, setReceived] = useState({ value: "", confirmed: false })
+  const cashReceived = received.value
+  // The same correction sent again after a lost answer keeps its id; a changed one is a new request.
+  const attempt = useRef<{ id: string; body: string }>(undefined)
+  const sending = useRef(false)
   const [confirmed, setConfirmed] = useState(false)
   const [approver, setApprover] = useState("")
   const [pin, setPin] = useState("")
@@ -71,33 +76,42 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
   const due = amountDue({ total, receipt: order.receipt })
   const refund = action === "refund" ? (cents(amount) ?? 0) / 100
     : Math.max(0, Math.round(collected * 100) - Math.round(total * 100)) / 100
-  const cashChange = replacesPayment && method === "cash" ? (cents(cashReceived) ?? -1) - Math.round(total * 100) : null
+  const totalCents = Math.round(total * 100)
+  const cashChange = replacesPayment && method === "cash" ? (cents(cashReceived) ?? -1) - totalCents : null
   const issue = !online ? "Aguarde a conexão." : invalid ? invalid : itemsChanged && menu.version !== initial.version
     ? "O cardápio mudou. Feche e abra novamente."
     : replacesPayment && (total !== order.total || total !== collected || !shiftId) ? "Corrija a forma de pagamento no turno original, sem alterar o total."
-    : cashChange !== null && cashChange < 0 ? "Confira o valor recebido em dinheiro."
+    : cashChange !== null && !cashSettles(totalCents, received) ? "Confira o valor recebido em dinheiro."
     : refund > 0 && deliveryOnly ? "Faça esta alteração no Caixa para registrar a devolução."
     : refund > 0 && !shiftId ? "Abra o caixa antes de reembolsar."
     : refund > (order.receipt?.remaining ?? 0) ? "Valor acima do saldo." : ""
 
   async function save() {
-    if (saving) return
+    if (sending.current) return
+    sending.current = true
     setSaving(true)
+    setError("")
     try {
-      await request("/api/corrections", { method: "POST", body: JSON.stringify({
+      const correction = {
         orderId: order.id, revision: order.revision, deliveryVersion: order.delivery?.version ?? null,
         status: order.status, paymentId: order.receipt?.id ?? null, reason, action, shiftId, amount, confirmed,
         paymentIds: order.receipt?.parts?.map(p => p.id),
-        approval: needsApproval ? { login: approver.trim().toLowerCase(), pin } : undefined,
         returns: prepared ? Object.entries(returns).filter(([, quantity]) => quantity > 0).map(([lineId, quantity]) => ({ lineId, quantity })) : undefined,
         details: action === "edit" ? details : undefined, total, cashReceived: cashChange !== null ? cashReceived : undefined,
         order: !itemsChanged ? undefined : { id: order.id, source: order.source, customer: details.customer,
           orderType: order.orderType, createdAt: order.createdAt, promisedAt: order.promisedAt, status: "new",
           menuVersion: initial.version, total, lines: lines.map(l => ({ ...l, stations: previewLine(l, initial.items).stations })) },
-      }) })
+      }
+      const body = JSON.stringify(correction)
+      if (attempt.current?.body !== body) attempt.current = { id: requestId(), body }
+      await sendOnce("/api/corrections", attempt.current.id, { ...correction,
+        approval: needsApproval ? { login: approver.trim().toLowerCase(), pin } : undefined })
       close(true)
-    } catch (e) { setError(e instanceof Error ? e.message : "Falha ao registrar."); setPin("") }
-    finally { setSaving(false) }
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : e instanceof Error
+        ? e.message + (refund > 0 ? " Não devolva o dinheiro de novo." : "") + " Confirme de novo: a alteração não será duplicada." : "Falha ao registrar.")
+      setPin("")
+    } finally { sending.current = false; setSaving(false) }
   }
   const history = <><p>Original · #{order.number} · {order.customer} · {money(order.total)}</p>
     {order.delivery && <p>{order.delivery.address} · Taxa de entrega {money(order.delivery.fee)}</p>}
@@ -157,12 +171,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
             : ` · chegada ${clockTime(Date.parse(order.delivery.arrival))} → ${clockTime(Date.parse(order.delivery.arrival) + delay)}`)}.
           {order.delivery && " Avise o cliente."}</p>}
         {itemsChanged && !postponed && <small className="text-muted">Prazo mantido.</small>}
-        {cashChange !== null && <div className={`${formRow} items-end`}>
-          <Field label="Valor recebido (R$)" value={cashReceived} placeholder="0,00" input={{ inputMode: "decimal", maxLength: 15 }}
-            onChange={e => { setCashReceived(e.target.value); setConfirmed(false) }} />
-          <Button onClick={() => { setCashReceived(total.toFixed(2).replace(".", ",")); setConfirmed(false) }}>Valor exato</Button>
-          {cashChange >= 0 && <strong role="status">Troco {money(cashChange / 100)}</strong>}
-        </div>}
+        {cashChange !== null && <CashInput due={totalCents} entry={received} update={entry => { setReceived(entry); setConfirmed(false) }} />}
       </> : null}
       {action !== "edit" && <ul className="m-0 max-h-[30dvh] overflow-auto overscroll-contain border-0 border-y border-solid border-rule p-0 py-2">
         {order.lines.map(l => <TicketLine demo={order.id.startsWith("demo-")} key={l.id} line={l} />)}

@@ -9,13 +9,14 @@ import { LocalMap } from "./LocalMap"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { useEffect, useState } from "react"
-import { amountDue, cents, methods } from "./cash"
+import { amountDue, cents, methods, unusualChange } from "./cash"
 import { courierLogins, deliveryCommand } from "./api"
 import { byNextStep, courierSettlement, departedAt, nextStep, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
 import { money, timeUntil } from "./ticketLabels"
 import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
+import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading } from "./ui"
 import { Notice } from "./Shell"
@@ -226,6 +227,9 @@ function DispatchControls({ order, couriers, online, receive, here, access, corr
   const [reason, setReason] = useState("")
   const [amount, setAmount] = useState(job.tendered?.toFixed(2).replace(".", ",") ?? "")
   const change = (cents(amount) ?? -1) - Math.round(order.total * 100)
+  // The amount whose large change was confirmed: typing another one asks again.
+  const [checked, setChecked] = useState("")
+  const unusual = unusualChange(0, change)
   const [float, setFloat] = useState(() => owedChange(order))
   const floatInvalid = !!float && cents(float) === null
   const base = { orderId: order.id, version: job.version }
@@ -261,10 +265,14 @@ function DispatchControls({ order, couriers, online, receive, here, access, corr
       {mode !== "deliver" ? <ReasonField label={"Motivo " + (mode === "fail" ? "da falha" : "do retorno")}
           reasons={mode === "fail" ? failReasons : returnReasons} value={reason} change={setReason} />
         : job.collection === "cash" ? <Field className="w-full" label="Dinheiro recebido (R$)" required value={amount} input={{ inputMode: "decimal" }}
-          onChange={e => setAmount(e.target.value)} error={change < 0} hint={change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."} />
+          onChange={e => setAmount(e.target.value)} error={change < 0 || unusual} hint={change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."} />
         : <p className="w-full">{job.collection === "prepaid" ? "Confirmar entrega e finalizar pedido?" : "Confira o pagamento em " + methods[job.collection] + " com o motoboy."}</p>}
+      {mode === "deliver" && job.collection === "cash" && unusual && <label className="flex min-h-12 w-full cursor-pointer items-center gap-1 font-semibold text-danger">
+        <Checkbox color="error" checked={checked === amount} onChange={e => setChecked(e.target.checked ? amount : "")} />
+        Troco alto. Confirmo {money((cents(amount) ?? 0) / 100)} recebidos em dinheiro.
+      </label>}
       <Button onClick={() => setMode(undefined)} type="button">Cancelar</Button>
-      <Button type="submit" variant="contained" color="primary" disabled={mode === "deliver" ? job.collection === "cash" && change < 0 : !reason.trim()}>
+      <Button type="submit" variant="contained" color="primary" disabled={mode === "deliver" ? job.collection === "cash" && (change < 0 || (unusual && checked !== amount)) : !reason.trim()}>
         {mode === "deliver" ? "Confirmar entrega" : mode === "fail" ? "Confirmar falha" : "Confirmar retorno"}
       </Button>
     </form>}

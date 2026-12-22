@@ -21,6 +21,7 @@ import StockBoard, { type StockTab } from "./StockBoard"
 import { PrinterAlert } from "./PrinterPanel"
 import ManagerPanel from "./ManagerPanel"
 import CashBoard, { ReceiveDialog } from "./CashBoard"
+import PendingPayment from "./PendingPayment"
 import { canOperateShift, permissions } from "./staff"
 import { canOpenManagement } from "./permissions"
 import PasswordButton from "./PasswordDialog"
@@ -216,11 +217,10 @@ function Workspace() {
     }
   }
   // Recording the payment leaves the revision unchanged, so the order can be completed right after.
-  async function returnAfterPay(id: string, finish: boolean) {
+  async function returnAfterPay(id: string, finish: boolean, summary: string) {
     setAfterPay(undefined)
-    const number = orders.find(order => order.id === id)?.number
     if (finish && !await advanceOrder(id)) return
-    setDoneMessage((finish ? "Pagamento registrado e pedido finalizado · #" : "Pagamento registrado · #") + number)
+    setDoneMessage((finish ? "Pagamento registrado e pedido finalizado · " : "Pagamento registrado · ") + summary)
     setSelectedOrder("")
     setActiveView("orders")
     // Back at the top of the queue, where the confirmation shows.
@@ -519,6 +519,7 @@ function Workspace() {
             {started ? "Continuar pedido" : forDelivery ? "Nova entrega" : "Novo pedido"}
           </Button>
         </div>}
+        {cashier && !counter && activeView !== "cash" && !receiving && <PendingPayment login={staff.login} />}
         {draftMessage && <Notice severity="info" action={<Button onClick={() => setDraftMessage("")}>Fechar</Button>}>{draftMessage}</Notice>}
         {started && <DraftNotice draft={{ customer, orderType, items: draft.reduce((sum, line) => sum + line.quantity, 0) }}
           unconfirmed={!!unconfirmed} disabled={!online || savingOrder} resume={() => setShowNewOrder(true)} discard={() => void discardSale(drafts.id())} />}

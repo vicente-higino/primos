@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { history, receiptItems, recordCash } from "../cash.ts"
+import { requestRecorded } from "../once.ts"
 import { courierStep, DeliveryConflict, dispatch, dispatchMany, freeCourierLogins, manageCourier } from "../delivery.ts"
 import { ordersChanged } from "../live.ts"
 import { cursor, key, method, money, version } from "./common.ts"
@@ -7,18 +8,22 @@ import { forbidden, InputError, operator, parse, readJson, type Api } from "./co
 
 const historyQuery = z.object({ before: cursor })
 const receiptPath = z.object({ id: z.string().regex(/^\d{1,10}$/).transform(Number).pipe(key) })
-const shift = { shiftId: key, correctionCount: version.optional() }
+const requestPath = z.object({ id: z.uuid() })
+// Sent again with the same id, a committed operation is acknowledged and not repeated.
+const request = { requestId: z.uuid().optional() }
+const shift = { ...request, shiftId: key, correctionCount: version.optional() }
 const cash = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("open"), opening: money }),
+  z.object({ action: z.literal("open"), ...request, opening: money }),
   z.object({ action: z.literal("close"), ...shift, counted: money, paymentCount: version }),
   z.object({ action: z.literal("move"), ...shift, kind: z.enum(["deposit", "withdrawal"]), amount: money, reason: z.string() }),
   z.object({ action: z.literal("reverse"), ...shift, paymentId: key, completed: z.boolean(), reason: z.string() }),
+  z.object({ action: z.literal("replace"), ...shift, paymentId: key, method, tendered: money.optional(), reason: z.string() }),
   z.object({
-    action: z.literal("pay"), shiftId: key, orderId: z.string(), method,
+    action: z.literal("pay"), ...request, shiftId: key, orderId: z.string(), method,
     revision: version.optional(), tendered: money.optional(), courierId: key.optional(), expectedDueCents: version.optional(),
   }),
   z.object({
-    action: z.literal("settle"), shiftId: key, courierId: key,
+    action: z.literal("settle"), ...request, shiftId: key, courierId: key,
     orders: z.array(z.object({ orderId: z.string(), revision: version })).min(1).max(50),
   }),
 ])
@@ -86,10 +91,16 @@ export function registerSettlement(app: Api) {
     const items = await receiptItems(staff, id, access["reports.view"])
     return items ? c.json(items) : c.json({ error: "Recebimento indisponível." }, 404)
   })
+  // A screen that lost the answer asks here before anyone is charged again.
+  app.get("/api/cash/requests/:id", async c => {
+    const { actor } = operator(c, ["cash.operate", "cash.allShifts", "orders.editOpen", "orders.editAny", "orders.cancel", "orders.refund"])
+    const { id } = parse(requestPath, c.req.param(), "Registro inválido.")
+    return c.json({ recorded: await requestRecorded(id, actor) })
+  })
   app.post("/api/cash", async c => {
     const { staff, deviceId, access } = operator(c, ["cash.operate", "cash.allShifts"])
     const body = parse(cash, await readJson(c), "Confira a operação e os valores em reais.", 409)
-    if ((body.action === "move" || body.action === "reverse") && !access["cash.correct"]) forbidden()
+    if ((body.action === "move" || body.action === "reverse" || body.action === "replace") && !access["cash.correct"]) forbidden()
     const { terminal } = c.var.device
     if (terminal === "Delivery" && body.action !== "pay" && body.action !== "settle") forbidden()
     await recordCash(body, staff, deviceId, terminal)
