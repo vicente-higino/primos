@@ -46,14 +46,14 @@
 - If scopes overlap, agree on ownership or split the work before touching the disputed files. Continue independent work meanwhile. Use distinct test ports and database names. Never stash, discard, stage or commit another agent's edits.
 - Recheck status and review the staged diff before committing. Stage only your own files or hunks. Preserve concurrent entries in `PROGRESS.md`. At handoff, update the claim to paused, blocked or complete and report the branch, commits, checks and remaining work. Leave other agents' branches and worktrees intact.
 
-- After committing and verifying the task, merge your branch into the local default branch (currently `master`). Confirm the target with `git symbolic-ref --short refs/remotes/origin/HEAD`. Coordinate with the owner of its checkout, review incoming commits and check for overlapping edits before merging. If integration would disturb other work, keep the branch and report the blocker. Verify the merged result before marking the task complete. Push only when requested.
+- After committing and verifying the task, merge your branch into the local default branch (currently `master`). Confirm the target with `git symbolic-ref --short refs/remotes/origin/HEAD`. Coordinate with the owner of its checkout, review incoming commits and check for overlapping edits before merging. If integration would disturb other work, keep the branch and report the blocker. If the merge brought in other work, rerun the checks it could affect before marking the task complete. Push only when requested.
 - Always clean up after a merged and verified task: remove your own worktree with `git worktree remove`, delete the merged branch with `git branch -d` and unset its `branch.<name>.description` claim. If you linked `node_modules` or `generated` into the worktree, delete those links first so removal cannot touch the main checkout. Never remove other agents' worktrees or branches. Keep a worktree only when its branch is blocked or unmerged, and say so in the handoff.
 
 ## Claude Code subagents
 
 - Claude Code sessions may delegate to the project agents in `.claude/agents/` without asking (owner request, 2026-12-21): `explorer` (Haiku) for broad searches, `fixer` (Sonnet) for well-understood patches and `checker` (Sonnet) to review a patch against its callers. The main session plans, reads their summaries, reviews the final diff and commits.
 - Do single lookups and small edits directly, since each agent starts without context. Give every agent the absolute worktree path. Run one fixer at a time per set of files.
-- `.claude/hooks/check-edit.mjs` lints and type checks after each Edit or Write. It does not run tests; run the relevant ones before committing.
+- `.claude/hooks/check-edit.mjs` lints and type checks after each Edit, Write or shell command that changed code. For shell commands it covers the current checkout and any worktree the command names. It does not run tests; run the relevant ones before committing.
 
 ## Development workflow
 
@@ -65,6 +65,8 @@
 - When the allowance runs low or four hours and thirty minutes of work have elapsed, save a checkpoint before starting another long step. Commit completed changes and record unfinished work, verification status, blockers and the next action in `PROGRESS.md`. Save partial edits on disk and list any uncommitted files in the handoff. Never wait for a final warning to save work.
 - Preserve user data and avoid destructive database migrations. Add a versioned migration before changing persisted schema.
 - Keep `README.md` run instructions accurate. `cd app; npm run dev` starts the local API and Vite frontend.
-- Test new features and fixes by default. Run relevant checks and add or update regression tests where useful. For UI changes, exercise the affected flow in a browser with desktop mouse input and mobile touch input. Use fictional data and a fresh, isolated `verify_*` database for tests that need PostgreSQL. Report results, distinguish emulation from physical devices, and explain any gaps.
+- Test by risk (owner decision, 2026-12-22). For a normal change, run the tests for the changed area once and add or update regression tests where useful. For UI changes, exercise the affected flow once in a browser with desktop mouse input and mobile touch input. Run the full suites only before a release, or when the change touches money, orders, login, the database or updates. Do not rerun passing tests unless something they cover has changed.
+- Do what was asked. For open requests such as "improve Entregas", build the small, clear improvements and ask first about changes to how staff work, prices or stored data. List other work worth doing at the end and leave it alone.
+- Use fictional data and a fresh, isolated `verify_*` database for tests that need PostgreSQL. Report results, distinguish emulation from physical devices, and explain any gaps.
 - Do not add credentials, production customer data, or generated SQLite files to Git.
 
