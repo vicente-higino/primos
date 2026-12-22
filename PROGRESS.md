@@ -28,6 +28,7 @@ The restaurant still runs the source copy over plain HTTP.
 ## Decisions in force
 
 - **Plain HTTP on the restaurant network until HTTPS is running (2026-12-20).** The owner's uncommitted edits in `app/server/dev.ts` and `app/server/index.ts`, with `API_HOST=0.0.0.0` in `app/.env`, make this work. Do not revert or commit them. Accepted risk: passwords, device tokens and customer data cross the Wi-Fi unencrypted. Keep `npm run phone:http` for test data only.
+- **Preparation taps: one-week trial first (2026-12-22).** Chapa and Pizza keep both buttons, and cooks tap **Iniciar preparo** when the food goes on. No app change. The week starts when the owner tells the cooks; the start date is not set yet. [How to judge it](ON-SITE-CHECKS.md#after-a-week-of-real-service-milestone-46). If taps still come together, the next proposals are a single tap at quick stations (needs a rule for when cashier editing locks) and starting several tickets at once. Neither is approved.
 - **One cash drawer (2026-12-21).** The owner declined several open drawers for now. Staff with `cash.operate` can receive deliveries on the Delivery screen, whoever opened the drawer.
 - **Staff stay signed in after closing the tab (2026-12-21).** On a shared screen the last employee stays signed in until **Sair** or 12 hours without use.
 - **Embalagem only gathers orders from two or more stations (2026-12-21)**, plus items routed only there.
@@ -35,7 +36,7 @@ The restaurant still runs the source copy over plain HTTP.
 
 ## Known issues
 
-- Every station's median work time was 0 min on the restaurant database (2026-12-19), because staff tap **Iniciar preparo** and **Pronto** together. Load-aware deadlines stay off until that changes. Checked again on 2026-12-22 (read only, 28 days): 2 of 119 finished tickets can be measured, and the load is off at every station. **Owner decision:** how staff should record the start of preparation.
+- Every station's median work time was 0 min on the restaurant database (2026-12-19), because staff tap **Iniciar preparo** and **Pronto** together. Load-aware deadlines stay off until that changes. Checked again on 2026-12-22 (read only, 28 days): 2 of 119 finished tickets can be measured, and the load is off at every station. The owner chose a one-week trial first (see Decisions in force).
 - Pizza's short drink line ("Com …") recognizes only the original Pizza and Bebidas stations. Products move between stations one at a time.
 - The menu cannot be imported from a spreadsheet.
 - Couriers without signal must wait and tap again. Actions are not stored on the phone.
