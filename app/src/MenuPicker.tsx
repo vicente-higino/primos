@@ -28,7 +28,7 @@ const withKeyboard = () => matchMedia("(hover: hover) and (pointer: fine)").matc
 
 const splits = [["whole", "Inteira"], ["split", "Meio a meio"]] as const
 
-/** Pizza flavours: one flavour for the whole pizza, or one per half. Stored under the half keys either way. */
+/** Pizza flavours: one flavour for the whole pizza, or one per half. Always buttons, however many there are. Stored under the half keys either way. */
 function Halves({ group, changes, set, flag }: { group: Group; changes: Choices; set: (values: Choices) => void; flag?: boolean }) {
   const [first, second] = halfKeys.map(key => changes[key] ?? group.defaultLabel ?? "")
   const [split, setSplit] = useState(!!first && !!second && first !== second)
@@ -43,9 +43,9 @@ function Halves({ group, changes, set, flag }: { group: Group; changes: Choices;
     }} />
     {split ? halfKeys.map((key, index) => {
       const value = index ? second : first
-      return <ChoiceGroup key={key} className={optionRow} label={key} value={value} maxButtons={6} placeholder="Escolha um sabor"
+      return <ChoiceGroup key={key} className={optionRow} label={key} value={value}
         change={choice => set({ [key]: choice })} hint={value && toppings(value)} error={flag && !value ? "Escolha um sabor" : undefined} options={flavours(1)} />
-    }) : <ChoiceGroup className={optionRow} label="Sabor" value={first === second ? first : ""} maxButtons={6} placeholder="Escolha um sabor"
+    }) : <ChoiceGroup className={optionRow} label="Sabor" value={first === second ? first : ""}
       change={choice => set({ [halfKeys[0]]: choice, [halfKeys[1]]: choice })} hint={first === second && first && toppings(first)} error={flag && !(first && first === second) ? "Escolha um sabor" : undefined} options={flavours(2)} />}
   </fieldset>
 }
@@ -242,7 +242,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
   checkout?: { title: string; content: ReactNode; issue: string }
   /** Note for the whole order, edited below the items. */
   note?: { value: string; change: (value: string) => void }
-  /** Second submit button, named "receive", beside the main one. */
+  /** Main submit button, named "receive": saves and goes on to the payment. The plain one then says the order is unpaid. */
   receiveLabel?: string
   menuItems: MenuItem[]
   lines: Draft[]
@@ -498,10 +498,15 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
           : issue && lines.length ? <Button type="button" data-next onClick={() => setPage("details")}>{detailsOnly !== undefined ? "Revisar dados" : "Revisar entrega"}</Button>
           : checkout && page !== "checkout" && lines.length ? <Button type="button" data-next variant="contained" color="primary" onClick={() => setPage("checkout")}>Continuar</Button>
           : <>
-            {receiveLabel && <Button key="receive" type="submit" name="receive" disabled={blocked || saving || !lines.length}>{receiveLabel}</Button>}
-            <Button key="submit" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving || !lines.length || !!checkout?.issue}>
+            {receiveLabel && <Button key="unpaid" type="submit" className="flex-col gap-0 leading-tight" disabled={blocked || saving || !lines.length}
+              aria-label={submitLabel ?? "Adicionar à fila"} aria-describedby="unpaid-hint">
+              {submitLabel ?? "Adicionar à fila"}<small id="unpaid-hint" className={`text-[.85rem] ${lines.length ? "text-warning" : ""}`}>Falta pagar</small>
+            </Button>}
+            {receiveLabel ? <Button key="receive" data-next type="submit" name="receive" variant="contained" color="success" disabled={blocked || saving || !lines.length}>
+              {saving ? "Salvando…" : receiveLabel}
+            </Button> : <Button key="submit" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving || !lines.length || !!checkout?.issue}>
               {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : submitLabel ?? "Adicionar à fila"}
-            </Button>
+            </Button>}
           </>}
       </div>
     </div>

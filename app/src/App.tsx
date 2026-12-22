@@ -81,7 +81,7 @@ function Workspace() {
   const [doneMessage, setDoneMessage] = useState("")
   // Delivery screen: the delivery being received in place, without leaving Entregas.
   const [receiving, setReceiving] = useState("")
-  // Set when Pedidos sent this order to the Caixa (Receber e finalizar, Salvar e receber): once paid, return to Pedidos, completing it first if asked.
+  // Set when Pedidos sent this order to the Caixa (Receber e finalizar, Pagar): once paid, return to Pedidos, completing it first if asked.
   const [afterPay, setAfterPay] = useState<{ id: string; finish: boolean }>()
   const correct: Correct = (order, action) => { setDoneMessage(""); setChange({ order, action }) }
   useEffect(() => {
@@ -99,7 +99,7 @@ function Workspace() {
   const [frequent, setFrequent] = useState<string[]>([])
   const submitting = useRef(false)
   const pendingId = useRef("")
-  // Salvar e receber: open the Caixa on the order once its save is confirmed.
+  // Pagar: open the Caixa on the order once its save is confirmed.
   const receiveAfterSave = useRef(false)
   // Entregas starts orders as Telefone and Entrega. Pedidos gets its own last choice back.
   const beforeDelivery = useRef<Pick<Sale, "source" | "orderType">>(undefined)
@@ -324,7 +324,7 @@ function Workspace() {
     .map(item => ({ ...item, base: item.prices[source] ?? item.base }))
   const subtotal = draftTotal(draft, items)
   const shipping = orderType === "Delivery"
-  // Salvar e receber: counter, pickup and table orders saved outside the Caixa by whoever runs the open drawer.
+  // Pagar: counter, pickup and table orders saved outside the Caixa by whoever runs the open drawer.
   const canReceiveNow = !terminal && activeView !== "cash" && !shipping && !!cash && !cash.closedAt && canOperateShift(staff, cash.openedBy)
   const total = (Math.round(subtotal * 100) + (shipping ? cents(delivery.fee) ?? 0 : 0)) / 100
   const saveMode = shipping ? rememberMode(profile, delivery, phoneMatch) : null
@@ -513,7 +513,7 @@ function Workspace() {
           frequent={frequent} flags={repeated?.flags}
           cartNotice={repeated && !repeated.dismissed && <RepeatNotice repeated={repeated} dismiss={() => updateSale({ repeated: { ...repeated, dismissed: true } })} />}
           suggestion={repeatRows}
-          issue={issue} saving={savingOrder} blocked={!online || stale} receiveLabel={canReceiveNow ? "Salvar e receber" : undefined}
+          issue={issue} saving={savingOrder} blocked={!online || stale} receiveLabel={canReceiveNow ? "Pagar" : undefined}
           close={() => setShowNewOrder(false)}
           checkout={shipping ? { title: "Recebimento", issue: paymentIssue, content: <Collection value={delivery}
             update={delivery => updateSale({ delivery })} total={total} takesCash={cashier} /> } : undefined}

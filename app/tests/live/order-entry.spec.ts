@@ -10,12 +10,11 @@ test.use({ actionTimeout: 5000 })
 const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: true })
 type Headers = Record<string, string>
 
-/** Counts every tap. A native select takes two: open it and pick. Typing is not counted. */
+/** Counts every tap. Typing is not counted. */
 function counter(hasTouch: boolean) {
   let taps = 0
   return {
     tap: async (target: Locator) => { taps++; await (hasTouch ? target.tap() : target.click()) },
-    pick: async (target: Locator, value: string) => { taps += 2; await target.selectOption(value) },
     get taps() { return taps },
   }
 }
@@ -88,13 +87,14 @@ test("Common orders take few taps", async ({ page, hasTouch }, info) => {
   })
 
   await test.step("a half-and-half pizza", async () => {
-    const { lines } = await order(10, async ({ tap, pick }) => {
+    const { lines } = await order(8, async ({ tap }) => {
       const pizza = button(dialog, "Adicionar Pizza Gigante 45cm")
       if (!await pizza.isVisible()) await tap(button(dialog, "Pizzas"))
       await tap(pizza)
       await tap(button(dialog, "Meio a meio"))
-      await pick(dialog.getByLabel("1ª metade"), "Calabresa")
-      await pick(dialog.getByLabel("2ª metade"), "Portuguesa")
+      await tap(dialog.getByRole("group", { name: "1ª metade" }).getByRole("button", { name: /^Calabresa(?! com)/ }))
+      await page.screenshot({ path: info.outputPath("flavours.png") })
+      await tap(dialog.getByRole("group", { name: "2ª metade" }).getByRole("button", { name: /^Portuguesa/ }))
       await tap(dialog.getByRole("button", { name: /^Sem refrigerante/ }))
     })
     expect(lines[0].changes).toMatchObject({ "1ª metade": "Calabresa", "2ª metade": "Portuguesa" })
@@ -176,6 +176,21 @@ test("A repeated order shows what changed and can be edited before sending", asy
   await expect(dialog.getByText("+ 1× Cheddar")).toBeVisible()
 })
 
+test("Pagar is the main button and saves the order into the Caixa", async ({ page, hasTouch }, info) => {
+  await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const dialog = page.getByRole("dialog")
+  await tap(button(page, "Novo pedido"))
+  await tap(button(dialog, "Adicionar X-duplo"))
+  await expect(button(dialog, "Adicionar à fila")).toHaveAccessibleDescription("Falta pagar")
+  await expect(button(dialog, "Pagar")).toHaveCSS("background-color", "rgb(25, 98, 68)")
+  await page.screenshot({ path: info.outputPath("pay.png") })
+  const order = await saved(page, () => tap(button(dialog, "Pagar")))
+  await expect(page.getByRole("heading", { level: 1, name: "Caixa" })).toBeVisible()
+  await expect(page.getByText("#" + order.number).first()).toBeVisible()
+  await page.screenshot({ path: info.outputPath("paying.png") })
+})
+
 test("Search and categories stay in reach and controls are large enough", async ({ page, hasTouch }, info) => {
   await signIn(page)
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
@@ -236,7 +251,8 @@ test("An order can be keyed in without the mouse", async ({ page }, info) => {
   await expect(button(dialog, "Duplicar Lata")).toBeVisible()
   const order = await saved(page, () => page.keyboard.press("Control+Enter"))
   expect(order.lines.map(line => line.name)).toEqual(["X-duplo", "Batata grande 465g", "Lata"])
-  await expect(dialog).toHaveCount(0)
+  // The main button is Pagar, so the Caixa opens on the order.
+  await expect(page.getByRole("heading", { level: 1, name: "Caixa" })).toBeVisible()
 })
 
 test("A linked customer's order can be repeated from Histórico with today's profile", async ({ page, hasTouch }, info) => {
