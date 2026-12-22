@@ -25,12 +25,31 @@ export type Movement = {
 export type CashCommand =
   | { action: "move"; shiftId: number; kind: MovementKind; amount: string; reason: string; correctionCount: number }
   | { action: "reverse"; shiftId: number; paymentId: number; completed: boolean; reason: string; correctionCount: number }
+  | { action: "replace"; shiftId: number; paymentId: number; method: Method; tendered?: string; reason: string; correctionCount: number }
   | { action: "open"; opening: string }
   | { action: "pay"; revision?: number; shiftId: number; orderId: string; method: Method; tendered?: string; courierId?: number; expectedDueCents?: number }
   | { action: "settle"; shiftId: number; courierId: number; orders: { orderId: string; revision: number }[] }
   | { action: "close"; shiftId: number; counted: string; paymentCount: number; correctionCount: number }
 
+/**
+ * R$ 200,00 or more in change. The largest note is R$ 200, so nobody hands over that much extra: it is almost
+ * always a slip such as 5000 for 50,00.
+ */
+export const unusualChange = (dueCents: number, tenderedCents: number) => tenderedCents - dueCents >= 20_000
+
+export type CashEntry = { value: string; confirmed: boolean }
+
+/** Whether this cash settles the amount due (centavos): enough, and any unusual change confirmed. */
+export function cashSettles(due: number, { value, confirmed }: CashEntry) {
+  const received = cents(value)
+  return received !== null && received >= due && (confirmed || !unusualChange(due, received))
+}
+
 export type Receipt = {
+  /** The method recorded by mistake, on the receipt that corrected it. */
+  correctedFrom?: Method
+  /** The right method, on the reversed receipt it was corrected from. */
+  correctedTo?: Method
   recordedBy: string
   refunded: boolean
   courier?: string

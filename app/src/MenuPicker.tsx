@@ -153,15 +153,17 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       const fixed = min === 1 && group.options.length === 1
       const value = fixed ? group.options[0].label : line.changes[group.label] ?? group.defaultLabel ?? ""
       const selected = group.options.find(option => option.label === value)
+      // A pizza's flavours already set its price, so any other choice adds to it.
+      const adds = child || !!item.base || item.groups.some(g => g.halves)
       const price = (option: Option) => {
         const amount = option.price + (min === 0 ? group.extraPrice ?? 0 : 0)
         return child && amount === included ? "incluso"
-          : amount ? (child || item.base || group.label === "Refrigerante" ? "+" : "") + money(amount - included) : ""
+          : amount ? (adds ? "+" : "") + money(amount - included) : ""
       }
       // Buttons for short groups; long ones such as pizza flavours stay a select.
       return <ChoiceGroup key={group.label} className={optionRow} label={group.label} disabled={fixed} value={value} maxButtons={6}
         placeholder="Escolha uma opção" change={choice => choose(group.label, choice)} error={unanswered(group.label) ? "Escolha uma opção" : undefined}
-        hint={pizza && selected && group.label !== "Refrigerante" && selected.parts.map(part => part.name.split(" · ")[0]).join(", ")}
+        hint={pizza && selected && !selected.parts.every(part => selected.label.endsWith(part.name)) && selected.parts.map(part => part.name.split(" · ")[0]).join(", ")}
         options={[...(min === 0 ? [["", "Nenhuma"] as const] : []), ...group.options.map(option => [option.label, option.label,
           { disabled: option.stockOut, detail: [option.stockOut && "esgotado", price(option)].filter(Boolean).join(" · ") }] as const)]} />
     })}

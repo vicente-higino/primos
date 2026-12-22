@@ -1,8 +1,9 @@
 import { completeDelivery } from "./delivery.ts"
 import { balance } from "./balance.ts"
-import { activeReceipts, receiptSummary } from "./receipts.ts"
+import { activeReceipts, receiptSummary, replaceReceipt } from "./receipts.ts"
+import { repeated } from "./once.ts"
 import { Prisma } from "../generated/prisma/client.ts"
-import { cents, type Drawer } from "../src/cash.ts"
+import { cents, methods, type Drawer } from "../src/cash.ts"
 import { canOperateShift, canReceive, permissions, type Employee } from "../src/staff.ts"
 import type { Terminal } from "../src/terminals.ts"
 import { db } from "./db.ts"
@@ -20,7 +21,8 @@ function amount(value: unknown) {
 
 const details = {
   refunds: { orderBy: { id: "desc" }, select: { method: true, refund: true, actor: true, reason: true, createdAt: true, order: { select: { number: true } } } },
-  payments: { orderBy: [{ paidAt: "desc" }, { id: "desc" }], include: { _count: { select: { refunds: true } }, order: { select: { number: true, status: true, delivery: { select: { collection: true, courier: { select: { name: true } } } } } } } },
+  payments: { orderBy: [{ paidAt: "desc" }, { id: "desc" }], include: { _count: { select: { refunds: true } },
+    replaces: { select: { method: true } }, replacement: { select: { method: true } }, order: { select: { number: true, status: true, delivery: { select: { collection: true, courier: { select: { name: true } } } } } } } },
   movements: { orderBy: { id: "desc" } },
 } satisfies Prisma.CashShiftInclude
 
@@ -35,6 +37,7 @@ function statement(shift: Statement): Drawer {
     id: row.id, orderId: row.orderId, number: row.order.number, completed: row.order.status === "completed",
     reversal: row.reversedAt && row.reversedBy && row.reversalReason
       ? { actor: row.reversedBy, reason: row.reversalReason, at: row.reversedAt.toISOString() } : null,
+    correctedFrom: row.replaces?.method, correctedTo: row.replacement?.method,
     method: row.method, amount: row.amount.toNumber(), tendered: row.tendered.toNumber(), paidAt: row.paidAt.toISOString(),
   }))
   const expected = shift.expected ?? summary.expected
@@ -85,15 +88,18 @@ export async function receiptItems(staff: Employee, paymentId: number, reports =
 }
 
 export async function recordCash(body: Record<string, unknown>, staff: Employee, deviceId: string, terminal: Terminal | null = null) {
-  if (body.action === "open") {
-    // The partial unique index handles simultaneous openings.
-    await db.cashShift.create({ data: { opening: amount(body.opening), openedBy: staff.login } })
-    return
-  }
-  const id = body.shiftId
-  if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0 || id > 2147483647)
-    throw new CashError("Caixa inválido.")
+  const { requestId, ...request } = body
   return db.$transaction(async tx => {
+    // Before any other check: the shift may have closed or the receipt been reversed since the original was recorded.
+    if (await repeated(tx, requestId, { actor: staff.login, deviceId }, request)) return
+    if (body.action === "open") {
+      // The partial unique index handles simultaneous openings.
+      await tx.cashShift.create({ data: { opening: amount(body.opening), openedBy: staff.login } })
+      return
+    }
+    const id = body.shiftId
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0 || id > 2147483647)
+      throw new CashError("Caixa inválido.")
     // A close waits for any in-flight payment, then checks the operator's snapshot.
     await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${id} FOR UPDATE`
     const shift = await tx.cashShift.findUnique({ where: { id } })
@@ -103,7 +109,7 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       throw new CashError("Caixa aberto por outro operador.")
     // The Delivery screen receives only deliveries; counter sales stay in the Caixa.
     const deliveryOnly = terminal === "Delivery"
-    if (body.action === "close" || body.action === "move" || body.action === "reverse") {
+    if (body.action === "close" || body.action === "move" || body.action === "reverse" || body.action === "replace") {
       const payments = await tx.payment.findMany({ where: { shiftId: id } })
       const movements = await tx.cashMovement.findMany({ where: { shiftId: id } })
       const refunds = await tx.orderCorrection.findMany({ where: { shiftId: id }, select: { method: true, refund: true } })
@@ -138,6 +144,17 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       const receipt = payments.find(row => row.id === body.paymentId && !row.reversedAt)
       if (!receipt) throw new CashError("Pagamento indisponível ou já estornado.")
       if (receipt.method === "cash" && receipt.amount.gt(expected)) throw new CashError("Dinheiro insuficiente para o estorno.")
+      if (body.action === "replace") {
+        const { method } = body
+        if ((method !== "cash" && method !== "pix" && method !== "card") || method === receipt.method) throw new CashError("Escolha outra forma de pagamento.")
+        await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${receipt.orderId} FOR UPDATE`
+        if (await tx.orderCorrection.count({ where: { paymentId: receipt.id } })) throw new CashError("Pagamento com reembolso registrado.")
+        const tendered = method === "cash" ? amount(body.tendered) : receipt.amount
+        if (tendered.lt(receipt.amount)) throw new CashError("Valor recebido menor que o pagamento.")
+        const replacement = await replaceReceipt(tx, receipt, { method, tendered, reason, actor: staff.login, deviceId })
+        await receiptTicket(tx, await printableOrder(tx, receipt.orderId), replacement)
+        return
+      }
       const [order] = await tx.$queryRaw<{ completed: boolean }[]>
         `SELECT status = 'completed' AS completed FROM "Order" WHERE id = ${receipt.orderId} FOR UPDATE`
       if (!order || order.completed !== body.completed)
@@ -158,7 +175,11 @@ export async function recordCash(body: Record<string, unknown>, staff: Employee,
       const { courierId, orders } = body
       if (!Array.isArray(orders) || !orders.length || orders.length > 50 || typeof courierId !== "number"
         || new Set(orders.map(o => o?.orderId)).size !== orders.length) throw new CashError("Acerto inválido.")
-      // Each order passes the single-payment checks; one refusal records nothing.
+      // Each order passes the single-payment checks; one refusal records nothing. All are locked first, in
+      // the same order as dispatchMany; receipts follow the list on screen.
+      const sorted = [...orders as { orderId: unknown; revision: unknown }[]].sort((a, b) => String(a.orderId).localeCompare(String(b.orderId)))
+      for (const { orderId } of sorted)
+        if (typeof orderId === "string") await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
       for (const { orderId, revision } of orders as { orderId: unknown; revision: unknown }[]) {
         const job = typeof orderId === "string" ? await tx.delivery.findUnique({ where: { orderId } }) : null
         if (!job || job.collection === "prepaid" || job.courierId !== courierId)
@@ -179,9 +200,14 @@ async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employe
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { payments: activeReceipts } })
     if (order?.onlinePaid) throw new CashError("Pedido pago no iFood. Não há valor a receber.")
-    if (!order || order.canceledAt || order.revision !== (body.revision ?? 0) || order.status === "completed") throw new CashError("Pedido já pago ou indisponível.")
+    if (!order) throw new CashError("Pedido indisponível.")
+    if (order.canceledAt) throw new CashError("Pedido cancelado. Não receba o pagamento.")
     const due = order.total.minus(receiptSummary(order.payments).collected)
-    if (due.lt(0) || (order.payments.length && due.isZero())) throw new CashError("Pedido já pago ou indisponível.")
+    const [last] = order.payments
+    if (last && due.lte(0))
+      throw new CashError("Pedido já pago · " + methods[last.method] + (last.recordedBy ? " por " + last.recordedBy : "") + ". Não cobre de novo.")
+    if (order.status === "completed" || due.lt(0)) throw new CashError("Pedido já finalizado. Não há valor a receber.")
+    if (order.revision !== (body.revision ?? 0)) throw new CashError("O pedido mudou. Confira o valor a receber.")
     if ((order.payments.length || body.expectedDueCents !== undefined) && body.expectedDueCents !== due.times(100).toNumber())
       throw new CashError("O saldo mudou. Confira o valor a receber.")
     const job = await tx.delivery.findUnique({ where: { orderId } })

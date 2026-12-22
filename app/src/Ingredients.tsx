@@ -1,7 +1,7 @@
 import { partsFor } from "./recipes"
 import { amountText, demandKey } from "./queuePicks"
 import type { OrderLine, Station } from "./domain"
-import { itemBlocks } from "./kitchen"
+import { itemBlocks, pizzaSide } from "./kitchen"
 import { menuLabel } from "./ticketLabels"
 
 function Modifiers({ line, station, note, pinned }: { line: OrderLine; station?: Station; note: string; pinned?: Set<string> }) {
@@ -36,14 +36,16 @@ export function TicketLine({ line, station, demo, kitchen = false, pinned }: {
   pinned?: Set<string>
 }) {
   const note = kitchen ? "mt-1 block bg-[#fff0cd] px-[7px] py-[3px] text-warning" : "block text-warning"
-  const drink = station === "Drinks" && line.stations.includes("Pizza") && !line.parts?.some(p => p.component) && line.parts?.filter(p => p.station === "Drinks" && p.amount > 0).length === 1
-    ? line.parts?.find(p => p.station === "Drinks" && p.amount > 0) : undefined
-  const quantity = line.quantity * (drink?.amount ?? 1)
+  const side = pizzaSide(line, station)
+  const quantity = line.quantity * (side?.amount ?? 1)
   return <li className="mb-2 flex gap-2.5 font-semibold">
     <b className="min-w-[2ch]">{quantity}×</b>
     <div>
-      {drink ? drink.name : menuLabel(line.name)}
-      {drink ? <small className="block text-muted">Com {line.name}</small> : <Modifiers line={line} station={station} note={note} pinned={pinned} />}
+      {side ? side.name : menuLabel(line.name)}
+      {side ? <>
+        <small className="block text-muted">Com {line.name}</small>
+        {side.changes.map(text => <strong key={text} className={note}>{text}</strong>)}
+      </> : <Modifiers line={line} station={station} note={note} pinned={pinned} />}
       {line.notes && <strong className={note}>{demo && line.notes === "No onion" ? "Sem cebola" : line.notes}</strong>}
     </div>
   </li>

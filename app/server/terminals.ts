@@ -13,6 +13,7 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if (method === "POST" && path === "/api/customers") return true
   if (method === "POST" && path === "/api/corrections") return true
   if (method === "GET" && path === "/api/orders") return true
+  if (method === "GET" && /^\/api\/cash\/requests\/[^/]+$/.test(path)) return true
   if (method === "GET" && path === "/api/drafts") return true
   if (method === "GET" && path === "/api/menu/frequent") return true
   if ((method === "PUT" || method === "DELETE") && /^\/api\/drafts\/[^/]+$/.test(path)) return true

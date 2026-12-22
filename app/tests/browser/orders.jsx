@@ -52,6 +52,15 @@ const combo = { ...late, stationTasks: [{ station: "Grill", status: "pending" }]
     comboPart(undefined, "Molho: Barbecue", "Molho: Barbecue"),
   ] }] }
 
+// ?scenario=drink: two pizzas at the counter that hands over their drinks. Both stations were created by the restaurant.
+const pizzaPart = (station, name, amount, instruction) => ({ station, name, amount, unit: "un", ...(instruction ? { instruction } : {}) })
+const pizzaLine = (id, name, drink, count) => ({ id, name, quantity: 2, stations: ["st-forno", "st-bar", "Packing"], parts: [
+  pizzaPart("st-forno", "Disco", 1), pizzaPart("st-forno", "Inteira: Calabresa", 0, "Inteira: Calabresa"),
+  pizzaPart("st-bar", "Refrigerante: " + count + "× " + drink, 0, "Refrigerante: " + count + "× " + drink), pizzaPart("st-bar", drink, count)] })
+const drink = { ...late, stationTasks: [{ station: "st-bar", status: "pending" }], lines: [
+  pizzaLine("big", "Pizza Gigante 45cm", "Coca-Cola 2 L", 1),
+  { ...pizzaLine("small", "Pizza Média 30cm", "Guaraná 1,5 L", 2), notes: "Bem gelado" }] }
+
 createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
@@ -59,6 +68,7 @@ createRoot(document.getElementById("root")).render(
       <LiveContext.Provider value={{ online: true, clock, couriers: [], connection: "online", demo: true }}>
         {scenario === "board" ? <KitchenBoard orders={deadlines} canAdvance={false} />
           : scenario === "station" ? <KitchenDisplay orders={deadlines} station="Grill" />
+          : scenario === "drink" ? <Ticket station="st-bar" clock={clock} online readOnly order={drink} />
           : scenario === "combo" ? <Ticket station="Grill" clock={clock} online readOnly order={combo} /> : scenario === "kitchen" ? <Ticket station="Packing" clock={clock} online readOnly order={{
           ...late, revision: 1, notes: "Tudo sem sal", stationTasks: [{ station: "Packing", status: "pending" }],
           lines: late.lines.map((line, i) => ({ ...line, quantity: line.quantity + (i === 0 ? 1 : 0), prepared: { Packing: line.quantity } })),

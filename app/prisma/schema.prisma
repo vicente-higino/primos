@@ -416,12 +416,27 @@ model Payment {
   tendered Decimal @db.Decimal(14, 2)
   paidAt DateTime @default(now()) @db.Timestamptz(3)
   deviceId String
+  /// The reversed receipt this one corrects, when only the payment method was wrong.
+  replacesId Int? @unique
+  replaces Payment? @relation("replacement", fields: [replacesId], references: [id], onDelete: Restrict)
+  replacement Payment? @relation("replacement")
 
   @@index([paidAt])
   @@index([reversedBy])
   @@index([recordedBy])
   @@index([orderId])
   @@index([shiftId])
+}
+
+/// A cash or correction request that committed, so sending it again never repeats it.
+model CashRequest {
+  /// Chosen by the browser when the operator confirms.
+  id String @id
+  actor String
+  deviceId String
+  /// Digest of the operation and its values. The same id with other content is refused.
+  request String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
 enum MovementKind {

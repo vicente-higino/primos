@@ -8,7 +8,6 @@ import { key, method, money, point, source, station, version } from "./common.ts
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
 import { approve } from "../approval.ts"
-import { db } from "../db.ts"
 
 const orderId = z.string().min(1).max(100)
 const timestamp = z.string().refine(value => Number.isFinite(Date.parse(value)))
@@ -40,7 +39,7 @@ const order = z.object({
 })
 const snapshot = {
   orderId, status, revision: version, paymentId: key.nullable(), deliveryVersion: version.nullable(),
-  paymentIds: z.array(key).optional(),
+  paymentIds: z.array(key).optional(), requestId: z.uuid().optional(),
   reason: z.string(), shiftId: key.optional(), confirmed: z.boolean().optional(),
 }
 // A second employee's login and PIN, when the requester lacks the cancel or refund permission.
@@ -151,8 +150,6 @@ export function registerOrders(app: Api, demo: boolean) {
     // Cancel and refund were authorized above, by permission or approval; edits beyond new unpaid orders need editAny.
     await correctOrder(body, { actor, deviceId }, body.action === "edit" ? access["orders.editAny"] : true,
       body.action === "edit" ? body.order : undefined, terminal === "Delivery", approvedBy)
-    if (approvedBy) await db.managementEvent.create({ data: { action: "Aprovação no balcão", target: body.orderId, actor, deviceId,
-      detail: (body.action === "refund" ? "Reembolso de R$ " + body.amount : "Cancelamento") + " · aprovado por " + approvedBy } })
     ordersChanged()
     return c.json({ ok: true })
   })

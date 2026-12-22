@@ -35,6 +35,20 @@ test("each combo item keeps its own changes, on screen and on paper", async ({ p
   await page.screenshot({ path: info.outputPath("combo-paper.png") })
 })
 
+test("a pizza's drink leads the ticket of a station the restaurant created", async ({ page, hasTouch }, info) => {
+  await page.goto("/tests/browser/orders.html?scenario=drink")
+  const check = async (lines: Locator) => {
+    await expect(lines).toHaveCount(2)
+    await expect(lines.nth(0)).toHaveText("2×Coca-Cola 2 LCom Pizza Gigante 45cm")
+    await expect(lines.nth(1)).toHaveText("4×Guaraná 1,5 LCom Pizza Média 30cmBem gelado")
+  }
+  await check(page.getByRole("listitem"))
+  await page.screenshot({ path: info.outputPath("drink.png") })
+  const print = page.getByRole("button", { name: "Imprimir comanda" })
+  await (hasTouch ? print.tap() : print.click())
+  await check(page.getByRole("dialog", { name: "Impressão térmica" }).frameLocator("iframe").getByRole("listitem"))
+})
+
 for (const scenario of ["board", "station"]) {
   test("deadline warnings on " + scenario, async ({ page, hasTouch }) => {
     await page.route("**/api/**", route => route.fulfill({ json: [] }))

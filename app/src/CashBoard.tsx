@@ -9,8 +9,11 @@ import { canCollect, courierSettlement, type Courier } from "./delivery"
 import { Statement, History } from "./ShiftStatement"
 import { useState, type FormEvent } from "react"
 import { useHistoryState } from "./navigation"
-import { recordCash } from "./api"
-import { amountDue, cents, methods, type CashCommand, type Drawer, type Method } from "./cash"
+import { ApiError } from "./api"
+import CashInput from "./CashInput"
+import PendingPayment from "./PendingPayment"
+import { sendCash, unresolved, usePendingCash } from "./pendingCash"
+import { amountDue, cashSettles, cents, methods, type CashCommand, type Drawer, type Method } from "./cash"
 import type { RestaurantOrder } from "./domain"
 import { canOperateShift, canReceive, permissions, type Employee } from "./staff"
 import { money, typeLabels } from "./ticketLabels"
@@ -22,7 +25,8 @@ import type { Access } from "./permissions"
 import type { CorrectionAction } from "./OrderCorrection"
 import { cashLayout, ledgerLine, modalHeading, panel, stack } from "./styles"
 
-type Submit = (command: CashCommand) => Promise<boolean>
+/** summary: what is being recorded, without customer names. Kept on screen if the answer is lost. */
+type Submit = (command: CashCommand, summary: string) => Promise<boolean>
 
 function Amount({ label, value, update, autoFocus }: { label: string; value: string; update: (next: string) => void; autoFocus?: boolean }) {
   const invalid = !!value && cents(value) === null
@@ -46,7 +50,8 @@ function Payment({ order, shiftId, submit, couriers, finishing, unpaid }: { cour
     ].filter(Boolean).join(" · ")
     return <form className={stack} onSubmit={e => {
       e.preventDefault()
-      void submit({ action: "pay", revision: order.revision, orderId: order.id, method: collection, courierId, shiftId, tendered: tendered?.toFixed(2) })
+      void submit({ action: "pay", revision: order.revision, orderId: order.id, method: collection, courierId, shiftId, tendered: tendered?.toFixed(2) },
+        `#${order.number} · ${methods[collection]} ${money(order.total)}`)
     }}>
       <h3 className="m-0">Acerto · {couriers.find(c => c.id === courierId)?.name}</h3>
       <div className={ledgerLine}><b>{methods[collection]}</b><strong>{money(order.total)}</strong></div>
@@ -65,7 +70,7 @@ function Payment({ order, shiftId, submit, couriers, finishing, unpaid }: { cour
           {cash + floats > 0 && <div className={ledgerLine}><b>Dinheiro a conferir com o motoboy</b><strong>{money((cash + floats) / 100)}</strong></div>}
         </div>
         <Button type="button" variant="contained" color="primary" onClick={() => void submit({ action: "settle", shiftId, courierId,
-          orders: batch.map(o => ({ orderId: o.id, revision: o.revision ?? 0 })) })}>Acertar todas · {money(total)}</Button>
+          orders: batch.map(o => ({ orderId: o.id, revision: o.revision ?? 0 })) }, `${batch.length} pedidos · ${money(total)}`)}>Acertar todas · {money(total)}</Button>
         {single}
       </> : single}
     </form>
@@ -75,34 +80,29 @@ function Payment({ order, shiftId, submit, couriers, finishing, unpaid }: { cour
 
 function CounterPayment({ order, shiftId, submit, finishing }: { order: RestaurantOrder; shiftId: number; submit: Submit; finishing?: boolean }) {
   const [method, setMethod] = useState<Method>(order.preferredMethod ?? "cash")
-  const [received, setReceived] = useState("")
-  const tendered = cents(received)
+  const [received, setReceived] = useState({ value: "", confirmed: false })
   const due = amountDue(order)
   const expectedDueCents = Math.round(due * 100)
-  const change = (tendered ?? 0) - expectedDueCents
+  const blocked = method === "cash" && !cashSettles(expectedDueCents, received)
   return <form className={stack} onSubmit={e => {
     e.preventDefault()
-    void submit({ action: "pay", revision: order.revision, shiftId, orderId: order.id, expectedDueCents, method, tendered: method === "cash" ? received : undefined })
+    if (blocked) return
+    const change = (cents(received.value) ?? 0) - expectedDueCents
+    void submit({ action: "pay", revision: order.revision, shiftId, orderId: order.id, expectedDueCents, method, tendered: method === "cash" ? received.value : undefined },
+      `#${order.number} · ${methods[method]} ${money(due)}` + (method === "cash" ? ` · Troco ${money(change / 100)}` : ""))
   }}>
-    <div className={ledgerLine}><b>Total do pedido</b><strong>{money(order.total)}</strong></div>
-    {order.receipt && <>
-      <div className={ledgerLine}><span>Já recebido</span><strong className="text-ok">{money(order.receipt.remaining)}</strong></div>
-      <div className={ledgerLine}><b>Saldo a receber</b><strong className="text-warning">{money(due)}</strong></div>
-    </>}
+    <div>
+      <div className={ledgerLine}><span>Total do pedido</span><b>{money(order.total)}</b></div>
+      {order.receipt && <div className={ledgerLine}><span>Já recebido<small className="block text-muted">{(order.receipt.parts ?? [order.receipt])
+        .map(part => methods[part.method] + " " + money(part.remaining)).join(" · ")}</small></span><b className="text-ok">{money(order.receipt.remaining)}</b></div>}
+      <div className={ledgerLine}><b>{order.receipt ? "Saldo a receber" : "A receber"}</b><strong className="text-[1.6rem]! text-warning">{money(due)}</strong></div>
+    </div>
     <FilterGroup label="Forma de pagamento">
       {(["cash", "pix", "card"] as const).map(key => <FilterButton key={key} type="button" className="flex-auto" pressed={method === key}
         onClick={() => setMethod(key)}>{methods[key]}</FilterButton>)}
     </FilterGroup>
-    {method === "cash" ? <>
-      <Amount label="Valor recebido (R$)" value={received} update={setReceived} />
-      <FilterGroup label="Preencher valor recebido" className="grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] max-[760px]:grid-cols-2">
-        <Button type="button" className="px-1.5 max-[760px]:only:col-span-full" onClick={() => setReceived(due.toFixed(2).replace(".", ","))}>Valor exato</Button>
-        {[10, 20, 50, 100, 200].filter(value => value > due).slice(0, 3).map(value =>
-          <Button type="button" className="px-1.5" key={value} onClick={() => setReceived(String(value))}>R$ {value}</Button>)}
-      </FilterGroup>
-      {tendered !== null && <div role="status" className={ledgerLine}><b>{change < 0 ? "Falta" : "Troco"}</b><strong>{money(Math.abs(change) / 100)}</strong></div>}
-    </> : <p>Confirme o recebimento {method === "pix" ? "no banco" : "na maquininha"} antes de registrar.</p>}
-    <Button type="submit" variant="contained" color="primary" disabled={method === "cash" && (tendered === null || change < 0)}>Registrar {methods[method]}{finishing && " e finalizar"} · {money(due)}</Button>
+    {method === "cash" ? <CashInput due={expectedDueCents} entry={received} update={setReceived} /> : <p>Confirme o recebimento {method === "pix" ? "no banco" : "na maquininha"} antes de registrar.</p>}
+    <Button type="submit" variant="contained" color="primary" disabled={blocked}>Registrar {methods[method]}{finishing && " e finalizar"} · {money(due)}</Button>
   </form>
 }
 
@@ -130,7 +130,8 @@ function CloseShift({ drawer, submit, orders, pending }: { drawer: Drawer; submi
   return <form className={stack} onSubmit={e => {
     e.preventDefault()
     if (!checking) { setChecking(true); return }
-    void submit({ action: "close", counted, shiftId: drawer.id, paymentCount: drawer.receipts.length, correctionCount: drawer.correctionCount })
+    void submit({ action: "close", counted, shiftId: drawer.id, paymentCount: drawer.receipts.length, correctionCount: drawer.correctionCount },
+      "Dinheiro contado " + money((value ?? 0) / 100))
   }}>
     <Typography variant="h2">Fechar caixa #{drawer.id}</Typography>
     <OpenPayments orders={orders} pending={pending} />
@@ -198,6 +199,36 @@ function OrderList({ label, orders, selected, choose, detail, amount = o => o.to
   </div>
 }
 
+/** The order open for payment was paid, changed or canceled on another screen meanwhile. */
+function Overtaken({ order }: { order?: RestaurantOrder }) {
+  if (!order?.paid) return <p role="alert">Pedido cancelado ou alterado em outra tela. Confira antes de receber.</p>
+  return <div role="alert" className="grid gap-1 border-0 border-s-4 border-solid border-ok bg-green-50 p-3.5">
+    <strong className="text-[1.15rem]">Pedido já pago. Não cobre de novo.</strong>
+    {order.receipt && (order.receipt.parts ?? [order.receipt]).map(part => <span key={part.id}>{methods[part.method]} · {money(part.remaining)}</span>)}
+  </div>
+}
+
+/** Sends one operation at a time and reports only a known result: an unconfirmed one is left to PendingPayment. */
+function useCashSubmit(login: string, online: boolean) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  async function send(command: CashCommand, summary: string) {
+    if (!online) return "refused"
+    setError("")
+    setBusy(true)
+    try {
+      if (await sendCash(login, command, summary)) return "recorded"
+      setError("Aguarde a confirmação da operação anterior.")
+      return "refused"
+    } catch (reason) {
+      if (!(reason instanceof ApiError)) return "unconfirmed"
+      setError(reason.message)
+      return "refused"
+    } finally { setBusy(false) }
+  }
+  return { busy, error, setError, send }
+}
+
 /**
  * Receiving one delivery on the Delivery screen: a prepaid order or a courier's settlement, into the open drawer.
  * Opening, closing and corrections stay in the Caixa.
@@ -207,23 +238,15 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
   close: () => void; done: (message: string) => void
 }) {
   const { online } = useLive()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
+  const { busy, error, send } = useCashSubmit(staff.login, online)
+  const pending = usePendingCash(staff.login)
   const active = drawer && !drawer.closedAt ? drawer : null
   const unpaid = orders.filter(o => !o.paid && canCollect(o.delivery))
   const current = unpaid.find(o => o.id === order.id)
-  async function submit(command: CashCommand) {
-    if (busy || !online) return false
-    setError("")
-    setBusy(true)
-    try {
-      await recordCash(command)
-      done(command.action === "settle" ? "Acerto registrado · " + command.orders.length + " pedidos" : "Pagamento registrado · #" + order.number)
-      return true
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Confira o valor antes de tentar novamente.")
-      return false
-    } finally { setBusy(false) }
+  const submit: Submit = async (command, summary) => {
+    const result = await send(command, summary)
+    if (result === "recorded") done((command.action === "settle" ? "Acerto registrado · " : "Pagamento registrado · ") + summary)
+    return result === "recorded"
   }
   return <Modal aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : close()}>
     <div className="grid gap-4">
@@ -231,9 +254,10 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
         <Typography variant="h2" id="receive-title">Receber #{order.number} · {order.customer}</Typography>
         <CloseButton disabled={busy} onClick={close} />
       </div>
-      {!active ? <p role="alert">Caixa fechado. Abra o caixa antes de receber.</p>
+      {pending && pending.state !== "sending" ? <PendingPayment login={staff.login} /> : busy && !current ? <p role="status">Registrando…</p>
+        : !active ? <p role="alert">Caixa fechado. Abra o caixa antes de receber.</p>
         : !canReceive(staff, active.openedBy, "Delivery") ? <p role="alert">Sua função não permite receber pagamentos.</p>
-        : !current ? <p role="status">Pedido já pago ou indisponível.</p>
+        : !current ? <Overtaken order={order} />
         : <>
           <Items order={current} />
           <fieldset className={stack} disabled={!online || busy}>
@@ -251,7 +275,7 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
 export default function CashBoard({ dedicated, couriers, orders, finished, drawer, staff, initialOrder, correct, afterPay, paid }: {
   correct: Correct
   /** Order sent from Pedidos: once paid, hand back to Pedidos, completing it first when finish is set (Receber e finalizar). */
-  afterPay?: { id: string; finish: boolean }; paid?: (id: string, finish: boolean) => Promise<void>
+  afterPay?: { id: string; finish: boolean }; paid?: (id: string, finish: boolean, summary: string) => Promise<void>
   /** Completed orders, for refunds. */
   finished: RestaurantOrder[]
   dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; staff: Employee; initialOrder: string
@@ -263,8 +287,8 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
   const [selected, setSelected] = useState(initialOrder)
   const [opening, setOpening] = useState("")
   const [closing, setClosing] = useState<number>()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
+  const { busy, error, setError, send } = useCashSubmit(staff.login, online)
+  const waiting = unresolved(usePendingCash(staff.login))
   const [notice, setNotice] = useState("")
   // The order just paid, so its receipt can be printed once the live list shows the payment.
   const [paidId, setPaidId] = useState("")
@@ -272,6 +296,10 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
   const unpaid = orders.filter(order => !order.paid && canCollect(order.delivery))
   const matches = unpaid.filter(order => normalize("#" + order.number + " " + order.customer).includes(normalize(search)))
   const current = unpaid.find(order => order.id === selected)
+  // An order that was open for payment here and no longer is, unless this screen is the one recording it.
+  const [collecting, setCollecting] = useState("")
+  if (current && collecting !== current.id) setCollecting(current.id)
+  const overtaken = !current && !busy && !waiting && !!selected && collecting === selected
   const pending = pendingSettlements(unpaid, couriers)
   const active = drawer && !drawer.closedAt ? drawer : null
   const access = permissions(staff)
@@ -281,55 +309,63 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
   const [otherId, setOtherId] = useState("")
   const refundable = mayRequestRefund(access) ? finished.filter(canRefundOrder) : []
   const other = otherOrders.find(order => order.id === otherId)
-  async function submit(command: CashCommand) {
-    if (busy || !online) return false
-    setError("")
+  const submit: Submit = async (command, summary) => {
     setNotice("")
     setPaidId("")
-    setBusy(true)
-    try {
-      await recordCash(command)
-      setClosing(undefined)
-      if (command.action === "settle") {
-        setNotice("Acerto registrado · " + command.orders.length + " pedidos")
-        setSearch("")
-        setSelected("")
-      } else if (command.action === "pay") {
-        setNotice("Pagamento registrado · #" + current?.number)
-        setPaidId(command.orderId)
-        setSearch("")
-        setSelected("")
-        // Back to Pedidos. If completing fails, App shows the error and the row keeps Finalizar pedido.
-        if (paid && current && command.orderId === afterPay?.id) await paid(current.id, afterPay.finish && finishable(current))
-      } else if (command.action === "reverse" || command.action === "move") {
-        setNotice(command.action === "reverse" ? "Estorno registrado." : "Movimentação registrada.")
-      } else {
-        setOpening("")
-        setNotice(command.action === "open" ? "Caixa aberto." : "Caixa fechado.")
-      }
-      return true
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Confira o resumo antes de tentar novamente.")
-      return false
-    } finally { setBusy(false) }
+    const result = await send(command, summary)
+    // The notice about it takes over. Keep no form open that could charge again.
+    if (result === "unconfirmed") { setSelected(""); setClosing(undefined) }
+    if (result !== "recorded") return false
+    setClosing(undefined)
+    if (command.action === "settle") {
+      setNotice("Acerto registrado · " + summary)
+      setSearch("")
+      setSelected("")
+    } else if (command.action === "pay") {
+      setNotice("Pagamento registrado · " + summary)
+      setPaidId(command.orderId)
+      setSearch("")
+      setSelected("")
+      // Back to Pedidos. If completing fails, App shows the error and the row keeps Finalizar pedido.
+      if (paid && current && command.orderId === afterPay?.id) await paid(current.id, afterPay.finish && finishable(current), summary)
+    } else if (command.action === "reverse") setNotice("Estorno registrado · " + summary)
+    else if (command.action === "replace") setNotice("Pagamento corrigido · " + summary)
+    else if (command.action === "move") setNotice("Movimentação registrada.")
+    else {
+      setOpening("")
+      setNotice(command.action === "open" ? "Caixa aberto." : "Caixa fechado.")
+    }
+    return true
   }
   function open(event: FormEvent) {
     event.preventDefault()
-    void submit({ action: "open", opening })
+    void submit({ action: "open", opening }, "Fundo inicial " + money((cents(opening) ?? 0) / 100))
   }
   if (history) return <>
     <PageHeading title="Histórico de turnos"><Button onClick={() => setHistory(false)}>Voltar ao caixa</Button></PageHeading>
+    <PendingPayment login={staff.login} />
     <History manager={access["cash.allShifts"]} online={online} />
   </>
   return <>
     <PageHeading title="Caixa"><strong>{active ? "Aberto · " + active.openedBy : "Fechado"}</strong>
       <Button disabled={busy || !online} onClick={() => { setHistory(true); setClosing(undefined) }}>Histórico de turnos</Button>
     </PageHeading>
+    <PendingPayment login={staff.login} />
     <div className={cashLayout} onKeyDown={event => {
       if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
     }}>
       <section className={panel}>
-        <fieldset className={stack} disabled={!online || busy}>
+        <fieldset className={stack} disabled={!online || busy || waiting}>
+          {overtaken && <Modal aria-labelledby="overtaken-title" onCancel={() => setSelected("")}>
+            <div className="grid gap-4">
+              <div className={modalHeading}>
+                <Typography variant="h2" id="overtaken-title">Receber #{[...orders, ...finished].find(o => o.id === selected)?.number}</Typography>
+                <CloseButton onClick={() => setSelected("")} />
+              </div>
+              <Overtaken order={[...orders, ...finished].find(o => o.id === selected)} />
+              <Button type="button" variant="contained" onClick={() => setSelected("")}>Entendi</Button>
+            </div>
+          </Modal>}
           {!active ? <form className={stack} onSubmit={open}>
             <Typography variant="h2">Abrir caixa</Typography>
             <Amount label="Fundo inicial (R$)" value={opening} update={setOpening} />
@@ -410,8 +446,8 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
         {error && <p className="mt-2.5 text-danger" role="alert">{error}</p>}
         <small className="mt-5 block text-muted">Registro manual. Sem cobrança automática ou emissão fiscal.</small>
       </section>
-      {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount} drawer={drawer} orders={[...orders, ...finished]} blind={!access["cash.allShifts"] || closing === active?.id}
-        edit={active && access["cash.correct"] && closing !== active.id ? { submit, disabled: busy || !online } : undefined} />}
+      {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount + ":" + waiting} drawer={drawer} orders={[...orders, ...finished]} blind={!access["cash.allShifts"] || closing === active?.id}
+        edit={active && access["cash.correct"] && closing !== active.id ? { submit, disabled: busy || !online || waiting, error, clearError: () => setError("") } : undefined} />}
     </div>
   </>
 }

@@ -2,13 +2,14 @@ import ThermalPrint, { ClosingPrint } from "./ThermalPrint"
 import SearchField from "./SearchField"
 import { useEffect, useState } from "react"
 import { receiptItems, shiftHistory } from "./api"
-import { cents, courierTotals, methods, type CashCommand, type Drawer, type MovementKind, type Receipt } from "./cash"
+import { cashSettles, cents, courierTotals, methods, type CashCommand, type Drawer, type Method, type MovementKind, type Receipt } from "./cash"
+import CashInput from "./CashInput"
 import { money } from "./ticketLabels"
 import { TicketLine } from "./Ingredients"
 import type { OrderLine, RestaurantOrder } from "./domain"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
+import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
 import { cashLayout, ledgerLine, modalHeading, panel } from "./styles"
 
 const note = "block font-normal text-muted mt-1"
@@ -42,7 +43,38 @@ function StoredItems({ id }: { id: number }) {
   </>
 }
 
-type Edit = { submit: (command: CashCommand) => Promise<boolean>; disabled: boolean }
+type Edit = { submit: (command: CashCommand, summary: string) => Promise<boolean>; disabled: boolean
+  /** The last refusal, shown inside the open receipt because it covers the board. */
+  error: string; clearError: () => void }
+
+const correctionForm = "my-2.5 grid gap-3 border-0 border-s-4 border-solid border-accent bg-[#f4f6f1] p-3.5 max-[760px]:p-2.5"
+
+/** The money was right and only the method was recorded wrong. The original receipt stays, reversed and linked to the new one. */
+function MethodCorrection({ drawer, edit, receipt, cancel }: { drawer: Drawer; edit: Edit; receipt: Receipt; cancel: () => void }) {
+  const [method, setMethod] = useState<Method>()
+  const [received, setReceived] = useState({ value: "", confirmed: false })
+  const [reason, setReason] = useState("")
+  const due = Math.round(receipt.amount * 100)
+  const valid = method && reason.trim() && (method !== "cash" || cashSettles(due, received))
+  return <form className={correctionForm} onSubmit={async event => {
+    event.preventDefault()
+    if (!valid || edit.disabled) return
+    if (await edit.submit({ action: "replace", shiftId: drawer.id, correctionCount: drawer.correctionCount, paymentId: receipt.id, method, reason,
+      tendered: method === "cash" ? received.value : undefined },
+    `#${receipt.number} · ${methods[receipt.method]} → ${methods[method]} · ${money(receipt.amount)}`)) cancel()
+  }}>
+    <ChoiceGroup<Method> label={`Era ${methods[receipt.method]}. Forma correta`} value={method ?? ""} change={setMethod}
+      options={(["cash", "pix", "card"] as const).filter(key => key !== receipt.method).map(key => [key, methods[key]] as const)} />
+    {method === "cash" && <CashInput due={due} entry={received} update={setReceived} />}
+    <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+    {method && <div className={ledgerLine}><span>{methods[receipt.method]} → <b>{methods[method]}</b></span><strong>{money(receipt.amount)}</strong></div>}
+    {edit.error && <p role="alert" className="text-danger">{edit.error}</p>}
+    <div className="flex flex-wrap gap-3 [&_button]:flex-auto max-[760px]:[&_button]:basis-full">
+      <Button type="button" onClick={cancel}>Cancelar</Button>
+      <Button type="submit" variant="contained" color="primary" disabled={!valid || edit.disabled}>Confirmar correção</Button>
+    </div>
+  </form>
+}
 
 function Correction({ drawer, edit, receipt, blind, cancel }: {
   drawer: Drawer; edit: Edit; receipt?: Receipt; blind?: boolean; cancel: () => void
@@ -54,13 +86,14 @@ function Correction({ drawer, edit, receipt, blind, cancel }: {
   const impact = receipt && receipt.method !== "cash" ? 0 : (units ?? 0) * (!receipt && kind === "deposit" ? 1 : -1)
   const projected = Math.round(drawer.expected * 100) + impact
   const valid = reason.trim() && (receipt || (units !== null && units > 0)) && projected >= 0
-  return <form className="my-2.5 grid gap-3 border-0 border-s-4 border-solid border-accent bg-[#f4f6f1] p-3.5 max-[760px]:p-2.5" onSubmit={async event => {
+  return <form className={correctionForm} onSubmit={async event => {
     event.preventDefault()
     if (!valid || edit.disabled) return
     const common = { shiftId: drawer.id, correctionCount: drawer.correctionCount, reason }
     const ok = await edit.submit(receipt
       ? { ...common, action: "reverse", paymentId: receipt.id, completed: receipt.completed }
-      : { ...common, action: "move", amount, kind })
+      : { ...common, action: "move", amount, kind },
+    receipt ? `#${receipt.number} · ${methods[receipt.method]} ${money(receipt.amount)}` : `${labels[kind]} · ${money((units ?? 0) / 100)}`)
     if (ok) cancel()
   }}>
     {receipt ? <>
@@ -78,6 +111,7 @@ function Correction({ drawer, edit, receipt, blind, cancel }: {
     <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
     {projected < 0 ? <strong className="text-danger">Dinheiro insuficiente no caixa.</strong>
       : !blind && <div className={ledgerLine}>Dinheiro após a operação <b>{money(projected / 100)}</b></div>}
+    {receipt && edit.error && <p role="alert" className="text-danger">{edit.error}</p>}
     <div className="flex flex-wrap gap-3 [&_button]:flex-auto max-[760px]:[&_button]:basis-full">
       <Button type="button" onClick={cancel}>Cancelar</Button>
       <Button type="submit" variant="contained" color="primary" disabled={!valid || edit.disabled}>
@@ -93,7 +127,7 @@ export function Statement({ drawer, edit, historical, blind: counting, orders = 
   blind?: boolean
 }) {
   const blind = counting && !drawer.closedAt
-  const [target, setTarget] = useState<number | "move">()
+  const [target, setTarget] = useState<number | "move" | "method">()
   const [search, setSearch] = useState("")
   const receipts = drawer.receipts.filter(row => ("#" + row.number).includes(search.trim()))
   const cancel = () => setTarget(undefined)
@@ -156,10 +190,11 @@ export function Statement({ drawer, edit, historical, blind: counting, orders = 
       <SearchField className="mb-3" label="Buscar recebimento por pedido" value={search} update={setSearch} />}
     {search && !listed.length && <p role="status">Nenhum recebimento encontrado.</p>}
     <div className="grid gap-1.5">
-      {listed.map(row => <Button key={row.id} type="button" onClick={() => setOpened(row.id)}
+      {listed.map(row => <Button key={row.id} type="button" onClick={() => { edit?.clearError(); setOpened(row.id) }}
         className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere]">
         <span>#{row.number} · {methods[row.method]}{row.courier && " · " + row.courier}
-          <small className="block font-normal text-muted">{row.reversal ? "Estornado · " + row.reversal.reason : row.refunded ? "Com reembolso" : row.recordedBy + " · " + time(row.paidAt)}</small></span>
+          <small className="block font-normal text-muted">{row.reversal ? (row.correctedTo ? "Corrigido para " + methods[row.correctedTo] : "Estornado") + " · " + row.reversal.reason
+            : row.refunded ? "Com reembolso" : (row.correctedFrom ? "Era " + methods[row.correctedFrom] + " · " : "") + row.recordedBy + " · " + time(row.paidAt)}</small></span>
         {row.reversal ? <s>{money(row.amount)}</s> : <strong className="whitespace-nowrap">{money(row.amount)}</strong>}
       </Button>)}
     </div>
@@ -173,14 +208,18 @@ export function Statement({ drawer, edit, historical, blind: counting, orders = 
           {open.reversal ? <s>{money(open.amount)}</s> : <strong>{money(open.amount)}</strong>}</div>
         <p className="text-muted">{open.recordedBy} · {time(open.paidAt)}
           {open.method === "cash" && " · Recebido " + money(open.tendered) + " · Troco " + money(open.tendered - open.amount)}</p>
-        {open.reversal && <p className="text-accent">Estornado · {open.reversal.reason}<small className={note}>{open.reversal.actor} · {time(open.reversal.at)}</small></p>}
+        {open.correctedFrom && <p className="text-muted">Corrigido de {methods[open.correctedFrom]} para {methods[open.method]}.</p>}
+        {open.reversal && <p className="text-accent">{open.correctedTo ? "Corrigido para " + methods[open.correctedTo] : "Estornado"} · {open.reversal.reason}<small className={note}>{open.reversal.actor} · {time(open.reversal.at)}</small></p>}
         {open.refunded && <p className="text-muted">Com reembolso registrado.</p>}
         {paid ? <Lines lines={paid.lines} demo={paid.id.startsWith("demo-")} /> : <StoredItems key={open.id} id={open.id} />}
         {paid && <ThermalPrint order={paid} />}
         {edit && !open.reversal && !open.refunded && (target === open.id
           ? <Correction key={String(open.completed)} drawer={drawer} receipt={open} edit={edit} blind={blind} cancel={close} />
-          : <Button color="error" className="justify-self-end" disabled={edit.disabled || target !== undefined}
-            onClick={() => setTarget(open.id)}>Estornar recebimento</Button>)}
+          : target === "method" ? <MethodCorrection drawer={drawer} receipt={open} edit={edit} cancel={close} />
+          : <div className="flex flex-wrap justify-between gap-x-3 gap-y-6">
+            <Button disabled={edit.disabled} onClick={() => setTarget("method")}>Corrigir forma de pagamento</Button>
+            <Button color="error" className="ml-auto" disabled={edit.disabled} onClick={() => setTarget(open.id)}>Estornar recebimento</Button>
+          </div>)}
       </div>
     </Modal>}
   </section>

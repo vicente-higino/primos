@@ -1,5 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test"
 
+const requestId = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+
 test("Caixa settles all of a courier's delivered orders in one step", async ({ page, hasTouch }) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   const sent: Record<string, unknown>[] = []
@@ -20,7 +22,7 @@ test("Caixa settles all of a courier's delivered orders in one step", async ({ p
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await activate(all)
   await expect.poll(() => sent.at(-1)).toEqual({ action: "settle", shiftId: 7, courierId: 1,
-    orders: [{ orderId: "d21", revision: 0 }, { orderId: "d22", revision: 0 }, { orderId: "d23", revision: 0 }] })
+    orders: [{ orderId: "d21", revision: 0 }, { orderId: "d22", revision: 0 }, { orderId: "d23", revision: 0 }], requestId })
   await expect(page.getByText("Acerto registrado · 3 pedidos")).toBeVisible()
 })
 
@@ -113,7 +115,7 @@ test("Closing lists what is left unpaid and hides the expected cash until the co
   await page.getByLabel("Dinheiro contado (R$)").fill("89,00")
   await activate(page.getByRole("button", { name: "Conferir valor" }))
   await activate(page.getByRole("button", { name: "Confirmar fechamento" }))
-  await expect.poll(() => sent.at(-1)).toEqual({ action: "close", counted: "89,00", shiftId: 7, paymentCount: 4, correctionCount: 0 })
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "close", counted: "89,00", shiftId: 7, paymentCount: 4, correctionCount: 0, requestId })
 })
 
 test("An operator without access to every shift never sees the expected cash of the open one", async ({ page }) => {
@@ -143,4 +145,130 @@ test("Closed shifts print the closing summary and older receipts", async ({ page
   await activate(page.getByRole("button", { name: "Imprimir comprovante" }))
   await expect(paper.getByText("Total · R$ 12,00")).toBeVisible()
   await expect(paper.getByText("X-Teste")).toBeVisible()
+})
+
+test("A payment whose answer was lost survives a refresh and is never charged again", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: { requestId: string }[] = []
+  let answer: "lost" | "absent" | "saved" = "lost"
+  await page.route("**/api/cash", async route => {
+    sent.push(route.request().postDataJSON())
+    await (answer === "lost" ? route.abort("connectionreset") : route.fulfill({ json: { ok: true } }))
+  })
+  await page.route("**/api/cash/requests/*", route => answer === "lost" ? route.abort("connectionreset")
+    : route.fulfill({ json: { recorded: answer === "saved" } }))
+  await page.goto("/tests/browser/cash.html?counter")
+  await activate(page.getByRole("button", { name: /^#30/ }))
+  const dialog = page.getByRole("dialog")
+  await activate(dialog.getByRole("button", { name: "Dinheiro", exact: true }))
+  await activate(dialog.getByRole("button", { name: "R$ 20", exact: true }))
+  await expect(dialog.getByRole("status")).toContainText("RecebidoR$ 20,00TrocoR$ 8,00")
+  await activate(dialog.getByRole("button", { name: /^Registrar Dinheiro/ }))
+
+  const panel = page.getByRole("alert", { name: "Situação: Pagamento" })
+  await expect(panel).toContainText("Pagamento sem confirmação")
+  await expect(panel).toContainText("#30 · Dinheiro R$ 12,00 · Troco R$ 8,00")
+  await expect(panel).toContainText("Não cobre de novo")
+  expect((await panel.getByRole("button", { name: "Verificar agora" }).boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await expect(page.getByRole("button", { name: /^#30/ })).toBeDisabled()
+  expect(await page.evaluate(() => Object.values(sessionStorage).join().includes("Cliente"))).toBe(false)
+
+  await page.reload()
+  await expect(panel).toContainText("Pagamento sem confirmação")
+  answer = "absent"
+  await activate(panel.getByRole("button", { name: "Verificar agora" }))
+  await expect(panel).toContainText("não registrado")
+  expect(sent).toHaveLength(1)
+  await activate(panel.getByRole("button", { name: "Registrar agora" }))
+  const saved = page.getByRole("status", { name: "Situação: Pagamento" })
+  await expect(saved).toContainText("registrado no servidor")
+  expect(sent).toHaveLength(2)
+  expect(sent[1]).toEqual(sent[0])
+  await activate(saved.getByRole("button", { name: "Entendi" }))
+  await expect(saved).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.length === 0 || !Object.keys(sessionStorage).some(key => key.startsWith("primos-pending")))).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test("Rapid taps send one payment, and a very large change needs its own confirmation", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: object[] = []
+  await page.route("**/api/cash", async route => {
+    sent.push(route.request().postDataJSON())
+    await new Promise(done => setTimeout(done, 300))
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.goto("/tests/browser/cash.html?counter")
+  await activate(page.getByRole("button", { name: /^#30/ }))
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText("A receber", { exact: true }).locator("..")).toContainText("R$ 12,00")
+  await activate(dialog.getByRole("button", { name: "Dinheiro", exact: true }))
+  const received = dialog.getByLabel("Valor recebido (R$)")
+  const submit = dialog.getByRole("button", { name: /^Registrar Dinheiro/ })
+  await received.fill("10")
+  await expect(dialog.getByRole("status")).toContainText("FaltaR$ 2,00")
+  await expect(submit).toBeDisabled()
+  await received.fill("5000")
+  await expect(submit).toBeDisabled()
+  await dialog.getByLabel(/Troco alto/).check()
+  await expect(submit).toBeEnabled()
+  // The confirmation belongs to that amount only.
+  await received.fill("6000")
+  await expect(submit).toBeDisabled()
+  await received.fill("50")
+  await expect(submit).toBeEnabled()
+  await page.screenshot({ path: info.outputPath("payment.png"), animations: "disabled" })
+  await submit.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); button.click() })
+  await expect(page.getByText("Pagamento registrado · #30 · Dinheiro R$ 12,00 · Troco R$ 38,00")).toBeVisible()
+  expect(sent).toHaveLength(1)
+})
+
+test("An order paid on another screen closes its payment form with a warning", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.goto("/tests/browser/cash.html?counter")
+  await activate(page.getByRole("button", { name: /^#30/ }))
+  await expect(page.getByRole("button", { name: /^Registrar/ })).toBeVisible()
+  await page.evaluate(() => (window as unknown as { payElsewhere: () => void }).payElsewhere())
+  const alert = page.getByRole("dialog").getByRole("alert")
+  await expect(alert).toContainText("Pedido já pago. Não cobre de novo.")
+  await expect(alert).toContainText("Pix · R$ 12,00")
+  await expect(page.getByRole("button", { name: /^Registrar/ })).toHaveCount(0)
+  await activate(page.getByRole("button", { name: "Entendi" }))
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+})
+
+test("A manager corrects the method of a completed payment without losing it; an operator cannot", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: object[] = []
+  let refuse = true
+  await page.route("**/api/cash/receipts/*/items", route => route.fulfill({ json: { demo: false, lines: [] } }))
+  await page.route("**/api/cash", async route => {
+    sent.push(route.request().postDataJSON())
+    if (refuse) { refuse = false; return route.fulfill({ status: 409, json: { error: "O caixa mudou." } }) }
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.goto("/tests/browser/cash.html?order=")
+  await activate(page.getByRole("button", { name: /^#12/ }))
+  const dialog = page.getByRole("dialog")
+  const fix = dialog.getByRole("button", { name: "Corrigir forma de pagamento" })
+  expect((await fix.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await activate(fix)
+  const confirm = dialog.getByRole("button", { name: "Confirmar correção" })
+  await expect(dialog.getByRole("button", { name: "Pix", exact: true })).toHaveCount(0)
+  await activate(dialog.getByRole("button", { name: "Dinheiro", exact: true }))
+  await activate(dialog.getByRole("button", { name: "Valor exato" }))
+  await expect(confirm).toBeDisabled()
+  await dialog.getByLabel("Motivo").fill("Era dinheiro")
+  await page.screenshot({ path: info.outputPath("correction.png"), animations: "disabled" })
+  await activate(confirm)
+  await expect(dialog.getByRole("alert")).toHaveText("O caixa mudou.")
+  await activate(confirm)
+  await expect(page.getByText("Pagamento corrigido · #12 · Pix → Dinheiro · R$ 18,00")).toBeVisible()
+  expect(sent.at(-1)).toEqual({ action: "replace", shiftId: 7, correctionCount: 0, paymentId: 12, method: "cash", tendered: "18,00", reason: "Era dinheiro", requestId })
+
+  await page.goto("/tests/browser/cash.html?order=&operator")
+  await activate(page.getByRole("button", { name: /^#12/ }))
+  await expect(page.getByRole("dialog")).toBeVisible()
+  await expect(fix).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Estornar recebimento" })).toHaveCount(0)
 })

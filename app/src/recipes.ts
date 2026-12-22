@@ -92,6 +92,11 @@ export function removableNames(item: Product, changes: Choices = {}) {
 
 /** Order-line keys of a halves group, the same keys the two separate half groups used. */
 export const halfKeys = ["1ª metade", "2ª metade"] as const
+const wholeKey = "Inteira"
+
+/** Flavour and add-on work, recognized by the instructions prepare() writes. Accepted orders carry the same text. */
+export const isFlavor = (part: Part) => [wholeKey, ...halfKeys].some(key => !!part.instruction?.startsWith(key + ": "))
+export const isAddOn = (part: Part) => !!part.instruction?.startsWith("+ ")
 
 export function usesHalves(item: Product) {
   return item.halfExtras ?? item.groups.some(group => group.halves || group.label === "1ª metade")
@@ -181,13 +186,15 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
     removing.add(name)
   }
   const removed = new Set<string>()
-  const keep = (part: Portion, allowed: boolean) => {
+  const keep = (part: Portion, allowed: boolean, station = item.station) => {
     if (!allowed || !removing.has(part.name)) return true
-    if (!removed.has(part.name)) instruction("Sem " + part.name.toLowerCase())
-    removed.add(part.name)
+    const key = station + ":" + part.name
+    if (!removed.has(key)) instruction("Sem " + part.name.toLowerCase(), station)
+    removed.add(key)
     return false
   }
-  const kept = (list: Portion[]) => list.filter(part => keep(part, !!part.removable))
+  // The station that makes an option reads what to leave out of it. It already has the option's own instruction.
+  const kept = (list: Portion[]) => list.filter(part => keep(part, !!part.removable, part.station))
   for (const part of item.parts) {
     if (!keep(part, item.removable.includes(part.name))) continue
     parts.push(part)
@@ -213,7 +220,7 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
         // The flavour line comes first, then any "Sem …" for it.
         if (!(whole && index === 1)) {
           const targets = new Set([choice.station ?? choice.parts[0]?.station ?? item.station, ...choice.parts.map(p => p.station)])
-          for (const target of targets) instruction((whole ? "Inteira" : halfKeys[index]) + ": " + choice.label, target)
+          for (const target of targets) instruction((whole ? wholeKey : halfKeys[index]) + ": " + choice.label, target)
         }
         parts.push(...kept(choice.parts))
       })

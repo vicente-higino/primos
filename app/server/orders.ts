@@ -4,7 +4,8 @@ import { isDeepStrictEqual } from "node:util"
 import { randomUUID } from "node:crypto"
 import { balance } from "./balance.ts"
 import { cents, methods, refundParts } from "../src/cash.ts"
-import { activeReceipts, fullyPaid, receiptSummary } from "./receipts.ts"
+import { activeReceipts, fullyPaid, receiptSummary, replaceReceipt } from "./receipts.ts"
+import { repeated } from "./once.ts"
 import { deliveryPlan } from "./areas.ts"
 import { quote } from "../src/areas.ts"
 import { historyPage, searchPage, serviceDayHour } from "../src/orderQueue.ts"
@@ -256,13 +257,17 @@ async function payOnCreate(tx: Tx, order: RestaurantOrder, payment: NonNullable<
   await receiptTicket(tx, order, paymentRow)
 }
 
-type SavedOrder = Prisma.OrderGetPayload<{ include: typeof include }> & { delivery: { address: string; phone: string } | null }
+type SavedOrder = Prisma.OrderGetPayload<{ include: typeof include & { delivery: typeof deliveryDetails } }>
+  & { payments: { method: string; tendered: Prisma.Decimal }[] }
 /** Whether a saved order is this same submission. The server may have added removals for ingredients marked Esgotado. */
 function sameOrder(saved: SavedOrder, order: NewRestaurantOrder) {
+  const [first] = saved.payments, { payment } = order
   return saved.orderType === order.orderType && saved.source === order.source && saved.customer === order.customer
     && (saved.notes ?? "") === (order.notes?.trim() ?? "")
     && (saved.delivery?.address ?? "") === (order.delivery?.address.trim() ?? "")
     && phoneKey(saved.delivery?.phone ?? "") === phoneKey(order.delivery?.phone ?? "")
+    && saved.delivery?.collection === order.delivery?.collection && saved.chatMessageId === (order.chatMessageId ?? null)
+    && (!payment || (first?.method === payment.method && (!payment.tendered || first.tendered.times(100).equals(cents(payment.tendered) ?? -1))))
     && saved.lines.length === order.lines.length && saved.lines.every((line, i) => {
       const next = order.lines[i]
       const choices = (line.choices ?? {}) as Record<string, string>
@@ -288,10 +293,11 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       // A repeat of a submission whose answer was lost gets the order it already saved.
       const existing = await tx.order.findFirst({
         where: { id: order.id, events: { some: { ...audit, fromStatus: null } } },
-        include: { ...include, delivery: { select: { address: true, phone: true } } },
+        include: { ...include, delivery: deliveryDetails, payments: { orderBy: { id: "asc" }, take: 1 } },
       })
       if (existing) {
-        if (sameOrder(existing, order)) return present(existing)
+        if (sameOrder(existing, order)) return { ...present(existing, await fullyPaid(tx, existing.id, existing.total)),
+          delivery: existing.delivery ? presentDelivery(existing.delivery) : undefined }
         throw new MenuInvalid("Este pedido já foi salvo como #" + existing.number + ". Confira em Pedidos.")
       }
       if (order.draftHolder !== undefined && await tx.orderDraft.count({ where: { id: order.id, holder: { not: order.draftHolder } } }))
@@ -532,7 +538,10 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
   if (!reason || reason.length > 240 || typeof orderId !== "string" ||
       !(action === "cancel" || action === "refund" || (action === "edit" && (edit || details))))
     throw new CorrectionError("Confira o pedido e informe o motivo em até 240 caracteres.")
+  // The approval holds a PIN, which must not reach the digest.
+  const { requestId, approval: _approval, ...request } = body
   return db.$transaction(async tx => {
+    if (await repeated(tx, requestId, audit, request)) return
     // Same lock order as Caixa, including for refunds of receipts from an earlier shift.
     if (action !== "refund") await lockStock(tx)
     if (typeof shiftId === "number") await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${shiftId} FOR UPDATE`
@@ -657,11 +666,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         const tendered = details.method === "cash"
           ? new Prisma.Decimal(cents(body.cashReceived) ?? -1).div(100) : payment.amount
         if (tendered.lt(payment.amount)) throw new CorrectionError("Confira o valor recebido em dinheiro.")
-        await tx.payment.update({ where: { id: payment.id }, data: {
-          reversedAt: new Date(), reversedBy: audit.actor, reversalDevice: audit.deviceId, reversalReason: reason,
-        } })
-        replacement = await tx.payment.create({ data: { orderId, shiftId, method: details.method, recordedBy: audit.actor,
-          deviceId: audit.deviceId, amount: payment.amount, tendered, paidAt: payment.paidAt } })
+        replacement = await replaceReceipt(tx, payment, { ...audit, method: details.method, tendered, reason })
       }
     }
     // One ledger entry per original receipt keeps shift totals, reversals and daily
@@ -674,6 +679,9 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         before: snapshot, beforeTotal: row.total, afterTotal: last ? afterTotal : row.total, refund: part?.amount ?? 0,
         ...(part && typeof shiftId === "number" ? { shiftId, paymentId: part.id, method: part.method } : {}) } })
     }
+    // In the same transaction, so an approved operation never lacks its record.
+    if (approvedBy) await tx.managementEvent.create({ data: { ...audit, action: "Aprovação no balcão", target: orderId,
+      detail: (action === "refund" ? "Reembolso de R$ " + refund.toFixed(2).replace(".", ",") : "Cancelamento") + " · aprovado por " + approvedBy } })
     if (priced || action === "cancel") await reserve(tx,audit,orderId,priced?.lines ?? [],true)
     // Prepared units the staff marked as returned unused. Food made from them stays consumed.
     if (action === "cancel" && Array.isArray(body.returns) && body.returns.length) {

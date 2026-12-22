@@ -166,6 +166,8 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
 
       // Back to the station enum, as in copies made before stations became rows. Undoes that migration and the later ones.
       await sql(`DELETE FROM "_prisma_migrations" WHERE migration_name >= '202612210023_stations'`)
+      await sql('DROP TABLE "CashRequest"')
+      await sql('ALTER TABLE "Payment" DROP COLUMN "replacesId"')
       await sql('DROP TABLE "CourierAction", "OrderDraft", "MenuShortcut"')
       await sql('ALTER TABLE "Device" DROP COLUMN "outside", DROP COLUMN "outsideLogin", DROP COLUMN "lastSeenAt"')
       await sql('ALTER TABLE "PrintAgent" DROP COLUMN "lastSeenAt"')
