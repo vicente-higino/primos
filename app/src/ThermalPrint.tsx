@@ -34,8 +34,23 @@ const paperStyle = `
   footer { margin-top: 3mm; font-size: 9pt }
 `
 
-type Props = { order: RestaurantOrder; station?: Station }
-function Paper({ order, station, width }: Props & { width: Width }) {
+/** What the courier needs at the door, as on the slip printed automatically at departure. */
+function DeliverySlip({ order, delivery }: { order: RestaurantOrder; delivery: NonNullable<RestaurantOrder["delivery"]> }) {
+  const { couriers } = useLive()
+  const courier = couriers.find(c => c.id === delivery.courierId)
+  return <section>
+    <p><b>{order.customer}</b></p>
+    <p>{delivery.phone}</p>
+    {delivery.localizer && <p>Localizador iFood · {delivery.localizer}</p>}
+    <p><b>{delivery.address}</b></p>
+    {delivery.reference && <p>Referência · {delivery.reference}</p>}
+    <p>Até {new Date(delivery.arrival).toLocaleString("pt-BR")}</p>
+    {courier && <p>Motoboy · {courier.name}</p>}
+  </section>
+}
+
+type Props = { order: RestaurantOrder; station?: Station; /** Slip for the courier, with the customer's address. */ dispatch?: boolean }
+function Paper({ order, station, dispatch, width }: Props & { width: Width }) {
   const { stationName } = useStations()
   const lines = station ? kitchenLines(order.lines, station) : order.lines
   const refund = order.corrections?.reduce((sum, c) => sum + c.refund, 0) ?? 0
@@ -52,7 +67,8 @@ function Paper({ order, station, width }: Props & { width: Width }) {
       </header>
       <p>Entrada · {new Date(order.createdAt).toLocaleString("pt-BR")}</p>
       {station && <p>Prazo · {new Date(order.promisedAt).toLocaleString("pt-BR")}</p>}
-      {station && <OrderNote notes={order.notes} />}
+      {dispatch && order.delivery && <DeliverySlip order={order} delivery={order.delivery} />}
+      {(station || dispatch) && <OrderNote notes={order.notes} />}
       <ul>
         {!lines.length && <li>Conferir alteração · sem novos itens.</li>}
         {lines.map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} />)}
@@ -69,13 +85,17 @@ function Paper({ order, station, width }: Props & { width: Width }) {
         {!order.canceled && (order.paid && due === 0 ? <p>Pago</p>
           : order.status === "completed" ? !payment && <p>Sem recebimento registrado</p>
           : due > 0 && <p><b>A receber · {money(due)}</b></p>)}
+        {dispatch && order.delivery && !order.paid && order.status !== "completed" && <>
+          {order.delivery.collection !== "prepaid" && <p>Cobrar · {methods[order.delivery.collection]}</p>}
+          {order.delivery.tendered !== null && <p>Dinheiro · {money(order.delivery.tendered)} · Troco {money(order.delivery.tendered - order.total)}</p>}
+        </>}
       </section>}
       <footer>{demo && <>DEMONSTRAÇÃO<br /></>}SEM VALOR FISCAL</footer>
     </main>
   </>
 }
 
-export default function ThermalPrint({ order, station }: Props) {
+export default function ThermalPrint({ order, station, dispatch }: Props) {
   const [open, setOpen] = useState(false)
   const [width, setWidth] = useState<Width>(savedWidth)
   const [paper, setPaper] = useState<HTMLElement | null>(null)
@@ -90,7 +110,7 @@ export default function ThermalPrint({ order, station }: Props) {
     } catch { setError(true) }
   }
   return <>
-    <Button className="min-h-12" onClick={() => setOpen(true)}>{station ? "Imprimir comanda" : "Imprimir comprovante"}</Button>
+    <Button className="min-h-12" onClick={() => setOpen(true)}>{station ? "Imprimir comanda" : dispatch ? "Imprimir entrega" : "Imprimir comprovante"}</Button>
     {open && <Modal variant="panel" aria-label="Impressão térmica" onClose={close} onCancel={close}
       className="w-[min(420px,96vw)] max-h-[95dvh]">
       <header className="flex items-center justify-between px-4 py-2"><h2 className="text-xl font-bold">Impressão térmica</h2><CloseButton onClick={close} /></header>
@@ -103,7 +123,7 @@ export default function ThermalPrint({ order, station }: Props) {
         <iframe className="h-[42dvh] w-full border border-rule" title="Prévia da impressão"
           onLoad={event => setPaper(event.currentTarget.contentDocument?.body ?? null)}
           srcDoc='<!doctype html><html lang="pt-BR"><head><title>Primos</title></head><body></body></html>' />
-        {paper && createPortal(<Paper order={order} station={station} width={width} />, paper)}
+        {paper && createPortal(<Paper order={order} station={station} dispatch={dispatch} width={width} />, paper)}
         {error && <p role="alert">Impressão indisponível. Confira o navegador e a impressora.</p>}
       </div>
       <footer className="sticky bottom-0 bg-white p-4">

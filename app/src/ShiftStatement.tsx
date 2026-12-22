@@ -1,3 +1,4 @@
+import ThermalPrint from "./ThermalPrint"
 import SearchField from "./SearchField"
 import { useEffect, useState } from "react"
 import { receiptItems, shiftHistory } from "./api"
@@ -166,6 +167,7 @@ export function Statement({ drawer, edit, historical, orders = [] }: { drawer: D
         {open.reversal && <p className="text-accent">Estornado · {open.reversal.reason}<small className={note}>{open.reversal.actor} · {time(open.reversal.at)}</small></p>}
         {open.refunded && <p className="text-muted">Com reembolso registrado.</p>}
         {paid ? <Lines lines={paid.lines} demo={paid.id.startsWith("demo-")} /> : <StoredItems key={open.id} id={open.id} />}
+        {paid && <ThermalPrint order={paid} />}
         {edit && !open.reversal && !open.refunded && (target === open.id
           ? <Correction key={String(open.completed)} drawer={drawer} receipt={open} edit={edit} cancel={close} />
           : <Button color="error" className="justify-self-end" disabled={edit.disabled || target !== undefined}
