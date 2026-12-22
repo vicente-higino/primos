@@ -26,6 +26,9 @@ export function agentOnline(id: number) {
   return !!line && (!!line.wake || Date.now() - line.seen < waits.online)
 }
 
+/** Last contact of each computer since the server started. */
+export const agentsSeen = () => new Map([...lines].map(([id, line]) => [id, line.seen]))
+
 export function sendToAgent(agent: number, slip: Slip): Promise<Outcome> {
   const line = lines.get(agent)
   if (closed || !line || !agentOnline(agent)) return Promise.resolve(unreachable)

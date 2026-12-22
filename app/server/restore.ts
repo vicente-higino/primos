@@ -67,7 +67,7 @@ DO $$ DECLARE item record; BEGIN
 END $$;
 `
 // Access revoked after the copy was made must not come back, and old slips must not print again.
-// Older copies may lack some of these tables.
+// Older copies may lack some of these tables. Unfinished orders (OrderDraft) go with their devices.
 const secure = `
 DO $$ BEGIN
   IF to_regclass('public."StaffSession"') IS NOT NULL THEN DELETE FROM public."StaffSession"; END IF;

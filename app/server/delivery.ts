@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { queueNotice } from "./messaging/notices.ts"
 import { tellMarketplace } from "./ifood/outbox.ts"
 import { Prisma, type DispatchState } from "../generated/prisma/client.ts"
@@ -6,13 +7,21 @@ import { areaIssue, initialPlan, quote, type DeliveryPlan } from "../src/areas.t
 import { enqueue, timestamp } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
 import { cents, methods } from "../src/cash.ts"
-import { arrivalTime, deliveryIssue, type Delivery } from "../src/delivery.ts"
+import { arrivalTime, deliveryIssue, states, type ConflictCode, type CourierStep, type Delivery } from "../src/delivery.ts"
 import type { NewRestaurantOrder } from "../src/domain.ts"
 import { isCourierRole, resolvePermissions } from "../src/permissions.ts"
 import { db } from "./db.ts"
 import { addressParts, partsOf } from "./entrances.ts"
 
 export class DeliveryError extends Error {}
+/** A courier's step that can never be applied as sent. The phone stops sending it and shows why. */
+export class DeliveryConflict extends DeliveryError {
+  code: ConflictCode
+  constructor(code: ConflictCode, message: string) {
+    super(message)
+    this.code = code
+  }
+}
 
 export const deliveryDetails = {
   include: { events: { orderBy: { id: "asc" }, omit: { deviceId: true, orderId: true } } },
@@ -166,6 +175,46 @@ export async function dispatchMany(body: Record<string, unknown>, audit: Actor) 
     const sorted = [...orders as { orderId: unknown; version: unknown; changeFloat?: unknown }[]].sort((a, b) => String(a.orderId).localeCompare(String(b.orderId)))
     for (const { orderId, version, changeFloat } of sorted)
       await dispatchStep(tx, { action: step, orderId, version, courierId, changeFloat }, audit)
+  })
+}
+
+type Step = Omit<CourierStep, "id" | "owner">
+
+function digest({ action, orderId, version, tendered, reason }: Step) {
+  return createHash("sha256").update(JSON.stringify([action, orderId, version, cents(tendered), reason ?? ""])).digest("hex")
+}
+
+/**
+ * A step sent by a courier's phone, possibly long after it happened and possibly more than once.
+ * The step and its receipt commit together: an id is applied once, and asking again returns the first result.
+ */
+export async function courierStep(id: string, step: Step, audit: Actor) {
+  const { orderId } = step, request = digest(step)
+  return db.$transaction(async tx => {
+    // Copies of the same step wait here for each other, and for staff changing the order.
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
+    const receipt = await tx.courierAction.findUnique({ where: { id } })
+    if (receipt) {
+      if (receipt.login !== audit.actor || receipt.deviceId !== audit.deviceId || receipt.request !== request)
+        throw new DeliveryConflict("refused", "Este registro já foi usado para outra ação.")
+      // Before any other check: the delivery may have moved on since, and the step still happened.
+      return receipt.state
+    }
+    const courier = await tx.courier.findUnique({ where: { login: audit.actor } })
+    const job = await tx.delivery.findUnique({ where: { orderId }, include: { order: { select: { canceledAt: true, status: true } } } })
+    // Says nothing about an order that is not this courier's.
+    if (!courier || courier.archivedAt || !job || job.courierId !== courier.id)
+      throw new DeliveryConflict("reassigned", "Esta entrega não está mais com você.")
+    if (job.order.canceledAt) throw new DeliveryConflict("canceled", "O restaurante cancelou este pedido.")
+    if (job.version !== step.version || job.order.status === "completed")
+      throw new DeliveryConflict("stale", "O restaurante alterou esta entrega. Situação atual: " + states[job.state] + ".")
+    try { await dispatchStep(tx, step, audit) } catch (error) {
+      if (error instanceof DeliveryError) throw new DeliveryConflict("refused", error.message)
+      throw error
+    }
+    const { state } = await tx.delivery.findUniqueOrThrow({ where: { orderId }, select: { state: true } })
+    await tx.courierAction.create({ data: { id, orderId, login: audit.actor, deviceId: audit.deviceId, request, state } })
+    return state
   })
 }
 

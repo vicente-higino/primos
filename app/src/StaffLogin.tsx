@@ -3,6 +3,7 @@ import Alert from "@mui/material/Alert"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { ApiError, clearDeviceToken, createFirstManager, dataRestored, login, needsSetup } from "./api"
+import { waitingSteps } from "./outbox"
 import { Brand, Field, ScreenCard } from "./ui"
 
 /** Staff sign-in. On first run, while no account exists, it creates the manager and signs in. */
@@ -12,6 +13,8 @@ export default function StaffLogin() {
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
+  const [unsent, setUnsent] = useState(0)
+  useEffect(() => { void waitingSteps().then(setUnsent, () => {}) }, [])
   useEffect(() => {
     let stopped = false
     // Without an answer, show the sign-in form. It reports connection problems itself.
@@ -51,6 +54,7 @@ export default function StaffLogin() {
   return <ScreenCard header={<Brand />}>
     <Typography variant="h1">{setup ? "Criar conta de gerente" : "Entrar no turno"}</Typography>
     {dataRestored() && <Alert severity="success" className="mb-4">Dados restaurados. Entre com uma conta da cópia.</Alert>}
+    {unsent > 0 && <Alert severity="warning" role="status" className="mb-4">{unsent === 1 ? "1 registro de entrega ainda não foi enviado" : unsent + " registros de entrega ainda não foram enviados"}. Entre com a mesma conta para enviar.</Alert>}
     <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-[18px] short:gap-3">
       <Field label="Usuário" name="login" required autoComplete="username"
         hint={setup && "Letras sem acento, números, ponto, traço ou sublinhado."}

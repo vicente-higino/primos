@@ -168,9 +168,21 @@ test("couriers reach only their own deliveries from the internet", { skip: !isol
       assert.equal((await open("/api/delivery", { method: "POST", headers: phone, body: { action: "fail", orderId: other.orderId, version: other.version, reason: "x" } })).status, 409)
       const own = await db.delivery.findFirstOrThrow({ where: { courierId: joao.id } })
       assert.equal((await open("/api/delivery", { method: "POST", headers: phone, body: { action: "fail", orderId: own.orderId, version: own.version, reason: "Ninguém atendeu" } })).status, 200)
+      // Recorded without signal and sent later: the door takes it once, and answers a repeat the same way.
+      const back = { id: randomUUID(), owner: { login: "joao", device: queue.device }, action: "return", orderId: own.orderId, version: own.version + 1, reason: "Devolvido à loja" }
+      assert.equal(queue.device, device.id)
+      const answers = [await open("/api/delivery", { method: "POST", headers: phone, body: back }), await open("/api/delivery", { method: "POST", headers: phone, body: back })]
+      assert.deepEqual(answers.map(answer => [answer.status, answer.json()]), Array(2).fill([200, { ok: true, id: back.id, state: "returned" }]))
+      assert.equal(await db.deliveryEvent.count({ where: { orderId: own.orderId, state: "returned" } }), 1)
+      const foreign = await open("/api/delivery", { method: "POST", headers: phone, body: { ...back, id: randomUUID(), orderId: other.orderId, version: other.version } })
+      assert.deepEqual([foreign.status, foreign.json().code], [409, "reassigned"])
+      for (const action of ["assign", "depart", "batch"])
+        assert.equal((await open("/api/delivery", { method: "POST", headers: phone, body: { ...back, id: randomUUID(), action, courierId: joao.id } })).status, 409, action)
+      await db.delivery.update({ where: { orderId: own.orderId }, data: { state: "dispatched" } })
       // Another courier on the same phone asks again and ends the first one's approval.
       assert.equal((await enter("rita", secrets.rita, bearer)).status, 202)
       assert.equal((await open("/api/queue", { headers: phone })).status, 428)
+      assert.equal((await open("/api/delivery", { method: "POST", headers: phone, body: back })).status, 428, "not even a repeat")
       assert.equal((await enter("joao", secrets.joao, bearer)).status, 202)
       assert.equal(await approve(device.id, "joao"), 200)
       phone["x-staff-session"] = (await enter("joao", secrets.joao, bearer)).json().token
@@ -203,6 +215,7 @@ test("couriers reach only their own deliveries from the internet", { skip: !isol
       assert.equal((await open("/api/queue", { headers: phone })).status, 200)
       const device = await db.device.findFirstOrThrow({ where: { outside: "approved" } })
       await manage({ action: "revokeDevice", id: device.id }, "terminal")
+      assert.equal((await open("/api/delivery", { method: "POST", headers: phone, body: { id: randomUUID(), owner: { login: "joao", device: device.id }, action: "fail", orderId: "x", version: 0, reason: "x" } })).status, 401)
       assert.equal((await open("/api/queue", { headers: phone })).status, 401)
     })
     await t.test("the program is started again, and turning it off closes everything", async () => {

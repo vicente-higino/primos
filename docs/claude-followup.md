@@ -1,14 +1,10 @@
 # Operations follow-up
 
-Candidates for review with the owner. The kitchen warning now uses the same five-minute window as Gestão → Hoje. This change leaves the underlying preparation measurements alone. Observe when staff tap Iniciar preparo and Pronto before enabling load-based estimates.
+Candidates for review with the owner. The kitchen warning now uses the same five-minute window as Gestão → Hoje. Gestão → Tempos now says how many tickets of each station can be measured and why its load estimate is off. Whether staff should record preparation differently is still the owner's decision.
 
 ## Offline courier actions
 
-Check how the phone distinguishes a failed request from a lost acknowledgement. Before queuing actions, design server-side deduplication, conflict handling, session isolation and a visible pending state. Test reconnects and reassigned deliveries with fictional orders.
-
-## System health
-
-Review the connection indicator and Gestão → Dispositivos. Decide which roles need alerts for other screens and how long a screen can be quiet before raising one. Distinguish a missing heartbeat from a device last seen yesterday.
+Built on 2026-12-22. See [recording without signal](using-primos.md#recording-without-signal). Physical phones are still to be checked, as listed in the [on-site checks](../ON-SITE-CHECKS.md).
 
 ## HTTPS, updates and recovery
 

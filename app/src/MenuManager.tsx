@@ -17,7 +17,7 @@ import { available, minimumCharge } from "./recipes"
 import { useStations } from "./useStations"
 import MeasuredHint from "./MeasuredHint"
 import { useMeasuredTimes } from "./measuredTimes"
-import { doubtfulBursts } from "./times"
+import { timingIssues } from "./times"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
@@ -66,7 +66,9 @@ function ProductEditor({ edit, menu, close, online, duplicate }: {
   const patch = (changes: Partial<MenuItem>) => { setItem({ ...item, ...changes }); setDirty(true) }
   const times = useMeasuredTimes(online && !!item.id)
   const measured = times?.products.find(product => product.id === item.id)
-  const doubtful = (times?.stations.find(row => row.station === item.station)?.bursts ?? 0) >= doubtfulBursts
+  // The product has its own sample, so only the way its station taps matters here.
+  const stationTimes = times?.stations.find(row => row.station === item.station)
+  const doubtful = stationTimes && timingIssues(stationTimes).find(issue => issue !== "few")
   function move(station: Station) {
     const { parts: moved, ...rest } = moveStation(item, parts, station)
     setParts(moved)

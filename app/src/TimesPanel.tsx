@@ -3,7 +3,9 @@ import Typography from "@mui/material/Typography"
 import { getTimes } from "./api"
 import { Notice } from "./Shell"
 import { useStations } from "./useStations"
-import { doubtfulBursts, minimumSample, outlierMinutes, minutes, orders, plural, type TimeFigure, type TimesFilter, type TimesReport } from "./times"
+import { warningMinutes } from "./ticketLabels"
+import { change, doubtfulShare, minimumSample, outlierMinutes, minutes, orders, plural, ticketMinutes, timingIssues, timingQuality,
+  type StationTimes, type TimeFigure, type TimesFilter, type TimesReport, type TimingIssue } from "./times"
 import { ChoiceGroup } from "./ui"
 import { managementPanel } from "./styles"
 
@@ -15,8 +17,7 @@ const partChoices = [["all", "Dia todo"], ["lunch", "Almoço"], ["dinner", "Jant
 const weekChoices = [["all", "Todos"], ["weekdays", "Seg–sex"], ["weekends", "Sáb–dom"]] as const
 
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 })
-
-
+const difference = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1, signDisplay: "exceptZero" })
 
 function Sample({ count, dropped = 0 }: { count: number; dropped?: number }) {
   return <span className={count < minimumSample ? "text-warning" : "text-muted"}>
@@ -26,19 +27,83 @@ function Sample({ count, dropped = 0 }: { count: number; dropped?: number }) {
 }
 
 /** One measured figure: actual median and 90th percentile against the planned median. */
-function Row({ name, figure, plannedLabel, lateLabel }: { name: string; figure: TimeFigure; plannedLabel: string; lateLabel: string }) {
+function Row({ name, figure, plannedLabel, lateLabel }: { name: string; figure: TimeFigure; plannedLabel?: string; lateLabel?: string }) {
   const slower = figure.planned !== null && figure.median > figure.planned
   return <div className={figureRow}>
     <b>{name}</b>
     <span><b className={slower ? "text-danger" : "text-ok"}>{minutes(figure.median)}</b> medido
       {figure.planned !== null && <> · {minutes(figure.planned)} {plannedLabel}</>}</span>
-    <small>9 em 10 até {minutes(figure.p90)} · {percent.format(figure.late)} {lateLabel}</small>
+    <small>9 em 10 até {minutes(figure.p90)}{lateLabel && ` · ${percent.format(figure.late)} ${lateLabel}`}</small>
     <small><Sample count={figure.count} dropped={figure.dropped} /></small>
   </div>
 }
 
+const qualities = {
+  reliable: ["Medição confiável", "text-ok"], few: ["Poucos dados", "text-warning"], unreliable: ["Medição não confiável", "text-warning"],
+} as const
+
+const parts = [["queue", "Fila"], ["work", "Preparo"], ["total", "Total"]] as const
+
+/** Queue, preparation and total now and in the period before. The change shows only when both can be trusted. */
+function StationRow({ name, row, days }: { name: string; row: TimesReport["stations"][number]; days: number }) {
+  const state = timingQuality(row)
+  const [quality, tone] = qualities[state]
+  const { before } = row
+  const changes = parts.map(([part]) => change(row, before, part))
+  const lines: [string, (string | null)[]][] = [
+    ["Período", parts.map(([part]) => row[part] === null ? null : minutes(row[part]))],
+    ...before ? [[days + " dias antes", parts.map(([part]) => before[part] === null ? null : minutes(before[part]))] as [string, (string | null)[]]] : [],
+    ...changes.some(value => value !== null) ? [["Diferença", changes.map(value => value === null ? null : difference.format(value) + " min")] as [string, (string | null)[]]] : [],
+  ]
+  const left = [
+    row.together > 0 && plural(row.together, "iniciado e pronto junto", "iniciados e prontos juntos"),
+    row.unstarted > 0 && row.unstarted + " sem hora de início",
+    row.dropped > 0 && `${row.dropped} acima de ${outlierMinutes / 60} h`,
+  ].filter(Boolean).join(" · ")
+  return <div className={figureRow} role="group" aria-label={name}>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3"><b>{name}</b><span className={`font-semibold ${tone}`}>{quality}</span></div>
+    <table className="w-full table-fixed border-collapse text-left [&_td]:py-1 [&_td]:align-top [&_th]:py-1 [&_th]:pr-2 [&_th]:align-top [&_th]:font-normal [&_th]:text-muted">
+      <thead><tr><td />{parts.map(([part, label]) => <th key={part} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{lines.map(([label, values], line) => <tr key={label}>
+        <th scope="row">{label}</th>
+        {values.map((value, i) => <td key={parts[i][0]} className={value === null || state !== "reliable" && parts[i][0] !== "total" ? "text-muted" : line === 0 ? "font-bold" : ""}>{value ?? "Sem medição"}</td>)}
+      </tr>)}</tbody>
+    </table>
+    {row.p90 !== null && <small>9 em 10 até {minutes(row.p90)} · {percent.format(row.late)} após o prazo · {percent.format(row.tight)} nos últimos {warningMinutes} min</small>}
+    <small>Fila e preparo medidos em {row.usable} de {orders(row.finished)}{before && ` · antes ${before.usable} de ${before.finished}`}
+      {row.parallel > 1 && ` · ${row.parallel} ao mesmo tempo`}</small>
+    {left && <small>Fora da fila e do preparo: {left}</small>}
+    {row.bursts > 0 && <small className={row.bursts >= doubtfulShare ? "font-semibold !text-warning" : ""}>{percent.format(row.bursts)} dos prontos marcados em lote</small>}
+  </div>
+}
+
+/** What is wrong with a station's records and what would fix it. */
+function reason(issue: TimingIssue, row: StationTimes) {
+  const share = (count: number) => `${count} de ${orders(row.finished)}`
+  switch (issue) {
+    case "together": return `Iniciar preparo e Pronto tocados juntos em ${share(row.together)}. O tempo só é medido com Iniciar preparo no começo e Pronto no fim.`
+    case "unstarted": return `Sem hora de início em ${share(row.unstarted)}.`
+    case "dropped": return `${share(row.dropped)} acima de ${outlierMinutes / 60} h. Confira se Pronto é tocado quando o preparo termina.`
+    case "bursts": return `${percent.format(row.bursts)} dos prontos marcados em lote. Confira se Pronto é tocado quando cada pedido termina.`
+    case "few": { const missing = minimumSample - row.usable
+      return missing === 1 ? "Falta 1 preparo medido." : `Faltam ${missing} preparos medidos.` }
+  }
+}
+
+/** Whether each station's open work is added to new deadlines, and why not. */
+function LoadRow({ name, row }: { name: string; row?: StationTimes }) {
+  const share = row && ticketMinutes(row)
+  return <li className={figureRow}>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3"><b>{name}</b>
+      <span className={`font-semibold ${share ? "text-ok" : "text-muted"}`}>{share ? "Ligado" : "Desligado"}</span></div>
+    {share ? <small>{minutes(share)} por pedido na fila</small>
+      : row ? timingIssues(row).map(issue => <small key={issue}>{reason(issue, row)}</small>)
+      : <small>Nenhum pedido concluído.</small>}
+  </li>
+}
+
 export default function TimesPanel({ online }: { online: boolean }) {
-  const { stationName } = useStations()
+  const { stations, stationName } = useStations()
   const [filter, setFilter] = useState<TimesFilter>({ days: 28, part: "all", week: "all" })
   const [report, setReport] = useState<TimesReport>()
   const [failed, setFailed] = useState(false)
@@ -57,15 +122,15 @@ export default function TimesPanel({ online }: { online: boolean }) {
     report.excluded.canceled && plural(report.excluded.canceled, "cancelado", "cancelados"),
     report.excluded.edited && plural(report.excluded.edited, "editado", "editados") + " durante o preparo",
   ].filter(Boolean).join(" e ")
-  const change = (next: Partial<TimesFilter>) => setFilter(old => ({ ...old, ...next }))
+  const choose = (next: Partial<TimesFilter>) => setFilter(old => ({ ...old, ...next }))
   return <div className="grid gap-5">
     <section className={managementPanel}>
       <Typography variant="h2">Tempos medidos</Typography>
       <div className="grid grid-cols-3 gap-4 max-[1100px]:grid-cols-1">
         <ChoiceGroup label="Período" options={periodChoices} value={String(filter.days) as "7" | "28" | "90"}
-          change={value => change({ days: Number(value) as TimesFilter["days"] })} />
-        <ChoiceGroup label="Horário" options={partChoices} value={filter.part} change={part => change({ part })} />
-        <ChoiceGroup label="Dias" options={weekChoices} value={filter.week} change={week => change({ week })} />
+          change={value => choose({ days: Number(value) as TimesFilter["days"] })} />
+        <ChoiceGroup label="Horário" options={partChoices} value={filter.part} change={part => choose({ part })} />
+        <ChoiceGroup label="Dias" options={weekChoices} value={filter.week} change={week => choose({ week })} />
       </div>
     </section>
     {failed && <Notice severity="error">Falha ao carregar os tempos. Tente novamente.</Notice>}
@@ -75,21 +140,18 @@ export default function TimesPanel({ online }: { online: boolean }) {
         <Typography variant="h2">Pedidos</Typography>
         {report.orders ? <Row name="Da criação a pronto" figure={report.orders} plannedLabel="prometido" lateLabel="atrasados" />
           : <p>Nenhum pedido pronto no período.</p>}
+        {report.fulfilled && <Row name="Da criação à finalização" figure={report.fulfilled} />}
         <small>Desde {report.first.split("-").reverse().join("/")}{excluded && ` · fora da conta: ${excluded}`}</small>
       </section>
       <section className={managementPanel}>
         <Typography variant="h2">Estações</Typography>
         {report.stations.length === 0 && <p>Nenhuma tarefa concluída no período.</p>}
-        {report.stations.map(row => <div className={figureRow} key={row.station}>
-          <b>{stationName(row.station)}</b>
-          <span>Espera {minutes(row.wait)} · Preparo {row.worked ? minutes(row.work) : "sem medição"}{row.parallel > 1 ? " · " + row.parallel + " ao mesmo tempo" : ""}</span>
-          <small>9 em 10 até {minutes(row.p90)} · {percent.format(row.late)} após o prazo</small>
-          <small><Sample count={row.count} dropped={row.dropped} /></small>
-          {row.bursts > 0 && <small className={row.bursts >= doubtfulBursts ? "font-semibold !text-warning" : ""}>
-            {percent.format(row.bursts)} marcados em lote{row.bursts >= doubtfulBursts ? " · tempos pouco confiáveis" : ""}</small>}
-          {row.together > 0 && <small className={row.worked < minimumSample ? "font-semibold !text-warning" : ""}>
-            Preparo de {orders(row.worked)} · {row.together} iniciados e prontos juntos, fora do preparo</small>}
-        </div>)}
+        {report.stations.map(row => <StationRow key={row.station} name={stationName(row.station)} row={row} days={report.filter.days} />)}
+      </section>
+      <section className={managementPanel}>
+        <Typography variant="h2">Cozinha cheia no prazo · 28 dias</Typography>
+        <ul className="m-0 mt-3 list-none p-0">{stations.map(id =>
+          <LoadRow key={id} name={stationName(id)} row={report.load.find(row => row.station === id)} />)}</ul>
       </section>
       <section className={managementPanel}>
         <Typography variant="h2">Produtos</Typography>
