@@ -76,9 +76,17 @@ test("Entregas assigns selected orders together and dispatches a courier's ready
   const rows = page.getByRole("article")
   // On the road and delivered orders cannot be selected.
   await expect(rows.getByRole("button", { name: "Selecionar" })).toHaveCount(4)
-  await activate(page.getByRole("button", { name: "Registrar saída de todos" }))
+  // Change the customer asked for is prefilled and goes with the group; #14 takes none.
+  const leaving = page.getByRole("form", { name: "Saída de Bruno Teste" })
+  const taken = leaving.getByLabel("Troco levado #16 (R$)")
+  await expect(taken).toHaveValue("10,00")
+  await taken.fill("abc")
+  await expect(leaving.getByRole("button", { name: "Registrar saída de todos" })).toBeDisabled()
+  await taken.fill("12,50")
+  await expect(leaving).toContainText("Troco R$ 12,50")
+  await activate(leaving.getByRole("button", { name: "Registrar saída de todos" }))
   await expect.poll(() => sent.at(-1)).toEqual({ action: "batch", step: "depart",
-    orders: [{ orderId: "d14", version: 1 }, { orderId: "d16", version: 4 }] })
+    orders: [{ orderId: "d14", version: 1, changeFloat: "" }, { orderId: "d16", version: 4, changeFloat: "12,50" }] })
 
   await activate(rows.filter({ hasText: "#15" }).getByRole("button", { name: "Selecionar" }))
   await activate(rows.filter({ hasText: "#12" }).getByRole("button", { name: "Selecionar" }))

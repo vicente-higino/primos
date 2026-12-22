@@ -18,7 +18,7 @@ function Amount({ label, value }: { label: string; value: number }) {
 }
 
 function Results({ report }: { report: FinanceReport }) {
-  const { days, from, to } = report
+  const { days, from, to, couriers } = report
   const all = sumDays(days)
   const result = contribution(all)
   const incomplete = all.withoutStock > 0 || all.uncosted > 0 || all.unrated > 0
@@ -60,6 +60,14 @@ function Results({ report }: { report: FinanceReport }) {
             Estimativa de demonstração. Exclui insumos sem controle, salários, aluguel, taxas e impostos.</small>
         </section>
       </div>
+      {couriers.length > 0 && <section className={managementPanel + " mt-4"} aria-label="Pagamento por motoboy">
+        <Typography variant="h2">Pagamento por motoboy</Typography>
+        {couriers.map(c => <div key={c.id} className={managementRow}>
+          <span className="[overflow-wrap:anywhere]">{c.name} · {c.deliveries} {c.deliveries === 1 ? "entrega" : "entregas"}
+            {c.unrated > 0 && <small className="block text-danger">{c.unrated} sem valor por entrega</small>}</span>
+          <b>{reais(c.pay)}</b>
+        </div>)}
+      </section>}
       <section className={managementPanel + " mt-4"}>
         <Typography variant="h2">Dias com movimento</Typography>
         {days.map(d => <div key={d.day} className="grid gap-2 border-b border-rule py-3 tabular-nums min-[761px]:grid-cols-4 max-[760px]:[&>span]:flex max-[760px]:[&>span]:flex-wrap max-[760px]:[&>span]:justify-between">

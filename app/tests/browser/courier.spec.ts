@@ -54,11 +54,15 @@ test("courier screen records delivery and failure for the courier's own stops", 
   await expect(late).toContainText("6 min de atraso")
   await expect(late).toContainText("Já pago")
   await activate(late.getByRole("button", { name: "Tentativa falhou" }))
-  await expect(late.getByLabel("Motivo da falha")).toBeFocused()
+  // One tap on a common reason is enough; typing stays possible.
+  const reason = late.getByRole("button", { name: "Endereço não encontrado" })
+  expect((await reason.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await activate(reason)
+  await expect(late.getByLabel("Motivo da falha", { exact: true })).toHaveValue("Endereço não encontrado")
   await activate(late.getByRole("button", { name: "Voltar" }))
   await expect(late.getByRole("button", { name: "Registrar entrega" })).toBeVisible()
   await activate(late.getByRole("button", { name: "Tentativa falhou" }))
-  await late.getByLabel("Motivo da falha").fill("Ninguém atendeu")
+  await late.getByLabel("Motivo da falha", { exact: true }).fill("Ninguém atendeu")
   await activate(late.getByRole("button", { name: "Confirmar falha" }))
   await expect.poll(() => sent.at(-1)).toEqual({ orderId: "c34", version: 2, action: "fail", reason: "Ninguém atendeu" })
 
@@ -67,7 +71,7 @@ test("courier screen records delivery and failure for the courier's own stops", 
   await expect(failed).not.toContainText("min de atraso")
   await expect(failed).toContainText("Cobrar R$ 40,00 · Cartão")
   await activate(failed.getByRole("button", { name: "Registrar retorno" }))
-  await failed.getByLabel("Motivo do retorno").fill("Cliente ausente")
+  await failed.getByLabel("Motivo do retorno", { exact: true }).fill("Cliente ausente")
   await activate(failed.getByRole("button", { name: "Confirmar retorno" }))
   await expect.poll(() => sent.at(-1)).toEqual({ orderId: "c33", version: 2, action: "return", reason: "Cliente ausente" })
 

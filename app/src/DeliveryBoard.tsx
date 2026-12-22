@@ -20,6 +20,7 @@ import Typography from "@mui/material/Typography"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading } from "./ui"
 import { Notice } from "./Shell"
 import { summaryClass } from "./styles"
+import ReasonField, { failReasons, returnReasons } from "./ReasonField"
 
 const row = "grid items-start gap-[18px] border-0 border-t border-solid border-rule bg-white p-5 [overflow-wrap:anywhere] max-[900px]:grid-cols-2 max-[900px]:p-3.5 max-[560px]:grid-cols-1 max-[560px]:gap-3"
 const searchClass = "clear-both my-4 max-w-[540px]"
@@ -183,6 +184,37 @@ function Roster({ couriers, online, access, jobs, receive, here }: Pick<Props, "
   </section>
 }
 
+/** Change the customer asked for, as the starting value of Troco levado. */
+function owedChange(order: Job) {
+  const { tendered } = order.delivery
+  const owed = tendered !== null ? Math.round(tendered * 100) - Math.round(order.total * 100) : 0
+  return owed > 0 ? (owed / 100).toFixed(2).replace(".", ",") : ""
+}
+
+/** One courier leaving with several packed orders. Each cash order records the change it takes. */
+function GroupDeparture({ name, orders, disabled, send }: { name?: string; orders: Job[]; disabled: boolean; send: (command: DeliveryCommand) => void }) {
+  const [floats, setFloats] = useState<Record<string, string>>({})
+  const cash = orders.filter(o => o.delivery.collection === "cash")
+  const float = (o: Job) => floats[o.id] ?? owedChange(o)
+  const invalid = (o: Job) => !!float(o) && cents(float(o)) === null
+  const total = cash.reduce((sum, o) => sum + (cents(float(o)) ?? 0), 0)
+  return <form aria-label={"Saída de " + name} className="mb-3 grid gap-3 border border-solid border-rule bg-white p-3" onSubmit={e => {
+    e.preventDefault()
+    if (cash.some(invalid)) return
+    send({ action: "batch", step: "depart", orders: orders.map(o => ({ orderId: o.id, version: o.delivery.version,
+      ...o.delivery.collection === "cash" ? { changeFloat: float(o) } : {} })) })
+  }}>
+    {cash.length > 0 && <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-3">
+      {cash.map(o => <Field key={o.id} label={`Troco levado #${o.number} (R$)`} value={float(o)} onChange={e => setFloats(all => ({ ...all, [o.id]: e.target.value }))}
+        input={{ inputMode: "decimal", maxLength: 15 }} error={invalid(o)} hint={invalid(o) && "Use reais e até duas casas decimais."} />)}
+    </div>}
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <b>{name} · {orders.length} pedidos prontos para sair{total > 0 && " · Troco " + money(total / 100)}</b>
+      <Button type="submit" variant="contained" color="primary" disabled={disabled || cash.some(invalid)}>Registrar saída de todos</Button>
+    </div>
+  </form>
+}
+
 type RowProps = Pick<Props, "couriers" | "receive" | "here" | "access" | "correct"> & { order: Job; online: boolean }
 
 function DispatchControls({ order, couriers, online, receive, here, access, correct }: RowProps) {
@@ -194,8 +226,7 @@ function DispatchControls({ order, couriers, online, receive, here, access, corr
   const [reason, setReason] = useState("")
   const [amount, setAmount] = useState(job.tendered?.toFixed(2).replace(".", ",") ?? "")
   const change = (cents(amount) ?? -1) - Math.round(order.total * 100)
-  const owed = job.tendered !== null ? Math.round(job.tendered * 100) - Math.round(order.total * 100) : 0
-  const [float, setFloat] = useState(owed > 0 ? (owed / 100).toFixed(2).replace(".", ",") : "")
+  const [float, setFloat] = useState(() => owedChange(order))
   const floatInvalid = !!float && cents(float) === null
   const base = { orderId: order.id, version: job.version }
   const prepaid = job.collection === "prepaid"
@@ -227,8 +258,8 @@ function DispatchControls({ order, couriers, online, receive, here, access, corr
       e.preventDefault()
       void save({ ...base, action: mode, tendered: amount, reason: mode === "deliver" ? undefined : reason })
     }}>
-      {mode !== "deliver" ? <Field className="w-full" label={"Motivo " + (mode === "fail" ? "da falha" : "do retorno")} required value={reason}
-        input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+      {mode !== "deliver" ? <ReasonField label={"Motivo " + (mode === "fail" ? "da falha" : "do retorno")}
+          reasons={mode === "fail" ? failReasons : returnReasons} value={reason} change={setReason} />
         : job.collection === "cash" ? <Field className="w-full" label="Dinheiro recebido (R$)" required value={amount} input={{ inputMode: "decimal" }}
           onChange={e => setAmount(e.target.value)} error={change < 0} hint={change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."} />
         : <p className="w-full">{job.collection === "prepaid" ? "Confirmar entrega e finalizar pedido?" : "Confira o pagamento em " + methods[job.collection] + " com o motoboy."}</p>}
@@ -343,11 +374,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
       </div>}
       {tab === "Em aberto" && !couriers.some(c => c.active) && <Notice severity="warning">Nenhum motoboy disponível. Confira a aba Motoboys.</Notice>}
       {tab === "Em aberto" && dispatcher && [...leaving].filter(([, list]) => list.length > 1).map(([courierId, list]) =>
-        <div key={courierId} className="mb-3 flex flex-wrap items-center justify-between gap-3 border border-solid border-rule bg-white p-3">
-          <b>{couriers.find(c => c.id === courierId)?.name} · {list.length} pedidos prontos para sair</b>
-          <Button variant="contained" color="primary" disabled={!online || batch.busy} onClick={() => void send({ action: "batch", step: "depart",
-            orders: list.map(o => ({ orderId: o.id, version: o.delivery.version })) })}>Registrar saída de todos</Button>
-        </div>)}
+        <GroupDeparture key={courierId} name={couriers.find(c => c.id === courierId)?.name} orders={list} disabled={!online || batch.busy} send={command => void send(command)} />)}
       {batch.error && <Notice severity="error">{batch.error}</Notice>}
       {visible.map(order => <DeliveryRow key={order.id} order={order} couriers={couriers} clock={clock} online={online} receive={receive} here={here} correct={correct} access={access}
         picked={picked.includes(order.id)} toggle={selectable(order) ? () => setPicked(list => list.includes(order.id) ? list.filter(id => id !== order.id) : [...list, order.id]) : undefined} />)}

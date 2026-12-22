@@ -163,9 +163,9 @@ export async function dispatchMany(body: Record<string, unknown>, audit: Actor) 
     || new Set(orders.map(o => o?.orderId)).size !== orders.length) throw new DeliveryError("Seleção inválida.")
   return db.$transaction(async tx => {
     // A fixed lock order keeps two overlapping batches from deadlocking.
-    const sorted = [...orders as { orderId: unknown; version: unknown }[]].sort((a, b) => String(a.orderId).localeCompare(String(b.orderId)))
-    for (const { orderId, version } of sorted)
-      await dispatchStep(tx, { action: step, orderId, version, courierId }, audit)
+    const sorted = [...orders as { orderId: unknown; version: unknown; changeFloat?: unknown }[]].sort((a, b) => String(a.orderId).localeCompare(String(b.orderId)))
+    for (const { orderId, version, changeFloat } of sorted)
+      await dispatchStep(tx, { action: step, orderId, version, courierId, changeFloat }, audit)
   })
 }
 

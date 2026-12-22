@@ -37,7 +37,7 @@ test("daily sales use the local receipt day, ignore reversals and retain centavo
       await tx.$executeRaw`CREATE TEMP TABLE "StockMovement" (
         "orderId" text, kind text, delta numeric, "unitCost" numeric, "createdAt" timestamptz
       ) ON COMMIT DROP`
-      await tx.$executeRaw`CREATE TEMP TABLE "Delivery" ("orderId" text, "courierPay" numeric) ON COMMIT DROP`
+      await tx.$executeRaw`CREATE TEMP TABLE "Delivery" ("orderId" text, "courierPay" numeric, "courierId" int) ON COMMIT DROP`
       await tx.$executeRaw`CREATE TEMP TABLE "DeliveryEvent" ("orderId" text, state text, "createdAt" timestamptz) ON COMMIT DROP`
       await tx.$executeRaw`INSERT INTO pg_temp."StockMovement" VALUES
         ('one', 'consume', -3, 1.555, ${midnight}), ('one', 'return', 2, 1.555, ${midnight}),

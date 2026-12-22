@@ -9,6 +9,7 @@ import { useLive } from "./live"
 import { card } from "./styles"
 import { money, timeUntil } from "./ticketLabels"
 import { Empty, Field, PageHeading } from "./ui"
+import ReasonField, { failReasons, returnReasons } from "./ReasonField"
 
 type Job = RestaurantOrder & { delivery: Delivery }
 
@@ -75,8 +76,8 @@ function Stop({ order, online, clock }: { order: Job; online: boolean; clock: nu
         e.preventDefault()
         void save({ orderId: order.id, version: job.version, action: mode, ...mode === "deliver" ? { tendered: amount } : { reason } })
       }}>
-        {mode !== "deliver" ? <Field label={"Motivo " + (mode === "fail" ? "da falha" : "do retorno")} required value={reason} autoFocus
-          input={{ maxLength: 240, enterKeyHint: "done" }} onChange={e => setReason(e.target.value)} />
+        {mode !== "deliver" ? <ReasonField label={"Motivo " + (mode === "fail" ? "da falha" : "do retorno")}
+          reasons={mode === "fail" ? failReasons : returnReasons} value={reason} change={setReason} />
           : job.collection === "cash" ? <Field label="Dinheiro recebido (R$)" required value={amount} autoFocus input={{ inputMode: "decimal", enterKeyHint: "done" }}
             onChange={e => setAmount(e.target.value)} error={change < 0} hint={change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."} />
           : <p className="m-0 text-[1.1rem] font-bold">{job.collection === "prepaid" ? "Entregue ao cliente?" : "Recebeu " + money(order.total) + " em " + methods[job.collection] + "?"}</p>}

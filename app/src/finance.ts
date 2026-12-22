@@ -5,7 +5,9 @@ export type Figures = {
   uncosted: number; unrated: number; withoutStock: number
 }
 export type FinanceDay = Figures & { day: string }
-export type FinanceReport = { from: string; to: string; days: FinanceDay[] }
+/** What one courier earned in the period, in centavos. Unrated deliveries had no Valor por entrega. */
+export type CourierPay = { id: number; name: string; deliveries: number; pay: number; unrated: number }
+export type FinanceReport = { from: string; to: string; days: FinanceDay[]; couriers: CourierPay[] }
 
 export function financialDate(clock: number) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(clock)

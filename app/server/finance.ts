@@ -1,6 +1,6 @@
 import { db } from "./db.ts"
 import type { Prisma } from "../generated/prisma/client.ts"
-import type { FinanceDay, FinanceReport } from "../src/finance.ts"
+import type { CourierPay, FinanceDay, FinanceReport } from "../src/finance.ts"
 
 // Use one statement for a consistent snapshot during checkout. Aggregate each ledger separately:
 // joining receipts to movements or delivery events by order would multiply split payments.
@@ -51,5 +51,15 @@ export async function financeReport(from: string, to: string, tx: Prisma.Transac
       coalesce(unrated,0)::int AS unrated
     FROM payments FULL JOIN stock USING (day) FULL JOIN trips USING (day)
     ORDER BY day DESC`
-  return { from, to, days }
+  const couriers = await tx.$queryRaw<CourierPay[]>`
+    WITH bounds AS (
+      SELECT ${from}::date::timestamp AT TIME ZONE 'America/Sao_Paulo' AS lo,
+        (${to}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo' AS hi
+    )
+    SELECT c.id, c.name, count(*)::int AS deliveries, round(coalesce(sum(d."courierPay"),0)*100)::float8 AS pay,
+      count(*) FILTER (WHERE d."courierPay" IS NULL)::int AS unrated
+    FROM "DeliveryEvent" e JOIN "Delivery" d USING ("orderId") JOIN "Courier" c ON c.id = d."courierId", bounds
+    WHERE e.state = 'delivered' AND e."createdAt" >= lo AND e."createdAt" < hi
+    GROUP BY c.id, c.name ORDER BY pay DESC, c.name`
+  return { from, to, days, couriers }
 }

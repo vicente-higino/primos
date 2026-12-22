@@ -103,7 +103,11 @@ test("batch assignment and departure change every order or none", { skip: !isola
     await assert.rejects(dispatchMany({ step: "assign", courierId: duda.id, orders: stale }, audit), /alterada/)
     assert.equal(await db.delivery.count({ where: { courierId: duda.id } }), 0)
     await dispatchMany({ step: "assign", courierId: duda.id, orders: await versions() }, audit)
-    await dispatchMany({ step: "depart", orders: await versions() }, audit)
+    // Both orders are paid in cash; the change each one takes is kept for the settlement.
+    await assert.rejects(dispatchMany({ step: "depart", orders: (await versions()).map(o => ({ ...o, changeFloat: "1000.01" })) }, audit), /troco/)
+    await dispatchMany({ step: "depart", orders: (await versions()).map(o => ({ ...o, changeFloat: o.orderId === a.id ? "7,50" : "" })) }, audit)
+    assert.equal((await db.delivery.findUniqueOrThrow({ where: { orderId: a.id } })).changeFloat?.toNumber(), 7.5)
+    assert.equal((await db.delivery.findUniqueOrThrow({ where: { orderId: b.id } })).changeFloat, null)
     assert.deepEqual((await db.delivery.findMany({ where: { orderId: { in: [a.id, b.id] } } })).map(d => d.state), ["dispatched", "dispatched"])
     await assert.rejects(dispatchMany({ step: "depart", orders: [] }, audit), /Seleção/)
   } finally { await db.$disconnect() }
@@ -126,6 +130,12 @@ test("courier pay is copied at delivery and the change float is kept for cash or
     const row = await db.delivery.findUniqueOrThrow({ where: { orderId: cash.id } })
     assert.equal(row.changeFloat?.toNumber(), 10)
     assert.equal(row.courierPay?.toNumber(), 8)
+    // Gestão's report owes each courier what their deliveries recorded.
+    const { financeReport } = await import("../server/finance.ts")
+    const { financialDate } = await import("../src/finance.ts")
+    const today = financialDate(Date.now())
+    const { couriers } = await financeReport(today, today)
+    assert.deepEqual(couriers.find(c => c.id === eva.id), { id: eva.id, name: "Eva Fictícia", deliveries: 1, pay: 800, unrated: 0 })
     await manageCourier({ action: "pay", courierId: eva.id, amount: "" }, audit)
     assert.equal((await db.courier.findUniqueOrThrow({ where: { id: eva.id } })).payPerDelivery, null)
     assert.equal(await db.managementEvent.count({ where: { action: "Pagamento por entrega" } }), 3)

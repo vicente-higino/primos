@@ -35,7 +35,7 @@ const delivery = z.discriminatedUnion("action", [
   z.object({ action: z.literal("deliver"), ...job, tendered: z.union([money, z.literal("")]).optional() }),
   z.object({ action: z.enum(["fail", "return"]), ...job, reason: z.string() }),
   z.object({ action: z.literal("batch"), step: z.enum(["assign", "depart"]), courierId: key.optional(),
-    orders: z.array(z.object(job)).min(1).max(20) }),
+    orders: z.array(z.object({ ...job, changeFloat: z.union([money, z.literal("")]).optional() })).min(1).max(20) }),
 ])
 
 export function registerSettlement(app: Api) {
