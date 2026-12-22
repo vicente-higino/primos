@@ -27,6 +27,7 @@ export function useDrafts({ enabled, online, sale, menu, newId, lost, failed }: 
   const current = useRef<Current>({ id: first, seq: 0, text: null })
   const latest = useRef<string | null>(null)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const discarding = useRef(new Set<string>())
   const channel = useRef<BroadcastChannel>(undefined)
   const held = useRef(new Set<string>())
   const [list, setList] = useState<DraftSummary[]>([])
@@ -137,8 +138,10 @@ export function useDrafts({ enabled, online, sale, menu, newId, lost, failed }: 
     const flush = () => {
       const draft = current.current
       const text = latest.current
-      if (text === null || text === draft.text || sessionToken() !== session) return
-      void saveDraft(draft.id, { holder, seq: ++draft.seq, sale: JSON.parse(text) }, true).catch(() => undefined)
+      if (text === null || text === draft.text || discarding.current.has(draft.id) || sessionToken() !== session) return
+      // Sent at once, without waiting its turn. What comes next waits for it, or a discard could be overtaken.
+      const sent = saveDraft(draft.id, { holder, seq: ++draft.seq, sale: JSON.parse(text) }, true).catch(() => undefined)
+      queue.current = Promise.all([queue.current, sent])
     }
     const hidden = () => { if (document.hidden) flush() }
     const leaving = () => {
@@ -171,12 +174,20 @@ export function useDrafts({ enabled, online, sale, menu, newId, lost, failed }: 
     } finally { void refresh() }
   }, [holder, next, refresh, save])
 
-  const discard = useCallback(async (id: string) => {
-    await queue.current
-    await discardDraft(id)
-    if (id === current.current.id) next()
-    channel.current?.postMessage({ type: "discarded", id } satisfies Message)
-    await refresh()
+  /** Takes its turn among the saves, so none can bring the draft back. True when it was the order on screen. */
+  const discard = useCallback((id: string) => {
+    discarding.current.add(id)
+    const done = queue.current.then(async () => {
+      await discardDraft(id)
+      const open = id === current.current.id
+      if (open) next()
+      setList(drafts => drafts.filter(draft => draft.id !== id))
+      channel.current?.postMessage({ type: "discarded", id } satisfies Message)
+      void refresh()
+      return open
+    }).finally(() => discarding.current.delete(id))
+    queue.current = done.catch(() => undefined)
+    return done
   }, [next, refresh])
 
   const id = useCallback(() => current.current.id, [])

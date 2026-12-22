@@ -110,6 +110,104 @@ test("A delivery keeps its phone, address and payment choice", async ({ page }) 
   expect(await drafts(page, headers)).toEqual([])
 })
 
+/** Holds something until `release` is called. */
+function gate() {
+  let release = () => {}
+  const opened = new Promise<void>(done => { release = done })
+  return { opened, release }
+}
+async function confirmDiscard(page: Page) {
+  page.once("dialog", question => question.accept())
+  await tap(discard(page))
+}
+
+test("A change made while the server discards does not bring the order back", async ({ page }, info) => {
+  const headers = await signIn(page)
+  const name = "Ari " + info.project.name
+  const dialog = await begin(page, headers, name)
+  await tap(button(dialog, "Fechar"))
+  const answer = gate()
+  // The server has discarded the order, but this screen does not know yet.
+  await page.route("**/api/drafts/*", async route => {
+    if (route.request().method() !== "DELETE") return route.continue()
+    const response = await route.fetch()
+    await answer.opened
+    await route.fulfill({ response })
+  })
+  await confirmDiscard(page)
+  await tap(resume(page))
+  await tap(button(dialog, "Dados"))
+  await dialog.getByLabel("Nome ou identificação").fill(name + " B")
+  await tap(button(dialog, "Fechar"))
+  // Longer than the autosave waits.
+  await page.waitForTimeout(800)
+  answer.release()
+  await expect(discard(page)).toHaveCount(0)
+  // Longer than the list takes to load again.
+  await page.waitForTimeout(700)
+  await expect(discard(page)).toHaveCount(0)
+  expect(await drafts(page, headers)).toEqual([])
+})
+
+test("A save sent as the tab was hidden does not bring a discarded order back", async ({ page }, info) => {
+  const headers = await signIn(page)
+  const name = "Bel " + info.project.name
+  const dialog = await begin(page, headers, name)
+  const arrival = gate()
+  let saves = 0
+  await page.route("**/api/drafts/*", async route => {
+    if (route.request().method() === "PUT" && !saves++) await arrival.opened
+    await route.continue()
+  })
+  await dialog.getByLabel("Nome ou identificação").fill(name + " B")
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: true, configurable: true })
+    document.dispatchEvent(new Event("visibilitychange"))
+    Reflect.deleteProperty(document, "hidden")
+  })
+  await expect.poll(() => saves).toBeGreaterThan(0)
+  await tap(button(dialog, "Fechar"))
+  await confirmDiscard(page)
+  await page.waitForTimeout(800)
+  const late = page.waitForResponse(response => response.request().method() === "PUT")
+  arrival.release()
+  await late
+  await expect(discard(page)).toHaveCount(0)
+  await page.waitForTimeout(700)
+  await expect(discard(page)).toHaveCount(0)
+  expect(await drafts(page, headers)).toEqual([])
+})
+
+test("A discarded order leaves the screen before the list loads again", async ({ page }, info) => {
+  const headers = await signIn(page)
+  const dialog = await begin(page, headers, "Caio " + info.project.name)
+  await tap(button(dialog, "Fechar"))
+  const list = gate()
+  await page.route("**/api/drafts", async route => { await list.opened; await route.continue() })
+  await confirmDiscard(page)
+  await expect(discard(page)).toHaveCount(0)
+  list.release()
+})
+
+test("A discard without an answer keeps the order and saves its next change", async ({ page }, info) => {
+  const headers = await signIn(page)
+  const name = "Davi " + info.project.name
+  const dialog = await begin(page, headers, name)
+  await tap(button(dialog, "Fechar"))
+  await page.route("**/api/drafts/*", route => route.request().method() === "DELETE" ? route.abort() : route.continue())
+  await confirmDiscard(page)
+  await expect(page.getByText("Não foi possível descartar o pedido. Tente novamente.")).toBeVisible()
+  await page.unroute("**/api/drafts/*")
+  await tap(resume(page))
+  await tap(button(dialog, "Dados"))
+  await dialog.getByLabel("Nome ou identificação").fill(name + " B")
+  await expect.poll(async () => (await (await page.request.get("/api/drafts", { headers })).json()).drafts[0]?.customer).toBe(name + " B")
+  await tap(button(dialog, "Fechar"))
+  await confirmDiscard(page)
+  await expect(discard(page)).toHaveCount(0)
+  expect(await drafts(page, headers)).toEqual([])
+})
+
 test("A submission without an answer never makes two orders", async ({ page }, info) => {
   const headers = await signIn(page)
   const name = "Lia " + info.project.name

@@ -147,10 +147,8 @@ function Workspace() {
     } catch (error) { setDraftMessage(error instanceof Error ? error.message : "Não foi possível abrir o pedido.") }
   }
   async function discardSale(id: string) {
-    const open = id === drafts.id()
     try {
-      await drafts.discard(id)
-      if (open) updateSale("clear")
+      if (await drafts.discard(id)) updateSale("clear")
       setDraftMessage("")
     } catch { setDraftMessage("Não foi possível descartar o pedido. Tente novamente.") }
   }
