@@ -99,6 +99,8 @@ test("courier stops sit side by side in landscape without horizontal scrolling",
 /** Opens the screen with a server that answers as told. */
 async function start(page: Page, answer: (route: Route) => Promise<void>, query = "") {
   const sent: { id: string; action: string; version: number; orderId: string }[] = []
+  // The page before this one keeps retrying until it is closed. It must not reach the new answers.
+  await page.goto("about:blank")
   await page.unroute("**/api/delivery")
   await page.route("**/api/delivery", async route => { sent.push(route.request().postDataJSON()); await answer(route) })
   await page.goto("/tests/browser/courier.html" + query)
@@ -227,19 +229,25 @@ test("waiting steps belong to one account on one registration of the phone", asy
 })
 
 test("a double tap and a second tab leave one step", async ({ page, context }) => {
-  let applied = new Set<string>()
-  const answer = async (route: Route) => { applied.add(route.request().postDataJSON().id); await accept(route) }
-  await start(page, lost)
+  // No signal at first. Then both tabs send before either hears back.
+  let signal = false
+  const applied: string[] = []
+  let release = () => {}
+  const both = new Promise<void>(done => { release = done })
+  const answer = async (tab: Page, route: Route) => { if (!signal) return lost(route); applied.push(route.request().postDataJSON().id); tabs.add(tab); if (tabs.size === 2) release(); await both; await accept(route) }
+  const tabs = new Set<Page>()
+  await start(page, route => answer(page, route))
   const second = await context.newPage()
-  await start(second, lost)
+  await start(second, route => answer(second, route))
   for (const tab of [page, second]) await tab.getByRole("article").filter({ hasText: "#34" }).getByRole("button", { name: "Registrar entrega" }).click()
   await page.getByRole("button", { name: "Confirmar entrega" }).dblclick()
   await expect(page.getByRole("region", { name: "Registros neste telefone" }).getByRole("listitem")).toHaveCount(1)
   // The other tab hears about it and offers no second step.
   await expect(second.getByRole("article").filter({ hasText: "#34" })).toContainText("Aguardando envio")
-  applied = new Set()
-  for (const tab of [page, second]) { await tab.unroute("**/api/delivery"); await tab.route("**/api/delivery", answer) }
-  await Promise.all([page, second].map(tab => tab.getByRole("button", { name: "Tentar enviar agora" }).click()))
+  signal = true
+  // The automatic retry of both tabs may finish first and take the button away.
+  await Promise.all([page, second].map(tab => tab.getByRole("button", { name: "Tentar enviar agora" }).click({ timeout: 1000 }).catch(() => {})))
   for (const tab of [page, second]) await expect(tab.getByRole("listitem").filter({ hasText: "#34" })).toContainText("Confirmado")
-  expect(applied.size).toBe(1)
+  expect(applied.length).toBeGreaterThanOrEqual(2)
+  expect(new Set(applied).size).toBe(1)
 })
