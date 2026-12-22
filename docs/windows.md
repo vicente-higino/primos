@@ -5,12 +5,18 @@
 From `app`, `npm run package` builds a self-contained folder in `app/data/package/<version>`. It copies this PC's Node.js and the PostgreSQL 17 found on PATH, and includes `app/data/maps` when present. npm needs internet access during the build. The result needs neither Node.js nor PostgreSQL installed.
 
 - Start it with `Primos.cmd` and open the address it prints. Stop it with Ctrl+C or `Primos.cmd stop`.
-- Data is created in `%ProgramData%\Primos`, readable only by the Windows user who started it, administrators and the system. Set `PRIMOS_HOME` to use another folder. Keep `config.json` with the database: it holds the passwords. If another program is using the database port saved there, Primos uses another free port until its next start and says so in `logs\primos.log`.
+- Data is created in `%ProgramData%\Primos`, readable only by the Windows user who started it, administrators and the system. Set `PRIMOS_HOME` to use another folder. Keep `config.json` with the database: it holds the passwords. If another program is using the database port saved there, Primos uses another free port until its next start and says so in `logs\primos.log`. If the web port is taken, Primos moves to another one and keeps it: the shortcuts follow, but browsers on the server PC that used the local address sign in again. Other screens use the HTTPS address and notice nothing.
 - The first start creates an empty database with the starting menu and no demo orders. It does not touch the development database.
 - A newer version saves a copy in `backups` before migrating. An older version refuses a base that a newer one has migrated.
 - Other screens connect after the HTTPS setup below.
 
-After building, `node --test tests/package.integration.ts` checks the package in a temporary folder.
+- After a power cut, PostgreSQL may need minutes to repair its files. Primos waits for it. If the database folder `pg17` is missing from a data folder already in use, Primos refuses to start rather than open an empty one.
+
+After building, these check the package in temporary folders, without an administrator or a real service. They can run at the same time:
+
+- `node --test tests/package.integration.ts`: first start, restart, taken database port, crash, service host, migration and downgrade.
+- `node --test tests/package-recovery.integration.ts`: power cut during a migration, taken web port, slow PostgreSQL, missing database, a version that never starts, and a whole sale without internet.
+- `node --test tests/update-recovery.integration.ts`: updates cut off at each step, signatures and broken downloads. The installer's own code runs with a stand-in for Windows Services.
 
 ## Windows installer
 
@@ -64,6 +70,7 @@ In the current copy, open **Gestão → Dados**, save a copy and download it. In
 On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gestão → Dados** on the server PC and chooses **Procurar atualizações**. Choose it again to look for a newer one. **Atualizar** downloads the version, closes Primos on every screen for a few minutes and opens it again. Nothing installs by itself, and nothing about the restaurant is sent.
 
 - A copy of the database is made with Primos stopped. If the new version does not answer, the previous version and that copy return by themselves, and Dados shows what happened. Running a setup file by hand has the same protection.
+- If the PC loses power during an update, Primos settles it at the next start: it finishes the update if the new version answers, otherwise the previous version returns with its data. Dados shows which. The steps are kept in `Program Files\Primos\update-steps.txt` while an update runs. If the new version had been in use and then did not open, its database stays in the data folder as `pg17.….failed`. This protection starts with the first version that includes it.
 - The previous version stays in `Program Files\Primos\versions`. Older ones are removed.
 - Kitchen screens and Totem reload after an update. Other screens offer **Atualizar tela**.
 - Only files signed with the owner's release key are installed. The `PrimosUpdater` service checks them again before installing.
@@ -76,7 +83,7 @@ On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gest�
 
 For each version, raise `version` in `app/package.json` and its lock file, commit, then push an annotated tag such as `v0.3.0`. Its message becomes the notes shown in Gestão. [The workflow](../.github/workflows/release.yml) builds, tests, signs and publishes.
 
-`tests/updates.ps1` rehearses good, damaged, tampered and broken updates on a `PrimosTeste` copy. Its header has the instructions.
+`tests/updates.ps1` rehearses good, damaged, tampered, broken and interrupted updates on a `PrimosTeste` copy. After `npm run package`, `node tests/updates-prepare.ts` builds the test setups with a key of their own and prints the commands for this and `tests/installer.ps1`.
 
 ## Data and backups
 
@@ -84,13 +91,13 @@ Gerente, or a role with the sensitive **Gerenciar dados e cópias** permission, 
 
 - **Cópias de segurança:** the server saves a full copy once a day while it is running, except on demo databases. **Salvar cópia agora** saves another. The 30 newest daily copies and the 30 newest others are kept in `backups` inside the data folder; imported files stay until you delete them. **Baixar** saves one elsewhere, such as a USB drive. Copies are not encrypted and hold customer data and password hashes, so keep them private.
 - **Importar cópia** accepts a downloaded copy, for example from another computer, and opens the restore review.
-- **Restaurar** shows what will change, saves the current data as a new copy and replaces everything. If it fails, the previous data stays. Everyone signs in again with the accounts and passwords of the copy. Screens registered now stay registered, and revoked ones do not return. The HTTPS address, network card, courier address and Cloudflare token are never taken from the copy. Other integration keys saved on this computer stay too, and the copy only fills in missing ones. Slips that were still waiting in the copy go to Conferir impressão. Copies from an older version are updated; copies from a newer one are refused. Demo and real databases do not mix.
+- **Restaurar** shows what will change, saves the current data as a new copy and replaces everything. If it fails, the previous data stays. If the PC loses power just as the data is replaced, the copy's data is there but every screen must be registered again and the HTTPS address entered again; the previous data is in the copy saved before. Everyone signs in again with the accounts and passwords of the copy. Screens registered now stay registered, and revoked ones do not return. The HTTPS address, network card, courier address and Cloudflare token are never taken from the copy. Other integration keys saved on this computer stay too, and the copy only fills in missing ones. Slips that were still waiting in the copy go to Conferir impressão. Copies from an older version are updated; copies from a newer one are refused. Demo and real databases do not mix.
 - **Restaurar → Escolher partes** imports only the menu, customers or delivery areas and leaves everything else as it is, with staff still signed in. The review shows what each part would change. The current data is saved as a new copy first, and either every chosen part is imported or none is.
   - **Cardápio** publishes a new menu version. A product or option with the same name keeps its identity here, and products that only this computer has are archived. Missing stations are created and archived ones return. Ingredients match by name and unit: stock balances and costs stay, and new ingredients start outside Estoque. The review names stock items that no recipe would use any more, for example because the copy measures them in another unit. Ingredients marked Esgotado stay as they are here.
   - **Clientes** adds phones that have no profile here and changes no existing one.
   - **Áreas de entrega** replaces the areas, the default fee and the default time. Areas that only this computer has are deactivated.
   - Orders, cash, stock balances, printers, couriers, staff, screens and keys cannot be imported this way.
-- **Cópia fora deste computador** sends the newest copy to a folder you choose: a USB drive, a network share or a folder synced by OneDrive or Google Drive. Enter its path as the server PC sees it and a password of at least 12 characters. The file is encrypted (AES-256-GCM), read back and checked. It is sent after each daily or manual copy. If the folder is unavailable, Dados shows the failure and the server tries again every 30 minutes. The folder keeps this computer's 30 newest files. **Primos cannot recover the password: keep it away from this PC.** Files sent before a password change still need the old one.
+- **Cópia fora deste computador** sends the newest copy to a folder you choose: a USB drive, a network share or a folder synced by OneDrive or Google Drive. Enter its path as the server PC sees it and a password of at least 12 characters. The file is encrypted (AES-256-GCM), read back and checked. It is sent after each daily or manual copy. If the folder is unavailable, Dados shows the failure and the server tries again every 30 minutes. If its settings file is damaged, Dados shows a failure without a folder: enter the folder and password again. The folder keeps this computer's 30 newest files. **Primos cannot recover the password: keep it away from this PC.** Files sent before a password change still need the old one.
 - **Recovering on another computer:** install Primos, create the first account, choose **Gestão → Dados → Importar cópia**, pick the newest `.primos` file and enter its password. Integration keys come back too, except the HTTPS address, courier address and Cloudflare token. Enter those again only when this computer takes over from the old one, then set the outside folder.
 - **Exportar planilhas** downloads orders, receipts, customers, menu and stock as CSV for Excel.
 - **Importar clientes** reads a CSV with the columns Nome and Telefone and, optionally, Nome do endereço, Endereço, Referência, Latitude and Longitude. Use one line per address. Review the counts before saving. Phones that already have a profile are not changed.

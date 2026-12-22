@@ -4,7 +4,8 @@ import { join } from "node:path"
 import type { MiddlewareHandler } from "hono"
 import { financialDate } from "../src/finance.ts"
 import type { RestorePreview } from "../src/backups.ts"
-import { BackupError, backupFolder, backupPath, createBackup, inspectBackup, keyBeside, labels, listBackups, tool, type Inspection } from "./backups.ts"
+import { connectionSettings } from "../src/settings.ts"
+import { BackupError, backupFolder, backupPath, clearInterrupted, createBackup, inspectBackup, keyBeside, labels, listBackups, tool, type Inspection } from "./backups.ts"
 import { includedMigrations } from "./copyData.ts"
 import { db } from "./db.ts"
 import { ordersChanged } from "./live.ts"
@@ -67,6 +68,7 @@ DO $$ DECLARE item record; BEGIN
 END $$;
 `
 // Access revoked after the copy was made must not come back, and old slips must not print again.
+// Nor must this computer take the copy's address, even if a power cut comes before its own is put back.
 // Older copies may lack some of these tables. Unfinished orders (OrderDraft) go with their devices.
 const secure = `
 DO $$ BEGIN
@@ -74,6 +76,8 @@ DO $$ BEGIN
   IF to_regclass('public."Device"') IS NOT NULL THEN DELETE FROM public."Device"; END IF;
   IF to_regclass('public."PrintAgent"') IS NOT NULL THEN
     UPDATE public."PrintAgent" SET "tokenHash" = NULL, "codeHash" = NULL, "codeExpiresAt" = NULL; END IF;
+  IF to_regclass('public."Setting"') IS NOT NULL THEN
+    DELETE FROM public."Setting" WHERE name IN (${connectionSettings.map(name => `'${name}'`).join(", ")}); END IF;
   IF to_regclass('public."PrintJob"') IS NOT NULL THEN
     UPDATE public."PrintJob" SET status = 'uncertain', note = 'Dados restaurados. Confira o papel.'
       WHERE status IN ('pending', 'retry', 'sending'); END IF;
@@ -81,7 +85,7 @@ END $$;
 `
 
 /** Replaces every table with the ones in the copy, in one transaction: it all happens or nothing does. */
-async function replaceData(file: string, securing: boolean) {
+export async function replaceData(file: string, securing: boolean) {
   const folder = mkdtempSync(join(backupFolder, "restaurar-"))
   const [before, data, after] = ["before.sql", "data.sql", "after.sql"].map(name => join(folder, name))
   try {
@@ -174,6 +178,7 @@ export async function dailyBackup(now = Date.now()) {
 export function startBackups() {
   // Test databases share the project folder and are thrown away.
   if (timer || process.env.PRIMOS_TEST === "1") return
+  clearInterrupted()
   // A disconnected drive gets the newest copy at the first check after it returns.
   const check = () => void dailyBackup().then(sendOutside).catch(() => {})
   setTimeout(check, 60_000).unref()

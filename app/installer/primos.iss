@@ -56,12 +56,13 @@ Filename: "{app}\versions\{#Version}\PrimosService.exe"; Parameters: "uninstall 
 [UninstallDelete]
 Type: files; Name: "{app}\Primos.url"
 Type: files; Name: "{app}\update-result.json"
+Type: files; Name: "{app}\update-steps.txt"
 Type: filesandordirs; Name: "{app}\update"
 Type: filesandordirs; Name: "{app}\before-update"
 
 [Code]
 var
-  Failed: Boolean;
+  Failed, Halted: Boolean;
 
 function Ready: Boolean;
 begin
@@ -90,9 +91,11 @@ begin
   ExtractTemporaryFile('PrimosService.exe');
   if not Exec(ExpandConstant('{tmp}\PrimosService.exe'), 'setup-stop {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     Result := 'Não foi possível parar o Primos. Reinicie o computador e tente de novo.'
-  else
+  else begin
+    Halted := True;
     // Installing the same version again replaces the icon's own program.
     Exec(ExpandConstant('{tmp}\PrimosService.exe'), 'close-tray "' + ExpandConstant('{app}\versions\{#Version}') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -100,10 +103,20 @@ var
   Code: Integer;
 begin
   if CurStep <> ssPostInstall then Exit;
+  Halted := False;
   WizardForm.StatusLabel.Caption := 'Iniciando o Primos…';
   Failed := not Exec(ExpandConstant('{app}\versions\{#Version}\PrimosService.exe'), 'install {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0);
   if Failed then
     SuppressibleMsgBox('O Primos {#Version} não iniciou. Se havia uma versão anterior, ela voltou com os dados de antes.' + #13#10 + 'Veja ' + ExpandConstant('{commonappdata}\{#Name}\logs\primos.log'), mbError, MB_OK, IDOK);
+end;
+
+// Cancelled, or the files could not be copied: the installed version goes on.
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if Halted then
+    Exec(ExpandConstant('{tmp}\PrimosService.exe'), 'setup-start {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 function GetCustomSetupExitCode: Integer;

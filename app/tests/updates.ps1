@@ -1,7 +1,8 @@
 # Updates a test copy named PrimosTeste from Gestao's API: good, tampered and broken releases. Needs an administrator window.
 # Usage: powershell -ExecutionPolicy Bypass -File tests\updates.ps1 <folder> <package folder> <web port> <result file>
-# <folder>\<version> holds setups built with /DName=PrimosTeste and a test key: 0.3.0, a good 0.3.1 with a migration, and
-# 0.3.2 with a migration and a server that cannot start. A web server must serve <folder>\www on the port.
+# node tests\updates-prepare.ts builds everything, serves it and prints this command. <folder>\<version> holds setups built with
+# /DName=PrimosTeste and a test key: 0.3.0, a good 0.3.1 with a migration, and 0.3.2 with a migration and a server that cannot
+# start. A web server must serve <folder>\www on the port.
 param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Package, [Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$Result)
 $ErrorActionPreference = 'Stop'
 $name = 'PrimosTeste'
@@ -81,6 +82,18 @@ try {
   Check 'Windows lists 0.3.1' ((Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$name-restaurante_is1").DisplayVersion -eq '0.3.1')
   Check 'no data copy is left beside the programs' (-not (Test-Path "$programs\before-update") -and -not (Test-Path "$programs\update"))
   Check 'can restart afterwards' ($(Restart-Service $name; Until 60 { (Health).version -eq '0.3.1' }))
+
+  # As a power cut in the middle: everything of this copy ends at once, then Windows starts the service again.
+  $steps = "$programs\update-steps.txt"
+  $at = (Last).at
+  Begin '0.3.2'
+  Check 'reaches the new version' (Until 300 { (Test-Path $steps) -and (Get-Content $steps -ErrorAction SilentlyContinue) -contains 'trying' })
+  Get-Process | Where-Object { $_.Path -like "$programs\*" -or $_.Name -like "$name-Setup-*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+  if ((Get-Service $name).Status -eq 'Stopped') { Start-Service $name -ErrorAction SilentlyContinue }
+  Check 'an interrupted update is settled by itself' ((Until 400 { (Last).at -ne $at }) -and (Last).problem -match 'interrompida')
+  Note "     $((Last).problem)"
+  Check 'the previous version answers with its data' ((Until 60 { (Health).version -eq '0.3.1' }) -and -not (Invoke-RestMethod (Url '/api/setup')).needed)
+  Check 'nothing of the interrupted update is left' (-not (Test-Path $steps) -and -not (Test-Path "$programs\before-update"))
 
   $null = Start-Process "$programs\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
   $null = Until 60 { -not (Test-Path "$programs\unins000.exe") }

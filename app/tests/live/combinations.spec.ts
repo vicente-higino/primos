@@ -213,7 +213,8 @@ test("a combination found in five orders is suggested without a pin", async ({ p
   await reload(page)
   const dialog = page.getByRole("dialog", { name: "Novo pedido" })
   await tap(button(page, "Novo pedido"))
-  const card = dialog.getByRole("button", { name: /pedidos em 30 dias/ })
+  // Other scenarios share this database and can earn a suggestion of their own.
+  const card = dialog.getByRole("button", { name: /Lata Sabor: Fanta uva .*pedidos em 30 dias/ })
   await expect(card).toHaveCount(1)
   await page.screenshot({ path: info.outputPath("suggested.png") })
   await tap(card)

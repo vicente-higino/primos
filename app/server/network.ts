@@ -55,7 +55,7 @@ function due({ cert }: Certificate) {
 async function issue(token: string, records: string, host: string): Promise<Certificate> {
   mkdirSync(folder, { recursive: true })
   const accountFile = join(folder, "account.pem")
-  if (!existsSync(accountFile)) writeFileSync(accountFile, await acme.crypto.createPrivateEcdsaKey(), { flag: "wx" })
+  if (!existsSync(accountFile)) writeFileSync(accountFile, await acme.crypto.createPrivateEcdsaKey(), { flag: "wx", flush: true })
   const client = new acme.Client({ directoryUrl: authority, accountKey: readFileSync(accountFile) })
   const [key, csr] = await acme.crypto.createCsr({ commonName: host, altNames: [host] }, await acme.crypto.createPrivateEcdsaKey())
   const name = "_acme-challenge." + host
@@ -77,7 +77,7 @@ async function issue(token: string, records: string, host: string): Promise<Cert
     throw new NetworkError("O certificado não foi emitido. O Primos tenta de novo em até uma hora.")
   }
   const certificate = { host, cert, key: key.toString() }
-  writeFileSync(certificateFile + ".part", JSON.stringify(certificate))
+  writeFileSync(certificateFile + ".part", JSON.stringify(certificate), { flush: true })
   renameSync(certificateFile + ".part", certificateFile)
   return certificate
 }

@@ -1,0 +1,349 @@
+// Updates of the built Windows package (npm run package) cut off by a power failure at each step, then the next start.
+// The installer's own code runs, with this file in the place of Windows Services: no administrator, no real service, and
+// program and data folders in a temporary place. tests/updates.ps1 covers real services.
+import assert from "node:assert/strict"
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process"
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { createServer, type Server } from "node:http"
+import type { AddressInfo } from "node:net"
+import { tmpdir } from "node:os"
+import { basename, join } from "node:path"
+import test, { after, before, describe } from "node:test"
+import pg from "pg"
+import { appDirectory, version } from "../server/paths.ts"
+
+const folder = join(appDirectory, "data", "package", version)
+const windows = process.env.SystemRoot ?? "C:\\Windows"
+const root = mkdtempSync(join(tmpdir(), "primos atualiza "))
+const name = "PrimosTeste", old = "0.0.1", good = "0.0.2", broken = "0.0.3"
+/** A key pair for this run only. The owner's release key is never read. */
+const keys = [0, 1].map(() => generateKeyPairSync("rsa", { modulusLength: 2048 }))
+const probe = join("prisma", "migrations", "299912310000_probe")
+const computers: Computer[] = []
+const wait = (ms: number) => new Promise(done => setTimeout(done, ms))
+
+const environment = (): NodeJS.ProcessEnv => ({ SystemRoot: windows, PATH: join(windows, "System32"), TEMP: tmpdir(), TMP: tmpdir(), USERPROFILE: process.env.USERPROFILE, PRIMOS_TEST: "1" })
+const link = (target: string, path: string) => symlinkSync(target, path, "junction")
+
+/** One restaurant PC: its versions, data, services and power. */
+class Computer {
+  readonly place: string
+  readonly home: string
+  registered: string
+  listed = old
+  /** Cuts the power when the installer asks for this. */
+  cutAt?: (verb: string, value: string) => boolean
+  service?: ChildProcess
+  installer?: ChildProcess
+  server!: Server
+  constructor(n: number) {
+    this.place = join(root, "pc " + n, "programas")
+    this.home = join(root, "pc " + n, "dados")
+    for (const each of [old, good, broken]) {
+      const target = this.version(each)
+      mkdirSync(target, { recursive: true })
+      for (const file of ["PrimosService.exe", "UpdateRecovery.exe"]) cpSync(join(root, "comum", each, file), join(target, file))
+      for (const part of ["app", "node", "pgsql"]) link(join(root, "comum", each, part), join(target, part))
+    }
+    cpSync(join(root, "modelo"), this.home, { recursive: true })
+    const config = JSON.parse(readFileSync(join(this.home, "config.json"), "utf8"))
+    writeFileSync(join(this.home, "config.json"), JSON.stringify({ ...config, apiPort: 16100 + n * 10, databasePort: 16105 + n * 10 }))
+    this.registered = this.version(old)
+    computers.push(this)
+  }
+  version(each: string) { return join(this.place, "versions", each) }
+  get address() { return `http://127.0.0.1:${JSON.parse(readFileSync(join(this.home, "config.json"), "utf8")).apiPort}` }
+  get steps() { return join(this.place, "update-steps.txt") }
+  get saved() { return join(this.place, "before-update") }
+
+  async open() {
+    this.server = createServer(async (request, response) => {
+      const url = new URL(request.url!, "http://x"), verb = url.pathname.slice(1), value = url.searchParams.get("value")!
+      if (this.cutAt?.(verb, value)) { this.cutAt = undefined; return void this.powerCut() }
+      if (verb === "register") this.registered = value
+      if (verb === "list") this.listed = value
+      if (verb === "start") this.start()
+      if (verb === "stop") await this.stop()
+      response.end(verb === "installed" ? this.registered : verb === "stopped" && !this.service ? "yes" : "")
+    })
+    await new Promise<void>(done => this.server.listen(0, "127.0.0.1", done))
+    return this
+  }
+  /** Settings the real service would receive from Windows. */
+  extra: NodeJS.ProcessEnv = {}
+  start() {
+    if (this.service) return
+    const child = this.service = spawn(join(this.registered, "PrimosService.exe"), ["console", name, this.home], { env: { ...environment(), ...this.extra }, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] })
+    child.once("exit", () => { if (this.service === child) this.service = undefined })
+  }
+  async stop() {
+    const child = this.service
+    if (!child) return
+    const ended = new Promise(done => child.once("exit", done))
+    child.stdin!.end()
+    await ended
+  }
+  postgres(...args: string[]) { return spawnSync(join(folder, "pgsql", "bin", "pg_ctl.exe"), ["-D", join(this.home, "pg17"), ...args], { stdio: "ignore" }).status }
+  /** Ends every program of this computer at once, with nothing saved. */
+  powerCut() {
+    for (const child of [this.installer, this.service]) if (child) execFileSync(join(windows, "System32", "taskkill.exe"), ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" })
+    if (existsSync(join(this.home, "pg17", "postmaster.pid"))) this.postgres("-m", "immediate", "-w", "stop")
+  }
+  async run(each: string, verb: "install" | "recover") {
+    const { port } = this.server.address() as AddressInfo
+    const child = this.installer = spawn(join(this.version(each), "UpdateRecovery.exe"), [verb, name, this.home],
+      { env: { ...environment(), PRIMOS_TEST_WINDOWS: `http://127.0.0.1:${port}/` }, windowsHide: true })
+    let output = ""
+    child.stdout.setEncoding("utf8").on("data", text => { output += text })
+    const code = await new Promise<number | null>(done => child.once("close", done))
+    this.installer = undefined
+    return { code, output: output.trim() }
+  }
+  /** Windows starts the registered version by itself, and that version asks the helper to look. */
+  async powerBack() {
+    this.start()
+    return this.run(basename(this.registered), "recover")
+  }
+  async health() { return fetch(this.address + "/api/health").then(async response => (await response.json()).version as string, () => "") }
+  async query(sql: string) {
+    const config = JSON.parse(readFileSync(join(this.home, "config.json"), "utf8"))
+    const client = new pg.Client({ host: "127.0.0.1", port: config.databasePort, user: "primos", password: config.databasePassword, database: "primos" })
+    await client.connect()
+    try { return (await client.query(sql)).rows } finally { await client.end() }
+  }
+  /** Runs this version with the restaurant's account and nothing left of the update. */
+  async settled(each: string) {
+    assert.equal(await this.health(), each)
+    assert.equal(basename(this.registered), each)
+    assert.equal(this.listed, each)
+    assert.deepEqual(await this.query('SELECT login FROM "Staff"'), [{ login: "ana" }])
+    assert.equal((await this.query(`SELECT count(*)::int AS n FROM pg_tables WHERE tablename = 'PackageProbe'`))[0].n, each === old ? 0 : 1)
+    assert.equal(existsSync(this.steps), false)
+    assert.equal(existsSync(this.saved), false, "the copy of the data beside the programs is gone")
+  }
+  async close() {
+    this.powerCut()
+    this.server?.closeAllConnections()
+    this.server?.close()
+  }
+}
+/** A published release whose "setup program" is random bytes, so nothing here can be installed. */
+function release(offered: string, key = keys[0]) {
+  const file = `${name}-Setup-${offered}.exe`, setup = randomBytes(300_000)
+  const manifest = Buffer.from(JSON.stringify({ version: offered, file, size: setup.length, sha256: createHash("sha256").update(setup).digest("hex"), notes: "" }))
+  return { file, setup, manifest, signature: sign("sha256", manifest, key.privateKey).toString("base64") }
+}
+let numbers = 0
+const computer = () => new Computer(++numbers).open()
+
+describe("an update cut off by a power failure", { skip: !existsSync(join(folder, "manifest.json")), concurrency: 4, timeout: 400_000 }, () => {
+  before(async () => {
+    const compiler = join(windows, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"), helper = join(root, "UpdateRecovery.exe")
+    execFileSync(compiler, ["/nologo", "/codepage:65001", "/main:UpdateRecovery", "/reference:System.ServiceProcess.dll", "/out:" + helper,
+      join(appDirectory, "installer", "PrimosService.cs"), join(appDirectory, "tests", "update-recovery.cs")], { stdio: ["ignore", "inherit", "inherit"] })
+    for (const each of [old, good, broken]) {
+      const place = join(root, "comum", each), app = join(place, "app")
+      mkdirSync(app, { recursive: true })
+      for (const item of readdirSync(join(folder, "app"))) if (item !== "node_modules") cpSync(join(folder, "app", item), join(app, item), { recursive: true })
+      link(join(folder, "app", "node_modules"), join(app, "node_modules"))
+      for (const part of ["node", "pgsql"]) link(join(folder, part), join(place, part))
+      cpSync(join(folder, "PrimosService.exe"), join(place, "PrimosService.exe"))
+      cpSync(helper, join(place, "UpdateRecovery.exe"))
+      const { n, e } = keys[0].publicKey.export({ format: "jwk" })
+      const base64 = (part = "") => Buffer.from(part, "base64url").toString("base64")
+      writeFileSync(join(place, "release-key.xml"), `<RSAKeyValue><Modulus>${base64(n)}</Modulus><Exponent>${base64(e)}</Exponent></RSAKeyValue>`)
+      writeFileSync(join(app, "package.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(app, "package.json"), "utf8")), version: each }))
+      if (each !== old) {
+        mkdirSync(join(app, probe))
+        writeFileSync(join(app, probe, "migration.sql"), 'CREATE TABLE "PackageProbe" (id int);')
+      }
+      if (each === broken) writeFileSync(join(app, "server", "service.ts"), "process.exit(1)")
+    }
+    // The restaurant's data, made by the old version with its own ports so other tests can run at the same time.
+    const home = join(root, "modelo")
+    mkdirSync(home)
+    writeFileSync(join(home, "config.json"), JSON.stringify({ apiPort: 16100, databasePort: 16105, databasePassword: "a".repeat(64), adminPassword: "b".repeat(64) }))
+    const first = spawn(join(root, "comum", old, "PrimosService.exe"), ["console", name, home], { env: environment(), windowsHide: true, stdio: ["pipe", "ignore", "ignore"] })
+    for (let i = 0; i < 900 && !await fetch("http://127.0.0.1:16100/api/health").then(r => r.ok, () => false); i++) await wait(100)
+    const made = await fetch("http://127.0.0.1:16100/api/setup", { method: "POST", body: JSON.stringify({ login: "ana", secret: "senha de teste" }) })
+    assert.equal(made.status, 201)
+    const ended = new Promise(done => first.once("exit", done))
+    first.stdin.end()
+    await ended
+  })
+  after(async () => {
+    for (const each of computers) await each.close()
+    await wait(500)
+    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
+  })
+
+  test("while the data is being saved: the previous version simply continues", async () => {
+    const pc = await computer()
+    pc.cutAt = verb => verb === "close"
+    await pc.run(good, "install")
+    assert.ok(existsSync(pc.steps))
+    const { code, output } = await pc.powerBack()
+    assert.equal(code, 0)
+    assert.match(output, /interrompida antes de trocar/)
+    for (let i = 0; i < 300 && await pc.health() !== old; i++) await wait(100)
+    await pc.settled(old)
+    assert.equal((await pc.powerBack()).code, 3, "nothing is left to settle")
+  })
+
+  test("before the new version started: it is finished", async () => {
+    const pc = await computer()
+    let changed = false
+    pc.cutAt = verb => { if (verb === "register") changed = true; return changed && verb === "start" }
+    await pc.run(good, "install")
+    assert.equal(basename(pc.registered), good)
+    pc.listed = good // Setup records it.
+    assert.deepEqual(await pc.powerBack(), { code: 0, output: "" })
+    await pc.settled(good)
+  })
+
+  test("with a new version that does not start: the previous one returns with its data", async () => {
+    const pc = await computer()
+    let changed = false
+    pc.cutAt = verb => { if (verb === "register") changed = true; return changed && verb === "start" }
+    await pc.run(broken, "install")
+    pc.listed = broken
+    const { code, output } = await pc.powerBack()
+    assert.equal(code, 0, output)
+    assert.match(output, /0\.0\.1 voltou com os dados de antes/)
+    await pc.settled(old)
+    assert.ok(readdirSync(pc.home).some(item => item.endsWith(".failed")), "the database that did not open is kept")
+  })
+
+  test("while the data is being put back: it is put back, and never replaced by an empty database", async () => {
+    const pc = await computer()
+    pc.cutAt = (verb, value) => verb === "register" && value.endsWith(old)
+    await pc.run(broken, "install")
+    // The moment between the two moves inside that step.
+    assert.match(readFileSync(pc.steps, "utf8"), /returning\n$/)
+    renameSync(join(pc.home, "pg17"), join(pc.home, "pg17.0123456789abcdef0123456789abcdef.failed"))
+    pc.listed = broken
+    const { code, output } = await pc.powerBack()
+    assert.equal(code, 0, output)
+    await pc.settled(old)
+  })
+
+  test("after the data was put back: it is not put back again over newer orders", async () => {
+    const pc = await computer()
+    let back = false
+    pc.cutAt = (verb, value) => { if (verb === "register") back = value.endsWith(old); return back && verb === "start" }
+    await pc.run(broken, "install")
+    assert.equal(basename(pc.registered), old)
+    rmSync(join(pc.saved, "PG_VERSION"))
+    const { code, output } = await pc.powerBack()
+    assert.equal(code, 0, output)
+    await pc.settled(old)
+  })
+
+  test("with the data back but the new version still in place: that version cannot spoil the data", async () => {
+    const pc = await computer()
+    pc.cutAt = (verb, value) => verb === "register" && value.endsWith(old)
+    await pc.run(broken, "install")
+    assert.equal(basename(pc.registered), broken)
+    pc.listed = broken
+    const { code, output } = await pc.powerBack()
+    assert.equal(code, 0, output)
+    await pc.settled(old)
+  })
+
+  test("a setup run by hand settles the interrupted one first", async () => {
+    const pc = await computer()
+    let changed = false
+    pc.cutAt = verb => { if (verb === "register") changed = true; return changed && verb === "start" }
+    await pc.run(broken, "install")
+    const { code, output } = await pc.run(good, "install")
+    assert.equal(code, 0, output)
+    await pc.settled(good)
+    assert.match(readFileSync(join(pc.place, "Primos.url"), "utf8"), new RegExp(pc.address))
+  })
+
+  test("the helper installs only what the release key signed, unchanged", async () => {
+    const check = (files: ReturnType<typeof release>, change = (_place: string) => {}) => {
+      const place = mkdtempSync(join(root, "versao "))
+      writeFileSync(join(place, files.file), files.setup)
+      writeFileSync(join(place, "latest.json"), files.manifest)
+      writeFileSync(join(place, "latest.sig"), files.signature + "\n")
+      change(place)
+      const { status, stdout, stderr } = spawnSync(join(root, "comum", old, "PrimosService.exe"), ["verify", place], { encoding: "utf8", windowsHide: true })
+      return status === 0 ? stdout.trim() : "refused: " + stderr.trim()
+    }
+    assert.equal(check(release(good)), good)
+    assert.match(check(release(good, keys[1])), /refused: Assinatura/, "another key")
+    const files = release(good)
+    assert.match(check({ ...files, manifest: Buffer.from(files.manifest.toString().replace(good, "9.9.9")) }), /refused: Assinatura/)
+    assert.match(check({ ...files, setup: Buffer.concat([files.setup, Buffer.from("x")]) }), /refused: O arquivo baixado/)
+    assert.match(check({ ...files, signature: "" }), /refused/)
+    assert.match(check(files, place => rmSync(join(place, "latest.sig"))), /refused/)
+    assert.match(check(files, place => rmSync(join(place, files.file))), /refused/)
+  })
+
+  test("a download that breaks, changes or is badly signed installs nothing and can be tried again", async () => {
+    const pc = await computer()
+    let files = release(good), cut = false
+    const site = createServer((request, response) => {
+      const asked = request.url!.slice(1)
+      if (asked === "latest.json") return void response.end(files.manifest)
+      if (asked === "latest.sig") return void response.end(files.signature)
+      if (asked !== files.file) return void response.writeHead(404).end()
+      response.writeHead(200, { "content-length": files.setup.length })
+      if (cut) response.write(files.setup.subarray(0, 100_000), () => setTimeout(() => response.destroy(), 100))
+      else response.end(files.setup)
+    })
+    await new Promise<void>(done => site.listen(0, "127.0.0.1", done))
+    // No service of this name exists here, so the last step has nothing to start.
+    pc.extra = { PRIMOS_SERVICE: "PrimosTesteSemServico", PRIMOS_UPDATE_URL: `http://127.0.0.1:${(site.address() as AddressInfo).port}/` }
+    try {
+      pc.start()
+      for (let i = 0; i < 300 && await pc.health() !== old; i++) await wait(100)
+      const login = await (await fetch(pc.address + "/api/session", { method: "POST", body: JSON.stringify({ login: "ana", secret: "senha de teste" }) })).json()
+      const headers = { authorization: "Bearer " + login.deviceToken, "x-staff-session": login.token }
+      const call = async (path: string, body?: object) => {
+        const response = await fetch(pc.address + "/api/data/update" + path, { method: path || body ? "POST" : "GET", headers, body: body && JSON.stringify(body) })
+        return { status: response.status, ...await response.json() }
+      }
+      const attempt = async () => {
+        assert.equal((await call("/check")).available.version, good)
+        assert.equal((await call("", { version: good })).status, 200)
+        for (let i = 0; i < 100 && (await call("")).phase !== "idle"; i++) await wait(100)
+        assert.equal(existsSync(join(pc.home, "updates")), false, "nothing is left for the helper")
+        return (await call("")).problem
+      }
+      cut = true
+      assert.match(await attempt(), /download falhou/)
+      cut = false
+      const whole = files
+      files = { ...files, setup: Buffer.from(files.setup).fill(0, 0, 10) }
+      assert.match(await attempt(), /não confere/)
+      files = whole
+      assert.match(await attempt(), /iniciar a instalação/, "a good download goes as far as the helper")
+      files = release("0.0.9", keys[1])
+      const refused = await call("/check")
+      assert.deepEqual([refused.status, /assinatura/.test(refused.error)], [409, true])
+      assert.equal(await pc.health(), old)
+    } finally { site.closeAllConnections(); site.close() }
+  })
+
+  test("a database left open by a crash is closed before its files are copied", async () => {
+    const pc = await computer()
+    pc.start()
+    for (let i = 0; i < 300 && await pc.health() !== old; i++) await wait(100)
+    await pc.query('CREATE TABLE "Late" (id int)')
+    // The launcher and server die; PostgreSQL stays.
+    execFileSync(join(windows, "System32", "taskkill.exe"), ["/PID", String(pc.service!.pid), "/T", "/F"], { stdio: "ignore" })
+    while (pc.service) await wait(50)
+    if (pc.postgres("status") !== 0) assert.equal(pc.postgres("-w", "-l", join(pc.home, "x.log"), "-o", "-p " + new URL(pc.address).port.replace(/0$/, "5"), "start"), 0)
+    let open: number | null = null
+    pc.cutAt = verb => { if (verb === "close") open = pc.postgres("status"); return false }
+    const { code, output } = await pc.run(broken, "install")
+    assert.equal(code, 1)
+    assert.match(output, /0\.0\.1 voltou/)
+    assert.equal(open, 3, "PostgreSQL was closed before the copy")
+    await pc.settled(old)
+    assert.equal((await pc.query('SELECT count(*)::int AS n FROM "Late"'))[0].n, 0, "the last changes came back too")
+  })
+})

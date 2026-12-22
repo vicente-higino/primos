@@ -21,7 +21,7 @@ function readKey() {
 
 function createKey() {
   mkdirSync(dirname(keyFile), { recursive: true })
-  try { writeFileSync(keyFile, randomBytes(32), { flag: "wx", mode: 0o600 }) }
+  try { writeFileSync(keyFile, randomBytes(32), { flag: "wx", mode: 0o600, flush: true }) }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error }
   return readKey()
 }

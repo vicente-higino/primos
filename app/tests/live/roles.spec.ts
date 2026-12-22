@@ -70,7 +70,7 @@ test.describe("roles, approvals and sessions", () => {
     return (await management(page, headers)).roles.find(role => role.name === name)!
   }
   async function newOrder(page: Page, headers: Headers, customer: string): Promise<{ id: string; number: string }> {
-    const response = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), customer, menuVersion: await menuVersion(page, headers) } })
+    const response = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), lines: session.draft.lines.map(line => ({ ...line, id: randomUUID() })), customer, menuVersion: await menuVersion(page, headers) } })
     expect(response.status(), await response.text()).toBe(201)
     return response.json()
   }
