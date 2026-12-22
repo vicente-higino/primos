@@ -38,13 +38,13 @@ test("settlement days skip weekends and bank holidays only when asked", () => {
 })
 
 test("a method must accept both the channel and the kind of order", () => {
-  const [cash, pix, card] = defaultPayments.methods
-  const config = { ...defaultPayments, methods: [cash, { ...pix, phone: false }, { ...card, delivery: false, roleIds: [7] }] }
+  const [cash, pix, credit] = defaultPayments.methods
+  const config = { ...defaultPayments, methods: [cash, { ...pix, phone: false }, { ...credit, delivery: false, roleIds: [7] }] }
   const ids = (source: "Counter" | "Phone" | "WhatsApp", orderType: "Pickup" | "Delivery", role?: { id: number; system?: boolean }) =>
     choices(config, { source, orderType }, role).map(m => m.id)
-  assert.deepEqual(ids("Phone", "Pickup"), ["cash", "card"])
+  assert.deepEqual(ids("Phone", "Pickup"), ["cash", "credit"])
   assert.deepEqual(ids("WhatsApp", "Delivery"), ["cash", "pix"])
   assert.deepEqual(ids("Counter", "Pickup", { id: 2 }), ["cash", "pix"])
-  assert.deepEqual(ids("Counter", "Pickup", { id: 2, system: true }), ["cash", "pix", "card"])
+  assert.deepEqual(ids("Counter", "Pickup", { id: 2, system: true }), ["cash", "pix", "credit"])
   assert.equal(fits({ ...cash, counter: false }, { source: "Counter", orderType: "Pickup" }), false)
 })

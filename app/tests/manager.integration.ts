@@ -32,7 +32,7 @@ test("daily sales use the local receipt day, ignore reversals and retain centavo
         (1, 'cash', 1.25, ${midnight}), (2, 'pix', 8, ${midnight}::timestamptz - interval '1 ms')`
       assert.deepEqual(await dailySales(tx), {
         day: empty.day, total: 18.75,
-        sales: { cash: { name: "Dinheiro", amount: 8.70, count: 1 }, pix: { name: "Pix", amount: 10.05, count: 2 }, card: { name: "Cartão", amount: 0, count: 0 } },
+        sales: { cash: { name: "Dinheiro", amount: 8.70, count: 1 }, pix: { name: "Pix", amount: 10.05, count: 2 }, credit: { name: "Crédito", amount: 0, count: 0 }, debit: { name: "Débito", amount: 0, count: 0 } },
       })
       await tx.$executeRaw`ALTER TABLE pg_temp."Payment" ADD COLUMN "orderId" text DEFAULT 'one'`
       await tx.$executeRaw`CREATE TEMP TABLE "StockMovement" (

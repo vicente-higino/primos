@@ -278,8 +278,6 @@ export default function PaymentsPanel({ online, refresh }: { online: boolean; re
     ids.splice(index + by, 0, ...ids.splice(index, 1))
     void run({ action: "orderMethods", ids })
   }
-  const stateOf = (id: string) => methods.find(m => m.id === id)?.state
-  const canSplit = stateOf("card") === "active" && stateOf("credit") === "inactive" && stateOf("debit") === "inactive"
   const feeOfMethod = (m: MethodSettings) => { const rule = fees && external(m.category) && ruleInForce(fees, m.id, null, today); return rule ? ruleText(rule) : fees && external(m.category) && "Taxa não cadastrada" }
   const accountName = (id: string | null) => accounts.find(a => a.id === id)?.name
   const methodRow = (m: MethodSettings, index?: number) => <Row key={m.id} name={m.name} title={<><PaymentIcon name={m.icon} />{m.name}</>} state={m.state} disabled={disabled}
@@ -318,7 +316,6 @@ export default function PaymentsPanel({ online, refresh }: { online: boolean; re
     {failed && <Notice severity="error">Falha ao atualizar. A lista pode estar desatualizada.</Notice>}
     {error && !editing && <Notice severity="error">{error}</Notice>}
     {tab === "methods" && <>
-      {canSplit && <Notice severity="info" action={<Button disabled={disabled} onClick={() => void run({ action: "splitCards" })}>Separar agora</Button>}>Cartão não separa crédito e débito. Separar ativa Crédito e Débito e desativa Cartão.</Notice>}
       {list(methods, "Formas em uso", methodRow, "Nenhuma forma cadastrada.", true)}
     </>}
     {tab === "terminals" && list(terminals, "Maquininhas", terminalRow, "Nenhuma maquininha cadastrada. O cadastro só identifica por onde o dinheiro entrou, sem conexão com a operadora.")}

@@ -4,9 +4,9 @@ How to set up payment methods, machines, fees, Fiado and Cortesia, and how the m
 
 ## After updating
 
-Dinheiro, Pix and Cartão keep working as before, on every screen. Crédito, Débito and Fiado exist but are off, and so are Cortesias. No fee is set. Earlier receipts keep their method. Cartão receipts are never guessed to be credit or debit, and their fees stay unknown.
+Dinheiro and Pix keep working as before. **Crédito** and **Débito** take the place of Cartão on every screen. Fiado and Cortesias are off, and no fee is set. Earlier receipts keep their method. Cartão receipts are never guessed to be credit or debit, and their fees stay unknown.
 
-To tell credit and debit apart, open **Gestão → Pagamentos** and tap **Separar agora**. It turns on Crédito and Débito and turns off Cartão in one step.
+Deliveries already agreed in Cartão can still be settled in it. An order not paid yet that expected Cartão asks for another method. To go back, activate Cartão in **Gestão → Pagamentos**.
 
 ## Payment methods
 
@@ -91,7 +91,7 @@ Staff without **Operar todos os caixas** never receive the expected cash or cash
 
 ## For developers
 
-- `PaymentMethod` replaced the `Method` and `Collection` enums in migration `202612220040_payment_methods`. The IDs `cash`, `pix` and `card` did not change, so orders, drafts and older copies stay valid. Restoring an older copy runs the migration. Partial imports never bring payment settings, debts or accounts.
+- `PaymentMethod` replaced the `Method` and `Collection` enums in migration `202612220040_payment_methods`, and `202612220041_split_cards` turns on Crédito and Débito in place of Cartão unless a manager already chose. The IDs `cash`, `pix` and `card` did not change, so orders, drafts and older copies stay valid. Restoring an older copy runs the migration. Partial imports never bring payment settings, debts or accounts.
 - `app/src/payments.ts` holds categories, availability, fee and calendar rules for both sides. `app/server/payments/record.ts` is the only place that creates or reverses payments. It checks the settings in force under a lock and copies them into the payment.
 - `PaymentFee` and `CreditEntry` are append-only. Receivables are derived from payments. A unique index stops a payment being reconciled twice.
 - `app/server/payments/provider.ts` defines the boundary for a future Pix, terminal, TEF or voucher provider: charge, find by key, cancel, refund, signed notice and deposits. Only the in-memory simulator implements it, for tests. No route uses either.

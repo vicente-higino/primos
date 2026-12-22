@@ -22,7 +22,6 @@ test("split payments, fees, provider deposits and closing", { skip: !isolated },
   const receivables = async (view = "today") => (await call<ReceivablePage>("GET", "payments/receivables?view=" + view, boss)).data
   const settle = (body: Record<string, unknown>) => call("POST", "payments/settlements", boss, { requestId: randomUUID(), ...body })
   try {
-    await set({ action: "splitCards" })
     await set({ action: "addFee", methodId: "credit", terminalId: null, effectiveFrom: today, rule: rule("10", true) })
     await set({ action: "addFee", methodId: "debit", terminalId: null, effectiveFrom: today, rule: rule("1,5") })
     await t.test("parts are recorded one by one until the total, each with its own fee", async () => {

@@ -42,7 +42,8 @@ const initial = (id: string, name: string, icon: string, category: Category): Me
   ({ ...everywhere, id, name, receiptName: name, icon, category, active: true, version: 0, pickTerminal: false, confirm: false, roleIds: [], terminals: [] })
 /** The migration's starting point, for screens that have no snapshot yet. */
 export const defaultPayments: PaymentConfig = { version: 0, courtesies: false, methods: [
-  initial("cash", "Dinheiro", "cash", "cash"), initial("pix", "Pix", "pix", "pix"), initial("card", "Cartão", "card", "card")] }
+  initial("cash", "Dinheiro", "cash", "cash"), initial("pix", "Pix", "pix", "pix"), 
+  initial("credit", "Crédito", "card", "credit"), initial("debit", "Débito", "card", "debit"), { ...initial("card", "Cartão", "card", "card"), active: false }] }
 
 export const cashMethod = "cash"
 export const creditMethod = "fiado"
@@ -162,7 +163,6 @@ export type PaymentCommand =
   | { action: "methodState"; id: string; version: number; state: State }
   | { action: "duplicateMethod"; id: string; name: string }
   | { action: "orderMethods"; ids: string[] }
-  | { action: "splitCards" }
   | { action: "saveTerminal"; id?: string; version?: number; fields: Pick<TerminalSettings, "name" | "provider" | "identifier" | "notes" | "accountId" | "methodIds"> }
   | { action: "terminalState"; id: string; version: number; state: State }
   | { action: "saveAccount"; id?: string; version?: number; fields: Pick<AccountSettings, "name" | "institution" | "notes"> }

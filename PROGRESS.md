@@ -40,7 +40,7 @@ Known limits: the version installed now has none of this, so the first update to
 
 ## Configurable payments, unreleased
 
-Built 2026-12-22 (owner request). [Guide, rules and limits](docs/payments.md). Migration `202612220040_payment_methods` runs on the next update. Dinheiro, Pix and Cartão stay as they are. Crédito, Débito, Fiado and Cortesia are off, and no fee is set.
+Built 2026-12-22 (owner request). [Guide, rules and limits](docs/payments.md). Two migrations run on the next update. Crédito and Débito replace Cartão at checkout (owner decision, 2026-12-22); Cartão stays off for old receipts and deliveries already agreed. Fiado and Cortesia are off, and no fee is set.
 
 | Taps from the Caixa's list | Before | After |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ Built 2026-12-22 (owner request). [Guide, rules and limits](docs/payments.md). M
 
 Counted by `payment-taps.spec.ts` on 0.8.0 and on this version, with mouse and emulated touch. The last tap of closing was read from the screen, not performed. A machine choice adds one tap only when several machines differ in fee or account.
 
-Owner decisions waiting: when to separate Crédito and Débito; the real fees, machines and accounts; whether to use Fiado (limits, days, who manages it) and Cortesia (who approves). Provider connections stay deferred.
+Owner decisions waiting: the real fees, machines and accounts; whether to use Fiado (limits, days, who manages it) and Cortesia (who approves). Provider connections stay deferred.
 
 ## Next: move the restaurant to the installed version
 
@@ -143,6 +143,7 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 
 Newest first. Move older entries to the archive.
 
+- 2026-12-22 — The update itself turns on Crédito and Débito and turns off Cartão. The **Separar agora** button is gone (owner request).
 - 2026-12-22 — Payment methods, machines, accounts, fees, split payments, deposit checking, Fiado and Cortesia, all edited in **Gestão → Pagamentos** (owner request). The three fixed methods became rows with the same IDs. Fixed on the way: the expected cash of an open shift was only hidden on screen and still reached staff who count blind.
 - 2026-12-22 — Novo pedido has **Combinações** above Mais pedidos: one tap adds several existing products or combos with their choices and notes (owner request). Owner decisions: pins plus automatic suggestions, one or more items each, no starter pins, and whoever edits the menu manages them. Up to 6 cards; suggestions need 5 exact orders in 30 days and take at most 3 of the free places. Prices are never stored, and what is out is named on the card and in the order. Migration `202612220030_menu_shortcuts`. Also fixed: Cashier and Delivery terminals were refused the Mais pedidos list. Taps from opening to **Adicionar à fila**, by hand → with a card, with every product already on the first page: burger with two changes, fries and a can 8 → 3 (phone 10 → 3); combo without onion 6 → 3; whole pizza 4 → 3. Typing the burger's note is not counted. Limits: a new pin reaches other screens after they close Novo pedido or reload, corrections and Pedido guiado do not offer cards, and six long cards push Mais pedidos down on a phone. The restaurant database had 52 valid orders on 2026-12-22, so suggestions should start empty. Checked with desktop mouse, emulated touch and simulated print jobs, not on physical devices or a printer. Not released.
 - 2026-12-22 — A pizza's drink shows as "1× Guaraná · Com Pizza …" at any station, on kitchen screens and on paper (owner request). Before, only the original Pizza and Bebidas stations did. `pizzaSide` in `app/src/kitchen.ts` reads the accepted order line, so renamed, created, multiple and archived stations work and earlier orders keep their routing; no migration. Instructions such as "Sem gelo" stay on the short line, and removing an ingredient from an option now tells the station that makes it instead of the product's main one. Novo pedido no longer looks for a group named Refrigerante. Checked with `tests/pizza-drinks.integration.ts`, the neighbouring order and print suites, all browser fixtures and the live order, packing and station flows, with desktop mouse and emulated touch. No physical printer or kitchen tablet. Not released.

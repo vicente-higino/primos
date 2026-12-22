@@ -60,7 +60,17 @@ test("the three fixed methods become rows without changing any recorded money", 
     const payments = await rows(`SELECT method, category::text, "methodName", num_nonnulls(fee, net, "feePercent", "feeFixed", "settlesOn", "terminalId", "accountId") AS known FROM "Payment" ORDER BY id`)
     assert.deepEqual([...new Set(payments.map(p => [p.method, p.category, p.methodName, p.known].join()))].sort(),
       ["card,card,Cartão,0", "cash,cash,Dinheiro,0", "pix,pix,Pix,0"])
-    assert.deepEqual((await rows(`SELECT id FROM "PaymentMethod" WHERE active ORDER BY position`)).map(m => m.id), ["cash", "pix", "card"])
+    const active = async () => (await rows(`SELECT id FROM "PaymentMethod" WHERE active ORDER BY position`)).map(m => m.id)
+    assert.deepEqual(await active(), ["cash", "pix", "card"])
+    // Credit and debit replace Cartão, unless a manager already decided. Recorded money does not move.
+    const split = "202612220041_split_cards"
+    await client.query(`UPDATE "PaymentMethod" SET active = true, version = 1 WHERE id = 'credit'`)
+    await apply(split)
+    assert.deepEqual(await active(), ["cash", "pix", "credit", "card"])
+    await client.query(`UPDATE "PaymentMethod" SET active = false, version = 0 WHERE id = 'credit'`)
+    await apply(split)
+    assert.deepEqual(await active(), ["cash", "pix", "credit", "debit"])
+    assert.deepEqual(await read(), before)
     assert.equal((await rows(`SELECT count(*)::int AS n FROM "PaymentFee"`))[0].n, 0)
 
     // The rules hold in the database, whatever the server sends.

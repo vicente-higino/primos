@@ -14,13 +14,13 @@ test("payment settings", { skip: !isolated }, async t => {
   const method = async (id: string) => (await read()).methods.find(m => m.id === id)!
   const live = async (headers = boss) => (await call<{ payments?: PaymentConfig }>("GET", "queue", headers)).data.payments!
   try {
-    await t.test("starts as before: Dinheiro, Pix and Cartão in use, everything else waiting", async () => {
+    await t.test("starts with Dinheiro, Pix, Crédito and Débito in use, everything else waiting", async () => {
       const start = await read()
-      assert.deepEqual(start.methods.map(m => [m.name, m.state]), [["Dinheiro", "active"], ["Pix", "active"], ["Crédito", "inactive"], ["Débito", "inactive"], ["Cartão", "active"], ["Fiado", "inactive"]])
+      assert.deepEqual(start.methods.map(m => [m.name, m.state]), [["Dinheiro", "active"], ["Pix", "active"], ["Crédito", "active"], ["Débito", "active"], ["Cartão", "inactive"], ["Fiado", "inactive"]])
       assert.equal(start.courtesies, false)
       assert.deepEqual(start.fees, [])
       const order = await place()
-      for (const id of ["credit", "fiado", "unknown"]) assert.equal((await pay(order, id)).status, 409, id)
+      for (const id of ["card", "fiado", "unknown"]) assert.equal((await pay(order, id)).status, 409, id)
     })
     let vale = ""
     await t.test("creates, edits, copies, orders, archives and restores", async () => {
@@ -79,7 +79,6 @@ test("payment settings", { skip: !isolated }, async t => {
     await t.test("terminals: the only one is taken, several must be chosen when it matters", async () => {
       const [stone, inter] = [await set({ action: "saveAccount", fields: { name: "Conta A", institution: "Banco Teste", notes: "" } }), await set({ action: "saveAccount", fields: { name: "Conta B", institution: "", notes: "" } })].map(r => r.id!)
       const terminal = async (name: string, accountId: string | null, methodIds = ["credit", "debit"]) => (await set({ action: "saveTerminal", fields: { name, provider: "Teste", identifier: "", notes: "", accountId, methodIds } })).id!
-      await set({ action: "splitCards" })
       assert.deepEqual((await live()).methods.filter(m => m.active).map(m => m.id).sort(), ["cash", "credit", "debit", "pix", vale].sort())
       const one = await terminal("Stone 01", stone)
       const single = await place()

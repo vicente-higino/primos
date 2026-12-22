@@ -152,7 +152,8 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
     })
 
     await t.test("an older copy is migrated, and one that cannot be migrated leaves the data as it was", async () => {
-      const last = readdirSync("prisma/migrations").filter(name => /^\d/.test(name)).sort().at(-1)!
+      // One that creates tables, so it cannot run twice.
+      const last = "202612220040_payment_methods"
       const undo = `DELETE FROM "_prisma_migrations" WHERE migration_name = '${last}'`
       const [saved] = await db.$queryRaw<object[]>`SELECT row_to_json(m) AS row FROM "_prisma_migrations" m WHERE migration_name = ${last}`
       // Recorded as missing while its tables exist, so applying it again fails.
@@ -219,7 +220,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await reply(await restore(older.name), 200)
       assert.equal(await db.station.count(), 6, "the missing table was created")
       assert.deepEqual(await money(), paid, "the copy's payments keep their methods and totals")
-      assert.deepEqual((await db.paymentMethod.findMany({ where: { active: true }, orderBy: { position: "asc" } })).map(m => m.id), ["cash", "pix", "card"])
+      assert.deepEqual((await db.paymentMethod.findMany({ where: { active: true }, orderBy: { position: "asc" } })).map(m => m.id), ["cash", "pix", "credit", "debit"])
       staff = await login(manager.login, secret, device)
     })
 

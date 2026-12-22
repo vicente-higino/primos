@@ -49,7 +49,7 @@ test("orders paid when placed: receipt in the open shift, cash rules, rollback a
     // Cash needs the drawer's operator or all-shift access; Pix does not.
     const attendant = accessFrom((await db.role.findUniqueOrThrow({ where: { id: await roleByName("Atendente") } })).permissions as Permission[])
     await assert.rejects(saveOrder(await order({ payment: { method: "cash", tendered: "" } }), { ...audit, actor: "outra" }, false, attendant), /outro operador/)
-    const byAttendant = await saveOrder(await order({ payment: { method: "card", tendered: "" } }), audit, false, attendant)
+    const byAttendant = await saveOrder(await order({ payment: { method: "credit", tendered: "" } }), audit, false, attendant)
     assert.equal(byAttendant.paid, true)
 
     // A paid delivery can leave without passing through Caixa again, and cannot be paid twice.

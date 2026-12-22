@@ -61,7 +61,7 @@ test("guided review, confirmation and staff acceptance are separate and versione
 
   const profile = await saveCustomer({ name: "Ana", phone: "11900000101",
     addresses: [{ label: "Casa", address: "Rua de Teste, 20", reference: "" }] }, audit.actor)
-  const delivery = { ...cart, customerVersion: profile.version, type: "Delivery", method: "card",
+  const delivery = { ...cart, customerVersion: profile.version, type: "Delivery", method: "credit",
     address: "Rua de Teste, 20", savedLabel: "Casa" }
   await step("review", { ...delivery, address: "Outra rua" }, 409)
   await step("review", delivery)
@@ -98,6 +98,6 @@ test("guided review, confirmation and staff acceptance are separate and versione
   await step("accept")
   const saved = await db.order.findFirstOrThrow({ where: { customerId: profile.id }, include: { delivery: true } })
   assert.equal(saved.delivery?.fee.toNumber(), 8)
-  assert.equal(saved.delivery?.collection, "card")
+  assert.equal(saved.delivery?.collection, "credit")
   assert.equal(saved.total.toNumber(), draft.total + 8)
 })

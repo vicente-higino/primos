@@ -67,7 +67,7 @@ test("packing only joins orders with two or more stations", { skip: !isolated },
     // A single-station delivery leaves once the station is done, not before.
     const input = await sale()
     const trip = await saveOrder({ ...input, total: input.total + 5, orderType: "Delivery", delivery: {
-      phone: "21977770001", address: "Rua Fictícia, 10", reference: "", fee: "5", minutes: 30, collection: "card", tendered: "" } }, audit, false)
+      phone: "21977770001", address: "Rua Fictícia, 10", reference: "", fee: "5", minutes: 30, collection: "credit", tendered: "" } }, audit, false)
     await manageCourier({ action: "add", name: "Teste" }, audit)
     const courier = await db.courier.findFirstOrThrow({ where: { name: "Teste" } })
     const step = async (action: string) => dispatch({ orderId: trip.id, action, courierId: courier.id,

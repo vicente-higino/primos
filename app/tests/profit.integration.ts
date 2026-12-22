@@ -74,7 +74,7 @@ test("product contribution keeps sale prices and costs, and flags what it cannot
     // 3. An addition after the price change keeps the old burger price; the new drink has no cost on record.
     const addition = await withDrink()
     await correct(old.id, { action: "edit" }, { ...addition, total: old.total + drinkPrice / 100 })
-    await recordCash({ action: "pay", shiftId: 1, method: "card", orderId: old.id, revision: 1, expectedDueCents: drinkPrice }, manager, audit.deviceId)
+    await recordCash({ action: "pay", shiftId: 1, method: "credit", orderId: old.id, revision: 1, expectedDueCents: drinkPrice }, manager, audit.deviceId)
     await cook(old.id, 1); await finish(old.id, 1); await date(old.id, "2025-03-02")
     const added = await one("2025-03-02")
     assert.equal(added.burger!.gross + added.drink!.gross, price + drinkPrice)

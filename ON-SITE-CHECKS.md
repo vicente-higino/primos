@@ -72,8 +72,8 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 
 ## Payments
 
-- [ ] After updating, take one real payment in each of Dinheiro, Pix and Cartão before changing any setting.
-- [ ] Decide on Crédito and Débito, then tap **Separar agora** with the team warned. Check the buttons on the cashier screen, a phone and a Delivery screen.
+- [ ] After updating, take one real payment in each of Dinheiro, Pix, Crédito and Débito before changing any setting.
+- [ ] Tell the team that Crédito and Débito replace Cartão. Check the buttons on the cashier screen, a phone and a Delivery screen.
 - [ ] Register each real machine and account, and copy the fees from the contract. Compare one day's **Repasses** with the provider's statement.
 - [ ] Split a real bill between cash and a card, and check the closing count.
 - [ ] Print a receipt with a machine name, a Fiado payment and the closing slip on the real printer.

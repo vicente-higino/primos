@@ -44,7 +44,7 @@ test("paid additions reopen only outstanding work and collect each difference on
     assert.deepEqual(revised.stationTasks.map(t => t.station), ["Grill"])
     await prepare(1)
     assert.ok("error" in await changeOrder(orderId, { status: "completed" }, audit, 1))
-    await assert.rejects(pay(1, "card", unit * 2))
+    await assert.rejects(pay(1, "credit", unit * 2))
     await assert.rejects(pay(1, "cash", unit, "0,01"))
     const race = await Promise.allSettled([pay(1, "cash", unit, "100"), pay(1, "cash", unit, "100")])
     assert.equal(race.filter(r => r.status === "fulfilled").length, 1)
@@ -52,7 +52,7 @@ test("paid additions reopen only outstanding work and collect each difference on
     assert.equal((await get()).paid, true)
     assert.equal((await drawer(manager))!.expected, 100 + unit)
     await edit(3)
-    await pay(2, "card", unit)
+    await pay(2, "credit", unit)
     await prepare(2)
     assert.ok("order" in await changeOrder(orderId, { status: "completed" }, audit, 2))
     const done = await get()
@@ -63,7 +63,7 @@ test("paid additions reopen only outstanding work and collect each difference on
       deliveryVersion: null, paymentId: done.receipt!.id, shiftId: 1, confirmed: true, amount: (unit + 1).toFixed(2) }
     await assert.rejects(correctOrder(refund, audit, true))
     await correctOrder({ ...refund, paymentIds: done.receipt!.parts!.map(p => p.id) }, audit, true)
-    assert.deepEqual((await drawer(manager))!.totals, { card: 0, cash: unit - 1, pix: unit })
+    assert.deepEqual((await drawer(manager))!.totals, { credit: 0, debit: 0, cash: unit - 1, pix: unit })
     assert.equal((await dailySales()).total, unit * 2 - 1)
     assert.equal((await get()).receipt!.remaining, unit * 2 - 1)
 
@@ -97,10 +97,10 @@ test("paid additions reopen only outstanding work and collect each difference on
       // Embalagem now gathers two stations, so it also checks the burger the grill had packed alone.
       assert.deepEqual(ticket.lines.map(l => l.name), station === "Packing" ? [second.lines[0].name, drink.name] : [drink.name])
     }
-    const collect = { action: "pay", shiftId: 2, method: "card", orderId: secondId, revision: 1, expectedDueCents: Math.round(extra * 100) }
+    const collect = { action: "pay", shiftId: 2, method: "credit", orderId: secondId, revision: 1, expectedDueCents: Math.round(extra * 100) }
     await recordCash(collect, manager, audit.deviceId)
     const supplemental = (await secondOrder()).receipt!
-    assert.equal((await drawer(manager))!.totals.card, extra)
+    assert.equal((await drawer(manager))!.totals.credit, extra)
     await recordCash({ action: "reverse", paymentId: supplemental.id, shiftId: 2, completed: false,
       correctionCount: 0, reason: "Corrigir cartão" }, manager, audit.deviceId)
     assert.equal(amountDue(await secondOrder()), extra)
@@ -127,7 +127,7 @@ test("paid additions reopen only outstanding work and collect each difference on
       version: (await db.delivery.findUniqueOrThrow({ where: { orderId: id } })).version }, audit)
     await step("assign")
     await assert.rejects(step("depart"), /pagamento/)
-    await recordCash({ action: "pay", shiftId: 2, method: "card", orderId: id, revision: 1,
+    await recordCash({ action: "pay", shiftId: 2, method: "credit", orderId: id, revision: 1,
       expectedDueCents: Math.round(doubled.total * 50) }, manager, audit.deviceId)
     await step("depart")
   } finally { await db.$disconnect() }

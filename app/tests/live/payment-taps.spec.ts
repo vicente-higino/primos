@@ -39,10 +39,8 @@ test("everyday payments stay a few taps away", async ({ page, hasTouch }, info) 
   for (const [name, order] of [["Crédito", credit], ["Débito", debit]] as const) await measure(name, 3, async () => {
     await tap(row(order.number))
     await expect(button(dialog, "Pix")).toBeVisible()
-    // Until a manager separates them, both are Cartão.
-    const method = await button(dialog, name).count() ? name : "Cartão"
-    await tap(button(dialog, method))
-    await tap(button(dialog, new RegExp("^Registrar " + method)))
+    await tap(button(dialog, name))
+    await tap(button(dialog, new RegExp("^Registrar " + name)))
     await recorded("#" + order.number)
   })
   await tap(row(split.number))
@@ -58,7 +56,7 @@ test("everyday payments stay a few taps away", async ({ page, hasTouch }, info) 
   await measure("Corrigir forma", 4, async () => {
     await tap(page.getByRole("button", { name: new RegExp(`^#${pix.number} · Pix`) }).last())
     await tap(button(dialog, "Corrigir forma de pagamento"))
-    await tap(dialog.getByRole("button", { name: /^(Cartão|Crédito)$/ }).first())
+    await tap(dialog.getByRole("button", { name: "Crédito", exact: true }))
     await dialog.getByLabel("Motivo").fill("Era cartão")
     await tap(button(dialog, "Confirmar correção"))
     await recorded("Pagamento corrigido")

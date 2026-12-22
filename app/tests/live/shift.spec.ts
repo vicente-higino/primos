@@ -62,7 +62,7 @@ test("24 orders from opening float through courier settlement and counted close"
   }
   expect(new Set(orders.map(o => o.number)).size).toBe(24)
   await expect(phone.getByText("Turno simulado 23").first()).toBeVisible()
-  const totals = { cash: 0, pix: 0, card: 0 }
+  const totals = { cash: 0, pix: 0, credit: 0 }
   const deliveries = []
   for (const [i, order] of orders.entries()) {
     const { id: orderId, total } = order
@@ -94,7 +94,7 @@ test("24 orders from opening float through courier settlement and counted close"
       } else await Promise.all(stations.map(advance))
       if (order.stationTasks.some(task => task.station === "Packing")) await advance("Packing")
     }
-    const pay = { action: "pay", shiftId: 1, orderId, method: (["pix", "cash", "card"] as const)[i % 3],
+    const pay = { action: "pay", shiftId: 1, orderId, method: (["pix", "cash", "credit"] as const)[i % 3],
       ...(i % 3 === 1 && { tendered: "500" }) }
     if (i === 0) {
       expect((await request(stationPath("Packing"), { status: "preparing", revision: 0 })).status()).toBeGreaterThanOrEqual(400)
@@ -128,13 +128,13 @@ test("24 orders from opening float through courier settlement and counted close"
         lines: drafts[i].lines.map(line => ({ ...line, quantity: 2 })) } })
       await prep(1)
       expect((await request("orders/" + orderId + "/status", { status: "completed", revision: 1 })).ok()).toBe(false)
-      await api("cash", { ...pay, revision: 1, expectedDueCents: Math.round(total * 100), method: "card" })
-      totals.card += Math.round(total * 100)
+      await api("cash", { ...pay, revision: 1, expectedDueCents: Math.round(total * 100), method: "credit" })
+      totals.credit += Math.round(total * 100)
     }
     await api("orders/" + orderId + "/status", { status: "completed", revision: i === 0 ? 1 : 0 })
     if (i === 2) {
       await api("corrections", { ...await correction(), action: "refund", amount: "1.50" })
-      totals.card -= 150
+      totals.credit -= 150
     }
   }
   await api("cash", { action: "settle", courierId, shiftId: 1, orders: deliveries })
@@ -142,7 +142,7 @@ test("24 orders from opening float through courier settlement and counted close"
   const finished = snapshot.orders.filter(row => orders.some(o => o.id === row.id))
   expect(finished.filter(o => o.status === "completed")).toHaveLength(23)
   expect(finished.filter(o => o.canceled)).toHaveLength(1)
-  expect(snapshot.cash.totals).toEqual({ pix: totals.pix / 100, cash: totals.cash / 100, card: totals.card / 100 })
+  expect(snapshot.cash.totals).toEqual({ pix: totals.pix / 100, cash: totals.cash / 100, credit: totals.credit / 100, debit: 0 })
   const counted = (100 + totals.cash / 100).toFixed(2)
   const close = { action: "close", shiftId: 1, counted, paymentCount: 25, correctionCount: 2 }
   expect((await request("cash", { ...close, paymentCount: 24 })).ok()).toBe(false)
@@ -150,12 +150,12 @@ test("24 orders from opening float through courier settlement and counted close"
   expect((await queue()).cash).toMatchObject({ counted: Number(counted), difference: 0, closedBy: session.login })
   const { report } = await api("manager")
   const financial = await api("manager/finance?from=" + report.day + "&to=" + report.day)
-  const { cash, pix, card } = totals
+  const { cash, pix, credit } = totals
   expect(financial.days).toHaveLength(1)
-  expect(financial.days[0]).toMatchObject({ receipts: 25, methods: { cash, pix, card }, credit: 0, repaid: 0, couriers: 3900, unrated: 0,
+  expect(financial.days[0]).toMatchObject({ receipts: 25, methods: { cash, pix, credit }, credit: 0, repaid: 0, couriers: 3900, unrated: 0,
     refunds: Math.round(orders[1].total * 100) + 150 })
-  expect(financial.days[0].gross - financial.days[0].refunds).toBe(cash + pix + card)
-  expect(report.total).toBe((cash + pix + card) / 100)
+  expect(financial.days[0].gross - financial.days[0].refunds).toBe(cash + pix + credit)
+  expect(report.total).toBe((cash + pix + credit) / 100)
   await expect.poll(async () => (await api("printers")).pending, { timeout: 30000 }).toBe(0)
   const jobs: QueueEntry[] = []
   let batch: PrintPanel = await api("printers")

@@ -176,17 +176,6 @@ export async function changePayments(command: PaymentCommand, audit: { actor: st
         await record("Ordem das formas de pagamento", command.ids.map(id => methods.find(m => m.id === id)!.name).join(", "))
         break
       }
-      case "splitCards": {
-        // One step, so checkouts never show the three at once or none.
-        for (const id of ["credit", "debit"]) {
-          const row = current(methods, id)
-          if (row.archivedAt) throw new PaymentError("Restaure " + row.name + " primeiro.")
-          await tx.paymentMethod.update({ where: { id }, data: stateData("active") })
-        }
-        await tx.paymentMethod.update({ where: { id: "card" }, data: stateData("inactive") })
-        await record("Crédito e débito separados", "Cartão", "Crédito e Débito ativados, Cartão desativado")
-        break
-      }
       case "saveTerminal": {
         const { methodIds, ...fields } = command.fields
         if (command.id && command.version === undefined) throw stale()

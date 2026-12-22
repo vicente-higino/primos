@@ -57,9 +57,9 @@ test("payments are recorded once across taps, retries, screens, reversals and cl
     // Two screens charging the same order: one wins, the other is told not to charge again.
     const raced = await place()
     const race = await Promise.all([boss, other].map((headers, i) => cash({ action: "pay", shiftId: 1, orderId: raced.id,
-      method: i ? "pix" : "card", expectedDueCents: due(raced), requestId: randomUUID() }, headers)))
+      method: i ? "pix" : "credit", expectedDueCents: due(raced), requestId: randomUUID() }, headers)))
     assert.deepEqual(race.map(r => r.status).sort(), [200, 409])
-    assert.match(race.find(r => r.status === 409)!.error!, /já pago · (Pix|Cartão) por gerente\. Não cobre de novo/)
+    assert.match(race.find(r => r.status === 409)!.error!, /já pago · (Pix|Crédito) por gerente\. Não cobre de novo/)
     assert.equal((await receipts(raced.id)).length, 1)
 
     // A refused request leaves no trace, so the corrected one may use the same id.
@@ -147,7 +147,7 @@ test("payments are recorded once across taps, retries, screens, reversals and cl
     assert.equal((await post("corrections", clerk, { ...refund, approval: { login: manager.login, pin: "9999" } })).status, 403)
     assert.equal(await db.orderCorrection.count({ where: { orderId: done.id, action: "refund" } }), 1)
     assert.equal(await db.managementEvent.count({ where: { action: "Aprovação no balcão" } }), 1)
-    assert.match((await cash({ ...replace, paymentId: right.id, method: "card", requestId: randomUUID(),
+    assert.match((await cash({ ...replace, paymentId: right.id, method: "credit", requestId: randomUUID(),
       correctionCount: (await shift()).correctionCount })).error!, /reembolso/)
 
     // An order placed as paid and sent again after a lost answer: one order, one receipt.

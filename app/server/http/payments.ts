@@ -27,7 +27,6 @@ const change = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("methodState"), id, version, state }),
   z.strictObject({ action: z.literal("duplicateMethod"), id, name: name() }),
   z.strictObject({ action: z.literal("orderMethods"), ids }),
-  z.strictObject({ action: z.literal("splitCards") }),
   z.strictObject({ action: z.literal("saveTerminal"), ...row, fields: z.strictObject({ name: name(), provider: line(40), identifier: line(60), notes, accountId: id.nullable(), methodIds: ids }) }),
   z.strictObject({ action: z.literal("terminalState"), id, version, state }),
   z.strictObject({ action: z.literal("saveAccount"), ...row, fields: z.strictObject({ name: name(), institution: line(40), notes }) }),
