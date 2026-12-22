@@ -1,13 +1,13 @@
 import { createHash, randomBytes } from "node:crypto"
 import { canSignIn, terminals } from "../../src/terminals.ts"
 import { permissions } from "../../src/staff.ts"
-import { checkAccount, courierOnly, employee, renewSession, requestOutside, signIn, signOut } from "../access.ts"
+import { changePassword, checkAccount, courierOnly, employee, renewSession, requestOutside, signIn, signOut } from "../access.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { activeStations, stationNames } from "../stations.ts"
 import { terminalAllows } from "../terminals.ts"
 import { createFirstManager, needsManager } from "../manager.ts"
-import { dedicatedInput, loginInput, setupInput } from "./access.ts"
+import { dedicatedInput, loginInput, passwordInput, setupInput } from "./access.ts"
 import { forbidden, InputError, operator, outside, parse, peer, readJson, type Api, type RequestContext } from "./context.ts"
 
 function hashToken(token: string): Buffer {
@@ -42,6 +42,7 @@ export function registerAccess(app: Api) {
   const { rateLimit, recordFailure, clear } = throttle()
   // Right passwords count too on the internet door: each one costs work and an audit entry.
   const entries = throttle(30)
+  const passwords = throttle()
   // First run: while no staff account exists, whoever opens the app creates the manager.
   app.get("/api/setup", async c => c.json({ needed: await needsManager() }))
   app.post("/api/setup", async c => {
@@ -136,6 +137,20 @@ export function registerAccess(app: Api) {
     if (!c.var.staff) forbidden()
     if (!await renewSession(c.var.device.id, c.var.sessionHash))
       return c.json({ error: "Entre com sua conta de funcionário." }, 428)
+    return c.json({ ok: true })
+  })
+
+  // Every signed-in employee, on any screen that takes a login. Counted per account, across its screens.
+  app.post("/api/password", async c => {
+    const { staff, device, sessionHash } = c.var
+    if (!staff) forbidden()
+    const { secret, password } = parse(passwordInput, await readJson(c),
+      "Use uma senha de 8 a 128 caracteres, sem quebras de linha e não apenas espaços.")
+    if (passwords.rateLimit(staff.login)) return c.json({ error: "Aguarde 10 minutos antes de tentar novamente." }, 429)
+    passwords.recordFailure(staff.login)
+    if (!await changePassword(staff.login, secret, password, device.id, sessionHash)) return c.json({ error: "Senha atual incorreta." }, 403)
+    passwords.clear(staff.login)
+    ordersChanged()
     return c.json({ ok: true })
   })
 

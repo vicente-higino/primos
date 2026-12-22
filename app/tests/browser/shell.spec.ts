@@ -61,6 +61,15 @@ test("top bar keeps every view one tap away and the account actions apart", asyn
   await expect(page.getByRole("heading", { name: "Gestão" })).toBeVisible()
 })
 
+test("the account panel stays on screen when a long login wraps the bar", async ({ page, hasTouch }) => {
+  await page.goto("/tests/browser/shell.html?views=0&name=funcionario.de.nome.comprido")
+  const account = page.getByRole("button", { name: /funcionario/ })
+  await (hasTouch ? account.tap() : account.click())
+  const box = (await page.getByRole("group", { name: "Conta" }).boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+})
+
 test("connection state stays readable on narrow screens", async ({ page, hasTouch }) => {
   await page.goto("/tests/browser/shell.html?state=offline")
   await expect(page.getByRole("status").getByText(hasTouch ? "Sem servidor" : "Servidor indisponível", { exact: true })).toBeVisible()

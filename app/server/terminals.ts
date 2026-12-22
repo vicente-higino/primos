@@ -8,6 +8,7 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if (method === "POST" && path === "/api/orders") return true
   if (terminal === "Kiosk") return false
   if (method === "POST" && path === "/api/session/renew") return true
+  if (method === "POST" && path === "/api/password") return true
   if (method === "POST" && path === "/api/addresses") return true
   if (method === "POST" && path === "/api/customers") return true
   if (method === "POST" && path === "/api/corrections") return true

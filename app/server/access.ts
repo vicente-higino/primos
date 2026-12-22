@@ -103,6 +103,23 @@ export async function signIn(existingId: string | null, login: string, secret: s
   return { token, expiresAt, deviceToken }
 }
 
+/** Employees change their own password. This session continues and their others end. False when the current password is wrong. */
+export async function changePassword(login: string, secret: string, password: string, deviceId: string, session: string) {
+  const user = await db.staff.findUnique({ where: { login }, select: { secretHash: true } })
+  if (!user || !await matchesSecret(secret, user.secretHash)) return false
+  const secretHash = await encode(password)
+  return db.$transaction(async tx => {
+    // A manager's reset, disabling or revocation meanwhile must win.
+    const rows = await tx.$queryRaw<{ secretHash: string }[]>`SELECT "secretHash" FROM "Staff"
+      WHERE login = ${login} AND enabled FOR UPDATE`
+    if (rows[0]?.secretHash !== user.secretHash
+      || !await tx.staffSession.count({ where: { hash: session, login, deviceId, expiresAt: { gt: new Date() } } })) return false
+    await tx.staff.update({ where: { login }, data: { secretHash, sessions: { deleteMany: { hash: { not: session } } } } })
+    await tx.managementEvent.create({ data: { actor: login, deviceId, action: "Senha alterada", target: login, detail: "" } })
+    return true
+  })
+}
+
 export async function employee(deviceId: string, token: string) {
   if (!token) return null
   const session = await db.staffSession.findFirst({

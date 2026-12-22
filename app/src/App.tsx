@@ -22,6 +22,7 @@ import ManagerPanel from "./ManagerPanel"
 import CashBoard, { ReceiveDialog } from "./CashBoard"
 import { canOperateShift, permissions } from "./staff"
 import { canOpenManagement } from "./permissions"
+import PasswordButton from "./PasswordDialog"
 import PinButton from "./PinDialog"
 import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
@@ -189,6 +190,7 @@ function Workspace() {
   const operator = <Operator name={staff.login} role={staff.role.name} logout={logout}>
     {choose && <Button onClick={() => setActiveView("screens")}>Trocar tela</Button>}
     {!terminal && (access["orders.cancel"] || access["orders.refund"]) && <PinButton />}
+    <PasswordButton />
   </Operator>
   // The server scopes these snapshots to the courier or the kitchen.
   if (!access["orders.view"]) return <Screen>

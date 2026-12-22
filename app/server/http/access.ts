@@ -10,6 +10,8 @@ export const loginInput = z.object({
 
 export const setupInput = loginInput.extend({ secret: z.string().refine(validPassword) })
 
+export const passwordInput = z.object({ secret: z.string().max(128), password: z.string().refine(validPassword) })
+
 export const dedicatedInput = z.object({
   deviceName: z.string().trim().min(1).max(60),
   assignment: z.union([z.enum(terminals), station]),
