@@ -104,6 +104,8 @@ test("Comprar em breve ranks shortages, explains them and records only what staf
   const after = await read()
   expect(after.purchases.length).toBe(before.purchases.length + 1)
   expect(after.items.find(i => i.id === id)!.onHand).toBe(5000)
+  // A refresh may still be on its way when the page closes.
+  await page.unrouteAll({ behavior: "ignoreErrors" })
 })
 
 test("the forecast needs stock.manage and shows a new ingredient without an estimate", async ({ page, hasTouch }, info) => {
