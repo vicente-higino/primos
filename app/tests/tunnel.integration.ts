@@ -116,7 +116,7 @@ test("couriers reach only their own deliveries from the internet", { skip: !isol
       for (const secret of ["DATABASE_URL", "PRIMOS_HOME"]) assert.ok(!names.includes(secret), secret)
     })
     await t.test("only the courier screen's routes exist", async () => {
-      const allowed = ["POST /api/session", "DELETE /api/session", "POST /api/session/renew", "GET /api/health", "GET /api/events", "GET /api/queue", "POST /api/delivery", "GET /api/setup"]
+      const allowed = ["POST /api/session", "DELETE /api/session", "POST /api/session/renew", "POST /api/password", "GET /api/health", "GET /api/events", "GET /api/queue", "POST /api/delivery", "GET /api/setup"]
       const known = new Set(app.routes.filter(route => route.path.startsWith("/api/") && !route.path.includes("*") && route.method !== "ALL").map(route => route.method + " " + route.path))
       assert.ok(known.size > 60, "route list " + known.size)
       for (const entry of known) {
@@ -176,6 +176,14 @@ test("couriers reach only their own deliveries from the internet", { skip: !isol
       phone["x-staff-session"] = (await enter("joao", secrets.joao, bearer)).json().token
       for (let i = 0; i < 6; i++) await enter("rita", secrets.rita)
       assert.ok(await db.device.count({ where: { outsideLogin: "rita" } }) <= 3, "requests do not pile up")
+    })
+    await t.test("a courier changes the password from an approved phone only", async () => {
+      const change = (secret: string, password: string, headers = {}) => open("/api/password", { method: "POST", headers, body: { secret, password } })
+      assert.equal((await change(secrets.joao, "senha nova do joao")).status, 401)
+      assert.equal((await change("errada", "senha nova do joao", phone)).status, 403)
+      assert.equal((await change(secrets.joao, "senha nova do joao", phone)).status, 200)
+      secrets.joao = "senha nova do joao"
+      assert.equal((await open("/api/queue", { headers: phone })).status, 200, "the phone stays signed in and approved")
     })
     await t.test("guessing is slowed and does not lock out an approved phone", async () => {
       const codes = []

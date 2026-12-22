@@ -7,11 +7,12 @@ import "../../src/index.css"
 import { theme } from "../../src/theme"
 import { Connection, Operator, Page, PageFooter, Screen, TopBar, ViewNav } from "../../src/Shell"
 import { Brand } from "../../src/ui"
+import PasswordButton from "../../src/PasswordDialog"
 import PinButton from "../../src/PinDialog"
 import ManagerPanel from "../../src/ManagerPanel"
 import { LiveContext } from "../../src/live"
 
-// A fictional manager who sees every view. ?views=3 trims the list, ?state=offline changes the connection,
+// A fictional manager who sees every view. ?views=3 trims the list, ?name= sets the login, ?state=offline changes the connection,
 // ?tall=1 makes each view long enough to scroll (?tall=cash only that one), ?manager=1 shows the real Gestão sections (offline, so nothing loads).
 const params = new URLSearchParams(location.search)
 const all = [
@@ -29,7 +30,7 @@ function Fixture() {
       <Brand />
       <ViewNav items={views} active={active} select={setActive} />
       <Connection state={params.get("state") ?? "online"} />
-      <Operator name="ana.teste" role="Gerente" logout={() => setLoggedOut(true)}><PinButton /></Operator>
+      <Operator name={params.get("name") ?? "ana.teste"} role="Gerente" logout={() => setLoggedOut(true)}><PinButton /><PasswordButton /></Operator>
     </TopBar>
     <Page><h1>{all.find(v => v.view === active).label}</h1>
       {params.has("manager") && active === "manager" && <LiveContext value={{ online: false, clock: Date.now() }}>

@@ -26,7 +26,7 @@ export const program = { file: join(appDirectory, "..", "tunnel", "primos-tunnel
 const status: TunnelStatus = { phase: "off", origin: null, problem: "" }
 export const tunnelStatus = (): TunnelStatus => ({ ...status })
 
-const routes = new Set(["POST /api/session", "DELETE /api/session", "POST /api/session/renew", "GET /api/health", "GET /api/events", "GET /api/queue", "POST /api/delivery"])
+const routes = new Set(["POST /api/session", "DELETE /api/session", "POST /api/session/renew", "POST /api/password", "GET /api/health", "GET /api/events", "GET /api/queue", "POST /api/delivery"])
 
 let door: Server | undefined
 /** Listens only on this computer, for the tunnel program. */

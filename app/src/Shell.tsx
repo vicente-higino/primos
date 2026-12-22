@@ -20,9 +20,9 @@ export function Connection({ state }: { state: ConnectionState }) {
 
 /** Top bar. Terminals get a compact bar with the terminal name instead of navigation. */
 export function TopBar({ terminal = false, children }: { terminal?: boolean, children: ReactNode }) {
-  return <header className={`flex flex-wrap items-center justify-between border-b border-rule bg-white px-[4%] ${terminal
-    ? "gap-4 py-2.5 max-[760px]:gap-2"
-    : "gap-x-[2vw] gap-y-1.5 max-[1180px]:pt-2 [&>[role=status]]:ml-auto"}`}>
+  return <header className={`flex flex-wrap items-center border-b border-rule bg-white px-[4%] ${terminal
+    ? "justify-between gap-4 py-2.5 max-[760px]:gap-2"
+    : "justify-end gap-x-[2vw] gap-y-1.5 max-[1180px]:pt-2 [&>[role=status]]:ml-auto"}`}>
     {children}
   </header>
 }
