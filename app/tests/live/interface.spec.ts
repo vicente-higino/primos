@@ -1,12 +1,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { randomUUID } from "node:crypto"
+import type { RestaurantOrder } from "../../src/domain"
 import type { Inventory } from "../../src/stock"
 import { menuVersion, session, signIn } from "./session"
 
 const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: true })
 const landscape = { width: 740, height: 360 }
 
-/** The whole control is on screen and nothing covers its corners, such as an action bar or the dialog's own edge. */
+/** For enabled controls: disabled buttons ignore hit tests. The whole control is on screen and nothing covers its corners, such as an action bar or the dialog's own edge. */
 async function uncovered(target: Locator) {
   await expect.poll(() => target.evaluate(element => {
     const { left, right, top, bottom } = element.getBoundingClientRect()
@@ -107,15 +108,47 @@ test("Reviewing a correction keeps its actions reachable on a landscape phone", 
   await tap(button(dialog, "Revisar correção"))
   await expect(dialog.getByRole("heading", { name: "Editar pedido #" + number })).toBeFocused()
   await uncovered(button(dialog, "Voltar"))
-  await uncovered(button(dialog, "Salvar correção"))
   const reason = dialog.getByLabel("Motivo")
   await reason.focus()
   await uncovered(reason)
   await reason.fill("Mais um")
+  await uncovered(button(dialog, "Salvar correção"))
   await page.screenshot({ path: info.outputPath("review.png") })
   await tap(button(dialog, "Salvar correção"))
   await expect(dialog.getByRole("heading", { name: "Editar pedido #" + number })).toHaveCount(0)
   expect((await list()).total).toBe(total * 2)
+})
+
+test("A refund keeps its actions reachable on a landscape phone", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const send = async (method: "post" | "patch", url: string, data: object) => {
+    const response = await page.request[method](url, { headers, data })
+    expect(response.ok(), await response.text()).toBe(true)
+    return response.json()
+  }
+  const now = new Date().toISOString()
+  const order: RestaurantOrder = await send("post", "/api/orders", { ...session.draft, menuVersion: await menuVersion(page, headers), id: randomUUID(),
+    customer: "Reembolso Fictício " + info.project.name, createdAt: now, promisedAt: now, lines: session.draft.lines.map(line => ({ ...line, id: randomUUID() })) })
+  await send("post", "/api/cash", { action: "pay", orderId: order.id, method: "pix", shiftId: 1 })
+  for (const { station } of order.stationTasks) for (const status of ["preparing", "ready"])
+    await send("patch", "/api/orders/" + order.id + "/stations/" + station, { status })
+  await send("patch", "/api/orders/" + order.id + "/status", { status: "completed" })
+  await page.setViewportSize(landscape)
+  await tap(page.getByRole("button", { name: /^(Histórico|Concluídos|Finalizados)/ }).first())
+  await tap(button(page, "Detalhes do pedido " + order.number))
+  const dialog = page.getByRole("dialog")
+  await tap(button(dialog, "Reembolsar"))
+  await expect(dialog.getByRole("heading", { name: "Reembolsar #" + order.number })).toBeFocused()
+  await uncovered(button(dialog, "Voltar"))
+  await dialog.getByLabel(/^Valor a devolver/).fill("2,50")
+  await dialog.getByLabel("Motivo").fill("Crédito fictício")
+  await dialog.getByRole("checkbox").check()
+  await uncovered(button(dialog, "Registrar reembolso"))
+  await page.screenshot({ path: info.outputPath("refund.png") })
+  await tap(button(dialog, "Registrar reembolso"))
+  await expect(dialog.getByRole("heading", { name: "Reembolsar #" + order.number })).toHaveCount(0)
+  await expect(page.getByText(/Reembolsado/).first()).toBeVisible()
 })
 
 test("Navigation leaves room for the content on phones and tablets", async ({ page }) => {

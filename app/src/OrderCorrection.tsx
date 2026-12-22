@@ -19,6 +19,8 @@ import { ChoiceGroup, Field, Modal, Stepper } from "./ui"
 import { entryForm, formRow, modalActions, reviewContent, summaryClass } from "./styles"
 
 const checkAction = "flex min-h-12 cursor-pointer items-center gap-1"
+// Reviewing replaces the form inside the open dialog, so continue from its heading. autoFocus skips headings.
+const focusOnMount = (heading: HTMLElement | null) => heading?.focus()
 const clockTime = (time: number) => new Date(time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 
 const labels = { edit: "Editar pedido", cancel: "Cancelar pedido", refund: "Reembolsar" }
@@ -131,7 +133,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         <details><summary className={summaryClass}>Ver pedido original</summary>{history}</details>
       </MenuPicker>
     </form> : <div className={reviewContent}>
-      <Typography variant="h2" id="review-title" tabIndex={-1} autoFocus>{labels[action]} #{order.number}</Typography>
+      <Typography variant="h2" id="review-title" tabIndex={-1} ref={focusOnMount}>{labels[action]} #{order.number}</Typography>
       {action === "edit" ? <>
         <strong>{money(order.total)} → {money(total)}{itemsChanged && !additions && " · preços atuais"}</strong>
         {order.receipt && due > 0 && <p role="status">Já recebido · {money(collected)}<br />
