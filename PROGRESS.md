@@ -55,6 +55,39 @@ Counted by `payment-taps.spec.ts` on 0.8.0 and on this version, with mouse and e
 
 Owner decisions waiting: the real fees, machines and accounts; whether to use Fiado (limits, days, who manages it) and Cortesia (who approves). Provider connections stay deferred.
 
+## Financial management, in progress
+
+Owner request of 2026-12-22, on branch `codex/financeiro`. [Architecture](docs/financial-architecture.md). Checklist, in order. A box is ticked in the commit that finishes it.
+
+- [x] 1 Audit and architecture
+- [ ] 2 Accounts and transfers
+- [ ] 3 Categories and cost centers
+- [ ] 4 Expenses
+- [ ] 5 Accounts payable
+- [ ] 6 Recurrence and installments
+- [ ] 7 Suppliers
+- [ ] 8 Purchasing and stock
+- [ ] 9 Accounts receivable
+- [ ] 10 Reconciliation
+- [ ] 11 Cash flow
+- [ ] 12 DRE gerencial
+- [ ] 13 CMV
+- [ ] 14 Profitability
+- [ ] 15 Break-even
+- [ ] 16 Budgets
+- [ ] 17 Forecasts
+- [ ] 18 Personnel and couriers
+- [ ] 19 Loans and owners
+- [ ] 20 Overview
+- [ ] 21 Reports and exports
+- [ ] 22 Monthly closing
+- [ ] 23 Attachments
+- [ ] 24 Permissions and audit
+- [ ] 25 Navigation
+- [ ] 26 Tests
+- [ ] 27 Ninety-day simulation
+- [ ] 28 Guide and handoff
+
 ## Next: move the restaurant to the installed version
 
 1. [ ] Set up HTTPS with the owner's Cloudflare domain and token (Milestone 14). [Steps](docs/windows.md#other-screens-over-https).
