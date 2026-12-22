@@ -4,6 +4,7 @@ import { getManagement } from "./api"
 import { useHistoryState } from "./navigation"
 import type { Drawer } from "./cash"
 import type { RestaurantOrder } from "./domain"
+import type { Access } from "./permissions"
 import { permissions, type Employee } from "./staff"
 import RolesPanel from "./RolesPanel"
 import type { ManagerData } from "./manager"
@@ -39,8 +40,8 @@ export type ManagerProps = {
   open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockTab) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Financeiro", "Turnos", "Formas de pagamento", "Repasses", "Fiado", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const
-const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", "Formas de pagamento": "payments.manage", Repasses: "payments.reconcile", Fiado: ["credit.view", "credit.manage"], Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
+const pages = ["Hoje", "Financeiro", "Turnos", "Pagamentos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const
+const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Pagamentos: ["payments.manage", "payments.reconcile", "credit.view", "credit.manage"], Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: NonNullable<ManagerData["report"]> }) {
   const access = permissions(staff)
@@ -75,6 +76,21 @@ function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: 
       {access["orders.view"] && <Button onClick={() => open("orders")}>Ver pedidos</Button>}
     </section>
   </div>
+}
+
+const moneyViews = [["methods", "Formas de pagamento", ["payments.manage"]], ["deposits", "Repasses", ["payments.reconcile"]], ["credit", "Fiado", ["credit.view", "credit.manage"]]] as const
+type MoneyView = typeof moneyViews[number][0]
+
+/** Settings, provider deposits and customer debts, each for those who may open it. */
+function Payments({ access, online, refresh }: { access: Access; online: boolean; refresh: number }) {
+  const allowed = moneyViews.filter(([, , needed]) => needed.some(permission => access[permission]))
+  const [chosen, setView] = useHistoryState<MoneyView>("pagamentos", allowed[0][0], (value): value is MoneyView => allowed.some(([key]) => key === value))
+  const view = allowed.some(([key]) => key === chosen) ? chosen : allowed[0][0]
+  return <>
+    {allowed.length > 1 && <FilterGroup label="Pagamentos" className="mb-4">{allowed.map(([key, label]) =>
+      <FilterButton key={key} pressed={view === key} onClick={() => { if (view !== key) setView(key) }}>{label}</FilterButton>)}</FilterGroup>}
+    {view === "methods" ? <PaymentsPanel online={online} refresh={refresh} /> : view === "deposits" ? <ReceivablesPanel refresh={refresh} /> : <CreditPanel online={online} refresh={refresh} />}
+  </>
 }
 
 export default function ManagerPanel(props: ManagerProps) {
@@ -117,9 +133,7 @@ export default function ManagerPanel(props: ManagerProps) {
       {data?.report && <Overview {...props} data={data.report} />}
       {data?.blind && <Notice severity="info">Vendas do dia aparecem depois que você fechar seu caixa.</Notice>}
     </>}
-    {page === "Formas de pagamento" && <PaymentsPanel online={online} refresh={retry} />}
-    {page === "Repasses" && <ReceivablesPanel refresh={retry} />}
-    {page === "Fiado" && <CreditPanel online={online} refresh={retry} />}
+    {page === "Pagamentos" && <Payments access={access} online={online} refresh={retry} />}
     {page === "Estações" && <StationsPanel online={online} refresh={retry} />}
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
     {page === "Integrações" && <SettingsPanel online={online} refresh={retry} />}

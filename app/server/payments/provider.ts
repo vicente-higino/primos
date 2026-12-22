@@ -1,0 +1,67 @@
+// The boundary with Pix, card terminal, TEF and voucher providers. Nothing here is connected: payments are recorded by
+// hand, which must keep working without internet. An adapter is added only with the owner's provider and approval, its
+// keys declared in src/settings.ts, and never with card numbers, CVV, tracks or PINs, which these shapes cannot carry.
+import { z } from "zod"
+
+export const providerKinds = ["pix", "terminal", "tef", "voucher"] as const
+const units = z.int().positive().max(99_999_999)
+const text = (max: number) => z.string().trim().min(1).max(max)
+
+/** `key` is made here and sent again on a retry, so a provider never charges twice for one attempt. */
+export type ChargeRequest = { key: string; orderNumber: string; amountCents: number; method: string; terminal?: string }
+
+/**
+ * waiting: the customer has not paid. unknown: nobody can tell yet, so it must be asked again and never charged again.
+ * Only confirmed may become a receipt.
+ */
+export const chargeStates = ["waiting", "confirmed", "refused", "canceled", "expired", "unknown"] as const
+export const charge = z.object({
+  id: text(100), key: text(100), state: z.enum(chargeStates), amountCents: units,
+  /** Pix copy-and-paste text, shown as a QR code. */
+  payload: z.string().max(2000).optional(),
+  /** Provider's own number for the operation, for finding it in their portal. */
+  reference: text(100).optional(), confirmedAt: z.iso.datetime({ offset: true }).optional(), expiresAt: z.iso.datetime({ offset: true }).optional(),
+}).refine(c => (c.state === "confirmed") === !!c.confirmedAt, "confirmation")
+export type Charge = z.infer<typeof charge>
+
+export const providerRefund = z.object({ id: text(100), key: text(100), chargeId: text(100), amountCents: units, state: z.enum(["pending", "confirmed", "refused"]) })
+export type ProviderRefund = z.infer<typeof providerRefund>
+
+/** One line of a provider's statement. `reference` finds the payment; a doubtful one is left for a person. */
+export const providerDeposit = z.object({ reference: text(100), grossCents: units, feeCents: z.int().nonnegative(), netCents: z.int(), paidOn: z.iso.date() })
+  .refine(d => d.grossCents - d.feeCents === d.netCents, "net")
+export type ProviderDeposit = z.infer<typeof providerDeposit>
+
+export interface PaymentProvider {
+  readonly kind: typeof providerKinds[number]
+  readonly simulated: boolean
+  charge(request: ChargeRequest): Promise<Charge>
+  /** Asked after a lost answer, by the key made here, since the provider's id may never have arrived. */
+  find(key: string): Promise<Charge | null>
+  cancel(key: string): Promise<Charge>
+  refund(key: string, chargeKey: string, amountCents: number): Promise<ProviderRefund>
+  /** Checks the signature over the exact bytes received before reading them. Null when it does not match. */
+  callback(body: Uint8Array, signature: string): Charge | null
+  deposits(day: string): Promise<ProviderDeposit[]>
+}
+
+/** The provider answered and will not do it. Any other error leaves the result unknown. */
+export class ProviderDeclined extends Error {}
+
+/**
+ * Charges once and settles what happened. After any failure it asks by key and never charges again by itself: with no
+ * certain answer the state is unknown, and the operator decides after checking the machine or the bank.
+ */
+export async function chargeOnce(provider: PaymentProvider, request: ChargeRequest): Promise<Charge> {
+  const checked = (value: unknown) => {
+    const result = charge.safeParse(value)
+    // Another key or amount is some other operation, whatever its state says.
+    return result.success && result.data.key === request.key && result.data.amountCents === request.amountCents ? result.data : null
+  }
+  const unknown: Charge = { id: request.key, key: request.key, state: "unknown", amountCents: request.amountCents }
+  try { return checked(await provider.charge(request)) ?? unknown }
+  catch (error) {
+    if (error instanceof ProviderDeclined) return { ...unknown, state: "refused" }
+    try { return checked(await provider.find(request.key)) ?? unknown } catch { return unknown }
+  }
+}

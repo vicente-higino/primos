@@ -268,7 +268,7 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
     else if (result === "recorded") done((command.action === "settle" ? "Acerto registrado · " : "Pagamento registrado · ") + summary)
     return result === "recorded"
   }
-  return <Modal aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : close()}>
+  return <Modal className="scroll-pb-24" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : close()}>
     <div className="grid gap-4">
       <div className={modalHeading}>
         <Typography variant="h2" id="receive-title">Receber #{order.number} · {order.customer}</Typography>
@@ -426,7 +426,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                     detail={o => o.delivery?.courierId && o.delivery.collection !== "prepaid"
                       ? "Acerto · " + (couriers.find(c => c.id === o.delivery!.courierId)?.name ?? "motoboy") : ""}
                     choose={id => { setSelected(id); setPart(""); setOtherId(""); setNotice(""); setError("") }} />
-                  {current && <Modal aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>
+                  {current && <Modal className="scroll-pb-24" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>
                     <div className="grid gap-4">
                       <div className={modalHeading}>
                         <Typography variant="h2" id="receive-title">Receber #{current.number} · {current.customer}</Typography>

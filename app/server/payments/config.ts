@@ -275,4 +275,3 @@ export async function changePayments(command: PaymentCommand, audit: { actor: st
     return {}
   })
 }
-
