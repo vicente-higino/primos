@@ -39,7 +39,7 @@ import { ticketStations } from "./kitchen"
 import type { NewRestaurantOrder, RestaurantOrder } from "./domain"
 import LiveProvider from "./LiveProvider"
 import { useLive } from "./live"
-import { blankDelivery, blankRemember, blankSale, saleReducer } from "./sale"
+import { blankDelivery, blankRemember, blankSale, saleReducer, type Sale } from "./sale"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Brand, ChoiceGroup, Field, Modal, ScreenCard } from "./ui"
@@ -98,6 +98,8 @@ function Workspace() {
   const pendingId = useRef("")
   // Salvar e receber: open the Caixa on the order once its save is confirmed.
   const receiveAfterSave = useRef(false)
+  // Entregas starts orders as Telefone and Entrega. Pedidos gets its own last choice back.
+  const beforeDelivery = useRef<Pick<Sale, "source" | "orderType">>(undefined)
 
   function confirmOrder(id: string) {
     if (pendingId.current !== id) return
@@ -110,7 +112,9 @@ function Workspace() {
     setProposal(undefined)
     updateSale("sent")
     setSelectedOrder(id)
-    setActiveView(view => view === "cash" || receive ? "cash" : view === "messaging" ? view : "orders")
+    const stay = (terminal === "Delivery" || requestedView === "delivery") && orderType === "Delivery"
+    if (stay) setDoneMessage("Entrega adicionada à fila.")
+    setActiveView(view => view === "cash" || receive ? "cash" : view === "messaging" || stay ? view : "orders")
     setApiError("")
   }
   // The stream can confirm a committed sale even if its POST response was lost.
@@ -202,11 +206,20 @@ function Workspace() {
   if (!menu) return <ScreenCard><p role="status">Carregando cardápio…</p></ScreenCard>
   const counter = terminal === "Cashier"
   const dispatch = terminal === "Delivery"
+  const forDelivery = dispatch || activeView === "delivery"
+  const started = !!sale.chat || draft.length > 0 || !!customer || !!delivery.phone || !!delivery.address
   function startSale() {
     if (plan.version && delivery.areaVersion === undefined) updateSale({ delivery: locate(plan,delivery) })
-    if (!sale.chat && !draft.length && !customer && !delivery.phone && !delivery.address) {
-      updateSale({ source: dispatch ? "Phone" : "Counter", orderType: dispatch ? "Delivery" : "Dine in" })
+    if (!started) {
+      if (forDelivery) {
+        beforeDelivery.current ??= { source, orderType }
+        updateSale({ source: "Phone", orderType: "Delivery" })
+      } else {
+        updateSale(activeView === "cash" || terminal ? { source: "Counter", orderType: "Dine in" } : beforeDelivery.current ?? {})
+        beforeDelivery.current = undefined
+      }
     }
+    setDoneMessage("")
     setShowNewOrder(true)
   }
   // Link a profile without losing payment details already entered. A saved address brings back its map pin.
@@ -383,9 +396,9 @@ function Workspace() {
           action={access["stock.manage"] && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>
           Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
         </Notice>}
-        {(terminal || (activeView === "cash" && cashier)) && access["orders.create"] && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
+        {(terminal || (activeView === "cash" && cashier) || activeView === "delivery") && access["orders.create"] && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
           <Button variant="contained" color="primary" className="min-w-[170px] max-[760px]:w-full" onClick={startSale}>
-            {draft.length || customer || delivery.phone || delivery.address ? "Continuar pedido" : dispatch ? "Nova entrega" : "Novo pedido"}
+            {started ? "Continuar pedido" : forDelivery ? "Nova entrega" : "Novo pedido"}
           </Button>
         </div>}
         {doneMessage && <Notice severity="success">{doneMessage}</Notice>}
@@ -425,7 +438,7 @@ function Workspace() {
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
               receive={cashier ? (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setActiveView("cash") } : undefined}
               openDelivery={() => setActiveView("delivery")}
-              create={() => { if (plan.version && delivery.areaVersion === undefined) updateSale({ delivery: locate(plan,delivery) }); setShowNewOrder(true) }} finish={advanceOrder} />}
+              create={startSale} finish={advanceOrder} />}
       </Page>}
       <PageFooter version={version}>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
         && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
@@ -445,7 +458,7 @@ function Workspace() {
       }}><form noValidate className={entryForm} onKeyDown={event => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
       }} onSubmit={createOrder}>
-        <MenuPicker startDetails={dispatch || !!profile || !!sale.chat} key={(cartMenu ?? menu).version} menuItems={items} lines={draft}
+        <MenuPicker startDetails={forDelivery || !!profile || !!sale.chat} key={(cartMenu ?? menu).version} menuItems={items} lines={draft}
           update={lines => updateSale({ draft: lines, cartMenu: lines.length ? cartMenu ?? menu : null })} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
           summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", draft.length > 0 && busy > 0 && "Cozinha cheia +" + busy + " min", !shipping && draft.length > 0 && "Pronto em ~" + prep + " min", shipping && !issue && (plan.version ? area + " · " : "") + "Chegada em ~" + arrival + " min"].filter(Boolean).join(" · ")}
           note={{ value: notes, change: notes => updateSale({ notes }) }}
