@@ -105,7 +105,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `approval` | counter approval |
 | `settings` | integration settings |
 | `setup` | creating the first manager |
-| `times` | station work times in Tempos |
+| `times` | Tempos: queue, preparation and total per station, unusable samples, packing, reopened and canceled orders, the five-minute warning, periods and when the kitchen load turns on |
 | `history` | the live order list's service-day limit and day history |
 | `receipts` | Caixa receipt items and their shift scope |
 | `delivery-payments` | receiving deliveries on the Delivery screen |
