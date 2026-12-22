@@ -13,6 +13,7 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if (method === "POST" && path === "/api/customers") return true
   if (method === "POST" && path === "/api/corrections") return true
   if (method === "GET" && path === "/api/orders") return true
+  if (method === "GET" && /^\/api\/cash\/requests\/[^/]+$/.test(path)) return true
   // Delivery also receives payments; the /api/cash route refuses opening, closing and corrections there.
   if (terminal === "Delivery") return (method === "POST" && (path === "/api/delivery" || path === "/api/cash"))
     || (method === "GET" && path === "/api/delivery/logins")

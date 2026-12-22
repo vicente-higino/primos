@@ -4,7 +4,8 @@ import { isDeepStrictEqual } from "node:util"
 import { randomUUID } from "node:crypto"
 import { balance } from "./balance.ts"
 import { cents, methods, refundParts } from "../src/cash.ts"
-import { activeReceipts, fullyPaid, receiptSummary } from "./receipts.ts"
+import { activeReceipts, fullyPaid, receiptSummary, replaceReceipt } from "./receipts.ts"
+import { lockRequest, repeated } from "./once.ts"
 import { deliveryPlan } from "./areas.ts"
 import { quote } from "../src/areas.ts"
 import { historyPage, searchPage, serviceDayHour } from "../src/orderQueue.ts"
@@ -255,6 +256,31 @@ async function payOnCreate(tx: Tx, order: RestaurantOrder, payment: NonNullable<
   await receiptTicket(tx, order, paymentRow)
 }
 
+/** A staff screen sending an order again after losing the answer: the saved one, with its payment, is returned as it is. */
+async function savedBefore(tx: Tx, order: NewRestaurantOrder, audit: Audit): Promise<RestaurantOrder | undefined> {
+  await lockRequest(tx, order.id)
+  const row = await tx.order.findFirst({
+    where: { id: order.id, chatMessageId: order.chatMessageId ?? null, events: { some: { deviceId: audit.deviceId, actor: audit.actor ?? null, fromStatus: null } } },
+    include: { ...include, delivery: deliveryDetails, payments: { orderBy: { id: "asc" }, take: 1 } },
+  })
+  if (!row) return
+  const [first] = row.payments, { payment, delivery } = order
+  // The server may have added removals of ingredients that are out of stock.
+  const sameChoices = (saved: unknown, sent: Record<string, string> = {}) => {
+    const stored = saved && typeof saved === "object" ? saved as Record<string, unknown> : {}
+    return Object.entries(sent).every(([key, value]) => stored[key] === value) && Object.keys(stored).every(key => key in sent || key.startsWith("-"))
+  }
+  const same = row.customer === order.customer && row.orderType === order.orderType && row.source === order.source && (row.notes ?? "") === (order.notes?.trim() ?? "")
+    && row.lines.length === order.lines.length && row.lines.every((line, i) => {
+      const sent = order.lines[i]
+      return line.id === sent.id && line.quantity === sent.quantity && (line.notes ?? "") === (sent.notes ?? "") && sameChoices(line.choices, sent.changes)
+    })
+    && first?.method === payment?.method && (!payment?.tendered || !!first?.tendered.times(100).equals(cents(payment.tendered) ?? -1))
+    && row.delivery?.collection === delivery?.collection && row.delivery?.phone === delivery?.phone.trim() && row.delivery?.address === delivery?.address.trim()
+  if (!same) throw new CorrectionError("Pedido já salvo como #" + row.number + ", sem as últimas alterações. Confira em Pedidos.")
+  return { ...present(row, await fullyPaid(tx, row.id, row.total)), delivery: row.delivery ? presentDelivery(row.delivery) : undefined }
+}
+
 export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access, guideVersion?: number, terminal: Terminal | null = null) {
   return db.$transaction(async tx => {
     if (kiosk) {
@@ -265,6 +291,9 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
         include,
       })
       if (existing) return present(existing)
+    } else if (guideVersion === undefined) {
+      const existing = await savedBefore(tx, order, audit)
+      if (existing) return existing
     }
     let contactPhone: string | undefined
     let profilePhone: string | undefined
@@ -499,7 +528,10 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
   if (!reason || reason.length > 240 || typeof orderId !== "string" ||
       !(action === "cancel" || action === "refund" || (action === "edit" && (edit || details))))
     throw new CorrectionError("Confira o pedido e informe o motivo em até 240 caracteres.")
+  // The approval holds a PIN, which must not reach the digest.
+  const { requestId, approval: _approval, ...request } = body
   return db.$transaction(async tx => {
+    if (await repeated(tx, requestId, audit, request)) return
     // Same lock order as Caixa, including for refunds of receipts from an earlier shift.
     if (action !== "refund") await lockStock(tx)
     if (typeof shiftId === "number") await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${shiftId} FOR UPDATE`
@@ -624,11 +656,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         const tendered = details.method === "cash"
           ? new Prisma.Decimal(cents(body.cashReceived) ?? -1).div(100) : payment.amount
         if (tendered.lt(payment.amount)) throw new CorrectionError("Confira o valor recebido em dinheiro.")
-        await tx.payment.update({ where: { id: payment.id }, data: {
-          reversedAt: new Date(), reversedBy: audit.actor, reversalDevice: audit.deviceId, reversalReason: reason,
-        } })
-        replacement = await tx.payment.create({ data: { orderId, shiftId, method: details.method, recordedBy: audit.actor,
-          deviceId: audit.deviceId, amount: payment.amount, tendered, paidAt: payment.paidAt } })
+        replacement = await replaceReceipt(tx, payment, { ...audit, method: details.method, tendered, reason })
       }
     }
     // One ledger entry per original receipt keeps shift totals, reversals and daily
@@ -641,6 +669,9 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         before: snapshot, beforeTotal: row.total, afterTotal: last ? afterTotal : row.total, refund: part?.amount ?? 0,
         ...(part && typeof shiftId === "number" ? { shiftId, paymentId: part.id, method: part.method } : {}) } })
     }
+    // In the same transaction, so an approved operation never lacks its record.
+    if (approvedBy) await tx.managementEvent.create({ data: { ...audit, action: "Aprovação no balcão", target: orderId,
+      detail: (action === "refund" ? "Reembolso de R$ " + refund.toFixed(2).replace(".", ",") : "Cancelamento") + " · aprovado por " + approvedBy } })
     if (priced || action === "cancel") await reserve(tx,audit,orderId,priced?.lines ?? [],true)
     // Prepared units the staff marked as returned unused. Food made from them stays consumed.
     if (action === "cancel" && Array.isArray(body.returns) && body.returns.length) {

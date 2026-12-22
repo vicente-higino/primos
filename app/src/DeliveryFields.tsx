@@ -5,7 +5,7 @@ import { AddressEditor } from "./AddressEditor"
 import { moved } from "./orderDetails"
 import { quote } from "./areas"
 import type { Delivery, DeliveryInput } from "./delivery"
-import { cents, type Method } from "./cash"
+import { cents, unusualChange, type Method } from "./cash"
 import { money } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
@@ -78,6 +78,7 @@ export function Collection({ value, update, total, original, paid, takesCash }: 
 }) {
   const id = useId()
   const change = (cents(value.tendered) ?? 0) - Math.round(total * 100)
+  const unusual = unusualChange(0, change)
   return <>
     <div role="group" aria-labelledby={`${id}-collection`} aria-describedby={paid ? `${id}-paid` : undefined} className="grid gap-2">
       <span id={`${id}-collection`} className="font-semibold">Recebimento</span>
@@ -104,9 +105,9 @@ export function Collection({ value, update, total, original, paid, takesCash }: 
     </div>
     {value.paid === "cash" && <Field label="Valor recebido (R$)" placeholder="Em branco para valor exato" value={value.tendered}
       input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}
-      hint={change >= 0 && value.tendered && `Troco: ${money(change / 100)}`} />}
+      error={unusual} hint={change >= 0 && value.tendered && `Troco: ${money(change / 100)}${unusual ? ". Confira o valor recebido." : ""}`} />}
     {value.collection === "cash" && <Field label="Troco para (R$)" placeholder="Em branco para valor exato" value={value.tendered}
       input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}
-      hint={change >= 0 && value.tendered && `Levar ${money(change / 100)} de troco`} />}
+      error={unusual} hint={change >= 0 && value.tendered && `Levar ${money(change / 100)} de troco${unusual ? ". Confira o valor." : ""}`} />}
   </>
 }

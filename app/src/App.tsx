@@ -21,6 +21,7 @@ import StockBoard from "./StockBoard"
 import { PrinterAlert } from "./PrinterPanel"
 import ManagerPanel from "./ManagerPanel"
 import CashBoard, { ReceiveDialog } from "./CashBoard"
+import PendingPayment from "./PendingPayment"
 import { canOperateShift, permissions } from "./staff"
 import { canOpenManagement } from "./permissions"
 import PasswordButton from "./PasswordDialog"
@@ -161,11 +162,10 @@ function Workspace() {
     }
   }
   // Recording the payment leaves the revision unchanged, so the order can be completed right after.
-  async function returnAfterPay(id: string, finish: boolean) {
+  async function returnAfterPay(id: string, finish: boolean, summary: string) {
     setAfterPay(undefined)
-    const number = orders.find(order => order.id === id)?.number
     if (finish && !await advanceOrder(id)) return
-    setDoneMessage((finish ? "Pagamento registrado e pedido finalizado · #" : "Pagamento registrado · #") + number)
+    setDoneMessage((finish ? "Pagamento registrado e pedido finalizado · " : "Pagamento registrado · ") + summary)
     setSelectedOrder("")
     setActiveView("orders")
     // Back at the top of the queue, where the confirmation shows.
@@ -401,8 +401,10 @@ function Workspace() {
       confirmOrder(order.id)
     } catch (error) {
       if (pendingId.current !== order.id) return
+      // Without a clear refusal the order may already be saved. Its id stays, so sending again never duplicates it or its payment.
       if (error instanceof ApiError && error.status >= 400 && error.status < 500) pendingId.current = ""
-      setApiError(error instanceof Error ? error.message : "Não foi possível salvar o pedido.")
+      setApiError(error instanceof ApiError && error.status < 500 ? error.message
+        : "Sem confirmação do servidor. Confirme de novo: o pedido não será duplicado.")
     } finally {
       submitting.current = false
       setSavingOrder(false)
@@ -449,6 +451,7 @@ function Workspace() {
             {started ? "Continuar pedido" : forDelivery ? "Nova entrega" : "Novo pedido"}
           </Button>
         </div>}
+        {cashier && !counter && activeView !== "cash" && !receiving && <PendingPayment login={staff.login} />}
         {doneMessage && <Notice severity="success">{doneMessage}</Notice>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}

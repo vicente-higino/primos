@@ -107,6 +107,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `times` | station work times in Tempos |
 | `history` | the live order list's service-day limit and day history |
 | `receipts` | Caixa receipt items and their shift scope |
+| `payments` | repeated and concurrent payments, lost answers, method corrections, reversals and closed shifts |
 | `delivery-payments` | receiving deliveries on the Delivery screen |
 | `order-notes` | the order-wide note |
 | `additions` | additions to paid orders and collecting the difference |

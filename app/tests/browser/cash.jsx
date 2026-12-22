@@ -38,6 +38,7 @@ function Caixa() {
   const [paid, setPaid] = useState(false)
   useEffect(() => {
     if (!query.has("counter")) return
+    window.payElsewhere = () => setPaid(true)
     const original = window.fetch
     window.fetch = async (...args) => {
       const response = await original(...args)

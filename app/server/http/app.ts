@@ -4,6 +4,7 @@ import { terminals } from "../../src/terminals.ts"
 import { CashError } from "../cash.ts"
 import { CustomerError } from "../customers.ts"
 import { DeliveryError } from "../delivery.ts"
+import { RepeatError } from "../once.ts"
 import { InventoryError } from "../inventory.ts"
 import { startPrinting, stopPrinting } from "../printing/worker.ts"
 import { BackupError } from "../backups.ts"
@@ -95,7 +96,7 @@ export function createApp(options: {
     }
     if (error instanceof MenuInvalid || error instanceof DeliveryError)
       return c.json({ error: error.message }, path === "/api/orders" || path === "/api/menu" ? 400 : 409)
-    if (error instanceof CorrectionError || error instanceof CashError || error instanceof InventoryError
+    if (error instanceof CorrectionError || error instanceof CashError || error instanceof RepeatError || error instanceof InventoryError
       || error instanceof ManagementError || error instanceof CustomerError || error instanceof MarketplaceError
       || error instanceof BackupError || error instanceof ImportError || error instanceof UpdateError)
       return c.json({ error: error.message }, 409)
