@@ -11,7 +11,7 @@ import fixture from "../../shared/demo-orders.json"
 const clock = Date.now()
 const at = minutes => new Date(clock + minutes * 60_000).toISOString()
 const event = (id, state, courierId, minutes) => ({ id, state, courierId, actor: "Teste", reason: null, createdAt: at(minutes) })
-const couriers = [{ id: 1, name: "Ana Teste", active: true }, { id: 2, name: "Bruno Teste", active: true, pay: 6 }, { id: 3, name: "Caio Antigo", active: false }, { id: 4, name: "Dora Arquivada", active: false, archived: true }]
+const couriers = [{ id: 1, name: "Ana Teste", active: true }, { id: 2, name: "Bruno Teste", active: true, pay: 6, login: "bruno.antigo" }, { id: 3, name: "Caio Antigo", active: false }, { id: 4, name: "Dora Arquivada", active: false, archived: true }]
 const delivery = (number, state, status, extra = {}) => ({
   ...fixture[0], id: "d" + number, number: String(number), customer: "Cliente " + number, orderType: "Delivery", status, paid: false,
   stationTasks: [{ station: "Packing", status: status === "ready" || status === "completed" ? "ready" : "pending" }],

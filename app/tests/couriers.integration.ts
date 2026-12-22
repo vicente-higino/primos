@@ -158,3 +158,58 @@ test("a courier's own screen acts only on their deliveries and sees no other cus
     assert.deepEqual([view.lines, view.stationTasks, view.delivery?.events, view.receipt, view.contactPhone], [[], [], [], undefined, undefined])
   } finally { await db.$disconnect() }
 })
+
+test("a courier account and its place on the roster are created together", { skip: !isolated }, async () => {
+  try {
+    await setup()
+    const { manage, managerData, roleByName } = await import("../server/manager.ts")
+    const { freeCourierLogins } = await import("../server/delivery.ts")
+    await manage({ action: "createRole", name: "Motoboy", permissions: ["delivery.own"] }, "terminal")
+    const roleId = await roleByName("Motoboy"), cook = await roleByName("Cozinha")
+    const add = (login: string, courier?: unknown, role = roleId) => manage({ action: "add", login, roleId: role, courier }, "terminal")
+    const linked = async (login: string) => (await db.courier.findUnique({ where: { login } }))?.name
+
+    await add("hugo", { name: "  Hugo   Fictício " })
+    assert.equal(await linked("hugo"), "Hugo Fictício")
+    assert.equal(await db.managementEvent.count({ where: { action: "Motoboy cadastrado", target: "Hugo Fictício", detail: "hugo" } }), 1)
+
+    // Someone already on the roster keeps the same record.
+    await manageCourier({ action: "add", name: "Iara Fictícia" }, audit)
+    const iara = await db.courier.findUniqueOrThrow({ where: { name: "Iara Fictícia" } })
+    await assert.rejects(add("iara", { name: "iara fictícia" }), /já está cadastrado/)
+    assert.equal(await db.staff.count({ where: { login: "iara" } }), 0, "a refused courier must not leave an account behind")
+    const operator = { login: audit.actor, deviceId: audit.deviceId, hash: "" }
+    assert.deepEqual((await managerData(operator, access)).couriers, [{ id: iara.id, name: "Iara Fictícia" }])
+    await add("iara", { id: iara.id })
+    assert.equal(await linked("iara"), "Iara Fictícia")
+    const data = await managerData(operator, access)
+    assert.deepEqual(data.couriers, [])
+    assert.equal(data.accounts?.find(a => a.login === "iara")?.courier, "Iara Fictícia")
+
+    await assert.rejects(add("joana", { id: iara.id }), /indisponível/)
+    await assert.rejects(add("joana", { name: "Hugo Fictício" }), /outro login/)
+    await assert.rejects(add("joana", { name: " " }), /nome do motoboy/)
+    await assert.rejects(add("joana", { name: "Joana Fictícia" }, cook), /não usa a tela/)
+    await manageCourier({ action: "add", name: "Kátia Fictícia" }, audit)
+    const katia = await db.courier.findUniqueOrThrow({ where: { name: "Kátia Fictícia" } })
+    await manageCourier({ action: "archive", courierId: katia.id, archived: true }, audit)
+    await assert.rejects(add("joana", { id: katia.id }), /indisponível/)
+    await assert.rejects(add("joana", { name: "Kátia Fictícia" }), /arquivado/)
+    assert.equal(await db.staff.count({ where: { login: "joana" } }), 0)
+
+    // An existing account moved to the courier role; a refusal keeps its old role.
+    await add("joana", undefined, cook)
+    await assert.rejects(manage({ action: "role", login: "joana", roleId, courier: { id: iara.id } }, "terminal"), /indisponível/)
+    assert.equal((await db.staff.findUniqueOrThrow({ where: { login: "joana" } })).roleId, cook)
+    await manage({ action: "role", login: "joana", roleId, courier: { name: "Joana Fictícia" } }, "terminal")
+    assert.equal(await linked("joana"), "Joana Fictícia")
+
+    // The CLI and older screens send no courier. Motoboys then offers the login.
+    await add("lia")
+    await add("davi", undefined, cook)
+    assert.deepEqual(await freeCourierLogins(), ["lia"])
+    await assert.rejects(manageCourier({ action: "login", courierId: iara.id, login: "hugo" }, audit), /já está ligado/)
+    await manage({ action: "disable", login: "lia" }, "terminal")
+    assert.deepEqual(await freeCourierLogins(), [])
+  } finally { await db.$disconnect() }
+})

@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { history, receiptItems, recordCash } from "../cash.ts"
-import { dispatch, dispatchMany, manageCourier } from "../delivery.ts"
+import { dispatch, dispatchMany, freeCourierLogins, manageCourier } from "../delivery.ts"
 import { ordersChanged } from "../live.ts"
 import { cursor, key, method, money, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
@@ -39,6 +39,10 @@ const delivery = z.discriminatedUnion("action", [
 ])
 
 export function registerSettlement(app: Api) {
+  app.get("/api/delivery/logins", async c => {
+    operator(c, "delivery.couriers")
+    return c.json(await freeCourierLogins())
+  })
   app.post("/api/delivery", async c => {
     const { actor, deviceId, access } = operator(c, ["delivery.dispatch", "delivery.couriers", "delivery.own"])
     const body = parse(delivery, await readJson(c))

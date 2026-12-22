@@ -8,7 +8,8 @@ import type { ManagementCommand, ManagerData, RoleSummary } from "./manager"
 import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Field, Modal, SelectField } from "./ui"
+import { ChoiceGroup, Field, Modal, SelectField } from "./ui"
+import { isCourierRole } from "./permissions"
 import { managementPanel, managementRow, rowActions } from "./styles"
 
 const promptLayout = "grid grid-cols-[minmax(0,1fr)] gap-[18px] [overflow-wrap:anywhere]"
@@ -25,13 +26,20 @@ type Props = {
 }
 
 
-function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "online" | "refresh"> & { prompt: Prompt; close: () => void; roles: RoleSummary[] }) {
+function Confirmation({ prompt, online, refresh, close, roles, accounts, couriers }: Pick<Props, "online" | "refresh"> & { prompt: Prompt; close: () => void; roles: RoleSummary[]
+  accounts: NonNullable<ManagerData["accounts"]>; couriers: NonNullable<ManagerData["couriers"]> }) {
   const [command, setCommand] = useState(prompt.command)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [secret, setSecret] = useState("")
   const [visible, setVisible] = useState(false)
   const [generated, setGenerated] = useState(false)
+  // A courier account also needs its entry in Entregas → Motoboys: a new one, or one registered there without a login.
+  const [courier, setCourier] = useState("new")
+  const [courierName, setCourierName] = useState("")
+  const role = command.action === "add" || command.action === "role" ? roles.find(({ id }) => id === command.roleId) : undefined
+  const needsCourier = !!role && isCourierRole(role.permissions)
+    && (command.action === "add" || !accounts.some(account => "login" in command && account.login === command.login && account.courier))
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy || !online) return
@@ -39,7 +47,8 @@ function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "on
     setVisible(false)
     setError("")
     try {
-      const response = await changeAccess(command)
+      const response = await changeAccess(needsCourier && (command.action === "add" || command.action === "role")
+        ? { ...command, courier: courier === "new" ? { name: courierName.trim() } : { id: Number(courier) } } : command)
       refresh()
       if (response.secret) setSecret(response.secret)
       else if (generated && "password" in command && command.password) setSecret(command.password)
@@ -66,6 +75,10 @@ function Confirmation({ prompt, online, refresh, close, roles }: Pick<Props, "on
         {roles.filter(role => !role.archived || role.id === command.roleId).map(role =>
           <option key={role.id} value={role.id} disabled={role.archived}>{role.name}{role.system ? " · todas as permissões" : ""}</option>)}
       </SelectField>}
+      {needsCourier && !sameRole && couriers.length > 0 && <ChoiceGroup label="Motoboy" value={courier} change={setCourier} disabled={busy} maxButtons={6}
+        options={[["new", "Novo motoboy"], ...couriers.map(({ id, name }) => [String(id), name] as const)]} />}
+      {needsCourier && !sameRole && courier === "new" && <Field label="Nome do motoboy" autoComplete="off" value={courierName} required disabled={busy}
+        input={{ maxLength: 60 }} onChange={e => setCourierName(e.target.value)} />}
       {(command.action === "add" || command.action === "reset") && <div className="grid gap-2">
         <Field label="Nova senha" id="new-password" type={visible ? "text" : "password"} autoComplete="new-password" disabled={busy}
           input={{ autoCapitalize: "none", spellCheck: false, minLength: 8, maxLength: 128 }}
@@ -151,7 +164,8 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         {filter}
         {accounts.map(account => <div className={`${managementRow} border-t`} key={account.login}>
           <div><b>{account.login}{login === account.login && " · Você"}</b>
-            <small>{account.role.name} · {account.enabled ? "Ativa" : "Desativada"}{account.pin && (account.pinLocked ? " · PIN bloqueado" : " · Com PIN de aprovação")}</small>
+            <small>{account.role.name} · {account.enabled ? "Ativa" : "Desativada"}{account.pin && (account.pinLocked ? " · PIN bloqueado" : " · Com PIN de aprovação")}
+              {account.courier ? " · Motoboy " + account.courier : isCourierRole(roles.find(({ id }) => id === account.role.id)?.permissions ?? []) && " · Sem motoboy ligado"}</small>
           </div>
           {account.login !== login && <div className={rowActions}>
             <Button onClick={() => ask({ title: "Alterar função de " + account.login, description: "As sessões atuais serão encerradas.",
@@ -190,6 +204,6 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         </div>)}
       </>}
     </fieldset>
-    {prompt && <Confirmation roles={roles} prompt={prompt} online={online} refresh={refresh} close={() => ask(undefined)} />}
+    {prompt && <Confirmation roles={roles} accounts={data.accounts ?? []} couriers={data.couriers ?? []} prompt={prompt} online={online} refresh={refresh} close={() => ask(undefined)} />}
   </>
 }

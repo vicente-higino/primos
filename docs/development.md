@@ -85,7 +85,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | Name | Covers |
 | --- | --- |
 | `remember` | saving delivery customers with orders |
-| `couriers` | courier rename, archive, settlement, batch dispatch, pay and the courier screen |
+| `couriers` | courier accounts created with their roster entry, rename, archive, settlement, batch dispatch, pay and the courier screen |
 | `links` | linked option groups |
 | `halves` | the pizza Sabores group and its menu upgrade |
 | `extras` | linked add-ons and removable option ingredients |

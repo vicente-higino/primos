@@ -64,6 +64,11 @@ export function accessFrom(granted: readonly Permission[]): Access {
   return Object.fromEntries(permissionList.map(permission => [permission, granted.includes(permission)])) as Access
 }
 
+/** Roles that open the courier screen. Their accounts need a courier on the roster. */
+export function isCourierRole(permissions: readonly Permission[]) {
+  return permissions.includes("delivery.own") && !permissions.includes("orders.view")
+}
+
 /** Gestão opens for anyone who can use at least one of its sections. */
 export function canOpenManagement(access: Access) {
   return access["printers.manage"] || access["settings.manage"] || access["data.manage"] || access["reports.view"] || access["staff.manage"] || access["devices.manage"] || access["stations.manage"] || access["audit.view"]

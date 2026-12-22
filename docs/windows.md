@@ -45,7 +45,7 @@ The installed Primos answers other screens at a name of a domain you keep in Clo
 Couriers can open **Minhas entregas** from anywhere at a second name, such as `https://entregas.seudominio.com.br`. A Cloudflare Tunnel carries it: the server PC makes an outgoing connection, so no router port is opened. Only that screen exists at the address. The other screens stay on the restaurant network.
 
 1. Add **Account → Cloudflare Tunnel → Edit** to the Cloudflare token used above.
-2. In **Gestão → Funções**, give couriers a role with only **Registrar as próprias entregas**. An account with any other permission cannot enter from outside. Link each login in **Entregas → Motoboys**.
+2. In **Gestão → Funções**, give couriers a role with only **Registrar as próprias entregas**. An account with any other permission cannot enter from outside. Create each account in **Gestão → Equipe**, which also registers the motoboy. Link older accounts with **Login no celular** in **Entregas → Motoboys**.
 3. In **Gestão → Integrações → Motoboys fora do restaurante**, enter a name directly below the domain and save. Primos creates the tunnel and its DNS record.
 4. The courier opens the address and signs in. The phone waits for approval.
 5. With the courier present, approve it in **Gestão → Dispositivos**. The courier taps **Entrar** again.

@@ -18,14 +18,15 @@ const login = z.string()
 const password = z.string().optional()
 const roleId = key
 const roleName = z.string().max(80)
+const courier = z.union([z.strictObject({ id: key }), z.strictObject({ name: z.string().max(80) })]).optional()
 const permissions = z.array(z.enum(permissionList)).max(permissionList.length)
 const roleVersion = z.number().int().positive()
 const management = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("add"), login, roleId, password }),
+  z.object({ action: z.literal("add"), login, roleId, password, courier }),
   z.object({ action: z.literal("reset"), login, password }),
   z.object({ action: z.literal("disable"), login }),
   z.object({ action: z.literal("clearPin"), login }),
-  z.object({ action: z.literal("role"), login, roleId }),
+  z.object({ action: z.literal("role"), login, roleId, courier }),
   z.object({ action: z.literal("createRole"), name: roleName, permissions }),
   z.object({ action: z.literal("updateRole"), id: key, version: roleVersion, name: roleName, permissions }),
   z.object({ action: z.literal("archiveRole"), id: key, version: roleVersion, archived: z.boolean() }),

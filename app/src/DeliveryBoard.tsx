@@ -7,9 +7,9 @@ import AreaManager from "./AreaManager"
 import { LocalMap } from "./LocalMap"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { amountDue, cents, methods } from "./cash"
-import { deliveryCommand } from "./api"
+import { courierLogins, deliveryCommand } from "./api"
 import { byNextStep, courierSettlement, departedAt, nextStep, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
 import { money, timeUntil } from "./ticketLabels"
@@ -57,12 +57,45 @@ function useDispatch() {
   return { busy, error, save }
 }
 
+/** Links the courier to an account that opens the courier screen, or removes the link. */
+function LoginForm({ courier, online, busy, save, close }: { courier: Courier; online: boolean; busy: boolean
+  save: (command: DeliveryCommand) => Promise<boolean>; close: () => void }) {
+  const current = courier.login ?? ""
+  const [login, setLogin] = useState(current)
+  const [free, setFree] = useState<string[]>()
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!online) return
+    const controller = new AbortController()
+    courierLogins(controller.signal).then(logins => { setFree(logins); setFailed(false) })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [online, attempt])
+  const names = [...new Set([...current ? [current] : [], ...free ?? []])]
+  return <form className="col-span-full grid gap-3" onSubmit={async e => {
+    e.preventDefault()
+    if (await save({ action: "login", courierId: courier.id, login: login === "-" ? "" : login })) close()
+  }}>
+    {/* "-" is not a valid login, so it can stand for removing the link. */}
+    {names.length > 0 && <ChoiceGroup label="Login no celular" value={login} change={setLogin} disabled={busy} maxButtons={6}
+      options={[...names.map(name => [name, name] as const), ...current ? [["-", "Sem login"] as const] : []]} />}
+    {!free && !failed && <p role="status">Carregando contas…</p>}
+    {free && !names.length && <p role="status">Nenhuma conta de motoboy livre. Crie em Gestão → Equipe.</p>}
+    {failed && <p role="alert" className="text-danger">Não foi possível carregar as contas.</p>}
+    <div className="flex flex-wrap justify-end gap-2">
+      <Button type="button" onClick={close}>Cancelar</Button>
+      {failed && <Button type="button" disabled={!online} onClick={() => setAttempt(n => n + 1)}>Tentar novamente</Button>}
+      {names.length > 0 && <Button type="submit" variant="contained" color="primary" disabled={!online || busy || login === current}>Salvar login</Button>}
+    </div>
+  </form>
+}
+
 function CourierRow({ courier, jobs, manage, online, receive, here }: { courier: Courier; jobs: Job[]; manage: boolean; online: boolean; receive?: (id: string) => void; here?: boolean }) {
   const { busy, error, save } = useDispatch()
   const [renaming, setRenaming] = useState(false)
   const [pricing, setPricing] = useState(false)
   const [linking, setLinking] = useState(false)
-  const [login, setLogin] = useState(courier.login ?? "")
   const [pay, setPay] = useState(courier.pay ? courier.pay.toFixed(2).replace(".", ",") : "")
   const today = jobs.filter(o => o.delivery.courierId === courier.id && o.delivery.state === "delivered")
   const earned = today.reduce((sum, o) => sum + Math.round((o.delivery.courierPay ?? 0) * 100), 0)
@@ -104,15 +137,7 @@ function CourierRow({ courier, jobs, manage, online, receive, here }: { courier:
       <Button type="button" onClick={() => { setRenaming(false); setName(courier.name) }}>Cancelar</Button>
       <Button type="submit" variant="contained" color="primary" disabled={!online || busy || !name.trim() || name.trim() === courier.name}>Salvar nome</Button>
     </form>}
-    {linking && <form className="col-span-full flex flex-wrap items-end gap-2" onSubmit={async e => {
-      e.preventDefault()
-      if (await save({ action: "login", courierId: courier.id, login })) setLinking(false)
-    }}>
-      <Field className="min-w-0 flex-1 max-[560px]:basis-full" label="Login da equipe" value={login} onChange={e => setLogin(e.target.value)}
-        input={{ maxLength: 60, autoCapitalize: "none", autoComplete: "off" }} />
-      <Button type="button" onClick={() => setLinking(false)}>Cancelar</Button>
-      <Button type="submit" variant="contained" color="primary" disabled={!online || busy || login.trim() === (courier.login ?? "")}>Salvar login</Button>
-    </form>}
+    {linking && <LoginForm courier={courier} online={online} busy={busy} save={save} close={() => setLinking(false)} />}
     {pricing && <form className="col-span-full flex flex-wrap items-end gap-2" onSubmit={async e => {
       e.preventDefault()
       if (await save({ action: "pay", courierId: courier.id, amount: pay })) setPricing(false)

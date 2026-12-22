@@ -4,10 +4,13 @@ import type { Station } from "./domain.ts"
 import type { Method } from "./cash.ts"
 import type { Permission } from "./permissions.ts"
 
+/** The roster entry of a courier account: one that has no login yet, or a new one. */
+export type CourierChoice = { id: number } | { name: string }
+
 export type ManagementCommand =
-  | { action: "add"; login: string; roleId: number; password?: string }
+  | { action: "add"; login: string; roleId: number; password?: string; courier?: CourierChoice }
   | { action: "reset"; login: string; password?: string }
-  | { action: "role"; login: string; roleId: number }
+  | { action: "role"; login: string; roleId: number; courier?: CourierChoice }
   | { action: "disable"; login: string }
   | { action: "clearPin"; login: string }
   | { action: "revokeSession"; id: number }
@@ -26,7 +29,9 @@ export type RoleSummary = {
 /** Each section is null when the employee's role does not include it. */
 export type ManagerData = {
   report: { day: string; total: number; sales: Record<Method, { amount: number; count: number }> } | null
-  accounts: (Pick<Employee, "login" | "role"> & { enabled: boolean; pin: boolean; pinLocked: boolean })[] | null
+  accounts: (Pick<Employee, "login" | "role"> & { enabled: boolean; pin: boolean; pinLocked: boolean; courier: string | null })[] | null
+  /** Couriers on the roster without a login. */
+  couriers: { id: number; name: string }[] | null
   roles: RoleSummary[] | null
   devices: {
     id: string; name: string; station: Station | null; terminal: Terminal | null; createdAt: string; current: boolean

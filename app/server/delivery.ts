@@ -8,6 +8,7 @@ import { money } from "../src/ticketLabels.ts"
 import { cents, methods } from "../src/cash.ts"
 import { arrivalTime, deliveryIssue, type Delivery } from "../src/delivery.ts"
 import type { NewRestaurantOrder } from "../src/domain.ts"
+import { isCourierRole, resolvePermissions } from "../src/permissions.ts"
 import { db } from "./db.ts"
 import { addressParts, partsOf } from "./entrances.ts"
 
@@ -125,9 +126,16 @@ export async function manageCourier(body: Record<string, unknown>, audit: Actor)
     })
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
-      throw new DeliveryError("Já existe um motoboy com este nome.")
+      throw new DeliveryError(body.action === "login" ? "Este login já está ligado a outro motoboy." : "Já existe um motoboy com este nome.")
     throw error
   }
+}
+
+/** Active courier accounts that no courier on the roster uses yet. */
+export async function freeCourierLogins() {
+  const accounts = await db.staff.findMany({ where: { enabled: true, courier: null, role: { system: false, permissions: { has: "delivery.own" } } },
+    orderBy: { login: "asc" }, select: { login: true, role: { select: { permissions: true } } } })
+  return accounts.filter(({ role }) => isCourierRole(resolvePermissions(role.permissions))).map(({ login }) => login)
 }
 
 /** own: a courier's staff login. Then only that courier's deliver, fail and return steps are allowed. */

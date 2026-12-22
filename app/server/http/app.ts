@@ -53,6 +53,7 @@ const duplicates = new Map([
   ["/api/orders", "An order with this id or number already exists"],
   ["/api/inventory", "Cadastro já existente."],
   ["/api/delivery", "Motoboy já cadastrado."],
+  ["/api/manager", "Este cadastro já existe. Atualize a tela."],
   ["/api/printers/agents", "Já existe um computador com este nome."],
   ["/api/printers", "Nome de impressora ou solicitação já registrada."],
   ["/api/cash", "Caixa já aberto ou pagamento já registrado."],

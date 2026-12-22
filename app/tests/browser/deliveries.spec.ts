@@ -137,3 +137,40 @@ test("Mapa pins open deliveries and a pin opens that order", async ({ page, hasT
   await expect(page.getByRole("article")).toHaveCount(1)
   await expect(page.getByRole("article").getByRole("heading")).toHaveText(/^#15/)
 })
+
+test("Motoboys links a courier account with a tap", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  let sent: unknown, free = ["ana.teste", "bruno.teste"], fail = true
+  await page.route("**/api/delivery", async route => {
+    sent = route.request().postDataJSON()
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.route("**/api/delivery/logins", route => fail ? route.fulfill({ status: 503, json: { error: "x" } }) : route.fulfill({ json: free }))
+  await page.goto("/tests/browser/deliveries.html")
+  await activate(page.getByRole("button", { name: "Motoboys" }))
+  const ana = page.getByRole("group", { name: "Ana Teste", exact: true })
+  await activate(ana.getByRole("button", { name: "Login no celular" }))
+  await expect(ana.getByRole("alert")).toHaveText("Não foi possível carregar as contas.")
+  fail = false
+  await activate(ana.getByRole("button", { name: "Tentar novamente" }))
+  const choice = ana.getByRole("group", { name: "Login no celular" }).getByRole("button", { name: "ana.teste" })
+  await expect(ana.getByRole("button", { name: "Salvar login" })).toBeDisabled()
+  expect((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await activate(choice)
+  await page.screenshot({ path: info.outputPath("login.png") })
+  await activate(ana.getByRole("button", { name: "Salvar login" }))
+  await expect.poll(() => sent).toEqual({ action: "login", courierId: 1, login: "ana.teste" })
+  await expect(choice).toBeHidden()
+
+  free = []
+  await activate(ana.getByRole("button", { name: "Login no celular" }))
+  await expect(ana.getByText("Nenhuma conta de motoboy livre. Crie em Gestão → Equipe.")).toBeVisible()
+  await expect(ana.getByRole("button", { name: "Salvar login" })).toHaveCount(0)
+
+  // Bruno already has a login: it can be removed.
+  const bruno = page.getByRole("group", { name: "Bruno Teste", exact: true })
+  await activate(bruno.getByRole("button", { name: "Login no celular · bruno.antigo" }))
+  await activate(bruno.getByRole("button", { name: "Sem login" }))
+  await activate(bruno.getByRole("button", { name: "Salvar login" }))
+  await expect.poll(() => sent).toEqual({ action: "login", courierId: 2, login: "" })
+})

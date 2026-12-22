@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto"
 import { Prisma, type Method } from "../generated/prisma/client.ts"
 import type { ManagerData } from "../src/manager.ts"
-import { catalog, isPermission, permissionList, resolvePermissions, type Access, type Permission } from "../src/permissions.ts"
+import { catalog, isCourierRole, isPermission, permissionList, resolvePermissions, type Access, type Permission } from "../src/permissions.ts"
 import { encode } from "./access.ts"
 import { db } from "./db.ts"
 
@@ -34,10 +34,12 @@ const holder = { OR: [{ system: true }, { permissions: { has: "staff.manage" } }
 const label = (list: readonly string[]) => list.map(p => isPermission(p) ? catalog[p].label : p).join(", ")
 
 export async function managerData(operator: Operator, access: Access): Promise<ManagerData> {
-  const [report, accounts, roles, devices, events] = await Promise.all([
+  const [report, accounts, couriers, roles, devices, events] = await Promise.all([
     access["reports.view"] ? dailySales() : null,
     access["staff.manage"] ? db.staff.findMany({ orderBy: { login: "asc" },
-      select: { login: true, enabled: true, approvalPinHash: true, pinLockedUntil: true, role: { select: { id: true, name: true } } } }) : null,
+      select: { login: true, enabled: true, approvalPinHash: true, pinLockedUntil: true,
+        role: { select: { id: true, name: true } }, courier: { select: { name: true } } } }) : null,
+    access["staff.manage"] ? db.courier.findMany({ where: { login: null, archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : null,
     access["staff.manage"] ? db.role.findMany({ orderBy: [{ system: "desc" }, { nameKey: "asc" }],
       select: { id: true, name: true, permissions: true, system: true, archivedAt: true, version: true, _count: { select: { staff: true } } } }) : null,
     access["devices.manage"] ? db.device.findMany({
@@ -51,8 +53,9 @@ export async function managerData(operator: Operator, access: Access): Promise<M
   ])
   return {
     report,
-    accounts: accounts?.map(({ approvalPinHash, pinLockedUntil, ...account }) => ({
-      ...account, pin: !!approvalPinHash, pinLocked: !!pinLockedUntil && pinLockedUntil > new Date() })) ?? null,
+    accounts: accounts?.map(({ approvalPinHash, pinLockedUntil, courier, ...account }) => ({
+      ...account, courier: courier?.name ?? null, pin: !!approvalPinHash, pinLocked: !!pinLockedUntil && pinLockedUntil > new Date() })) ?? null,
+    couriers,
     roles: roles?.map(({ permissions, system, archivedAt, _count, ...role }) => ({
       ...role, system, archived: !!archivedAt, accounts: _count.staff, permissions: resolvePermissions(permissions, system),
     })) ?? null,
@@ -151,9 +154,32 @@ export async function manage(body: Record<string, unknown>, operator: Operator |
     }
     async function assignable(roleId: unknown) {
       const role = typeof roleId === "number" && Number.isSafeInteger(roleId)
-        ? await tx.role.findUnique({ where: { id: roleId }, select: { id: true, name: true, archivedAt: true } }) : null
+        ? await tx.role.findUnique({ where: { id: roleId }, select: { id: true, name: true, archivedAt: true, permissions: true, system: true } }) : null
       if (!role || role.archivedAt) throw new ManagementError("Função indisponível. Atualize a tela.")
       return role
+    }
+    // Gives a courier account its place on the roster in the same transaction, so neither is saved alone.
+    async function linkCourier(login: string, role: { permissions: string[]; system: boolean }) {
+      const choice = body.courier
+      if (choice === undefined) return
+      if (!isCourierRole(resolvePermissions(role.permissions, role.system))) throw new ManagementError("Esta função não usa a tela do motoboy. Atualize a tela.")
+      if (await tx.courier.findUnique({ where: { login } })) throw new ManagementError("Esta conta já está ligada a um motoboy.")
+      const { id, name: input } = (choice ?? {}) as Record<string, unknown>
+      if (typeof id === "number") {
+        // The condition also settles a race with another screen linking or archiving the same courier.
+        const { count } = await tx.courier.updateMany({ where: { id, login: null, archivedAt: null }, data: { login } })
+        if (!count) throw new ManagementError("Motoboy indisponível. Atualize a tela.")
+        const { name } = await tx.courier.findUniqueOrThrow({ where: { id } })
+        await log("Login do motoboy", name, login)
+        return
+      }
+      const name = typeof input === "string" ? input.trim().replace(/\s+/g, " ") : ""
+      if (!name || name.length > 60) throw new ManagementError("Informe o nome do motoboy, com até 60 caracteres.")
+      const same = await tx.courier.findFirst({ where: { name: { equals: name, mode: "insensitive" } } })
+      if (same) throw new ManagementError(same.archivedAt ? "Este motoboy está arquivado. Restaure em Entregas → Motoboys."
+        : same.login ? "Já existe um motoboy com este nome e outro login." : "Este motoboy já está cadastrado. Escolha o nome na lista.")
+      await tx.courier.create({ data: { name, login } })
+      await log("Motoboy cadastrado", name, login)
     }
 
     if (roleActions.has(action)) {
@@ -232,6 +258,7 @@ export async function manage(body: Record<string, unknown>, operator: Operator |
       if (existing) throw new ManagementError("Usuário já cadastrado.")
       const role = await assignable(body.roleId)
       await tx.staff.create({ data: { login, roleId: role.id, secretHash } })
+      await linkCourier(login, role)
       return log("Conta criada", login, role.name)
     }
     if (!existing) throw new ManagementError("Usuário não encontrado.")
@@ -248,6 +275,7 @@ export async function manage(body: Record<string, unknown>, operator: Operator |
       if (role.id === existing.roleId) throw new ManagementError("A conta já usa esta função.")
       await tx.staff.update({ where: { login }, data: { roleId: role.id, sessions: { deleteMany: {} } } })
       await keepAdministrator()
+      await linkCourier(login, role)
       return log("Função da conta alterada", login, existing.role.name + " → " + role.name)
     }
     if (action !== "disable") throw new ManagementError("Alteração inválida.")
