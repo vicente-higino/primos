@@ -60,6 +60,8 @@ model Device {
   /// pending or approved for use from outside the restaurant, by one login
   outside      String?
   outsideLogin String?
+  /// saved in batches by server/presence.ts
+  lastSeenAt   DateTime? @db.Timestamptz(3)
 }
 
 model ServiceState {
@@ -685,6 +687,7 @@ model PrintAgent {
   codeExpiresAt DateTime? @db.Timestamptz(3)
   tokenHash String? @unique
   queues Json @default("[]")
+  lastSeenAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 

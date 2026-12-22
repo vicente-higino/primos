@@ -165,6 +165,16 @@ export function watchOrders(
     else location.reload()
   }
   let menu: Menu | null = null
+  // Tells the server this screen is really receiving. A sleeping or unplugged one stops, even if its stream stays open.
+  let confirmed = 0
+  function confirmHeartbeat() {
+    if (Date.now() - confirmed < 25_000) return
+    confirmed = Date.now()
+    void request("/api/presence", { method: "POST", signal: AbortSignal.timeout(10_000) }).catch(error => {
+      // Not offered through the couriers' internet address.
+      if (error instanceof ApiError && error.status === 404) confirmed = Infinity
+    })
+  }
   let stopped = false
   let delay = 1000
   let retry: number | undefined
@@ -199,6 +209,7 @@ export function watchOrders(
         // and serialize reads so an older snapshot cannot replace a newer one.
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
+        if (frames.some(frame => frame.startsWith(": heartbeat"))) confirmHeartbeat()
         if (!frames.some(frame => frame.startsWith("data:"))) continue
         const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; marketplace?: MarketSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null

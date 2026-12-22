@@ -68,7 +68,7 @@ With PostgreSQL running, run `npm run build` and then `npm run phone` in `app/`.
 
 Run one local API process for all screens. Each registered screen opens an authenticated SSE stream at `/api/events`. A connection or change notification triggers a fresh order snapshot. Writes still use HTTP. The stream carries no order details. Direct database edits and writes from a second process do not trigger notifications.
 
-Heartbeats run every 15 seconds and check for revoked devices. On disconnect or 40 seconds of silence the board disables editing and retries automatically, with delays from 1 to 15 seconds. A successful snapshot restores editing.
+Heartbeats run every 15 seconds and check for revoked devices. Screens confirm every second one through `POST /api/presence`, which `server/presence.ts` keeps in memory and saves every ten minutes. On disconnect or 40 seconds of silence the board disables editing and retries automatically, with delays from 1 to 15 seconds. A successful snapshot restores editing.
 
 ## Tests
 
@@ -101,6 +101,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `halves` | the pizza Sabores group and its menu upgrade |
 | `extras` | linked add-ons and removable option ingredients |
 | `roles` | manager-defined roles |
+| `health` | Saúde do sistema: silent, returning and revoked screens, printers, failed copies and each role's sections. Needs the PostgreSQL tools on PATH |
 | `approval` | counter approval |
 | `settings` | integration settings |
 | `setup` | creating the first manager |

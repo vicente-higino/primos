@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test"
+import type { HealthView } from "../../src/health"
 
 test("top bar keeps every view one tap away and the account actions apart", async ({ page, hasTouch }) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
@@ -176,6 +177,84 @@ test("the footer stays at the bottom of the screen on short views and after the 
   await expect.poll(bottom).toBe(screen)
 })
 
+/** Fictional readings with something wrong in every section. */
+function health(changes: Partial<HealthView> = {}): HealthView {
+  const at = "2026-12-20T12:00:00Z"
+  const screen = { station: null, terminal: null, outsideLogin: null, lastSeenAt: at, signedOut: false }
+  return {
+    now: at, startedAt: at, version: "0.7.6",
+    devices: { list: [
+      { ...screen, id: "1", name: "Tablet da chapa", station: "Grill", state: "disconnected" },
+      { ...screen, id: "2", name: "Caixa principal", terminal: "Cashier", state: "active" },
+      { ...screen, id: "3", name: "Notebook antigo", state: "inactive" },
+    ], revoked: [{ id: "4", name: "Celular perdido", at }] },
+    printing: { printers: [{ id: 1, name: "Cozinha", virtual: false, state: "ok", note: "", lastAt: at }],
+      agents: [{ id: 1, name: "Balcão", installed: true, state: "active", lastSeenAt: at }], failed: 1, uncertain: 1, retry: 1, pending: 1 },
+    data: { backups: { latest: at, daily: true, dailyFailed: true, overdue: false, outside: null }, disk: { free: 90 * 1024 ** 3, total: 200 * 1024 ** 3, low: false },
+      update: { supported: true, available: null, checkedAt: null, phase: "idle", problem: "" } },
+    ...changes,
+  }
+}
+
+test("system health separates device states, links each warning and recovers", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  let mode: "ok" | "database" | "server" | "recovered" = "ok"
+  await page.route("**/api/**", route => route.fulfill({ status: 503, json: {} }))
+  await page.route("**/api/manager/health", route => mode === "server" ? route.abort() : mode === "database" ? route.fulfill({ status: 503, json: {} })
+    : route.fulfill({ json: mode === "ok" ? health() : health({ devices: { list: [], revoked: [] }, printing: { printers: [], agents: [], failed: 0, uncertain: 0, retry: 0, pending: 0 },
+      data: { ...health().data!, backups: { latest: "2026-12-22T12:00:00Z", daily: true, dailyFailed: false, overdue: false, outside: null } } }) }))
+  await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=devices.manage,printers.manage,data.manage#/gestao")
+  const open = page.getByRole("button", { name: "Saúde do sistema", exact: true })
+  await activate(open)
+  const summary = page.getByRole("region", { name: "Saúde do sistema" })
+  const devices = page.getByRole("region", { name: "Dispositivos" })
+  await expect(devices).toContainText("Ativos agora · 1")
+  await expect(devices.getByText("Desconectado", { exact: true })).toBeVisible()
+  await expect(devices.getByText("Notebook antigo")).toBeHidden()
+  await activate(devices.getByText("Inativos há mais de 24 h · 1"))
+  await expect(devices.getByText("Notebook antigo")).toBeVisible()
+  await activate(devices.getByText("Revogados recentemente · 1"))
+  await expect(devices.getByText("Celular perdido")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("health.png"), fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const button of await page.getByRole("list", { name: "Avisos" }).getByRole("button").all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+
+  for (const [warning, section] of [["Tablet da chapa · Sem conexão", "Dispositivos"], ["Impressões com falha · 1", "Impressoras"], ["Falha na cópia diária", "Dados"]]) {
+    await activate(page.getByRole("button", { name: `Abrir ${section} · ${warning}` }))
+    await expect(page.getByRole("button", { name: section, exact: true })).toHaveAttribute("aria-pressed", "true")
+    await activate(open)
+  }
+  const reload = page.getByRole("button", { name: "Atualizar painel" })
+  mode = "database"
+  await activate(reload)
+  await expect(summary).toContainText("Banco de dadosIndisponível")
+  await expect(summary).toContainText("ServidorDisponível")
+  await expect(devices, "old readings are not shown as current").toHaveCount(0)
+  mode = "server"
+  await activate(reload)
+  await expect(summary).toContainText("ServidorSem conexão")
+  mode = "recovered"
+  await activate(reload)
+  await expect(summary).toContainText("Nenhum aviso")
+})
+
+test("system health hides what the role cannot manage", async ({ page }) => {
+  let requested = 0
+  await page.route("**/api/**", route => route.fulfill({ status: 503, json: {} }))
+  await page.route("**/api/manager/health", route => { requested++; return route.fulfill({ json: health({ devices: null, data: null }) }) })
+  await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=printers.manage#/gestao")
+  await page.getByRole("button", { name: "Saúde do sistema", exact: true }).click()
+  await expect(page.getByRole("region", { name: "Impressão" })).toBeVisible()
+  for (const name of ["Dispositivos", "Dados e versão"]) await expect(page.getByRole("region", { name })).toHaveCount(0)
+  await expect(page.getByRole("list", { name: "Avisos" }).getByRole("button")).toHaveCount(2)
+  requested = 0
+  await page.goto("about:blank")
+  await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=reports.view,audit.view#/gestao")
+  await expect(page.getByRole("button", { name: "Registro", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Saúde do sistema", exact: true })).toHaveCount(0)
+  expect(requested).toBe(0)
+})
+
 test("live operations counts orders once and links to the relevant work", async ({ page, hasTouch }) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   const amount = { count: 0, amount: 0 }
@@ -183,14 +262,11 @@ test("live operations counts orders once and links to the relevant work", async 
     day: "2026-12-22", total: 0, sales: { cash: amount, pix: amount, card: amount },
   } } }))
   let failed = false
-  await page.route("**/api/printers/alerts", route => route.fulfill({ status: failed ? 503 : 200, json: { problems: 3 } }))
-  await page.route("**/api/data", route => route.fulfill({ json: { local: true, copies: [
-    { kind: "imported", createdAt: "2026-12-22T12:00:00Z" }, { kind: "manual", createdAt: "2026-12-20T12:00:00Z" },
-  ], dailyFailed: true } }))
+  await page.route("**/api/manager/health", route => route.fulfill({ status: failed ? 503 : 200, json: health() }))
   await page.goto("/tests/browser/shell.html?manager=1&operations=1#/gestao")
   const panel = page.getByRole("region", { name: "Operação agora" })
   for (const text of ["Cozinha · 3 na fila", "1 em preparo", "Em atraso · 1", "Prazo em até 5 min · 1",
-    "#100", "#101", "Sem motoboy · 1", "#104", "2 ingredientes", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária"]) {
+    "#100", "#101", "Sem motoboy · 1", "#104", "2 ingredientes", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Saúde do sistema · 4 avisos"]) {
     await expect(panel).toContainText(text)
   }
   await expect(panel).not.toContainText("#102")
@@ -202,6 +278,9 @@ test("live operations counts orders once and links to the relevant work", async 
   failed = true
   await activate(page.getByRole("button", { name: "Atualizar painel" }))
   await expect(panel).toContainText("Impressões para conferir · Indisponível")
+  await activate(panel.getByRole("button", { name: "Ver saúde" }))
+  await expect(page.getByRole("region", { name: "Saúde do sistema" })).toBeVisible()
+  await page.goBack()
   for (const [action, heading] of [["Ver cozinha", "Cozinha"], ["Ver estoque", "Estoque"], ["Ver entregas", "Entregas"]]) {
     await activate(panel.getByRole("button", { name: action }))
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading)

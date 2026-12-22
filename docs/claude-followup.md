@@ -6,10 +6,6 @@ Candidates for review with the owner. The kitchen warning now uses the same five
 
 Check how the phone distinguishes a failed request from a lost acknowledgement. Before queuing actions, design server-side deduplication, conflict handling, session isolation and a visible pending state. Test reconnects and reassigned deliveries with fictional orders.
 
-## System health
-
-Review the connection indicator and Gestão → Dispositivos. Decide which roles need alerts for other screens and how long a screen can be quiet before raising one. Distinguish a missing heartbeat from a device last seen yesterday.
-
 ## HTTPS, updates and recovery
 
 Follow [Windows setup](windows.md) and the [on-site checks](../ON-SITE-CHECKS.md). Verify HTTPS, rehearse an update on the isolated PrimosTeste installation and test recovery on a separate PC.

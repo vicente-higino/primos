@@ -28,6 +28,7 @@ import { simulator } from "../ifood/simulator.ts"
 import { startMarketplace, stopMarketplace } from "../ifood/worker.ts"
 import { startReplies, stopReplies } from "../messaging/replies.ts"
 import { registerData } from "./data.ts"
+import { registerHealth } from "./health.ts"
 import { registerGuide } from "./guide.ts"
 import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
@@ -155,6 +156,7 @@ export function createApp(options: {
   registerPrinters(app)
   registerPrintAgents(app)
   registerManagement(app, options.demo)
+  registerHealth(app, options.demo)
   registerSettings(app, options.demo)
   registerData(app, options.demo, workers)
   shareApi(app.fetch)
