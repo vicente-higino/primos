@@ -534,6 +534,9 @@ model Courtesy {
   actor String
   approvedBy String?
   deviceId String
+  /// What the delivery was going to collect at the door, put back if the gift is undone.
+  collection String?
+  tendered Decimal? @db.Decimal(14, 2)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   revokedAt DateTime? @db.Timestamptz(3)
   revokedBy String?

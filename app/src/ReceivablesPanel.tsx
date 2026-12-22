@@ -72,7 +72,8 @@ function Waiting({ filter, setFilter, refresh, changed, notice }: { filter: Rece
   if (failed && !data) return <Notice severity="error">Falha ao carregar os repasses.</Notice>
   if (!data) return <p role="status">Carregando repasses…</p>
   const { totals, rows, more, filters, today } = data
-  const chosen = [...picked.values()]
+  // A refund made meanwhile changes what a marked payment is worth.
+  const chosen = [...picked.values()].map(old => rows.find(r => r.id === old.id) ?? old)
   const account = chosen[0]?.accountId
   const change = (part: ReceivableFilter) => { setFilter({ ...filter, ...part }); setOffset(0); setPicked(new Map()) }
   const show = (next: ReceivableView) => { setView(next); setOffset(0); setPicked(new Map()) }

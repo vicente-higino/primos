@@ -105,7 +105,7 @@ async function paymentReport(from: string, to: string, access: Access, tx: Prism
     settled: sums && { received: cents(sums[0]._sum.received) + cents(sums[1]._sum.amount), expected: cents(sums[0]._sum.expected) },
     receivable: waiting && { count: waiting.overdue.count + waiting.today.count + waiting.upcoming.count,
       total: waiting.overdue.net + waiting.today.net + waiting.upcoming.net, overdue: waiting.overdue.net },
-    debt: debts && { total: debts.reduce((sum, d) => sum + d.balance, 0), overdue: debts.reduce((sum, d) => sum + d.overdue, 0) },
+    debt: debts && { total: debts.reduce((sum, d) => sum + Math.max(0, d.balance), 0), overdue: debts.reduce((sum, d) => sum + d.overdue, 0) },
   }
 }
 

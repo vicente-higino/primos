@@ -119,6 +119,8 @@ Both tabs share the same device permissions. Set up a separate KDS for server-en
 
 ## Caixa
 
+Payment methods, machines, fees, split payments, deposits, Fiado and Cortesia: [Payments](payments.md).
+
 1. Sign in as a cashier or manager. In **Caixa**, enter the actual opening float under **Fundo inicial** and choose **Abrir caixa**. There is one shared drawer. The employee who opened it and any manager can register receipts. Each receipt shows who registered the payment. Logging out leaves the drawer open.
 2. In **Pedidos**, tap **Receber** or select an unpaid order in **Caixa**. The server calculates the outstanding balance from the saved total and net active receipts. Enter the cash tendered for **Dinheiro** and check **Troco**, or **Falta** when it is not enough. Change of R$ 200 or more asks for a confirmation. For **Pix** or **Cartão**, confirm the external payment yourself first. Registration is manual. Each checkout collects the full outstanding balance. There is no arbitrary split tender, payment processing, bank verification, fiscal receipt or automatic refund.
 3. Record the full amount once, before or after prep. Hand off the order in **Pedidos** when it is ready and paid. Existing completed orders retain their original history. No payments are inferred from old orders.

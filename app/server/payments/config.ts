@@ -2,10 +2,9 @@ import { randomBytes } from "node:crypto"
 import type { PaymentFee, Prisma } from "../../generated/prisma/client.ts"
 import { cents } from "../../src/cash.ts"
 import { financialDate } from "../../src/finance.ts"
-import { categories, external, percentText, percentUnits, placeList, places, ruleInForce, usesTerminal,
+import { categories, external, percentUnits, placeList, places, ruleInForce, usesTerminal,
   type FeeRow, type PaymentCommand, type PaymentConfig, type PaymentSettings, type State } from "../../src/payments.ts"
 import { normalize } from "../../src/search.ts"
-import { money } from "../../src/ticketLabels.ts"
 import { db } from "../db.ts"
 
 export class PaymentError extends Error {}
@@ -251,9 +250,9 @@ export async function changePayments(command: PaymentCommand, audit: { actor: st
         await tx.paymentFee.create({ data: { methodId: method.id, terminalId: terminal?.id ?? null, percent: percent / 10_000, fixed: fixed / 100,
           settlementDays: rule?.settlementDays ?? 0, businessDays: rule?.businessDays ?? false, refundable: rule?.refundable ?? false, inherits: !rule,
           effectiveFrom: new Date(command.effectiveFrom), actor: audit.actor } })
-        await record("Taxa de pagamento", [method.name, terminal?.name].filter(Boolean).join(" · "), (rule
-          ? `${percentText(percent)} + ${money(fixed / 100)}, ${rule.settlementDays} ${rule.businessDays ? "dias úteis" : "dias corridos"}`
-          : "Volta a usar a taxa da forma de pagamento") + " · a partir de " + command.effectiveFrom.split("-").reverse().join("/"))
+        // No figures: the log is read without permission to see fees. The rule itself keeps them with its author.
+        await record("Taxa de pagamento", [method.name, terminal?.name].filter(Boolean).join(" · "), (rule ? "Nova taxa" : "Volta a usar a taxa da forma de pagamento")
+          + " · a partir de " + command.effectiveFrom.split("-").reverse().join("/"))
         break
       }
       case "removeFee": {

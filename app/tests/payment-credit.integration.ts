@@ -87,6 +87,19 @@ test("Fiado, Cortesia and the blind count", { skip: !isolated }, async t => {
       assert.equal((await credit(adjust)).status, 200)
       assert.equal((await credit(adjust)).status, 409)
       assert.equal((await account()).balance, unit - 100)
+      // A debt already paid and then refunded leaves credit, which a new purchase uses and an adjustment can return.
+      const paid = await db.customer.create({ data: { name: "Outro Fictício", searchName: "outro ficticio", phone: "21977770002", addresses: [], actor: audit.actor } })
+      const own = (body: Record<string, unknown>) => credit({ customerId: paid.id, ...body })
+      const balance = async () => (await call<{ account: CreditStatement }>("GET", "credit/" + paid.id, boss)).data.account
+      await own({ action: "terms", limit: "500", dueDays: 0 })
+      const bought = await saveOrder({ ...await sale(), customer: paid.name, customerId: paid.id, customerVersion: 1 }, audit, false)
+      assert.equal((await pay(bought, "fiado")).status, 200)
+      assert.equal((await cash({ action: "repay", customerId: paid.id, method: "pix", amountCents: unit, expectedDebtCents: unit })).status, 200)
+      const receipt = (await shift()).receipts.find(r => r.orderId === bought.id)!
+      assert.equal((await call("POST", "corrections", boss, { action: "cancel", orderId: bought.id, revision: 0, status: "new", paymentId: receipt.id, deliveryVersion: null, reason: "Desistiu", shiftId: 1, confirmed: true })).status, 200)
+      assert.deepEqual([(await balance()).balance, (await balance()).available], [-unit, 50_000 + unit])
+      assert.equal((await own({ action: "adjust", amountCents: 100, expectedDebtCents: -unit, reason: "Devolvido em dinheiro" })).status, 200)
+      assert.equal((await own({ action: "adjust", amountCents: -100, expectedDebtCents: 100 - unit, reason: "x" })).status, 409)
       await assert.rejects(db.creditEntry.create({ data: { customerId: customer.id, kind: "sale", amount: -1, actor: "x", deviceId: "x" } }))
     })
     await t.test("a Cortesia settles the order without touching money, and needs authority and a reason", async () => {
@@ -119,6 +132,14 @@ test("Fiado, Cortesia and the blind count", { skip: !isolated }, async t => {
       const products = await productReport(today, today)
       assert.deepEqual([products.free, products.products.reduce((sum, p) => sum + p.discounts, 0)], [{ orders: 1, total: unit }, 500])
       const undone = await place()
+      // Given whole before leaving, a delivery collects nothing. Undone, it collects what was agreed, change included.
+      const trip = await saveOrder({ ...await sale(), orderType: "Delivery", source: "Phone", delivery: { phone: "(21) 97777-0003", address: "Rua Fictícia, 30", reference: "", fee: "5.00", minutes: 30, collection: "cash", tendered: "200" } }, audit, false)
+      assert.match((await courtesy({ ...grant, orderId: trip.id, amountCents: 100, expectedDueCents: due(trip) })).error!, /cortesia parcial/)
+      const job = async () => { const row = await db.delivery.findUniqueOrThrow({ where: { orderId: trip.id } }); return [row.collection, row.tendered?.toNumber() ?? null] }
+      assert.equal((await courtesy({ ...grant, orderId: trip.id, amountCents: due(trip), expectedDueCents: due(trip) })).status, 200)
+      assert.deepEqual(await job(), ["prepaid", null])
+      assert.equal((await courtesy({ action: "revoke", orderId: trip.id })).status, 200)
+      assert.deepEqual(await job(), ["cash", 200])
       await courtesy({ ...grant, orderId: undone.id, amountCents: 100, expectedDueCents: unit })
       assert.equal((await courtesy({ action: "revoke", orderId: undone.id })).status, 200)
       assert.equal((await pay(undone, "pix")).status, 200)

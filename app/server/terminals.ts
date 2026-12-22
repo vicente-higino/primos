@@ -20,7 +20,7 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if (method === "POST" && /^\/api\/drafts\/[^/]+\/open$/.test(path)) return true
   // Delivery also receives payments; the /api/cash route refuses opening, closing and corrections there.
   if (terminal === "Delivery") return (method === "POST" && (path === "/api/delivery" || path === "/api/cash"))
-    || (method === "GET" && path === "/api/delivery/logins")
+    || (method === "GET" && (path === "/api/delivery/logins" || /^\/api\/credit\/\d+\/available$/.test(path)))
   return (method === "GET" && (path === "/api/cash/history" || /^\/api\/credit(\/\d+(\/available)?)?$/.test(path) || /^\/api\/cash\/receipts\/\d+\/items$/.test(path)))
     || (method === "POST" && (path === "/api/cash" || path === "/api/courtesies"))
 }

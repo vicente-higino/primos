@@ -62,6 +62,6 @@ npm run test:browser
 
 ## Limits
 
-- iFood and WhatsApp are simulations. Card and Pix payments are recorded by hand, and no fiscal documents are issued.
+- iFood and WhatsApp are simulations. Card, Pix and voucher payments are recorded by hand, with no provider connected, and no fiscal documents are issued. [Payment methods, fees, Fiado and deposits](docs/payments.md).
 - Other screens need HTTPS with a certificate each device trusts. [Plain HTTP](docs/development.md#shared-http-phone-testing-without-certificates-windows) is for fictional data only.
 - Thermal printers, physical tablets and the real HTTPS domain still need [on-site checks](ON-SITE-CHECKS.md).

@@ -4,7 +4,7 @@ import { ApiError, requestId, sendOnce } from "./api"
 import CashInput from "./CashInput"
 import type { Menu } from "./catalog"
 import { amountDue, cashSettles, cents, refundParts } from "./cash"
-import { fits } from "./payments"
+import { creditMethod, fits } from "./payments"
 import { MethodDetails, paidWith, payingIssue } from "./PaymentFields"
 import { usePayments } from "./usePayments"
 import type { DeliveryPlan } from "./areas"
@@ -206,7 +206,9 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       </label>}
       {refund > 0 && order.receipt && !issue && <label className={checkAction}>
         <Checkbox color="success" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
-        Já devolvi {refundParts(order.receipt, refund).map(p => money(p.amount) + " via " + p.name).join(" + ")}. Registrar no turno #{shiftId} sem movimentar o banco.
+        {[refundParts(order.receipt, refund).filter(p => p.method !== creditMethod).map(p => money(p.amount) + " via " + p.name).join(" + ")].map(text => text && "Já devolvi " + text + ". ")}
+        {refundParts(order.receipt, refund).some(p => p.method === creditMethod) && "O valor no fiado será abatido da conta do cliente, sem devolver dinheiro. "}
+        Registrar no turno #{shiftId} sem movimentar o banco.
       </label>}
       {prepared && <fieldset className="m-0 grid min-w-0 gap-2 border-0 border-t border-solid border-rule p-0 pt-3">
         <legend className="float-left mb-1 w-full font-bold">Devolver ao estoque</legend>

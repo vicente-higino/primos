@@ -152,7 +152,7 @@ test("24 orders from opening float through courier settlement and counted close"
   const financial = await api("manager/finance?from=" + report.day + "&to=" + report.day)
   const { cash, pix, card } = totals
   expect(financial.days).toHaveLength(1)
-  expect(financial.days[0]).toMatchObject({ receipts: 25, cash, pix, card, couriers: 3900, unrated: 0,
+  expect(financial.days[0]).toMatchObject({ receipts: 25, methods: { cash, pix, card }, credit: 0, repaid: 0, couriers: 3900, unrated: 0,
     refunds: Math.round(orders[1].total * 100) + 150 })
   expect(financial.days[0].gross - financial.days[0].refunds).toBe(cash + pix + card)
   expect(report.total).toBe((cash + pix + card) / 100)

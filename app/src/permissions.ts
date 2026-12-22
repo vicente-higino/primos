@@ -42,7 +42,7 @@ export const catalog = {
   "reports.view": { area: "management", label: "Ver o painel do gerente", description: "Vendas, custos agregados, resultado parcial, situação da operação e turnos fechados." },
   "payments.manage": { area: "management", label: "Gerenciar formas de pagamento", description: "Formas de pagamento, maquininhas, contas de recebimento, fiado e cortesias.", sensitive: true },
   "payments.fees": { area: "management", label: "Ver taxas de pagamento", description: "Taxas das operadoras e valores líquidos. Com Gerenciar formas de pagamento, também alterar." },
-  "payments.reconcile": { area: "management", label: "Conciliar recebimentos", description: "Confirmar o que as operadoras depositaram e corrigir conciliações.", sensitive: true },
+  "payments.reconcile": { area: "management", label: "Conciliar recebimentos", description: "Confirmar o que as operadoras depositaram e corrigir conciliações. Mostra a taxa e o valor líquido de cada recebimento.", sensitive: true },
   "staff.manage": { area: "management", label: "Gerenciar equipe e funções", description: "Criar contas, redefinir senhas e definir o que cada função pode fazer.", sensitive: true },
   "printers.manage": { area: "management", label: "Gerenciar impressoras", description: "Configurar destinos e consultar ou repetir vias com dados de clientes e do caixa.", sensitive: true },
   "settings.manage": { area: "management", label: "Gerenciar integrações", description: "Cadastrar, trocar e remover chaves e limites de serviços externos no computador do servidor.", sensitive: true },

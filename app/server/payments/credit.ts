@@ -116,7 +116,8 @@ export async function changeCredit(command: CreditCommand, by: By) {
     const reason = command.reason.trim()
     if (!reason || reason.length > 240) throw new PaymentError("Informe o motivo em até 240 caracteres.")
     if (units(account.balance) !== command.expectedDebtCents) throw stale()
-    if (units(account.balance) + command.amountCents < 0) throw new PaymentError("O ajuste passa da dívida.")
+    // After a refund of a debt already paid the customer has credit. Giving that back as cash is an increase.
+    if (command.amountCents < 0 && units(account.balance) + command.amountCents < 0) throw new PaymentError("O ajuste passa da dívida.")
     const amount = new Prisma.Decimal(command.amountCents).div(100)
     await tx.creditEntry.create({ data: { ...by, customerId, kind: "adjustment", amount, reason } })
     await record("Ajuste de fiado", money(amount.toNumber()) + " · " + reason)

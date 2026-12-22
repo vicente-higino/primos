@@ -146,6 +146,7 @@ test("payment settings", { skip: !isolated }, async t => {
       assert.match((await settings({ action: "methodState", id: "cash", version: 0, state: "inactive" })).error!, /pelo menos uma/)
       const events = await db.managementEvent.findMany({ where: { action: { contains: "agamento" } } })
       assert.ok(events.length > 8 && events.every(e => e.actor === audit.actor))
+      assert.equal(events.some(e => /%|R\$/.test(e.detail)), false, "the log shows no fees")
       // A delivery cannot be planned with a method that is off.
       const delivery = { phone: "(21) 97777-0003", address: "Rua Fictícia, 30", reference: "", fee: "5.00", minutes: 30, collection: "pix", tendered: "" }
       await assert.rejects(saveOrder({ ...await sale(), orderType: "Delivery", source: "Phone", delivery }, audit, false), /Pix não está disponível/)

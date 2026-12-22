@@ -174,6 +174,8 @@ CREATE TABLE "Courtesy" (
     "actor" TEXT NOT NULL,
     "approvedBy" TEXT,
     "deviceId" TEXT NOT NULL,
+    "collection" TEXT,
+    "tendered" DECIMAL(14,2),
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "revokedAt" TIMESTAMPTZ(3),
     "revokedBy" TEXT,

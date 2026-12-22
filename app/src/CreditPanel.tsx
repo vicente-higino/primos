@@ -26,7 +26,7 @@ const problem = (reason: unknown) => reason instanceof Error ? reason.message : 
 
 function Balance({ account }: { account: CreditAccount }) {
   return <div>
-    <div className={ledgerLine}><b>Dívida</b><strong>{reais(account.balance)}</strong></div>
+    <div className={ledgerLine}><b>{account.balance < 0 ? "Crédito do cliente" : "Dívida"}</b><strong>{reais(Math.abs(account.balance))}</strong></div>
     {account.overdue > 0 && <div className={ledgerLine + " text-danger"}><span>Vencido</span><b>{reais(account.overdue)}</b></div>}
     {account.nextDue && <div className={ledgerLine}><span>Vencimento mais antigo em aberto</span><b>{dateLabel(account.nextDue)}</b></div>}
     <div className={ledgerLine}><span>Disponível de {reais(account.limit)}</span><b>{account.blocked ? "Bloqueado" : reais(account.available)}</b></div>
@@ -96,7 +96,7 @@ export function CreditDetails({ customerId, name }: { customerId: number; name: 
       <Field label="Valor (R$)" required value={amount} placeholder="0,00" input={{ inputMode: "decimal", maxLength: 15 }} error={!!amount && !units} onChange={e => setAmount(e.target.value)} />
       <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
       {!!units && <div className={ledgerLine}><span>Dívida após o ajuste</span><b>{reais(account.balance + (side === "less" ? -units : units))}</b></div>}
-      <p>Um ajuste não é dinheiro recebido. Pagamentos são registrados no Caixa.</p>
+      <p>{account.balance < 0 ? "Se devolver o crédito em dinheiro, registre também uma sangria no Caixa." : "Um ajuste não é dinheiro recebido. Pagamentos são registrados no Caixa."}</p>
       {error && <p role="alert" className="text-danger">{error}</p>}
       <div className={rowActions}><Button type="button" disabled={busy} onClick={() => setForm(undefined)}>Voltar</Button>
         <Button type="submit" variant="contained" color="primary" disabled={busy || !units || !reason.trim()}>Registrar ajuste</Button></div>
@@ -116,7 +116,7 @@ export function CreditDetails({ customerId, name }: { customerId: number; name: 
 function AccountRow({ account, open }: { account: CreditAccount; open: () => void }) {
   return <Button type="button" onClick={open} className="flex min-h-14 w-full items-center justify-between gap-3 text-left [overflow-wrap:anywhere]">
     <span>{account.name}<small className={`block font-normal ${account.overdue > 0 ? "text-danger" : "text-muted"}`}>{account.blocked && "Bloqueado · "}
-      {account.overdue > 0 ? "Vencido " + reais(account.overdue) : account.nextDue ? "Vence " + dateLabel(account.nextDue) : "Sem dívida"}</small></span>
+      {account.overdue > 0 ? "Vencido " + reais(account.overdue) : account.nextDue ? "Vence " + dateLabel(account.nextDue) : account.balance < 0 ? "Crédito do cliente" : "Sem dívida"}</small></span>
     <strong className="whitespace-nowrap">{reais(account.balance)}</strong>
   </Button>
 }
@@ -161,7 +161,7 @@ export default function CreditPanel({ online, refresh }: { online: boolean; refr
   if (!data) return <p role="status">Carregando contas de fiado…</p>
   const { accounts, enabled } = data
   const shown = accounts.filter(a => a.name.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")))
-  const sum = (key: "balance" | "overdue") => accounts.reduce((total, a) => total + a[key], 0)
+  const sum = (key: "balance" | "overdue") => accounts.reduce((total, a) => total + Math.max(0, a[key]), 0)
   return <section className={managementPanel}>
     <div className={managementRow}>
       <Typography variant="h2">Contas de fiado</Typography>

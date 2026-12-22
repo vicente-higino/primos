@@ -34,7 +34,7 @@ await browserTest(async ({screen,button,fit}) => {
   await p.getByLabel("Endereço completo").fill("Rua de teste, 30")
   await button(p,"Salvar cliente").tap()
   await p.getByText("Cadastro salvo",{exact:false}).waitFor()
-  await p.getByRole("dialog").locator("summary").tap()
+  await p.getByRole("dialog").locator("summary").filter({ hasText: "#" }).tap()
   await fit(p,"history27")
   await p.getByRole("button",{name:/^Repetir pedido #/}).tap()
   await button(p,"Continuar").tap()

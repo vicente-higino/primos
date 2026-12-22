@@ -31,6 +31,11 @@ export function changeCourtesy(command: CourtesyCommand, by: By, approvedBy?: st
     if (command.action === "revoke") {
       if (!order.courtesies.length) throw new PaymentError("Este pedido não tem cortesia.")
       await tx.courtesy.updateMany({ where: { orderId: order.id, revokedAt: null }, data: { revokedAt: new Date(), revokedBy: by.actor, revokeReason: reason } })
+      // Unless someone already received it here, the courier collects again what was agreed.
+      const planned = await tx.courtesy.findFirst({ where: { orderId: order.id, collection: { not: null } }, orderBy: { id: "desc" } })
+      if (job?.collection === "prepaid" && planned?.collection && !order.payments.length && command.revision === order.revision)
+        await tx.delivery.update({ where: { orderId: order.id }, data: { collection: planned.collection, tendered: planned.tendered, version: { increment: 1 },
+          events: { create: { ...by, state: job.state, courierId: job.courierId, reason: "Cortesia desfeita · cobrar na entrega" } } } })
       await record("Cortesia desfeita", money(courtesyTotal(order.courtesies).toNumber()))
       return
     }
@@ -45,7 +50,8 @@ export function changeCourtesy(command: CourtesyCommand, by: By, approvedBy?: st
         events: { create: { ...by, state: job.state, courierId: job.courierId, reason: "Cortesia · nada a cobrar na entrega" } } } })
     }
     const amount = new Prisma.Decimal(command.amountCents).div(100)
-    await tx.courtesy.create({ data: { ...by, orderId: order.id, amount, reason, approvedBy } })
+    await tx.courtesy.create({ data: { ...by, orderId: order.id, amount, reason, approvedBy,
+      ...(job && job.collection !== "prepaid" ? { collection: job.collection, tendered: job.tendered } : {}) } })
     await record("Cortesia", money(amount.toNumber()) + (command.amountCents === due ? "" : " de " + money(due / 100)))
   })
 }

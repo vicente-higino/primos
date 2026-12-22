@@ -1,0 +1,104 @@
+# Payments
+
+How to set up payment methods, machines, fees, Fiado and Cortesia, and how the money is counted. Nothing here connects to a bank, card provider or Pix. Staff check the money outside Primos and record it.
+
+## After updating
+
+Dinheiro, Pix and Cartão keep working as before, on every screen. Crédito, Débito and Fiado exist but are off, and so are Cortesias. No fee is set. Earlier receipts keep their method. Cartão receipts are never guessed to be credit or debit, and their fees stay unknown.
+
+To tell credit and debit apart, open **Gestão → Pagamentos** and tap **Separar agora**. It turns on Crédito and Débito and turns off Cartão in one step.
+
+## Payment methods
+
+**Gestão → Pagamentos → Formas de pagamento** needs **Gerenciar formas de pagamento**.
+
+- **Register one**: **Nova forma**, then name, category and where it is accepted. It starts off. Tap **Ativar** when the team can use it. Open screens show it at once.
+- **Order**: the arrows set the order at checkout. With more than six methods, the first five show directly and the rest open under **Mais formas**. **Prévia** shows the buttons for a channel and kind of order.
+- **Turn one off**: **Desativar**. It leaves every checkout and stays readable in receipts and reports. An open order that expected it asks for another method. Nothing is swapped automatically. A delivery already out may still be settled in it, since that money was collected.
+- **Archive**: under **Mais ações**. Archived methods can be restored. Nothing is deleted.
+- **Duplicar** copies category, machines, account and fees into a new method that is off.
+- **Exigir confirmação** adds a checkbox stating the money was checked. **Funções** limits who can record it.
+
+A method accepts an order when both the channel and the kind of order are marked. WhatsApp and iFood follow the kind of order alone. The category cannot change once the method has receipts. Dinheiro and Fiado each have one fixed method, and one method must stay active.
+
+## Machines and accounts
+
+**Maquininhas** and **Contas** are labels that say where money came in and where it goes. Mark the methods each machine accepts. A machine's account replaces the method's account.
+
+With one compatible machine, checkout uses it without asking. With several, checkout asks when the choice changes the fee or the account, or when the method requires it. Otherwise the choice is optional.
+
+## Fees
+
+**Taxas** on each method also needs **Ver taxas de pagamento**. Enter the percentage, the fixed amount, the days until the deposit and whether they are business days. The form shows the result for a R$ 100,00 sale.
+
+- A machine's own fee replaces the method's fee completely. **Voltar à taxa da forma de pagamento** ends it.
+- A fee starts today or later. A future one can be cancelled until it starts.
+- The percentage is rounded to the nearest centavo, half up. The fixed amount is added after, and the total never exceeds the payment. Each part of a split payment has its own fee.
+- Business days skip weekends, national bank holidays, Carnival and Corpus Christi. Local holidays are not known.
+- Payments keep the fee they were made with. No fee set means unknown, not zero, and such payments are not expected in Repasses.
+- On a refund, the percentage part comes back only if **Operadora devolve a taxa** was marked. The fixed part never does.
+
+Fees are the restaurant's cost. They are never added to customer prices.
+
+## Split payments
+
+In **Receber**, tap **Dividir pagamento**, enter this part or use **Metade** or **Um terço**, choose the method and register. Each part is saved at once, so a refresh or power cut loses nothing. The order stays unpaid until the parts reach the total. Reverse or correct one part from the shift's receipts, as usual. Card charges already made on a machine must be cancelled on the machine.
+
+When a courier collected in another way than agreed, use **Recebeu de outra forma** in the settlement. The delivery keeps both the agreed method and what was received.
+
+## Repasses: checking deposits
+
+**Gestão → Pagamentos → Repasses** needs **Conciliar recebimentos**. It lists what providers should deposit: **Atrasados**, **Hoje** and **Próximos**, by account, machine, method and date.
+
+1. Mark the payments in one deposit. They must share an account.
+2. Tap **Confirmar repasse** and enter what arrived and when. A difference needs an explanation.
+3. Later corrections go in **Recebidos**: **Registrar ajuste** for more or less money, or **Desfazer conciliação** to return the payments to the list.
+
+A refund after the deposit shows as a difference until the provider's discount is recorded as an adjustment. A reconciled payment cannot be reversed until its reconciliation is undone.
+
+## Fiado
+
+Off until a manager activates the **Fiado** method. It needs a registered customer with an account.
+
+- **Gestão → Pagamentos → Fiado**, or **Clientes → Fiado**: open an account, set the limit and days to pay, block it, adjust the debt with a reason, and print the statement. Needs **Gerenciar fiado**. Reading needs **Ver contas de fiado**.
+- **Sell**: choose **Fiado** in the Caixa. The screen shows the debt and available limit. The server checks the limit again, also for two orders at once. Nobody can exceed it at the counter.
+- **Receive**: **Caixa → Receber fiado**, all or part, in any active method.
+- Money pays the oldest purchase first. There is no interest, penalty or message to the customer.
+- Refunding or cancelling a purchase lowers the debt. If it was already paid, the customer has credit. To return that credit as cash, record a **Sangria** and an adjustment that increases the debt.
+
+## Cortesia
+
+Off until activated under **Formas de pagamento → Cortesia**. In the Caixa, open the order and tap **Cortesia**, set the amount and give a reason. It needs **Autorizar cortesias**, or the login and PIN of someone who has it. The kitchen and stock work as usual. **Desfazer cortesia** works until handoff.
+
+A delivery that pays at the door can only be given away whole. For a part, change its payment to **No caixa** first.
+
+## Reading the reports
+
+| Figure | Meaning |
+| --- | --- |
+| Receita líquida | Orders paid in the period minus refunds, Fiado purchases included |
+| Recebido dos clientes | The same without Fiado purchases, plus old Fiado debts paid |
+| Resultado parcial | Net revenue minus stock and couriers, as before. Fees are not in it |
+| Resultado parcial após taxas | The line above minus provider fees |
+| Repasses recebidos | Deposits confirmed in the period. Never added to revenue |
+| Cortesias | Given away. Never revenue |
+
+**Recebimentos por** splits sales by method, category, machine, account or channel. **Dinheiro esperado** counts only physical cash: opening float, cash sales and cash Fiado payments, minus cash refunds, plus and minus drawer movements.
+
+A closed shift keeps its own totals and method names, so later changes do not alter a reprint.
+
+Staff without **Operar todos os caixas** never receive the expected cash or cash total of the open shift. Until they close their own shift, Vendas do dia, Financeiro and the sales spreadsheets for its days are also refused to them. They can still see each receipt they handled.
+
+## For developers
+
+- `PaymentMethod` replaced the `Method` and `Collection` enums in migration `202612220040_payment_methods`. The IDs `cash`, `pix` and `card` did not change, so orders, drafts and older copies stay valid. Restoring an older copy runs the migration. Partial imports never bring payment settings, debts or accounts.
+- `app/src/payments.ts` holds categories, availability, fee and calendar rules for both sides. `app/server/payments/record.ts` is the only place that creates or reverses payments. It checks the settings in force under a lock and copies them into the payment.
+- `PaymentFee` and `CreditEntry` are append-only. Receivables are derived from payments. A unique index stops a payment being reconciled twice.
+- `app/server/payments/provider.ts` defines the boundary for a future Pix, terminal, TEF or voucher provider: charge, find by key, cancel, refund, signed notice and deposits. Only the in-memory simulator implements it, for tests. No route uses either.
+
+## Limits
+
+- No provider, bank or Pix connection, and no fiscal documents.
+- One cash drawer, in reais.
+- Local holidays are not in the business-day calendar.
+- Fees and settlements were tested with fictional rates only.
