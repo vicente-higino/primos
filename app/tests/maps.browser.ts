@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { browserTest } from "./browser.ts"
+import { article, browserTest } from "./browser.ts"
 import { audit, sale } from "./operations.ts"
 import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
@@ -13,6 +13,8 @@ await browserTest(async ({screen, button, fit}) => {
   const product = (await sale()).lines[0].name
   for (const [width,height] of [[390,844],[768,1024],[1366,768]]) {
     const p = await screen(width,height)
+    // From the second screen on, the first order's confirmed position answers before the map.
+    const located = width === 390 ? /Número encontrado/ : /pedido anterior/
     const tiles = new Set<string>()
     const outside: string[] = []
     await p.route("**/*",route => {
@@ -25,21 +27,22 @@ await browserTest(async ({screen, button, fit}) => {
     await button(p,"Novo pedido").tap()
     await button(p,"Adicionar "+product).tap()
     await button(p,"Dados").tap()
-    await p.getByRole("combobox",{name:/Tipo/}).selectOption("Delivery")
+    await button(p,"Entrega").tap()
+    await p.getByLabel("Nome ou identificação").fill("Cliente Fictício")
     await p.getByRole("textbox",{name:"Telefone"}).fill("2100000000")
     const address = p.getByLabel("Endereço",{exact:true})
     await address.fill("inexistentezzzz")
     await p.getByText(/Rua não encontrada/).waitFor()
     await address.fill("otavio mangabeira")
-    await p.locator(".map-results button").filter({hasText:"Costa Barros"}).waitFor()
-    await p.locator(".map-results button").filter({hasText:"Jardim América"}).tap()
+    await p.getByRole("button").filter({hasText:"Costa Barros · "}).waitFor()
+    await p.getByRole("button").filter({hasText:"Jardim América · "}).tap()
     await p.getByText(/Fora das áreas/).first().waitFor()
-    await p.getByLabel("Complemento").fill("Porta verde")
+    await p.getByLabel("Complemento",{exact:true}).fill("Porta verde")
     await p.getByLabel("Referência").fill("Teste local")
     await address.fill("jornalista geraldo rocha")
-    await p.locator(".map-results button").filter({hasText:"Jardim América"}).tap()
+    await p.getByRole("button").filter({hasText:"Jardim América · "}).tap()
     await p.getByLabel("Número",{exact:true}).fill("75")
-    await p.getByText(/Número encontrado/).waitFor()
+    await p.getByText(located).waitFor()
     await p.getByText(/Jardim · .*6,25 · 25 min/).waitFor()
     const map = p.getByRole("img",{name:/Mapa local/})
     await map.scrollIntoViewIfNeeded()
@@ -52,20 +55,21 @@ await browserTest(async ({screen, button, fit}) => {
     await map.tap({position:{x:60,y:85}})
     await p.getByText(/Entrada ajustada/).waitFor()
     await button(p,"Fechar mapa").tap()
-    assert.equal(await p.getByLabel("Complemento").inputValue(),"Porta verde")
+    assert.equal(await p.getByLabel("Complemento",{exact:true}).inputValue(),"Porta verde")
     assert.equal(await p.getByLabel("Referência").inputValue(),"Teste local")
     await address.fill("Rua do Catete, 153")
     await p.locator(".maplibregl-marker").waitFor({state:"detached"})
     const distantTile = p.waitForResponse(r=>r.url().includes("/map/tiles/") && r.status()===200 &&
       Number(r.url().split("/").at(-2)) >= 12450, {timeout:5000})
-    await p.locator(".map-results button").filter({hasText:"Flamengo"}).first().tap()
+    await p.getByRole("button").filter({hasText:"Flamengo · "}).first().tap()
     await p.getByText(/Fora das áreas/).first().waitFor()
     await distantTile
-    assert.ok(tiles.size > 2)
+    // One level 15 tile covers the whole map at street zoom, so check both places instead of counting tiles.
+    assert.ok([...tiles].some(url => /\/tiles\/15\/1244\d\//.test(url)), "Jardim América tile")
     await address.fill("Jornalista Geraldo Rocha")
-    await p.locator(".map-results button").filter({hasText:"Jardim América"}).tap()
+    await p.getByRole("button").filter({hasText:"Jardim América · "}).tap()
     await p.getByLabel("Número",{exact:true}).fill("75")
-    await p.getByText(/Número encontrado/).waitFor()
+    await p.getByText(located).waitFor()
     await button(p,"Confirmar ponto").tap()
     await button(p,"Ver pedido").tap()
     await button(p,"Continuar").tap()
@@ -83,10 +87,10 @@ await browserTest(async ({screen, button, fit}) => {
     await p.close()
   }
   const other = await screen(390,844,"Delivery")
-  await other.locator(".delivery-row").filter({hasText:"Jornalista Geraldo Rocha"}).first().getByText("Editar pedido").tap()
+  await article(other,"Jornalista Geraldo Rocha").first().getByText("Editar pedido").tap()
   await button(other,"Dados").tap()
   await other.locator(".maplibregl-marker").waitFor()
-  await other.getByText(/Ponto marcado · .*Porta verde/).waitFor()
+  assert.match(await other.getByLabel("Endereço",{exact:true}).inputValue(),/^(Rua )?Jornalista Geraldo Rocha$/)
   assert.equal(await other.getByLabel("Número",{exact:true}).inputValue(),"75")
-  assert.equal(await other.getByLabel("Complemento").inputValue(),"Porta verde")
+  assert.equal(await other.getByLabel("Complemento",{exact:true}).inputValue(),"Porta verde")
 })

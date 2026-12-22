@@ -7,7 +7,7 @@ await browserTest(async ({screen,button,fit}) => {
   const tap=(name:string)=>button(stock,name).tap()
   const field=(name:string)=>stock.getByRole("textbox",{name})
   const pick=(name:string)=>stock.getByRole("combobox",{name})
-  const row=stock.locator(".stock-row")
+  const row=stock.getByRole("article")
   await tap("Estoque")
   await tap("Novo ingrediente")
   await pick("Ingrediente da receita").selectOption({label:"Chokito 32g · un"})
@@ -49,7 +49,7 @@ await browserTest(async ({screen,button,fit}) => {
   await stock.setViewportSize({width:740,height:320})
   await stock.waitForFunction(() => {
     const input = document.activeElement?.getBoundingClientRect()
-    const box = document.querySelector(".stock-fields")?.getBoundingClientRect()
+    const box = document.querySelector("dialog form > div")?.getBoundingClientRect()
     return input && box && input.top >= box.top && input.bottom <= box.bottom
   }, undefined, {timeout:3000})
   await fit(stock,"receive24")

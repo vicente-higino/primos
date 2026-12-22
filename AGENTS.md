@@ -59,7 +59,7 @@
 
 ## Development workflow
 
-- Always use this project's Playwright installation (`@playwright/test` in `app/package.json`) for browser tests. Run `npm run test:browser` from `app/`. If dependencies or browsers are missing, follow the setup in `README.md`. Never use a global Playwright installation, a temporary copy or another project's dependencies.
+- Always use this project's Playwright installation (`@playwright/test` in `app/package.json`) for browser tests. Run `npm run test:browser` from `app/`. The standalone scripts in `app/tests/*.browser.ts` use the same installation; run the ones for the changed area as described in [Browser scripts](docs/development.md#browser-scripts). Find elements by role and label, not by class name. If dependencies or browsers are missing, follow the setup in `README.md`. Never use a global Playwright installation, a temporary copy or another project's dependencies.
 
 - Make one coherent, reviewable change at a time. Commit each completed milestone with a clear conventional commit message; do not bundle unrelated modules into one large commit.
 - Update `PROGRESS.md` in the same commit as the work it describes. Keep the next milestone and known limits current.

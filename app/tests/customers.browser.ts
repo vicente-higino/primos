@@ -1,4 +1,4 @@
-import { browserTest } from "./browser.ts"
+import { article, browserTest } from "./browser.ts"
 import { sale } from "./operations.ts"
 import { publish, currentMenu } from "../server/menu.ts"
 import { listOrders } from "../server/orders.ts"
@@ -22,26 +22,25 @@ await browserTest(async ({screen,button,fit}) => {
   await button(p,"Continuar").tap()
   await button(p,"Já pago").tap()
   await button(p,"Adicionar à fila").tap()
-  await p.locator(".order-row").filter({hasText:"José Exemplo"}).waitFor()
+  await article(p,"José Exemplo").waitFor()
   const menu = await currentMenu()
   const product = menu.items.find(i => i.id === line.productId)!
   await publish({version:menu.version,product:{...product,base:product.base+3}}, "test")
   await p.reload()
   await button(p,"Clientes").tap()
   await p.getByLabel("Buscar por nome ou telefone").fill("jose")
-  await p.locator(".profile-hit").tap()
+  await p.getByRole("button",{name:/^José Exemplo/}).tap()
   await button(p,"Editar cadastro").tap()
   await p.getByLabel("Endereço completo").fill("Rua de teste, 30")
   await button(p,"Salvar cliente").tap()
   await p.getByText("Cadastro salvo",{exact:false}).waitFor()
-  await p.locator(".customer-book summary").tap()
+  await p.getByRole("dialog").locator("summary").tap()
   await fit(p,"history27")
-  await button(p,"Repetir pedido").tap()
-  await button(p,"Revisar no pedido").tap()
+  await p.getByRole("button",{name:/^Repetir pedido #/}).tap()
   await button(p,"Continuar").tap()
   await button(p,"Já pago").tap()
   await button(p,"Adicionar à fila").tap()
-  await p.locator(".order-row").filter({hasText:"José Exemplo"}).nth(1).waitFor()
+  await article(p,"José Exemplo").nth(1).waitFor()
   const linked = (await listOrders()).filter(o => o.customerId)
   assert.equal(linked.length,2)
   assert.equal(linked[0].total,linked[1].total+3)

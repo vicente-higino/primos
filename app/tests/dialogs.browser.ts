@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { browserTest } from "./browser.ts"
+import { browserTest, openDetails } from "./browser.ts"
 import { audit, checkout, sale } from "./operations.ts"
 import { saveOrder } from "../server/orders.ts"
 
@@ -23,14 +23,17 @@ await browserTest(async ({ screen, button }) => {
 
   await click("Clientes")
   await dismiss()
-  const row = page.locator(".order-row").filter({ hasText: "#" + saved.number })
-  await row.locator("summary").click()
-  await row.getByText("Cancelar pedido").click()
+  await openDetails(page, saved.number, false)
+  await dismiss()
+  await (await openDetails(page, saved.number, false)).getByText("Cancelar pedido").click()
   await dismiss()
   await click("Histórico")
-  const completed = page.locator(".order-row").filter({ hasText: "#" + paid.number })
-  await completed.locator("summary").click()
-  await completed.getByText("Repetir pedido").click()
+  // Repeating opens the order full screen. With that draft open, repeating again asks before replacing it.
+  await (await openDetails(page, paid.number, false)).getByText("Repetir pedido").click()
+  await button(page, "Adicionar à fila").waitFor()
+  await click("Fechar")
+  await (await openDetails(page, paid.number, false)).getByText("Repetir pedido").click()
+  await button(page, "Substituir rascunho").waitFor()
   await dismiss()
   await click("Cardápio")
   await click("Novo produto")

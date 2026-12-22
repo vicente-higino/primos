@@ -86,9 +86,7 @@ From `app`, run `npx playwright install chromium --only-shell` once after instal
 
 ### Integration tests
 
-Feature integration tests require a separate empty migrated local database named `verify_*` with `PRIMOS_TEST=1` and its own DATABASE_URL. Use a fresh database per scenario. Run `node --test tests/corrections.integration.ts`, `node tests/corrections.browser.ts` or `node tests/editing.browser.ts` from `app`. Browser scripts use Chrome and Playwright available to Node. Never point these at the restaurant database.
-
-For PostgreSQL and Chrome scenarios use the disposable database instructions above. Run each integration and browser script against its own empty migrated test database. The scenarios with both checks are `corrections`, `details`, `areas`, `customers` and `inventory`. Chrome also covers `editing`, `dialogs` and `ingredients`.
+Feature integration tests require a separate empty migrated local database named `verify_*` with `PRIMOS_TEST=1` and its own DATABASE_URL. Use a fresh database per scenario, for example `node --test tests/corrections.integration.ts` from `app`. Never point these at the restaurant database.
 
 Run each of these with `node --test tests/<name>.integration.ts`, on a fresh migrated `verify_*` database and with `PRIMOS_TEST=1`:
 
@@ -128,9 +126,29 @@ The `http` listener test defaults to loopback port 35637. To include the private
 
 `node --test tests/manager.integration.ts` checks the São Paulo day cutoff in reports. It uses an isolated temporary payment table.
 
-Run `node tests/area-points.browser.ts` to check delivery area editing in desktop Chrome and emulated touch phones in portrait and landscape. It covers selecting nearby points, tapping and dragging to move them, inserting points on edges, keyboard insertion, undo, saving and reopening an area.
+Run `node --test tests/pins.integration.ts` for point-only changes to deliveries.
 
-With the local map bundle installed, run `node tests/maps.browser.ts` to check offline lookup, cross-area quotes and reopening on another screen. Run `node --test tests/pins.integration.ts` separately for point-only changes. Use a fresh migrated `verify_*` database per script. The address scenario uses sample OSM street and house data from the December 2026 extract. Recheck those fixtures after a map refresh.
+### Browser scripts
+
+These scripts drive several connected screens, or change the menu and areas directly, so each starts its own API. Run `npm run build` first, then `node tests/<name>.browser.ts` from `app`, each on its own fresh migrated `verify_*` database with `PRIMOS_TEST=1`. They use the project's Playwright with the installed Google Chrome and serve `dist` on loopback port 35626. Set a different `API_PORT` for each to run up to about five at once; more can time out. Screenshots go to `app/data`.
+
+| Name | Covers |
+| --- | --- |
+| `area-points` | delivery area editing with mouse and touch: selecting, moving, inserting and removing points, undo, saving and reopening |
+| `areas` | drawing and publishing an area, choosing it on a phone without a map, its price, and past orders after it is turned off |
+| `corrections` | a correction and a cancellation reaching the kitchen screen, and a manual refund in the Caixa |
+| `customers` | saving a customer, ordering for them and repeating with a new address and price |
+| `details` | delivery and payment details changed on the Delivery, Caixa and general screens |
+| `dialogs` | closing dialogs by tapping outside, dragging out, Escape, while saving and in older browsers |
+| `editing` | ready and paid orders edited from Pedidos, Caixa and Delivery, followed by Chapa and Embalagem |
+| `entrances` | entrances saved by staff and offered on other screens. Needs the map bundle |
+| `group-board` | linked groups in Cardápio at five sizes |
+| `ingredients` | removals and add-ons without layout movement at six sizes, in orders, corrections, costs, the Totem and combos |
+| `inventory` | stock, purchases, counts and sold-out products |
+| `maps` | offline address lookup, area quotes and reopening on another screen. Needs the map bundle |
+| `quantities` | quantity rules of linked groups, from Cardápio to the saved order |
+
+`maps` and `entrances` use sample OSM street and house data from the December 2026 extract. Recheck them after a map refresh. `ingredients` and `quantities` each assert one known layout problem (see Known issues in [PROGRESS.md](../PROGRESS.md)). They fail once it is fixed, and a comment there says what to remove.
 
 ### Simulated shift
 

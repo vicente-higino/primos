@@ -9,6 +9,19 @@ import { enroll, setup, manager } from "./operations.ts"
 import type { Station } from "../src/domain.ts"
 import type { Terminal } from "../src/terminals.ts"
 
+type Page = import("playwright").Page
+
+/** Orders, tickets, deliveries and stock rows are all articles; `text` picks one, such as "#1052". */
+export const article = (page: Page, text: string) => page.getByRole("article").filter({ hasText: text })
+
+/** Opens an order from Pedidos. The whole row is the target, so aim at the corner without other buttons. */
+export async function openDetails(page: Page, number: string, touch = true) {
+  const row = page.getByRole("button", { name: "Detalhes do pedido " + number, exact: true })
+  const position = { x: 32, y: 25 }
+  await (touch ? row.tap({ position }) : row.click({ position }))
+  return page.getByRole("dialog", { name: "Pedido " + number, exact: true })
+}
+
 export async function browserTest(scenario: (helpers: {
   screen: (width: number, height: number, station?: string, device?: "desktop" | "mobile") => Promise<import("playwright").Page>
   button: (page: import("playwright").Page, name: string) => import("playwright").Locator
@@ -44,7 +57,7 @@ export async function browserTest(scenario: (helpers: {
         if (session) localStorage.setItem("primos-staff", session)
       }, [authorization.slice(7), login && (await login.json()).token])
       await page.reload()
-      if (station === "Kiosk") await page.locator(".kiosk").waitFor()
+      if (station === "Kiosk") await page.getByRole("heading", { name: "Onde vai comer?" }).waitFor()
       else await page.getByText(/^(Servidor conectado|Conectado)$/).filter({ visible: true }).first().waitFor()
       return page
     }

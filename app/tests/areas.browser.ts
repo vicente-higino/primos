@@ -1,4 +1,4 @@
-import { browserTest } from "./browser.ts"
+import { article, browserTest } from "./browser.ts"
 import { sale } from "./operations.ts"
 
 await browserTest(async ({screen,button,fit}) => {
@@ -25,10 +25,12 @@ await browserTest(async ({screen,button,fit}) => {
   const product = (await sale()).lines[0].name
   await button(phone,"Adicionar "+product).tap()
   await button(phone,"Dados").tap()
-  await phone.getByRole("combobox",{name:/Tipo/}).selectOption("Delivery")
+  await button(phone,"Entrega").tap()
+  // The customer is saved with the order by default, which needs a name.
+  await phone.getByLabel("Nome ou identificação").fill("Cliente Fictício")
   await phone.getByRole("textbox",{name:"Telefone"}).fill("2100000000")
-  await phone.getByLabel("Endereço").fill("Rua de teste, 22")
-  await phone.getByLabel("Endereço").blur()
+  await phone.getByLabel("Endereço",{exact:true}).fill("Rua de teste, 22")
+  await phone.getByLabel("Endereço",{exact:true}).blur()
   await button(phone,"Marcar no mapa").tap()
   await phone.getByText(/Sem ruas locais/).waitFor()
   await phone.getByText("Usar coordenadas").tap()
@@ -40,11 +42,11 @@ await browserTest(async ({screen,button,fit}) => {
   await phone.getByRole("img",{name:/Mapa local/}).tap({ position:{x:152,y:140} })
   await phone.getByText(/Jardim · .*6,25 · 35 min/).waitFor()
   await button(phone,"Remover ponto").tap()
-  await phone.getByLabel("Endereço").fill("Rua de teste, 22")
-  await phone.getByLabel("Endereço").blur()
-  await phone.getByLabel("Área de entrega").selectOption({label:"Jardim"})
+  await phone.getByLabel("Endereço",{exact:true}).fill("Rua de teste, 22")
+  await phone.getByLabel("Endereço",{exact:true}).blur()
+  await phone.getByRole("group",{name:"Área de entrega"}).getByRole("button",{name:"Jardim",exact:true}).tap()
   await phone.getByText(/Jardim · .*6,25 · 35 min/).waitFor()
-  await phone.getByLabel("Área de entrega").scrollIntoViewIfNeeded()
+  await phone.getByRole("group",{name:"Área de entrega"}).scrollIntoViewIfNeeded()
   await fit(phone,"order25")
   await button(phone,"Ver pedido").tap()
   await button(phone,"Continuar").tap()
@@ -54,8 +56,8 @@ await browserTest(async ({screen,button,fit}) => {
   await page.getByLabel("Disponível para entregas").uncheck()
   await button(page,"Salvar área").tap()
   await page.getByText(/Jardim · Desativada/).waitFor()
-  await button(page,"Em aberto").tap()
-  const row = page.locator(".delivery-row").filter({hasText:"Rua de teste"})
+  await page.getByRole("button",{name:/^Em aberto/}).tap()
+  const row = article(page,"Rua de teste")
   await row.locator("summary").tap()
   await row.getByText(/Jardim · Taxa incluída · .*6,25 · 35 min/).waitFor()
   console.log("Chrome: polygon, publishing, offline selection, price, disable and historical snapshot passed")

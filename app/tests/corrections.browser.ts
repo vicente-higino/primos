@@ -1,4 +1,4 @@
-import { browserTest } from "./browser.ts"
+import { article, browserTest, openDetails } from "./browser.ts"
 import { audit, sale, checkout } from "./operations.ts"
 import { saveOrder } from "../server/orders.ts"
 import assert from "node:assert/strict"
@@ -11,9 +11,8 @@ await browserTest(async ({screen, button, fit}) => {
   const kds = await screen(1024, 768, "Grill")
   const ticket = kds.getByRole("heading", { name: new RegExp("#" + order.number) })
   await ticket.waitFor()
-  const row = page.locator(".order-row").filter({ hasText: "#" + order.number })
-  await row.locator("summary").tap()
-  await row.getByText("Editar pedido").tap()
+  const row = article(page, "#" + order.number)
+  await (await openDetails(page, order.number)).getByText("Editar pedido").tap()
   await button(page, "Aumentar " + input.lines[0].name).tap()
   await button(page, "Revisar correção").tap()
   await page.getByLabel("Motivo").fill("Mais um")
@@ -23,15 +22,14 @@ await browserTest(async ({screen, button, fit}) => {
   // Each screen reloads independently after the post-commit notification.
   await row.getByText(/2 itens/).waitFor()
   assert.match(await row.innerText(), /42,00/)
-  await row.getByText("Cancelar pedido").tap()
+  await (await openDetails(page, order.number)).getByText("Cancelar pedido").tap()
   await page.getByLabel("Motivo").fill("Desistência")
   await button(page, "Confirmar cancelamento").tap()
   await ticket.waitFor({state:"detached"})
   await kds.getByText(new RegExp("#" + order.number + " cancelado")).waitFor()
   await button(page, "Histórico").tap()
-  const completed = page.locator(".order-row").filter({ hasText: "#" + paid.number })
-  await completed.locator("summary").tap()
-  await completed.getByText("Reembolsar").tap()
+  const completed = article(page, "#" + paid.number)
+  await (await openDetails(page, paid.number)).getByText("Reembolsar").tap()
   await page.getByLabel(/Valor a devolver/).fill("2,50")
   await page.getByLabel("Motivo").fill("Crédito combinado")
   await page.getByRole("checkbox").check()
