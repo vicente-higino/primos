@@ -62,6 +62,7 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
     await t.test("first start is empty, private and not a demo", async () => {
       const files = () => readdirSync(folder, { recursive: true }) as string[]
       const before = new Set(files())
+      assert.ok(before.has("PrimosTray.exe"))
       await start()
       assert.deepEqual(files().filter(name => !before.has(name)), [], "The service account cannot write to the program folder")
       const health = await get("/api/health")

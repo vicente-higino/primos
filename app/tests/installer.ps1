@@ -34,6 +34,20 @@ try {
   Check 'firewall opens HTTPS to the local network only' ($rule.Count -eq 1 -and ($rule | Get-NetFirewallAddressFilter).RemoteAddress -eq 'LocalSubnet' -and (($rule | Get-NetFirewallPortFilter).LocalPort -join ',') -eq '443,80')
   Check 'shortcut points to Primos' ((Get-Content "$programs\Primos.url" -Raw) -match [regex]::Escape((Url '/')))
 
+  $run = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
+  function TrayPath($version) { "$programs\versions\$version\PrimosTray.exe" }
+  function Tray { @(Get-Process PrimosTray -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$programs\*" }) }
+  Check 'icon starts with Windows' ((Get-ItemProperty $run).$name -eq "`"$(TrayPath (Version $Old))`" $name")
+  Check 'shortcut and program list have an icon' (Test-Path "$programs\primos.ico")
+  $serviceHost = Join-Path $programs "versions\$(Version $Old)\PrimosService.exe"
+  foreach ($verb in 'stop', 'start', 'restart') {
+    $code = (Start-Process $serviceHost "$verb $name" -Wait -PassThru -WindowStyle Hidden).ExitCode
+    $deadline = (Get-Date).AddSeconds(90)
+    while ($verb -ne 'stop' -and -not (Health) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
+    Check "icon's $verb works" ($code -eq 0 -and [bool](Health) -eq ($verb -ne 'stop'))
+  }
+  $null = Start-Process (TrayPath (Version $Old)) $name
+
   $login = @{ login = 'teste'; secret = [guid]::NewGuid().ToString() } | ConvertTo-Json
   $null = Invoke-RestMethod (Url '/api/setup') -Method Post -Body $login
   $session = Invoke-RestMethod (Url '/api/session') -Method Post -Body $login
@@ -60,6 +74,9 @@ try {
   Check 'upgrade exits 0' ((Setup $New) -eq 0)
   Check 'upgrade runs the new version' ((Health).version -eq (Version $New))
   Check 'upgrade moves the firewall rule' ((@(Get-NetFirewallRule -DisplayName $name) | Get-NetFirewallApplicationFilter).Program -like "*\versions\$(Version $New)\node\node.exe")
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Tray).Path -ne (TrayPath (Version $New)) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
+  Check 'running icon moves to the new version' ((Tray).Count -eq 1 -and (Tray).Path -eq (TrayPath (Version $New)))
   Check 'upgrade keeps the accounts' (-not (Invoke-RestMethod (Url '/api/setup')).needed)
   Check 'older installer is refused' ((Setup $Old) -ne 0 -and (Health).version -eq (Version $New))
   Check 'same version can be installed again' ((Setup $New) -eq 0 -and (Health).version -eq (Version $New))
@@ -71,6 +88,7 @@ try {
   Check 'uninstall removes the service' (-not (Get-Service $name -ErrorAction SilentlyContinue))
   Check 'uninstall removes the programs' (-not (Test-Path $programs))
   Check 'uninstall leaves nothing running' (-not (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue))
+  Check 'uninstall removes the icon' (-not (Tray) -and -not (Get-ItemProperty $run).$name)
   Check 'uninstall closes the firewall' (-not (Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue))
   Check 'uninstall keeps the data' ((Test-Path "$data\pg17\PG_VERSION") -and (Test-Path "$data\config.json"))
   Note 'PASS'

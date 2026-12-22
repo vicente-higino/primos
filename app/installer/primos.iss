@@ -26,6 +26,8 @@ CloseApplications=no
 OutputBaseFilename={#Name}-Setup-{#Version}
 UninstallDisplayName={#Name}
 WizardStyle=modern
+SetupIconFile=primos.ico
+UninstallDisplayIcon={app}\primos.ico
 
 [Languages]
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -33,12 +35,19 @@ Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 [Files]
 Source: "{#Source}\PrimosService.exe"; Flags: dontcopy
 Source: "{#Source}\*"; DestDir: "{app}\versions\{#Version}"; Excludes: "\Primos.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "primos.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#Name}"; Filename: "{app}\Primos.url"
-Name: "{autodesktop}\{#Name}"; Filename: "{app}\Primos.url"
+Name: "{autoprograms}\{#Name}"; Filename: "{app}\Primos.url"; IconFilename: "{app}\primos.ico"
+Name: "{autodesktop}\{#Name}"; Filename: "{app}\Primos.url"; IconFilename: "{app}\primos.ico"
+
+; The icon beside the clock, for every Windows user who signs in.
+[Registry]
+Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#Name}"; ValueData: """{app}\versions\{#Version}\PrimosTray.exe"" {#Name}"; Flags: uninsdeletevalue
 
 [Run]
+; Not in a silent update, which runs as the system account: a running icon moves to the new version by itself.
+Filename: "{app}\versions\{#Version}\PrimosTray.exe"; Parameters: "{#Name}"; Flags: nowait skipifsilent runasoriginaluser
 Filename: "{app}\Primos.url"; Description: "Abrir o Primos"; Flags: postinstall shellexec nowait skipifsilent runasoriginaluser; Check: Ready
 
 [UninstallRun]
@@ -79,8 +88,11 @@ var
 begin
   Result := '';
   ExtractTemporaryFile('PrimosService.exe');
-  if not Exec(ExpandConstant('{tmp}\PrimosService.exe'), 'stop {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-    Result := 'Não foi possível parar o Primos. Reinicie o computador e tente de novo.';
+  if not Exec(ExpandConstant('{tmp}\PrimosService.exe'), 'setup-stop {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Result := 'Não foi possível parar o Primos. Reinicie o computador e tente de novo.'
+  else
+    // Installing the same version again replaces the icon's own program.
+    Exec(ExpandConstant('{tmp}\PrimosService.exe'), 'close-tray "' + ExpandConstant('{app}\versions\{#Version}') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

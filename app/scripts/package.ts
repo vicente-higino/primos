@@ -75,8 +75,11 @@ for (const name of ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"])
   cpSync(join(windows, "System32", name), join(pgsql, "bin", name))
 
 writeFileSync(join(target, "Primos.cmd"), '@echo off\r\nchcp 65001 >nul\r\n"%~dp0node\\node.exe" "%~dp0app\\server\\launcher.ts" %*\r\n')
-run(join(windows, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"), ["/nologo", "/target:exe", "/optimize", "/codepage:65001",
-  "/reference:System.ServiceProcess.dll", "/out:" + join(target, "PrimosService.exe"), join(appDirectory, "installer", "PrimosService.cs")])
+const icon = join(appDirectory, "installer", "primos.ico")
+for (const [name, kind] of [["PrimosService", "exe"], ["PrimosTray", "winexe"]])
+  run(join(windows, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"), ["/nologo", "/target:" + kind, "/optimize", "/codepage:65001",
+    "/reference:System.ServiceProcess.dll", "/win32icon:" + icon, "/resource:" + icon + ",primos.ico",
+    "/out:" + join(target, name + ".exe"), join(appDirectory, "installer", name + ".cs")])
 
 // PRIMOS_RELEASE_KEY replaces the public key in test builds.
 const releaseKey = process.env.PRIMOS_RELEASE_KEY ?? join(appDirectory, "installer", "release-key.xml")

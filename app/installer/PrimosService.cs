@@ -1,6 +1,7 @@
 // Windows service that keeps Primos running, plus the elevated steps the installer needs.
 // Built by scripts/package.ts with the C# 5 compiler included in Windows, so it adds no dependency.
-// Usage: PrimosService.exe run|console|install|stop|uninstall|update [service name] [data folder]
+// Usage: PrimosService.exe run|console|install|start|stop|restart|uninstall|update [service name] [data folder]
+//        PrimosService.exe close-tray <version folder>
 //        PrimosService.exe verify <folder with latest.json, latest.sig and the setup file>
 using System;
 using System.Diagnostics;
@@ -43,16 +44,20 @@ class PrimosService : ServiceBase
         try
         {
             if (verb == "verify") { Console.WriteLine(Release.Verify(args[1]).Version); return 0; }
+            if (verb == "close-tray") { CloseTrays(args[1]); return 0; }
             if (!Regex.IsMatch(name, @"^\w+$")) throw new Exception("Nome de serviço inválido.");
             switch (verb)
             {
                 case "run": Run(new PrimosService(name, home)); return 0;
                 case "console": return new PrimosService(name, home).RunInConsole();
                 case "install": Install(name, home); return 0;
-                case "stop": StopService(name); return 0;
+                case "start": NotUpdating(name); StartService(name); return 0;
+                case "stop": NotUpdating(name); StopService(name); return 0;
+                case "restart": NotUpdating(name); StopService(name); StartService(name); return 0;
+                case "setup-stop": StopService(name); return 0;
                 case "uninstall": Uninstall(name); return 0;
                 case "update": Run(new UpdaterService(name, home)); return 0;
-                default: throw new Exception("Use run, console, install, stop, uninstall ou update.");
+                default: throw new Exception("Use run, console, install, start, stop, restart, uninstall ou update.");
             }
         }
         catch (Exception error)
@@ -303,6 +308,30 @@ class PrimosService : ServiceBase
             if (Find(service) != null) Tool("sc.exe", "delete " + service);
         }
         CloseFirewall(name);
+        CloseTrays(Path.Combine(Root, "versions"));
+    }
+
+    /// <summary>A stop or start in the middle of an update would look like a failed version.</summary>
+    static void NotUpdating(string name)
+    {
+        var helper = Find(Updater(name));
+        if (helper != null && helper.Status != ServiceControllerStatus.Stopped) throw new Exception("Uma atualização está em andamento.");
+    }
+
+    /// <summary>Ends the clock icons running from a folder, for every signed-in user, so its files can be replaced or removed.</summary>
+    static void CloseTrays(string folder)
+    {
+        string inside = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
+        foreach (var process in Process.GetProcessesByName("PrimosTray"))
+            using (process)
+                try
+                {
+                    if (!process.MainModule.FileName.StartsWith(inside, StringComparison.OrdinalIgnoreCase)) continue;
+                    process.Kill();
+                    process.WaitForExit(5000);
+                }
+                catch (System.ComponentModel.Win32Exception) { }
+                catch (InvalidOperationException) { } // Already closed.
     }
 
     // ---- Updates, run by the helper service as the system account ----
