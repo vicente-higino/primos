@@ -289,3 +289,46 @@ test("live operations counts orders once and links to the relevant work", async 
   await expect(panel).toBeVisible()
   await panel.scrollIntoViewIfNeeded()
 })
+
+test("Tempos separates queue, preparation and total, and explains a missing estimate", async ({ page, hasTouch }, info) => {
+  const good = { station: "Grill", finished: 40, usable: 36, together: 4, unstarted: 0, dropped: 0, bursts: 0.1,
+    queue: 4, work: 6, total: 11, p90: 18, late: 0.12, tight: 0.2, parallel: 2 }
+  const together = { ...good, station: "Fryer", finished: 40, usable: 2, together: 37, dropped: 1, bursts: 0.4, queue: 3, work: 5, total: 14 }
+  const queries: string[] = []
+  await page.route("**/api/manager/times?*", route => {
+    const query = new URL(route.request().url()).searchParams
+    queries.push(query.get("days")!)
+    return route.fulfill({ json: {
+      filter: { days: Number(query.get("days")), part: query.get("part"), week: query.get("week") }, first: "2026-11-25",
+      orders: { count: 60, planned: 20, median: 16, p90: 25, late: 0.1, dropped: 0 },
+      fulfilled: { count: 58, planned: null, median: 31, p90: 50, late: 0, dropped: 2 },
+      stations: [{ ...good, before: { ...good, queue: 5, work: 8.5, total: 14 } }, { ...together, before: { ...good, station: "Fryer" } }],
+      load: [good, together, { ...good, station: "Drinks", finished: 19, usable: 19, together: 0 }],
+      products: [], areas: [], excluded: { canceled: 1, edited: 2 },
+    } })
+  })
+  await page.goto("/tests/browser/shell.html?manager=1&operations=1#/gestao")
+  const press = (name: string) => { const button = page.getByRole("button", { name, exact: true }); return hasTouch ? button.tap() : button.click() }
+  await press("Tempos")
+  const grill = page.getByRole("group", { name: "Chapa", exact: true })
+  await expect(grill).toContainText("Medição confiável")
+  await expect(grill.getByRole("row", { name: "Período 4 min 6 min 11 min" })).toBeVisible()
+  await expect(grill.getByRole("row", { name: "28 dias antes 5 min 8,5 min 14 min" })).toBeVisible()
+  await expect(grill.getByRole("row", { name: "Diferença -1 min -2,5 min -3 min" })).toBeVisible()
+  await expect(grill).toContainText("20% nos últimos 5 min")
+  const fryer = page.getByRole("group", { name: "Fritura", exact: true })
+  await expect(fryer).toContainText("Medição não confiável")
+  await expect(fryer).toContainText("Fila e preparo medidos em 2 de 40 pedidos")
+  await expect(fryer.getByRole("row", { name: /^Diferença/ })).toHaveCount(0)
+  const load = (name: string) => page.getByRole("listitem").filter({ hasText: name })
+  await expect(load("Chapa")).toContainText("Ligado3 min por pedido na fila")
+  await expect(load("Fritura")).toContainText("Iniciar preparo e Pronto tocados juntos em 37 de 40 pedidos.")
+  await expect(load("Fritura")).toContainText("Faltam 18 preparos medidos.")
+  await expect(load("Bebidas")).toContainText("Falta 1 preparo medido.")
+  await expect(load("Pizza")).toContainText("Nenhum pedido concluído.")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("times.png"), fullPage: true })
+  await press("7 dias")
+  await expect(grill.getByRole("row", { name: /^7 dias antes/ })).toBeVisible()
+  expect(queries.at(-1)).toBe("7")
+})

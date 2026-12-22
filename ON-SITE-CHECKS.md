@@ -51,5 +51,5 @@ Owner checks that software tests cannot cover. Use fictional orders, or cancel t
 
 ## After a week of real service (Milestone 46)
 
-- [ ] Gestão → Tempos, 7 days. If "iniciados e prontos juntos" is high, staff are tapping Iniciar preparo and Pronto together, so either change the habit or ask for a different KDS flow. The kitchen load on deadlines only turns on once a station has 20 measured tickets.
+- [ ] Gestão → Tempos, 7 days. If "iniciados e prontos juntos" is high, staff are tapping Iniciar preparo and Pronto together, so either change the habit or ask for a different KDS flow. **Cozinha cheia no prazo** on the same page says why each station's load is off.
 - [ ] Check that the measured times look right before using any **Usar N min** suggestion in Cardápio or Áreas.
