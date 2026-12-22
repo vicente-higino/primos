@@ -281,7 +281,7 @@ export function listDrafts() {
 
 /** `leaving` lets the request outlive the page. */
 export function saveDraft(id: string, body: { holder: string; seq: number; sale: SavedSale }, leaving = false) {
-  return request<SaveResult>(draftPath(id), { method: "PUT", body: JSON.stringify(body), keepalive: leaving, signal: leaving ? undefined : AbortSignal.timeout(10_000) })
+  return request<SaveResult>(draftPath(id), { method: "PUT", body: JSON.stringify(body), keepalive: leaving, signal: AbortSignal.timeout(10_000) })
 }
 
 export function openDraft(id: string, holder: string) {
