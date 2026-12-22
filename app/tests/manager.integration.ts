@@ -1,4 +1,5 @@
 import { financeReport } from "../server/finance.ts"
+import { peakPeriod } from "../server/peaks.ts"
 import { contribution, sumDays } from "../src/finance.ts"
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -57,6 +58,24 @@ test("daily sales use the local receipt day, ignore reversals and retain centavo
       assert.equal(period.days[1].waste, 900)
       assert.equal(sumDays(period.days).refunds, 925)
       assert.equal(sumDays(period.days).pix, 50205)
+      // Peak hours cut the day at the same local midnight, for creation and for payment.
+      await tx.$executeRaw`CREATE TEMP TABLE "Order" (id text, "createdAt" timestamptz, "canceledAt" timestamptz, "onlinePaid" boolean,
+        total numeric(14,2), source text, "orderType" text) ON COMMIT DROP`
+      await tx.$executeRaw`INSERT INTO pg_temp."Order" VALUES
+        ('one', ${midnight}, NULL, false, 10, 'Counter', 'Pickup'),
+        ('before', ${midnight}::timestamptz - interval '1 ms', NULL, false, 10, 'Counter', 'Pickup'),
+        ('last', ${midnight}::timestamptz + interval '24 hours' - interval '1 ms', NULL, false, 10, 'Phone', 'Delivery'),
+        ('canceled', ${midnight}::timestamptz + interval '1 hour', now(), false, 10, 'Counter', 'Pickup'),
+        ('after', ${midnight}::timestamptz + interval '24 hours', NULL, false, 10, 'Counter', 'Pickup')`
+      const weekday = midnight.getUTCDay() || 7
+      const peaks = await peakPeriod(empty.day, empty.day, {}, tx)
+      assert.deepEqual(peaks.orders, [{ weekday, hour: 0, orders: 1, canceled: 0 }, { weekday, hour: 1, orders: 0, canceled: 1 },
+        { weekday, hour: 23, orders: 1, canceled: 0 }])
+      // The first refund belongs to the receipt of 500 the day before, and stays with it.
+      assert.deepEqual(peaks.hours, [{ hour: 0, received: 995, refunds: 800, paid: 1 }, { hour: 23, received: 1005, refunds: 0, paid: 1 }])
+      assert.deepEqual(peaks.total, { received: 2000, refunds: 800, paid: 1 })
+      const phone = await peakPeriod(empty.day, empty.day, { source: "Phone", type: "Delivery" }, tx)
+      assert.deepEqual([phone.orders.length, phone.total.received], [1, 0])
     })
   } finally {
     await db.$disconnect()

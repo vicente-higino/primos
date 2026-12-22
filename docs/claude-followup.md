@@ -28,4 +28,4 @@ Existing minimum alerts account for reserved stock. Compare recent consumption a
 
 ## Profitability and peak hours
 
-Review Financeiro coverage and historical cost data. Agree on the margin calculation and whether peak hours should measure incoming orders or paid sales.
+Built on 2026-12-22 in Financeiro → Produtos and Horários. See [how the figures are calculated](using-primos.md#financial-reports). The owner may still want another low-margin limit than 30%.
