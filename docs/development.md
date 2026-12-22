@@ -82,7 +82,7 @@ npm run build
 
 ### Browser tests
 
-From `app`, run `npx playwright install chromium --only-shell` once after installing dependencies and again after Playwright upgrades. Run `npm run test:browser` to check Pedidos (ticket order, details, handoff, the ready-wait display and row status colours), Entregas (next-action order, courier filter and roster), courier settlement in the Caixa and the courier phone screen, plus Back and Forward between views, Gestão sections, Pedidos filters, the Caixa history and dialogs with scroll restore, the item editor's Retirar ingredientes and Adicionais headers, the missing-choice marks from Completar item and the order-wide note, with desktop mouse and emulated phone touch. The tests start Vite on loopback port 5297 and use fictional orders without the API or PostgreSQL. `npm run test:live` runs flows that need the API: point `DATABASE_URL` at a fresh, migrated `verify_*` database and set `PRIMOS_TEST=1`. It seeds fictional orders, starts the API on loopback port 35651 and a production build on 5298, and checks Receber e finalizar from Pedidos through the Caixa with desktop mouse and phone touch. `keyboard.spec.ts` walks Caixa, Cozinha, Cardápio and the Totem with the keyboard alone. `interface.spec.ts` checks that dialog actions, address results and keyboard focus stay reachable on short, narrow and landscape screens. `order-entry.spec.ts` keys in five common orders, fails if any takes more taps than its limit, and checks Repetir, Duplicar, the search and the keyboard shortcuts. Use a new database for each run.
+From `app`, run `npx playwright install chromium --only-shell` once after installing dependencies and again after Playwright upgrades. Run `npm run test:browser` to check Pedidos (ticket order, details, handoff, the ready-wait display and row status colours), Entregas (next-action order, courier filter and roster), courier settlement in the Caixa and the courier phone screen, plus Back and Forward between views, Gestão sections, Pedidos filters, the Caixa history and dialogs with scroll restore, the item editor's Retirar ingredientes and Adicionais headers, the missing-choice marks from Completar item and the order-wide note, with desktop mouse and emulated phone touch. The tests start Vite on loopback port 5297 and use fictional orders without the API or PostgreSQL. `npm run test:live` runs flows that need the API: point `DATABASE_URL` at a fresh, migrated `verify_*` database and set `PRIMOS_TEST=1`. It seeds fictional orders, starts the API on loopback port 35651 and a production build on 5298, and checks Receber e finalizar from Pedidos through the Caixa with desktop mouse and phone touch. `keyboard.spec.ts` walks Caixa, Cozinha, Cardápio and the Totem with the keyboard alone. `interface.spec.ts` checks that dialog actions, address results and keyboard focus stay reachable on short, narrow and landscape screens. `order-entry.spec.ts` keys in five common orders, fails if any takes more taps than its limit, and checks Repetir, Duplicar, the search and the keyboard shortcuts. Use a new database for each run. `courier-offline.spec.ts` covers couriers without signal, with a service worker and a browser profile kept between restarts. To run parts at the same time, give each its own database, `PRIMOS_HOME` folder and `PRIMOS_LIVE_PORT` (default 5298; the API uses that number plus 30353).
 
 ### Integration tests
 
@@ -97,6 +97,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `frequent` | the most ordered products offered first in Novo pedido, and who may read them |
 | `remember` | saving delivery customers with orders |
 | `couriers` | courier accounts created with their roster entry, rename, archive, settlement, batch dispatch, pay and the courier screen |
+| `courier-actions` | courier steps sent twice, at once, late, out of order, after reassignment or cancellation, or with an ended session |
 | `links` | linked option groups |
 | `halves` | the pizza Sabores group and its menu upgrade |
 | `extras` | linked add-ons and removable option ingredients |
@@ -104,7 +105,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `approval` | counter approval |
 | `settings` | integration settings |
 | `setup` | creating the first manager |
-| `times` | station work times in Tempos |
+| `times` | Tempos: queue, preparation and total per station, unusable samples, packing, reopened and canceled orders, the five-minute warning, periods and when the kitchen load turns on |
 | `history` | the live order list's service-day limit and day history |
 | `receipts` | Caixa receipt items and their shift scope |
 | `payments` | repeated and concurrent payments, lost answers, method corrections, reversals and closed shifts |

@@ -1,4 +1,8 @@
-import { expect, test, type Locator } from "@playwright/test"
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+
+const id = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+const owner = { login: "ana", device: "d1" }
+const accept = (route: Route) => route.fulfill({ json: { ok: true, id: route.request().postDataJSON().id, state: "delivered" } })
 
 test("courier screen records delivery and failure for the courier's own stops", async ({ page, hasTouch }) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
@@ -6,7 +10,7 @@ test("courier screen records delivery and failure for the courier's own stops", 
   const sent: Record<string, unknown>[] = []
   await page.route("**/api/delivery", async route => {
     sent.push(route.request().postDataJSON())
-    await route.fulfill({ json: { ok: true } })
+    await accept(route)
   })
   await page.goto("/tests/browser/courier.html")
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Entregas · Ana Teste")
@@ -48,7 +52,7 @@ test("courier screen records delivery and failure for the courier's own stops", 
   await expect(road.getByRole("button", { name: "Confirmar entrega" })).toBeDisabled()
   await cash.fill("50,00")
   await activate(road.getByRole("button", { name: "Confirmar entrega" }))
-  await expect.poll(() => sent.at(-1)).toEqual({ orderId: "c32", version: 2, action: "deliver", tendered: "50,00" })
+  await expect.poll(() => sent.at(-1)).toEqual({ id, owner, orderId: "c32", version: 2, action: "deliver", tendered: "50,00" })
 
   const late = stops.filter({ hasText: "#34" })
   await expect(late).toContainText("6 min de atraso")
@@ -64,7 +68,7 @@ test("courier screen records delivery and failure for the courier's own stops", 
   await activate(late.getByRole("button", { name: "Tentativa falhou" }))
   await late.getByLabel("Motivo da falha", { exact: true }).fill("Ninguém atendeu")
   await activate(late.getByRole("button", { name: "Confirmar falha" }))
-  await expect.poll(() => sent.at(-1)).toEqual({ orderId: "c34", version: 2, action: "fail", reason: "Ninguém atendeu" })
+  await expect.poll(() => sent.at(-1)).toEqual({ id, owner, orderId: "c34", version: 2, action: "fail", reason: "Ninguém atendeu" })
 
   const failed = stops.filter({ hasText: "#33" })
   await expect(failed).toContainText("Tentativa falhou")
@@ -73,7 +77,7 @@ test("courier screen records delivery and failure for the courier's own stops", 
   await activate(failed.getByRole("button", { name: "Registrar retorno" }))
   await failed.getByLabel("Motivo do retorno", { exact: true }).fill("Cliente ausente")
   await activate(failed.getByRole("button", { name: "Confirmar retorno" }))
-  await expect.poll(() => sent.at(-1)).toEqual({ orderId: "c33", version: 2, action: "return", reason: "Cliente ausente" })
+  await expect.poll(() => sent.at(-1)).toEqual({ id, owner, orderId: "c33", version: 2, action: "return", reason: "Cliente ausente" })
 
   const waiting = stops.filter({ hasText: "#31" })
   await expect(waiting).toContainText("Aguardando saída")
@@ -90,4 +94,160 @@ test("courier stops sit side by side in landscape without horizontal scrolling",
   const [first, second] = [(await stops.nth(0).boundingBox())!, (await stops.nth(1).boundingBox())!]
   expect(second.y).toBe(first.y)
   expect(second.x).toBeGreaterThan(first.x + first.width)
+})
+
+/** Opens the screen with a server that answers as told. */
+async function start(page: Page, answer: (route: Route) => Promise<void>, query = "") {
+  const sent: { id: string; action: string; version: number; orderId: string }[] = []
+  // The page before this one keeps retrying until it is closed. It must not reach the new answers.
+  await page.goto("about:blank")
+  await page.unroute("**/api/delivery")
+  await page.route("**/api/delivery", async route => { sent.push(route.request().postDataJSON()); await answer(route) })
+  await page.goto("/tests/browser/courier.html" + query)
+  await expect(page.getByRole("article")).toHaveCount(4)
+  const panel = page.getByRole("region", { name: "Registros neste telefone" })
+  return { sent, panel, row: (text: string) => panel.getByRole("listitem").filter({ hasText: text }) }
+}
+const refuse = (code: string, error: string) => (route: Route) => route.fulfill({ status: 409, json: { error, code } })
+const lost = (route: Route) => route.abort("connectionfailed")
+
+test("a step without an answer waits, survives a reload and is sent again with the same id", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const first = await start(page, lost)
+  const stop = page.getByRole("article").filter({ hasText: "#32" })
+  await activate(stop.getByRole("button", { name: "Registrar entrega" }))
+  await activate(stop.getByRole("button", { name: "Confirmar entrega" }))
+  await expect(first.row("#32 · Entrega")).toContainText("Aguardando envio")
+  await expect(first.row("#32 · Entrega")).toContainText("Sem resposta do servidor")
+  // Never shown as delivered, and no second step for the same delivery.
+  await expect(stop).toContainText("Em rota")
+  await expect(stop).toContainText("Aguardando envio")
+  await expect(page.getByText(/Confirmado|Entregue/)).toHaveCount(0)
+  await expect(stop.getByRole("button")).toHaveCount(0)
+  expect((await page.getByRole("button", { name: "Tentar enviar agora" }).boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("pending.png"), fullPage: true })
+
+  // What the phone keeps has no customer in it.
+  const kept = await page.evaluate(() => new Promise<string>(done => {
+    const request = indexedDB.open("primos-courier")
+    request.onsuccess = () => { const all = request.result.transaction("steps").objectStore("steps").getAll(); all.onsuccess = () => done(JSON.stringify(all.result)) }
+  }))
+  expect(kept).toContain("50,00")
+  for (const secret of ["Cliente 32", "98888", "Fictícia", "Portão"]) expect(kept).not.toContain(secret)
+
+  let release = () => {}
+  const gate = new Promise<void>(done => { release = done })
+  const again = await start(page, async route => { await gate; await accept(route) })
+  await expect(again.row("#32 · Entrega")).toContainText("Enviando…")
+  release()
+  await expect(again.row("#32 · Entrega")).toContainText("Confirmado")
+  expect(new Set([...first.sent, ...again.sent].map(step => step.id)).size).toBe(1)
+  await expect(page.getByRole("button", { name: "Tentar enviar agora" })).toHaveCount(0)
+})
+
+test("only a complete answer from Primos confirms a step", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const answers = [
+    (route: Route) => route.fulfill({ status: 200, contentType: "text/html", body: "<h1>Wi-Fi grátis</h1>" }),
+    (route: Route) => route.fulfill({ json: { ok: true, id: "outro" } }),
+    (route: Route) => route.fulfill({ status: 530, contentType: "text/html", body: "error 1033" }),
+    (route: Route) => route.fulfill({ status: 409, contentType: "text/html", body: "proxy" }),
+    accept,
+  ]
+  let current = 0
+  const { sent, row } = await start(page, route => answers[current](route))
+  const stop = page.getByRole("article").filter({ hasText: "#34" })
+  await activate(stop.getByRole("button", { name: "Registrar entrega" }))
+  await activate(stop.getByRole("button", { name: "Confirmar entrega" }))
+  const retry = page.getByRole("button", { name: "Tentar enviar agora" })
+  for (; current < answers.length - 1; current++) {
+    const before = sent.length
+    await activate(retry)
+    await expect.poll(() => sent.length).toBeGreaterThan(before)
+    await expect(retry).toBeEnabled()
+    await expect(row("#34")).toContainText("Aguardando envio")
+  }
+  await activate(retry)
+  await expect(row("#34")).toContainText("Confirmado")
+  expect(new Set(sent.map(step => step.id)).size).toBe(1)
+})
+
+test("a refused step stays visible until the courier has told the restaurant", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const { sent, row, panel } = await start(page, lost)
+  const stop = page.getByRole("article").filter({ hasText: "#32" })
+  await activate(stop.getByRole("button", { name: "Tentativa falhou" }))
+  await activate(stop.getByRole("button", { name: "Cliente ausente" }))
+  await activate(stop.getByRole("button", { name: "Confirmar falha" }))
+  // Without signal the return can follow, one version later and with its own reason.
+  await activate(stop.getByRole("button", { name: "Registrar retorno" }))
+  await expect(stop.getByLabel("Motivo do retorno", { exact: true })).toHaveValue("")
+  await activate(stop.getByRole("button", { name: "Devolvido à loja" }))
+  await activate(stop.getByRole("button", { name: "Confirmar retorno" }))
+  await expect(panel.getByRole("listitem")).toHaveCount(2)
+  await expect.poll(() => sent.length).toBeGreaterThan(0)
+  expect(sent.every(step => step.action === "fail"), "the return never goes before the failure").toBe(true)
+
+  const later = await start(page, refuse("canceled", "O restaurante cancelou este pedido."))
+  await expect(row("Tentativa falhou")).toContainText("Conflito")
+  await expect(row("Tentativa falhou")).toContainText("O restaurante cancelou este pedido. Avise o restaurante.")
+  await expect(row("Retorno")).toContainText("O registro anterior desta entrega não foi aceito.")
+  expect(later.sent.map(step => step.action)).toEqual(["fail"])
+  await page.screenshot({ path: info.outputPath("conflict.png"), fullPage: true })
+  await page.reload()
+  await expect(panel.getByRole("listitem")).toHaveCount(2)
+  await activate(row("Retorno").getByRole("button", { name: "Já avisei" }))
+  await activate(row("Tentativa falhou").getByRole("button", { name: "Já avisei" }))
+  await expect(panel).toHaveCount(0)
+  expect(later.sent).toHaveLength(1)
+})
+
+test("waiting steps belong to one account on one registration of the phone", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await start(page, lost)
+  const stop = page.getByRole("article").filter({ hasText: "#34" })
+  await activate(stop.getByRole("button", { name: "Registrar entrega" }))
+  await activate(stop.getByRole("button", { name: "Confirmar entrega" }))
+  await expect(stop).toContainText("Aguardando envio")
+
+  const other = await start(page, accept, "?login=bia")
+  await expect(stop.getByRole("button", { name: "Registrar entrega" })).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(other.panel).toHaveCount(0)
+  expect(other.sent).toEqual([])
+
+  // The same courier on a phone approved again: shown, never sent under the new registration.
+  const again = await start(page, accept, "?device=d2")
+  await expect(again.row("#34")).toContainText("Registrado em um acesso anterior deste telefone e não enviado.")
+  await page.waitForTimeout(500)
+  expect(again.sent).toEqual([])
+
+  const back = await start(page, accept)
+  await expect(back.row("#34")).toContainText("Confirmado")
+  expect(back.sent).toHaveLength(1)
+})
+
+test("a double tap and a second tab leave one step", async ({ page, context }) => {
+  // No signal at first. Then both tabs send before either hears back.
+  let signal = false
+  const applied: string[] = []
+  let release = () => {}
+  const both = new Promise<void>(done => { release = done })
+  const answer = async (tab: Page, route: Route) => { if (!signal) return lost(route); applied.push(route.request().postDataJSON().id); tabs.add(tab); if (tabs.size === 2) release(); await both; await accept(route) }
+  const tabs = new Set<Page>()
+  await start(page, route => answer(page, route))
+  const second = await context.newPage()
+  await start(second, route => answer(second, route))
+  for (const tab of [page, second]) await tab.getByRole("article").filter({ hasText: "#34" }).getByRole("button", { name: "Registrar entrega" }).click()
+  await page.getByRole("button", { name: "Confirmar entrega" }).dblclick()
+  await expect(page.getByRole("region", { name: "Registros neste telefone" }).getByRole("listitem")).toHaveCount(1)
+  // The other tab hears about it and offers no second step.
+  await expect(second.getByRole("article").filter({ hasText: "#34" })).toContainText("Aguardando envio")
+  signal = true
+  // The automatic retry of both tabs may finish first and take the button away.
+  await Promise.all([page, second].map(tab => tab.getByRole("button", { name: "Tentar enviar agora" }).click({ timeout: 1000 }).catch(() => {})))
+  for (const tab of [page, second]) await expect(tab.getByRole("listitem").filter({ hasText: "#34" })).toContainText("Confirmado")
+  expect(applied.length).toBeGreaterThanOrEqual(2)
+  expect(new Set(applied).size).toBe(1)
 })

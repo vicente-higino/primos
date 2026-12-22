@@ -32,6 +32,7 @@ Owner checks that software tests cannot cover. Use fictional orders, or cancel t
 - [ ] On the router, reserve the PC's address and add the local DNS entry.
 - [ ] Sign in on a phone and a kitchen screen at the HTTPS address, check they reconnect, and place an order with the internet unplugged.
 - [ ] Record a delivery on the street over mobile data, with weak signal and a reconnect.
+- [ ] On an Android phone and an iPhone at the couriers' address: turn on airplane mode, record a delivery, close the browser, open it again and turn airplane mode off. The record must go from **Aguardando envio** to **Confirmado**, once.
 
 ## Printing (Milestones 29, 54)
 
@@ -51,5 +52,7 @@ Owner checks that software tests cannot cover. Use fictional orders, or cancel t
 
 ## After a week of real service (Milestone 46)
 
-- [ ] Gestão → Tempos, 7 days. If "iniciados e prontos juntos" is high, staff are tapping Iniciar preparo and Pronto together, so either change the habit or ask for a different KDS flow. The kitchen load on deadlines only turns on once a station has 20 measured tickets.
+- [ ] Preparation trial: ask the cooks at Chapa and Pizza to tap **Iniciar preparo** when the food goes on and **Marcar como pronto** when it is done. Start date: ____
+- [ ] Seven days later, Gestão → Tempos, 7 dias. It worked if both stations show **Medição confiável**: at least 20 measured tickets, under 30 % unusable and under 30 % marked ready in bursts. **Cozinha cheia no prazo** looks at 28 days, so older tickets can keep it off for longer.
+- [ ] Gestão → Tempos, 7 days. If "iniciados e prontos juntos" is high, staff are tapping Iniciar preparo and Pronto together, so either change the habit or ask for a different KDS flow. **Cozinha cheia no prazo** on the same page says why each station's load is off.
 - [ ] Check that the measured times look right before using any **Usar N min** suggestion in Cardápio or Áreas.

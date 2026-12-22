@@ -3,13 +3,18 @@ import type { KitchenLoad, TimesFilter, TimesReport } from "./times"
 import type { AddressMatch, AddressRequest } from "./addresses"
 import type { DeliveryPlan } from "./areas"
 import type { Terminal } from "./terminals"
-import type { Courier, DeliveryCommand } from "./delivery"
+import type { ConflictCode, Courier, CourierStep, DeliveryCommand, DispatchState } from "./delivery"
 import type { ManagerData, ManagementCommand } from "./manager"
 import type { Drawer } from "./cash"
 import type { Employee } from "./staff"
+import { clearView } from "./savedView.ts"
 /** Kept by the browser, so closing the tab does not sign out. All its tabs share it, and Sair ends it in each. */
 const sessionKey = "primos-staff"
 const restoredKey = "primos-restored"
+/** The signed-in session of this browser, for telling one sign-in from the next. */
+export function currentSession() {
+  try { return localStorage.getItem(sessionKey) } catch { return null }
+}
 function staffHeaders(): Record<string, string> {
   const session = localStorage.getItem(sessionKey)
   return session ? { "x-staff-session": session } : {}
@@ -40,6 +45,7 @@ export function createFirstManager(login: string, secret: string) {
 export function logout() {
   void request("/api/session", { method: "DELETE", keepalive: true }).catch(() => {})
   localStorage.removeItem(sessionKey)
+  clearView()
   window.location.reload()
 }
 
@@ -59,11 +65,14 @@ const deviceTokenKey = "primos-device-token-v1"
 
 export class ApiError extends Error {
   readonly status: number
+  /** Set when the server will never accept this courier step. */
+  readonly code?: ConflictCode
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: ConflictCode) {
     super(message)
     this.name = "ApiError"
     this.status = status
+    this.code = code
   }
 }
 
@@ -80,6 +89,7 @@ export function hasDeviceToken(): boolean {
 }
 
 export function clearDeviceToken(): void {
+  clearView()
   try {
     localStorage.removeItem(deviceTokenKey)
   } catch {
@@ -103,7 +113,8 @@ async function send(path: string, init?: RequestInit, authenticated = true) {
     const message = value && typeof value === "object" && "error" in value && typeof value.error === "string"
       ? value.error
       : `Falha na API (${response.status})`
-    throw new ApiError(message, response.status)
+    const code = value && typeof value === "object" && "code" in value ? value.code as ConflictCode : undefined
+    throw new ApiError(message, response.status, code)
   }
   return response
 }
@@ -151,6 +162,10 @@ export type QueueSnapshot = {
   load?: KitchenLoad
   /** iFood orders waiting for staff; general screens only. */
   marketplace?: MarketSummary
+  /** This phone's registration; courier screen only. */
+  device?: string
+  /** When this browser received it. */
+  seenAt?: number
 }
 export function watchOrders(
   onSnapshot: (snapshot: QueueSnapshot) => void,
@@ -200,14 +215,14 @@ export function watchOrders(
         const frames = (pending + value).split("\n\n")
         pending = frames.pop() ?? ""
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; marketplace?: MarketSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; marketplace?: MarketSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; device?: string; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version || queue.stockVersion !== menu.stockVersion) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
           if (queue.terminal === "Kiosk") onSnapshot({ orders: [], station: null, menu, staff: null, cash: null, couriers: [], terminal: "Kiosk", notices: [], lowStock: 0 })
           else onSnapshot({ stations: queue.stations, orders: queue.orders, station: queue.station, menu, staff: queue.staff, cash: queue.cash, couriers: queue.couriers,
-            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, marketplace: queue.marketplace })
+            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, marketplace: queue.marketplace, device: queue.device })
         }
       }
     } catch (error) {
@@ -343,6 +358,11 @@ export function changeAccess(command: ManagementCommand) {
 
 export function deliveryCommand(command: DeliveryCommand) {
   return request("/api/delivery", { method: "POST", body: JSON.stringify(command) })
+}
+
+/** Null when the answer was not ours. */
+export function sendCourierStep(step: CourierStep, signal: AbortSignal) {
+  return request<{ ok: boolean; id: string; state: DispatchState } | null>("/api/delivery", { method: "POST", body: JSON.stringify(step), signal })
 }
 
 /** Courier accounts not linked to a courier yet. */

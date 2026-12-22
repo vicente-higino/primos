@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
-import { ApiError, request, clearDeviceToken, getServerHealth, watchOrders, type QueueSnapshot } from "./api"
+import { ApiError, request, clearDeviceToken, currentSession, getServerHealth, watchOrders, type QueueSnapshot } from "./api"
 import { initialPlan } from "./areas"
 import { LiveContext } from "./live"
+import { keepShell, savedView, saveView } from "./savedView"
 import { Notice, type ConnectionState } from "./Shell"
 import StaffLogin from "./StaffLogin"
 import { ScreenCard } from "./ui"
@@ -43,20 +44,27 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
   }, [attempt, online])
 
   useEffect(() => {
+    // Couriers only: open from what the phone keeps when the server does not answer. A real snapshot always replaces it.
+    const openSaved = () => setSnapshot(current => current ?? savedView(currentSession()))
+    const patience = window.setTimeout(openSaved, 4000)
     const unsubscribe = watchOrders(
-      latest => {
+      received => {
+        const latest = { ...received, seenAt: Date.now() }
+        window.clearTimeout(patience)
         setSnapshot(latest)
+        if (latest.device) { saveView(latest, currentSession()); keepShell() }
         setConnection("online")
         setError("")
       },
       () => {
         setConnection("offline")
         setError("Conexão interrompida. Tentando reconectar ao servidor local…")
+        openSaved()
       },
       () => setLocked(true),
       unauthorized,
     )
-    return unsubscribe
+    return () => { window.clearTimeout(patience); unsubscribe() }
   }, [attempt])
 
   useEffect(() => {

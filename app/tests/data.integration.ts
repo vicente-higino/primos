@@ -168,6 +168,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await sql(`DELETE FROM "_prisma_migrations" WHERE migration_name >= '202612210023_stations'`)
       await sql('DROP TABLE "CashRequest"')
       await sql('ALTER TABLE "Payment" DROP COLUMN "replacesId"')
+      await sql('DROP TABLE "CourierAction"')
       await sql('ALTER TABLE "Device" DROP COLUMN "outside", DROP COLUMN "outsideLogin"')
       await sql(`DO $$ BEGIN
         ALTER TABLE "StationTaskEvent" DROP CONSTRAINT "StationTaskEvent_orderId_station_fkey";

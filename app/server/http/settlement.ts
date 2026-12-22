@@ -1,10 +1,10 @@
 import { z } from "zod"
 import { history, receiptItems, recordCash } from "../cash.ts"
-import { dispatch, dispatchMany, freeCourierLogins, manageCourier } from "../delivery.ts"
 import { requestRecorded } from "../once.ts"
+import { courierStep, DeliveryConflict, dispatch, dispatchMany, freeCourierLogins, manageCourier } from "../delivery.ts"
 import { ordersChanged } from "../live.ts"
 import { cursor, key, method, money, version } from "./common.ts"
-import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
+import { forbidden, InputError, operator, parse, readJson, type Api } from "./context.ts"
 
 const historyQuery = z.object({ before: cursor })
 const receiptPath = z.object({ id: z.string().regex(/^\d{1,10}$/).transform(Number).pipe(key) })
@@ -43,6 +43,12 @@ const delivery = z.discriminatedUnion("action", [
     orders: z.array(z.object({ ...job, changeFloat: z.union([money, z.literal("")]).optional() })).min(1).max(20) }),
 ])
 
+const sent = { id: z.uuid(), owner: z.object({ login: z.string(), device: z.string() }), ...job }
+const courierInput = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("deliver"), ...sent, tendered: money.optional() }),
+  z.object({ action: z.enum(["fail", "return"]), ...sent, reason: z.string().trim().min(1).max(240) }),
+])
+
 export function registerSettlement(app: Api) {
   app.get("/api/delivery/logins", async c => {
     operator(c, "delivery.couriers")
@@ -50,7 +56,20 @@ export function registerSettlement(app: Api) {
   })
   app.post("/api/delivery", async c => {
     const { actor, deviceId, access } = operator(c, ["delivery.dispatch", "delivery.couriers", "delivery.own"])
-    const body = parse(delivery, await readJson(c))
+    const input = await readJson(c)
+    if (input && typeof input === "object" && "id" in input) {
+      // From the courier's screen, which may repeat it. Always limited to their own deliveries.
+      if (!access["delivery.own"]) forbidden()
+      const step = courierInput.safeParse(input)
+      if (!step.success) throw new DeliveryConflict("refused", "Registro inválido.")
+      const { id, owner, ...rest } = step.data
+      // Someone else signed in on this browser meanwhile. Not a conflict: the step waits for its owner.
+      if (owner.login !== actor || owner.device !== deviceId) throw new InputError("Registro de outro acesso.", 403)
+      const state = await courierStep(id, rest, { actor, deviceId })
+      ordersChanged()
+      return c.json({ ok: true, id, state })
+    }
+    const body = parse(delivery, input)
     if (body.action === "add" || body.action === "availability" || body.action === "rename" || body.action === "archive" || body.action === "pay" || body.action === "login") {
       if (!access["delivery.couriers"]) forbidden()
       await manageCourier(body, { actor, deviceId })

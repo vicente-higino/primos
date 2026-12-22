@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs"
 import { expect, type Page } from "@playwright/test"
+import { sessionFile } from "./ports"
 
 // Written by tests/live/serve.ts before the app starts.
 export const session: { draft: import("../../src/domain").RestaurantOrder; cook: string; secret: string; login: string; orders: Record<"late" | "later" | "desktop" | "phone" | "desktopPaid" | "phonePaid", string>
     desk: string; deliveryDevice: string; kioskDevice: string; deliveries: Record<"desktop" | "phone", string> } =
-  JSON.parse(readFileSync("node_modules/.tmp/live/session.json", "utf8"))
+  JSON.parse(readFileSync(sessionFile, "utf8"))
 
 /** Earlier tests may publish a menu, and the server refuses orders written against an older version. */
 export async function menuVersion(page: Page, headers: Record<string, string>): Promise<number> {
