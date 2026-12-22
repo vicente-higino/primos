@@ -2,12 +2,12 @@ import { useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { Field as TextField, Modal, SelectField } from "./ui"
+import { ChoiceGroup, Field as TextField, Modal, SelectField } from "./ui"
 import { checkLabel, formRow } from "./styles"
 import { request } from "./api"
 import { money } from "./ticketLabels"
 import type { CatalogIngredient } from "./catalog"
-import { units, availableQuantity, type Inventory, type StockItem, type Purchase, type Supplier } from "./stock"
+import { units, availableQuantity, unitPrice, type Inventory, type StockItem, type Purchase, type Supplier } from "./stock"
 
 export type Operation =
   | { action:"opening" }
@@ -15,6 +15,8 @@ export type Operation =
   | { action:"supplier"; supplier?:Supplier }
   | { action:"purchase"; item?:StockItem }
   | { action:"receipt" | "closePurchase"; purchase:Purchase }
+
+const operations = [["waste","Desperdício"],["spoilage","Validade / perda"],["add","Ajuste de entrada"],["remove","Ajuste de saída"]] as const
 
 const titles = {
   opening:"Cadastrar ingrediente", configure:"Custo e mínimo", count:"Contagem física",
@@ -48,7 +50,7 @@ export default function StockDialog({data,operation,options,online,close,stale}:
   const [active,setActive] = useState(supplier?.active ?? true)
   const [source,setSource] = useState("")
   const [reason,setReason] = useState("")
-  const [kind,setKind] = useState("waste")
+  const [kind,setKind] = useState<typeof operations[number][0]>("waste")
   const [minimum,setMinimum] = useState(format(base?.minimum ?? 0))
   const [cost,setCost] = useState(base ? format(base.unitCost) : "")
   const [quantity,setQuantity] = useState(purchase ? format(purchase.quantity-purchase.received) : "")
@@ -101,7 +103,7 @@ export default function StockDialog({data,operation,options,online,close,stale}:
     {amountField}
     <Field numeric label="Total da compra (R$)" value={total} update={setTotal}/>
     {referenceField}
-    {amount > 0 && number(total) > 0 && <strong>{format(number(total)/amount)} R$/{item?.unit}</strong>}
+    {amount > 0 && number(total) > 0 && <strong>{unitPrice(number(total)/amount)}/{item?.unit}</strong>}
   </>
   else if (purchase) body = <>
     <p>Compra #{purchase.id} · {data.suppliers.find(s=>s.id===purchase.supplierId)?.name} · {money(purchase.total)}</p>
@@ -110,10 +112,7 @@ export default function StockDialog({data,operation,options,online,close,stale}:
       : <><p>O saldo pendente será encerrado.</p>{reasonField}</>}
   </>
   else if (action === "movement") body = <>
-    <SelectField label="Operação" value={kind} onChange={e=>setKind(e.target.value as string)}>
-      <option value="waste">Desperdício</option><option value="spoilage">Validade / perda</option>
-      <option value="add">Ajuste de entrada</option><option value="remove">Ajuste de saída</option>
-    </SelectField>
+    <ChoiceGroup label="Operação" value={kind} options={operations} change={setKind}/>
     {amountField}{reasonField}
   </>
   else if (action === "count") body = <>
@@ -139,7 +138,7 @@ export default function StockDialog({data,operation,options,online,close,stale}:
     finally { setBusy(false) }
   }
   const edge = "border-0 border-solid border-rule px-[18px] short:px-3 short:py-1.5"
-  return <Modal variant="panel" className="w-[min(540px,100vw)] overflow-hidden" aria-labelledby="stock-title" onCancel={e=>busy ? e.preventDefault() : close()}>
+  return <Modal variant="panel" className="max-h-[min(var(--visible-height,100dvh),94dvh)] w-[min(540px,100vw)] overflow-hidden" aria-labelledby="stock-title" onCancel={e=>busy ? e.preventDefault() : close()}>
     <form className="grid max-h-[min(var(--visible-height,100dvh),94dvh)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] wrap-anywhere"
       onSubmit={e=>{ e.preventDefault(); void save() }} onKeyDown={e=>{
       if (e.key==="Enter" && e.target instanceof HTMLInputElement) e.preventDefault()

@@ -1,5 +1,5 @@
 import { useLive } from "./live"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { customerOrders, request } from "./api"
 import { TicketLine } from "./Ingredients"
 import { type Address, type Customer, type ProfileInput, type SearchResult, profileIssue } from "./customers"
@@ -45,6 +45,16 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
     return () => controller.abort()
   }, [current, online, orders])
   const selected = current?.addresses[index]
+  // Each step replaces the button that opened it, so move keyboard focus to the new heading.
+  const step = profile ? "edit" : current?.id ?? "search"
+  const heading = useRef<HTMLHeadingElement>(null)
+  const shown = useRef(step)
+  useEffect(() => {
+    if (shown.current === step) return
+    shown.current = step
+    // Typing in the search field also returns to the list; leave that focus alone.
+    if (!heading.current?.closest("dialog")?.contains(document.activeElement)) heading.current?.focus()
+  }, [step])
   useEffect(() => {
     if (current || profile || !online) return
     const controller = new AbortController()
@@ -85,10 +95,10 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
     className="h-[min(780px,var(--visible-height,100dvh))] max-h-[var(--visible-height,100dvh)] w-[min(600px,100vw)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden [overflow-wrap:anywhere] open:grid"
     onCancel={e => saving ? e.preventDefault() : close()}>
     <header className={`${bar} border-b`}>
-      <Typography variant="h2" id="customers-title">{profile ? profile.id ? "Editar cadastro" : "Novo cliente" : current?.name ?? "Clientes"}</Typography>
-      <Button type="button" disabled={saving} onClick={close}>Fechar</Button>
+      <Typography variant="h2" id="customers-title" ref={heading} tabIndex={-1}>{profile ? profile.id ? "Editar cadastro" : "Novo cliente" : current?.name ?? "Clientes"}</Typography>
+      <Button type="button" className="shrink-0" disabled={saving} onClick={close}>Fechar</Button>
     </header>
-    <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto p-4 scroll-p-4" key={profile ? "edit" : current?.id ?? "search"}>
+    <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto p-4 scroll-p-4" key={step}>
       {profile ? <>
         <Field label="Nome do cliente" value={profile.name} input={{ maxLength: 120 }}
           onChange={e => setProfile({ ...profile, name:e.target.value })} />

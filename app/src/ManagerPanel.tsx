@@ -113,10 +113,10 @@ export default function ManagerPanel(props: Props) {
   }, [orders, day, online, retry])
   return <div className="mx-auto max-w-[1180px] [overflow-wrap:anywhere] max-[760px]:[&_h2]:text-[1.23rem]">
     <PageHeading title="Painel do gerente">
-      <Button className="max-[760px]:w-full" disabled={!online} onClick={() => setRetry(n => n + 1)}>Atualizar painel</Button>
+      <Button disabled={!online} onClick={() => setRetry(n => n + 1)}>Atualizar painel</Button>
     </PageHeading>
-    <FilterGroup label="Seções da gestão" className="mb-[22px] max-[760px]:grid max-[760px]:grid-cols-2">
-      {available.map((name, index) => <FilterButton key={name} className={index === 0 && available.length % 2 === 1 ? "max-[760px]:col-span-full" : ""} pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
+    <FilterGroup label="Seções da gestão" className="mb-[22px] max-[540px]:grid max-[540px]:grid-cols-3 max-[350px]:grid-cols-2">
+      {available.map(name => <FilterButton key={name} className="max-[540px]:px-1 max-[540px]:text-[.86rem]" pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
     </FilterGroup>
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && <p role="status">Carregando painel…</p>}

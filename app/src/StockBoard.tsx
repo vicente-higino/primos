@@ -2,7 +2,7 @@ import { useLive } from "./live"
 import { useEffect, useState } from "react"
 import { request } from "./api"
 import type { Menu } from "./catalog"
-import { availableQuantity, movementLabels, recipeIngredients, type Inventory } from "./stock"
+import { availableQuantity, movementLabels, recipeIngredients, unitPrice, type Inventory } from "./stock"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { money } from "./ticketLabels"
@@ -95,7 +95,7 @@ export default function StockBoard({menu}:{menu:Menu}) {
         const free = availableQuantity(item)
         return <article key={item.id} className={row}>
           <div><Typography variant="h2" className={title}>{item.name}</Typography>
-            <p>R$ {item.unitCost.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:6})}/{item.unit} · Mín. {qty(item.minimum)}</p>
+            <p>{unitPrice(item.unitCost)}/{item.unit} · Mín. {qty(item.minimum)}</p>
           </div>
           <div className={metrics}>
             <span>Físico<strong>{qty(item.onHand)}</strong></span>
@@ -132,7 +132,7 @@ export default function StockBoard({menu}:{menu:Menu}) {
       {purchasing.map(p=>{
         const item=items.find(i=>i.id===p.ingredientId)
         return <article key={p.id} className={row}>
-          <div><Typography variant="h2" className={title}>#{p.id} · {item?.name}</Typography><p>{suppliers.find(s=>s.id===p.supplierId)?.name} · {p.reference}</p>
+          <div><Typography variant="h2" className={title}>#{p.id} · {item?.name}</Typography><p>{suppliers.find(s=>s.id===p.supplierId)?.name}{p.reference && " · "+p.reference}</p>
             <small>{date(p.createdAt)} · {p.actor}</small></div>
           <div><strong>{qty(p.received)} de {qty(p.quantity)} {item?.unit} · {money(p.total)}</strong>
             <p>{p.received===p.quantity?"Recebida":p.closed?"Saldo cancelado":"Faltam "+qty(p.quantity-p.received)}</p></div>
@@ -169,7 +169,7 @@ export default function StockBoard({menu}:{menu:Menu}) {
             <p>{m.kind==="count"?"Previsto":"Antes"} {qty(m.before)} · {m.kind==="count"?"Contado":"Depois"} {qty(m.before+m.delta)}</p>
             {!!m.reservedDelta && <p>Reserva {signed(m.reservedDelta)}</p>}
           </div>
-          <div>{m.reason}<p>R$ {m.unitCost.toLocaleString("pt-BR",{maximumFractionDigits:6})}/{item?.unit}</p></div>
+          <div>{m.reason}<p>{unitPrice(m.unitCost)}/{item?.unit}</p></div>
         </article>
       })}
       <div className={actionLine}>

@@ -16,7 +16,7 @@ import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
 import { ChoiceGroup, Field, Modal, Stepper } from "./ui"
-import { actionLine, entryForm, formRow, reviewContent, summaryClass } from "./styles"
+import { entryForm, formRow, modalActions, reviewContent, summaryClass } from "./styles"
 
 const checkAction = "flex min-h-12 cursor-pointer items-center gap-1"
 const clockTime = (time: number) => new Date(time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
@@ -54,6 +54,8 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
   // Preview of the server's rule: added units push the deadline (and an agreed arrival) back by the same amount.
   const promised = Date.parse(order.promisedAt)
   const delay = itemsChanged ? correctedDeadline(promised, order.lines, lines, initial.items) - promised : 0
+  // Under a minute the shown time does not change.
+  const postponed = clockTime(promised + delay) !== clockTime(promised)
   const replacesPayment = action === "edit" && !!order.receipt && method !== order.receipt.method
   const additions = itemsChanged ? additionalLines(order.lines, lines) : undefined
   const originalSubtotal = order.total - (order.delivery?.fee ?? 0)
@@ -99,7 +101,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
     {order.delivery && <p>{order.delivery.address} · Taxa de entrega {money(order.delivery.fee)}</p>}
     <ul className="my-3 p-0">{order.lines.map(l => <TicketLine demo={order.id.startsWith("demo-")} key={l.id} line={l} />)}</ul>
     {initial.warnings.map((w,i) => <p className="text-danger" key={i}>{w}</p>)}</>
-  return <Modal variant={review ? "card" : "workspace"} aria-labelledby={review ? "review-title" : "new-title"}
+  return <Modal variant={review ? "card" : "workspace"} className={review ? "scroll-pb-24" : ""} aria-labelledby={review ? "review-title" : "new-title"}
     onCancel={e => saving ? e.preventDefault() : close()}>
     {!review ? <form noValidate className={entryForm} onKeyDown={e => {
       if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault()
@@ -148,11 +150,11 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
           ? "Só os itens acrescentados vão para a cozinha."
           : "O pedido voltará ao preparo."}</p>}
         {!itemsChanged && <small className="text-muted">Itens e preparo mantidos.</small>}
-        {delay > 0 && <p role="status">Novos itens · prazo {clockTime(promised)} → {clockTime(promised + delay)}
+        {postponed && <p role="status">Novos itens · prazo {clockTime(promised)} → {clockTime(promised + delay)}
           {order.delivery && (delivery?.reschedule ? " · nova chegada calculada ao salvar"
             : ` · chegada ${clockTime(Date.parse(order.delivery.arrival))} → ${clockTime(Date.parse(order.delivery.arrival) + delay)}`)}.
           {order.delivery && " Avise o cliente."}</p>}
-        {itemsChanged && delay <= 0 && <small className="text-muted">Prazo mantido.</small>}
+        {itemsChanged && !postponed && <small className="text-muted">Prazo mantido.</small>}
         {cashChange !== null && <div className={`${formRow} items-end`}>
           <Field label="Valor recebido (R$)" value={cashReceived} placeholder="0,00" input={{ inputMode: "decimal", maxLength: 15 }}
             onChange={e => { setCashReceived(e.target.value); setConfirmed(false) }} />
@@ -202,7 +204,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
           onChange={e => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))} />
       </fieldset>}
       {error && <p role="alert" className="text-danger">{error}</p>}
-      <div className={actionLine}>
+      <div className={modalActions}>
         <Button disabled={saving} onClick={() => action === "edit" ? setReview(false) : close()}>Voltar</Button>
         <Button variant={action === "edit" ? "contained" : "outlined"} color={action === "edit" ? "primary" : "error"} onClick={save}
           disabled={saving || !reason.trim() || !!issue || ((refund > 0 || replacesPayment) && !confirmed) || (action === "refund" && !refund)

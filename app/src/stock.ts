@@ -5,6 +5,9 @@ import { normalize } from "./search.ts"
 
 export const units = ["un", "g", "ml", "porção"] as const
 export type Unit = typeof units[number]
+
+/** Cost per unit: always cents, with up to six decimals for grams and millilitres. */
+export const unitPrice = (value: number) => "R$ " + value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 6 })
 export type StockItem = {
   id: number; name: string; key: string; unit: Unit; version: number
   onHand: number; reserved: number; minimum: number; unitCost: number

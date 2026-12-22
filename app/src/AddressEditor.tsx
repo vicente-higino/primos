@@ -58,6 +58,8 @@ export function AddressEditor({ value, update, plan }: {
   const [searching, setSearching] = useState(false)
   // Map tools stay hidden until the operator corrects or marks the point.
   const [correcting, setCorrecting] = useState(false)
+  const numberField = useRef<HTMLInputElement>(null)
+  const numberRow = useRef<HTMLDivElement>(null)
   const draft = value.draft ?? savedDraft(value.address, value.point)
   const { text, number, extra, match, pending, review } = draft
   const point = value.point
@@ -112,6 +114,9 @@ export function AddressEditor({ value, update, plan }: {
 
   function select(row: AddressMatch) {
     setSearching(false)
+    // The chosen row disappears. Continue at the number, or beside it when it is already typed.
+    if (requested) numberRow.current?.focus()
+    else numberField.current?.focus()
     // Search results never ask Google. A number lookup may, for a number the offline map lacks or
     // an empty CEP. A chosen staff gate keeps its pin.
     const lookUp = /^\d/.test(numberKey(requested)) && (!row.number || row.source === "estimate"
@@ -164,10 +169,10 @@ export function AddressEditor({ value, update, plan }: {
       {searching && query.length >= 3 && <Suggestions compact key={query + "|" + requested} query={query} number={requested}
         choose={select} close={() => setSearching(false)} />}
     </div>
-    <div className="grid grid-cols-[minmax(76px,26%)_56px_minmax(0,1fr)] items-end gap-2">
-      <Field label="Número" placeholder="12A" value={noNumber ? "S/N" : number} readOnly={noNumber} input={{ maxLength: 24 }}
+    <div ref={numberRow} tabIndex={-1} role="group" aria-label="Número e complemento" className="grid grid-cols-[minmax(76px,26%)_56px_minmax(0,1fr)] items-end gap-2">
+      <Field label="Número" inputRef={numberField} placeholder="12A" value={noNumber ? "S/N" : number} readOnly={noNumber} input={{ maxLength: 24 }}
         onChange={e => changeNumber(e.target.value)} />
-      <Button type="button" aria-label="Sem número" aria-pressed={noNumber} className="min-h-14 min-w-0 px-0 aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
+      <Button type="button" aria-label="Sem número" aria-pressed={noNumber} className="min-w-0 px-0 aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
         onClick={()=>changeNumber(noNumber ? "" : "S/N")}>S/N</Button>
       <Field label="Complemento" placeholder="Apto, bloco…" value={extra} input={{ maxLength: 80 }}
         onChange={e => save({ ...draft, extra: e.target.value }, point, false)} />

@@ -48,7 +48,7 @@ export function ViewNav<View extends string>({ items, active, select }: {
   const wideLast = items.length === 7 ? "max-[540px]:col-span-2 max-[364px]:col-span-full" : ""
   // Many views get their own row sooner, so the bar never wraps halfway through.
   const [ownRow, rowButton] = items.length > 8
-    ? ["max-[1400px]:order-3 max-[1400px]:w-full max-[1400px]:gap-2", "max-[1400px]:flex-auto max-[1400px]:px-2 max-[1400px]:py-2.5"]
+    ? ["max-[1400px]:order-3 max-[1400px]:w-full max-[1400px]:gap-2 min-[541px]:max-[880px]:gap-1", "max-[1400px]:flex-auto max-[1400px]:px-2 max-[1400px]:py-2.5 min-[541px]:max-[880px]:px-1"]
     : items.length > 5
     ? ["max-[1180px]:order-3 max-[1180px]:w-full max-[1180px]:gap-2", "max-[1180px]:flex-auto max-[1180px]:px-2 max-[1180px]:py-2.5"]
     : ["max-[940px]:order-3 max-[940px]:w-full max-[940px]:gap-2", "max-[940px]:flex-auto max-[940px]:px-2 max-[940px]:py-2.5"]

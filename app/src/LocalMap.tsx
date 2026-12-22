@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { findAddress } from "./api"
 import type { AddressMatch } from "./addresses"
 import type { Area, Point } from "./areas"
@@ -40,7 +40,10 @@ export function Suggestions({ query, number, choose, close, compact = false }: {
     }, 220)
     return () => { clearTimeout(timer); controller.abort() }
   }, [query, number])
-  return <div className={`absolute top-[calc(100%+4px)] z-[5] w-full overflow-auto rounded-md border border-solid border-rule bg-white shadow-[0_6px_18px_#1a38271c] ${compact ? "max-h-[min(36dvh,300px)] overscroll-contain" : "max-h-[44dvh]"} [&_span]:block [&_span]:font-normal [&_span]:text-muted`}>
+  // The list opens below its field, which may sit just above the action bar or the keyboard.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (results !== undefined) list.current?.scrollIntoView({ block: "nearest" }) }, [results])
+  return <div ref={list} className={`absolute top-[calc(100%+4px)] z-[5] w-full scroll-my-3 overflow-auto rounded-md border border-solid border-rule bg-white shadow-[0_6px_18px_#1a38271c] ${compact ? "max-h-[min(var(--visible-height,100dvh)*.36,300px)] overscroll-contain" : "max-h-[44dvh]"} [&_span]:block [&_span]:font-normal [&_span]:text-muted`}>
     {results?.map(row => <Button variant="text" className={option} type="button" key={row.id+":"+(row.label??"")} onClick={() => choose(row)}>
       <b>{row.street}{row.number && ", " + row.number}</b>
       <span>{[row.district, row.city].filter(Boolean).join(" · ") || "Bairro não identificado"}</span>

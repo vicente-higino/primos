@@ -6,6 +6,13 @@ export const session: { draft: import("../../src/domain").RestaurantOrder; cook:
     desk: string; deliveryDevice: string; deliveries: Record<"desktop" | "phone", string> } =
   JSON.parse(readFileSync("node_modules/.tmp/live/session.json", "utf8"))
 
+/** Earlier tests may publish a menu, and the server refuses orders written against an older version. */
+export async function menuVersion(page: Page, headers: Record<string, string>): Promise<number> {
+  const response = await page.request.get("/api/menu", { headers })
+  expect(response.ok()).toBe(true)
+  return (await response.json()).version
+}
+
 /** Start an enrolled general screen directly on Pedidos for workflow tests. */
 export async function signIn(page: Page) {
   const login = await page.request.post("/api/session", { data: { login: session.login, secret: session.secret } })

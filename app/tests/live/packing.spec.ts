@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 import type { MenuItem } from "../../src/catalog"
 import type { RestaurantOrder } from "../../src/domain"
-import { session, signIn } from "./session"
+import { menuVersion, session, signIn } from "./session"
 
 test("one station finishes an order alone, two stations go through Embalagem", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
@@ -12,7 +12,7 @@ test("one station finishes an order alone, two stations go through Embalagem", a
     const lines: object[] = session.draft.lines.map(line => ({ ...line, id: randomUUID() }))
     if (withDrink) lines.push({ id: randomUUID(), name: drink.name, productId: drink.id, quantity: 1, stations: ["Drinks"] })
     const now = new Date().toISOString()
-    const response = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), lines,
+    const response = await page.request.post("/api/orders", { headers, data: { ...session.draft, menuVersion: await menuVersion(page, headers), id: randomUUID(), lines,
       createdAt: now, promisedAt: now, total: session.draft.total + (withDrink ? drink.base : 0) } })
     expect(response.ok(), await response.text()).toBe(true)
     return response.json()
