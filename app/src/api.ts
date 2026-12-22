@@ -1,3 +1,4 @@
+import type { BulkEdit, MenuReview } from "./menuChanges"
 import type { MarketSummary } from "./marketplace"
 import type { KitchenLoad, TimesFilter, TimesReport } from "./times"
 import type { AddressMatch, AddressRequest } from "./addresses"
@@ -368,6 +369,14 @@ export async function sendOnce(path: string, id: string, body: object) {
     const recorded = await requestRecorded(id).catch(() => undefined)
     if (!recorded) throw new Unconfirmed(recorded)
   }
+}
+
+/** Without a digest these only review. With the digest of a review they publish it. */
+export function changeProducts(ids: string[], edit: BulkEdit, digest?: string) {
+  return request<MenuReview>("/api/menu/bulk", { method: "POST", body: JSON.stringify({ ids, edit, digest }) })
+}
+export function importMenuSheet(file: File, digest?: string) {
+  return request<MenuReview>("/api/menu/sheet" + (digest ? "?digest=" + digest : ""), { method: "POST", body: file })
 }
 
 export function receiptItems(id: number, signal?: AbortSignal) {

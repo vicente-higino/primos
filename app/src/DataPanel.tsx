@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { download, request, signInAfterRestore } from "./api"
 import { encryptedMark, exportNames, exportsList, importParts, outsidePassword, partNames, type BackupCopy, type BackupKind, type BackupsView, type CustomerImport, type ExportName, type ImportPart, type PartsPreview, type RestorePreview } from "./backups"
 import { financialDate, validPeriod } from "./finance"
+import FileButton from "./FileButton"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, reviewContent, rowActions, stack } from "./styles"
@@ -35,21 +36,6 @@ function useAction() {
     finally { setBusy(false) }
   }
   return { busy, run, notice: result && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice> }
-}
-
-/** A button that opens the file picker. The input stays out of the tab order; the button is the control. */
-function FileButton({ children, accept, disabled, pick }: { children: string; accept: string; disabled: boolean; pick: (file: File) => void }) {
-  const input = useRef<HTMLInputElement>(null)
-  const id = useId()
-  return <>
-    <input ref={input} id={id} type="file" accept={accept} hidden aria-label={children} onChange={event => {
-      const file = event.target.files?.[0]
-      // Picking the same file again must fire another change.
-      event.target.value = ""
-      if (file) pick(file)
-    }} />
-    <Button type="button" disabled={disabled} onClick={() => input.current?.click()}>{children}</Button>
-  </>
 }
 
 /** Chooses parts of the copy to import. Each choice shows what it would change here. */

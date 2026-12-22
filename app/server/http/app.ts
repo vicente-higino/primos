@@ -95,6 +95,7 @@ export function createApp(options: {
     if (error instanceof ApprovalError) return c.json({ error: error.message }, error.status)
     if (error instanceof MenuConflict) {
       const message = path === "/api/menu" ? "Reabra o produto antes de publicar."
+        : path.startsWith("/api/menu/") ? "Confira a prévia de novo."
         : path === "/api/corrections" ? "Reabra o pedido." : "Revise o pedido."
       return c.json({ error: "O cardápio mudou. " + message }, 409)
     }

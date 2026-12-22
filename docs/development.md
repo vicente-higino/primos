@@ -99,6 +99,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `couriers` | courier accounts created with their roster entry, rename, archive, settlement, batch dispatch, pay and the courier screen |
 | `courier-actions` | courier steps sent twice, at once, late, out of order, after reassignment or cancellation, or with an ended session |
 | `links` | linked option groups |
+| `menu-sheet` | bulk menu edits, spreadsheet round trips, refused rows and files, linked options and rollback |
 | `halves` | the pizza Sabores group and its menu upgrade |
 | `extras` | linked add-ons and removable option ingredients |
 | `roles` | manager-defined roles |
@@ -108,6 +109,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `setup` | creating the first manager |
 | `times` | Tempos: queue, preparation and total per station, unusable samples, packing, reopened and canceled orders, the five-minute warning, periods and when the kitchen load turns on |
 | `history` | the live order list's service-day limit and day history |
+| `profit` | product contribution, sale prices and costs kept after later changes, estimates and gaps, refunds, iFood discounts, and peak hours against Financeiro |
 | `receipts` | Caixa receipt items and their shift scope |
 | `payments` | repeated and concurrent payments, lost answers, method corrections, reversals and closed shifts |
 | `delivery-payments` | receiving deliveries on the Delivery screen |

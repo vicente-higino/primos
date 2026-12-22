@@ -187,6 +187,21 @@ The API imports the initial catalog once on startup. You can also run `npm run d
 2. Search for a product or choose **Novo produto**. Edit the category, availability, base price, prep time, main station and recipe. Use **Preços por canal** to override the base. Option charges are added to that base. Expand existing groups to edit option prices. Prep times are informational.
 3. Check the price preview and choose **Publicar alterações**. Each publication writes a complete PostgreSQL revision with its timestamp and publishing device. Connected screens refresh through SSE. Open carts require review before submission. Archived and sold-out products stay in the editor and disappear from order entry. Accepted orders retain their prices, portions and routing.
 
+### Changing many products and using a spreadsheet
+
+**Selecionar** marks several products, also across searches. **Alterar** sets the category, station or availability, or adjusts prices by percentage, by an amount in R$ or to a fixed base price. A percentage or amount applies to the base price, channel prices, options and add-ons you choose; options and add-ons at R$ 0,00 stay free. **Conferir alterações** lists every affected product with old and new values, including products that change only because they share a linked group. Everything is published as one version.
+
+**Planilha** downloads the menu or an empty template in XLSX or CSV, and imports either. One table holds a row per product, option and add-on:
+
+- Rows match by **Código** and **Código do produto** only. A row without a code is new, and one whose name already exists is refused.
+- Missing rows and empty cells change nothing. Write `remover` in a channel price or **Preparo (min)** to erase it.
+- New products get a one-item recipe with their own name and stay archived. Complete the recipe and make them available in Cardápio.
+- Recipes, group names and the fee per extra unit are not in the file.
+- **Versão** records the menu the file came from. A cell you did not edit never undoes a later change. One edited in both places is reported.
+- The review separates new products, changes, products changed by a link, unchanged rows and problems with their line. Any problem blocks the whole file, and nothing is saved before **Publicar**.
+
+Files can have up to 2 MB and 20,000 rows. Paste values instead of formulas, and save old XLS files as XLSX.
+
 ### Choices and station routing
 
 - **Grupo de opções** creates a named group. Set minimum zero for an optional group. Set maximum one for a single choice with an optional default. Higher maximums allow multiple distinct selections by default. Use **Adicionais por quantidade** for separate extras with a shared limit or half-pizza placement.
@@ -313,3 +328,14 @@ In Pedidos open the order and choose Imprimir comprovante. In Caixa the same but
 ## Financial reports
 
 On a general screen with `reports.view`, open Gestão → Financeiro. Choose today, seven days including today, this month to date or an inclusive period of up to 366 days from 2020. Baixar CSV exports days with activity in BRL with decimal commas. Each receipt counts separately. Revenue uses São Paulo payment dates, excludes reversals and deducts refunds on their own dates. The result subtracts recorded ingredient consumption less returns, waste and spoilage at the stored movement cost, plus each courier rate saved at delivery. Stock costs round to cents per day. No purchase double counting. Deposits, withdrawals, untracked ingredients, payroll, rent, processing fees and taxes are outside the calculation. A missing-consumption warning counts distinct paid orders per day without any recorded consumption, so split payments on different dates can count twice. Zero-cost movements and missing courier rates also suppress the margin percentage. Partial ingredient coverage may go undetected. This is an operational estimate. **Pagamento por motoboy** shows each courier's deliveries and the amount owed for the period, by delivery date. It is a figure to check: Primos does not record that a courier was paid.
+
+**Produtos** shows quantity, gross sales, discounts, refunds, ingredient cost, gross contribution and margin per product, with a CSV. **Mais vendidos**, **Maior contribuição**, **Margem baixa ou prejuízo** (margin under 30%, or a negative result) and **Custo a conferir** reorder or filter the list.
+
+- An order counts once, on the São Paulo day of the receipt that completed its payment, with all its refunds and ingredient use. Reversed receipts never count. The older **Resultado** page puts refunds and consumption on their own dates, so the two pages can differ for the same period.
+- Order lines have no saved price. The report works prices out from the menu revision the order was accepted under and checks them against the order total. If they disagree, such as an addition after a price change, the amount charged is shared by value and marked **Preço rateado**. Orders without product IDs that hold different products are listed as **Sem preço por produto** and stay out of the products.
+- Refunds name no item, so they are shared by value over the items and the delivery fee. Items removed from an order after payment are not counted as sold.
+- Discounts exist only on iFood orders. Orders paid online at iFood have no receipt in the Caixa and are listed apart.
+- Cost is the one saved with the stock movement when the order was packed. If an ingredient has none, today's price is used and marked as an estimate. With no price at all, or no recipe, the cost is incomplete, the margin is hidden and the contribution reads **até** (at most).
+- Gross contribution subtracts ingredients only. It is not net profit: couriers, waste, payroll, rent, fees and taxes are not deducted.
+
+**Horários** shows orders by weekday and hour of creation, sales by hour of payment, and the average ticket, filtered by channel and order type. It can be compared with the days just before or with chosen dates. Periods of different lengths compare by daily average. Later refunds count against the hour of their receipt. The average ticket includes delivery fees and leaves out fully refunded orders. Canceled orders are counted apart. Produtos and Horários reload with **Atualizar painel**, not with every order.

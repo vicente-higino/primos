@@ -42,6 +42,13 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     for (const query of ["", "from=2025-02-29&to=2025-03-02", "from=2025-02-01&to=2025-01-31",
       "from=2024-01-01&to=2025-01-01", "from=2099-01-01&to=2099-01-02"])
       assert.equal((await finance(query)).status, 400)
+    const report = (path: string) => app.request("/api/manager/" + path, { headers: staff })
+    const february = "from=2025-02-01&to=2025-02-28"
+    assert.equal((await report("products?" + february)).status, 200)
+    assert.equal((await report("peaks?" + february + "&source=iFood&type=Delivery&compareFrom=2025-01-01&compareTo=2025-01-31")).status, 200)
+    for (const path of ["products", "products?from=2099-01-01&to=2099-01-02", "peaks?from=2025-02-01", "peaks?" + february + "&source=Fax",
+      "peaks?" + february + "&type=x", "peaks?" + february + "&compareFrom=2025-01-01", "peaks?" + february + "&compareFrom=2025-01-31&compareTo=2025-01-01"])
+      assert.equal((await report(path)).status, 400, path)
     const other = await enroll()
     const stolen = { ...staff, ...other }
     assert.equal((await post("session/renew", stolen, {})).status, 428)
@@ -54,7 +61,7 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     const account = await post("manager", staff, { action: "add", login: "cook", roleId: await roleByName("Cozinha") })
     assert.equal(account.status, 200)
     const cook = await login(other, "cook", (await account.json()).secret)
-    for (const path of ["manager", "manager/finance", "printers", "printers/jobs/1", "printers/alerts", "printers/windows", "inventory", "menu", "cash/history"]) {
+    for (const path of ["manager", "manager/finance", "manager/products", "manager/peaks", "printers", "printers/jobs/1", "printers/alerts", "printers/windows", "inventory", "menu", "cash/history"]) {
       assert.equal((await app.request("/api/" + path, { headers: cook })).status, 403, path)
     }
     const credentials = { login: manager.login, secret }
