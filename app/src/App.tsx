@@ -21,11 +21,12 @@ import { arrivalTime, collectionIssue, placeIssue } from "./delivery"
 import { cents } from "./cash"
 import StockBoard, { type StockTab } from "./StockBoard"
 import { PrinterAlert } from "./PrinterPanel"
+import type { Focus, Section } from "./financial/context"
 import ManagerPanel from "./ManagerPanel"
 import CashBoard, { ReceiveDialog } from "./CashBoard"
 import PendingPayment from "./PendingPayment"
 import { canOperateShift, permissions } from "./staff"
-import { canOpenManagement } from "./permissions"
+import { canOpenFinance, canOpenManagement } from "./permissions"
 import PasswordButton from "./PasswordDialog"
 import PinButton from "./PinDialog"
 import MenuManager from "./MenuManager"
@@ -34,7 +35,7 @@ import OrdersBoard from "./OrdersBoard"
 import { money, sourceLabels, typeLabels } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
 import CourierScreen from "./CourierScreen"
-import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { ApiError, request, frequentProducts, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, hasDeviceToken, watchDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
@@ -69,7 +70,8 @@ function createLocalId(): string {
 const channels = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk"] as const
 const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
 // Addresses of the workspace views, as in #/caixa.
-const viewPaths = { screens: "telas", messaging: "whatsapp", ifood: "ifood", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", manager: "gestao" } as const
+const FinanceBoard = lazy(() => import("./financial/FinanceBoard"))
+const viewPaths = { screens: "telas", messaging: "whatsapp", ifood: "ifood", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", finance: "financeiro", manager: "gestao" } as const
 
 function App() {
   const [registered, setRegistered] = useState(hasDeviceToken)
@@ -102,6 +104,7 @@ function Workspace() {
   const [lastCreated, setLastCreated] = useState("")
   const [requestedView, setActiveView] = useHistoryView(viewPaths, "orders", !terminal && !assigned)
   const [stockStart, setStockStart] = useState<StockTab>()
+  const [financeStart, setFinanceStart] = useState<{ section: Section; focus?: Focus }>()
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [book, setBook] = useState(false)
   const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
@@ -250,6 +253,7 @@ function Workspace() {
     access["orders.view"] && cashier && { view: "cash", label: "Caixa", open: () => { setSelectedOrder(""); setAfterPay(undefined) } },
     !!menu?.canEdit && access["menu.edit"] && { view: "menu", label: "Cardápio" },
     !!menu && access["stock.manage"] && { view: "stock", label: "Estoque" },
+    canOpenFinance(access) && { view: "finance", label: "Financeiro", open: () => setFinanceStart(undefined) },
     canOpenManagement(access) && { view: "manager", label: "Gestão" },
   ] satisfies (NavItem<typeof requestedView> | false)[]).filter(item => item !== false)
   const activeView = views.find(item => item.view === requestedView)?.view ?? views[0]?.view ?? "orders"
@@ -270,13 +274,15 @@ function Workspace() {
     {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"]) && <PinButton />}
     <PasswordButton />
   </Operator>
+  const finance = <Suspense fallback={<p role="status">Carregando…</p>}><FinanceBoard access={access} start={financeStart} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
   // The server scopes these snapshots to the courier or the kitchen.
   if (!access["orders.view"]) return <Screen>
     <TopBar><Brand /><Connection state={connection} />{operator}</TopBar>
     <Page>
       {!online && <Notice severity="error">{apiError}</Notice>}
       {updates()}
-      {activeView === "manager" && canOpenManagement(access) ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} open={setActiveView} />
+      {activeView === "finance" && canOpenFinance(access) ? finance
+        : activeView === "manager" && canOpenManagement(access) ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} open={setActiveView} />
         : access["delivery.own"] ? <CourierScreen orders={activeOrders} />
         : access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
         : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}
@@ -574,8 +580,10 @@ function Workspace() {
               here={dispatch} />
           : !terminal && access["stock.manage"] && activeView === "stock"
           ? <StockBoard menu={menu} start={stockStart} leave={() => setStockStart(undefined)}/>
+          : canOpenFinance(access) && activeView === "finance"
+          ? finance
           : canOpenManagement(access) && activeView === "manager"
-          ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash}
+          ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}
               stockAlert={stockAlert} open={(view, section) => { setStockStart(section); setActiveView(view) }} />
           : counter || (cashier && activeView === "cash")
           ? <CashBoard correct={correct} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}

@@ -34,7 +34,7 @@ export type ReconciliationView = { id: number; account: string; at: string; acto
 export type FlowGroup = { key: string; label: string; cashClass: CashClass; in: number; out: number }
 export type FlowDay = { day: string; in: number; out: number; expectedIn: number; expectedOut: number; estimatedIn: number; estimatedOut: number; balance: number; /** Balance if the sales forecast also happens. */ estimated: number }
 export type FlowItem = { on: string; due: string; cents: number; label: string; kind: "bill" | "receivable" | "credit" | "purchase" | "courier"; id: number | null; estimated: boolean; scheduled: boolean }
-export type CashFlow = { from: string; to: string; today: string; opening: number; closing: number; days: FlowDay[]; groups: FlowGroup[]; items: FlowItem[]; lowest: { day: string; balance: number } | null; negativeOn: string | null; missingAccounts: number
+export type CashFlow = { from: string; to: string; today: string; opening: number; /** Opening balances of accounts that began inside the period. */ started: number; closing: number; days: FlowDay[]; groups: FlowGroup[]; items: FlowItem[]; lowest: { day: string; balance: number } | null; negativeOn: string | null; missingAccounts: number
   /** Fiado past due: real debts, too uncertain to plan with. */ overdueCredit: number; forecast: boolean }
 export const grains = { day: "Dia", week: "Semana", month: "Mês", year: "Ano" } as const
 export type Grain = keyof typeof grains

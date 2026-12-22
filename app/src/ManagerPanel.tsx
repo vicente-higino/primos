@@ -21,6 +21,8 @@ import StationsPanel from "./StationsPanel"
 import SettingsPanel from "./SettingsPanel"
 import DataPanel from "./DataPanel"
 import FinancePanel from "./FinancePanel"
+import type { Focus, Section } from "./financial/context"
+import { FinanceSummary } from "./financial/Overview"
 import TimesPanel from "./TimesPanel"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -37,11 +39,13 @@ export type ManagerProps = {
   staff: Employee
   orders: RestaurantOrder[]
   drawer: Drawer | null
+  /** Opens Financeiro at a section. Missing where it is not offered. */
+  finance?: (section: Section, focus?: Focus) => void
   open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockTab) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Financeiro", "Turnos", "Pagamentos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const
-const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Pagamentos: ["payments.manage", "payments.reconcile", "credit.view", "credit.manage"], Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
+const pages = ["Hoje", "Vendas", "Turnos", "Pagamentos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const
+const needs = { Hoje: "reports.view", Vendas: "reports.view", Turnos: "reports.view", Pagamentos: ["payments.manage", "payments.reconcile", "credit.view", "credit.manage"], Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: NonNullable<ManagerData["report"]> }) {
   const access = permissions(staff)
@@ -130,6 +134,7 @@ export default function ManagerPanel(props: ManagerProps) {
     {!data && !failed && online && <p role="status">Carregando painel…</p>}
     {page === "Hoje" && access["reports.view"] && <>
       <Operations {...props} refresh={retry} section={setPage} />
+      {props.finance && access["finance.view"] && !data?.blind && <FinanceSummary access={access} refresh={retry} open={props.finance} />}
       {data?.report && <Overview {...props} data={data.report} />}
       {data?.blind && <Notice severity="info">Vendas do dia aparecem depois que você fechar seu caixa.</Notice>}
     </>}
@@ -139,7 +144,7 @@ export default function ManagerPanel(props: ManagerProps) {
     {page === "Integrações" && <SettingsPanel online={online} refresh={retry} />}
     {page === "Dados" && <DataPanel online={online} refresh={retry} />}
     {page === "Saúde do sistema" && <HealthPanel refresh={retry} section={setPage} />}
-    {page === "Financeiro" && <FinancePanel refresh={retry} />}
+    {page === "Vendas" && <FinancePanel refresh={retry} />}
     {page === "Turnos" && <>
       {props.drawer && !props.drawer.closedAt && <details className="mb-[18px]">
         <summary className={summaryClass}>Turno aberto #{props.drawer.id} · {props.drawer.openedBy}</summary>

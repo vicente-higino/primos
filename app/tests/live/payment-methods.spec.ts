@@ -219,7 +219,7 @@ test("deposits are confirmed with their difference and corrected later", async (
   await expect(row).not.toContainText("Diferença")
   await fits(page)
   await page.screenshot({ path: info.outputPath("settled.png") })
-  await tap(button(page.getByRole("group", { name: "Seções da gestão" }), "Financeiro"))
+  await tap(button(page.getByRole("group", { name: "Seções da gestão" }), "Vendas"))
   await expect(page.getByText("Repasses recebidos no período")).toBeVisible()
   await tap(button(page.getByRole("group", { name: "Recebimentos por" }), "Conta"))
   await expect(page.getByRole("region", { name: "Recebimentos por origem" })).toContainText("Banco " + info.project.name)

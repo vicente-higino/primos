@@ -1,0 +1,130 @@
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import { signIn } from "./session"
+
+const areas: Record<string, string[]> = { Resumo: [], "A pagar": ["Contas", "Recorrentes", "Pessoal", "Empréstimos e sócios"], "A receber": ["Contas", "Repasses", "Fiado"], Dinheiro: ["Contas financeiras", "Movimentações", "Fluxo de caixa", "Conciliação"], Compras: ["Pedidos", "Fornecedores"],
+  Resultados: ["DRE", "Custos e CMV", "Rentabilidade", "Ponto de equilíbrio", "Metas", "Projeções", "Vendas"], Fechamento: ["Mês", "Relatórios", "Histórico", "Configurações"] }
+const area = (page: Page, name: string) => page.getByRole("group", { name: "Áreas do Financeiro" }).getByRole("button", { name, exact: true })
+const section = (page: Page, group: string, name: string) => page.getByRole("navigation", { name: group }).getByRole("button", { name, exact: true })
+const fits = async (page: Page, where: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where + " scrolls sideways").toBe(true)
+
+test("an account, a quick expense, installments, a partial payment and the DRE", async ({ page, hasTouch }, info) => {
+  test.setTimeout(60_000)
+  const headers = await signIn(page), tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click(), tag = info.project.name, dialog = page.getByRole("dialog")
+  const errors: string[] = []
+  page.on("pageerror", error => errors.push(error.message))
+  await tap(page.getByRole("navigation", { name: "Visualização" }).getByRole("button", { name: "Financeiro", exact: true }))
+  await tap(area(page, "Dinheiro"))
+  await tap(page.getByRole("button", { name: "Nova conta", exact: true }))
+  await dialog.getByLabel("Nome").fill("Banco " + tag)
+  await dialog.getByLabel("Saldo inicial (R$)").fill("1.000")
+  await expect(dialog).toContainText("Valor inválido")
+  await dialog.getByLabel("Saldo inicial (R$)").fill("1000,00")
+  await tap(dialog.getByRole("button", { name: "Salvar conta" }))
+  const card = page.getByRole("region", { name: "Banco " + tag })
+  await expect(card).toContainText("R$ 1.000,00")
+  await page.screenshot({ path: info.outputPath("contas.png"), fullPage: true })
+
+  // Already paid: description, amount, category, account.
+  await tap(page.getByRole("button", { name: "Nova despesa", exact: true }))
+  await dialog.getByLabel("Descrição").fill("Detergente " + tag)
+  await dialog.getByLabel("Valor (R$)").fill("35,90")
+  await dialog.getByLabel("Categoria").selectOption("limpeza")
+  await tap(dialog.getByRole("button", { name: "Banco " + tag }))
+  // The answer is lost on the way back. The same form sent again records nothing new.
+  await page.route("**/api/financial", async route => { await route.fetch(); await route.abort() }, { times: 1 })
+  await tap(dialog.getByRole("button", { name: /Registrar · / }))
+  await expect(dialog.getByRole("alert")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("despesa.png") })
+  await tap(dialog.getByRole("button", { name: /Registrar · / }))
+  await expect(page.getByText("Despesa registrada.")).toBeVisible()
+  await expect(card).toContainText("R$ 964,10")
+
+  await tap(area(page, "A pagar"))
+  await tap(page.getByRole("button", { name: "Nova despesa", exact: true }))
+  await dialog.getByLabel("Descrição").fill("Freezer " + tag)
+  await dialog.getByLabel("Valor (R$)").fill("1000")
+  await dialog.getByLabel("Categoria").selectOption("equipamentos")
+  await tap(dialog.getByRole("button", { name: "Pagar depois" }))
+  await dialog.getByLabel("Parcelas mensais").fill("3")
+  await expect(dialog).toContainText("3× de R$ 333,33")
+  await tap(dialog.getByRole("button", { name: /Registrar · / }))
+  await page.getByRole("searchbox", { name: "Buscar conta" }).fill("Freezer " + tag)
+  const rows = page.getByRole("list", { name: "Contas" }).getByRole("listitem")
+  await expect(rows).toHaveCount(3)
+  await tap(rows.first().getByRole("button"))
+  await tap(dialog.getByRole("button", { name: "Pagar", exact: true }).first())
+  await dialog.getByLabel("Quanto da conta foi pago (R$)").fill("100,34")
+  await expect(dialog).toContainText("Continuam em aberto R$ 233,00")
+  await tap(dialog.getByRole("button", { name: "Banco " + tag }))
+  await page.screenshot({ path: info.outputPath("pagar.png") })
+  await tap(dialog.getByRole("button", { name: /Confirmar pagamento/ }))
+  await expect(dialog).toContainText("Paga em parte", { timeout: 10_000 }).catch(() => expect(dialog).toContainText("Vence hoje"))
+  await expect(dialog).toContainText("Em aberto")
+  await tap(dialog.getByRole("button", { name: "Fechar" }))
+  await tap(page.getByRole("button", { name: "Calendário" }))
+  await expect(page.getByRole("button", { name: /1 contas, R\$ 233,00 em aberto/ })).toBeVisible()
+  await fits(page, "calendário")
+
+  await tap(area(page, "Compras"))
+  await tap(area(page, "Resultados"))
+  await expect(page.getByRole("region", { name: "DRE gerencial" })).toContainText("Resultado gerencial do período")
+  await tap(page.getByText("Despesas fixas e operacionais").first())
+  await expect(page.getByRole("button", { name: /Limpeza/ })).toBeVisible()
+  await page.screenshot({ path: info.outputPath("dre.png"), fullPage: true })
+  await tap(page.getByRole("button", { name: /Limpeza/ }))
+  await expect(page.getByRole("region", { name: "Contas a pagar" })).toContainText("Detergente " + tag)
+  const movements = await (await page.request.get("/api/financial/bills?side=pay&view=all&search=" + encodeURIComponent("Detergente " + tag), { headers })).json()
+  expect(movements.rows).toHaveLength(1)
+  // Back returns to the DRE, and a reload stays there.
+  await page.goBack()
+  await expect(page.getByRole("region", { name: "DRE gerencial" })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole("region", { name: "DRE gerencial" })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("every section opens, fits and keeps touch targets at phone, tablet, landscape and cashier sizes", async ({ page, hasTouch }, info) => {
+  test.setTimeout(110_000)
+  await signIn(page)
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click(), errors: string[] = []
+  page.on("pageerror", error => errors.push(error.message))
+  await tap(page.getByRole("navigation", { name: "Visualização" }).getByRole("button", { name: "Financeiro", exact: true }))
+  const sizes = info.project.name === "desktop" ? [[1366, 768], [1024, 640]] : [[390, 844], [844, 390], [768, 1024]]
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    for (const [name, sections] of Object.entries(areas)) {
+      await tap(area(page, name))
+      for (const item of sections.length ? sections : [""]) {
+        if (item) await tap(section(page, name, item))
+        await expect(page.getByText("Consultando…")).toHaveCount(0)
+        await expect(page.getByText(/Falha ao consultar/), name + " " + item).toHaveCount(0)
+        await fits(page, `${name} ${item} ${width}`)
+        const small = await page.locator("main button:visible").evaluateAll(list => list.filter(b => !b.closest("table, [role=region] details") && b.getBoundingClientRect().height < 40).map(b => b.textContent))
+        expect(small, `${name} ${item} ${width}`).toEqual([])
+        if (width === sizes[0][0]) await page.screenshot({ path: info.outputPath(`${name}-${item || "geral"}.png`.replaceAll(" ", "-")), fullPage: true })
+      }
+    }
+  }
+  expect(errors).toEqual([])
+})
+
+test("an expense can be recorded with the keyboard alone on a short screen", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "keyboard")
+  await signIn(page)
+  await page.setViewportSize({ width: 1024, height: 420 })
+  await page.goto("/#/financeiro")
+  await page.getByRole("button", { name: "Nova despesa", exact: true }).focus()
+  await page.keyboard.press("Enter")
+  const dialog = page.getByRole("dialog"), reach = async (target: Locator) => { for (let i = 0; i < 40 && !await target.evaluate(e => e === document.activeElement); i++) await page.keyboard.press("Tab"); await expect(target).toBeFocused(); await expect(target).toBeInViewport() }
+  await reach(dialog.getByLabel("Descrição"))
+  await page.keyboard.type("Conta de luz pelo teclado")
+  await reach(dialog.getByLabel("Valor (R$)"))
+  await page.keyboard.type("210,55")
+  await reach(dialog.getByLabel("Categoria"))
+  await page.keyboard.type("Energia")
+  await reach(dialog.getByRole("button", { name: "Pagar depois" }))
+  await page.keyboard.press("Space")
+  await reach(dialog.getByRole("button", { name: /Registrar · R\$\s210,55/ }))
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("Despesa registrada.")).toBeVisible()
+})

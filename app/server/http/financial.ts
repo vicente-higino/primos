@@ -186,6 +186,13 @@ export function registerFinancial(app: Api) {
   // What may be ordered: names and units, without balances or costs.
   app.get("/api/financial/ingredients", async c => { await reader(c, ["finance.purchases", "finance.suppliers", "finance.costs"]); return c.json(await db.ingredient.findMany({ where: { mergedIntoId: null, archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, unit: true, tracked: true, categoryId: true } })) })
   app.get("/api/financial/loans", async c => { await reader(c, "finance.loans"); return c.json(await lending.loans()) })
+  app.get("/api/financial/loan-files", async c => {
+    await reader(c, "finance.loans")
+    const files: Record<number, unknown[]> = {}
+    for (const f of await db.financeFile.findMany({ where: { loanId: { not: null }, removedAt: null }, omit: { data: true }, orderBy: { createdAt: "asc" } }))
+      (files[f.loanId!] ??= []).push({ id: f.id, name: f.name, type: f.type, size: f.size, at: f.createdAt.toISOString(), actor: f.actor })
+    return c.json(files)
+  })
   app.get("/api/financial/owners", async c => { await reader(c, "finance.owners"); const { from, to } = parse(ranged, c.req.query(), range); return c.json(await lending.ownerSummary(from, to)) })
   app.get("/api/financial/couriers", async c => { await reader(c, "finance.personnel"); return c.json(await lending.courierDebts()) })
   app.get("/api/financial/reconcile", async c => { const who = await reader(c, "finance.reconcile"); return c.json(await reconcile.reconcileView(parse(z.object({ account: id }), c.req.query()).account, who)) })

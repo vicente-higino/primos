@@ -113,6 +113,6 @@ export async function cashFlow(from: string, to: string, filter: FlowFilter, tx:
     days.push({ day, in: a.in, out: a.out, expectedIn: p.in, expectedOut: p.out, estimatedIn: guess, estimatedOut: spend, balance, estimated })
   }
   const ahead = narrowed ? [] : days.filter(d => d.day >= now), lowest = ahead.length ? ahead.reduce((a, b) => b.balance < a.balance ? b : a) : null
-  return { from, to, today: now, opening: narrowed ? 0 : opening, closing: balance, days, groups: [...groups.values()].filter(g => g.in || g.out).sort((a, b) => b.in + b.out - a.in - a.out), items: items.sort((a, b) => a.on.localeCompare(b.on) || a.cents - b.cents).slice(0, 500),
+  return { from, to, today: now, opening: narrowed ? 0 : opening, started: narrowed ? 0 : [...born.values()].reduce((a, b) => a + b, 0), closing: balance, days, groups: [...groups.values()].filter(g => g.in || g.out).sort((a, b) => b.in + b.out - a.in - a.out), items: items.sort((a, b) => a.on.localeCompare(b.on) || a.cents - b.cents).slice(0, 500),
     lowest: lowest && { day: lowest.day, balance: lowest.balance }, negativeOn: ahead.find(d => d.balance < 0)?.day ?? null, missingAccounts: accounts.length - ids.length, overdueCredit, forecast: !!sales?.enough }
 }

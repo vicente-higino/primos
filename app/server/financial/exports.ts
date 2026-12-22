@@ -50,7 +50,7 @@ const build: Record<ReportName, (from: string, to: string, who: Operator, by: Di
   async flow(from, to, who, _by, account) {
     const flow = await inSnapshot(tx => cashFlow(from, to, { account }, tx, who.access["finance.personnel"]))
     return { columns: [col("Data", "date"), col("Entradas confirmadas", "money"), col("Saídas confirmadas", "money"), col("Entradas previstas", "money"), col("Saídas previstas", "money"), col("Saldo", "money")], rows: flow.days.map(d => [d.day, d.in, d.out, d.expectedIn, d.expectedOut, d.balance]), sum: [1, 2, 3, 4],
-      notes: ["Saldo inicial de " + br(flow.opening) + ".", "Transferências entre contas do consolidado não aparecem.", "Previsto é compromisso registrado. Vendas futuras não entram.", ...(flow.missingAccounts ? [flow.missingAccounts + " contas sem saldo inicial ficaram de fora."] : [])] }
+      notes: ["Saldo inicial de " + br(flow.opening) + ".", ...(flow.started ? ["Saldos iniciais informados no período: " + br(flow.started) + "."] : []), "Transferências entre contas do consolidado não aparecem.", "Previsto é compromisso registrado. Vendas futuras não entram.", ...(flow.missingAccounts ? [flow.missingAccounts + " contas sem saldo inicial ficaram de fora."] : [])] }
   },
   async result(from, to, who) {
     const { current } = await resultReport(from, to, null, who.access, null), { net } = current.totals
