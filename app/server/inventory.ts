@@ -1,6 +1,8 @@
 import { Prisma } from "../generated/prisma/client.ts"
 import { ingredientKey, units, type Inventory, type MovementKind, type Unit } from "../src/stock.ts"
 import { db } from "./db.ts"
+import { systemOperator, today } from "./financial/common.ts"
+import { closeLine, receiveGoods } from "./financial/purchasing.ts"
 import { bumpStock, lockStock, move, openingReservations } from "./stock.ts"
 
 export class InventoryError extends Error {}
@@ -53,6 +55,21 @@ export function inventory(before?: number, kind?: string, ingredientId?: number)
       })),
     }
   }, {isolationLevel:"RepeatableRead"})
+}
+
+/** Goods entering the stock at the purchase's price, averaged with the balance. The caller holds the stock lock. */
+export async function stockReceipt(tx: Prisma.TransactionClient, audit: {actor:string; deviceId:string}, purchaseId: number, delta: Prisma.Decimal, reason: string) {
+  const purchase = await tx.purchase.findUnique({where:{id:purchaseId},include:{ingredient:true}})
+  check(purchase && !purchase.closed,"Compra encerrada ou inexistente.")
+  const item = purchase.ingredient
+  const received = purchase.received.plus(delta)
+  check(delta.gt(0) && received.lte(purchase.quantity),"Quantidade acima do saldo ou igual a zero.")
+  await tx.purchase.update({where:{id:purchase.id},data:{received,closed:received.eq(purchase.quantity),version:{increment:1}}})
+  const price = purchase.total.div(purchase.quantity)
+  const cost = item.onHand.lte(0) ? price : item.onHand.mul(item.unitCost).plus(delta.mul(price)).div(item.onHand.plus(delta))
+  check(cost.lt(1e9),"Custo unitário acima do limite.")
+  await move(tx,audit,item,{kind:"receipt",purchaseId:purchase.id,delta,cost:cost.toDecimalPlaces(6),reason})
+  return tx.stockMovement.findFirstOrThrow({where:{purchaseId:purchase.id,kind:"receipt"},orderBy:{id:"desc"},select:{id:true}})
 }
 
 export function changeInventory(body: Record<string,unknown>, audit: {actor:string; deviceId:string}) {
@@ -111,22 +128,20 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
       return
     }
     if (action === "receipt" || action === "closePurchase") {
-      const purchase = await tx.purchase.findUnique({where:{id:id(body.id)},include:{ingredient:true}})
+      const purchase = await tx.purchase.findUnique({where:{id:id(body.id)},include:{orderLine:{select:{id:true,orderId:true}}}})
       check(purchase && !purchase.closed,"Compra encerrada ou inexistente.")
-      const item = purchase.ingredient
       if (action === "closePurchase") {
         await tx.purchase.update({where:{id:purchase.id},data:{closed:true,version:{increment:1}}})
+        if (purchase.orderLine) await closeLine(tx,purchase.orderLine)
         await tx.managementEvent.create({data:{...audit,action:"Saldo da compra cancelado",target:"#"+purchase.id,detail:text(body.reason)}})
         return
       }
       const delta = decimal(body.quantity)
-      const received = purchase.received.plus(delta)
-      check(delta.gt(0) && received.lte(purchase.quantity),"Quantidade acima do saldo ou igual a zero.")
-      await tx.purchase.update({where:{id:purchase.id},data:{received,closed:received.eq(purchase.quantity),version:{increment:1}}})
-      const price = purchase.total.div(purchase.quantity)
-      const cost = item.onHand.lte(0) ? price : item.onHand.mul(item.unitCost).plus(delta.mul(price)).div(item.onHand.plus(delta))
-      check(cost.lt(1e9),"Custo unitário acima do limite.")
-      await move(tx,audit,item,{kind:"receipt",purchaseId:purchase.id,delta,cost:cost.toDecimalPlaces(6),reason:text(body.reference,160,true)})
+      const reference = text(body.reference,160,true)
+      // Part of an order from Financeiro: the same delivery also becomes payable, with the order's terms.
+      if (purchase.orderLine) await receiveGoods(tx,systemOperator(audit),{orderId:purchase.orderLine.orderId,receivedOn:today(),invoice:reference,note:"",
+        lines:[{lineId:purchase.orderLine.id,quantity:delta.toString(),refused:"0",reason:""}],bill:{mode:"create"}})
+      else await stockReceipt(tx,audit,purchase.id,delta,reference)
       return
     }
     const item = await tx.ingredient.findUnique({where:{id:id(body.id)}})

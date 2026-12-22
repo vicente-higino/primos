@@ -7,6 +7,7 @@ export const areas = {
   delivery: "Entregas",
   cash: "Caixa",
   catalog: "Cardápio e estoque",
+  finance: "Financeiro",
   management: "Gestão",
 } as const
 
@@ -39,6 +40,25 @@ export const catalog = {
   "credit.manage": { area: "cash", label: "Gerenciar fiado", description: "Abrir contas, mudar limites e prazos, bloquear clientes e ajustar dívidas.", sensitive: true },
   "menu.edit": { area: "catalog", label: "Editar o cardápio", description: "Publicar produtos e preços no computador do servidor e fixar combinações em Novo pedido." },
   "stock.manage": { area: "catalog", label: "Gerenciar o estoque", description: "Saldos, compras, fornecedores, contagens e custos." },
+  "finance.view": { area: "finance", label: "Ver o resumo financeiro", description: "Visão geral, contas a pagar e a receber, compras e fluxo de caixa.", sensitive: true },
+  "finance.balances": { area: "finance", label: "Ver saldos das contas", description: "Saldos, extratos e movimentações das contas financeiras.", sensitive: true },
+  "finance.accounts": { area: "finance", label: "Gerenciar contas financeiras", description: "Cadastrar contas e saldos iniciais, transferir entre contas, ajustar saldos e editar categorias e centros de custo.", sensitive: true },
+  "finance.record": { area: "finance", label: "Registrar despesas e receitas", description: "Lançar contas a pagar e a receber, recorrências e anexos." },
+  "finance.edit": { area: "finance", label: "Corrigir lançamentos", description: "Alterar, renegociar e cancelar contas e recorrências.", sensitive: true },
+  "finance.pay": { area: "finance", label: "Pagar e receber contas", description: "Registrar pagamentos, recebimentos, descontos, juros e estornos.", sensitive: true },
+  "finance.suppliers": { area: "finance", label: "Gerenciar fornecedores", description: "Cadastro, histórico e preços dos fornecedores." },
+  "finance.purchases": { area: "finance", label: "Gerenciar compras", description: "Listas, pedidos, recebimentos e devoluções de mercadoria." },
+  "finance.costs": { area: "finance", label: "Ver custos e CMV", description: "Custo de produtos e ingredientes, valor do estoque e CMV.", sensitive: true },
+  "finance.personnel": { area: "finance", label: "Ver despesas com pessoal", description: "Nomes e valores de salários, adiantamentos, benefícios e pagamentos a motoboys.", sensitive: true },
+  "finance.results": { area: "finance", label: "Ver resultados e rentabilidade", description: "DRE gerencial, rentabilidade, ponto de equilíbrio e projeções.", sensitive: true },
+  "finance.reconcile": { area: "finance", label: "Conciliar contas", description: "Importar extratos, conferir movimentações e desfazer conciliações.", sensitive: true },
+  "finance.budgets": { area: "finance", label: "Gerenciar metas e orçamento", description: "Definir metas, limites e as premissas das projeções." },
+  "finance.loans": { area: "finance", label: "Gerenciar empréstimos", description: "Empréstimos, financiamentos e parcelas.", sensitive: true },
+  "finance.owners": { area: "finance", label: "Registrar movimentos dos sócios", description: "Aportes, retiradas e distribuição de lucros.", sensitive: true },
+  "finance.close": { area: "finance", label: "Fechar o mês", description: "Registrar o fechamento financeiro mensal.", sensitive: true },
+  "finance.reopen": { area: "finance", label: "Reabrir meses fechados", description: "Permitir novamente registros em um mês fechado.", sensitive: true },
+  "finance.export": { area: "finance", label: "Exportar dados financeiros", description: "Baixar relatórios em CSV e Excel, dentro do que a função pode ver.", sensitive: true },
+  "finance.audit": { area: "finance", label: "Ver o histórico financeiro", description: "Quem registrou, corrigiu e fechou cada item do Financeiro.", sensitive: true },
   "reports.view": { area: "management", label: "Ver o painel do gerente", description: "Vendas, custos agregados, resultado parcial, situação da operação e turnos fechados." },
   "payments.manage": { area: "management", label: "Gerenciar formas de pagamento", description: "Formas de pagamento, maquininhas, contas de recebimento, fiado e cortesias.", sensitive: true },
   "payments.fees": { area: "management", label: "Ver taxas de pagamento", description: "Taxas das operadoras e valores líquidos. Com Gerenciar formas de pagamento, também alterar." },
@@ -79,3 +99,6 @@ export function isCourierRole(permissions: readonly Permission[]) {
 export function canOpenManagement(access: Access) {
   return access["printers.manage"] || access["settings.manage"] || access["data.manage"] || access["reports.view"] || access["payments.manage"] || access["payments.reconcile"] || access["credit.view"] || access["credit.manage"] || access["staff.manage"] || access["devices.manage"] || access["stations.manage"] || access["audit.view"]
 }
+
+/** Financeiro opens for anyone who can use at least one of its sections. */
+export const canOpenFinance = (access: Access) => permissionList.some(permission => permission.startsWith("finance.") && access[permission])

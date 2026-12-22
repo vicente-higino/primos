@@ -23,6 +23,8 @@ import { CorrectionError } from "../orders.ts"
 import { registerAccess } from "./auth.ts"
 import { registerCatalog } from "./catalog.ts"
 import { InputError, loopbackHosts, peer, type Env } from "./context.ts"
+import { registerFinancial } from "./financial.ts"
+import { FinanceError } from "../financial/common.ts"
 import { registerManagement } from "./management.ts"
 import { registerAddresses, registerBaseMap } from "./maps.ts"
 import { registerMarketplace } from "./ifood.ts"
@@ -58,6 +60,7 @@ export function jsonHeaders(tls: boolean) {
 const duplicates = new Map([
   ["/api/orders", "An order with this id or number already exists"],
   ["/api/inventory", "Cadastro já existente."],
+  ["/api/financial", "Registro já existente. Atualize a tela."],
   ["/api/delivery", "Motoboy já cadastrado."],
   ["/api/manager", "Este cadastro já existe. Atualize a tela."],
   ["/api/printers/agents", "Já existe um computador com este nome."],
@@ -104,7 +107,7 @@ export function createApp(options: {
     if (error instanceof DeliveryConflict) return c.json({ error: error.message, code: error.code }, 409)
     if (error instanceof MenuInvalid || error instanceof DeliveryError)
       return c.json({ error: error.message }, path === "/api/orders" || path === "/api/menu" ? 400 : 409)
-    if (error instanceof CorrectionError || error instanceof CashError || error instanceof PaymentError || error instanceof RepeatError || error instanceof InventoryError
+    if (error instanceof CorrectionError || error instanceof CashError || error instanceof PaymentError || error instanceof FinanceError || error instanceof RepeatError || error instanceof InventoryError
       || error instanceof ManagementError || error instanceof CustomerError || error instanceof MarketplaceError
       || error instanceof BackupError || error instanceof ImportError || error instanceof UpdateError)
       return c.json({ error: error.message }, 409)
@@ -166,6 +169,7 @@ export function createApp(options: {
   registerPrinters(app)
   registerPrintAgents(app)
   registerManagement(app, options.demo)
+  registerFinancial(app)
   registerHealth(app, options.demo)
   registerSettings(app, options.demo)
   registerData(app, options.demo, workers)

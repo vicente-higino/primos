@@ -49,5 +49,5 @@ export async function restaurant() {
   const pay = (order: { id: string; total: number }, method: string, more = {}, headers = boss) => cash({ action: "pay", orderId: order.id, method, expectedDueCents: due(order),
     ...(method === "cash" ? { tendered: "1000" } : {}), ...more }, headers)
   const shift = async () => (await drawer(manager))!
-  return { call, signIn, boss, employee, settings, set, cash, place, due, pay, shift, secret }
+  return { app, call, signIn, boss, employee, settings, set, cash, place, due, pay, shift, secret }
 }

@@ -357,8 +357,35 @@ model PaymentMethod {
   @@index([accountId])
 }
 
-/// Where the money arrives. A label only, never a bank connection.
+enum AccountKind {
+  /// The one drawer in the Caixa. Its balance comes from the shifts.
+  drawer
+  safe
+  checking
+  savings
+  digital
+  pix
+  provider
+  reserve
+  other
+}
+
+/// Every financial account, including where provider money arrives. A record only, never a bank connection.
 model PaymentAccount {
+  kind AccountKind @default(other)
+  reference String @default("")
+  /// Balance at the start of openingOn. Null until a manager informs it: earlier history is not guessed.
+  opening Decimal? @db.Decimal(14, 2)
+  openingOn DateTime? @db.Date
+  /// Counted in the consolidated available money.
+  inFunds Boolean @default(true)
+  entriesOut FinanceEntry[] @relation("from")
+  entriesIn FinanceEntry[] @relation("to")
+  statements BankStatement[]
+  statementLines StatementLine[]
+  reconciliations Reconciliation[]
+  loans Loan[]
+  scheduled BillInstallment[]
   id String @id
   name String
   institution String @default("")
@@ -618,6 +645,7 @@ model StaffSession {
 }
 
 model CashShift {
+  between FinanceEntry[]
   refunds OrderCorrection[]
   id Int @id @default(autoincrement())
   openedAt DateTime @default(now()) @db.Timestamptz(3)
@@ -714,6 +742,7 @@ enum MovementKind {
 }
 
 model CashMovement {
+  entry FinanceEntry?
   id Int @id @default(autoincrement())
   shiftId Int
   shift CashShift @relation(fields: [shiftId], references: [id])
@@ -761,6 +790,8 @@ model Courier {
   staff      Staff?          @relation(fields: [login], references: [login], onDelete: SetNull)
   deliveries Delivery[]
   events     DeliveryEvent[]
+  payouts    FinanceEntry[]
+  bills      Bill[]
 }
 
 model DeliveryEntrance {
@@ -903,6 +934,7 @@ model Customer {
   orders Order[]
   payments Payment[]
   credit CreditAccount?
+  bills Bill[]
 }
 
 model Ingredient {
@@ -931,6 +963,13 @@ model Ingredient {
   reservations StockReservation[]
   movements StockMovement[]
   purchases Purchase[]
+  /// Cost category for CMV reports.
+  categoryId String?
+  category FinanceCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderLines PurchaseOrderLine[]
+  supplied SupplierItem[]
+
+  @@index([categoryId])
 }
 
 model StockReservation {
@@ -948,9 +987,26 @@ model Supplier {
   id Int @id @default(autoincrement())
   name String @unique
   contact String
+  /// False once archived.
   active Boolean @default(true)
   version Int @default(1)
   purchases Purchase[]
+  legalName String @default("")
+  /// CPF or CNPJ, without punctuation.
+  document String @default("")
+  phone String @default("")
+  whatsapp String @default("")
+  email String @default("")
+  address String @default("")
+  /// Days until each installment, such as 30, 60. Empty means paid on delivery.
+  termDays Int[] @default([])
+  leadDays Int?
+  minimumOrder Decimal? @db.Decimal(14, 2)
+  notes String @default("")
+  items SupplierItem[]
+  orders PurchaseOrder[]
+  bills Bill[]
+  credits SupplierCredit[]
 }
 
 model Purchase {
@@ -968,6 +1024,10 @@ model Purchase {
   version Int @default(1)
   closed Boolean @default(false)
   movements StockMovement[]
+  /// Received without an order: whether a bill was made for it, or was never needed. True for purchases from before bills existed.
+  billed Boolean @default(false)
+  orderLine PurchaseOrderLine?
+  returns SupplierReturn[]
 
   @@index([ingredientId])
   @@index([supplierId])
@@ -990,6 +1050,8 @@ model StockMovement {
   actor String?
   deviceId String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  receiptItem PurchaseReceiptItem?
+  supplierReturn SupplierReturn?
 
   @@index([orderId])
   @@index([ingredientId,id])
@@ -1192,4 +1254,628 @@ model SimulatedAiReview {
 
   @@index([createdAt])
   @@index([messageId])
+}
+
+// ---- Financeiro. See docs/financial-architecture.md. Amounts are reais with two places; days are São Paulo dates.
+
+/// Line of the managerial result a record belongs to.
+enum ResultLine {
+  otherRevenue
+  deductions
+  directCost
+  variable
+  personnel
+  fixed
+  financialIncome
+  financialExpense
+  /// Purchases for stock: an asset until consumed.
+  stock
+  /// Investments, loan principal, owners. Never part of the result.
+  outside
+}
+
+enum CashClass {
+  operating
+  investing
+  financing
+}
+
+/// Archived, never deleted. Bills copy the name and classification, so changes here only reach later records.
+model FinanceCategory {
+  id String @id
+  name String
+  parentId String?
+  parent FinanceCategory? @relation("parent", fields: [parentId], references: [id], onDelete: Restrict)
+  children FinanceCategory[] @relation("parent")
+  /// True for money that comes in.
+  income Boolean @default(false)
+  line ResultLine
+  cashClass CashClass @default(operating)
+  fixed Boolean @default(true)
+  direct Boolean @default(false)
+  operating Boolean @default(true)
+  recurring Boolean @default(false)
+  /// Payroll and similar: names and descriptions need finance.personnel.
+  restricted Boolean @default(false)
+  /// Filled from orders and payments. Nobody records in it by hand.
+  automatic Boolean @default(false)
+  position Int
+  archivedAt DateTime? @db.Timestamptz(3)
+  version Int @default(0)
+  splits BillSplit[]
+  ingredients Ingredient[]
+  orderLines PurchaseOrderLine[]
+
+  @@index([parentId])
+}
+
+model CostCenter {
+  id String @id
+  name String
+  position Int
+  archivedAt DateTime? @db.Timestamptz(3)
+  version Int @default(0)
+  splits BillSplit[]
+}
+
+enum EntryKind {
+  transfer
+  adjustment
+  bill
+  /// Money a supplier or payee gave back.
+  refund
+  loan
+  owner
+  courier
+}
+
+/// Money that moved and has no other record. One amount leaves fromId, enters toId, or both, so an entry always balances.
+/// Rows are only added. An opposite row with reversesId undoes one.
+model FinanceEntry {
+  id Int @id @default(autoincrement())
+  kind EntryKind
+  on DateTime @db.Date
+  amount Decimal @db.Decimal(14, 2)
+  fromId String?
+  from PaymentAccount? @relation("from", fields: [fromId], references: [id], onDelete: Restrict)
+  toId String?
+  to PaymentAccount? @relation("to", fields: [toId], references: [id], onDelete: Restrict)
+  description String
+  note String @default("")
+  restricted Boolean @default(false)
+  /// contribution, withdrawal, profit
+  ownerKind String?
+  courierId Int?
+  courier Courier? @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  /// The drawer movement of the same money. The drawer counts that one.
+  cashMovementId Int? @unique
+  cashMovement CashMovement? @relation(fields: [cashMovementId], references: [id], onDelete: Restrict)
+  /// Money taken from or put in the drawer after this shift closed and before the next one opened.
+  afterShiftId Int?
+  afterShift CashShift? @relation(fields: [afterShiftId], references: [id], onDelete: Restrict)
+  reversesId Int? @unique
+  reverses FinanceEntry? @relation("reversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal FinanceEntry? @relation("reversal")
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  payment BillPayment?
+  refund BillRefund?
+  credit SupplierCredit?
+  loan Loan?
+
+  @@index([on])
+  @@index([fromId, on])
+  @@index([toId, on])
+  @@index([courierId])
+  @@index([afterShiftId])
+}
+
+/// Something to pay, or to receive outside the Caixa. Creating it recognizes the expense; paying it only moves money.
+model Bill {
+  id Int @id @default(autoincrement())
+  receivable Boolean @default(false)
+  description String
+  supplierId Int?
+  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  customerId Int?
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  courierId Int?
+  courier Courier? @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  /// Beneficiary or payer when not registered.
+  party String @default("")
+  issuedOn DateTime @db.Date
+  competenceOn DateTime @db.Date
+  document String @default("")
+  invoice String @default("")
+  notes String @default("")
+  total Decimal @db.Decimal(14, 2)
+  /// The amount is a guess until the invoice arrives.
+  estimated Boolean @default(false)
+  restricted Boolean @default(false)
+  seriesId Int?
+  series BillSeries? @relation(fields: [seriesId], references: [id], onDelete: Restrict)
+  occurrence Int?
+  /// Changed on its own, so a change to the series leaves it alone.
+  customized Boolean @default(false)
+  loanId Int?
+  loan Loan? @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  loanNumber Int?
+  receiptId Int? @unique
+  receipt PurchaseReceipt? @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  canceledAt DateTime? @db.Timestamptz(3)
+  canceledBy String?
+  cancelReason String?
+  version Int @default(0)
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  splits BillSplit[]
+  installments BillInstallment[]
+  refunds BillRefund[]
+  files FinanceFile[]
+
+  @@unique([seriesId, occurrence])
+  @@unique([loanId, loanNumber])
+  @@index([competenceOn])
+  @@index([supplierId, issuedOn])
+  @@index([customerId])
+  @@index([courierId])
+}
+
+model BillSplit {
+  id Int @id @default(autoincrement())
+  billId Int
+  bill Bill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  position Int
+  categoryId String
+  category FinanceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  costCenterId String?
+  costCenter CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  amount Decimal @db.Decimal(14, 2)
+  /// As classified when recorded.
+  categoryName String
+  line ResultLine
+  cashClass CashClass
+  fixed Boolean
+
+  @@unique([billId, position])
+  @@index([categoryId])
+  @@index([costCenterId])
+}
+
+model BillInstallment {
+  id Int @id @default(autoincrement())
+  billId Int
+  bill Bill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  number Int
+  dueOn DateTime @db.Date
+  amount Decimal @db.Decimal(14, 2)
+  /// Planned with the bank by hand. Never counts as paid.
+  scheduledOn DateTime? @db.Date
+  scheduledId String?
+  scheduledAccount PaymentAccount? @relation(fields: [scheduledId], references: [id], onDelete: Restrict)
+  payments BillPayment[]
+
+  @@unique([billId, number])
+  @@index([dueOn])
+  @@index([scheduledId])
+}
+
+/// What lowered an installment. Money moved = settled - discount + interest + fine, through an entry or a supplier credit.
+model BillPayment {
+  id Int @id @default(autoincrement())
+  installmentId Int
+  installment BillInstallment @relation(fields: [installmentId], references: [id], onDelete: Restrict)
+  on DateTime @db.Date
+  settled Decimal @db.Decimal(14, 2)
+  discount Decimal @default(0) @db.Decimal(14, 2)
+  interest Decimal @default(0) @db.Decimal(14, 2)
+  fine Decimal @default(0) @db.Decimal(14, 2)
+  method String @default("")
+  note String @default("")
+  entryId Int? @unique
+  entry FinanceEntry? @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  reversesId Int? @unique
+  reverses BillPayment? @relation("reversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal BillPayment? @relation("reversal")
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  credit SupplierCredit?
+
+  @@index([installmentId])
+  @@index([on])
+}
+
+/// Part of a paid expense that came back.
+model BillRefund {
+  id Int @id @default(autoincrement())
+  billId Int
+  bill Bill @relation(fields: [billId], references: [id], onDelete: Restrict)
+  on DateTime @db.Date
+  amount Decimal @db.Decimal(14, 2)
+  reason String
+  entryId Int @unique
+  entry FinanceEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([billId])
+  @@index([on])
+}
+
+enum Frequency {
+  day
+  week
+  month
+  year
+}
+
+enum DayAdjust {
+  none
+  next
+  previous
+}
+
+/// Rule that writes future bills. Each occurrence is written once, by its number.
+model BillSeries {
+  id Int @id @default(autoincrement())
+  template Json
+  frequency Frequency
+  interval Int
+  /// Day of occurrence firstNumber. A change from one occurrence on moves both, and earlier bills stay as written.
+  startsOn DateTime @db.Date
+  firstNumber Int @default(1)
+  endsOn DateTime? @db.Date
+  count Int?
+  adjust DayAdjust @default(none)
+  estimated Boolean @default(false)
+  /// Months from the due date back to the competence, 0 or more.
+  competenceBack Int @default(0)
+  endedAt DateTime? @db.Timestamptz(3)
+  version Int @default(0)
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  bills Bill[]
+}
+
+model SupplierItem {
+  supplierId Int
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  ingredientId Int
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  reference String @default("")
+  unit String
+  /// Stock units in one purchase unit, such as 24 cans in a box.
+  perPack Decimal @db.Decimal(18, 3)
+
+  @@id([supplierId, ingredientId])
+  @@index([ingredientId])
+}
+
+enum PurchaseStatus {
+  /// Shopping list. The supplier may be missing.
+  request
+  draft
+  ordered
+  closed
+  canceled
+}
+
+model PurchaseOrder {
+  id Int @id @default(autoincrement())
+  supplierId Int?
+  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  status PurchaseStatus
+  expectedOn DateTime? @db.Date
+  freight Decimal @default(0) @db.Decimal(14, 2)
+  other Decimal @default(0) @db.Decimal(14, 2)
+  discount Decimal @default(0) @db.Decimal(14, 2)
+  invoice String @default("")
+  termDays Int[] @default([])
+  notes String @default("")
+  reason String @default("")
+  orderedOn DateTime? @db.Date
+  version Int @default(0)
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines PurchaseOrderLine[]
+  receipts PurchaseReceipt[]
+  files FinanceFile[]
+
+  @@index([supplierId])
+  @@index([status])
+}
+
+/// Stock lines point at an ingredient and, once ordered, at the Purchase that Estoque receives. Others have a category.
+model PurchaseOrderLine {
+  id Int @id @default(autoincrement())
+  orderId Int
+  order PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  position Int
+  ingredientId Int?
+  ingredient Ingredient? @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  categoryId String?
+  category FinanceCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  description String
+  unit String
+  packs Decimal @db.Decimal(18, 3)
+  perPack Decimal @db.Decimal(18, 3)
+  /// Price of the line before freight, other costs and discount.
+  price Decimal @db.Decimal(14, 2)
+  /// With its share of them. Set when ordered.
+  landed Decimal? @db.Decimal(14, 2)
+  purchaseId Int? @unique
+  purchase Purchase? @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  /// In stock units, accepted so far.
+  received Decimal @default(0) @db.Decimal(18, 3)
+  closed Boolean @default(false)
+  items PurchaseReceiptItem[]
+
+  @@unique([orderId, position])
+  @@index([ingredientId])
+  @@index([categoryId])
+}
+
+/// One delivery. Its value is what became payable.
+model PurchaseReceipt {
+  id Int @id @default(autoincrement())
+  orderId Int
+  order PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  receivedOn DateTime @db.Date
+  invoice String @default("")
+  note String @default("")
+  value Decimal @db.Decimal(14, 2)
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  items PurchaseReceiptItem[]
+  bill Bill?
+
+  @@index([orderId])
+}
+
+model PurchaseReceiptItem {
+  receiptId Int
+  receipt PurchaseReceipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  lineId Int
+  line PurchaseOrderLine @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  quantity Decimal @db.Decimal(18, 3)
+  /// Damaged or wrong, sent back at the door. Never enters the stock or the bill.
+  refused Decimal @default(0) @db.Decimal(18, 3)
+  reason String @default("")
+  value Decimal @db.Decimal(14, 2)
+  movementId Int? @unique
+  movement StockMovement? @relation(fields: [movementId], references: [id], onDelete: Restrict)
+
+  @@id([receiptId, lineId])
+  @@index([lineId])
+}
+
+model SupplierReturn {
+  id Int @id @default(autoincrement())
+  purchaseId Int
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  on DateTime @db.Date
+  quantity Decimal @db.Decimal(18, 3)
+  value Decimal @db.Decimal(14, 2)
+  reason String
+  movementId Int @unique
+  movement StockMovement @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  credit SupplierCredit?
+
+  @@index([purchaseId])
+  @@index([on])
+}
+
+/// What a supplier owes the restaurant. Rows are only added; positive is credit given, negative is credit used.
+model SupplierCredit {
+  id Int @id @default(autoincrement())
+  supplierId Int
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  amount Decimal @db.Decimal(14, 2)
+  on DateTime @db.Date
+  reason String
+  returnId Int? @unique
+  return SupplierReturn? @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  paymentId Int? @unique
+  payment BillPayment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  entryId Int? @unique
+  entry FinanceEntry? @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([supplierId])
+}
+
+model Loan {
+  id Int @id @default(autoincrement())
+  name String
+  lender String
+  /// Money that entered an account, or equipment financed without it.
+  financing Boolean @default(false)
+  principal Decimal @db.Decimal(14, 2)
+  startedOn DateTime @db.Date
+  accountId String?
+  account PaymentAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  entryId Int? @unique
+  entry FinanceEntry? @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  notes String @default("")
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  bills Bill[]
+  files FinanceFile[]
+
+  @@index([accountId])
+}
+
+model BankStatement {
+  id Int @id @default(autoincrement())
+  accountId String
+  account PaymentAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  fileName String
+  fromOn DateTime @db.Date
+  toOn DateTime @db.Date
+  /// Balance the bank printed, when the file has it.
+  closing Decimal? @db.Decimal(14, 2)
+  repeated Int @default(0)
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines StatementLine[]
+
+  @@index([accountId])
+}
+
+model StatementLine {
+  id Int @id @default(autoincrement())
+  statementId Int
+  statement BankStatement @relation(fields: [statementId], references: [id], onDelete: Restrict)
+  accountId String
+  account PaymentAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  on DateTime @db.Date
+  /// Signed: negative left the account.
+  amount Decimal @db.Decimal(14, 2)
+  description String
+  /// The bank's own ID, or the day, amount, text and order among equal lines. Importing the same line again changes nothing.
+  fingerprint String
+  ignoredAt DateTime? @db.Timestamptz(3)
+  ignoredBy String?
+  ignoreReason String?
+  items ReconciliationItem[]
+
+  @@unique([accountId, fingerprint])
+  @@index([statementId])
+  @@index([accountId, on])
+}
+
+/// Statement lines and movements a person said are the same money. Without lines, movements checked by hand.
+model Reconciliation {
+  id Int @id @default(autoincrement())
+  accountId String
+  account PaymentAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  /// Statement minus movements.
+  difference Decimal @db.Decimal(14, 2)
+  note String @default("")
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  undoneAt DateTime? @db.Timestamptz(3)
+  undoneBy String?
+  undoReason String?
+  items ReconciliationItem[]
+
+  @@index([accountId])
+}
+
+model ReconciliationItem {
+  id Int @id @default(autoincrement())
+  reconciliationId Int
+  reconciliation Reconciliation @relation(fields: [reconciliationId], references: [id], onDelete: Restrict)
+  accountId String
+  lineId Int?
+  line StatementLine? @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  /// Movement reference, such as entry:12.
+  ref String?
+  amount Decimal @db.Decimal(14, 2)
+  active Boolean @default(true)
+
+  @@index([reconciliationId])
+  @@index([lineId])
+}
+
+enum TargetKind {
+  revenue
+  result
+  cmvPercent
+  purchases
+  reserve
+  ticket
+  category
+  costCenter
+}
+
+/// One goal of one month. cmvPercent is a percentage, the others reais.
+model BudgetTarget {
+  /// First day of the month.
+  month DateTime @db.Date
+  kind TargetKind
+  /// Category or cost center. Empty for the others.
+  ref String @default("")
+  amount Decimal @db.Decimal(14, 2)
+  actor String
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@id([month, kind, ref])
+}
+
+/// A month's figures as they were when someone answered for them.
+model FinanceClosing {
+  id Int @id @default(autoincrement())
+  month DateTime @db.Date
+  totals Json
+  warnings Json
+  notes String @default("")
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  reopenedAt DateTime? @db.Timestamptz(3)
+  reopenedBy String?
+  reopenReason String?
+
+  @@index([month])
+}
+
+/// One row, read through src/financial/settings.ts, which fills in what is missing.
+model FinanceSettings {
+  id Int @id
+  values Json @default("{}")
+  version Int @default(0)
+}
+
+/// Who did what in Financeiro. Kept apart from ManagementEvent, which is read without financial permissions.
+model FinanceEvent {
+  id Int @id @default(autoincrement())
+  actor String
+  deviceId String
+  action String
+  target String
+  detail String @default("")
+  restricted Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+/// Documents, inside the database so every copy, restore and update keeps them. Served only through the API.
+model FinanceFile {
+  id String @id @db.Uuid
+  billId Int?
+  bill Bill? @relation(fields: [billId], references: [id], onDelete: Restrict)
+  orderId Int?
+  order PurchaseOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  loanId Int?
+  loan Loan? @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  name String
+  type String
+  size Int
+  digest String
+  /// Null once removed. The row stays as history.
+  data Bytes?
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+  removedBy String?
+
+  @@index([billId])
+  @@index([orderId])
+  @@index([loanId])
 }

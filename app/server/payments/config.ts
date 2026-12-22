@@ -11,6 +11,8 @@ export class PaymentError extends Error {}
 
 type Tx = Prisma.TransactionClient
 const sorted = { orderBy: [{ position: "asc" }, { id: "asc" }] } satisfies Prisma.PaymentMethodFindManyArgs
+/** The drawer is an account too, but its money never comes through a provider. */
+const receiving = { ...sorted, where: { kind: { not: "drawer" } }, select: { id: true, name: true, institution: true, notes: true, position: true, active: true, archivedAt: true, version: true } } satisfies Prisma.PaymentAccountFindManyArgs
 const limit = 60
 const dayOf = (date: Date) => date.toISOString().slice(0, 10)
 const stateOf = (row: { active: boolean; archivedAt: Date | null }): State => row.archivedAt ? "archived" : row.active ? "active" : "inactive"
@@ -47,7 +49,7 @@ export async function paymentConfig(tx: Tx | typeof db = db): Promise<PaymentCon
 
 export async function paymentSettings(seesFees: boolean, tx: Tx | typeof db = db): Promise<PaymentSettings> {
   const { methods, terminals, fees, policy } = await read(tx)
-  const accounts = await tx.paymentAccount.findMany(sorted)
+  const accounts = await tx.paymentAccount.findMany(receiving)
   const roles = await tx.role.findMany({ where: { archivedAt: null, system: false }, orderBy: { nameKey: "asc" }, select: { id: true, name: true } })
   const used = new Set((await tx.payment.groupBy({ by: ["method"] })).map(row => row.method))
   return {
@@ -70,7 +72,7 @@ export async function changePayments(command: PaymentCommand, audit: { actor: st
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "PaymentPolicy" WHERE id = 1 FOR UPDATE`
     const { methods, terminals, fees, policy } = await read(tx)
-    const accounts = await tx.paymentAccount.findMany(sorted)
+    const accounts = await tx.paymentAccount.findMany(receiving)
     const record = (action: string, target: string, detail = "") => tx.managementEvent.create({ data: { ...audit, action, target, detail } })
     const next = (rows: { position: number }[]) => Math.max(0, ...rows.map(r => r.position)) + 1
     const current = <T extends { id: string; version: number }>(rows: T[], id: string, version?: number) => {

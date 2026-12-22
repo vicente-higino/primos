@@ -21,6 +21,7 @@ export const movementLabels = {
   opening:"Cadastro", configure:"Custo e mínimo", reserve:"Reserva", release:"Liberação",
   consume:"Consumo", receipt:"Recebimento", waste:"Desperdício", spoilage:"Validade / perda",
   add:"Ajuste de entrada", remove:"Ajuste de saída", count:"Contagem física", return:"Devolução de pedido",
+  supplierReturn:"Devolução ao fornecedor",
 }
 export type MovementKind = keyof typeof movementLabels
 export type StockMovement = {
