@@ -24,4 +24,4 @@ Existing minimum alerts account for reserved stock. Compare recent consumption a
 
 ## Profitability and peak hours
 
-Built on 2026-12-22 in Financeiro → Produtos and Horários. See [how the figures are calculated](using-primos.md#financial-reports). The owner may still want another low-margin limit than 30%.
+Built on 2026-12-22 in Financeiro → Produtos and Horários. See [how the figures are calculated](using-primos.md#financial-reports). The owner confirmed the 30% low-margin limit.
