@@ -1,7 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { itemBlocks, kitchenQueue, ticketStations } from "../src/kitchen.ts"
-import { demand } from "../src/recipes.ts"
+import { itemBlocks, kitchenQueue, pizzaSide, ticketStations } from "../src/kitchen.ts"
+import { menuItems, type MenuItem, type Option } from "../src/catalog.ts"
+import { moveStation } from "../src/menuChanges.ts"
+import { demand, prepare } from "../src/recipes.ts"
 import { timeUntil, urgencyLevel } from "../src/ticketLabels.ts"
 import type { OrderLine, RestaurantOrder } from "../src/domain.ts"
 
@@ -75,4 +77,65 @@ test("combo items keep their own changes at each station", () => {
     { component: undefined, name: undefined, changes: ["Molho: Barbecue"] }])
   assert.deepEqual(itemBlocks(line, "Fryer"), [{ component: "b", name: "2× Batata", changes: [] }])
   assert.equal(itemBlocks(line, "Packing").length, 4)
+})
+
+const guarana = "Guaraná Antarctica 1,5 L"
+const flavors = { "1ª metade": "Calabresa", "2ª metade": "Atum" }
+const seeded = (name: string) => ({ ...menuItems.find(i => i.name === name)!, id: name, availability: "active", minutes: null, prices: {} }) as MenuItem
+/** The seeded pizza made at one station, with its soft drinks at another. */
+function pizzaAt(oven: string, bar: string): MenuItem {
+  const pizza = seeded("Pizza Média 30cm")
+  const moved = { ...pizza, ...moveStation(pizza, pizza.parts, oven) }
+  return { ...moved, groups: moved.groups.map(g => g.halves ? g : { ...g,
+    options: g.options.map(o => ({ ...o, parts: o.parts.map(p => ({ ...p, station: bar })) })) }) }
+}
+const lineOf = (item: MenuItem, changes: Record<string, string>, items: MenuItem[] = []): OrderLine =>
+  ({ id: "p", name: item.name, quantity: 1, changes, ...prepare(item, changes, false, items) })
+
+test("a pizza's drink leads its ticket at any station, original or created", () => {
+  for (const [oven, bar] of [["Pizza", "Drinks"], ["st-forno", "st-bar"], ["Pizza", "st-bar"], ["st-forno", "Drinks"], ["Drinks", "Pizza"]]) {
+    const line = lineOf(pizzaAt(oven, bar), { ...flavors, Refrigerante: "2× " + guarana })
+    assert.deepEqual(pizzaSide(line, bar), { name: guarana, amount: 2, changes: [] }, oven + " " + bar)
+    for (const station of [oven, "Packing", "Grill", undefined]) assert.equal(pizzaSide(line, station), undefined, String(station))
+    // Accepted lines without the saved choices read the same.
+    assert.ok(pizzaSide({ ...line, changes: undefined }, bar))
+  }
+  const together = lineOf(pizzaAt("st-forno", "st-forno"), { ...flavors, Refrigerante: "1× " + guarana })
+  assert.equal(pizzaSide(together, "st-forno"), undefined)
+})
+
+test("a pizza's drink keeps instructions that say more than its name", () => {
+  const pizza = pizzaAt("st-forno", "st-bar")
+  const cola: Option = { label: "Coca gelada", price: 0, parts: [
+    { name: "Coca-Cola 2 L", amount: 1, unit: "un", station: "st-bar" }, { name: "Gelo", amount: 1, unit: "porção", station: "st-bar", removable: true }] }
+  const item = { ...pizza, groups: pizza.groups.map(g => g.halves ? g : { ...g, options: [cola] }) }
+  const choices = { ...flavors, Refrigerante: "Coca gelada" }
+  assert.deepEqual(pizzaSide(lineOf(item, { ...choices, "-Gelo": "remove" }), "st-bar"),
+    { name: "Coca-Cola 2 L", amount: 1, changes: ["Refrigerante: Coca gelada", "Sem gelo"] })
+  assert.equal(pizzaSide(lineOf(item, choices), "st-bar"), undefined, "two things to serve need the full ticket")
+})
+
+test("ingredients another station prepares for a pizza keep the full ticket", () => {
+  const pizza = pizzaAt("Pizza", "Drinks")
+  const egg = { name: "Ovo", amount: 1, unit: "un" as const, station: "Grill" }
+  const extra = { ...pizza, extras: [{ label: "Ovo", price: 5, parts: [egg] }] }
+  const line = lineOf(extra, { ...flavors, Refrigerante: "Sem refrigerante", "+Ovo": "1ª metade" })
+  assert.equal(pizzaSide(line, "Grill"), undefined)
+  assert.deepEqual(itemBlocks(line, "Grill")[0].changes, ["+ Ovo · 1ª metade"])
+  // A second pizza station that makes one of the halves.
+  const second = { ...pizza, groups: pizza.groups.map(g => !g.halves ? g : { ...g,
+    options: g.options.map(o => o.label === "Atum" ? { ...o, parts: [{ ...egg, station: "st-forno" }] } : o) }) }
+  const shared = lineOf(second, { ...flavors, Refrigerante: "1× " + guarana })
+  assert.equal(pizzaSide(shared, "st-forno"), undefined)
+  assert.deepEqual(itemBlocks(shared, "st-forno")[0].changes, ["2ª metade: Atum"])
+  assert.ok(pizzaSide(shared, "Drinks"))
+})
+
+test("a pizza in a combo keeps its item block at the drinks station", () => {
+  const pizza = pizzaAt("st-forno", "st-bar")
+  const combo = { ...seeded("Halls"), id: "combo", name: "Combo família", station: "Packing", parts: [], groups: [], components: [{ productId: pizza.id, quantity: 1 }] }
+  const line = lineOf(combo, Object.fromEntries(Object.entries({ ...flavors, Refrigerante: "1× " + guarana })
+    .map(([key, value]) => ["@" + pizza.id + ":" + key, value])), [pizza])
+  assert.equal(pizzaSide(line, "st-bar"), undefined)
+  assert.deepEqual(itemBlocks(line, "st-bar"), [{ component: pizza.id, name: "1× " + pizza.name, changes: ["Refrigerante: 1× " + guarana] }])
 })

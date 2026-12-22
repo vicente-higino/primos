@@ -1,4 +1,6 @@
 import type { OrderLine, RestaurantOrder, Station } from "./domain.ts"
+import { isAddOn, isFlavor } from "./recipes.ts"
+import { packingStation } from "./stations.ts"
 
 type Routed = Pick<OrderLine, "stations" | "parts">
 
@@ -51,6 +53,23 @@ export function itemBlocks(line: OrderLine, station?: Station) {
     else block.changes.add(text)
   }
   return [...blocks].map(([component, { name, changes }]) => ({ component, name, changes: [...changes] }))
+}
+
+/**
+ * What a station hands over whole to go with a pizza, such as its soft drink: "1× Guaraná · Com Pizza Gigante".
+ * It reads only the accepted line, whose first station is the pizza's own, so station names and IDs never matter.
+ * Flavours, add-ons, measured ingredients and combo items keep the full ticket.
+ */
+export function pizzaSide(line: OrderLine, station?: Station) {
+  const { parts = [], stations } = line
+  if (!station || station === packingStation || station === stations[0]) return
+  if (!parts.some(isFlavor) || parts.some(p => p.component)) return
+  const own = parts.filter(p => p.station === station)
+  const [item, ...others] = own.filter(p => p.amount > 0)
+  if (!item || others.length || item.unit !== "un" || !Number.isInteger(item.amount) || own.some(p => isFlavor(p) || isAddOn(p))) return
+  // The choice itself repeats the item's name. Anything else, such as "Sem gelo", still has to be read.
+  const changes = itemBlocks(line, station).flatMap(block => block.changes).filter(text => !text.endsWith(item.name))
+  return { name: item.name, amount: item.amount, changes }
 }
 
 export function dependencies(order: RestaurantOrder, station: Station) {

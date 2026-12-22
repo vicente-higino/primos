@@ -101,6 +101,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `links` | linked option groups |
 | `menu-sheet` | bulk menu edits, spreadsheet round trips, refused rows and files, linked options and rollback |
 | `halves` | the pizza Sabores group and its menu upgrade |
+| `pizza-drinks` | pizza drink lines on screens and slips with created, renamed, multiple and archived stations, additions, packing and earlier orders |
 | `extras` | linked add-ons and removable option ingredients |
 | `roles` | manager-defined roles |
 | `health` | Saúde do sistema: silent, returning and revoked screens, printers, failed copies and each role's sections. Needs the PostgreSQL tools on PATH |

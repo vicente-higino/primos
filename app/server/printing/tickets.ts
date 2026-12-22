@@ -3,7 +3,7 @@ import type { RestaurantOrder, Station, OrderLine } from "../../src/domain.ts"
 import { printLabels, type Trigger } from "../../src/printing.ts"
 import { methods } from "../../src/cash.ts"
 import { menuLabel, typeLabels, money } from "../../src/ticketLabels.ts"
-import { itemBlocks, kitchenLines } from "../../src/kitchen.ts"
+import { itemBlocks, kitchenLines, pizzaSide } from "../../src/kitchen.ts"
 import { stationNames } from "../stations.ts"
 import { isDeepStrictEqual } from "node:util"
 
@@ -32,14 +32,11 @@ export async function enqueue(tx: Tx, tickets: Ticket[]) {
 
 function itemLines(lines: OrderLine[], station?: Station) {
   return lines.flatMap(line => {
-    const parts = line.parts ?? []
-    const drink = station === "Drinks" && line.stations.includes("Pizza") && !parts.some(p => p.component)
-      && parts.filter(p => p.station === "Drinks" && p.amount > 0).length === 1
-      ? parts.find(p => p.station === "Drinks" && p.amount > 0) : undefined
+    const side = pizzaSide(line, station)
     // Changes sit one step further in than the combo item they belong to.
-    const details = drink ? ["  Com " + line.name] : itemBlocks(line, station).flatMap(({ name, changes }) =>
+    const details = side ? ["Com " + line.name, ...side.changes].map(text => "  " + text) : itemBlocks(line, station).flatMap(({ name, changes }) =>
       [...(name ? ["  " + name] : []), ...changes.map(text => (name ? "    " : "  ") + text)])
-    return [line.quantity * (drink?.amount ?? 1) + "x " + (drink?.name ?? menuLabel(line.name)),
+    return [line.quantity * (side?.amount ?? 1) + "x " + (side?.name ?? menuLabel(line.name)),
       ...details, ...(line.notes ? ["  OBS: " + line.notes] : [])]
   })
 }
