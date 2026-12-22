@@ -41,6 +41,16 @@ Open `https://<the-certificate-name>:8443` from each tablet and sign in. The nor
 
 ## Shared HTTP phone testing without certificates (Windows)
 
+To use the same subnet restriction with `npm run dev`, run this in PowerShell from `app/` with fictional data on a trusted private network:
+
+```powershell
+$env:API_ALLOW_HTTP = "1"
+$env:API_HOST = "192.168.1.25" # Replace with this PC's private IPv4 address
+npm run dev
+```
+
+The API listens on loopback and the selected address at `API_PORT` (default 3001). Vite stays local. Run `npm run build` first to serve the built UI at the printed LAN URL. With a single private IPv4 address, dev can pick it automatically if you omit `API_HOST`. For `npm start`, set both variables. Leave TLS paths unset. Stop the server and run `Remove-Item Env:API_ALLOW_HTTP, Env:API_HOST` to restore defaults.
+
 With the local `db:start` cluster running, run `npm run build` and `npm run phone:http` in `app/`. For a Wi-Fi adapter use `npm run phone:http -- -InterfaceAlias Wi-Fi`. Stop other API processes first. Open the printed loopback URL on the PC and the LAN URL on the phone. Sign in on each browser. Use a trusted private network without guest isolation.
 
 Use only fictional data. HTTP exposes staff credentials and orders to network interception. The same process serves the PC and same-subnet phone clients on port 8088 of one private interface. Both use the configured DATABASE_URL, shared SSE notifications and persistent devices. Press Ctrl+C to stop. No database is created, seeded or dropped. Tokens from the previous disposable phone demo require a new login.

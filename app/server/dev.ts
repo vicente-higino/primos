@@ -4,7 +4,10 @@ import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const appDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..")
-const serverEnvironment = { ...process.env, API_HOST: "127.0.0.1" }
+const serverEnvironment = {
+  ...process.env,
+  API_HOST: process.env.API_ALLOW_HTTP === "1" ? process.env.API_HOST || "0.0.0.0" : "127.0.0.1",
+}
 const children = [
   spawn(process.execPath, [resolve(appDirectory, "server", "index.ts")], { stdio: "inherit", env: serverEnvironment }),
   spawn(process.execPath, [resolve(appDirectory, "node_modules", "vite", "bin", "vite.js")], { stdio: "inherit", env: process.env }),
