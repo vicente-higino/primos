@@ -1,16 +1,19 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { request } from "./api"
 import { contribution, costs, dateLabel, financeCsv, financialDate, net, sumDays, validPeriod, type FinanceReport } from "./finance"
 import { useLive } from "./live"
+import PeakPanel from "./PeakPanel"
+import ProductPanel from "./ProductPanel"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow } from "./styles"
 import { money } from "./ticketLabels"
 import { ChoiceGroup, Field } from "./ui"
+import { useReport } from "./useReport"
 
 const choices = [["today", "Hoje"], ["week", "7 dias"], ["month", "Este mês"], ["custom", "Escolher datas"]] as const
 type Period = typeof choices[number][0]
+const views = [["result", "Resultado"], ["products", "Produtos"], ["peaks", "Horários"]] as const
 const reais = (cents: number) => money(cents / 100)
 
 function Amount({ label, value }: { label: string; value: number }) {
@@ -81,9 +84,19 @@ function Results({ report }: { report: FinanceReport }) {
   </>
 }
 
+function ResultPanel({ from, to, refresh }: { from: string; to: string; refresh: number }) {
+  const { online, orders } = useLive()
+  // Each new receipt updates this one. The other two read far more rows and refresh on request.
+  const { data, failed, current } = useReport<FinanceReport>("/api/manager/finance?" + new URLSearchParams({ from, to }), online, refresh, orders)
+  return failed ? <Notice severity="error">Falha ao consultar. Toque em Atualizar painel para tentar novamente.</Notice>
+    : data && current ? <Results report={data} />
+    : <p role="status">Consultando movimentações…</p>
+}
+
 export default function FinancePanel({ refresh }: { refresh: number }) {
-  const { clock, online, orders } = useLive()
+  const { clock, online } = useLive()
   const today = financialDate(clock)
+  const [view, setView] = useState<typeof views[number][0]>("result")
   const [period, setPeriod] = useState<Period>("month")
   const [start, setStart] = useState(today)
   const [end, setEnd] = useState(today)
@@ -91,29 +104,19 @@ export default function FinancePanel({ refresh }: { refresh: number }) {
     : period === "week" ? new Date(Date.parse(today) - 6 * 86400000).toISOString().slice(0, 10) : today
   const to = period === "custom" ? end : today
   const valid = validPeriod(from, to, today)
-  const [report, setReport] = useState<FinanceReport>()
-  const [failure, setFailure] = useState("")
-  const path = "/api/manager/finance?" + new URLSearchParams({ from, to })
-  useEffect(() => {
-    if (!online || !valid) return
-    const controller = new AbortController()
-    request<FinanceReport>(path, { signal: controller.signal }).then(data => {
-      if (controller.signal.aborted) return
-      setReport(data)
-      setFailure("")
-    }).catch(() => { if (!controller.signal.aborted) setFailure(path) })
-    return () => controller.abort()
-  }, [path, online, valid, refresh, orders])
   return <section aria-label="Relatório financeiro">
-    <ChoiceGroup label="Período" value={period} change={setPeriod} options={choices} />
+    <div className="grid gap-4 min-[1000px]:grid-cols-2">
+      <ChoiceGroup label="Análise" value={view} change={setView} options={views} />
+      <ChoiceGroup label="Período" value={period} change={setPeriod} options={choices} />
+    </div>
     {period === "custom" && <div className="mt-3 grid gap-3 sm:grid-cols-2">
       <Field type="date" label="De" value={start} input={{ min: "2020-01-01", max: today }} onChange={e => setStart(e.target.value)} />
       <Field type="date" label="Até" value={end} input={{ min: start, max: today }} onChange={e => setEnd(e.target.value)} />
     </div>}
     {!valid ? <Notice severity="warning">Escolha até 366 dias em ordem, de 2020 até hoje.</Notice>
       : !online ? <Notice severity="warning">Reconecte ao servidor para consultar o período.</Notice>
-      : failure === path ? <Notice severity="error">Falha ao consultar. Toque em Atualizar painel para tentar novamente.</Notice>
-      : report?.from === from && report.to === to ? <Results report={report} />
-      : <p role="status">Consultando movimentações…</p>}
+      : view === "products" ? <ProductPanel from={from} to={to} online={online} refresh={refresh} />
+      : view === "peaks" ? <PeakPanel from={from} to={to} today={today} online={online} refresh={refresh} />
+      : <ResultPanel from={from} to={to} refresh={refresh} />}
   </section>
 }

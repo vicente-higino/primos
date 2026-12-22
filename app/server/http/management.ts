@@ -10,6 +10,9 @@ import { manage, managerData } from "../manager.ts"
 import { setPin } from "../approval.ts"
 import { financeReport } from "../finance.ts"
 import { financialDate, validPeriod } from "../../src/finance.ts"
+import { productReport } from "../profit.ts"
+import { peakReport } from "../peaks.ts"
+import { orderTypes, sources } from "../../src/analysis.ts"
 import { timesReport } from "../times.ts"
 import { dayParts, periods, weekParts } from "../../src/times.ts"
 import { restoreDemoOrders } from "../orders.ts"
@@ -45,6 +48,12 @@ const query = z.object({
 })
 const financeQuery = z.strictObject({ from: z.iso.date(), to: z.iso.date() })
   .refine(({ from, to }) => validPeriod(from, to, financialDate(Date.now())))
+const peakQuery = z.strictObject({ from: z.iso.date(), to: z.iso.date(), compareFrom: z.iso.date().optional(), compareTo: z.iso.date().optional(),
+  source: z.enum(sources).optional(), type: z.enum(orderTypes).optional() })
+  .refine(({ from, to, compareFrom, compareTo }) => {
+    const today = financialDate(Date.now())
+    return validPeriod(from, to, today) && (compareFrom && compareTo ? validPeriod(compareFrom, compareTo, today) : compareFrom === compareTo)
+  })
 const timesQuery = z.object({
   days: z.enum(["7", "28", "90"]).default("28").transform(value => Number(value) as typeof periods[number]),
   part: z.enum(dayParts).default("all"),
@@ -90,6 +99,17 @@ export function registerManagement(app: Api, demo: boolean) {
     operator(c, "reports.view", true)
     const { from, to } = parse(financeQuery, c.req.query(), "Escolha até 366 dias, sem datas futuras.")
     return c.json(await financeReport(from, to))
+  })
+  // Contribution per product and orders by hour. Aggregates only, no customer data.
+  app.get("/api/manager/products", async c => {
+    operator(c, "reports.view", true)
+    const { from, to } = parse(financeQuery, c.req.query(), "Escolha até 366 dias, sem datas futuras.")
+    return c.json(await productReport(from, to))
+  })
+  app.get("/api/manager/peaks", async c => {
+    operator(c, "reports.view", true)
+    const { from, to, compareFrom, compareTo, source, type } = parse(peakQuery, c.req.query(), "Escolha até 366 dias, sem datas futuras.")
+    return c.json(await peakReport({ from, to }, compareFrom && compareTo ? { from: compareFrom, to: compareTo } : null, { source, type }))
   })
   // Planned against actual times from stored order, station and delivery events. Read only, no customer data.
   app.get("/api/manager/times", async c => {
