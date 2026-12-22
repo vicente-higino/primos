@@ -22,6 +22,15 @@ const all = [
 const views = all.slice(0, Number(params.get("views") ?? all.length))
 const paths = Object.fromEntries(all.map(v => [v.view, v.label.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase()]))
 
+const operations = params.has("operations")
+const clock = Date.now()
+const tickets = [-7, 4, 6, -10, -20, -30].map((minutes, i) => ({
+  id: String(i), number: 100 + i, promisedAt: new Date(clock + minutes * 60000).toISOString(),
+  status: i >= 4 ? "ready" : i ? "new" : "preparing", heldUntil: i === 3 ? "later" : undefined,
+  stationTasks: ["Pizza", "Packing"].map(station => ({ station, status: "pending" })),
+  delivery: i >= 4 ? { state: i === 4 ? "waiting" : "assigned" } : undefined,
+}))
+
 function Fixture() {
   const [active, setActive] = useHistoryView(paths, "orders", true)
   const [loggedOut, setLoggedOut] = useState(false)
@@ -33,9 +42,9 @@ function Fixture() {
       <Operator name={params.get("name") ?? "ana.teste"} role="Gerente" logout={() => setLoggedOut(true)}><PinButton /><PasswordButton /></Operator>
     </TopBar>
     <Page><h1>{all.find(v => v.view === active).label}</h1>
-      {params.has("manager") && active === "manager" && <LiveContext value={{ online: false, clock: Date.now() }}>
-        <ManagerPanel orders={[]} drawer={null} open={setActive}
-          staff={{ login: "ana.teste", role: { id: 1, name: "Gerente" }, permissions: ["reports.view", "staff.manage"] }} />
+      {params.has("manager") && active === "manager" && <LiveContext value={{ online: operations, clock, lowStock: 2 }}>
+        <ManagerPanel orders={operations ? tickets : []} drawer={null} open={setActive}
+          staff={{ login: "ana.teste", role: { id: 1, name: "Gerente" }, permissions: operations ? ["reports.view", "orders.view", "kitchen.view", "stock.manage", "printers.manage", "data.manage"] : ["reports.view", "staff.manage"] }} />
       </LiveContext>}{loggedOut && <p>Saiu</p>}
       {["1", active].includes(params.get("tall")) && Array.from({ length: 80 }, (_, i) => <p key={i}>Linha {i + 1}</p>)}</Page>
     <PageFooter version="0.0.0" />

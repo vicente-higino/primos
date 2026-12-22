@@ -175,3 +175,38 @@ test("the footer stays at the bottom of the screen on short views and after the 
   await activate(nav.getByRole("button", { name: "Estoque" }))
   await expect.poll(bottom).toBe(screen)
 })
+
+test("live operations counts orders once and links to the relevant work", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const amount = { count: 0, amount: 0 }
+  await page.route("**/api/manager", route => route.fulfill({ json: { report: {
+    day: "2026-12-22", total: 0, sales: { cash: amount, pix: amount, card: amount },
+  } } }))
+  let failed = false
+  await page.route("**/api/printers/alerts", route => route.fulfill({ status: failed ? 503 : 200, json: { problems: 3 } }))
+  await page.route("**/api/data", route => route.fulfill({ json: { local: true, copies: [
+    { kind: "imported", createdAt: "2026-12-22T12:00:00Z" }, { kind: "manual", createdAt: "2026-12-20T12:00:00Z" },
+  ], dailyFailed: true } }))
+  await page.goto("/tests/browser/shell.html?manager=1&operations=1#/gestao")
+  const panel = page.getByRole("region", { name: "Operação agora" })
+  for (const text of ["Cozinha · 3 na fila", "1 em preparo", "Em atraso · 1", "Prazo em até 5 min · 1",
+    "#100", "#101", "Sem motoboy · 1", "#104", "2 ingredientes", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária"]) {
+    await expect(panel).toContainText(text)
+  }
+  await expect(panel).not.toContainText("#102")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const breakdown = panel.getByText("Tarefas em atraso por estação")
+  await activate(breakdown)
+  await expect(panel.getByText("Embalagem (1)")).toBeVisible()
+  await activate(breakdown)
+  failed = true
+  await activate(page.getByRole("button", { name: "Atualizar painel" }))
+  await expect(panel).toContainText("Impressões para conferir · Indisponível")
+  for (const [action, heading] of [["Ver cozinha", "Cozinha"], ["Ver estoque", "Estoque"], ["Ver entregas", "Entregas"]]) {
+    await activate(panel.getByRole("button", { name: action }))
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading)
+    await page.goBack()
+  }
+  await expect(panel).toBeVisible()
+  await panel.scrollIntoViewIfNeeded()
+})

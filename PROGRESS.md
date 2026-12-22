@@ -75,6 +75,8 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 
 ## Recent changes
 
+- 2026-12-22 — Gestão → Hoje now opens with Operação agora. Counts kitchen orders once, flags deadlines within five minutes, expands overdue tasks by station and shows ready deliveries without a courier, low stock, print issues (10 s) and the latest local copy (60 s), subject to permissions. Existing server data only. Browser fixtures passed on desktop and emulated touch (14 shell checks, then both dashboard cases after spacing and station detail changes), client TypeScript passed. Next check on physical screens with the restaurant printer and backup folder. Unreleased.
+
 Newest first. Move older entries to the archive.
 
 - 2026-12-22 — Eight improvements across Caixa, Entregas, Cozinha and Pedidos (owner request). **Registrar saída de todos** records the change each cash order takes, which it used to lose. **Fechar caixa** lists what stays unpaid, and shows the expected cash and the difference only after the count is confirmed; employees without `cash.allShifts` do not see the expected cash during the shift. Closed shifts print the closing summary and older receipts. Failed deliveries and returns offer common reasons as buttons. Station screens play a sound for new tickets (on by default there, off in Cozinha). **Histórico → Todos os dias** searches closed orders of every day. Financeiro shows pay per courier for the period. **Iniciar preparo** keeps the keyboard's place. No migration. Not released. Checked with the integration, unit, browser and live suites, and the simulated shift. The package, installer, update and Windows print-agent tests were not run. Not checked: how loud the sound is on a kitchen tablet, or printing on paper.

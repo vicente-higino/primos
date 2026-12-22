@@ -7,9 +7,8 @@ import type { RestaurantOrder } from "./domain"
 import { permissions, type Employee } from "./staff"
 import RolesPanel from "./RolesPanel"
 import type { ManagerData } from "./manager"
-import { kitchenQueue } from "./kitchen"
-import { money, timeUntil } from "./ticketLabels"
-import { useStations } from "./useStations"
+import Operations from "./Operations"
+import { money } from "./ticketLabels"
 import { History, Statement } from "./ShiftStatement"
 import AccessPanel from "./AccessPanel"
 import PrinterPanel from "./PrinterPanel"
@@ -27,26 +26,24 @@ import { managementPanel, managementRow, summaryClass } from "./styles"
 const total = "my-2 mb-2.5 block text-[clamp(1.8rem,4vw,2.4rem)] text-ok"
 const card = `${managementPanel} [&>button]:mt-3 max-[760px]:[&>button]:w-full`
 
-type Props = {
+export type ManagerProps = {
+  stockAlert?: React.ReactNode
   staff: Employee
   orders: RestaurantOrder[]
   drawer: Drawer | null
-  open: (view: "orders" | "kitchen" | "cash") => void
+  open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock") => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
 const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Registro"] as const
 const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", Registro: "audit.view" } as const
 
-function Overview({ data, orders, drawer, clock, open, staff }: Props & { clock: number; data: NonNullable<ManagerData["report"]> }) {
-  const { stations, stationName } = useStations()
+function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: NonNullable<ManagerData["report"]> }) {
   const access = permissions(staff)
-  const queue = kitchenQueue(orders)
-  const overdue = queue.filter(item => timeUntil(item.order.promisedAt, clock) < 0)
   const ready = orders.filter(order => order.status === "ready" && (!order.delivery || ["waiting", "assigned"].includes(order.delivery.state))).length
   const dispatched = orders.filter(order => order.delivery?.state === "dispatched").length
   const pending = orders.filter(order => order.delivery?.state === "delivered" && !order.paid).length
   const active = drawer && !drawer.closedAt ? drawer : null
-  return <div className="grid grid-cols-2 gap-5 max-[760px]:grid-cols-1 max-[760px]:gap-3.5">
+  return <div className="grid grid-cols-3 gap-5 max-[960px]:grid-cols-1 max-[760px]:gap-3.5">
     <section className={card}>
       <Typography variant="h2">Vendas do dia</Typography>
       <strong className={total}>{money(data.total)}</strong>
@@ -72,23 +69,10 @@ function Overview({ data, orders, drawer, clock, open, staff }: Props & { clock:
       <div className={managementRow}>A receber <b>{orders.filter(o => !o.paid).length}</b></div>
       {access["orders.view"] && <Button onClick={() => open("orders")}>Ver pedidos</Button>}
     </section>
-    <section className={card}>
-      <div className={managementRow}><Typography variant="h2">Tarefas em atraso</Typography><strong className={overdue.length ? "text-danger" : ""}>{overdue.length}</strong></div>
-      {overdue.length === 0 && <p>Nenhuma tarefa em atraso.</p>}
-      {stations.map(station => {
-        const tasks = overdue.filter(task => task.station === station)
-        if (!tasks.length) return null
-        return <div key={station} className={managementRow}>
-          <span>{stationName(station)} ({tasks.length})</span>
-          <b>#{tasks[0].order.number} · {-timeUntil(tasks[0].order.promisedAt, clock)} min</b>
-        </div>
-      })}
-      {access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && <Button onClick={() => open("kitchen")}>Ver cozinha</Button>}
-    </section>
   </div>
 }
 
-export default function ManagerPanel(props: Props) {
+export default function ManagerPanel(props: ManagerProps) {
   const { online, clock } = useLive()
   const access = permissions(props.staff)
   const available = pages.filter(name => access[needs[name]])
@@ -112,6 +96,7 @@ export default function ManagerPanel(props: Props) {
     return () => controller.abort()
   }, [orders, day, online, retry])
   return <div className="mx-auto max-w-[1180px] [overflow-wrap:anywhere] max-[760px]:[&_h2]:text-[1.23rem]">
+    {page !== "Hoje" && props.stockAlert}
     <PageHeading title="Painel do gerente">
       <Button disabled={!online} onClick={() => setRetry(n => n + 1)}>Atualizar painel</Button>
     </PageHeading>
@@ -120,7 +105,10 @@ export default function ManagerPanel(props: Props) {
     </FilterGroup>
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && <p role="status">Carregando painel…</p>}
-    {data?.report && page === "Hoje" && <Overview {...props} clock={clock} data={data.report} />}
+    {page === "Hoje" && access["reports.view"] && <>
+      <Operations {...props} refresh={retry} section={setPage} />
+      {data?.report && <Overview {...props} data={data.report} />}
+    </>}
     {page === "Estações" && <StationsPanel online={online} refresh={retry} />}
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
     {page === "Integrações" && <SettingsPanel online={online} refresh={retry} />}

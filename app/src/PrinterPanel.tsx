@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
+import { usePolling } from "./usePolling"
 import Button from "@mui/material/Button"
 import { request } from "./api"
 import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
@@ -21,41 +22,15 @@ function requestId() {
   return [...bytes].map((v, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + v.toString(16).padStart(2, "0")).join("")
 }
 
-function useQueue<T>(path: string, online: boolean, interval: number, refresh = 0) {
-  const [result, setResult] = useState<{ path: string; value: T }>()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (!online) return
-    const controller = new AbortController()
-    const { signal } = controller
-    let timer: number
-    async function read() {
-      try {
-        const value = await request<T>(path, { signal })
-        if (!signal.aborted) {
-          setResult({ path, value })
-          setFailed(false)
-        }
-      } catch {
-        if (!signal.aborted) setFailed(true)
-      }
-      if (interval && !signal.aborted) timer = window.setTimeout(read, interval)
-    }
-    void read()
-    return () => { controller.abort(); clearTimeout(timer) }
-  }, [online, path, interval, refresh])
-  return { data: result?.path === path ? result.value : undefined, failed }
-}
-
 export function PrinterAlert() {
-  const { data } = useQueue<{ problems: number }>(endpoint + "/alerts", true, 10000)
+  const { data } = usePolling<{ problems: number }>(endpoint + "/alerts", true, 10000)
   return data?.problems ? <Notice severity="warning">Impressões para conferir · {data.problems}. Acesse Gestão → Impressoras.</Notice> : null
 }
 
 function JobDialog({ job, data, busy, error, close, submit }: {
   job: QueueEntry; data: PrintPanel; busy: boolean; error: string; close: () => void; submit: (command: object) => void
 }) {
-  const { data: preview, failed } = useQueue<Preview>(endpoint + "/jobs/" + job.id, true, 0)
+  const { data: preview, failed } = usePolling<Preview>(endpoint + "/jobs/" + job.id, true, 0)
   const [action, choose] = useState<Action>()
   const [reason, setReason] = useState("")
   const active = data.printers.filter(p => p.enabled)
@@ -106,7 +81,7 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
   const [reload, update] = useState(0)
   const query = new URLSearchParams({ filter })
   if (before.length) query.set("before", String(before.at(-1)))
-  const { data, failed } = useQueue<PrintPanel>(endpoint + "?" + query, online, 2500, refresh + reload)
+  const { data, failed } = usePolling<PrintPanel>(endpoint + "?" + query, online, 2500, refresh + reload)
   const [dialog, setDialog] = useState<Dialog>()
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")

@@ -379,6 +379,11 @@ function Workspace() {
   }
 
 
+  const stockAlert = !terminal && lowStock > 0 && activeView !== "stock" && <Notice severity="warning"
+    action={access["stock.manage"] && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>
+    Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
+  </Notice>
+
   return (
     <Screen>
       <TopBar terminal={!!terminal}>
@@ -394,10 +399,7 @@ function Workspace() {
           action={<Button onClick={retry}>Tentar novamente</Button>}>{apiError}</Notice>}
         {!terminal && online && access["printers.manage"] && activeView !== "manager" && <PrinterAlert />}
         {demo && !terminal && activeView !== "ifood" && <MarketAlert open={() => setActiveView("ifood")} />}
-        {!terminal && lowStock > 0 && activeView !== "stock" && <Notice severity="warning"
-          action={access["stock.manage"] && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>
-          Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
-        </Notice>}
+        {activeView !== "manager" && stockAlert}
         {(terminal || (activeView === "cash" && cashier) || activeView === "delivery") && access["orders.create"] && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
           <Button variant="contained" color="primary" className="min-w-[170px] max-[760px]:w-full" onClick={startSale}>
             {started ? "Continuar pedido" : forDelivery ? "Nova entrega" : "Novo pedido"}
@@ -429,7 +431,7 @@ function Workspace() {
           ? <StockBoard menu={menu}/>
           : canOpenManagement(access) && activeView === "manager"
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash}
-              open={view => setActiveView(view)} />
+              stockAlert={stockAlert} open={view => setActiveView(view)} />
           : counter || (cashier && activeView === "cash")
           ? <CashBoard correct={correct} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}
               finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder}
