@@ -52,7 +52,7 @@ Couriers can open **Minhas entregas** from anywhere at a second name, such as `h
 
 - An approval is for one phone and one login. Revoke the phone in Dispositivos if it is lost, or clear the address to close the door for everyone.
 - Names, phones, addresses and amounts of those deliveries pass through Cloudflare. The restaurant's own screens do not use the tunnel.
-- Without internet at the restaurant or signal on the phone, the screen shows that it is offline and cannot record a delivery until it reconnects.
+- Without internet at the restaurant or signal on the phone, couriers keep recording. See [recording without signal](using-primos.md#recording-without-signal).
 - The package carries Cloudflare's `cloudflared` at a pinned version. Raise `tunnelVersion` and its checksums in `app/scripts/package.ts` from time to time.
 
 ## Moving the current restaurant data

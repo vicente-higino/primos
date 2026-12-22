@@ -38,7 +38,8 @@ The restaurant still runs the source copy over plain HTTP.
 - Every station's median work time was 0 min on the restaurant database (2026-12-19), because staff tap **Iniciar preparo** and **Pronto** together. Load-aware deadlines stay off until that changes.
 - Pizza's short drink line ("Com …") recognizes only the original Pizza and Bebidas stations. Products move between stations one at a time.
 - The menu cannot be imported from a spreadsheet.
-- Couriers without signal must wait and tap again. Actions are not stored on the phone.
+- A courier's step sent late keeps the time it reached the server, not the time at the door. Trip times in Tempos and the day of the courier's pay follow it.
+- A courier page reloaded without signal shows order numbers and amounts, but no name, phone or address. Reloading without signal needs HTTPS; over plain HTTP the page must stay open, though recorded steps are kept either way.
 
 ## Open work by area
 
@@ -76,6 +77,8 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 - [ ] Integrated payments and fiscal issuance
 
 ## Recent changes
+
+- 2026-12-22 — Couriers record deliveries, failed attempts and returns without signal in Minhas entregas (owner request). Steps are kept on the phone per account and registration, sent when the signal returns, and shown as **Aguardando envio**, **Enviando…**, **Confirmado** or **Conflito**, with **Tentar enviar agora**. The server applies each step once and answers a repeat with the first result (migration `202612220001_courier_actions`). Reassigned, canceled or changed deliveries become conflicts the courier dismisses after telling the restaurant. The page itself opens without signal over HTTPS. No new route on the couriers' internet door. Checked with emulated airplane mode, lost answers, reloads, browser restarts, ended sessions and two tabs, on a desktop and a phone size. Not checked on a physical phone. Unreleased.
 
 - 2026-12-22 — Cozinha and station screens count at-risk tickets and show an amber countdown in the five minutes before the deadline, using the same threshold as Gestão → Hoje. Overdue tickets keep their delay in red. No workflow or timing measurement changes. All 100 Playwright browser fixtures passed with desktop mouse and emulated phone touch, plus five kitchen unit tests, client TypeScript and targeted lint. Physical kitchen tablet check pending. See [follow-up](docs/claude-followup.md). Unreleased.
 

@@ -4,7 +4,7 @@ Candidates for review with the owner. The kitchen warning now uses the same five
 
 ## Offline courier actions
 
-Check how the phone distinguishes a failed request from a lost acknowledgement. Before queuing actions, design server-side deduplication, conflict handling, session isolation and a visible pending state. Test reconnects and reassigned deliveries with fictional orders.
+Built on 2026-12-22. See [recording without signal](using-primos.md#recording-without-signal). Physical phones are still to be checked, as listed in the [on-site checks](../ON-SITE-CHECKS.md).
 
 ## System health
 

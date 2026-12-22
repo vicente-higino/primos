@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test, type Locator } from "@playwright/test"
 import { signIn } from "./session"
+import { livePorts } from "./ports"
 
 test("configure a virtual printer, inspect both copies, resolve uncertainty and reprint", async ({ page, hasTouch }, info) => {
   test.setTimeout(60000)
@@ -107,7 +108,7 @@ test("connect another computer, choose its printer and remove it", async ({ page
   await tap(button("Conectar computador", panel))
   await dialog.getByLabel("Nome do computador").fill(pc)
   const server = dialog.getByLabel("Endereço do servidor")
-  await expect(server).toHaveValue(/^http:\/\/[\d.]+:5298$/)
+  await expect(server).toHaveValue(new RegExp("^http://[\\d.]+:" + livePorts.web + "$"))
   await server.fill("servidor sem endereço")
   await tap(button("Baixar instalador", dialog))
   await expect(dialog.getByText("Confira o nome e o endereço do servidor.")).toBeVisible()

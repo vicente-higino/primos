@@ -9,6 +9,8 @@ import { LiveContext } from "../../src/live"
 import fixture from "../../shared/demo-orders.json"
 
 // What the server sends a courier: only their own open deliveries, fictional data.
+// ?login= and ?device= stand for another account or a phone registered again.
+const who = new URLSearchParams(location.search)
 const clock = Date.now()
 const at = minutes => new Date(clock + minutes * 60_000).toISOString()
 const stop = (number, state, collection, extra = {}) => ({
@@ -24,7 +26,7 @@ createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
     <ThemeProvider theme={theme}>
-      <LiveContext.Provider value={{ online: true, clock, couriers: [{ id: 1, name: "Ana Teste", active: true }] }}>
+      <LiveContext.Provider value={{ online: true, retry() {}, device: who.get("device") ?? "d1", staff: { login: who.get("login") ?? "ana" }, clock, couriers: [{ id: 1, name: "Ana Teste", active: true }] }}>
         <Page><CourierScreen orders={orders} /></Page>
       </LiveContext.Provider>
     </ThemeProvider>

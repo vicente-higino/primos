@@ -32,6 +32,7 @@ Owner checks that software tests cannot cover. Use fictional orders, or cancel t
 - [ ] On the router, reserve the PC's address and add the local DNS entry.
 - [ ] Sign in on a phone and a kitchen screen at the HTTPS address, check they reconnect, and place an order with the internet unplugged.
 - [ ] Record a delivery on the street over mobile data, with weak signal and a reconnect.
+- [ ] On an Android phone and an iPhone at the couriers' address: turn on airplane mode, record a delivery, close the browser, open it again and turn airplane mode off. The record must go from **Aguardando envio** to **Confirmado**, once.
 
 ## Printing (Milestones 29, 54)
 

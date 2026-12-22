@@ -2,5 +2,6 @@
 // `vite preview` reuses the project's /api proxy, which follows API_PORT.
 import { mergeConfig } from "vite"
 import base from "../../vite.config.ts"
+import { liveFolder } from "./ports.ts"
 
-export default mergeConfig(base, { cacheDir: "node_modules/.tmp/live/vite", build: { outDir: "node_modules/.tmp/live/dist", emptyOutDir: true } })
+export default mergeConfig(base, { cacheDir: liveFolder + "/vite", build: { outDir: liveFolder + "/dist", emptyOutDir: true } })
