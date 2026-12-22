@@ -52,5 +52,7 @@ Owner checks that software tests cannot cover. Use fictional orders, or cancel t
 
 ## After a week of real service (Milestone 46)
 
+- [ ] Preparation trial: ask the cooks at Chapa and Pizza to tap **Iniciar preparo** when the food goes on and **Marcar como pronto** when it is done. Start date: ____
+- [ ] Seven days later, Gestão → Tempos, 7 dias. It worked if both stations show **Medição confiável**: at least 20 measured tickets, under 30 % unusable and under 30 % marked ready in bursts. **Cozinha cheia no prazo** looks at 28 days, so older tickets can keep it off for longer.
 - [ ] Gestão → Tempos, 7 days. If "iniciados e prontos juntos" is high, staff are tapping Iniciar preparo and Pronto together, so either change the habit or ask for a different KDS flow. **Cozinha cheia no prazo** on the same page says why each station's load is off.
 - [ ] Check that the measured times look right before using any **Usar N min** suggestion in Cardápio or Áreas.
