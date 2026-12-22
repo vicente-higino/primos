@@ -9,9 +9,8 @@ import { db } from "../../server/db.ts"
 import { audit, enroll, manager, sale, setup } from "../operations.ts"
 import { manage, roleByName } from "../../server/manager.ts"
 import { recordCash } from "../../server/cash.ts"
+import { liveFolder, livePorts, sessionFile } from "./ports.ts"
 
-export const livePorts = { api: 35651, web: 5298 }
-export const sessionFile = "node_modules/.tmp/live/session.json"
 
 const secret = await setup()
 const cook = await manage({ action: "add", login: "cook", roleId: await roleByName("Cozinha") }, "terminal")
@@ -55,7 +54,7 @@ await new Promise<void>((found, fail) => {
   })
   api.once("exit", code => fail(new Error("API exited with code " + code)))
 })
-mkdirSync("node_modules/.tmp/live", { recursive: true })
+mkdirSync(liveFolder, { recursive: true })
 // Test credentials for this disposable database only; the folder is ignored by Git.
 writeFileSync(sessionFile, JSON.stringify({ secret, cook: cook.secret, login: audit.actor, orders, draft,
   desk: desk.secret, deliveryDevice, kioskDevice, deliveries }))

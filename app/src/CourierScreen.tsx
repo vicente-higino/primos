@@ -1,15 +1,17 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { deliveryCommand } from "./api"
 import { cents, methods } from "./cash"
-import { states, type Delivery, type DeliveryCommand } from "./delivery"
+import { states, type Delivery } from "./delivery"
 import type { RestaurantOrder } from "./domain"
 import { useLive } from "./live"
+import { afterSteps, dismissStep, type NewStep } from "./outbox"
 import { card } from "./styles"
 import { money, timeUntil } from "./ticketLabels"
+import { Notice } from "./Shell"
 import { Empty, Field, PageHeading } from "./ui"
 import ReasonField, { failReasons, returnReasons } from "./ReasonField"
+import useOutbox, { type ShownStep } from "./useOutbox"
 
 type Job = RestaurantOrder & { delivery: Delivery }
 
@@ -33,8 +35,55 @@ function Collect({ order }: { order: Job }) {
   </div>
 }
 
-function Stop({ order, online, clock }: { order: Job; online: boolean; clock: number }) {
+const stepNames = { deliver: "Entrega", fail: "Tentativa falhou", return: "Retorno" }
+const stepState = (step: ShownStep) => step.stranded || step.status === "conflict" ? "conflict" : step.status === "confirmed" ? "confirmed" : step.sending ? "sending" : "pending"
+const stepLabels = { pending: "Aguardando envio", sending: "Enviando…", confirmed: "Confirmado", conflict: "Conflito" }
+const stepTones = { pending: "bg-chip text-ink", sending: "bg-info text-white", confirmed: "bg-chip text-ok", conflict: "bg-danger text-white" }
+
+function StepStatus({ step }: { step: ShownStep }) {
+  const state = stepState(step)
+  return <span className={"rounded px-2 py-1 text-[.9rem] font-bold " + stepTones[state]}>{stepLabels[state]}</span>
+}
+
+/** Everything recorded on this phone that the courier may still need to check. */
+function Steps({ steps, send }: { steps: ShownStep[]; send: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const rank = { conflict: 0, pending: 1, sending: 1, confirmed: 2 }
+  const confirmed = steps.filter(step => step.status === "confirmed").sort((a, b) => (b.settledAt ?? 0) - (a.settledAt ?? 0)).slice(0, 5)
+  const shown = [...steps.filter(step => step.status !== "confirmed"), ...confirmed].sort((a, b) => rank[stepState(a)] - rank[stepState(b)])
+  const waiting = shown.some(step => ["pending", "sending"].includes(stepState(step)))
+  if (!shown.length) return null
+  return <section aria-labelledby="phone-steps" className={card + " mb-4 gap-3"}>
+    <div className="flex min-h-12 flex-wrap items-center gap-3">
+      <Typography variant="h2" id="phone-steps" className="mr-auto text-[1.1rem]">Registros neste telefone</Typography>
+      {waiting && <Button disabled={busy} onClick={() => { setBusy(true); void send().finally(() => setBusy(false)) }}>Tentar enviar agora</Button>}
+    </div>
+    <ul role="list" aria-live="polite" className="m-0 grid list-none gap-3 p-0">
+      {shown.map(step => {
+        const state = stepState(step)
+        return <li key={step.id} className="grid gap-2 border-t border-rule pt-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <b className="mr-auto">#{step.number} · {stepNames[step.action]}</b>
+            <span className="text-muted">{new Date(step.createdAt).toLocaleTimeString("pt-BR", { timeStyle: "short" })}</span>
+            <StepStatus step={step} />
+          </div>
+          {state === "conflict" ? <>
+            <p className="m-0">{step.stranded ? "Registrado em um acesso anterior deste telefone e não enviado." : step.problem} <b>Avise o restaurante.</b></p>
+            {step.tendered && <p className="m-0">Dinheiro recebido R$ {step.tendered}</p>}
+            {step.reason && <p className="m-0">Motivo: {step.reason}</p>}
+            <Button className="justify-self-start" onClick={() => void dismissStep(step.id)}>Já avisei</Button>
+          </> : state === "pending" && step.problem && <p className="m-0 text-muted">{step.problem}</p>}
+        </li>
+      })}
+    </ul>
+  </section>
+}
+
+function Stop({ order, steps, seenAt, record, clock }: { order: Job; steps: ShownStep[]; seenAt?: number; record: (step: NewStep) => Promise<void>; clock: number }) {
   const job = order.delivery
+  // The badge keeps what the server last said. A step it has not confirmed shows apart from it.
+  const next = afterSteps(job, steps.filter(step => !step.stranded), seenAt)
+  const step = steps.find(({ id }) => id === next.step?.id)
   const [mode, setMode] = useState<"deliver" | "fail" | "return">()
   const [amount, setAmount] = useState(job.tendered?.toFixed(2).replace(".", ",") ?? "")
   const [reason, setReason] = useState("")
@@ -43,38 +92,39 @@ function Stop({ order, online, clock }: { order: Job; online: boolean; clock: nu
   const change = (cents(amount) ?? -1) - Math.round(order.total * 100)
   const remaining = timeUntil(job.arrival, clock)
   const heading = "stop-" + order.id
-  async function save(command: DeliveryCommand) {
+  async function save(command: NewStep) {
     setBusy(true)
     setError("")
-    try { await deliveryCommand(command) } catch (reason) {
+    try { await record(command); setMode(undefined); setReason("") } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Confira a entrega e tente novamente.")
     } finally { setBusy(false) }
   }
   return <article aria-labelledby={heading} className={card + " gap-3"}>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Typography variant="h2" id={heading} className="mr-auto text-[1.2rem]">#{order.number} · {order.customer}</Typography>
+      <Typography variant="h2" id={heading} className="mr-auto text-[1.2rem]">#{order.number}{order.customer && " · " + order.customer}</Typography>
       <span className={"rounded px-2 py-1 text-[.9rem] font-bold " + (tones[job.state] ?? "bg-chip text-ink")}>{labels[job.state] ?? states[job.state]}</span>
       {job.state !== "failed" && <b className={remaining < 0 ? "text-danger" : ""}>{remaining < 0 ? -remaining + " min de atraso" : "até " + remaining + " min"}</b>}
     </div>
-    <div>
+    {job.address ? <div>
       <p className="m-0 text-[1.3rem] font-bold leading-snug">{job.address}</p>
       {job.reference && <p className="m-0 mt-1 text-[1.05rem] text-muted">{job.reference}</p>}
-    </div>
-    {order.simulatedChat ? <p>Conversa simulada · {job.phone}</p> : <div className="flex flex-wrap gap-3 [&>a]:flex-auto">
+    </div> : <p className="m-0 font-bold">Endereço e telefone indisponíveis sem conexão.</p>}
+    {!job.phone ? null : order.simulatedChat ? <p>Conversa simulada · {job.phone}</p> : <div className="flex flex-wrap gap-3 [&>a]:flex-auto">
       <Button href={"tel:" + job.phone.replace(/[^\d+]/g, "")} className="justify-start text-[1.05rem]">Ligar · {job.phone}</Button>
       {order.source === "WhatsApp" && <Button href={whatsappLink(job.phone)} target="_blank" rel="noreferrer" className="text-[1.05rem]">WhatsApp</Button>}
     </div>}
     {job.localizer && <p className="m-0 text-[1.05rem]">Localizador iFood · <b>{job.localizer}</b></p>}
     <Collect order={order} />
-    <fieldset disabled={!online || busy} className="m-0 grid min-w-0 gap-3 border-0 p-0 empty:hidden">
-      {job.state === "dispatched" && !mode && <>
+    {step && <p role="status" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1"><b>{stepNames[step.action]}</b><StepStatus step={step} /></p>}
+    <fieldset disabled={busy} className="m-0 grid min-w-0 gap-3 border-0 p-0 empty:hidden">
+      {next.state === "dispatched" && !mode && <>
         <Button variant="contained" color="primary" className="min-h-14 text-[1.1rem]" onClick={() => setMode("deliver")}>Registrar entrega</Button>
         <Button color="error" className="mt-6" onClick={() => setMode("fail")}>Tentativa falhou</Button>
       </>}
-      {job.state === "failed" && !mode && <Button variant="contained" color="primary" className="min-h-14 text-[1.1rem]" onClick={() => setMode("return")}>Registrar retorno</Button>}
+      {next.state === "failed" && !mode && <Button variant="contained" color="primary" className="min-h-14 text-[1.1rem]" onClick={() => setMode("return")}>Registrar retorno</Button>}
       {mode && <form className="grid gap-3" onSubmit={e => {
         e.preventDefault()
-        void save({ orderId: order.id, version: job.version, action: mode, ...mode === "deliver" ? { tendered: amount } : { reason } })
+        void save({ orderId: order.id, number: order.number, version: next.version, action: mode, ...mode !== "deliver" ? { reason: reason.trim() } : job.collection === "cash" ? { tendered: amount } : {} })
       }}>
         {mode !== "deliver" ? <ReasonField label={"Motivo " + (mode === "fail" ? "da falha" : "do retorno")}
           reasons={mode === "fail" ? failReasons : returnReasons} value={reason} change={setReason} />
@@ -95,15 +145,18 @@ function Stop({ order, online, clock }: { order: Job; online: boolean; clock: nu
 
 /** Phone screen for a courier signed in with delivery.own: the server sends only their own open deliveries. */
 export default function CourierScreen({ orders }: { orders: RestaurantOrder[] }) {
-  const { online, clock, couriers } = useLive()
+  const { online, clock, couriers, staff, device, seenAt, retry } = useLive()
+  const { steps, unavailable, send, record } = useOutbox(staff?.login, device, online, retry)
   const rank = { dispatched: 0, failed: 1 } as Record<string, number | undefined>
   const jobs = orders.filter((o): o is Job => !!o.delivery)
     .sort((a, b) => (rank[a.delivery.state] ?? 2) - (rank[b.delivery.state] ?? 2) || Date.parse(a.delivery.arrival) - Date.parse(b.delivery.arrival))
   return <>
     <PageHeading title={couriers[0] ? "Entregas · " + couriers[0].name : "Minhas entregas"}><b>{jobs.length} em aberto</b></PageHeading>
     {!couriers[0] && <p>Seu login não está ligado a um motoboy. Peça ao gerente em Entregas → Motoboys.</p>}
+    {unavailable && <Notice severity="warning">Este navegador não guarda registros. Sem conexão, não será possível registrar entregas.</Notice>}
+    <Steps steps={steps} send={send} />
     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-4">
-      {jobs.map(order => <Stop key={order.id + ":" + order.delivery.version} order={order} online={online} clock={clock} />)}
+      {jobs.map(order => <Stop key={order.id + ":" + order.delivery.version} order={order} steps={steps.filter(step => step.orderId === order.id)} seenAt={seenAt} record={record} clock={clock} />)}
       {couriers[0] && !jobs.length && <Empty>Nenhuma entrega atribuída.</Empty>}
     </div>
   </>

@@ -59,6 +59,7 @@ export function registerQueue(app: Api) {
     // Minutes of open work per station, for the deadline preview in Novo pedido. No customer data.
     const load = !assigned && access?.["orders.create"] ? await kitchenLoad() : undefined
     const marketplace = access?.["orders.view"] && !terminal && !assigned ? await summary() : undefined
-    return c.json({ marketplace, stations: await stationList(), station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load })
+    // The courier screen keeps unsent steps apart by registration. This id opens nothing.
+    return c.json({ device: own ? c.var.device.id : undefined, marketplace, stations: await stationList(), station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load })
   })
 }

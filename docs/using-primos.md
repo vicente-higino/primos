@@ -162,6 +162,19 @@ Sign in on a general board as a manager and select **Gestão**. Staff accounts, 
 
 6. On a dedicated **Delivery** screen, **Receber** on a prepaid delivery and **Acertar** under **Para acerto** or **Motoboys** open the same payment and settlement forms in place, without the Caixa. Any employee whose role has **Operar o próprio caixa** can record there into the drawer opened at the front, and each receipt keeps who recorded it. Opening, closing, sangria, suprimento, reversals and refunds stay in the Caixa. Counter sales cannot be received there. There is still one drawer and one count at closing, so cash taken at the Delivery desk must reach that drawer before it closes.
 
+### Recording without signal
+
+In **Minhas entregas** a courier records **Registrar entrega**, **Tentativa falhou** and **Registrar retorno** with or without signal. **Registros neste telefone** shows each one:
+
+- **Aguardando envio**: kept on the phone. The restaurant does not know yet. It is sent when the signal returns, or with **Tentar enviar agora**. Reloading or closing the browser does not lose it.
+- **Enviando…**: on its way.
+- **Confirmado**: recorded by the restaurant. The last five stay listed for up to 12 hours.
+- **Conflito**: not recorded, because the delivery was reassigned, canceled or changed meanwhile, or the amount no longer covers it. Tell the restaurant, then tap **Já avisei**.
+
+If the session ended, the sign-in screen says how many records wait. Sign in with the same account to send them. Another courier on the same phone neither sees nor sends them. After a phone is revoked and approved again, older unsent records are only shown, never sent. Clearing the browser's data deletes unsent records.
+
+The phone keeps order numbers, amounts, reasons and states, never the customer's name, phone or address. After a reload without signal those return with the connection.
+
 Change is assumed to come from the courier's own float. If cash leaves the drawer to fund change, record and reconcile that movement separately. Dispatch is manual on restaurant devices. No remote driver app, GPS tracking, payment processing or third-party delivery connection is included. Use fictional contact details in HTTP tests.
 
 ## Menu management
