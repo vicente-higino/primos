@@ -4,11 +4,11 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 ## Now
 
-The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. The current release is [0.7.3](https://github.com/vicente-higino/primos/releases/tag/v0.7.3), published on 2026-12-21. Its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
+The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. The current release is [0.7.4](https://github.com/vicente-higino/primos/releases/tag/v0.7.4), published on 2026-12-21. Its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
 
 A taken database port is the likely cause, not yet confirmed in that PC's database log. Port 55440 is in the range Windows lends to any program. 0.7.1 has the fix: the launcher starts PostgreSQL on another free port for that run, and new installs choose one from 15440. Checked with the built package, a taken port, and 0.5.0 before and after it on the same data. Not checked: the real installer, service and updater (`tests/updates.ps1` needs an administrator). The service crash at 19:06 on 2026-12-21 is unexplained.
 
-Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so a newer one is offered only after the service restarts. A failed update also stays on screen after a newer version is installed by hand. 0.7.2 fixes both. The owner's PC went from 0.5.0 to 0.7.1 with the setup file on 2026-12-21. An update from inside Primos has not yet succeeded there; 0.7.3 is the next chance to check it.
+Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so a newer one is offered only after the service restarts. A failed update also stays on screen after a newer version is installed by hand. 0.7.2 fixes both. The owner's PC went from 0.5.0 to 0.7.1 with the setup file on 2026-12-21. An update from inside Primos has not yet succeeded there; 0.7.4 is the next chance to check it.
 
 The restaurant still runs the source copy over plain HTTP.
 
@@ -78,7 +78,7 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 
 Newest first. Move older entries to the archive.
 
-- 2026-12-21 — **Abrir Primos** in the clock icon and the desktop and Start menu shortcuts open the HTTPS address saved in Gestão, or the local one when none is set or its name does not lead to this computer, as in an internet outage (owner request). Not released yet. Checked with `tests/network.integration.ts`, the courier tunnel suite and the built package. Not checked with a real domain or an installed copy.
+- 2026-12-21 — **Abrir Primos** in the clock icon and the desktop and Start menu shortcuts open the HTTPS address saved in Gestão, or the local one when none is set or its name does not lead to this computer, as in an internet outage (owner request). Released in 0.7.4. Checked with `tests/network.integration.ts`, the courier tunnel suite and the built package. Not checked with a real domain or an installed copy.
 - 2026-12-21 — Icon beside the Windows clock that shows whether Primos is running and opens, restarts, stops or starts it, and an app icon made from the restaurant's logo for setup, shortcuts, browser tabs and phone home screens (owner request). Below 48 px the icon is only the logo's red P. Released in 0.7.3. Checked: package suite, setup compile, menu and icon states against a fake server, one icon per user. Not checked, because they need an administrator: `tests/installer.ps1`, which now also covers the service commands, the move to a new version and removal, and the Windows prompt itself.
 - 2026-12-21 — 0.7.0: import only chosen parts of a copy, keep this computer's connection settings when restoring, and the page footer at the bottom.
 - 2026-12-21 — The page footer stays at the bottom of the screen on short views and follows the content on long ones (owner request). It now also shows on Cardápio. Checked on all nine manager views at desktop and emulated phone sizes, not on physical devices. Released in 0.7.0.
