@@ -44,7 +44,7 @@ function Fixture() {
     <Page><h1>{all.find(v => v.view === active).label}</h1>
       {params.has("manager") && active === "manager" && <LiveContext value={{ online: operations, clock, lowStock: 2 }}>
         <ManagerPanel orders={operations ? tickets : []} drawer={null} open={setActive}
-          staff={{ login: "ana.teste", role: { id: 1, name: "Gerente" }, permissions: operations ? ["reports.view", "orders.view", "kitchen.view", "stock.manage", "printers.manage", "data.manage"] : ["reports.view", "staff.manage"] }} />
+          staff={{ login: "ana.teste", role: { id: 1, name: "Gerente" }, permissions: params.has("can") ? params.get("can").split(",") : operations ? ["reports.view", "orders.view", "kitchen.view", "stock.manage", "printers.manage", "data.manage"] : ["reports.view", "staff.manage"] }} />
       </LiveContext>}{loggedOut && <p>Saiu</p>}
       {["1", active].includes(params.get("tall")) && Array.from({ length: 80 }, (_, i) => <p key={i}>Linha {i + 1}</p>)}</Page>
     <PageFooter version="0.0.0" />

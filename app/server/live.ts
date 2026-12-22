@@ -3,6 +3,7 @@ import { stopReplies } from "./messaging/replies.ts"
 import { stopPrinting } from "./printing/worker.ts"
 import { stopMarketplace } from "./ifood/worker.ts"
 import { db } from "./db.ts"
+import { savePresence } from "./presence.ts"
 
 const screens = new Map<ServerResponse, { deviceId: string; session?: string }>()
 let closing = false
@@ -23,6 +24,9 @@ export function subscribe(response: ServerResponse, deviceId: string, session?: 
   response.once("close", () => screens.delete(response))
   write(response, "data: connected\n\n")
 }
+
+/** Devices holding a stream now. It can outlive a screen that lost power, so pair it with server/presence.ts. */
+export const openScreens = () => new Set([...screens.values()].map(screen => screen.deviceId))
 
 export function ordersChanged() {
   for (const response of screens.keys()) write(response, "data: changed\n\n")
@@ -62,6 +66,7 @@ export function closeStreams() {
   stopMarketplace()
   closing = true
   clearInterval(timer)
+  void savePresence().catch(() => {})
   for (const response of screens.keys()) response.end()
   screens.clear()
 }

@@ -61,6 +61,8 @@ model Device {
   /// pending or approved for use from outside the restaurant, by one login
   outside      String?
   outsideLogin String?
+  /// saved in batches by server/presence.ts
+  lastSeenAt   DateTime? @db.Timestamptz(3)
 }
 
 model ServiceState {
@@ -522,8 +524,25 @@ model Delivery {
   courierId  Int?
   courier    Courier?        @relation(fields: [courierId], references: [id], onDelete: Restrict)
   events     DeliveryEvent[]
+  courierActions CourierAction[]
 
   @@index([courierId, state])
+}
+
+/// Receipt of a step sent by a courier's phone, so sending it again never repeats it.
+model CourierAction {
+  /// Chosen by the phone when the courier confirms the step.
+  id        String        @id @db.Uuid
+  orderId   String
+  delivery  Delivery      @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  login     String
+  deviceId  String
+  /// Digest of the step, its version and its values. The same id with other content is refused.
+  request   String
+  state     DispatchState
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([orderId])
 }
 
 model DeliveryEvent {
@@ -706,6 +725,7 @@ model PrintAgent {
   codeExpiresAt DateTime? @db.Timestamptz(3)
   tokenHash String? @unique
   queues Json @default("[]")
+  lastSeenAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 

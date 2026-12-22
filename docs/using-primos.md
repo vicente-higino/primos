@@ -139,10 +139,15 @@ Use fictional accounts, credentials and orders for HTTP tests. When offline, sig
 Sign in on a general board as a manager and select **Gestão**. Staff accounts, registered devices and menu publishing have separate controls. The menu editor still requires a manager connecting from loopback.
 
 - **Hoje** shows daily sales by tender, open orders, overdue station tasks and current drawer status. Receipts count on their original payment date in America/Sao_Paulo. Reversed receipts are excluded. Drawer float, deposits and withdrawals affect expected physical cash only. The dashboard updates with live order snapshots.
+- **Tempos** splits each station's time into **Fila** (until Iniciar preparo), **Preparo** (until Pronto) and **Total**, next to the period before. Embalagem's queue starts once the other stations are ready. When both taps come within 15 seconds the ticket has only a total. **Cozinha cheia no prazo** says whether a station's open orders are added to new deadlines: it needs 20 measured tickets in 28 days, under 30 % unusable and under 30 % marked ready in bursts.
 - **Turnos** opens read-only statements for the active drawer and closed shifts. Use **Caixa** for corrections.
 - **Equipe** creates accounts, changes roles, resets passwords, disables accounts and reactivates them with a new password. For creation, reset or reactivation, enter 8–128 characters in **Nova senha** or tap **Gerar senha aleatória** to generate an editable password. Leaving the field blank generates one on confirmation. Share generated passwords privately before closing the result. A change to an existing account signs it out across devices. Another manager must edit your account. The server CLI remains available for recovery. For a role with **Registrar as próprias entregas** and without **Ver pedidos e clientes**, the same form also registers the motoboy, or links one already in **Entregas → Motoboys**.
 - **Dispositivos** lists registered browsers and unexpired sessions, including tabs that may have closed. Ending a session keeps the device registered. Revoking the device ends its sessions and removes its assignment. Staff can register it again by signing in. Disable the account to block future logins. Rename a screen to identify its location. Use another screen to revoke the current device.
 - **Estações** creates, renames, orders and archives kitchen stations, with **Gerenciar estações**. Each row shows the products, screens and open orders using it. A station in use cannot be archived: first move its products in **Cardápio**, revoke its screens and finish its orders. Archiving removes it from printers and ingredient summaries and keeps its history. A new or reactivated station is added to every printer that already served all the others; **Nenhuma impressora** marks one that would not print. The name must be unique, archived stations included. Embalagem can be renamed, always comes last and cannot be archived.
+- **Saúde do sistema** opens for roles that manage devices, printers or data, and shows each only its own part. Every warning has a button to the section that fixes it, and Hoje → Operação agora shows the warning count. It refreshes every 15 seconds while open.
+  - A screen is **Ativo** while it is connected and confirms the server's signal, sent about every 30 seconds. After 75 seconds without one it is **Desconectado**, and after 24 hours **Inativo**. **Revogados** lists the last ten revocations. Only KDS screens, the Totem and signed-in Caixa or Delivery terminals raise a warning. Times survive a restart to within ten minutes.
+  - **Último envio concluído** means the last slip was handed to the printer, not that paper came out. A network or server printer is not contacted between slips, so a fault appears with the next slip and clears with the next good one. A printer on another computer also shows as unavailable while that computer is off.
+  - The disk warning starts below 5 GB free on the disk holding Primos' data folder.
 - **Registro** shows the 50 most recent access changes with actor, target and time. Terminal commands are labeled by source because they have no signed-in operator. Earlier actions are not backfilled.
 
 ## Delivery and motoboys
@@ -156,6 +161,19 @@ Sign in on a general board as a manager and select **Gestão**. Staff accounts, 
 5. For cash on delivery confirm the actual tender and change. **Motoboys** groups outstanding amounts by courier and method. Under **Para acerto**, use **Acertar no caixa**. The drawer owner or a manager verifies net cash or external payment evidence, then confirms once. This posts the receipt and completes the order together. The shift statement groups settlements by courier. Sales use the settlement date. Until settlement, the collection stays outside the recorded drawer balance and can carry into another shift.
 
 6. On a dedicated **Delivery** screen, **Receber** on a prepaid delivery and **Acertar** under **Para acerto** or **Motoboys** open the same payment and settlement forms in place, without the Caixa. Any employee whose role has **Operar o próprio caixa** can record there into the drawer opened at the front, and each receipt keeps who recorded it. Opening, closing, sangria, suprimento, reversals and refunds stay in the Caixa. Counter sales cannot be received there. There is still one drawer and one count at closing, so cash taken at the Delivery desk must reach that drawer before it closes.
+
+### Recording without signal
+
+In **Minhas entregas** a courier records **Registrar entrega**, **Tentativa falhou** and **Registrar retorno** with or without signal. **Registros neste telefone** shows each one:
+
+- **Aguardando envio**: kept on the phone. The restaurant does not know yet. It is sent when the signal returns, or with **Tentar enviar agora**. Reloading or closing the browser does not lose it.
+- **Enviando…**: on its way.
+- **Confirmado**: recorded by the restaurant. The last five stay listed for up to 12 hours.
+- **Conflito**: not recorded, because the delivery was reassigned, canceled or changed meanwhile, or the amount no longer covers it. Tell the restaurant, then tap **Já avisei**.
+
+If the session ended, the sign-in screen says how many records wait. Sign in with the same account to send them. Another courier on the same phone neither sees nor sends them. After a phone is revoked and approved again, older unsent records are only shown, never sent. Clearing the browser's data deletes unsent records.
+
+The phone keeps order numbers, amounts, reasons and states, never the customer's name, phone or address. After a reload without signal those return with the connection.
 
 Change is assumed to come from the courier's own float. If cash leaves the drawer to fund change, record and reconcile that movement separately. Dispatch is manual on restaurant devices. No remote driver app, GPS tracking, payment processing or third-party delivery connection is included. Use fictional contact details in HTTP tests.
 

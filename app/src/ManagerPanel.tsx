@@ -7,6 +7,7 @@ import type { RestaurantOrder } from "./domain"
 import { permissions, type Employee } from "./staff"
 import RolesPanel from "./RolesPanel"
 import type { ManagerData } from "./manager"
+import HealthPanel from "./HealthPanel"
 import Operations from "./Operations"
 import { money } from "./ticketLabels"
 import { History, Statement } from "./ShiftStatement"
@@ -34,8 +35,8 @@ export type ManagerProps = {
   open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock") => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Registro"] as const
-const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", Registro: "audit.view" } as const
+const pages = ["Hoje", "Financeiro", "Turnos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const
+const needs = { Hoje: "reports.view", Financeiro: "reports.view", Turnos: "reports.view", Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: NonNullable<ManagerData["report"]> }) {
   const access = permissions(staff)
@@ -75,7 +76,7 @@ function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: 
 export default function ManagerPanel(props: ManagerProps) {
   const { online, clock } = useLive()
   const access = permissions(props.staff)
-  const available = pages.filter(name => access[needs[name]])
+  const available = pages.filter(name => [needs[name]].flat().some(permission => access[permission]))
   // Each section is a history step, so Back returns to the previous one.
   const [page, setPage] = useHistoryState("gestao", available[0] ?? "Hoje", (value): value is typeof pages[number] => available.some(name => name === value))
   const [data, setData] = useState<ManagerData>()
@@ -100,8 +101,8 @@ export default function ManagerPanel(props: ManagerProps) {
     <PageHeading title="Painel do gerente">
       <Button disabled={!online} onClick={() => setRetry(n => n + 1)}>Atualizar painel</Button>
     </PageHeading>
-    <FilterGroup label="Seções da gestão" className="mb-[22px] max-[540px]:grid max-[540px]:grid-cols-3 max-[350px]:grid-cols-2">
-      {available.map(name => <FilterButton key={name} className="max-[540px]:px-1 max-[540px]:text-[.86rem]" pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
+    <FilterGroup label="Seções da gestão" className="mb-[22px]">
+      {available.map(name => <FilterButton key={name} className="max-[540px]:min-w-0 max-[540px]:flex-auto max-[540px]:px-2 max-[540px]:text-[.86rem]" pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
     </FilterGroup>
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && <p role="status">Carregando painel…</p>}
@@ -113,6 +114,7 @@ export default function ManagerPanel(props: ManagerProps) {
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
     {page === "Integrações" && <SettingsPanel online={online} refresh={retry} />}
     {page === "Dados" && <DataPanel online={online} refresh={retry} />}
+    {page === "Saúde do sistema" && <HealthPanel refresh={retry} section={setPage} />}
     {page === "Financeiro" && <FinancePanel refresh={retry} />}
     {page === "Turnos" && <>
       {props.drawer && !props.drawer.closedAt && <details className="mb-[18px]">

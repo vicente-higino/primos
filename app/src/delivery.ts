@@ -37,6 +37,12 @@ export type DeliveryCommand =
   | { action: "assign" | "depart" | "deliver" | "fail" | "return"; orderId: string; version: number;
       courierId?: number; reason?: string; tendered?: string; changeFloat?: string }
 
+/** A step from the courier's own screen. id makes sending it again safe; owner is who confirmed it, on which device. */
+export type CourierStep = { id: string; owner: { login: string; device: string }
+  action: "deliver" | "fail" | "return"; orderId: string; version: number; reason?: string; tendered?: string }
+/** Why the server will never apply a courier's step. After any other failure it keeps waiting on the phone. */
+export type ConflictCode = "reassigned" | "canceled" | "stale" | "refused"
+
 /** The courier leaves when the order is due (or now, if that has passed), then travels the area's minutes. */
 export function arrivalTime(readyAt: number, travelMinutes: number, now = Date.now()) {
   return new Date(Math.max(now, readyAt) + travelMinutes * 60_000)

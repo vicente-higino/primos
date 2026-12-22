@@ -3,7 +3,7 @@ import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response"
 import { terminals } from "../../src/terminals.ts"
 import { CashError } from "../cash.ts"
 import { CustomerError } from "../customers.ts"
-import { DeliveryError } from "../delivery.ts"
+import { DeliveryConflict, DeliveryError } from "../delivery.ts"
 import { startDraftCleanup } from "../drafts.ts"
 import { InventoryError } from "../inventory.ts"
 import { startPrinting, stopPrinting } from "../printing/worker.ts"
@@ -30,6 +30,7 @@ import { startMarketplace, stopMarketplace } from "../ifood/worker.ts"
 import { startReplies, stopReplies } from "../messaging/replies.ts"
 import { registerData } from "./data.ts"
 import { registerDrafts } from "./drafts.ts"
+import { registerHealth } from "./health.ts"
 import { registerGuide } from "./guide.ts"
 import { registerMessaging } from "./messaging.ts"
 import { registerOrders } from "./orders.ts"
@@ -96,6 +97,7 @@ export function createApp(options: {
         : path === "/api/corrections" ? "Reabra o pedido." : "Revise o pedido."
       return c.json({ error: "O cardápio mudou. " + message }, 409)
     }
+    if (error instanceof DeliveryConflict) return c.json({ error: error.message, code: error.code }, 409)
     if (error instanceof MenuInvalid || error instanceof DeliveryError)
       return c.json({ error: error.message }, path === "/api/orders" || path === "/api/menu" ? 400 : 409)
     if (error instanceof CorrectionError || error instanceof CashError || error instanceof InventoryError
@@ -159,6 +161,7 @@ export function createApp(options: {
   registerPrinters(app)
   registerPrintAgents(app)
   registerManagement(app, options.demo)
+  registerHealth(app, options.demo)
   registerSettings(app, options.demo)
   registerData(app, options.demo, workers)
   shareApi(app.fetch)
