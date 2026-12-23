@@ -1,6 +1,7 @@
 // Web server for playwright.store.config.ts: a fresh verify_* database with a fictional, open store, then the real server
 // with its two listeners. It serves the builds in dist and dist-store, so run npm run build first.
 import { spawn } from "node:child_process"
+import { createServer } from "node:http"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { store } from "../store-tools.ts"
 import { folder, ports, sessionFile } from "./ports.ts"
@@ -27,11 +28,22 @@ const [{ visit }] = await s.ok<{ visit: { pin: string } }[]>("GET", "online/tabl
 const customerId = await s.person("Cliente Vinculado"), offer = await s.offer("promotion", "Dez por cento", { text: "10% com cupom", internal: "", trigger: "code", priority: 0, combine: "together", group: "", rules: { all: true, groups: [] }, limits: {}, benefits: [{ kind: "percent", percent: 1_000, of: { products: [], categories: [], options: [], notProducts: [], notCategories: [] } }] } as never)
 await s.run("createCoupons", { offerId: offer, code: "TESTE10", count: 1, prefix: "", batch: "", customerId: null, segmentId: null, startsOn: null, endsOn: null, maxUses: null, perCustomer: null, perDay: null, minCents: null, maxDiscountCents: null })
 await s.offer("promotion", "Entrega grátis", { text: "Entrega grátis", internal: "", trigger: "auto", priority: 0, combine: "together", group: "", rules: { all: true, groups: [{ all: true, items: [{ kind: "subtotal", min: Math.round(burger.base * 100) * 2 }] }] }, limits: {}, benefits: [{ kind: "delivery", mode: "free", value: 0 }] })
-await saveSettings({ STORE_LISTENER: "on" }, audit)
+await saveSettings({ STORE_LISTENER: "on", RESEND_API_KEY: "re_ficticia_123456789", STORE_EMAIL_FROM: "loja@exemplo.test" }, audit)
 mkdirSync(folder, { recursive: true })
 // Credentials of this disposable database only; the folder is ignored by Git.
 writeFileSync(sessionFile, JSON.stringify({ login: audit.actor, secret: s.secret, burger, pizza, meats, combo, drink, table: { code: table.code, pin: visit.pin }, customerId }))
 await s.close()
-const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: "inherit", env: { ...process.env, API_PORT: String(ports.api), API_HOST: "127.0.0.1", PRIMOS_STORE_PORT: String(ports.store) } })
+// Stands in for the e-mail provider. The tests read the last message for an address with GET /?to=
+const mails: { to: string[]; text: string }[] = []
+createServer(async (request, response) => {
+  if (request.method === "GET") return void response.end(mails.findLast(m => m.to[0] === new URL(request.url!, "http://x").searchParams.get("to"))?.text ?? "")
+  let text = ""; for await (const chunk of request) text += chunk
+  const mail = JSON.parse(text), refused = mail.to[0].startsWith("recusado")
+  if (!refused) mails.push(mail)
+  if (process.env.PRIMOS_STORE_DEMO === "1") console.log(refused ? "\nRecusado de propósito" : `\nPara ${mail.to[0]} · código ${/\b\d{6}\b/.exec(mail.text)?.[0]}`)
+  response.writeHead(refused ? 422 : 200, { "content-type": "application/json" }).end(JSON.stringify(refused ? { name: "invalid_parameter" } : { id: "x" }))
+}).listen(ports.mail, "127.0.0.1")
+const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: "inherit", env: { ...process.env, API_PORT: String(ports.api), API_HOST: "127.0.0.1", PRIMOS_STORE_PORT: String(ports.store), PRIMOS_RESEND_URL: `http://127.0.0.1:${ports.mail}/emails` } })
+if (process.env.PRIMOS_STORE_DEMO === "1") console.log(`\nLoja de teste: http://localhost:${ports.store}/conta\nPeça um código com qualquer e-mail inventado. Ele aparece aqui. Ctrl+C encerra e apaga tudo.\n`)
 const stop = () => { api.kill(); process.exit() }
 process.once("SIGINT", stop); process.once("SIGTERM", stop)

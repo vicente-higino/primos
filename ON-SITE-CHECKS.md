@@ -123,6 +123,8 @@ After the owner approves an address:
 
 - [ ] iPhone and a cheap Android on mobile data: menu, map, checkout, keyboard, tracking with the screen locked and back.
 - [ ] Create an account with a passkey on both, and link it at the counter.
+- [ ] With codes by e-mail set up, on both: ask for a code, read it in the mail app, return to the store and confirm. Try Gmail and Outlook or Hotmail addresses, and look in the spam folder.
+- [ ] Sign in with that e-mail on a second device, and see the same account.
 - [ ] Add the store to the home screen on both.
 - [ ] Cut the restaurant's internet during an order.
 - [ ] From outside, confirm that the staff app's addresses do not open.

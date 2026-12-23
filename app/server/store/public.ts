@@ -22,6 +22,7 @@ import { deliveryPlan } from "../areas.ts"
 import { pauseWhileRestoring } from "../restore.ts"
 import * as accounts from "./accounts.ts"
 import { storeView } from "./catalog.ts"
+import { askCode, removeEmail, confirmCode } from "./emailCodes.ts"
 import { follow } from "./follow.ts"
 import { imageFile, picturesOf } from "./images.ts"
 import { allow, visitorOf } from "./limits.ts"
@@ -57,6 +58,9 @@ const street = z.discriminatedUnion("action", [
 ])
 const favorite = z.strictObject({ id: z.uuid(), productId: id, name: text(60), changes, notes: text(140) })
 const profile = z.strictObject({ name: text(60).min(2).optional(), phone: text(24).optional(), addresses: z.array(place.extend({ label: text(30) })).max(12).optional(), favorites: z.array(favorite).max(60).optional() })
+/** Lower case, so one mailbox is one address however it is typed. */
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email())
+const emailCode = z.strictObject({ attempt: z.string().regex(/^[\w-]{32}$/), code: z.string().regex(/^\d{6}$/), name: text(60).default(""), phone: text(24).default("") })
 const attempt = { attempt: z.string().regex(/^[\w-]{32}$/), response: z.looseObject({}) }
 
 const read = async <T>(c: C, schema: z.ZodType<T>, message?: string) => {
@@ -91,12 +95,16 @@ export function createStore() {
   })
   app.use("*", pauseWhileRestoring as never)
   const limited = (c: C, name: string, perMinute: number) => { if (!allow(visitorOf(c.env.incoming, c.env.site), name, perMinute)) throw new StoreError("Muitas tentativas. Aguarde um minuto.", "slow") }
-  const session = async (c: C) => accounts.sessionOf(getCookie(c, cookie))
+  const keep = (c: C, token: string) => setCookie(c, cookie, token, { httpOnly: true, sameSite: "Lax", secure: c.env.site.secure, path: "/", maxAge: accounts.sessionDays * 86_400 })
+  const session = async (c: C) => {
+    const token = getCookie(c, cookie), found = await accounts.sessionOf(token, true)
+    if (found?.renewed) keep(c, token!)
+    return found
+  }
   const signedIn = async (c: C) => { const s = await session(c); if (!s) throw new StoreError("Entre na sua conta de novo.", "signin"); return s }
   const visitor = async (c: C): Promise<Visitor> => { const s = await session(c); return s ? { accountId: s.accountId, customerId: s.customerId } : stranger }
   const enter = async (c: C, accountId: number) => {
-    const token = await accounts.openSession(accountId, c.req.header("user-agent") ?? "")
-    setCookie(c, cookie, token, { httpOnly: true, sameSite: "Lax", secure: c.env.site.secure, path: "/", maxAge: accounts.sessionDays * 86_400 })
+    keep(c, await accounts.openSession(accountId, c.req.header("user-agent") ?? ""))
   }
 
   app.get("/api/store/health", c => c.json({ ok: true }))
@@ -215,8 +223,19 @@ export function createStore() {
   })
   app.post("/api/store/account/signin", async c => { limited(c, "signin", 12); await read(c, empty); return c.json(await accounts.startSignIn(c.env.site)) })
   app.post("/api/store/account/signin/finish", async c => { limited(c, "signin", 12); const body = await read(c, z.strictObject(attempt)); await enter(c, await accounts.finishSignIn(c.env.site, body.attempt, body.response)); return c.json({ ok: true }) })
+  // The same answer whether the address has an account or not.
+  app.post("/api/store/account/email", async c => { limited(c, "mail", 6); const body = await read(c, z.strictObject({ email }), "Confira o e-mail."); return c.json(await askCode(body.email, visitorOf(c.env.incoming, c.env.site))) })
+  app.post("/api/store/account/email/change", async c => { limited(c, "mail", 6); const s = await signedIn(c), body = await read(c, z.strictObject({ email }), "Confira o e-mail."); return c.json(await askCode(body.email, visitorOf(c.env.incoming, c.env.site), s.accountId)) })
+  app.post("/api/store/account/email/finish", async c => {
+    limited(c, "signin", 12)
+    const body = await read(c, emailCode, "Digite os 6 números."), before = await session(c), done = await confirmCode(body.attempt, body.code, body, before?.accountId)
+    if (!done) return c.json({ need: "name" })
+    if (!done.change) await enter(c, done.accountId)
+    return c.json({ ok: true })
+  })
+  app.post("/api/store/account/email/remove", async c => { const s = await signedIn(c); await read(c, empty); await removeEmail(s.accountId); return c.json(await accounts.accountView(s)) })
   app.post("/api/store/account/signout", async c => {
-    const { id: other } = await read(c, z.strictObject({ id: z.string().regex(/^[\da-f]{16}$/).optional() })), s = await session(c)
+    const { id: other } = await read(c, z.strictObject({ id: z.string().regex(/^[\da-f]{16}$/).optional() })), s = await accounts.sessionOf(getCookie(c, cookie))
     if (s) await accounts.closeSession(s.accountId, other ?? null, s.hash)
     if (!other) setCookie(c, cookie, "", { httpOnly: true, sameSite: "Lax", secure: c.env.site.secure, path: "/", maxAge: 0 })
     return c.json({ ok: true })
@@ -233,6 +252,6 @@ export function createStore() {
   app.get("/api/store/account/orders", async c => c.json(await pastOrders((await signedIn(c)).accountId)))
   app.get("/api/store/account/orders/:id", async c => { const found = await pastOrder((await signedIn(c)).accountId, parse(z.uuid(), c.req.param("id"))); return found ? c.json(found) : c.notFound() })
   app.get("/api/store/account/copy", async c => { limited(c, "copy", 3); const s = await signedIn(c); c.header("content-disposition", "attachment; filename=meus-dados.json"); return c.json(await accounts.accountCopy(s, await pastOrders(s.accountId))) })
-  app.post("/api/store/account/close", async c => { const s = await signedIn(c); await read(c, z.strictObject({ confirm: z.literal(true) })); await accounts.closeAccount(s.accountId); setCookie(c, cookie, "", { httpOnly: true, sameSite: "Lax", secure: c.env.site.secure, path: "/", maxAge: 0 }); return c.json({ ok: true }) })
+  app.post("/api/store/account/close", async c => { const s = await accounts.sessionOf(getCookie(c, cookie)); if (!s) throw new StoreError("Entre na sua conta de novo.", "signin"); await read(c, z.strictObject({ confirm: z.literal(true) })); await accounts.closeAccount(s.accountId); setCookie(c, cookie, "", { httpOnly: true, sameSite: "Lax", secure: c.env.site.secure, path: "/", maxAge: 0 }); return c.json({ ok: true }) })
   return app
 }

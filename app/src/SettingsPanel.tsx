@@ -102,6 +102,7 @@ function Group({ group, view, online, update }: {
       })}
       {group.id === "network" && <span>Ao salvar, você aceita os <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">termos do Let’s Encrypt</a>, que emite o certificado.</span>}
       {group.id === "couriers" && <span>Nomes, telefones, endereços e valores das entregas passam pela Cloudflare. Usa o mesmo token, com a permissão Conta → Cloudflare Tunnel → Editar.</span>}
+      {group.id === "email" && <span>O e-mail do cliente e o código passam pela Resend.</span>}
       {result?.text && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice>}
       <div className="flex flex-wrap gap-3 max-[760px]:[&_button]:flex-1">
         <Button type="submit" variant="contained" color="primary" disabled={locked || !changed}>{busy ? "Aguarde…" : "Salvar"}</Button>

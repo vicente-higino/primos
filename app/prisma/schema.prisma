@@ -2560,6 +2560,8 @@ model StoreAccount {
   phone      String         @default("")
   addresses  Json           @default("[]")
   favorites  Json           @default("[]")
+  /// Confirmed with a code sent to it, in lower case. A way to sign in, never a link to a profile.
+  email      String?        @unique
   /// Set only with a code handed over by staff. A matching phone never links.
   customerId Int?           @unique
   customer   Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
@@ -2568,7 +2570,34 @@ model StoreAccount {
   closedAt   DateTime?      @db.Timestamptz(3)
   passkeys   StorePasskey[]
   sessions   StoreSession[]
+  emailCodes StoreEmailCode[]
   orders     OnlineOrder[]
+}
+
+/// A code sent by e-mail, and the count of those sent. Kept a day for the limits, the address only while the code works.
+model StoreEmailCode {
+  /// SHA-256 of the secret of the browser that asked.
+  id        String        @id
+  /// HMAC of the code with that secret.
+  codeHash  String
+  email     String?
+  /// Digest of the address, to limit how many it gets.
+  about     String
+  /// Digest of who asked, with a key that ends with the process.
+  visitor   String
+  /// Set when a signed-in customer adds or changes the address.
+  accountId Int?
+  account   StoreAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  /// An address change. It stays one when the account ends, and never becomes a sign-in.
+  change    Boolean       @default(false)
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime      @db.Timestamptz(3)
+  usedAt    DateTime?     @db.Timestamptz(3)
+  tries     Int           @default(0)
+  /// The provider refused it, so nobody received it.
+  failed    Boolean       @default(false)
+
+  @@index([createdAt])
 }
 
 model StorePasskey {

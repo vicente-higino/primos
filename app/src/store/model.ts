@@ -35,6 +35,8 @@ export type StoreView = {
   offers: { name: string; text: string }[]
   categories: CategoryShow[]; popular: string[]; items: StoreItem[]
   feedback: boolean; accounts: boolean
+  /** Customers can sign in with a code sent by e-mail. */
+  emailCodes: boolean
   at: string
 }
 
@@ -99,10 +101,14 @@ export type Track = {
   canCancel: boolean; cancelAsked: boolean; canRate: boolean; canRepeat: boolean
 }
 export type StoreAccountView = {
-  name: string; phone: string; linked: boolean; addresses: (Place & { label: string })[]; favorites: Favorite[]
+  name: string; phone: string; email: string | null; linked: boolean; addresses: (Place & { label: string })[]; favorites: Favorite[]
   passkeys: { id: string; createdAt: string; usedAt: string | null }[]; sessions: { id: string; agent: string; createdAt: string; current: boolean }[]
   benefits: StoreBenefits | null; marketing: boolean | null
 }
+/** A code is on its way. `attempt` stays in the browser that asked: the code works only with it. */
+export type EmailAttempt = { attempt: string; minutes: number; again: number }
+/** `name`: the address is confirmed and has no account yet, so the same code goes again with a name. */
+export type EmailResult = { ok: true } | { need: "name" }
 /** A product liked, or a combination kept to order again. */
 export type Favorite = { id: string; productId: string; name: string; changes: Choices; notes: string }
 export type PastOrder = { id: string; code: string; at: string; kind: OrderKind; state: Track["state"]; open: boolean; totalCents: number; items: string; lines: CartLine[] }

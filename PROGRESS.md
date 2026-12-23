@@ -177,9 +177,13 @@ The simulation also found that many simultaneous carts could block the database 
 
 **Internet address** (owner request, 2026-12-23): the installed Primos creates the store's own Cloudflare tunnel when an address is saved, as for couriers. Tested against a local stand-in only: no real account, domain or tunnel program was used.
 
-**Owner decisions waiting:** the internet address and its cost; whether to accept automatically; who besides Gerente gets access; limits and minimums; how long to keep personal data in finished requests, now 90 days; the legal texts, with a professional; real photos; and whether to have online payment and with which provider.
+**Codes by e-mail** (owner decision, 2026-12-23): customers can create an account or sign in with a six-digit code, beside passkeys and without a password. It gives a way in on any device and after a lost phone. One migration, `202612230010_store_email`. Hidden until the owner [sets up Resend](docs/storefront-deployment.md#codes-by-e-mail) in Integrações. Sessions now last 60 days from the last visit. Mine, not the owner's: 10 minutes, five tries, [the limits](docs/storefront-security.md#codes-by-e-mail) and 90 codes a day. `npm run demo:store` opens a fictional store to try it, with the codes shown in the terminal. Unreleased.
 
-**Known limits:** the page does not open while the restaurant is without internet. Tracking opens only on the device that ordered, or with its address. No message leaves Primos. See [all limits](docs/online-ordering.md#limits).
+**Checked for codes by e-mail** (fictional data and a local stand-in for Resend, 2026-12-23): the new `store-email` suite; 167 unit tests; every integration suite except `whatsapp-eval`, `package`, `package-recovery` and the part of `update-recovery` that needs a built package; 128 fixture browser tests; the store's browser tests and the live specs, with desktop mouse and emulated phone touch. Under parallel load `tunnel`, `network`, one store test and four live tests failed; alone, all pass except the desktop run of `combinations.spec.ts`, whose page reload is often aborted, on master too. A review by reading found three defects, among them a way to start the limits of someone's address over; all are fixed, each with a test. Not checked: a real message, Resend's own answers, spam folders, and physical phones.
+
+**Owner decisions waiting:** whether to open a Resend account for the codes; the internet address and its cost; whether to accept automatically; who besides Gerente gets access; limits and minimums; how long to keep personal data in finished requests, now 90 days; the legal texts, with a professional; real photos; and whether to have online payment and with which provider.
+
+**Known limits:** the page does not open while the restaurant is without internet. Tracking opens only on the device that ordered, or with its address. The only message that leaves Primos is the sign-in code, once set up. See [all limits](docs/online-ordering.md#limits).
 
 ## Next: move the restaurant to the installed version
 

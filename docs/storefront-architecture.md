@@ -50,7 +50,8 @@ Staff app ── /api/online/* on the existing listeners, behind staff login
 | Staff API | `server/http/store.ts`, all under `/api/online/` |
 | Submission and acceptance | `server/store/orders.ts` |
 | Tracking | A projection made for customers, read with a secret only their browser holds |
-| Customer login | `StoreAccount`, `StorePasskey`, `StoreSession`. Nothing shared with `Staff` or `Device` |
+| Customer login | `StoreAccount`, `StorePasskey`, `StoreEmailCode`, `StoreSession`. Nothing shared with `Staff` or `Device` |
+| Sign-in codes | `server/store/emailCodes.ts`, sent through the `Sender` in `mail.ts`, today Resend |
 | Payment provider callbacks | None. A future one gets its own route beside `server/payments/provider.ts` |
 
 ## Why a listener here and not a relay
@@ -60,6 +61,12 @@ A hosted relay would keep the store's pages up while the restaurant is offline. 
 With the door, an acknowledged submission is already in the restaurant's own database. There is no window where an order was received and the restaurant does not have it. The cost is that the page does not open while the restaurant's internet is down, except for the menu a returning customer's browser kept, which cannot send orders.
 
 If the owner later wants the page up during outages, a relay can serve the published menu, which is already a versioned snapshot, and nothing else. Orders would still go to the door.
+
+## Signing in without a password
+
+Passkeys came first: nothing to leak and nothing to send. They leave out browsers without support and whoever loses a phone whose keys were not synchronized. A code by e-mail covers both (owner decision, 2026-12-23). SMS and WhatsApp codes cost per message, and passwords would have to be stored, protected and recovered by e-mail anyway.
+
+Passkeys belong to the store's address and stop working if it changes. Accounts with a confirmed e-mail survive that.
 
 ## The life of an order
 

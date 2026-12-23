@@ -80,8 +80,9 @@ DO $$ BEGIN
     UPDATE public."PrintAgent" SET "tokenHash" = NULL, "codeHash" = NULL, "codeExpiresAt" = NULL; END IF;
   IF to_regclass('public."Setting"') IS NOT NULL THEN
     DELETE FROM public."Setting" WHERE name IN (${connectionSettings.map(name => `'${name}'`).join(", ")}); END IF;
-  -- Customers sign in again, no code from the counter works, and the store opens only when someone opens it here.
+  -- Customers sign in again, no code from the counter or by e-mail works, and the store opens only when someone opens it here.
   IF to_regclass('public."StoreSession"') IS NOT NULL THEN DELETE FROM public."StoreSession"; DELETE FROM public."StoreLinkCode"; END IF;
+  IF to_regclass('public."StoreEmailCode"') IS NOT NULL THEN DELETE FROM public."StoreEmailCode"; END IF;
   IF to_regclass('public."TableVisit"') IS NOT NULL THEN UPDATE public."TableVisit" SET "closedAt" = now() WHERE "closedAt" IS NULL; END IF;
   IF to_regclass('public."StoreState"') IS NOT NULL THEN UPDATE public."StoreState" SET accepting = false, pause = NULL, "pausedUntil" = NULL, revision = revision + 1; END IF;
   -- Requests waiting in the copy were answered, or given up, long ago.

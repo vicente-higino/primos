@@ -71,9 +71,13 @@ A booked order waits for both the money and its time. Going back to an earlier v
 
 ## Accounts and loyalty
 
-Ordering needs no account. Whoever wants one creates it with a passkey, the fingerprint, face or screen lock of their device. There is no password and no message is sent.
+Ordering needs no account. Whoever wants one creates it with a passkey, the fingerprint, face or screen lock of their device. There is no password.
 
-An account shows points, rewards, cashback and coupons only after it is linked to a customer profile: in **Clientes → profile → Permissões → Conta na loja online**, tap **Gerar código** and hand it over after checking who is asking. It lasts 30 minutes and works once. The same code recovers access after a lost phone; the old devices are signed out. **Desvincular conta** cuts access at once.
+Once [sending is set up](storefront-deployment.md#codes-by-e-mail), customers can also create an account or sign in with a six-digit code sent to their e-mail. It gives them a way in on any device and after a lost phone. The code lasts 10 minutes and works only in the browser that asked. In **Minha conta** they add, change or remove the address; a new one counts only after its own code. The last way to sign in cannot be removed. Until sending is set up, the store does not mention e-mail.
+
+A device stays signed in for 60 days after the last visit.
+
+An account shows points, rewards, cashback and coupons only after it is linked to a customer profile: in **Clientes → profile → Permissões → Conta na loja online**, tap **Gerar código** and hand it over after checking who is asking. It lasts 30 minutes and works once. The same code recovers access after a lost phone; the old devices are signed out, and the old account ends together with its e-mail, which the customer can confirm again in the new one. A matching e-mail or phone never links a profile. **Desvincular conta** cuts access at once.
 
 Offers for the store use the channel **Loja online** in Promoções. For free delivery over a value, create a promotion of that kind.
 
@@ -96,6 +100,7 @@ Off by default. Create tables in **Links e QR → Mesas** and print each QR code
 | Restaurant without internet | The page does not open, or shows the saved menu and refuses to send | Nothing. The counter works as usual |
 | Answer lost on the way | "Não sabemos se o pedido chegou", with **Verificar agora** | Nothing. The same order cannot enter twice |
 | Computer restarted | Requests are still there, with their deadline | Answer them |
+| Code by e-mail does not arrive | A message if the sending failed, or a new code after a minute | Check the key, the sender and the quota in Resend. Passkeys and orders without an account keep working |
 | Store must stop now | — | **Pausar**, or **Fechar a loja** in Situação |
 | Copy restored | Store closed, everyone signed out, waiting requests expired | Check Situação and open it again |
 
@@ -117,6 +122,6 @@ Off by default. Create tables in **Links e QR → Mesas** and print each QR code
 
 - CEP is a typed field. It does not find the street, because the local street data has no CEP.
 - Without an exact house position the customer marks the map. Uncertain places are never given an area.
-- No live courier position, and no message by WhatsApp, SMS, e-mail or push. Notices appear on the tracking page.
+- No live courier position, and no message by WhatsApp, SMS or push. The only e-mail is the sign-in code. Notices appear on the tracking page.
 - Tracking from another device needs the page's address, which holds the secret. Do not post it.
 - A customer without an account can follow orders only on the device that sent them.

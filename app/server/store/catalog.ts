@@ -14,6 +14,7 @@ import { kitchenLoad } from "../load.ts"
 import { activeStations } from "../stations.ts"
 import { stockMenu } from "../stock.ts"
 import { busyNow } from "./capacity.ts"
+import { mailReady } from "./mail.ts"
 import { draftOf, offered, pausedNow, publishedConfig, readState, type Tx } from "./state.ts"
 
 const cleanOption = ({ id, label, price, stockOut, parts }: Option): Option => ({ id, label, price, ...(stockOut ? { stockOut } : {}),
@@ -110,7 +111,7 @@ export async function storeView(preview = false): Promise<StoreView | null> {
     methods: Object.fromEntries(orderKinds.filter(k => config.kinds[k]).map(k => [k, methodsFor(config, k, methods)])),
     offers: await announced(day), categories, popular: ranks.popular.filter(id => visible.has(id)),
     items: items.map(i => config.recommend.on && !i.inside ? { ...i, suggest: [...new Set([...i.suggest ?? [], ...config.recommend.history ? ranks.pairs.get(i.id) ?? [] : []])].filter(id => visible.has(id) && id !== i.id).slice(0, 4) } : { ...i, suggest: undefined }),
-    feedback: config.feedback, accounts: true, at: new Date(now).toISOString() }
+    feedback: config.feedback, accounts: true, emailCodes: await mailReady(), at: new Date(now).toISOString() }
   if (!preview) kept = { key, at: Date.now(), view }
   return view
 }
