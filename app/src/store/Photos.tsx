@@ -33,7 +33,7 @@ function Editor({ file, shape: first, close, saved }: { file: File; shape: Shape
   const slider = (label: string, key: "x" | "y" | "zoom", min: number, max: number, step: number) => <label className="grid gap-1 font-semibold">{label}<input type="range" className="h-12 w-full accent-accent" min={min} max={max} step={step} value={place[key]} onChange={e => setPlace({ ...place, [key]: Number(e.target.value) })} /></label>
   return <Dialog title="Ajustar a foto" busy={busy} close={close} wide><canvas ref={canvas} className="w-full rounded-md bg-chip" aria-label="Como a foto vai aparecer" role="img" /><ChoiceGroup label="Formato" value={shape} change={setShape} options={(Object.keys(shapes) as Shape[]).map(s => [s, shapes[s][0]] as const)} />
     <div className="grid grid-cols-3 gap-4 max-[660px]:grid-cols-1">{slider("Aproximar", "zoom", 1, 3, .05)}{slider("Esquerda ou direita", "x", 0, 100, 1)}{slider("Cima ou baixo", "y", 0, 100, 1)}</div>{error && <Notice severity="error" role="alert">{error}</Notice>}
-    <div className={rowActions}><Button disabled={busy} onClick={close}>Voltar</Button><Button variant="contained" disabled={!image || busy} onClick={() => void send()}>{busy ? "Enviando…" : "Usar esta foto"}</Button></div></Dialog>
+    <div className={rowActions}><Button disabled={busy} onClick={close}>Voltar</Button><Button variant="contained" color="primary" disabled={!image || busy} onClick={() => void send()}>{busy ? "Enviando…" : "Usar esta foto"}</Button></div></Dialog>
 }
 export function Upload({ shape = "product", saved, label = "Enviar foto" }: { shape?: Shape; saved: (id: string) => void; label?: string }) {
   const { online } = useLive(), [file, setFile] = useState<File>()

@@ -1,4 +1,5 @@
 import type { IncomingMessage } from "node:http"
+import { StoreError } from "./state.ts"
 
 type Bucket = { left: number; at: number }
 const buckets = new Map<string, Bucket>()
@@ -17,6 +18,17 @@ export function allow(visitor: string, name: string, perMinute: number, now = Da
     buckets.set(id, bucket = { left: perMinute, at: now })
   }
   return refill(bucket, perMinute, now)
+}
+let running = 0
+const waiting: (() => void)[] = []
+const together = 4
+/** Few public transactions at a time. The rest wait here, not on the connections the counter and the kitchen need. */
+export async function turn<T>(work: () => Promise<T>): Promise<T> {
+  if (running >= together) {
+    if (waiting.length >= 300) throw new StoreError("A loja está muito movimentada. Tente em instantes.", "slow")
+    await new Promise<void>(go => waiting.push(go))
+  } else running++
+  try { return await work() } finally { const next = waiting.shift(); if (next) next(); else running-- }
 }
 export const resetLimits = () => { buckets.clear(); total = { left: 6_000, at: Date.now() } }
 /** Only separates visitors for the limits. Behind the tunnel every connection comes from this computer, so Cloudflare's header tells them apart. */

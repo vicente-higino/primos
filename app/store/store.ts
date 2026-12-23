@@ -4,6 +4,7 @@ import { timeText, whenText } from "../src/store/hours.ts"
 import type { KindState, StoreAccountView, StoreItem, StoreView } from "../src/store/model.ts"
 import { minimumCharge, prepare } from "../src/recipes.ts"
 import type { Cart, KeptLine, Table } from "./keep.ts"
+export { phoneText } from "../src/store/phone.ts"
 
 export type Store = {
   view: StoreView; /** The menu came from this device, without an answer from the restaurant. */ kept: boolean
@@ -40,5 +41,4 @@ export function statusText(view: StoreView, now: number): { open: boolean; text:
 const closing = (states: KindState[]) => { const end = states.flatMap(s => s.closesAt ? [Date.parse(s.closesAt)] : []).sort((a, b) => a - b)[0]; return end && end - Date.now() < 20 * 3_600_000 ? "Até " + timeText(end) + "." : "" }
 export const newId = () => crypto.randomUUID?.() ?? "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16))
 export function newToken() { const bytes = crypto.getRandomValues(new Uint8Array(32)); return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "") }
-export const phoneText = (value: string) => { const d = value.replace(/\D/g, "").slice(0, 11); return d.length <= 2 ? d : `(${d.slice(0, 2)}) ` + (d.length <= 6 ? d.slice(2) : d.length <= 10 ? d.slice(2, 6) + "-" + d.slice(6) : d.slice(2, 7) + "-" + d.slice(7)) }
 export const minutesText = (minutes: number) => minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + "h" + (minutes % 60 ? String(minutes % 60).padStart(2, "0") : "")

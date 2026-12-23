@@ -8,6 +8,7 @@ const refreshMs = 5 * 60_000
 // Minutes of work per open ticket: the median work time divided by how many tickets the station
 // usually prepares at once, so an oven baking several pizzas is not counted one at a time.
 let measured: { at: number; work: Map<Station, number> } | undefined
+let measuring: Promise<Map<Station, number>> | undefined
 
 /**
  * Work minutes per ticket (median Iniciar preparo → Pronto, divided by the usual number in preparation at once)
@@ -15,8 +16,13 @@ let measured: { at: number; work: Map<Station, number> } | undefined
  * Only stations without timing issues (`timingIssues`) are trusted; the others add nothing to a deadline.
  * Refreshed at most every five minutes; a failed refresh keeps the last figures.
  */
-async function workMinutes() {
-  if (measured && Date.now() - measured.at < refreshMs) return measured.work
+function workMinutes() {
+  if (measured && Date.now() - measured.at < refreshMs) return Promise.resolve(measured.work)
+  return measuring ??= measure().finally(() => { measuring = undefined })
+}
+/** Call it before a transaction that will ask for the load: inside, the report would wait for a second connection. */
+export const readyLoad = async () => { await workMinutes() }
+async function measure() {
   try {
     const work = new Map((await stationTimes(loadFilter)).flatMap(row => {
       const minutes = ticketMinutes(row)

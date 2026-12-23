@@ -22,6 +22,8 @@ import { createOrder } from "../orders.ts"
 import { PaymentError } from "../payments/config.ts"
 import { stockMenu, unavailableIngredients } from "../stock.ts"
 import { benefitsOf } from "./benefits.ts"
+import { readyLoad } from "../load.ts"
+import { turn } from "./limits.ts"
 import { busyNow, slotCounts } from "./capacity.ts"
 import { hiddenOnline, kindState, methodsFor, preparation } from "./catalog.ts"
 import { check, digest, lockStore, offered, publishedConfig, readState, StoreError, type By, type Tx } from "./state.ts"
@@ -150,8 +152,10 @@ function chosenOut(item: MenuItem, changes: Record<string, string>) {
   return item.extras.find(e => e.stockOut && changes["+" + e.label])?.label
 }
 
-export const checkCart = (input: CheckInput, who: Visitor, now = Date.now()) =>
-  db.$transaction(async tx => (await evaluateCart(tx, input, who, now)).check, { timeout: 15_000 })
+export async function checkCart(input: CheckInput, who: Visitor, now = Date.now()) {
+  await readyLoad()
+  return turn(() => db.$transaction(async tx => (await evaluateCart(tx, input, who, now)).check, { timeout: 15_000 }))
+}
 
 const newCode = () => Array.from({ length: 5 }, () => codeLetters[randomInt(codeLetters.length)]).join("")
 const contentOf = ({ token: _t, again: _a, id: _i, link: _l, ...rest }: SubmitInput) => digest(JSON.stringify(rest))
@@ -164,7 +168,8 @@ export type Submitted = { state: OnlineOrder["state"]; code: string; repeated: b
  */
 export async function submit(input: SubmitInput, who: Visitor, now = Date.now()): Promise<Submitted> {
   const tokenHash = digest(input.token), content = contentOf(input)
-  return db.$transaction(async tx => {
+  await readyLoad()
+  return turn(() => db.$transaction(async tx => {
     // Submissions take turns here, so the last place in a window or under a limit goes to one of them.
     await lockStore(tx)
     const saved = await tx.onlineOrder.findUnique({ where: { id: input.id } })
@@ -200,7 +205,7 @@ export async function submit(input: SubmitInput, who: Visitor, now = Date.now())
       menuVersion: result.menuVersion, storeVersion: result.storeVersion, areaVersion: work.plan.version, slot: slot === null ? null : new Date(slot), promisedAt: new Date(slot ?? now + (prep + travel) * minute), deadline: new Date(now + wait),
       accountId: who.accountId, visitId: kind === "table" ? input.visit : null, link, createdAt: new Date(now), events: { create: { action: "Enviado", actor: customerActor } } } })
     return { state: "submitted" as const, code, repeated: false }
-  }, { timeout: 20_000, maxWait: 15_000 })
+  }, { timeout: 20_000, maxWait: 15_000 }))
 }
 
 async function lockRow(tx: Tx, id: string) {
@@ -229,6 +234,7 @@ export function shortages(lines: CheckedLine[], items: MenuItem[], out: Set<numb
 export type Acceptance = { /** Minutes added to what the customer was told. */ delay?: number; /** Staff agreed with the customer to go without what ran out. */ agreed?: boolean }
 /** Turns the request into an order, with the price and terms the customer agreed to. Two operators together get one order. */
 export async function accept(id: string, input: Acceptance, who: By, now = Date.now()) {
+  await readyLoad()
   return db.$transaction(async tx => {
     const row = await lockRow(tx, id)
     if (row.state === "accepted" && row.orderId) throw new StoreError("Este pedido já foi aceito.", "done")
