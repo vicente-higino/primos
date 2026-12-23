@@ -187,6 +187,7 @@ class PrimosService : ServiceBase
         public virtual void Close(string folder) { Tool("icacls.exe", "\"" + folder + "\" /inheritance:r /grant *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F"); }
         public virtual void Start(string name) { StartService(name); }
         public virtual void Stop(string name) { StopService(name); }
+        public virtual void Shortcuts(string name) { PrimosService.Shortcuts(name); }
         public virtual bool Stopped(string name) { return Find(name).Status == ServiceControllerStatus.Stopped; }
         /// <summary>
         /// The version in Windows' list of programs, which decides what can be installed over it, and the icon that starts with
@@ -343,13 +344,14 @@ class PrimosService : ServiceBase
                 journal.Finish(Root);
                 DeleteFolder(Saved);
             }
-        Installed(home, previous);
+        Installed(name, home, previous);
     }
 
     /// <summary>After a version answered: its shortcut, and room for the next one.</summary>
-    static void Installed(string home, string previous)
+    static void Installed(string name, string home, string previous)
     {
         WriteShortcut(home);
+        machine.Shortcuts(name);
         // Keep the version just replaced and drop older ones.
         if (previous != null)
             foreach (string folder in Directory.GetDirectories(Path.GetDirectoryName(Folder)))
@@ -359,6 +361,37 @@ class PrimosService : ServiceBase
 
     static string Shortcut(string home) { return "[InternetShortcut]\r\nURL=" + Address(home) + "/api/open\r\n"; }
     static void WriteShortcut(string home) { File.WriteAllText(Path.Combine(Root, "Primos.url"), Shortcut(home)); }
+
+    /// <summary>
+    /// The shortcuts open Primos.exe, which can start a stopped service. An update of only the changed files has no setup, so
+    /// this also changes the ones that still open the address. Shortcuts the person deleted stay deleted.
+    /// </summary>
+    static void Shortcuts(string name)
+    {
+        string program = Path.Combine(Root, "Primos.exe");
+        try { File.Copy(Path.Combine(Folder, "PrimosTray.exe"), program, true); }
+        catch (IOException) { } // Open right now. The one already there works with any version.
+        catch (UnauthorizedAccessException) { }
+        if (!File.Exists(program)) return;
+        foreach (var place in new[] { Environment.SpecialFolder.CommonDesktopDirectory, Environment.SpecialFolder.CommonPrograms })
+            try
+            {
+                string file = Path.Combine(Environment.GetFolderPath(place), name + ".lnk");
+                if (File.Exists(file)) Retarget(file, Path.Combine(Root, "Primos.url"), program);
+            }
+            catch (Exception) { } // A shortcut must never fail an update.
+    }
+
+    internal static void Retarget(string file, string from, string to)
+    {
+        var type = Type.GetTypeFromProgID("WScript.Shell", true);
+        object shell = Activator.CreateInstance(type);
+        object link = type.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { file });
+        var target = (string)link.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, link, null);
+        if (!from.Equals(target, StringComparison.OrdinalIgnoreCase)) return;
+        link.GetType().InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { to });
+        link.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
+    }
 
     /// <summary>Puts the previous version back, with its data as it was. Can be repeated from the start after being cut off.</summary>
     static void GoBack(string name, string home, Journal journal, bool keepFailed)
@@ -407,6 +440,7 @@ class PrimosService : ServiceBase
                 journal.Finish(Root);
                 DeleteFolder(Saved);
                 WriteShortcut(home);
+                machine.Shortcuts(name);
                 return "";
             }
             catch (Exception) { }
@@ -529,13 +563,17 @@ class PrimosService : ServiceBase
         }
         CloseFirewall(name);
         CloseTrays(Path.Combine(Root, "versions"));
+        // An older setup does not know this file.
+        try { File.Delete(Path.Combine(Root, "Primos.exe")); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>A stop or start in the middle of an update would look like a failed version.</summary>
     static void NotUpdating(string name)
     {
         var helper = Find(Updater(name));
-        if (helper != null && helper.Status != ServiceControllerStatus.Stopped) throw new Exception("Uma atualização está em andamento.");
+        // A setup opened by hand has no helper, but keeps its list of steps open. One left by a power failure is settled by the start.
+        bool installing = File.Exists(Path.Combine(Root, "update-steps.txt")) && !Journal.Interrupted(Root);
+        if (installing || (helper != null && helper.Status != ServiceControllerStatus.Stopped)) throw new Exception("Uma atualização está em andamento.");
     }
 
     /// <summary>Ends the clock icons running from a folder, for every signed-in user, so its files can be replaced or removed.</summary>

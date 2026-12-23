@@ -77,6 +77,15 @@ try {
   $deadline = (Get-Date).AddSeconds(30)
   while ((Tray).Path -ne (TrayPath (Version $New)) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
   Check 'running icon moves to the new version' ((Tray).Count -eq 1 -and (Tray).Path -eq (TrayPath (Version $New)))
+  foreach ($place in "$env:PUBLIC\Desktop", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs") {
+    Check "shortcut in $place can start Primos" ((New-Object -ComObject WScript.Shell).CreateShortcut("$place\$name.lnk").TargetPath -eq "$programs\Primos.exe")
+  }
+  $null = Start-Process (Join-Path $programs "versions\$(Version $New)\PrimosService.exe") "stop $name" -Wait -WindowStyle Hidden
+  Check 'Primos is stopped before its shortcut opens' ((Get-Service $name).Status -eq 'Stopped')
+  $null = Start-Process "$programs\Primos.exe"
+  $deadline = (Get-Date).AddSeconds(90)
+  while (-not (Health) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
+  Check 'shortcut starts a stopped Primos' ((Health).version -eq (Version $New))
   Check 'upgrade keeps the accounts' (-not (Invoke-RestMethod (Url '/api/setup')).needed)
   Check 'older installer is refused' ((Setup $Old) -ne 0 -and (Health).version -eq (Version $New))
   Check 'same version can be installed again' ((Setup $New) -eq 0 -and (Health).version -eq (Version $New))

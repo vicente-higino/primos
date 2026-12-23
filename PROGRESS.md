@@ -18,6 +18,10 @@ The restaurant still runs the source copy over plain HTTP.
 
 Built 2026-12-23 (owner request). A passkey refused by the browser showed its English message in the online store. Browser and library messages are now replaced in **Minha conta**, in every staff screen when the connection is lost, and on both maps. The remaining English answers of the API and the two demo customer names were translated. Text drawn by the browser or Windows itself (the passkey window, required-field balloons, file and date pickers) follows the language of the device.
 
+## Open a stopped Primos from its shortcut, after 0.9.1
+
+Built 2026-12-23 (owner request), not released. The shortcuts opened only the web address, so with the service stopped the browser showed an error. They now open `Primos.exe`, which starts the service first. See [Windows package](docs/windows.md). Checked with fictional folders and a fake server: not installed, start refused, update in progress and opening once Primos answers. The package and interrupted-update tests pass. Not checked: the Windows administrator prompt, a real service and the installed shortcuts, which `tests/installer.ps1` covers and needs an administrator. The owner's service was found stopped on 2026-12-23 with no crash recorded by Windows; its own log needs an administrator to read.
+
 ## Production readiness
 
 Software review of 2026-12-22, released in 0.9.0. Nothing was installed, published or changed in the running `Primos` service, DNS or the network.

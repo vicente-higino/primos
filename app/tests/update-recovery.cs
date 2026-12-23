@@ -24,6 +24,7 @@ class UpdateRecovery : PrimosService.Machine
     public override void Close(string folder) { Ask("close"); }
     public override void Start(string name) { Ask("start"); }
     public override void Stop(string name) { Ask("stop"); }
+    public override void Shortcuts(string name) { }
     public override bool Stopped(string name) { return Ask("stopped") == "yes"; }
     public override void List(string name, string version) { Ask("list", version); }
 

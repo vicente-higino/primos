@@ -36,10 +36,12 @@ Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 Source: "{#Source}\PrimosService.exe"; Flags: dontcopy
 Source: "{#Source}\*"; DestDir: "{app}\versions\{#Version}"; Excludes: "\Primos.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "primos.ico"; DestDir: "{app}"; Flags: ignoreversion
+; What the shortcuts open: starts Primos when it is stopped. The install step replaces it later, so an open one never fails the setup.
+Source: "{#Source}\PrimosTray.exe"; DestDir: "{app}"; DestName: "Primos.exe"; Flags: onlyifdoesntexist
 
 [Icons]
-Name: "{autoprograms}\{#Name}"; Filename: "{app}\Primos.url"; IconFilename: "{app}\primos.ico"
-Name: "{autodesktop}\{#Name}"; Filename: "{app}\Primos.url"; IconFilename: "{app}\primos.ico"
+Name: "{autoprograms}\{#Name}"; Filename: "{app}\Primos.exe"; IconFilename: "{app}\primos.ico"
+Name: "{autodesktop}\{#Name}"; Filename: "{app}\Primos.exe"; IconFilename: "{app}\primos.ico"
 
 ; The icon beside the clock, for every Windows user who signs in.
 [Registry]
@@ -54,6 +56,7 @@ Filename: "{app}\Primos.url"; Description: "Abrir o Primos"; Flags: postinstall 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\versions"
 Type: files; Name: "{app}\Primos.url"
+Type: files; Name: "{app}\Primos.exe"
 Type: files; Name: "{app}\update-result.json"
 Type: files; Name: "{app}\update-steps.txt"
 Type: filesandordirs; Name: "{app}\update"
