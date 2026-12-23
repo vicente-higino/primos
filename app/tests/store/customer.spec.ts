@@ -118,6 +118,23 @@ test("shows what is missing for free delivery", async ({ page }) => {
   await tap(page.getByRole("radio", { name: /Retirada/ })); await expect(page.getByText(/entrega grátis/i)).toHaveCount(0)
 })
 
+test("the menu never pulls the page back while scrolling", async ({ page }) => {
+  await page.goto("/"); const tabs = page.getByRole("navigation", { name: "Cardápio" }), current = tabs.locator('[aria-current="true"]'); await expect(current).toBeVisible()
+  await page.mouse.move(180, 500)
+  const at = () => page.evaluate(() => ({ y: Math.round(scrollY), left: document.documentElement.scrollHeight - innerHeight - scrollY })), names = new Set<string>()
+  let before = await at()
+  for (let i = 0; i < 80 && before.left > 1; i++) {
+    await page.mouse.wheel(0, 120); await page.waitForTimeout(60); const now = await at()
+    expect(now.y, "after " + before.y).toBeGreaterThanOrEqual(before.y - 2); before = now; names.add((await current.textContent())!)
+  }
+  expect(before.left, "reaches the end").toBeLessThanOrEqual(1); expect(names.size).toBeGreaterThan(2)
+  // The marked category stays in sight in the bar.
+  const box = (await current.boundingBox())!; expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1)
+  // Tapping one still leads to it.
+  const first = tabs.locator(".tabs button").first(), name = (await first.textContent())!; await press(page)(first)
+  await expect(page.getByRole("heading", { level: 2, name, exact: true })).toBeInViewport(); await expect(first).toHaveAttribute("aria-current", "true")
+})
+
 test("without signal the menu stays, and nothing can be sent", async ({ page, context }) => {
   await addBurger(page); await page.goto("/"); await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await page.waitForTimeout(500)
   await context.setOffline(true); await page.reload()

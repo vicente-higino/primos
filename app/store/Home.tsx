@@ -55,7 +55,8 @@ export default function Home({ category }: { category?: string }) {
     const read = () => { if (Date.now() < jumping.current) return; const top = (bar.current?.getBoundingClientRect().bottom ?? 0) + 24, current = sections.findLast(s => (document.getElementById(s.id)?.getBoundingClientRect().top ?? 1e9) <= top) ?? sections[0]; if (current) setActive(current.id) }
     addEventListener("scroll", read, { passive: true }); return () => removeEventListener("scroll", read)
   })
-  useEffect(() => { bar.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "center" }) }, [active])
+  // Only the bar slides. scrollIntoView would also move the page, back under the finger of whoever is scrolling it.
+  useEffect(() => { const button = bar.current?.querySelector<HTMLElement>('[aria-current="true"]'), row = button?.parentElement; if (button && row) row.scrollLeft += button.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - button.offsetWidth) / 2 }, [active])
   const jump = (id: string) => { jumping.current = Date.now() + 700; setActive(id); const target = document.getElementById(id); if (target) { scrollTo({ top: target.getBoundingClientRect().top + scrollY - (bar.current?.offsetHeight ?? 0) - 8 }); target.querySelector("h2")?.focus({ preventScroll: true }) } }
   useEffect(() => { if (category) requestAnimationFrame(() => jump(category)) }, [category]) // eslint-disable-line react-hooks/exhaustive-deps
   const recent = loadSearches()
