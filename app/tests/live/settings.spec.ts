@@ -2,6 +2,9 @@ import { expect, test, type Locator } from "@playwright/test"
 import { signIn } from "./session"
 import { openSection, openView } from "../management"
 
+// A request still being answered here when a test ends would fail the test.
+test.afterEach(({ context }) => Promise.all(context.pages().map(page => page.unrouteAll({ behavior: "ignoreErrors" }))))
+
 test("save, replace and remove integration settings without exposing the key", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()

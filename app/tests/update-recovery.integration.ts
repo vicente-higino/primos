@@ -9,7 +9,7 @@ import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
-import test, { after, before, describe } from "node:test"
+import test, { after, before, describe, type TestContext } from "node:test"
 import { brotliDecompressSync } from "node:zlib"
 import pg from "pg"
 import { packageFiles, packFiles } from "../scripts/pack.ts"
@@ -90,7 +90,7 @@ class Computer {
   postgres(...args: string[]) { return spawnSync(join(folder, "pgsql", "bin", "pg_ctl.exe"), ["-D", join(this.home, "pg17"), ...args], { stdio: "ignore" }).status }
   /** Ends every program of this computer at once, with nothing saved. */
   powerCut() {
-    for (const child of [this.installer, this.service]) if (child) execFileSync(join(windows, "System32", "taskkill.exe"), ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" })
+    for (const child of [this.installer, this.service]) if (child) spawnSync(join(windows, "System32", "taskkill.exe"), ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" })
     if (existsSync(join(this.home, "pg17", "postmaster.pid"))) this.postgres("-m", "immediate", "-w", "stop")
   }
   async run(each: string, verb: "install" | "recover") {
@@ -159,7 +159,12 @@ function release(offered: string, key = keys[0], more = {}) {
   return { file, setup, manifest, signature: sign("sha256", manifest, key.privateKey).toString("base64") }
 }
 let numbers = 0
-const computer = () => new Computer(++numbers).open()
+/** Its programs end with the test. Left open until the last one, eleven of them took several GB of memory. */
+function computer(test: TestContext) {
+  const pc = new Computer(++numbers)
+  test.after(() => pc.close())
+  return pc.open()
+}
 
 describe("an update cut off by a power failure", { skip: !existsSync(join(folder, "manifest.json")), concurrency: 4, timeout: 400_000 }, () => {
   before(async () => {
@@ -210,8 +215,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
   })
 
-  test("while the data is being saved: the previous version simply continues", async () => {
-    const pc = await computer()
+  test("while the data is being saved: the previous version simply continues", async test => {
+    const pc = await computer(test)
     pc.cutAt = verb => verb === "close"
     await pc.run(good, "install")
     assert.ok(existsSync(pc.steps))
@@ -223,8 +228,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     assert.equal((await pc.powerBack()).code, 3, "nothing is left to settle")
   })
 
-  test("before the new version started: it is finished", async () => {
-    const pc = await computer()
+  test("before the new version started: it is finished", async test => {
+    const pc = await computer(test)
     let changed = false
     pc.cutAt = verb => { if (verb === "register") changed = true; return changed && verb === "start" }
     await pc.run(good, "install")
@@ -234,8 +239,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     await pc.settled(good)
   })
 
-  test("with a new version that does not start: the previous one returns with its data", async () => {
-    const pc = await computer()
+  test("with a new version that does not start: the previous one returns with its data", async test => {
+    const pc = await computer(test)
     let changed = false
     pc.cutAt = verb => { if (verb === "register") changed = true; return changed && verb === "start" }
     await pc.run(broken, "install")
@@ -247,8 +252,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     assert.ok(readdirSync(pc.home).some(item => item.endsWith(".failed")), "the database that did not open is kept")
   })
 
-  test("while the data is being put back: it is put back, and never replaced by an empty database", async () => {
-    const pc = await computer()
+  test("while the data is being put back: it is put back, and never replaced by an empty database", async test => {
+    const pc = await computer(test)
     pc.cutAt = (verb, value) => verb === "register" && value.endsWith(old)
     await pc.run(broken, "install")
     // The moment between the two moves inside that step.
@@ -260,8 +265,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     await pc.settled(old)
   })
 
-  test("after the data was put back: it is not put back again over newer orders", async () => {
-    const pc = await computer()
+  test("after the data was put back: it is not put back again over newer orders", async test => {
+    const pc = await computer(test)
     let back = false
     pc.cutAt = (verb, value) => { if (verb === "register") back = value.endsWith(old); return back && verb === "start" }
     await pc.run(broken, "install")
@@ -272,8 +277,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     await pc.settled(old)
   })
 
-  test("with the data back but the new version still in place: that version cannot spoil the data", async () => {
-    const pc = await computer()
+  test("with the data back but the new version still in place: that version cannot spoil the data", async test => {
+    const pc = await computer(test)
     pc.cutAt = (verb, value) => verb === "register" && value.endsWith(old)
     await pc.run(broken, "install")
     assert.equal(basename(pc.registered), broken)
@@ -283,8 +288,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     await pc.settled(old)
   })
 
-  test("a setup run by hand settles the interrupted one first", async () => {
-    const pc = await computer()
+  test("a setup run by hand settles the interrupted one first", async test => {
+    const pc = await computer(test)
     let changed = false
     pc.cutAt = verb => { if (verb === "register") changed = true; return changed && verb === "start" }
     await pc.run(broken, "install")
@@ -314,8 +319,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     assert.match(check(files, place => rmSync(join(place, files.file))), /refused/)
   })
 
-  test("a download that breaks, changes or is badly signed installs nothing and can be tried again", async () => {
-    const pc = await computer()
+  test("a download that breaks, changes or is badly signed installs nothing and can be tried again", async test => {
+    const pc = await computer(test)
     let files = release(good), cut = false
     const site = createServer((request, response) => {
       const asked = request.url!.slice(1)
@@ -361,7 +366,7 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
   })
 
   test("only the changed files: Primos stays open until the new version is complete, then changes to it", async test => {
-    const pc = await computer(), files = changedFiles(), download = join(pc.home, "updates"), target = pc.version(good)
+    const pc = await computer(test), files = changedFiles(), download = join(pc.home, "updates"), target = pc.version(good)
     assert.ok(files.pieces.length > 0 && piecesSize(files.pieces) < 1_000_000, `${piecesSize(files.pieces)} bytes to download`)
     for (const file of [listName, "release-key.xml"]) cpSync(join(root, "comum", old, file), join(pc.version(old), file))
     // Left by a try that did not start.
@@ -429,8 +434,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     await pc.settled(good)
   })
 
-  test("the server downloads only the changed files, and the whole setup when that fails", async () => {
-    const pc = await computer(), files = changedFiles(), asked: string[] = []
+  test("the server downloads only the changed files, and the whole setup when that fails", async test => {
+    const pc = await computer(test), files = changedFiles(), asked: string[] = []
     let pack = files.pack
     const site = await publish(() => ({ "latest.json": files.manifest, "latest.sig": files.signature, [files.changes.index]: files.index, [files.changes.pack]: pack, [files.file]: files.setup }), asked)
     pc.extra = { PRIMOS_SERVICE: "PrimosTesteSemServico", PRIMOS_UPDATE_URL: site.url }
@@ -457,8 +462,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     } finally { site.close() }
   })
 
-  test("a database left open by a crash is closed before its files are copied", async () => {
-    const pc = await computer()
+  test("a database left open by a crash is closed before its files are copied", async test => {
+    const pc = await computer(test)
     pc.start()
     for (let i = 0; i < 300 && await pc.health() !== old; i++) await wait(100)
     await pc.query('CREATE TABLE "Late" (id int)')

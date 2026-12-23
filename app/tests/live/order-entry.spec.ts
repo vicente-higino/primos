@@ -46,6 +46,9 @@ async function returning(page: Page, headers: Headers, phone: string, name: stri
   return await response.json() as RestaurantOrder
 }
 
+// A request still being answered here when a test ends would fail the test.
+test.afterEach(({ context }) => Promise.all(context.pages().map(page => page.unrouteAll({ behavior: "ignoreErrors" }))))
+
 test("Common orders take few taps", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
   const phone = info.project.name === "phone"

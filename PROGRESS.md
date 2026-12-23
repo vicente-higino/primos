@@ -32,6 +32,14 @@ Built 2026-12-23 (owner request). A passkey refused by the browser showed its En
 
 Built 2026-12-23 (owner request). The shortcuts opened only the web address, so with the service stopped the browser showed an error. They now open `Primos.exe`, which starts the service first. See [Windows package](docs/windows.md). Checked with fictional folders and a fake server: not installed, start refused, update in progress and opening once Primos answers. The package and interrupted-update tests pass. The owner ran `tests/installer.ps1` and `tests/updates.ps1` as administrator on 2026-12-23, and both passed on the `PrimosTeste` copy: the shortcut started a real stopped service, an update of only the changed files worked and changed older shortcuts, and broken, tampered and interrupted updates went back. Not checked: answering the Windows administrator prompt from the shortcut, since the test already runs as administrator, and an update of the owner's own copy. All suites except the paid `whatsapp-eval` passed before the release. One phone test of a lost answer (`drafts.spec.ts`) failed once on an aborted page reload with six runs at a time, and passed three times when repeated. The owner's service was found stopped on 2026-12-23 with no crash recorded by Windows; its own log needs an administrator to read.
 
+## Faster tests
+
+Built 2026-12-23 (owner request). `npm test` runs every suite, `npm test -- changed` only what the changes since `master` need, and names choose suites. See [Tests](docs/development.md#tests). No test was removed. The full set took 15 min 25 s for 0.9.3, after about a minute of building and before repeating three failed parts by hand. On the same PC it now takes 11 min 43 s with the build and one automatic repeat of about two minutes, and 12 min 16 s in an earlier run with no failure. Memory is the limit there, not the processor: 2 to 4 GB of 16 are free.
+
+Fixed causes of tests that failed now and then: a reload during the step back that closes **Novo pedido** (`combinations`), leftovers of that failure (`drafts`, `order-entry`), requests still open when a test ended, both sizes of the store sharing a photo, limits too short for a busy computer (`network`, `tunnel`, `store-tunnel`), PowerShell 7's module path (`print-agent`), and `couriers`, which needs a database for each scenario. One was a small defect in the server: a new try of an update could start just before the last one's folder was removed, and lose its download. `update-recovery` leaves out the 19,000 map files and closes each imitation PC when its test ends.
+
+Open: the memory of each browser part (about 1 GB) and `update-recovery` (358 s beside the others, 131 s alone) decide how much faster it can get.
+
 ## Production readiness
 
 Software review of 2026-12-22, released in 0.9.0. Nothing was installed, published or changed in the running `Primos` service, DNS or the network.

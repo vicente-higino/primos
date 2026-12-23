@@ -59,6 +59,9 @@ async function send(page: Page, tap: () => Promise<void>): Promise<RestaurantOrd
   return (await answer).json()
 }
 
+// A request still being answered here when a test ends would fail the test.
+test.afterEach(({ context }) => Promise.all(context.pages().map(page => page.unrouteAll({ behavior: "ignoreErrors" }))))
+
 test("a pinned combination takes fewer taps and sends the same order", async ({ page, hasTouch }, info) => {
   test.setTimeout(90_000)
   const headers = await signIn(page)

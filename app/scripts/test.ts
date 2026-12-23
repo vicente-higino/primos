@@ -13,14 +13,13 @@ import { affected, alone, packaged, separate, share, suites, type Suite } from "
 
 const words = process.argv.slice(2).filter(word => !word.startsWith("--")), listOnly = process.argv.includes("--list")
 const number = (name: string, usual: number) => Number(process.env[name] ?? usual)
-/** Shares of the processor used at once. A browser part counts as two. */
-const room = number("PRIMOS_TEST_ROOM", Math.max(2, Math.floor(availableParallelism() * 0.7)))
-/** Memory left free for the rest of the computer. */
-const spare = number("PRIMOS_TEST_SPARE_MB", 700)
-/** Memory each kind of part grows to, in MB: a browser part has a server, a test process and a browser. */
-const memory = (task: Task) => task.env?.PRIMOS_LIVE_PORT || task.env?.PRIMOS_STORE_TEST_PORT ? 1000 : task.name === "fixtures" ? 1200 : task.after ? 900 : task.name.startsWith("script:") ? 700 : 250
-/** Until a part has had this long to grow, its memory counts as taken even if it is still free. */
-const growing = 25_000
+/**
+ * What runs at once. Browser parts, with a server and a browser each, need about 1 GB; programs are browser scripts and
+ * the tests of the Windows package. Each kind has its own lanes, so the heavy ones are not left for the end.
+ */
+const lanes = { browser: number("PRIMOS_TEST_BROWSERS", 3), program: number("PRIMOS_TEST_PROGRAMS", 2), light: number("PRIMOS_TEST_LIGHT", Math.max(1, Math.min(5, Math.floor(availableParallelism() / 4)))) }
+/** With less memory than this free, in MB, a lane waits before it starts another part. */
+const spare = number("PRIMOS_TEST_SPARE_MB", 500)
 
 const everything = suites(app), names = everything.map(suite => suite.name)
 let wanted: string[]
@@ -75,7 +74,7 @@ const databasePort = await new Promise<number>(done => {
 const url = (name: string) => `postgresql://postgres@127.0.0.1:${databasePort}/${name}`
 const base: NodeJS.ProcessEnv = { ...process.env, PRIMOS_TEST: "1", CHECKPOINT_DISABLE: "1", API_TLS_CERT_PATH: "", API_TLS_KEY_PATH: "", PRIMOS_SHIFT: "" }
 
-type Task = { name: string; seconds: number; room: number; args: string[]; env?: NodeJS.ProcessEnv; database?: boolean; after?: "package" }
+type Task = { name: string; seconds: number; lane: keyof typeof lanes; args: string[]; env?: NodeJS.ProcessEnv; database?: boolean; after?: "package" }
 type Result = { name: string; ok: boolean; seconds: number; again?: boolean }
 let copies = 0
 async function run(task: Task, label = task.name): Promise<Result> {
@@ -117,27 +116,27 @@ async function tasks() {
   for (const project of ["desktop", "phone"]) {
     // Each part has a server, a database and a browser, so more parts cost memory.
     for (const [i, part] of share(prefixed("live:"), 4).entries())
-      list.push({ name: `live ${project} ${i + 1}`, seconds: total(part), room: 2, env: { PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" },
+      list.push({ name: `live ${project} ${i + 1}`, seconds: total(part), lane: "browser", env: { PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" },
         args: playwright("playwright.live.config.ts", project, part.map(suite => `tests/live/${suite.name.slice(5)}.spec.ts`)) })
     const store = prefixed("store:")
-    if (store.length) list.push({ name: "store " + project, seconds: total(store), room: 2, env: { PRIMOS_STORE_UNLIMITED: "1", PRIMOS_STORE_TEST_PORT: String(await port(5480, [30_000, 20_000])) },
+    if (store.length) list.push({ name: "store " + project, seconds: total(store), lane: "browser", env: { PRIMOS_STORE_UNLIMITED: "1", PRIMOS_STORE_TEST_PORT: String(await port(5480, [30_000, 20_000])) },
       args: playwright("playwright.store.config.ts", project, store.map(suite => `tests/store/${suite.name.slice(6)}.spec.ts`)) })
   }
   for (const { name, seconds } of chosen) {
     const test = `tests/${name}.integration.ts`
     if (/^(live|store):/.test(name) || alone.includes(name)) continue
-    if (name === "unit") list.push({ name, seconds, room: 2, database: false, args: ["--test", ...readdirSync(join(app, "tests")).filter(file => file.endsWith(".test.ts")).map(file => "tests/" + file)] })
-    else if (name === "fixtures") list.push({ name, seconds, room: 4, database: false, args: playwright("playwright.config.ts", null, [], "--workers=4") })
-    else if (name === "shift") list.push({ name, seconds, room: 2, env: { PRIMOS_SHIFT: "1", PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" }, args: playwright("playwright.live.config.ts", "desktop", []) })
-    else if (name.startsWith("script:")) list.push({ name, seconds, room: 2, args: [`tests/${name.slice(7)}.browser.ts`] })
-    else if (packaged.includes(name)) list.push({ name, seconds, room: 3, database: false, after: "package", args: ["--test", test] })
+    if (name === "unit") list.push({ name, seconds, lane: "light", database: false, args: ["--test", ...readdirSync(join(app, "tests")).filter(file => file.endsWith(".test.ts")).map(file => "tests/" + file)] })
+    else if (name === "fixtures") list.push({ name, seconds, lane: "browser", database: false, args: playwright("playwright.config.ts", null, [], "--workers=4") })
+    else if (name === "shift") list.push({ name, seconds, lane: "browser", env: { PRIMOS_SHIFT: "1", PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" }, args: playwright("playwright.live.config.ts", "desktop", []) })
+    else if (name.startsWith("script:")) list.push({ name, seconds, lane: "program", args: [`tests/${name.slice(7)}.browser.ts`] })
+    else if (packaged.includes(name)) list.push({ name, seconds, lane: "program", database: false, after: "package", args: ["--test", test] })
     else if (separate.includes(name)) {
       // Counted from the source, and the run fails below if a scenario matched nothing.
       const scenarios = [...readFileSync(join(app, test), "utf8").matchAll(/^test\("([^"]+)"/gm)].map(found => found[1])
       if (!scenarios.length) throw new Error("No scenarios found in " + test)
       for (const [i, scenario] of scenarios.entries())
-        list.push({ name: `${name} ${i + 1}`, seconds: 5, room: 1, args: ["--test", "--test-name-pattern", "^" + scenario.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", test] })
-    } else list.push({ name, seconds, room: 1, args: ["--test", test] })
+        list.push({ name: `${name} ${i + 1}`, seconds: 5, lane: "light", args: ["--test", "--test-name-pattern", "^" + scenario.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", test] })
+    } else list.push({ name, seconds, lane: "light", args: ["--test", test] })
   }
   return list.sort((a, b) => b.seconds - a.seconds)
 }
@@ -151,7 +150,7 @@ function report(result: Result) {
 try {
   const list = await tasks(), last = chosen.filter(suite => alone.includes(suite.name))
   const needsPackage = list.some(task => task.after)
-  console.log(`${list.length + last.length} parts, ${room} shares of the processor, ${Math.round(freemem() / 1e9)} GB of memory free`)
+  console.log(`${list.length + last.length} parts, ${Object.values(lanes).reduce((sum, count) => sum + count)} at a time, ${Math.round(freemem() / 1e9)} GB of memory free`)
   await Promise.all([
     (async () => {
       await command("initdb", ["-D", cluster, "-U", "postgres", "--auth=trust", "--encoding=UTF8", "--locale=C"])
@@ -167,28 +166,19 @@ try {
   ])
   console.log(`Prepared in ${Math.round((Date.now() - began) / 1000)}s`)
 
-  const young = new Map<Task, number>()
-  let used = 0, light = 0, open = 0, started = 0, packageReady = !needsPackage
-  if (needsPackage) list.unshift({ name: "build package", seconds: 60, room: 2, database: false, args: ["scripts/package.ts"] })
+  const used = { browser: 0, program: 0, light: 0 }
+  let open = 0, started = 0, packageReady = !needsPackage
+  if (needsPackage) list.unshift({ name: "build package", seconds: 60, lane: "program", database: false, args: ["scripts/package.ts"] })
   await new Promise<void>((done, fail) => {
     const tick = () => {
       if (!list.length && !open) { clearInterval(timer); return done() }
-      const now = Date.now()
-      if (open && now - started < 500) return
-      let left = freemem() / 1e6 - spare
-      for (const [task, since] of young) if (now - since > growing) young.delete(task); else left -= memory(task) * (1 - (now - since) / growing)
-      // The longest that fits. A few light parts fill in while there is no memory for another browser. More of them would
-      // take the memory it waits for, and leave the browsers for the end.
-      const heavy = (task: Task) => memory(task) > 250, crowded = list.some(heavy) && light >= 4
-      const at = list.findIndex(task => (!open || (used + task.room <= room && memory(task) <= left && (heavy(task) || !crowded))) && (!task.after || packageReady))
+      if (open && (Date.now() - started < 500 || freemem() / 1e6 < spare)) return
+      const at = list.findIndex(task => used[task.lane] < lanes[task.lane] && (!task.after || packageReady))
       if (at < 0) return
       const [task] = list.splice(at, 1)
-      used += task.room; open++; started = now
-      if (!heavy(task)) light++
-      young.set(task, now)
+      used[task.lane]++; open++; started = Date.now()
       run(task).then(result => {
-        used -= task.room; open--; young.delete(task)
-        if (!heavy(task)) light--
+        used[task.lane]--; open--
         report(result)
         if (task.name === "build package") {
           if (result.ok) packageReady = true
@@ -198,11 +188,11 @@ try {
     }
     const timer = setInterval(tick, 200)
   })
-  for (const { name, seconds } of last) report(await run({ name, seconds, room, args: ["--test", `tests/${name}.integration.ts`] }))
+  for (const { name, seconds } of last) report(await run({ name, seconds, lane: "light", args: ["--test", `tests/${name}.integration.ts`] }))
 
   // A second try alone tells a defect from a test that suffers when others run beside it. It never hides the first result.
   const everyTask = new Map((await tasks()).map(task => [task.name, task]))
-  for (const name of alone) everyTask.set(name, { name, seconds: 0, room, args: ["--test", `tests/${name}.integration.ts`] })
+  for (const name of alone) everyTask.set(name, { name, seconds: 0, lane: "light", args: ["--test", `tests/${name}.integration.ts`] })
   for (const result of results.filter(each => !each.ok)) {
     const task = everyTask.get(result.name)
     const retried = task && !(task.after && !packageReady) ? await run(task, result.name + " again") : undefined
@@ -223,6 +213,6 @@ const skipped = results.filter(({ name, ok }) => {
 if (skipped.length) { failed = true; console.log("Ran nothing: " + skipped.map(result => result.name).join(", ")) }
 for (const result of results.filter(each => !each.ok && !each.again)) console.log("Failed twice: " + result.name)
 if (unsteady.length) console.log("UNSTEADY, failed and then passed alone. Read the first log and fix the cause: " + unsteady.map(result => result.name).join(", "))
-writeFileSync(join(out, "results.json"), JSON.stringify({ at: new Date(began).toISOString(), seconds, room, results }, null, 2))
+writeFileSync(join(out, "results.json"), JSON.stringify({ at: new Date(began).toISOString(), seconds, lanes, results }, null, 2))
 console.log(`${failed ? "FAILED" : "Passed"} in ${Math.floor(seconds / 60)} min ${seconds % 60} s. Logs: ${out}`)
 process.exitCode = failed ? 1 : 0

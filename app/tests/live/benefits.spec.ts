@@ -11,6 +11,9 @@ const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole
 const earning = { rules: always, of: everyItem, minCents: 0, includeFee: false, includeDiscounted: true, includeCashback: false, whenRedeeming: true, methods: [], rounding: "down", holdDays: 0, enrolled: false }
 const reais = (cents: number) => new RegExp("R\\$\\s" + (cents / 100).toFixed(2).replace(".", ","))
 
+// A request still being answered here when a test ends would fail the test.
+test.afterEach(({ context }) => Promise.all(context.pages().map(page => page.unrouteAll({ behavior: "ignoreErrors" }))))
+
 test("offers and balances reach the order without slowing the ordinary ones", async ({ page, hasTouch }, info) => {
   test.setTimeout(150_000)
   const headers = await signIn(page), tag = info.project.name

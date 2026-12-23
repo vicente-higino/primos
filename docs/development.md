@@ -106,7 +106,7 @@ The first runs everything, as before a release. `changed` runs only what the cha
 - New test files are found by themselves. `whatsapp-eval` (paid), `installer.ps1` and `updates.ps1` (administrator) are never included.
 - A part that fails runs again alone. If it then passes, it is listed as **UNSTEADY**: read the first log and fix the cause.
 - The three `-performance` suites run last with nothing beside them, since they measure time.
-- `PRIMOS_TEST_ROOM` limits how much runs at once, and `PRIMOS_TEST_SPARE_MB` how much memory stays free for other programs (700).
+- Three browser parts, two programs and up to five light suites run at once, which suits 16 GB of memory. `PRIMOS_TEST_BROWSERS`, `PRIMOS_TEST_PROGRAMS` and `PRIMOS_TEST_LIGHT` change that. Nothing starts with less than `PRIMOS_TEST_SPARE_MB` (500) free.
 
 The sections below describe each suite and how to run one by hand.
 

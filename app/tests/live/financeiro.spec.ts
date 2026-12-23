@@ -8,6 +8,9 @@ const area = (page: Page, name: string) => page.getByRole("group", { name: "Áre
 const section = (page: Page, group: string, name: string) => page.getByRole("navigation", { name: group }).getByRole("button", { name, exact: true })
 const fits = async (page: Page, where: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where + " scrolls sideways").toBe(true)
 
+// A request still being answered here when a test ends would fail the test.
+test.afterEach(({ context }) => Promise.all(context.pages().map(page => page.unrouteAll({ behavior: "ignoreErrors" }))))
+
 test("an account, a quick expense, installments, a partial payment and the DRE", async ({ page, hasTouch }, info) => {
   test.setTimeout(60_000)
   const headers = await signIn(page), tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click(), tag = info.project.name, dialog = page.getByRole("dialog")

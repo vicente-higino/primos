@@ -3,6 +3,9 @@ import { ports } from "./ports"
 import { addBurger, boss, press, session } from "./session"
 
 const real = /R\$ \d/
+// A request still being answered here when a test ends would fail the test.
+test.afterEach(({ context }) => Promise.all(context.pages().map(page => page.unrouteAll({ behavior: "ignoreErrors" }))))
+
 test("orders for pickup as a guest and follows it to the end", async ({ page }) => {
   const tap = press(page), errors: string[] = []
   page.on("pageerror", e => errors.push(e.message))

@@ -35,6 +35,9 @@ const submit = async (dialog: Locator) => {
   await tap(button(dialog, "Adicionar à fila"))
 }
 
+// A request still being answered here when a test ends would fail the test.
+test.afterEach(({ context }) => Promise.all(context.pages().map(page => page.unrouteAll({ behavior: "ignoreErrors" }))))
+
 test("A refresh keeps the whole order, half-made choices included", async ({ page }, info) => {
   const headers = await signIn(page)
   const name = "Rui " + info.project.name

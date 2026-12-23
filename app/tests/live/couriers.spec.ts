@@ -2,6 +2,9 @@ import { expect, test, type Locator } from "@playwright/test"
 import { signIn } from "./session"
 import { openSection, openView } from "../management"
 
+// A request still being answered here when a test ends would fail the test.
+test.afterEach(({ context }) => Promise.all(context.pages().map(page => page.unrouteAll({ behavior: "ignoreErrors" }))))
+
 test("a courier's phone waits for approval at login", async ({ page, hasTouch }, info) => {
   // tests/tunnel.integration.ts covers the real internet door. Here only its answer matters.
   let approved = false

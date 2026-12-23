@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 import { menuVersion, session, signIn } from "./session"
 
+// A request still being answered here when a test ends would fail the test.
+test.afterEach(({ context }) => Promise.all(context.pages().map(page => page.unrouteAll({ behavior: "ignoreErrors" }))))
+
 test("a payment committed with its answer lost is found after a refresh and charged once", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
   const created = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), customer: "Teste interrupção",
