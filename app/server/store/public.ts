@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto"
+import { promisify } from "node:util"
+import { gzip as gzipBuffer } from "node:zlib"
 import { Hono, type Context } from "hono"
 import { getCookie, setCookie } from "hono/cookie"
 import type { HttpBindings } from "@hono/node-server"
@@ -63,6 +65,8 @@ const read = async <T>(c: C, schema: z.ZodType<T>, message?: string) => {
 /** A position from public map data. Whatever the restaurant learned from earlier deliveries stays inside. */
 const publicMatch = ({ street, district, city, number, point, source }: AddressMatch) => ({ street, district, city, number, point, exact: !!number && source !== "estimate" && source !== "ambiguous" })
 
+const gzip = promisify<string, Buffer>(gzipBuffer)
+let packed: { tag: string; body: Promise<Buffer> } | undefined
 export function createStore() {
   const app = new Hono<Env>()
   app.notFound(c => c.json({ error: "Not found" }, 404))
@@ -101,7 +105,13 @@ export function createStore() {
     // The clock is not part of the content, so an unchanged menu costs a few bytes.
     const { at, ...content } = view, tag = `"${createHash("sha256").update(JSON.stringify(content)).digest("base64url").slice(0, 24)}"`
     c.header("etag", tag); c.header("cache-control", "no-cache"); c.header("x-store-at", at)
-    return c.req.header("if-none-match") === tag ? c.body(null, 304) : c.json(view)
+    if (c.req.header("if-none-match") === tag) return c.body(null, 304)
+    c.header("vary", "accept-encoding"); c.header("content-type", "application/json; charset=utf-8")
+    if (!c.req.header("accept-encoding")?.includes("gzip")) return c.body(JSON.stringify(view))
+    // The same for every visitor and public, so it is compressed once. Nothing personal is ever compressed here.
+    if (packed?.tag !== tag) packed = { tag, body: gzip(JSON.stringify(view)) }
+    c.header("content-encoding", "gzip")
+    return c.body(new Uint8Array(await packed.body))
   })
   app.get("/api/store/images/:id", async c => {
     const { id: image } = parse(z.object({ id: z.uuid() }), c.req.param()), width = parse(z.coerce.number().pipe(z.int().min(1).max(2_000)).catch(640), c.req.query("w"))

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
+import { gzipSync } from "node:zlib"
 import { extname, join, normalize, sep } from "node:path"
 import { getRequestListener } from "@hono/node-server"
 import type { StoreDoor } from "../../src/store/admin.ts"
@@ -40,12 +41,22 @@ function siteOf(request: IncomingMessage, port: number): Site | null {
   return ["localhost:" + port, "127.0.0.1:" + port].includes(host) ? { origin: "http://" + host, host: host.split(":")[0], secure: false } : null
 }
 
+const small = new Map<string, { size: number; body: Buffer }>()
+/** Each file of the bundle is compressed once. There are a few dozen. */
+function squeezed(path: string, body: Buffer) {
+  const kept = small.get(path)
+  if (kept?.size === body.length) return kept.body
+  const next = gzipSync(body)
+  small.set(path, { size: body.length, body: next })
+  return next
+}
 async function pages(request: IncomingMessage, response: ServerResponse, site: Site) {
   const { pathname: path } = new URL(request.url ?? "/", "http://localhost"), head = request.method === "HEAD"
   const answer = (code: number, type: string, body: string | Buffer, cache: string, more: Record<string, string> = {}) => { response.writeHead(code, { ...headers(site), "content-type": type, "content-length": Buffer.byteLength(body), "cache-control": cache, ...more }); response.end(head ? undefined : body) }
   if (path.startsWith("/loja/") || path === "/sw.js") {
     const file = await storeAsset(path)
-    return file ? answer(200, file.type, file.body, path.startsWith("/loja/assets/") ? "public, max-age=31536000, immutable" : "no-cache") : answer(404, "text/plain", "", "no-store")
+    const smaller = file && /^text\//.test(file.type) && request.headers["accept-encoding"]?.includes("gzip") ? squeezed(path, file.body) : null
+    return file ? answer(200, file.type, smaller ?? file.body, path.startsWith("/loja/assets/") ? "public, max-age=31536000, immutable" : "no-cache", smaller ? { "content-encoding": "gzip", vary: "accept-encoding" } : {}) : answer(404, "text/plain", "", "no-store")
   }
   if (path === "/robots.txt") return answer(200, "text/plain; charset=utf-8", await robots(site), "public, max-age=3600")
   if (path === "/sitemap.xml") { const map = await sitemap(site); return map ? answer(200, "application/xml; charset=utf-8", map, "public, max-age=3600") : answer(404, "text/plain", "", "no-store") }

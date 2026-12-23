@@ -82,7 +82,7 @@ export async function saveDraft(who: By, section: string, values: Partial<StoreC
   })
 }
 export async function publish(who: By, draftVersion: number, note: string) {
-  return db.$transaction(async tx => {
+  await db.$transaction(async tx => {
     const state = await lockStore(tx)
     check(state.draftVersion === draftVersion, "Outra tela alterou o rascunho. Confira a prévia de novo.")
     const config = await draftOf(state, tx)
@@ -90,6 +90,7 @@ export async function publish(who: By, draftVersion: number, note: string) {
     if (state.accepting) { const [problem] = await openProblems(config, tx); check(!problem, problem ?? "") }
     await put(tx, who, config, note)
   })
+  live = undefined
 }
 async function put(tx: Tx, who: By, config: StoreConfig, note: string) {
   const last = (await tx.storeVersion.aggregate({ _max: { version: true } }))._max.version ?? 0, version = last + 1
@@ -99,7 +100,7 @@ async function put(tx: Tx, who: By, config: StoreConfig, note: string) {
 }
 /** Publishes an earlier version again. The draft in progress is replaced by it. */
 export async function rollback(who: By, version: number, draftVersion: number) {
-  return db.$transaction(async tx => {
+  await db.$transaction(async tx => {
     const state = await lockStore(tx)
     check(state.draftVersion === draftVersion, "Outra tela alterou o rascunho. Atualize a tela.")
     const row = await tx.storeVersion.findUnique({ where: { version } })
@@ -108,6 +109,7 @@ export async function rollback(who: By, version: number, draftVersion: number) {
     if (state.accepting) { const [problem] = await openProblems(config, tx); check(!problem, problem ?? "") }
     await put(tx, who, config, "Volta à versão " + version)
   })
+  live = undefined
 }
 /** Leaves out what was typed since the last publication. */
 export async function discardDraft(who: By, draftVersion: number) {
