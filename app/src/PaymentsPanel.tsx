@@ -14,7 +14,7 @@ import { Notice } from "./Shell"
 import { permissions } from "./staff"
 import { checkLabel, formRow, ledgerLine, managementPanel, managementRow, modalHeading, summaryClass } from "./styles"
 import { money, sourceLabels, typeLabels } from "./ticketLabels"
-import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal, SelectField } from "./ui"
+import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal, SelectField, Loading } from "./ui"
 
 type Run = (command: PaymentCommand) => Promise<boolean>
 type Editing = { kind: "method"; row?: MethodSettings } | { kind: "terminal"; row?: TerminalSettings } | { kind: "account"; row?: AccountSettings } | { kind: "fees"; row: MethodSettings } | { kind: "copy"; row: MethodSettings }
@@ -267,7 +267,7 @@ export default function PaymentsPanel({ online, refresh }: { online: boolean; re
       return false
     } finally { setBusy(false) }
   }
-  if (!settings) return failed ? <Notice severity="error">Falha ao carregar as formas de pagamento.</Notice> : <p role="status">Carregando formas de pagamento…</p>
+  if (!settings) return failed ? <Notice severity="error">Falha ao carregar as formas de pagamento.</Notice> : <Loading>Carregando formas de pagamento…</Loading>
   const { methods, terminals, accounts, fees, today } = settings
   const disabled = busy || !online || failed
   const open = (next: Editing) => { setError(""); setEditing(next) }

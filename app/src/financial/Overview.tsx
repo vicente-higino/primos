@@ -19,7 +19,7 @@ function Alerts({ list, go }: { list: Alert[]; go: (link: Alert["link"]) => void
 /** The owner's day: what needs an answer first, then money, then the month. */
 export default function Overview() {
   const { open, leave } = useFinance(), { data, failed, problem } = useData<View>("overview"), go = (link: Alert["link"]) => { const target = alertTargets[link]; if (typeof target === "string") leave(target); else open(target.section, target.focus) }
-  return <Loaded data={data} failed={failed} problem={problem}>{v => <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+  return <Loaded what="resumo" data={data} failed={failed} problem={problem}>{v => <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
     {v.alerts.length > 0 && <Alerts list={v.alerts} go={go} />}
     <div className="grid gap-4 min-[761px]:grid-cols-2">
       <Panel title="Dinheiro">{v.funds !== null ? <><strong className={`block text-3xl ${v.funds < 0 ? "text-danger" : ""}`}>{reais(v.funds)}</strong><small>Disponível hoje{v.missingAccounts > 0 && ` · ${v.missingAccounts} sem saldo inicial`}</small></> : v.missingAccounts > 0 && <><p className="mt-0!">Nenhuma conta com saldo inicial.</p><Button onClick={() => open("accounts")}>Informar saldos</Button></>}

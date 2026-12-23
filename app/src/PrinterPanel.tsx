@@ -2,7 +2,7 @@ import { useRef, useState } from "react"
 import { usePolling } from "./usePolling"
 import Button from "@mui/material/Button"
 import { request } from "./api"
-import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
+import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal, Loading } from "./ui"
 import { targetName, printStates, type PrinterConfig, type PrintPanel, type QueueEntry } from "./printing"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow } from "./styles"
@@ -51,7 +51,7 @@ function JobDialog({ job, data, busy, error, close, submit }: {
     {failed ? <Notice severity="error">Não foi possível abrir a via.</Notice> : preview ? <>
       <b>{preview.captured ? "Via virtual capturada" : "Prévia com as configurações atuais"}</b>
       <pre className="my-3 max-h-[38dvh] overflow-auto bg-kitchen p-3 font-mono text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{preview.text}</pre>
-    </> : <p role="status">Abrindo via…</p>}
+    </> : <Loading>Abrindo via…</Loading>}
     {!action ? <div className="grid gap-3">
       {job.status === "failed" && <Button variant="contained" onClick={() => choose("retry")}>{actionNames.retry}</Button>}
       {canMove && <Button onClick={() => choose("redirect")}>{actionNames.redirect}</Button>}
@@ -113,7 +113,7 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
     }
   }
   if (!online) return <Notice severity="warning">Reconecte para consultar as impressoras.</Notice>
-  if (!data) return failed ? <Notice severity="error">Falha ao carregar. Toque em Atualizar painel.</Notice> : <p role="status">Carregando impressoras…</p>
+  if (!data) return failed ? <Notice severity="error">Falha ao carregar. Toque em Atualizar painel.</Notice> : <Loading>Carregando impressoras…</Loading>
   const shared = { data, busy, submit, error, close: () => show() }
   const selected = dialog?.type === "job" ? data.jobs.find(job => job.id === dialog.job.id) ?? dialog.job : undefined
   return <section aria-label="Impressoras e fila" className="grid gap-4">

@@ -6,7 +6,7 @@ import { LiveContext } from "./live"
 import { keepShell, savedView, saveView } from "./savedView"
 import { Notice, type ConnectionState } from "./Shell"
 import StaffLogin from "./StaffLogin"
-import { ScreenCard } from "./ui"
+import { ScreenCard, Loading } from "./ui"
 
 /**
  * Keeps one live connection to the local server for a registered screen and shares its snapshot through useLive().
@@ -108,9 +108,8 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
 
   if (locked) return <StaffLogin />
   if (!live) return <ScreenCard>
-    <div role="status" className="flex flex-wrap items-center gap-3">{connection === "offline" ? error : "Carregando a fila…"}
-      {connection === "offline" && <Button onClick={retry}>Reconectar</Button>}
-    </div>
+    {connection === "offline" ? <div role="status" className="grid justify-items-center gap-3 text-center">{error}<Button onClick={retry}>Reconectar</Button></div>
+      : <Loading>Carregando a fila…</Loading>}
   </ScreenCard>
   return <LiveContext value={live}>
     {outdated && <Notice severity="info" action={<Button onClick={() => location.reload()}>Atualizar tela</Button>}>Primos atualizado para {version}. Salve o que estiver aberto.</Notice>}

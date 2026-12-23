@@ -74,7 +74,7 @@ test("every section fits and keeps touch targets", async ({ page, hasTouch }, in
         for (const item of sections.length ? sections : [""]) {
           const where = `${board} ${area} ${item} ${width}`
           if (item) await tap(item, page.getByRole("navigation", { name: area }))
-          await expect(page.getByText(/^(Consultando…|Carregando…)$/)).toHaveCount(0)
+          await expect(page.getByText(/^(Consultando|Carregando|Calculando|Buscando) .*…$/)).toHaveCount(0)
           if (await page.getByText(/Falha ao consultar|temporariamente indisponível/).count()) problems.push(where + ": falha")
           const found = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             small: [...document.querySelectorAll("main button")].filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height < 44 && !b.closest("table") }).map(b => b.textContent) }))

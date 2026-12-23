@@ -7,7 +7,7 @@ import type { Overview as Report } from "./reports"
 export default function Overview() {
   const { access, open } = useCrm(), { data, failed, problem } = useData<Report>("overview")
   const promotions = access["promotions.view"], results = access["promotions.results"]
-  return <Loaded data={data} failed={failed} problem={problem}>{o => <div className="grid gap-4">
+  return <Loaded what="resumo" data={data} failed={failed} problem={problem}>{o => <div className="grid gap-4">
     <Panel title="Clientes · 30 dias"><div className={figures}>
       <Figure label="Clientes cadastrados" value={o.identified.toLocaleString("pt-BR")} open={() => open("people")} />
       <Figure label="Novos" value={o.newCustomers.toLocaleString("pt-BR")} open={() => open("people", { sort: "recent" })} />

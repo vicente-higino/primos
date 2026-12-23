@@ -80,7 +80,7 @@ export default function Campaigns() {
   const { data, failed, problem } = useData<CampaignRow[]>("campaigns" + (archived ? "?archived=1" : "")), offers = useData<OfferRow[]>("offers?kinds=promotion").data ?? [], only = typeof focus.campaign === "number" ? focus.campaign : undefined
   return <Panel title="Campanhas" action={access["campaigns.manage"] && <Button variant="contained" color="primary" onClick={() => setForm({})}>Nova campanha</Button>}>
     <FilterGroup label="Situação" className="mb-4"><FilterButton pressed={!archived} onClick={() => setArchived(false)}>Atuais</FilterButton><FilterButton pressed={archived} onClick={() => setArchived(true)}>Encerradas</FilterButton></FilterGroup>
-    <Loaded data={data} failed={failed} problem={problem}>{rows => { const shown = only ? [...rows].sort((a, b) => Number(b.id === only) - Number(a.id === only)) : rows
+    <Loaded what="campanhas" data={data} failed={failed} problem={problem}>{rows => { const shown = only ? [...rows].sort((a, b) => Number(b.id === only) - Number(a.id === only)) : rows
       return shown.length ? <div>{shown.map(row => <CampaignCard key={row.id} row={row} offers={offers} edit={() => setForm({ row })} copy={() => setCopy(row)} />)}</div> : <Empty>Nenhuma campanha aqui.</Empty> }}</Loaded>
     {form && <CampaignForm row={form.row} close={() => setForm(undefined)} />}{copy && <CampaignCopy row={copy} close={() => setCopy(undefined)} />}
   </Panel>

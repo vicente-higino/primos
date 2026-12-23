@@ -3,6 +3,7 @@ import { findAddress } from "./api"
 import type { AddressMatch } from "./addresses"
 import type { Area, Point } from "./areas"
 import Button from "@mui/material/Button"
+import { Loading } from "./ui"
 
 const VectorMap = lazy(() => import("./VectorMap"))
 export type MapProps = {
@@ -19,7 +20,7 @@ export type MapProps = {
 }
 
 export function LocalMap(props: MapProps) {
-  return <Suspense fallback={<p role="status">Carregando mapa…</p>}><VectorMap {...props} /></Suspense>
+  return <Suspense fallback={<Loading>Carregando mapa…</Loading>}><VectorMap {...props} /></Suspense>
 }
 
 const option = "block w-full rounded-none border-0 border-b border-solid border-rule px-3.5 py-2.5 text-left text-base font-normal"
@@ -51,7 +52,7 @@ export function Suggestions({ query, number, choose, close, compact = false }: {
       {row.source==="estimate" && <span>Posição estimada</span>}
       {row.source==="order" && <span>Posição de pedido anterior</span>}
     </Button>)}
-    {!results?.length && <p className="w-full border-0 border-b border-solid border-rule px-3.5 py-2.5" role="status">{results === undefined ? "Buscando…" : results === null
+    {results === undefined ? <Loading row>Buscando ruas…</Loading> : !results?.length && <p className="w-full border-0 border-b border-solid border-rule px-3.5 py-2.5" role="status">{results === null
       ? "Busca local indisponível. Informe manualmente." : "Rua não encontrada. Informe manualmente ou marque o mapa."}</p>}
     <Button variant="text" className={`${option} text-ok`} type="button" onClick={close}>Fechar busca</Button>
   </div>

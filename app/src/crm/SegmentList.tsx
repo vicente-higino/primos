@@ -33,7 +33,7 @@ function Members({ segment, close }: { segment: SegmentRow; close: () => void })
   return <Dialog title={segment.name} busy={busy} close={close}>
     <CustomerPicker label="Buscar cliente para incluir" except={data?.rows.map(r => r.id)} choose={r => set([r.id], [])} />
     {error && <p role="alert" className="text-danger">{error}</p>}
-    <Loaded data={data} failed={failed}>{page => <><p role="status">{plural(page.total, "cliente", "clientes")}{page.more && " · mostrando 50"}</p>
+    <Loaded what="clientes da lista" data={data} failed={failed}>{page => <><p role="status">{plural(page.total, "cliente", "clientes")}{page.more && " · mostrando 50"}</p>
       <ul aria-label="Clientes da lista" className="m-0 list-none p-0">{page.rows.map(r => <li key={r.id} className={managementRow}><b>{r.name}</b><Button disabled={blocked} aria-label={"Retirar " + r.name} onClick={() => set([], [r.id])}>Retirar</Button></li>)}</ul></>}</Loaded>
   </Dialog>
 }
@@ -46,7 +46,7 @@ export default function Segments() {
   const save = (s: SegmentRow) => { setBroken(""); void download(`/api/crm/export/customers?format=xlsx&segment=${s.id}`, s.name + ".xlsx").catch(() => setBroken("Não foi possível exportar.")) }
   return <Panel title="Segmentos" action={edit && <Button variant="contained" color="primary" onClick={() => setForm({ name: "", rules: oneRule() })}>Novo segmento</Button>}>
     {(error || broken) && <p role="alert" className="text-danger!">{error || broken}</p>}
-    <Loaded data={data} failed={failed} problem={problem}>{all => {
+    <Loaded what="segmentos" data={data} failed={failed} problem={problem}>{all => {
       const rows = all.filter(s => s.archived === archived)
       return <>{all.some(s => s.archived) && <ChoiceGroup label="Mostrar" className="mb-3" value={archived ? "old" : "live"} change={v => setArchived(v === "old")} options={[["live", "Em uso"], ["old", "Arquivados"]]} />}
         {!rows.length && <Empty>Nenhum segmento.</Empty>}

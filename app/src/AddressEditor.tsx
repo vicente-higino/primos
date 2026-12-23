@@ -5,7 +5,7 @@ import { locate, type DeliveryPlan, type Point } from "./areas"
 import type { DeliveryInput } from "./delivery"
 import { LocalMap, Suggestions } from "./LocalMap"
 import Button from "@mui/material/Button"
-import { Field } from "./ui"
+import { Field, Loading } from "./ui"
 import { summaryClass } from "./styles"
 
 const approximate = "Local aproximado"
@@ -182,7 +182,7 @@ export function AddressEditor({ value, update, plan }: {
       input={{ maxLength: 9, inputMode: "numeric", enterKeyHint: "next" }}
       onChange={e => changeCep(e.target.value)} />}
     {draft.entrances?.map(row => <Button type="button" key={row.label} onClick={()=>select(row)}>Entrada · {row.label}</Button>)}
-    {pending ? <p role="status">Localizando…</p> : review ? <div className="grid gap-2 [overflow-wrap:anywhere]">
+    {pending ? <Loading row>Localizando o endereço…</Loading> : review ? <div className="grid gap-2 [overflow-wrap:anywhere]">
         <p role="status" className="m-0">{review}</p>
         {point && <Button type="button" variant="contained" color="success" disabled={text.trim().length < 3} onClick={confirm}>Confirmar ponto</Button>}
       </div>

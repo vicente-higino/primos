@@ -11,7 +11,7 @@ import { demand } from "./recipes"
 import { normalize } from "./search"
 import { availabilityChoices } from "./styles"
 import { useStations } from "./useStations"
-import { ChoiceGroup, FilterButton, FilterGroup, Modal } from "./ui"
+import { ChoiceGroup, FilterButton, FilterGroup, Modal, Loading, Empty } from "./ui"
 
 type Props = {
   orders: RestaurantOrder[]
@@ -113,7 +113,7 @@ function IngredientsDialog({ orders, station, online, ingredients: { list, setLi
           onClick={() => { setView(key); if (list) setTop(pinnedFor(list, station)) }}>{label}</FilterButton>)}
       </FilterGroup>
       {(showing.length > 6 || search) && <SearchField label="Buscar ingrediente" value={search} update={setSearch} />}
-      {!list && <p className="m-0 text-muted" role="status">{online ? "Carregando ingredientes…" : "Aguarde a conexão para marcar ingredientes."}</p>}
+      {!list && (online ? <Loading>Carregando ingredientes…</Loading> : <Empty>Aguarde a conexão para marcar ingredientes.</Empty>)}
     </div>
     <ul className="m-0 list-none overflow-y-auto px-4 py-2" aria-label="Ingredientes">
       {results.map(({ key, label, amount, entry }) => {

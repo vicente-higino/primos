@@ -10,7 +10,7 @@ import type { Access } from "./permissions"
 import { Notice } from "./Shell"
 import { card } from "./styles"
 import { money, typeLabels } from "./ticketLabels"
-import { ChoiceGroup, Empty, FilterButton, FilterGroup, PageHeading, SelectField } from "./ui"
+import { ChoiceGroup, Empty, FilterButton, FilterGroup, PageHeading, SelectField, Loading } from "./ui"
 
 const endpoint = "/api/ifood"
 const reais = (cents: number) => money(cents / 100)
@@ -110,7 +110,7 @@ function CancelForm({ order, save, disabled, label, close }: Omit<CardProps, "ac
   return <div className="grid gap-3 border-t border-rule pt-3">
     {error && <p role="alert" className="text-danger">{error}</p>}
     {error && <Button onClick={() => setAttempt(n => n + 1)}>Tentar novamente</Button>}
-    {!reasons && !error && <p role="status">Carregando motivos…</p>}
+    {!reasons && !error && <Loading row>Carregando motivos…</Loading>}
     {reasons && <ChoiceGroup label="Motivo" value={code} change={setCode} disabled={disabled} options={reasons.map(r => [r.code, r.label] as const)} />}
     <div className="flex flex-wrap justify-between gap-3">
       <Button onClick={close}>Voltar</Button>
@@ -277,7 +277,7 @@ export default function IfoodBoard({ access, menu }: { access: Access; menu: Men
     {error && <Notice severity="error" action={<Button onClick={() => reload(n => n + 1)}>Atualizar</Button>}>{error}</Notice>}
     {failure && <Notice severity="error" role="alert">{failure}</Notice>}
     {inbox && !inbox.online && <Notice severity="warning">Sem conexão com o iFood. As atualizações serão enviadas quando ela voltar.</Notice>}
-    {!inbox ? !error && <p role="status">Carregando pedidos…</p> : <>
+    {!inbox ? !error && <Loading page>Carregando pedidos…</Loading> : <>
       {disputes.length > 0 && <div className={grid + " mb-6"}>{disputes.map(({ order, dispute }) =>
         <Dispute key={dispute.id} order={order} dispute={dispute} access={access} disabled={disabled} save={save} />)}</div>}
       {waiting.length ? <div className={grid}>{waiting.map(order => <Waiting key={order.id + ":" + order.revision} order={order} menu={menu} links={inbox.links} access={access} disabled={disabled} save={save} />)}</div>

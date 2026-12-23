@@ -11,7 +11,7 @@ import StockCosts from "./StockCosts"
 import BuySoon from "./BuySoon"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Empty, FilterButton, FilterGroup, PageHeading, SelectField } from "./ui"
+import { Empty, FilterButton, FilterGroup, PageHeading, SelectField, Loading } from "./ui"
 import { Notice } from "./Shell"
 import { actionLine, formRow, metrics } from "./styles"
 
@@ -60,7 +60,7 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
     return ()=>controller.abort()
   },[online,menu.stockVersion,url,retry])
   if (error) return <Notice severity="error" action={<Button onClick={()=>setRetry(retry+1)}>Tentar novamente</Button>}>{error}</Notice>
-  if (!data) return <p role="status">{online?"Carregando estoque…":"Aguarde a conexão."}</p>
+  if (!data) return online ? <Loading page>Carregando estoque…</Loading> : <Empty>Aguarde a conexão.</Empty>
   const {items,suppliers,purchases,movements} = data
   const stale = !online || (menu.stockVersion ?? 0) > data.version
   function open(operation:Operation) {
@@ -161,7 +161,7 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
           {Object.entries(movementLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
         </SelectField>
       </div>
-      {loadedUrl!==url && <p role="status">Buscando movimentações…</p>}
+      {loadedUrl!==url && <Loading>Buscando movimentações…</Loading>}
       {loadedUrl===url && !movements.length && <p>Nenhuma movimentação encontrada.</p>}
       {loadedUrl===url && movements.map(m=>{
         const item=items.find(i=>i.id===m.ingredientId)

@@ -152,6 +152,18 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p role="status" className="col-span-full py-12 text-center">{children}</p>
 }
 
+/**
+ * Something being fetched: a turning wheel, centred, with a short line that says what.
+ * `page` centres it in an empty screen. `row` keeps it on one line, for forms, lists and data that stays while it reloads.
+ */
+export function Loading({ children, page, row, className = "" }: { children: ReactNode; page?: boolean; row?: boolean; className?: string }) {
+  // It appears after a moment, so a quick answer from the local server does not flash.
+  return <div role="status" className={`col-span-full flex w-full animate-[loading-in_.2s_.15s_both] items-center justify-center gap-3 text-center text-muted ${row ? "py-2" : "flex-col py-10"} ${page ? "min-h-[55dvh]" : ""} ${className}`}>
+    <span aria-hidden="true" className={`shrink-0 animate-spin rounded-full border-solid border-rule border-t-accent motion-reduce:[animation-duration:3s] ${row ? "size-5 border-[3px]" : "size-10 border-4"}`} />
+    <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+  </div>
+}
+
 type ModalProps = Omit<DialogHTMLAttributes<HTMLDialogElement>, "ref" | "className" | "open"> & {
   /** card: centred and padded. workspace: full screen. panel: no padding, for dialogs with their own header and footer. */
   variant?: "card" | "workspace" | "panel"

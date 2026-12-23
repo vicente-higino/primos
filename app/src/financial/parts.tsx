@@ -4,10 +4,11 @@ import Typography from "@mui/material/Typography"
 import { cents } from "../cash"
 import { dateLabel } from "../finance"
 import { addDays } from "../payments"
+import { useLive } from "../live"
 import { Notice } from "../Shell"
 import { ledgerLine, managementPanel, modalHeading, rowActions, summaryClass } from "../styles"
 import { money } from "../ticketLabels"
-import { ChoiceGroup, CloseButton, Field, Modal, SelectField } from "../ui"
+import { ChoiceGroup, CloseButton, Empty, Field, Modal, SelectField, Loading } from "../ui"
 import { useFinance } from "./context"
 import { addMonths, drawerAccount, monthEnd, monthStart, type Category } from "./model"
 import type { FlowDay, ResultGaps } from "./reports"
@@ -36,9 +37,10 @@ export function Line({ label, value, strong, tone = "" }: { label: ReactNode; va
   return <div className={`${ledgerLine} ${tone}`}><span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>{strong ? <strong className="whitespace-nowrap">{value}</strong> : <b className="whitespace-nowrap">{value}</b>}</div>
 }
 /** Loading, refused and empty, the same way everywhere. */
-export function Loaded<T>({ data, failed, problem, children }: { data: T | undefined; failed: boolean; problem?: string; children: (data: T) => ReactNode }) {
+export function Loaded<T>({ what = "dados", data, failed, problem, children }: { /** Named while it loads: "Carregando contas…". */ what?: string; data: T | undefined; failed: boolean; problem?: string; children: (data: T) => ReactNode }) {
+  const { online } = useLive()
   if (failed && !data) return <Notice severity="error">{problem || "Falha ao consultar. Confira a conexão e toque em Atualizar."}</Notice>
-  if (!data) return <p role="status">Consultando…</p>
+  if (!data) return !online ? <Empty>Aguarde a conexão.</Empty> : <Loading>Carregando {what}…</Loading>
   return <>{failed && <Notice severity="error">{problem || "Falha ao atualizar. Os dados podem estar desatualizados."}</Notice>}{children(data)}</>
 }
 

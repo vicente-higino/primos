@@ -11,7 +11,7 @@ import { menuLabel, money, typeLabels } from "./ticketLabels"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { Field, Modal } from "./ui"
+import { Field, Modal, Loading } from "./ui"
 import { SavedAddresses } from "./CustomerLink"
 import { actionLine, checkLabel, summaryClass } from "./styles"
 
@@ -135,7 +135,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
         {!current.addresses.length && <p>Nenhum endereço salvo.</p>}
         {credit && <details><summary className={summaryClass}>Fiado</summary><CreditDetails key={current.id} customerId={current.id!} name={current.name} /></details>}
         <h3 className="m-0">Pedidos anteriores{loaded?.id === current.id && ` (${history.length === 30 ? "últimos 30" : history.length})`}</h3>
-        {loaded?.id !== current.id ? <p role="status">Carregando pedidos…</p> : !history.length && <p>Nenhum pedido vinculado.</p>}
+        {loaded?.id !== current.id ? <Loading row>Carregando pedidos…</Loading> : !history.length && <p>Nenhum pedido vinculado.</p>}
         {history.map(o => <div key={o.id} className="flex flex-wrap items-start justify-between gap-x-3 border-0 border-t border-solid border-rule pt-3">
           <details className="min-w-0 flex-[1_1_220px]">
           <summary className={summaryClass}>#{o.number} · {new Date(o.createdAt).toLocaleDateString("pt-BR")} · {money(o.total)} · {o.canceled ? "Cancelado" : o.status === "completed" ? "Concluído" : "Em aberto"}
@@ -155,7 +155,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
             {offset > 0 && <Button type="button" onClick={() => search(query,offset-20)}>Anteriores</Button>}
             {result.more && <Button type="button" onClick={() => search(query,offset+20)}>Próximos</Button>}
           </div>
-        </> : online && !error && <p role="status">Buscando…</p>}
+        </> : online && !error && <Loading>Buscando clientes…</Loading>}
         {error && <Button type="button" onClick={() => search(query)}>Tentar novamente</Button>}
       </>}
     </div>

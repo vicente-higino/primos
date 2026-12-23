@@ -98,7 +98,7 @@ test("every section opens, fits and keeps touch targets at phone, tablet, landsc
       await tap(area(page, name))
       for (const item of sections.length ? sections : [""]) {
         if (item) await tap(section(page, name, item))
-        await expect(page.getByText("Consultando…")).toHaveCount(0)
+        await expect(page.getByText(/^(Consultando|Carregando|Calculando|Buscando) .*…$/)).toHaveCount(0)
         await expect(page.getByText(/Falha ao consultar/), name + " " + item).toHaveCount(0)
         await fits(page, `${name} ${item} ${width}`)
         const small = await page.locator("main button:visible").evaluateAll(list => list.filter(b => !b.closest("table, [role=region] details") && b.getBoundingClientRect().height < 40).map(b => b.textContent))

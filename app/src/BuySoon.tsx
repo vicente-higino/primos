@@ -7,7 +7,7 @@ import { useLive } from "./live"
 import { Notice } from "./Shell"
 import type { StockItem } from "./stock"
 import { card, ledgerLine, metrics, summaryClass } from "./styles"
-import { ChoiceGroup, Empty, FilterButton, FilterGroup } from "./ui"
+import { ChoiceGroup, Empty, FilterButton, FilterGroup, Loading } from "./ui"
 import { usePolling } from "./usePolling"
 
 const dayMonth = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit" })
@@ -93,7 +93,7 @@ export default function BuySoon({ version, stale, canBuy, items, buy, count }: P
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   if (!data) return failed ? <Notice severity="error" action={<Button onClick={() => setRetry(n => n + 1)}>Tentar novamente</Button>}>Não foi possível calcular a previsão.</Notice>
-    : <p role="status">{online ? "Calculando previsão…" : "Aguarde a conexão."}</p>
+    : online ? <Loading page>Calculando previsão…</Loading> : <Empty>Aguarde a conexão.</Empty>
   const { today } = data
   const lists = { soon: buySoon(data.items), unknown: withoutForecast(data.items), all: data.items }
   const list = lists[filter]

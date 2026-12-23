@@ -25,7 +25,7 @@ export default function Profile({ id, tab, setTab, back, show }: { id: number; t
   const tabs: [Tab, string][] = [["summary", "Resumo"], ["history", "Histórico"], ["habits", "Hábitos"], ["addresses", "Endereços"], ["consent", "Permissões"], ...(access["customers.consent"] ? [["data", "Dados"] as [Tab, string]] : [])]
   return <div className="grid gap-4">
     <Button className="justify-self-start" onClick={back}>Voltar à lista</Button>
-    <Loaded data={data} failed={failed} problem={problem || "Cliente não encontrado."}>{p => <>
+    <Loaded what="cliente" data={data} failed={failed} problem={problem || "Cliente não encontrado."}>{p => <>
       <div className="flex flex-wrap items-center gap-3"><h2 className="m-0 text-[1.6rem] font-bold">{p.name}</h2>{p.preferredName && <span>“{p.preferredName}”</span>}<Tags ids={p.tagIds} tags={lists.tags} /></div>
       {p.status !== "active" && <Notice severity={p.status === "restricted" ? "error" : "info"}>{customerStatuses[p.status]}</Notice>}
       {p.mergedInto !== null && <Notice severity="info" action={<Button onClick={() => show(p.mergedInto!)}>Abrir cadastro</Button>}>Unido a outro cadastro.</Notice>}
@@ -139,7 +139,7 @@ function Ranking({ title, rows, name = v => v }: { title: string; rows: Counted[
 }
 function Habits({ id }: { id: number }) {
   const { access } = useCrm(), { data, failed, problem } = useData<CustomerStats>(`customers/${id}/stats`)
-  return <Loaded data={data} failed={failed} problem={problem}>{s => !s.orders ? <Panel><Empty>Nenhuma compra finalizada{s.canceled > 0 && ` · ${plural(s.canceled, "pedido cancelado", "pedidos cancelados")}`}.</Empty></Panel> : <div className="grid gap-4">
+  return <Loaded what="compras" data={data} failed={failed} problem={problem}>{s => !s.orders ? <Panel><Empty>Nenhuma compra finalizada{s.canceled > 0 && ` · ${plural(s.canceled, "pedido cancelado", "pedidos cancelados")}`}.</Empty></Panel> : <div className="grid gap-4">
     <Panel title="Compras"><div className={figures}>
       <Figure label="Compras finalizadas" value={s.orders} detail={s.canceled > 0 && plural(s.canceled, "cancelada", "canceladas")} />
       <Figure label="Última compra" value={dayOrNone(s.lastOn)} detail={s.daysSince !== null && `há ${plural(s.daysSince, "dia", "dias")}`} />
@@ -218,7 +218,7 @@ function DataTab({ profile: p, back }: { profile: ProfileData; back: () => void 
 }
 function Anonymize({ profile: p, close, done }: { profile: ProfileData; close: () => void; done: () => void }) {
   const { data, failed } = useData<{ problems: string[]; orders: number }>(`customers/${p.id}/anonymize`), { busy, blocked, error, send } = useCommand(), [reason, setReason] = useState(""), [word, setWord] = useState("")
-  return <Dialog title="Anonimizar cliente" busy={busy} close={close}><Loaded data={data} failed={failed}>{c => c.problems.length ? <Notice severity="warning">{c.problems.join(" ")}</Notice> : <form className="grid gap-4" onSubmit={e => { e.preventDefault(); void send("anonymize", { customerId: p.id, version: p.version, reason }, done, "Cliente anonimizado.") }}>
+  return <Dialog title="Anonimizar cliente" busy={busy} close={close}><Loaded what="cadastro" data={data} failed={failed}>{c => c.problems.length ? <Notice severity="warning">{c.problems.join(" ")}</Notice> : <form className="grid gap-4" onSubmit={e => { e.preventDefault(); void send("anonymize", { customerId: p.id, version: p.version, reason }, done, "Cliente anonimizado.") }}>
     <Notice severity="warning">Não pode ser desfeito. Nome, telefones, endereços, observações e saldos saem do cadastro e de {plural(c.orders, "pedido", "pedidos")}. Valores, datas e itens ficam. Cópias de segurança antigas ainda têm os dados.</Notice>
     <Field label="Pedido ou motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
     <Field label="Digite ANONIMIZAR" required value={word} input={{ maxLength: 12, autoComplete: "off" }} onChange={e => setWord(e.target.value)} />

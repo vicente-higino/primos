@@ -4,7 +4,7 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { ApiError, clearDeviceToken, createFirstManager, dataRestored, login, needsSetup } from "./api"
 import { waitingSteps } from "./outbox"
-import { Brand, Field, ScreenCard } from "./ui"
+import { Brand, Field, ScreenCard, Loading } from "./ui"
 
 /** Staff sign-in. On first run, while no account exists, it creates the manager and signs in. */
 export default function StaffLogin() {
@@ -49,7 +49,7 @@ export default function StaffLogin() {
       setBusy(false)
     }
   }
-  if (setup === undefined) return <ScreenCard header={<Brand />}><p role="status">Carregando acesso…</p></ScreenCard>
+  if (setup === undefined) return <ScreenCard header={<Brand />}><Loading>Carregando acesso…</Loading></ScreenCard>
   const password = { autoCapitalize: "none", spellCheck: false, minLength: setup ? 8 : undefined, maxLength: 128 }
   return <ScreenCard header={<Brand />}>
     <Typography variant="h1">{setup ? "Criar conta de gerente" : "Entrar no turno"}</Typography>

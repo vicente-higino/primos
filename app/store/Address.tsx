@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react"
 import type { Place } from "../src/store/model.ts"
 import { api, ApiError } from "./api.ts"
-import { Entry } from "./parts.tsx"
+import { Entry, Loading } from "./parts.tsx"
 import { money } from "./store.ts"
 
 const PinMap = lazy(() => import("./PinMap.tsx"))
@@ -47,7 +47,7 @@ export default function Address({ place, change, wrong }: { place: Place; change
     <div className="pair">{field("cep", "CEP (opcional)", { inputMode: "numeric", autoComplete: "postal-code", maxLength: 9, onChange: e => { const d = e.target.value.replace(/\D/g, "").slice(0, 8); change({ cep: d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d }) } })}{field("reference", "Ponto de referência", { maxLength: 80 })}</div>
     {field("instructions", "Instruções para a entrega", { maxLength: 80, placeholder: "interfone, portaria" })}
     {note && <p role="status" className="notice warn">{note}</p>}
-    {(map || !!wrong("point")) && <Suspense fallback={<p role="status">Abrindo o mapa…</p>}><PinMap point={place.point} start={start} pick={p => void locate(p, false)} /></Suspense>}
+    {(map || !!wrong("point")) && <Suspense fallback={<Loading>Abrindo o mapa…</Loading>}><PinMap point={place.point} start={start} pick={p => void locate(p, false)} /></Suspense>}
     {!map && <button type="button" className="plain" onClick={() => setMap(true)}>{place.point ? "Conferir no mapa" : "Marcar no mapa"}</button>}
     {wrong("point") && <p role="alert" className="bad">{wrong("point")}</p>}
     {cover && (("problem" in cover) ? <p className="notice bad" role="alert">{cover.problem}</p> : <p className="notice ok" role="status">Entregamos aí{cover.name && ` · ${cover.name}`} · {cover.feeCents ? "taxa " + money(cover.feeCents) : "sem taxa"}{cover.minimumCents > 0 && ` · mínimo ${money(cover.minimumCents)}`}</p>)}

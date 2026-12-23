@@ -8,7 +8,7 @@ import { DataTable, Line, Panel } from "../financial/parts"
 import { useLive } from "../live"
 import { Notice } from "../Shell"
 import { checkLabel, formRow, rowActions, summaryClass } from "../styles"
-import { ChoiceGroup, SelectField } from "../ui"
+import { ChoiceGroup, SelectField, Loading } from "../ui"
 import { query, useCrm } from "./context"
 import { plural } from "./customerParts"
 import { channelList, channels, type Channel } from "./model"
@@ -42,7 +42,7 @@ function Import() {
   }
   return <Panel title="Importar clientes" action={<FileButton accept=".csv,.xlsx" disabled={busy || !online} pick={book => { setFile(book); setPreview(undefined); void send(book, null, fill) }}>{preview ? "Escolher outra planilha" : "Escolher planilha"}</FileButton>}>
     {error && <p role="alert" className="text-danger!">{error}</p>}
-    {busy && <p role="status">Lendo a planilha…</p>}
+    {busy && <Loading row>Lendo a planilha…</Loading>}
     {preview && file && <div className="grid gap-4" aria-busy={busy}>
       <b>{file.name} · {plural(preview.rows, "linha", "linhas")}</b>
       {!done && <fieldset disabled={busy} className="m-0 grid min-w-0 gap-3 border-0 p-0"><legend className="mb-2 font-semibold">Colunas</legend><div className={formRow}>{names.map(([field, label]) => <SelectField key={field} label={label} required={field === "name" || field === "phone"} value={preview.map[field] === undefined ? "" : String(preview.map[field])} onChange={e => setColumn(field, String(e.target.value))}>

@@ -82,7 +82,7 @@ export default function Programs() {
   }
   return <div className="grid gap-4">
     <FilterGroup label="Situação"><FilterButton pressed={!archived} onClick={() => setArchived(false)}>Em uso</FilterButton><FilterButton pressed={archived} onClick={() => setArchived(true)}>Arquivados</FilterButton></FilterGroup>
-    <Loaded data={data} failed={failed} problem={problem}>{all => <>{order.map(kind => panel(kind, all.filter(r => r.kind === kind)))}{archived && !all.length && <Empty>Nada arquivado.</Empty>}</>}</Loaded>
+    <Loaded what="programas" data={data} failed={failed} problem={problem}>{all => <>{order.map(kind => panel(kind, all.filter(r => r.kind === kind)))}{archived && !all.length && <Empty>Nada arquivado.</Empty>}</>}</Loaded>
     {editing && <ProgramForm start={editing} close={() => setEditing(undefined)} />}
     {history && <HistoryDialog row={history} close={() => setHistory(undefined)} />}
   </div>

@@ -8,7 +8,7 @@ import AreaOutline from "./AreaOutline"
 import { areaColor, edgeAt } from "./mapView"
 import Button from "@mui/material/Button"
 import OutlinedInput from "@mui/material/OutlinedInput"
-import { Field } from "./ui"
+import { Field, Loading } from "./ui"
 import { formRow, summaryClass } from "./styles"
 
 const svgText = "pointer-events-none font-['Segoe_UI',Arial,sans-serif] text-[12px] [dominant-baseline:central] [text-anchor:middle]"
@@ -24,10 +24,12 @@ function frame(map: Map, points: Point[]) {
   else map.fitBounds(points.reduce((b,p) => b.extend(p), new LngLatBounds()), { padding: 38, duration: 0, maxZoom: 18 })
 }
 
+const loadingMap = "Carregando mapa…"
+
 export default function VectorMap({ areas, points, mark, mode = "pin", editor, tools, stops = [], controls = true }: MapProps) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<Map>()
-  const [notice, setNotice] = useState("Carregando mapa…")
+  const [notice, setNotice] = useState(loadingMap)
   const [street, setStreet] = useState("")
   const [lat, setLat] = useState("")
   const [lng, setLng] = useState("")
@@ -128,7 +130,7 @@ export default function VectorMap({ areas, points, mark, mode = "pin", editor, t
             {stop.label.split(" ")[0]}</span>
         </button>
       })}
-      {notice && <p className="pointer-events-none absolute top-1.5 z-[2] mx-1.5 rounded bg-[#ffffffed] px-2.5 py-1.5 text-[.9rem]" role="status">{notice}</p>}
+      {notice === loadingMap ? <Loading className="pointer-events-none absolute inset-0 z-[2] bg-[#e7ece9]">{notice}</Loading> : notice && <p className="pointer-events-none absolute top-1.5 z-[2] mx-1.5 rounded bg-[#ffffffed] px-2.5 py-1.5 text-[.9rem]" role="status">{notice}</p>}
       <small className="absolute right-0 bottom-0 z-[2] bg-[#ffffffec] px-1.5 py-[3px] text-[11px] text-[#30454b]">© <a className="text-inherit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · ODbL</small>
     </div>
     {tools}

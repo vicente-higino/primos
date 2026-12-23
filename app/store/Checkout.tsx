@@ -9,7 +9,7 @@ import { agree, changesIn, FreeDelivery, stripped, Totals } from "./Cart.tsx"
 import { choiceLines } from "./describe.ts"
 import { KindSwitch } from "./Home.tsx"
 import { addKnown, emptyCart, loadContent, loadPerson, loadSending, saveContent, savePerson, saveSending } from "./keep.ts"
-import { Choice, Entry, Link, Notice, Top } from "./parts.tsx"
+import { Choice, Entry, Link, Loading, Notice, Top } from "./parts.tsx"
 import { go } from "./route.ts"
 import { minutesText, money, newId, newToken, phoneText, useStore } from "./store.ts"
 import { useCheck } from "./useCheck.ts"
@@ -77,7 +77,7 @@ export default function Checkout() {
   const unknown = kind === "delivery" && !check?.area, minutes = unknown ? undefined : check?.minutes
 
   if (phase !== "editing") { const sending = loadSending(), content = loadContent()
-    return <><Top title="Enviando o pedido" fallback="/carrinho" /><main className="center" aria-live="assertive">{phase === "sending" ? <><div className="spin" aria-hidden="true" /><p>Falando com o restaurante…</p></> : <>
+    return <><Top title="Enviando o pedido" fallback="/carrinho" /><main className="center" aria-live="assertive">{phase === "sending" ? <Loading>Enviando o pedido ao restaurante…</Loading> : <>
       <h2>Não sabemos se o pedido chegou</h2><p>{message || "A conexão caiu antes da resposta. Confira antes de fazer outro pedido."}</p>
       {sending && <button type="button" className="button primary" onClick={() => void find(sending.token, sending.id)}>Verificar agora</button>}
       {content && sending?.id === content.id && message.startsWith("O restaurante não recebeu") && <button type="button" className="button" onClick={() => void deliver(content)}>Enviar de novo</button>}

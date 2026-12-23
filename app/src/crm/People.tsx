@@ -54,7 +54,7 @@ export default function People() {
       </div></details>
       <ChoiceGroup label="Ordem" value={sort} change={from(setSort)} options={[["name", "Nome"], ["recent", "Compra mais recente"], ...(money ? [["spent", "Maior gasto"] as const] : [])]} />
     </div>
-    <div className="mt-4"><Loaded data={data} failed={failed} problem={problem}>{page => <>
+    <div className="mt-4"><Loaded what="clientes" data={data} failed={failed} problem={problem}>{page => <>
       <p role="status">{plural(page.total, "cliente", "clientes")}</p>
       {page.rows.length ? <DataTable label="Clientes" open={id => show(Number(id))} columns={[{ title: "Cliente" }, { title: "Telefone" }, { title: "Etiquetas" }, { title: "Compras", end: true }, ...(money ? [{ title: "Gasto", end: true }] : []), { title: "Última compra", end: true }]}
         rows={page.rows.map(r => ({ key: r.id, cells: [r.name + (r.status === "active" ? "" : " · " + customerStatuses[r.status]), phoneText(r.phone), <Tags key="t" ids={r.tags} tags={lists.tags} />, r.purchases, ...(money ? [reais(r.spentCents ?? 0)] : []), dayOrNone(r.lastOn, "Nunca")] }))} /> : <Empty>Nenhum cliente encontrado.</Empty>}

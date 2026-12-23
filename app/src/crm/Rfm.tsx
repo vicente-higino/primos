@@ -9,7 +9,7 @@ import { rfmGroups, type RfmGroup, type RfmReport } from "./reports"
 const shownRows = 100
 export default function Rfm() {
   const { open } = useCrm(), { data, failed, problem } = useData<RfmReport>("rfm"), [group, setGroup] = useState<RfmGroup>()
-  return <Panel title="Grupos de clientes"><Loaded data={data} failed={failed} problem={problem}>{r => {
+  return <Panel title="Grupos de clientes"><Loaded what="grupos" data={data} failed={failed} problem={problem}>{r => {
     if (!r.enough) return <Empty>Poucos dados: {plural(r.customers, "cliente com compra", "clientes com compra")} de {r.limits.minimum} necessários.</Empty>
     const rows = r.rows.filter(x => !group || x.group === group)
     return <>

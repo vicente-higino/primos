@@ -4,7 +4,7 @@ import { api, ApiError } from "./api.ts"
 import Address, { emptyPlace } from "./Address.tsx"
 import EmailCode from "./EmailCode.tsx"
 import { forgetKnown, loadCode, loadKnown, saveCode } from "./keep.ts"
-import { Link, Notice, Top } from "./parts.tsx"
+import { Link, Loading, Notice, Top } from "./parts.tsx"
 import { go } from "./route.ts"
 import { money, phoneText, useStore } from "./store.ts"
 import { useRepeat } from "./Track.tsx"
@@ -35,7 +35,7 @@ export default function Account() {
   const save = (change: Partial<StoreAccountView>, message = "Salvo") => run(async () => setAccount(await api("account/save", change)), message)
   const again = (o: PastOrder) => { const { notes: found, added } = repeat(o.lines, new Map(o.lines.map(l => [l.productId, { name: "Um produto" }]))); if (added && !found.length) go("/carrinho"); else setNotes(found) }
   const here = known.length > 0 && <section><h2>Pedidos neste aparelho</h2><ul className="orders">{known.map(k => <li key={k.token}><Link to={"/pedido#" + k.token}><b>{k.code}</b><span>{new Date(k.at).toLocaleDateString("pt-BR")}</span></Link></li>)}</ul><button type="button" className="plain" onClick={() => { forgetKnown(); say("Lista apagada deste aparelho"); go("/conta", true) }}>Apagar desta lista</button></section>
-  if (account === undefined) return <><Top title="Minha conta" /><main className="center"><div className="spin" role="status" aria-label="Carregando" /></main></>
+  if (account === undefined) return <><Top title="Minha conta" /><main className="center"><Loading>Carregando sua conta…</Loading></main></>
   if (!account) return <><Top title="Minha conta" /><main>
     {error && <Notice tone="bad">{error}</Notice>}
     {mailing && mail ? <section><h2>{creating ? "Criar conta" : "Entrar com e-mail"}</h2><EmailCode name={name} phone={phone} close={back} done={async () => { await entered(); say("Você entrou na sua conta") }} /></section>

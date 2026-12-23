@@ -14,6 +14,10 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Loading states, after 0.9.2
+
+Built 2026-12-23 (owner request). Every screen, panel and dialog that waits for data now shows a turning wheel, centred, over a short line that says what is loading, instead of plain text at the left. Staff screens use `Loading` in `app/src/ui.tsx` and the online store `Loading` in `app/store/parts.tsx`, which also shows while the store's page itself downloads. It appears after 0.15 seconds, so quick answers do not flash. Without a connection, screens say **Aguarde a conexão** with no wheel. **Mesas** and the photo picker of **Loja online** used to look empty while loading. `loading.spec.ts` in the live and store suites holds the answers and checks the wheel at desktop and phone sizes. Known: when both sizes of the store suite share a database, the phone photo test in `staff.spec.ts` finds the photo left by the desktop one and fails. It passes alone. A step taken in the first moment after the app opened, such as an address typed with another view, could be missed: `navigation.ts` now listens before the screen is painted.
+
 ## Portuguese everywhere, in 0.9.2
 
 Built 2026-12-23 (owner request). A passkey refused by the browser showed its English message in the online store. Browser and library messages are now replaced in **Minha conta**, in every staff screen when the connection is lost, and on both maps. The remaining English answers of the API and the two demo customer names were translated. Text drawn by the browser or Windows itself (the passkey window, required-field balloons, file and date pickers) follows the language of the device.
