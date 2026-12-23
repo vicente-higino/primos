@@ -68,7 +68,7 @@ export const sections: Record<string, { needs: Permission; keys: (keyof StoreCon
   hours: { needs: "store.hours", label: "Horários", keys: ["hours", "pickupHours", "special", "cutoffMinutes", "schedule"] },
   products: { needs: "store.products", label: "Produtos", keys: ["categories", "products", "recommend"] },
   delivery: { needs: "store.delivery", label: "Entrega", keys: ["areas", "minimumCents"] },
-  sales: { needs: "store.sales", label: "Pedidos e pagamento", keys: ["kinds", "payments", "acceptance", "limits", "prepMinutes"] },
+  sales: { needs: "store.sales", label: "Pedidos e pagamento", keys: ["kinds", "payments", "acceptance", "limits", "prepMinutes", "keepDays"] },
 }
 
 export async function saveDraft(who: By, section: string, values: Partial<StoreConfig>, draftVersion: number) {
@@ -155,4 +155,11 @@ export async function setManual(who: By, until: Date | null) {
     await tx.storeState.update({ where: { id: 1 }, data: { manualUntil: until, revision: { increment: 1 } } })
     await record(tx, who, until ? "Aceite automático pausado" : "Aceite automático retomado", "")
   })
+}
+
+let live: { at: number; value: Promise<Published | null> } | undefined
+/** The published configuration for pages, photos and counters, read at most once a second. Orders always read it again. */
+export function liveConfig() {
+  if (!live || Date.now() - live.at > 1_000) { const value = readState().then(state => publishedConfig(state)); value.catch(() => { live = undefined }); live = { at: Date.now(), value } }
+  return live.value
 }

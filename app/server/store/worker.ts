@@ -1,6 +1,9 @@
 import { db } from "../db.ts"
 import { release } from "../ifood/intake.ts"
 import { ordersChanged } from "../live.ts"
+import { defaultConfig } from "../../src/store/config.ts"
+import { forgetOld } from "./personal.ts"
+import { liveConfig } from "./state.ts"
 import { startStoreDoor } from "./door.ts"
 import { expireDue, machine } from "./orders.ts"
 
@@ -15,7 +18,15 @@ async function resume(now = new Date()) {
   const { count } = await db.storeState.updateMany({ where: { pausedUntil: { lte: now } }, data: { pause: null, pausedUntil: null, revision: { increment: 1 } } })
   return count > 0
 }
+let forgotten = 0
+/** Once an hour is often enough for a rule counted in days. */
+async function forget(now: Date) {
+  if (+now - forgotten < 3_600_000) return
+  forgotten = +now
+  await forgetOld((await liveConfig())?.config.keepDays ?? defaultConfig.keepDays, now)
+}
 export async function storeStep(now = new Date()) {
+  await forget(now)
   const results = [await expireDue(now), await releaseBooked(now), await resume(now)]
   return results.some(Boolean)
 }

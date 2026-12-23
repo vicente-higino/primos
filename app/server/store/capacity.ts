@@ -12,7 +12,7 @@ export async function busyNow(tx: Tx | typeof db, { limits }: StoreConfig, at: n
   if (!limits.active && !limits.perInterval && !limits.deliveryPerInterval && !limits.pickupPerInterval) return { delivery: false, pickup: false, table: false }
   const since = new Date(at - limits.interval * 60_000)
   const [counts] = await tx.$queryRaw<Counts[]>`SELECT
-      count(*) FILTER (WHERE (o.state = 'submitted' OR l.status <> 'completed') AND l."heldUntil" IS NULL)::int AS active,
+      count(*) FILTER (WHERE CASE WHEN o.state = 'submitted' THEN o.slot IS NULL ELSE l.status <> 'completed' AND l."heldUntil" IS NULL END)::int AS active,
       count(*) FILTER (WHERE o."createdAt" >= ${since} AND o.slot IS NULL)::int AS recent,
       count(*) FILTER (WHERE o."createdAt" >= ${since} AND o.slot IS NULL AND o."orderType" = 'Delivery')::int AS delivery,
       count(*) FILTER (WHERE o."createdAt" >= ${since} AND o.slot IS NULL AND o."orderType" = 'Pickup')::int AS pickup

@@ -3,7 +3,7 @@ import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthe
 import type { Prisma } from "../../generated/prisma/client.ts"
 import { phoneKey } from "../../src/customers.ts"
 import { codeLetters, type Favorite, type StoreAccountView } from "../../src/store/model.ts"
-import { rootOf } from "../crm/common.ts"
+import { family, rootOf } from "../crm/common.ts"
 import { db } from "../db.ts"
 import { benefitsOf } from "./benefits.ts"
 import { check, digest, record, StoreError, type By } from "./state.ts"
@@ -141,24 +141,25 @@ export async function useLinkCode(accountId: number, typed: string) {
     const used = await tx.storeLinkCode.updateMany({ where: { hash, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } })
     if (!used.count) throw new StoreError("Código inválido ou vencido. Peça outro no balcão.", "code")
     const { customerId } = await tx.storeLinkCode.findUniqueOrThrow({ where: { hash } })
-    const before = await tx.storeAccount.findUnique({ where: { customerId } })
-    if (before && before.id !== accountId) {
+    const root = (await rootOf(tx, customerId))!
+    // Also an account tied to a profile joined to this one.
+    for (const before of await tx.storeAccount.findMany({ where: { customerId: { in: await family(tx, root) }, id: { not: accountId } } })) {
       const mine = await tx.storeAccount.findUniqueOrThrow({ where: { id: accountId } }), keep = (a: unknown, b: unknown) => ((a as unknown[]).length ? a : b) as Prisma.InputJsonValue
       await tx.storeSession.deleteMany({ where: { accountId: before.id } })
       await tx.onlineOrder.updateMany({ where: { accountId: before.id }, data: { accountId } })
       await tx.storeAccount.delete({ where: { id: before.id } })
       await tx.storeAccount.update({ where: { id: accountId }, data: { addresses: keep(mine.addresses, before.addresses), favorites: keep(mine.favorites, before.favorites) } })
     }
-    await tx.storeAccount.update({ where: { id: accountId }, data: { customerId } })
+    await tx.storeAccount.update({ where: { id: accountId }, data: { customerId: root } })
   })
 }
 /** Staff cut an account off, as when a phone was lost. */
 export async function unlink(who: By, customerId: number) {
   await db.$transaction(async tx => {
-    const account = await tx.storeAccount.findUnique({ where: { customerId } })
-    check(account, "Este cliente não tem conta vinculada.")
-    await tx.storeSession.deleteMany({ where: { accountId: account.id } })
-    await tx.storeAccount.update({ where: { id: account.id }, data: { customerId: null } })
+    const found = { customerId: { in: await family(tx, customerId) } }
+    check(await tx.storeAccount.count({ where: found }), "Este cliente não tem conta vinculada.")
+    await tx.storeSession.deleteMany({ where: { account: found } })
+    await tx.storeAccount.updateMany({ where: found, data: { customerId: null } })
     await record(tx, who, "Conta da loja desvinculada", "Cliente #" + customerId)
   })
 }

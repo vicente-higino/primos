@@ -19,7 +19,7 @@ type Phase = "editing" | "sending" | "uncertain"
 
 export default function Checkout() {
   const { view, cart, kind, change, table, kept, now, account } = useStore(), [person, setPerson] = useState(loadPerson), [method, setMethod] = useState<string | null>(null), [needChange, setNeedChange] = useState<boolean | null>(null), [tendered, setTendered] = useState(""), [slot, setSlot] = useState<string | null>(null), [later, setLater] = useState(false), [day, setDay] = useState(""), [notes, setNotes] = useState("")
-  const [wish, setWish] = useState(false), [picked, setPicked] = useState(0), [phase, setPhase] = useState<Phase>(() => loadSending() ? "uncertain" : "editing"), [message, setMessage] = useState(""), [twin, setTwin] = useState(false), [tried, setTried] = useState(false), [refresh, setRefresh] = useState(0), busy = useRef(false), form = useRef<HTMLDivElement>(null)
+  const [wish, setWish] = useState<number>(), [picked, setPicked] = useState(0), [phase, setPhase] = useState<Phase>(() => loadSending() ? "uncertain" : "editing"), [message, setMessage] = useState(""), [twin, setTwin] = useState(false), [tried, setTried] = useState(false), [refresh, setRefresh] = useState(0), busy = useRef(false), form = useRef<HTMLDivElement>(null)
   const place = person.place ?? emptyPlace, input: CheckInput | null = kind ? { kind, lines: stripped(cart.lines), codes: cart.codes, rewards: cart.rewards, cashback: cart.cashback, point: kind === "delivery" ? place.point : null, method, slot: later ? slot : null, ...(table ? { visit: table.visit } : {}) } : null
   const { check, current, error } = useCheck(input, refresh), price = changesIn(cart.lines, check), methods = check?.methods ?? view.methods[kind ?? "pickup"] ?? [], chosen = methods.find(m => m.id === method)
   useEffect(() => { savePerson(person) }, [person]); useEffect(() => { tally("checkout", "", true) }, [])
@@ -43,7 +43,7 @@ export default function Checkout() {
     try { done(await api<Track>("orders", content, {}, 25_000), content) } catch (reason) {
       const failure = reason as ApiError
       // Only an answer from the restaurant ends an attempt. Silence means it may have arrived.
-      if (failure.status === 0 || failure.status >= 500) { setPhase("uncertain"); setMessage("") } else {
+      if (failure.status === 0 || failure.status >= 500 || failure.code === "slow") { setPhase("uncertain"); setMessage(failure.code === "slow" ? "A loja está muito movimentada. Aguarde um minuto e verifique." : "") } else {
         if (failure.code === "used") { await find(content.token, content.id); return }
         saveSending(null); saveContent(null); setPhase("editing"); setTwin(failure.code === "duplicate"); setMessage(failure.message); setRefresh(n => n + 1)
       }
@@ -63,7 +63,7 @@ export default function Checkout() {
     const problem = form.current && !again && requestAnimationFrame(() => { const first = form.current?.querySelector<HTMLElement>('[data-wrong], [aria-invalid="true"]'); if (first) { first.scrollIntoView({ block: "center" }); (first.matches("input") ? first : first.querySelector<HTMLElement>("input, button"))?.focus({ preventScroll: true }) } })
     void problem
     // Tapped before the restaurant confirmed the last change: it goes as soon as the answer agrees.
-    if (complete && !current && !error && !kept) { setWish(true); return }
+    if (complete && !current && !error && !kept) { setWish(check?.totalCents ?? 0); return }
     if (!ready || !input || !check) return
     const sending = { id: newId(), token: newToken(), at: Date.now() }, content: SubmitInput = { ...input, ...{ id: sending.id, token: sending.token }, name: person.name.trim(), phone: person.phone, place: kind === "delivery" ? place : null, notes: notes.trim(), tenderedCents, expectedCents: check.totalCents, menuVersion: check.menuVersion, link: campaign(), ...(again ? { again } : {}) }
     saveSending(sending); saveContent(content); tally("ready", "", true)
@@ -72,8 +72,8 @@ export default function Checkout() {
   const complete = (kind === "table" || (person.name.trim().length > 1 && /^\d{10,11}$/.test(phone) && !!chosen && (!chosen.cash || needChange === false || (needChange && tenderedCents !== null && !!check && tenderedCents >= check.totalCents)))) && (kind !== "delivery" || (place.street.trim().length > 2 && !!place.number.trim() && !!place.district.trim() && !!place.point && (!place.cep || /^\d{5}-\d{3}$/.test(place.cep)))) && (!later || !!slot)
   const ready = complete && current && !price.length && !stops.length && !kept
 
-  const proceed = useEffectEvent(() => { setWish(false); submit() })
-  useEffect(() => { if (wish && (current || error)) proceed() }, [wish, current, error])
+  const proceed = useEffectEvent(() => { const seen = wish; setWish(undefined); if (check && check.totalCents !== seen) setMessage(`O total agora é ${money(check.totalCents)}. Confira e envie.`); else submit() })
+  useEffect(() => { if (wish !== undefined && (current || error)) proceed() }, [wish, current, error])
   const unknown = kind === "delivery" && !check?.area, minutes = unknown ? undefined : check?.minutes
 
   if (phase !== "editing") { const sending = loadSending(), content = loadContent()
@@ -109,5 +109,5 @@ export default function Checkout() {
     {error && <Notice tone="bad" action={<button type="button" className="plain" onClick={() => setRefresh(refresh + 1)}>Tentar de novo</button>}>{error.message}</Notice>}
     {message && <Notice tone="bad" action={twin ? <button type="button" className="button" onClick={() => submit(true)}>Enviar mesmo assim</button> : undefined}>{message}</Notice>}
   </main>
-  <footer className="action"><div className="sum-line"><span>{table ? "Mesa " + table.table : unknown ? "Sem a taxa de entrega" : kindLabels[kind]}{minutes && !later ? " · " + minutesText(minutes) : ""}</span><b>{check ? money(check.totalCents) : "…"}</b></div><button type="button" className="button primary" disabled={!check || kept || wish || (tried && !issues && !ready && current)} onClick={() => submit()}>{wish ? "Conferindo…" : "Enviar pedido"}</button></footer></>
+  <footer className="action"><div className="sum-line"><span>{table ? "Mesa " + table.table : unknown ? "Sem a taxa de entrega" : kindLabels[kind]}{minutes && !later ? " · " + minutesText(minutes) : ""}</span><b>{check ? money(check.totalCents) : "…"}</b></div><button type="button" className="button primary" disabled={!check || kept || wish !== undefined || (tried && !issues && !ready && current)} onClick={() => submit()}>{wish !== undefined ? "Conferindo…" : "Enviar pedido"}</button></footer></>
 }

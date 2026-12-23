@@ -11,6 +11,8 @@ export type OnlineRow = {
   about: Record<string, string[]>
   /** What ran out since it was sent. */
   short: string[]
+  /** All of it can be left out, if the customer agrees. */
+  without: boolean
   /** The phone matches a customer profile. Not proof of who is ordering. */
   known: { id: number; name: string } | null; linked: boolean
   order: { id: string; number: string; status: string; canceled: boolean; heldUntil: string | null } | null

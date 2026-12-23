@@ -3,6 +3,7 @@ import { db } from "../db.ts"
 import { check, family, lockCrm, record, type Operator, type Tx } from "./common.ts"
 import { consentsOf, readFull, fieldsOf } from "./profiles.ts"
 import { debtsOf, give, lotsOf, take } from "./wallet.ts"
+import { eraseOnline, onlineCopy } from "../store/personal.ts"
 
 /** Everything kept about one customer, for the person who asked for it. Notes staff wrote about them are part of it. */
 export async function customerCopy(tx: Tx, who: Operator, id: number) {
@@ -13,9 +14,10 @@ export async function customerCopy(tx: Tx, who: Operator, id: number) {
   const wallet = await tx.walletEntry.findMany({ where: own, orderBy: { id: "asc" }, select: { currency: true, kind: true, amount: true, createdAt: true, expiresOn: true } })
   const history = await tx.consent.findMany({ where: own, orderBy: { id: "asc" } }), tags = await tx.tag.findMany({ where: { id: { in: row.tags.map(t => t.tagId) } }, select: { name: true } })
   const notes = await tx.customerNote.findMany({ where: { ...own, removedAt: null }, orderBy: { id: "asc" }, select: { body: true, createdAt: true } }), credit = await tx.creditEntry.findMany({ where: own, orderBy: { id: "asc" }, select: { kind: true, amount: true, createdAt: true } })
+  const lojaOnline = await onlineCopy(tx, ids)
   await record(tx, who, "Dados do cliente exportados", "Cliente #" + id, "", { customerId: id })
   const { tagIds: _, ...fields } = fieldsOf(row)
-  return { geradoEm: new Date().toISOString(), cadastro: fields, registradoEm: row.registeredAt, etiquetas: tags.map(t => t.name), observacoes: notes,
+  return { geradoEm: new Date().toISOString(), lojaOnline, cadastro: fields, registradoEm: row.registeredAt, etiquetas: tags.map(t => t.name), observacoes: notes,
     permissoes: history.map(c => ({ canal: channels[c.channel as Channel], permitiu: c.granted, origem: consentSources[c.source as keyof typeof consentSources] ?? c.source, em: c.createdAt })),
     pedidos: orders.map(o => ({ numero: o.number, em: o.createdAt, total: o.total, cancelado: !!o.canceledAt, observacao: o.notes, itens: o.lines, entrega: o.delivery, beneficios: o.benefits.map(b => b.name) })), saldos: wallet, fiado: credit }
 }
@@ -61,6 +63,7 @@ export async function anonymize(tx: Tx, who: Operator, body: { customerId: numbe
   // Snapshots of corrections and saved slips repeat the same details.
   await tx.$executeRaw`UPDATE "OrderCorrection" SET before = ((before || '{"customer":"Cliente removido"}'::jsonb) - 'delivery' - 'contactPhone' - 'notes') #- '{pricing,facts,customer,birthday}' WHERE "orderId" = ANY(${orders})`
   await tx.$executeRaw`UPDATE "OrderPricing" SET data = jsonb_set(data, '{facts,customer,birthday}', 'null') WHERE "orderId" = ANY(${orders}) AND jsonb_typeof(data->'facts'->'customer') = 'object'`
+  await eraseOnline(tx, ids, orders)
   await tx.printJob.updateMany({ where: { orderId: { in: orders } }, data: { content: "Removido", output: null } })
   await tx.$executeRaw`UPDATE "CrmEvent" SET detail = '' WHERE "customerId" = ANY(${ids})`
   // Fiado changes are logged by name in the general history.

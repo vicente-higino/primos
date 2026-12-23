@@ -4,14 +4,14 @@ import type { StoreItem, StoreView } from "../../src/store/model.ts"
 import { minimumCharge } from "../../src/recipes.ts"
 import { storeView } from "./catalog.ts"
 import type { Site } from "./public.ts"
-import { publishedConfig, readState } from "./state.ts"
+import { liveConfig } from "./state.ts"
 
 const escape = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 /** JSON inside a page: no "<" can end the element early. */
 const embed = (value: object) => `<script type="application/ld+json">${JSON.stringify(value).replaceAll("<", "\\u003c")}</script>`
 /** Lowest price the product can be ordered for. */
 export const priceFrom = (item: StoreItem) => item.base + item.groups.reduce((sum, g) => sum + minimumCharge(g), 0)
-const indexable = async () => (await publishedConfig(await readState()))?.config.indexed === true
+const indexable = async () => (await liveConfig())?.config.indexed === true
 const privatePages = /^\/(pedido|finalizar|carrinho|conta|mesa)(\/|$)/
 const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -36,7 +36,7 @@ const productData = (view: StoreView, item: StoreItem, site: Site) => ({ "@conte
   offers: { "@type": "Offer", price: priceFrom(item).toFixed(2), priceCurrency: "BRL", availability: "https://schema.org/" + (item.stockOut || item.availability !== "active" ? "OutOfStock" : "InStock"), url: site.origin + "/p/" + item.id, seller: { "@type": "Restaurant", name: view.name } } })
 /** Only what the owner filled in. An unknown fact is left out, never guessed. */
 async function restaurantData(view: StoreView, site: Site) {
-  const config = (await publishedConfig(await readState()))!.config, hours = hoursOf(config, "pickup").periods
+  const config = (await liveConfig())!.config, hours = hoursOf(config, "pickup").periods
   return { "@context": "https://schema.org", "@type": "Restaurant", name: view.name, url: site.origin + "/", ...(view.description ? { description: view.description } : {}), ...(view.phone ? { telephone: view.phone } : {}), ...(view.address ? { address: { "@type": "PostalAddress", streetAddress: view.address, addressCountry: "BR" } } : {}),
     ...(view.cover ? { image: site.origin + "/api/store/images/" + view.cover.id + "?w=1280" } : {}), ...(hours.length ? { openingHoursSpecification: hours.map(p => ({ "@type": "OpeningHoursSpecification", dayOfWeek: p.days.map(d => "https://schema.org/" + days[d - 1]), opens: p.from, closes: p.to })) } : {}),
     hasMenu: { "@type": "Menu", hasMenuSection: view.categories.map(c => ({ "@type": "MenuSection", name: c.name, url: site.origin + "/c/" + slug(c.name) })) } }

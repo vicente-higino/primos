@@ -13,7 +13,7 @@ import { hoursOf, kindLabels, kindType, pauses, rejections, type OrderKind, type
 import { dayOf, openWindow, slotsOf, timeText, whenText } from "../../src/store/hours.ts"
 import { codeLetters, type Check, type CheckInput, type CheckedLine, type Details, type Problem, type SubmitInput } from "../../src/store/model.ts"
 import { deliveryPlan } from "../areas.ts"
-import { CrmError } from "../crm/common.ts"
+import { CrmError, rootOf } from "../crm/common.ts"
 import { pricedLines, priceSale } from "../crm/pricing.ts"
 import { db } from "../db.ts"
 import { MenuInvalid } from "../menu.ts"
@@ -191,6 +191,7 @@ export async function submit(input: SubmitInput, who: Visitor, now = Date.now())
     const tenderedCents = method?.cash ? input.tenderedCents : null
     check(tenderedCents === null || (tenderedCents >= result.totalCents && tenderedCents <= result.totalCents + 100_000), "O troco precisa ser para um valor maior que o total.")
     const phone = phoneKey(input.phone)
+    check(kind === "table" || await tx.onlineOrder.count({ where: { state: "submitted", details: { path: ["phone"], equals: phone } } }) < 3, "Você já tem pedidos esperando resposta. Aguarde o restaurante.", "waiting")
     if (!input.again && kind !== "table" && await tx.onlineOrder.count({ where: { state: { in: ["submitted", "accepted"] }, createdAt: { gte: new Date(now - 15 * minute) }, totalCents: result.totalCents, details: { path: ["phone"], equals: phone } } }))
       throw new StoreError("Você enviou um pedido igual há poucos minutos.", "duplicate")
     const slot = input.slot ? Date.parse(input.slot) : null, { travel, prep } = work
@@ -219,15 +220,18 @@ const event = (tx: Tx, onlineId: string, who: By, action: string, detail = "") =
 const money = (cents: number) => (cents / 100).toFixed(2)
 const cut = (text: string, size: number) => text.length > size ? text.slice(0, size - 1) + "…" : text
 
-/** What today's kitchen cannot make of an order agreed earlier. */
-export function shortages(lines: CheckedLine[], items: MenuItem[], out: Set<number>) {
+/** What today's kitchen cannot make of an order agreed earlier. `without`: it can still go out without that. */
+export function shortages(lines: CheckedLine[], items: MenuItem[], out: Set<number>): { text: string; without: boolean }[] {
+  const never = (text: string) => [{ text, without: false }]
   return lines.flatMap(line => {
     const item = items.find(i => i.id === line.productId)
-    if (!item || item.availability !== "active") return [line.name + " saiu do cardápio"]
-    if (item.stockOut) return [line.name + " em falta"]
+    if (!item || item.availability !== "active") return never(line.name + " saiu do cardápio")
+    if (item.stockOut) return never(line.name + " em falta")
     const missing = missingRemovals(item, out).filter(name => !line.changes["-" + name])
-    if (missing.length) return [line.name + ": " + missing.join(", ") + " em falta"]
-    try { const short = prepare(item, line.changes, false, items).parts.find(p => usesOut(p, out)); return short ? [line.name + ": " + short.name + " em falta"] : [] } catch { return [line.name + " mudou no cardápio"] }
+    try {
+      const short = prepare(item, withRemovals(line.changes, missing), false, items).parts.find(p => usesOut(p, out))
+      return short ? never(line.name + ": " + short.name + " em falta") : missing.length ? [{ text: line.name + ": " + missing.join(", ") + " em falta", without: true }] : []
+    } catch { return never(line.name + " mudou no cardápio") }
   })
 }
 
@@ -243,16 +247,16 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
     // Late answers never start a kitchen on something the customer gave up on.
     check(+row.deadline > now, "O prazo para aceitar terminou.", "done")
     const revision = await tx.menuRevision.findUniqueOrThrow({ where: { version: row.menuVersion } }), menu = { version: revision.version, items: revision.items as unknown as MenuItem[] }
-    const today = await stockMenu(tx), out = await unavailableIngredients(tx), short = shortages(d.lines, today.items, out)
+    const today = await stockMenu(tx), out = await unavailableIngredients(tx), short = shortages(d.lines, today.items, out), said = short.map(x => x.text).join(" · ")
     // Going without something is a choice for people. A product that left the menu is not.
-    if (short.length && !(input.agreed && d.lines.every(l => today.items.some(i => i.id === l.productId && i.availability === "active")))) throw new StoreError(short.join(" · "), "short")
+    if (short.length && !(input.agreed && short.every(x => x.without))) throw new StoreError(said, "short")
     const planRow = await tx.deliveryPlan.findUnique({ where: { version: row.areaVersion } })
     const plan: DeliveryPlan = planRow ? { version: planRow.version, feeCents: planRow.feeCents, minutes: planRow.minutes, areas: planRow.areas as unknown as Area[] } : { version: 0, feeCents: 0, minutes: 45, areas: [] }
     if (row.visitId) { const visit = await tx.tableVisit.findUnique({ where: { id: row.visitId } }); check(visit && !visit.closedAt, "Esta mesa já foi fechada.") }
     // For now: the time starts when the restaurant says yes, as the customer is told while waiting.
     const slot = row.slot && +row.slot, travel = d.travel * minute, arrivalAt = (slot ?? now + (d.prep + d.travel) * minute) + delay, readyAt = arrivalAt - travel, start = readyAt - d.prep * minute
     const heldUntil = slot && start > now + minute ? new Date(start) : null
-    const profile = row.account?.customerId ? await tx.customer.findUnique({ where: { id: row.account.customerId }, select: { id: true, name: true, version: true, mergedIntoId: true, anonymizedAt: true } }) : null
+    const profile = row.account?.customerId ? await tx.customer.findUnique({ where: { id: (await rootOf(tx, row.account.customerId))! }, select: { id: true, name: true, version: true, mergedIntoId: true, anonymizedAt: true } }) : null
     const known = profile && profile.mergedIntoId === null && !profile.anonymizedAt ? profile : null
     const about = [d.table && "Mesa " + d.table, slot && "Agendado para " + timeText(slot) + (dayOf(slot) === dayOf(now) ? "" : " de " + dayOf(slot).slice(8) + "/" + dayOf(slot).slice(5, 7)),
       d.kind !== "delivery" && d.tenderedCents !== null && "Troco para " + reais(d.tenderedCents), d.notes].filter(Boolean).join(" · ")
@@ -267,7 +271,7 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
     const order = await createOrder(tx, sale, who, false, undefined, undefined, null, { menu, plan, at: +row.createdAt, readyAt: new Date(readyAt), arrival: delivery ? new Date(arrivalAt) : null, heldUntil, contactPhone: delivery ? undefined : d.phone || undefined })
     check(Math.round(order.total * 100) === d.totalCents, "O total mudou. Recuse e peça para o cliente enviar de novo.")
     await tx.onlineOrder.update({ where: { id }, data: { state: "accepted", orderId: order.id, issue: null, promisedAt: new Date(arrivalAt), decidedAt: new Date(now), decidedBy: who.actor } })
-    await event(tx, id, who, "Aceito", ["#" + order.number, input.delay && `+${input.delay} min`, input.agreed && short.length && "Combinado com o cliente: " + short.join(" · ")].filter(Boolean).join(" · "))
+    await event(tx, id, who, "Aceito", ["#" + order.number, input.delay && `+${input.delay} min`, input.agreed && short.length && "Combinado com o cliente: " + said].filter(Boolean).join(" · "))
     return { orderId: order.id, number: order.number, held: !!heldUntil }
   }, { timeout: 20_000, maxWait: 15_000 })
 }

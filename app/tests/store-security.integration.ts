@@ -8,8 +8,10 @@ import { store } from "./store-tools.ts"
 import { createBackup } from "../server/backups.ts"
 import { db } from "../server/db.ts"
 import { restoreBackup } from "../server/restore.ts"
+import { releaseBooked } from "../server/store/worker.ts"
 import * as accounts from "../server/store/accounts.ts"
 import { doorPort, setStoreDomain } from "../server/store/door.ts"
+import { forgetOld } from "../server/store/personal.ts"
 import { allow, resetLimits } from "../server/store/limits.ts"
 import { promotion } from "./crm-tools.ts"
 import { everyItem as everyone } from "../src/crm/offers.ts"
@@ -52,7 +54,8 @@ test("the online store's boundary", { skip: !isolated, timeout: 110_000 }, async
   })
   await t.test("visitors have limits of their own", () => {
     delete process.env.PRIMOS_STORE_UNLIMITED; resetLimits()
-    try { const now = Date.now(), tries = Array.from({ length: 12 }, () => allow("a", "table", 8, now)); assert.equal(tries.filter(Boolean).length, 8); assert.ok(allow("b", "table", 8, now)); assert.ok(allow("a", "table", 8, now + 10_000)) } finally { process.env.PRIMOS_STORE_UNLIMITED = "1"; resetLimits() }
+    try { const now = Date.now(), tries = Array.from({ length: 12 }, () => allow("a", "table", 8, now)); assert.equal(tries.filter(Boolean).length, 8); assert.ok(allow("b", "table", 8, now)); assert.ok(allow("a", "table", 8, now + 10_000))
+      for (let i = 0; i < 9_000; i++) allow("noisy", "all", 240, now); assert.ok(allow("quiet", "all", 240, now), "one visitor never spends what is everyone's") } finally { process.env.PRIMOS_STORE_UNLIMITED = "1"; resetLimits() }
   })
   await t.test("an order opens only with its own secret", async () => {
     const a = await s.sent({ name: "Ana Secreta", phone: "21911112222" }), row = await db.onlineOrder.findUniqueOrThrow({ where: { id: a.input.id } })
@@ -88,6 +91,21 @@ test("the online store's boundary", { skip: !isolated, timeout: 110_000 }, async
     await db.storeSession.updateMany({ data: { expiresAt: new Date(Date.now() - 1) } }); assert.equal((await b.who.send("GET", "account")).data, null)
     // A staff credential is no customer, and a customer's is no staff.
     assert.equal((await s.guest.send("GET", "account", undefined, boss)).data, null); assert.equal((await call("GET", "online", { cookie: b.who.cookie })).status, 401)
+  })
+  await t.test("joined and removed customers take their online side along", async () => {
+    const a = await s.person("Fábio Antigo", { phone: "21977001122" }), b = await s.person("Fábio Novo", { phone: "21977003344" }), one = await session("Fábio")
+    await db.storeAccount.update({ where: { id: one.id }, data: { customerId: a, phone: "21977001122", addresses: [{ label: "Casa", street: "Rua Oculta" }] } }); await db.customer.update({ where: { id: a }, data: { mergedIntoId: b, shared: true } })
+    const { input } = await s.sent({ phone: "21977001122", name: "Fábio Antigo" }, one.who), reply = await s.accept(input.id); assert.equal(reply.status, 200, reply.error)
+    assert.equal((await db.order.findUniqueOrThrow({ where: { id: reply.data.orderId } })).customerId, b)
+    assert.equal((await s.correct(reply.data.orderId, { action: "cancel" })).status, 200)
+    await s.run("anonymize", { customerId: b, version: (await db.customer.findUniqueOrThrow({ where: { id: b } })).version, reason: "Pedido do titular" })
+    assert.equal(await db.storeAccount.count({ where: { id: one.id } }), 0); assert.doesNotMatch(JSON.stringify(await db.onlineOrder.findUniqueOrThrow({ where: { id: input.id } })), /Fábio|21977001122|Oculta/)
+    const cut = await session("Gabi"), c = await s.person("Gabi"); await db.storeAccount.update({ where: { id: cut.id }, data: { customerId: c } }); await ok("POST", "online/customers/unlink", { customerId: c }); assert.equal((await cut.who.send("GET", "account")).data, null)
+  })
+  await t.test("names leave finished requests after the days set", async () => {
+    const { input } = await s.sent({ name: "Helena Passageira", phone: "21966554433" }); await ok("POST", "online/reject", { id: input.id, reason: "other", message: "", note: "Nota sobre Helena" })
+    await forgetOld(30); assert.match(JSON.stringify(await db.onlineOrder.findUniqueOrThrow({ where: { id: input.id } })), /Helena/)
+    await forgetOld(30, new Date(Date.now() + 31 * 86_400_000)); const row = await db.onlineOrder.findUniqueOrThrow({ where: { id: input.id } }); assert.doesNotMatch(JSON.stringify(row), /Helena|21966554433/); assert.equal(row.totalCents, input.expectedCents); assert.equal((await s.track(input.token)).state, "rejected")
   })
   await t.test("one coupon pays for one order", async () => {
     const id = await s.offer("promotion", "Uma vez", promotion({ kind: "percent", percent: 1_000, of: everyone }, { trigger: "code" }))
@@ -132,11 +150,12 @@ test("the online store's boundary", { skip: !isolated, timeout: 110_000 }, async
     assert.equal((await s.guest.send("POST", "count", { kind: "visit", key: "x", visitor: "1" })).status, 400)
   })
   await t.test("a restore closes the store and repeats nothing", async () => {
-    const waiting = await s.sent(), done = await s.accepted({ phone: "21955557777" }), who = await session("Dora"), code = await ok<{ code: string }>("POST", "online/customers/code", { customerId }), copy = await createBackup("loja")
+    const waiting = await s.sent(), done = await s.accepted({ phone: "21955557777" }), who = await session("Dora"), lost = await session("Conta Encerrada"), key = async (id: string, accountId: number) => db.storePasskey.create({ data: { id, accountId, publicKey: new Uint8Array(4), counter: 0, transports: [] } }), code = await ok<{ code: string }>("POST", "online/customers/code", { customerId }), booked = await s.accepted({ phone: "21955558888" }), copy = await (async () => { await key("perdida", who.id); await key("atual", who.id); await db.order.update({ where: { id: booked.orderId }, data: { heldUntil: new Date(Date.now() - 3_600_000) } }); return createBackup("loja") })()
     const before = { orders: await db.order.count(), tickets: await db.stationTask.count(), payments: await db.payment.count(), versions: await db.storeVersion.count(), images: await db.storeImageFile.count() }
-    await db.storeAccount.update({ where: { id: who.id }, data: { name: "Mudou" } })
+    await db.storeAccount.update({ where: { id: who.id }, data: { name: "Mudou" } }); await db.storePasskey.delete({ where: { id: "perdida" } }); await accounts.closeAccount(lost.id)
     await restoreBackup(copy.name, audit, true, { start() {}, stop() {} })
     assert.deepEqual({ orders: await db.order.count(), tickets: await db.stationTask.count(), payments: await db.payment.count(), versions: await db.storeVersion.count(), images: await db.storeImageFile.count() }, before)
+    assert.deepEqual((await db.storePasskey.findMany({ where: { accountId: who.id } })).map(k => k.id), ["atual"], "a removed key stays removed"); assert.equal(await db.storeAccount.count({ where: { id: lost.id } }), 0, "an erased account stays erased"); assert.equal(await releaseBooked(), false, "nothing past is sent to the kitchen")
     assert.equal(await db.storeSession.count(), 0); assert.equal(await db.storeLinkCode.count(), 0); assert.equal(await db.tableVisit.count({ where: { closedAt: null } }), 0); assert.equal(await db.printJob.count({ where: { status: { in: ["pending", "retry", "sending"] } } }), 0)
     const state = await db.storeState.findUniqueOrThrow({ where: { id: 1 } }); assert.equal(state.accepting, false); assert.ok(state.published)
     assert.equal((await db.onlineOrder.findUniqueOrThrow({ where: { id: waiting.input.id } })).state, "expired"); assert.equal((await db.onlineOrder.findUniqueOrThrow({ where: { id: done.input.id } })).orderId, done.orderId)

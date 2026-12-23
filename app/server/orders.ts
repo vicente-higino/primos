@@ -480,6 +480,7 @@ export function restoreDemoOrders() {
     // Untracked catalog rows only name recipe ingredients and hold no stock ledger.
     if (await tx.ingredient.count({ where: { tracked: true } }) || await tx.cashShift.count()) throw new Error("Protected ledger")
     await tx.printJob.deleteMany()
+    await tx.onlineOrder.deleteMany()
     await tx.order.deleteMany()
     await tx.marketplaceOrder.deleteMany()
     await tx.marketplaceLink.deleteMany()

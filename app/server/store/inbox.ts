@@ -13,6 +13,7 @@ import { draftOf, offered, openProblems, presentSwitches, publishedConfig, readS
 import { openCalls } from "./tables.ts"
 import { choicesText } from "./track.ts"
 
+const ran = (list: ReturnType<typeof shortages>) => ({ short: list.map(x => x.text), without: list.length > 0 && list.every(x => x.without) })
 const include = { events: { orderBy: { id: "asc" as const } }, account: { select: { customerId: true } }, order: { select: { id: true, number: true, status: true, canceledAt: true, heldUntil: true } } } satisfies Prisma.OnlineOrderInclude
 
 /** Requests waiting, whatever needs someone, and what was answered in the last day or is still booked. */
@@ -31,7 +32,7 @@ export async function inbox(older = false): Promise<OnlineInbox> {
   return { switches: presentSwitches(state), automatic: !!published?.config.acceptance.automatic, published: !!published, busy: !!published && Object.values(await busyNow(db, published.config, now)).some(Boolean),
     rows: rows.map((r): OnlineRow => { const details = detailsOf(r), person = people.find(p => p.phone === details.phone); return { id: r.id, code: r.code, state: r.state, details, slot: r.slot?.toISOString() ?? null, promisedAt: r.promisedAt.toISOString(), deadline: r.deadline.toISOString(), createdAt: r.createdAt.toISOString(),
       decidedAt: r.decidedAt?.toISOString() ?? null, decidedBy: r.decidedBy, issue: r.issue, reason: r.reason, message: r.message, note: r.note, cancelAsked: !!r.cancelAskedAt, about: Object.fromEntries(details.lines.map(l => [l.id, choicesText(l.changes, names.get(r.menuVersion)!)])),
-      short: r.state === "submitted" && today ? shortages(details.lines, today.items, out) : [], known: person ? { id: person.id, name: person.name } : null, linked: !!r.account?.customerId,
+      ...ran(r.state === "submitted" && today ? shortages(details.lines, today.items, out) : []), known: person ? { id: person.id, name: person.name } : null, linked: !!r.account?.customerId,
       order: r.order && { id: r.order.id, number: r.order.number, status: r.order.status, canceled: !!r.order.canceledAt, heldUntil: r.order.heldUntil?.toISOString() ?? null }, events: r.events.map(e => ({ action: e.action, detail: e.detail, actor: e.actor, at: e.createdAt.toISOString() })) } }) }
 }
 export async function onlineSummary(): Promise<OnlineSummary> {

@@ -15,6 +15,7 @@ import { appDirectory } from "./paths.ts"
 import { adoptSettings, keepSettings } from "./settings.ts"
 import { activeStations } from "./stations.ts"
 import { keepWithdrawals, withdrawals } from "./crm/privacy.ts"
+import { doors, keepClosed } from "./store/personal.ts"
 
 let working = false
 /** One copy, import or restore at a time. */
@@ -86,6 +87,9 @@ DO $$ BEGIN
   -- Requests waiting in the copy were answered, or given up, long ago.
   IF to_regclass('public."OnlineOrder"') IS NOT NULL THEN
     UPDATE public."OnlineOrder" SET state = 'expired', issue = NULL, message = 'O restaurante não respondeu a tempo.', "decidedAt" = now() WHERE state = 'submitted'; END IF;
+  -- Food booked for a time already past was served, or never will be. No slip comes out for it.
+  IF to_regclass('public."OnlineOrder"') IS NOT NULL THEN
+    UPDATE public."Order" o SET "heldUntil" = NULL FROM public."OnlineOrder" w WHERE w."orderId" = o.id AND o."heldUntil" <= now(); END IF;
   IF to_regclass('public."PrintJob"') IS NOT NULL THEN
     UPDATE public."PrintJob" SET status = 'uncertain', note = 'Dados restaurados. Confira o papel.'
       WHERE status IN ('pending', 'retry', 'sending'); END IF;
@@ -135,7 +139,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
   try {
     await othersFinished()
     const safety = await createBackup(labels.safety)
-    const [devices, agents, settings, refusals] = [await db.device.findMany(), await db.printAgent.findMany(), await db.setting.findMany(), await withdrawals()]
+    const [devices, agents, settings, refusals] = [await db.device.findMany(), await db.printAgent.findMany(), await db.setting.findMany(), await withdrawals()], closed = await doors()
     try { await replaceData(file, true) } catch (error) {
       console.error("Restore not applied:", error instanceof Error ? error.message : error)
       throw error instanceof BackupError ? error : new BackupError("Não foi possível restaurar. Nada foi alterado.")
@@ -151,6 +155,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
         if (existsSync(keyBeside(file))) await adoptSettings(tx, readFileSync(keyBeside(file)))
         await keepSettings(tx, settings)
         await keepWithdrawals(tx, refusals, by)
+        await keepClosed(tx, closed)
         await tx.managementEvent.create({ data: { ...by, action: "Dados restaurados", target: name, detail: "Cópia anterior: " + safety.name } })
       })
       await ensureMenu()

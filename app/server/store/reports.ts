@@ -8,6 +8,9 @@ import { check, type By } from "./state.ts"
 /** Adds one to a counter. There is no visitor in it: only the hour, the event and what it was about. */
 export async function count(kind: EventKind, key = "", link = "", now = Date.now()) {
   const day = dayOf(now), hour = Math.floor((now - midnight(day)) / 3_600_000)
+  if (link && !await db.storeLink.count({ where: { code: link, archivedAt: null } })) link = ""
+  // A few hundred different searches a day tell enough. The rest are counted together.
+  if ((kind === "search" || kind === "nothing") && key && !await db.storeCount.count({ where: { day: new Date(day), kind, key } }) && await db.storeCount.count({ where: { day: new Date(day), kind } }) >= 300) key = ""
   await db.$executeRaw`INSERT INTO "StoreCount" (day, hour, kind, key, link, count) VALUES (${day}::date, ${hour}, ${kind}, ${key}, ${link}, 1)
     ON CONFLICT (day, hour, kind, key, link) DO UPDATE SET count = "StoreCount".count + 1`
 }

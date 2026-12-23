@@ -167,6 +167,11 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
 
       // Back to the station enum, as in copies made before stations became rows. Undoes that migration and the later ones.
       await sql(`DELETE FROM "_prisma_migrations" WHERE migration_name >= '202612210023_stations'`)
+      // The online store out. Its channel stays in the type, which PostgreSQL cannot shrink.
+      await sql(`DO $$ BEGIN
+        DROP TABLE "StoreState", "StoreVersion", "StoreImage", "StoreImageFile", "OnlineOrder", "OnlineEvent", "StoreAccount", "StorePasskey", "StoreSession", "StoreLinkCode", "StoreTable", "TableVisit", "TableCall", "StoreLink", "StoreCount", "OrderFeedback" CASCADE;
+        DROP TYPE "OnlineState";
+      END $$`)
       // Customers and promotions out, with the one phone per profile there was.
       await sql(`DO $$ BEGIN
         DROP TABLE "WalletSplit", "WalletEntry", "BenefitUse", "RewardGrant", "Coupon", "OrderPricing", "OfferImage", "OfferVersion", "Offer", "Campaign", "SegmentMember", "Segment",

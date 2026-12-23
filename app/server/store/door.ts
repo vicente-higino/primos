@@ -8,6 +8,7 @@ import { appDirectory } from "../paths.ts"
 import { settingValues } from "../settings.ts"
 import { closeFollowers } from "./follow.ts"
 import { createStore, type Site } from "./public.ts"
+import { allow, visitorOf } from "./limits.ts"
 import { headOf, manifest, robots, sitemap } from "./seo.ts"
 
 /*
@@ -65,6 +66,7 @@ export async function openStoreDoor(port = storePort) {
     if (!site) return void response.writeHead(421, { "content-type": "text/plain" }).end()
     if (path.startsWith("/api/")) return void getRequestListener((r, env) => app.fetch(r, { ...env, site }), { overrideGlobalObjects: false })(request, response)
     if (!["GET", "HEAD"].includes(request.method ?? "")) return void response.writeHead(405).end()
+    if (!allow(visitorOf(request, site), "pages", 240)) return void response.writeHead(429, { "content-type": "text/plain; charset=utf-8", "retry-after": "30" }).end("Muitas solicitações. Aguarde um minuto.")
     pages(request, response, site).catch(() => { if (response.headersSent) response.destroy(); else response.writeHead(503, { "content-type": "text/plain; charset=utf-8" }).end("Tente de novo em instantes.") })
   })
   server.maxConnections = 1_000

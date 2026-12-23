@@ -1,0 +1,106 @@
+# Online store
+
+How to set up and run the restaurant's own online store: a menu customers open by a link or QR code, and the orders they send. It is off after an update. Nothing reaches the internet until the owner sets that up ([deployment](storefront-deployment.md)).
+
+Other guides: [branding](storefront-branding.md), [security and privacy](storefront-security.md), [architecture](storefront-architecture.md).
+
+## Opening it for the first time
+
+1. **Gestão → Loja online → Identidade**: name, phone, address, colour and photos. [Branding](storefront-branding.md).
+2. **Horários**: when it takes orders. A closing time before the opening time ends on the next day. Dates under **Feriados e datas especiais** replace the week's hours.
+3. **Venda**: delivery, pickup or tables, and the payment methods of each. They are the ones in Gestão → Pagamentos. Fiado is never offered.
+4. **Entrega**: which areas of Entregas sell online and their minimum. Fees and times stay in **Entregas → Áreas**.
+5. **Produtos**: what appears, order, descriptions, photos, highlights and suggestions.
+6. **Situação → Ver prévia**, then **Publicar**, then **Abrir a loja**. The screen lists what is missing.
+
+Each part saves to a draft. Customers see a change only after **Publicar**. **Voltar a esta** publishes an earlier version again.
+
+Prices are the menu's. For a price only for the store, edit **Loja online** in the product's channel prices in Cardápio.
+
+## Answering orders
+
+**Pedidos online** lists requests, and a notice with sound appears on every general screen.
+
+| Action | What happens |
+| --- | --- |
+| **Aceitar pedido** | It becomes an order with number, tickets, slips and stock. The time counts from now |
+| **+10, +20, +30 min** | Added to what the customer was told |
+| **Falar com o cliente** | Marks what to confirm. The customer does not see it |
+| **+5 min para responder** | More time before the request expires |
+| **Recusar** | Asks for a reason. The customer reads the message; the internal note stays here |
+
+Until someone accepts, there is no order: no number, ticket, stock or sale. Without an answer in time the request expires and the customer is told.
+
+An accepted order keeps the price the customer saw, even if the menu changed meanwhile. If something ran out, **Aceitar** explains what is missing. **Combinei com o cliente** accepts without a removable ingredient; if the product itself is gone, refuse.
+
+**Mesmo telefone de…** only says the number matches a profile. It does not prove who is ordering, and the order is not tied to that profile.
+
+Automatic acceptance is off. Turned on in **Venda**, it accepts what has no problem and leaves the rest for a person. **Aceitar à mão por 1 hora** suspends it.
+
+After acceptance everything is as with any order: Cozinha, Entregas, Caixa, corrections and refunds. If a customer asks to cancel, a notice appears; cancel it in Pedidos.
+
+## Busy nights
+
+At the top of Pedidos online: **Pausar** everything, only delivery or only pickup, for a time or until you resume; and extra minutes for new orders. Orders already accepted keep their time.
+
+Limits in **Venda** stop new orders by themselves: orders in progress, per interval, items and value. The store then says the kitchen is full.
+
+## Scheduled orders
+
+Turn on **Aceitar pedidos agendados** in Horários. Choose the notice, how many days ahead, the length of each window and how many orders fit. The kitchen receives the order in time to be ready for the start of the window, also if the computer was off. It appears in **Agendados** until then.
+
+If something runs out before the day, staff see it as with any order and talk to the customer. Nothing is swapped automatically.
+
+## Payment
+
+The customer chooses how to pay at the door or counter, and how much change is needed. That is a plan, not a payment. Money is recorded in the Caixa or the courier's settlement, as always. There is no online payment: no Pix code, card or link. [Payments](payments.md).
+
+## Accounts and loyalty
+
+Ordering needs no account. Whoever wants one creates it with a passkey, the fingerprint, face or screen lock of their device. There is no password and no message is sent.
+
+An account shows points, rewards, cashback and coupons only after it is linked to a customer profile: in **Clientes → profile → Permissões → Conta na loja online**, tap **Gerar código** and hand it over after checking who is asking. It lasts 30 minutes and works once. The same code recovers access after a lost phone; the old devices are signed out. **Desvincular conta** cuts access at once.
+
+Offers for the store use the channel **Loja online** in Promoções. For free delivery over a value, create a promotion of that kind.
+
+## Tables
+
+Off by default. Create tables in **Links e QR → Mesas** and print each QR code. When a party sits down, tap **Abrir mesa** in Pedidos online and tell them the four-digit code. The QR code alone only shows the menu. Closing the table, or five hours, ends their access. After eight wrong codes the table must be opened again. Payment is at the Caixa. There are no shared tabs or split bills.
+
+## Links, QR codes and results
+
+**Links e QR** makes QR codes for the store, a category, a product, a table or a named link, in PNG, SVG or print. They need the store's internet address. Named links count visits, orders and sales, so a flyer can be told from Instagram. That shows where visits came from, not that the flyer caused the sale.
+
+**Indicadores** separates requests from sales. **Recebido** is money recorded in the Caixa less refunds, for orders sent in the period. Visits are counted without identifying anyone, so conversion is one count divided by another. **Avaliações** stay inside Primos.
+
+## When something fails
+
+| Situation | What the customer sees | What to do |
+| --- | --- | --- |
+| Restaurant without internet | The page does not open, or shows the saved menu and refuses to send | Nothing. The counter works as usual |
+| Answer lost on the way | "Não sabemos se o pedido chegou", with **Verificar agora** | Nothing. The same order cannot enter twice |
+| Computer restarted | Requests are still there, with their deadline | Answer them |
+| Store must stop now | — | **Pausar**, or **Fechar a loja** in Situação |
+| Copy restored | Store closed, everyone signed out, waiting requests expired | Check Situação and open it again |
+
+## Before the real launch
+
+- [ ] Owner approves the internet address and its cost ([deployment](storefront-deployment.md))
+- [ ] Privacy notice, terms, cancellation and delivery texts written and reviewed by a professional
+- [ ] Company name, CNPJ, address and contact filled in
+- [ ] Hours, holidays, areas, minimums and payment methods checked by the owner
+- [ ] Real photos with permission to use them
+- [ ] Who may accept, refuse, pause and publish, in Funções
+- [ ] Test orders by phone on mobile data: delivery, pickup, scheduled, refused, canceled
+- [ ] Printed slips, courier screen and Caixa checked with those orders
+- [ ] Sound heard at the counter
+- [ ] Unplug the internet during an order, and check both sides
+- [ ] A copy restored on another computer opens with the store closed
+
+## Limits
+
+- CEP is a typed field. It does not find the street, because the local street data has no CEP.
+- Without an exact house position the customer marks the map. Uncertain places are never given an area.
+- No live courier position, and no message by WhatsApp, SMS, e-mail or push. Notices appear on the tracking page.
+- Tracking from another device needs the page's address, which holds the secret. Do not post it.
+- A customer without an account can follow orders only on the device that sent them.

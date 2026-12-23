@@ -11,6 +11,8 @@ let waiting: NodeJS.Timeout | undefined, running = false
 
 const send = (response: ServerResponse, data: string) => { if (!response.write(data)) response.destroy() }
 export function follow(response: ServerResponse, token: string, visitor: string, now: Track) {
+  // Gone while the order was being read.
+  if (response.destroyed) return true
   if (followers.size >= everyone || [...followers.values()].filter(f => f.visitor === visitor).length >= perVisitor) return false
   response.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform", "x-accel-buffering": "no", "x-content-type-options": "nosniff" })
   const last = JSON.stringify(now)

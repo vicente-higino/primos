@@ -25,7 +25,7 @@ import { imageFile, picturesOf } from "./images.ts"
 import { allow, visitorOf } from "./limits.ts"
 import { acceptAutomatically, areaAt, cancelByCustomer, checkCart, stranger, submit, type Visitor } from "./orders.ts"
 import { count, rate } from "./reports.ts"
-import { publishedConfig, readState, StoreError } from "./state.ts"
+import { liveConfig, StoreError } from "./state.ts"
 import { callStaff, enterTable, visitState } from "./tables.ts"
 import { byToken, pastOrder, pastOrders, project } from "./track.ts"
 
@@ -105,7 +105,7 @@ export function createStore() {
   })
   app.get("/api/store/images/:id", async c => {
     const { id: image } = parse(z.object({ id: z.uuid() }), c.req.param()), width = parse(z.coerce.number().pipe(z.int().min(1).max(2_000)).catch(640), c.req.query("w"))
-    const published = await publishedConfig(await readState())
+    const published = await liveConfig()
     // Drafts and archived photos do not exist for visitors.
     if (!picturesOf(published?.config).includes(image)) return c.notFound()
     const file = await imageFile(image, width)
@@ -123,6 +123,8 @@ export function createStore() {
     limited(c, "submit", 20)
     const input = await read(c, submitInput, "Confira os dados do pedido.")
     if (input.codes.length) limited(c, "coupon", 20)
+    // New orders from one place: eight at once, then one every two minutes. Tables answer for themselves with the PIN.
+    if (input.kind !== "table" && !await byToken(input.token) && !allow(visitorOf(c.env.incoming, c.env.site), "orders", .5, Date.now(), 8)) throw new StoreError("Muitos pedidos deste endereço. Aguarde alguns minutos ou ligue para o restaurante.", "many")
     const sent = await submit(input, await visitor(c))
     if (!sent.repeated) {
       ordersChanged()
@@ -153,7 +155,7 @@ export function createStore() {
   app.post("/api/store/track/rate", async c => {
     limited(c, "rate", 6)
     const row = await mine(c), body = await read(c, rating), now = await project(row)
-    if (!now.canRate || !(await publishedConfig(await readState()))?.config.feedback) throw new StoreError("Este pedido não pode ser avaliado.")
+    if (!now.canRate || !(await liveConfig())?.config.feedback) throw new StoreError("Este pedido não pode ser avaliado.")
     await rate(row.id, body)
     return c.json(await project(await mine(c)))
   })
@@ -161,7 +163,7 @@ export function createStore() {
   // Local index only. The online geocoder and the positions learned from customers have no route here.
   app.post("/api/store/streets", async c => {
     limited(c, "streets", 60)
-    const body = await read(c, street), published = await publishedConfig(await readState()), plan = await deliveryPlan()
+    const body = await read(c, street), published = await liveConfig(), plan = await deliveryPlan()
     const cover = (p: { lat: number; lng: number }) => { const found = published ? areaAt(plan, published.config, p) : { problem: "Entrega indisponível no momento." }; return "area" in found ? { name: found.area.name, feeCents: found.area.feeCents, minimumCents: found.area.minimumCents } : { problem: found.problem } }
     if (body.action === "point") { const rows = await lookup({ action: "reverse", point: body.point }); return c.json({ rows: (rows ?? []).map(publicMatch), cover: cover(body.point) }) }
     const rows = await lookup(body.action === "search" ? body : { action: "number", number: body.number, match: { street: body.street, district: body.district, city: body.city } as never })
@@ -173,8 +175,10 @@ export function createStore() {
     limited(c, "count", 90)
     const { kind, key: about, link } = await read(c, z.strictObject({ kind: z.enum(Object.keys(events) as [EventKind, ...EventKind[]]), key: text(60).optional(), link: z.string().regex(/^[a-z0-9]{0,16}$/).optional() }))
     // Whatever looks like a phone or an e-mail was typed in the wrong field and is not kept.
-    const clean = (about ?? "").trim().toLowerCase().slice(0, 60)
-    await count(kind, /\d{5}|@/.test(clean) && !["product", "add", "remove", "suggested"].includes(kind) ? "" : kind === "search" || kind === "nothing" ? clean : (about ?? "").slice(0, 60), link ?? "")
+    const clean = (about ?? "").trim().toLowerCase().slice(0, 40), typed = kind === "search" || kind === "nothing", ofProduct = ["product", "add", "remove", "suggested"].includes(kind)
+    // Only products on display and links that exist are counted by name.
+    if (ofProduct && about && !(await storeView())?.items.some(i => i.id === about)) return c.body(null, 204)
+    await count(kind, ofProduct ? about ?? "" : typed && !/\d{5}|@/.test(clean) ? clean : "", link ?? "")
     return c.body(null, 204)
   })
 

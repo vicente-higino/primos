@@ -13,7 +13,7 @@ import { accept, annotate, extend, reject } from "../store/orders.ts"
 import { feedback, indicators, reviewFeedback } from "../store/reports.ts"
 import { discardDraft, publish, rollback, saveDraft, sections, setExtra, setManual, setOpen, setPause } from "../store/state.ts"
 import { answerCall, archiveTable, closeTable, openTable, saveTable, tableList } from "../store/tables.ts"
-import { refuseWhileCounting } from "../cash.ts"
+import { counting, refuseWhileCounting } from "../cash.ts"
 import { key, method } from "./common.ts"
 import { forbidden, InputError, operator, parse, readBounded, readJson, type Api, type RequestContext } from "./context.ts"
 
@@ -32,7 +32,7 @@ const parts: { [K in keyof StoreConfig]: z.ZodType<StoreConfig[K]> } = {
   announcement: z.strictObject({ text: text(200).min(1), ...dates }).nullable(), banners: z.array(z.strictObject({ picture, title: text(80), path: z.string().regex(storePath), ...dates })).max(8),
   texts: z.strictObject(Object.fromEntries(Object.keys(textFields).map(k => [k, prose(8_000)])) as unknown as Record<TextField, z.ZodType<string>>), faq: z.array(z.strictObject({ question: text(160).min(1), answer: prose(1_500).refine(v => !!v.trim()) })).max(40),
   kinds: kinds(z.boolean()), hours: z.array(period).max(30), pickupHours: z.array(period).max(30).nullable(), special: z.array(z.strictObject({ day: z.iso.date(), spans: z.array(z.strictObject(span)).max(6), note: text(80) })).max(100).refine(list => new Set(list.map(s => s.day)).size === list.length),
-  cutoffMinutes: z.int().min(0).max(240), schedule: z.strictObject({ on: z.boolean(), leadMinutes: z.int().min(0).max(2_880), days: z.int().min(0).max(30), slotMinutes: z.int().min(10).max(240), perSlot: count }), prepMinutes: z.int().min(1).max(240).nullable(),
+  cutoffMinutes: z.int().min(0).max(240), schedule: z.strictObject({ on: z.boolean(), leadMinutes: z.int().min(0).max(2_880), days: z.int().min(0).max(30), slotMinutes: z.int().min(10).max(240), perSlot: count }), prepMinutes: z.int().min(1).max(240).nullable(), keepDays: z.int().min(7).max(1_825),
   limits: z.strictObject({ active: count, interval: z.int().min(5).max(240), perInterval: count, deliveryPerInterval: count, pickupPerInterval: count, units: count, totalCents: cents }), minimumCents: cents,
   areas: z.record(id, z.strictObject({ off: z.boolean().optional(), minimumCents: cents.optional() })), payments: kinds(z.array(method).max(40)), acceptance: z.strictObject({ automatic: z.boolean(), minutes: z.int().min(2).max(60) }),
   categories: z.array(z.strictObject({ name: text(80).min(1), hidden: z.boolean().optional(), description: text(200).optional(), picture: picture.optional() })).max(200),
@@ -103,11 +103,12 @@ export function registerStore(app: Api) {
   app.post("/api/online/images/archive", async c => { const by = who(c, "store.images"), input = await body(c, z.strictObject({ id: z.uuid(), archived: z.boolean() })); await archiveImage(by, input.id, input.archived); return c.json(await imageList()) })
   app.post("/api/online/images/delete", async c => { const by = who(c, "store.images"), input = await body(c, z.strictObject({ id: z.uuid() })); await deleteImage(by, input.id); return c.json(await imageList()) })
 
-  app.get("/api/online/links", async c => { who(c, "store.links"); return c.json(await linkList()) })
+  const links = async (c: RequestContext) => { const rows = await linkList(), shown = c.var.access?.["store.analytics"] && !await counting(c.var.staff!); return rows.map(r => shown ? r : { ...r, revenueCents: null, discountCents: null }) }
+  app.get("/api/online/links", async c => { who(c, "store.links"); return c.json(await links(c)) })
   app.post("/api/online/links", async c => {
     const by = who(c, "store.links"), input = await body(c, z.discriminatedUnion("action", [z.strictObject({ action: z.literal("save"), code: z.string().max(16).nullable(), name: text(60), path: text(100), campaignId: key.nullable() }), z.strictObject({ action: z.literal("archive"), code: z.string().max(16), archived: z.boolean() })]))
     if (input.action === "save") await saveLink(by, input); else await archiveLink(by, input.code, input.archived)
-    return c.json(await linkList())
+    return c.json(await links(c))
   })
 
   const range = (c: RequestContext) => { const { from, to } = parse(z.object({ from: z.iso.date(), to: z.iso.date() }).refine(p => validPeriod(p.from, p.to, dayOf(Date.now()))), c.req.query(), "Escolha até 366 dias, sem datas futuras."); return { from, to } }
