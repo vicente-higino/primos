@@ -1,0 +1,335 @@
+import { randomInt, randomUUID } from "node:crypto"
+import { Prisma, type OnlineOrder, type StoreState } from "../../generated/prisma/client.ts"
+import { quote, type Area, type DeliveryPlan } from "../../src/areas.ts"
+import { addressText } from "../../src/addresses.ts"
+import type { MenuItem } from "../../src/catalog.ts"
+import { phoneKey } from "../../src/customers.ts"
+import type { DeliveryInput } from "../../src/delivery.ts"
+import type { NewRestaurantOrder } from "../../src/domain.ts"
+import { ticketStations } from "../../src/kitchen.ts"
+import { available, prepare, withRemovals } from "../../src/recipes.ts"
+import { missingRemovals, usesOut } from "../../src/stock.ts"
+import { hoursOf, kindLabels, kindType, pauses, rejections, type OrderKind, type Rejection, type StoreConfig } from "../../src/store/config.ts"
+import { dayOf, openWindow, slotsOf, timeText, whenText } from "../../src/store/hours.ts"
+import { codeLetters, type Check, type CheckInput, type CheckedLine, type Details, type Problem, type SubmitInput } from "../../src/store/model.ts"
+import { deliveryPlan } from "../areas.ts"
+import { CrmError } from "../crm/common.ts"
+import { pricedLines, priceSale } from "../crm/pricing.ts"
+import { db } from "../db.ts"
+import { MenuInvalid } from "../menu.ts"
+import { DeliveryError } from "../delivery.ts"
+import { createOrder } from "../orders.ts"
+import { PaymentError } from "../payments/config.ts"
+import { stockMenu, unavailableIngredients } from "../stock.ts"
+import { benefitsOf } from "./benefits.ts"
+import { busyNow, slotCounts } from "./capacity.ts"
+import { hiddenOnline, kindState, methodsFor, preparation } from "./catalog.ts"
+import { check, digest, lockStore, offered, publishedConfig, readState, StoreError, type By, type Tx } from "./state.ts"
+
+export const machine: By = { actor: "Loja online", deviceId: "loja-online" }
+export const customerActor = "Cliente"
+const minute = 60_000
+
+export const detailsOf = (row: Pick<OnlineOrder, "details">) => row.details as unknown as Details
+
+export type Visitor = { accountId: number | null; customerId: number | null }
+export const stranger: Visitor = { accountId: null, customerId: null }
+type Work = { check: Check; config: StoreConfig; state: StoreState; plan: DeliveryPlan; areaId: string | null; prep: number; travel: number; items: MenuItem[]; table: string | null }
+
+const reais = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+
+/** The area a point belongs to, or why it cannot be told. Never picks one by itself when in doubt. */
+export function areaAt(plan: DeliveryPlan, config: Pick<StoreConfig, "areas">, point: { lat: number; lng: number } | null): { area: { id: string; name: string; minutes: number; feeCents: number; minimumCents: number } } | { problem: string } {
+  if (!plan.version) return { problem: "Entrega indisponível no momento." }
+  const rules = (id: string) => config.areas[id] ?? {}
+  if (!plan.areas.some(a => a.active)) return rules("default").off ? { problem: "Entrega indisponível no momento." }
+    : { area: { id: "default", name: "", minutes: plan.minutes, feeCents: plan.feeCents, minimumCents: rules("default").minimumCents ?? 0 } }
+  if (!point) return { problem: "Informe o endereço para calcular a entrega." }
+  const { matches, area } = quote(plan, point)
+  if (matches.length > 1) return { problem: "Este ponto fica no limite entre duas áreas. Ajuste o local no mapa ou fale com o restaurante." }
+  if (!area || !matches.length) return { problem: "Ainda não entregamos nesse endereço." }
+  if (rules(area.id).off) return { problem: "Não estamos entregando nessa região pela loja online agora." }
+  return { area: { id: area.id, name: area.name, minutes: area.minutes ?? plan.minutes, feeCents: area.feeCents ?? plan.feeCents, minimumCents: rules(area.id).minimumCents ?? 0 } }
+}
+
+const paused = (state: ReturnType<typeof kindState>, kind: OrderKind, now: number) => {
+  const name = kind === "delivery" ? "Entregas" : kind === "pickup" ? "Retiradas" : "Pedidos"
+  if (state.reason === "paused") return name + " em pausa" + (state.until ? ". Voltamos " + whenText(Date.parse(state.until), now) + "." : " no momento.")
+  if (state.reason === "full") return "A cozinha está no limite agora. Tente em alguns minutos" + (state.later ? " ou agende." : ".")
+  return (state.reason === "ending" ? "Os pedidos de hoje já encerraram." : "Estamos fechados.") + (state.opensAt ? " Abrimos " + whenText(Date.parse(state.opensAt), now) + "." : "")
+}
+
+/**
+ * The cart as the restaurant sees it now: prices, offers, fee, times and everything that stops it. The browser's own
+ * figures are never read. It changes nothing.
+ */
+export async function evaluateCart(tx: Tx, input: CheckInput, who: Visitor, now: number): Promise<Work> {
+  const state = await readState(tx), published = await publishedConfig(state, tx)
+  check(published && state.accepting, "A loja não está recebendo pedidos agora.", "closed")
+  const { config, version: storeVersion } = published, { kind } = input
+  check(config.kinds[kind], kindLabels[kind] + " não está disponível na loja.", "closed")
+  const menu = await stockMenu(tx), out = await unavailableIngredients(tx), plan = await deliveryPlan(tx), problems: Problem[] = []
+  const lines: CheckedLine[] = []
+  for (const line of input.lines) {
+    const item = menu.items.find(i => i.id === line.productId), show = item && config.products[item.id], bad = (text: string) => { problems.push({ code: "item", text, line: line.id }) }
+    const gone = (name: string) => { bad(name + " não está mais disponível."); lines.push({ ...line, name, unitCents: 0, without: [] }) }
+    if (!item || hiddenOnline(item, config)) { gone(item?.name ?? "Este produto"); continue }
+    const without = missingRemovals(item, out).filter(name => !line.changes["-" + name]), changes = withRemovals(line.changes, without)
+    let unitCents = 0
+    try {
+      const sold = { ...item, base: item.prices.Online ?? item.base }, { price, parts } = prepare(sold, changes, false, menu.items)
+      unitCents = Math.round(price * 100)
+      const short = parts.find(p => usesOut(p, out))
+      if (!available(item, menu.items)) bad(item.name + " está em falta hoje.")
+      else if (short) bad(item.name + ": " + short.name + " em falta. Escolha outra opção.")
+      else if (chosenOut(item, changes)) bad(item.name + ": " + chosenOut(item, changes) + " em falta. Escolha outra opção.")
+      else if (show?.not?.includes(kind)) bad(item.name + " não é vendido para " + kindLabels[kind].toLowerCase() + ".")
+      else if (show?.hours?.length && !openWindow({ periods: show.hours, special: [] }, input.slot ? Date.parse(input.slot) : now)) bad(item.name + " não é servido neste horário.")
+    } catch { bad("Confira as opções de " + item.name + ".") }
+    lines.push({ ...line, changes, name: item.name, unitCents, without })
+  }
+  const valid = lines.filter(l => l.unitCents > 0 || !problems.some(p => p.line === l.id))
+  // Table
+  let table: string | null = null
+  if (kind === "table") {
+    const visit = input.visit ? await tx.tableVisit.findUnique({ where: { id: input.visit }, include: { table: true } }) : null
+    if (!visit || visit.closedAt || +visit.expiresAt <= now) problems.push({ code: "store", text: "Esta mesa não está aberta para pedidos. Peça o código a um atendente." })
+    else table = visit.table.name
+  }
+  // Place and fee
+  const place = kind === "delivery" ? areaAt(plan, config, input.point) : null
+  if (place && "problem" in place) problems.push({ code: "area", text: place.problem })
+  const area = place && "area" in place ? place.area : null, feeCents = area?.feeCents ?? 0
+  // Payment
+  const methods = methodsFor(config, kind, await offered(tx)), method = input.method === null ? null : methods.find(m => m.id === input.method) ?? null
+  if (input.method !== null && !method) problems.push({ code: "method", text: "Esta forma de pagamento não está mais disponível." })
+  // Price, by the same calculation as the counter
+  const asked = { codes: input.codes, rewards: who.customerId === null ? [] : input.rewards, choices: [], cashback: who.customerId === null ? 0 : input.cashback }
+  const sale = { source: "Online" as const, orderType: kindType[kind], method: method?.id ?? null, areaId: area && area.id !== "default" ? area.id : null, feeCents }
+  const costed = pricedLines(valid.map(({ id, productId, name, quantity, changes }) => ({ id, productId, name, quantity, changes })), menu.items, "Online")
+  let priced
+  try { priced = (await priceSale(tx, sale, costed, who.customerId, asked, { at: now })).pricing.priced } catch (error) {
+    if (!(error instanceof CrmError)) throw error
+    problems.push({ code: "benefit", text: error.message })
+    priced = (await priceSale(tx, sale, costed, who.customerId, { codes: [], rewards: [], choices: [], cashback: 0 }, { at: now })).pricing.priced
+  }
+  // Limits
+  const units = lines.reduce((sum, l) => sum + l.quantity, 0), minimumCents = Math.max(config.minimumCents, area?.minimumCents ?? 0), { limits } = config
+  if (priced.itemsCents < minimumCents && kind !== "table") problems.push({ code: "minimum", text: `O pedido mínimo é ${reais(minimumCents)}. Faltam ${reais(minimumCents - priced.itemsCents)}.` })
+  if (limits.units && units > limits.units) problems.push({ code: "limit", text: `A loja aceita até ${limits.units} itens por pedido. Para mais, fale com o restaurante.` })
+  if (limits.totalCents && priced.totalCents > limits.totalCents) problems.push({ code: "limit", text: `A loja aceita pedidos de até ${reais(limits.totalCents)}. Para mais, fale com o restaurante.` })
+  // Time
+  const stations = lines.length && !problems.some(p => p.code === "item") ? ticketStations(costedStations(menu.items, lines)) : []
+  const prep = await preparation(tx, config, state, lines, menu.items, stations), travel = area ? area.minutes + state.extraTravel : 0
+  const current = kindState(config, state, kind, now, await busyNow(tx, config, now)), slots: Check["slots"] = []
+  if (current.later) {
+    const lead = Math.max(config.schedule.leadMinutes, prep + travel), counts = await slotCounts(tx, now)
+    for (const at of slotsOf(hoursOf(config, kind), { ...config.schedule, leadMinutes: lead }, now)) slots.push({ at: new Date(at).toISOString(), full: config.schedule.perSlot > 0 && (counts.get(at) ?? 0) >= config.schedule.perSlot })
+  }
+  if (input.slot) {
+    const slot = slots.find(s => s.at === input.slot)
+    if (!slot) problems.push({ code: "slot", text: "Este horário não está mais disponível. Escolha outro." })
+    else if (slot.full) problems.push({ code: "slot", text: "Este horário lotou. Escolha outro." })
+  } else if (!current.now) problems.push({ code: "store", text: paused(current, kind, now) + (current.later && slots.some(s => !s.full) && current.reason !== "full" ? " Você pode agendar." : "") })
+  return { config, state, plan, areaId: area?.id ?? null, prep, travel, items: menu.items, table, check: {
+    menuVersion: menu.version, storeVersion, lines, problems,
+    itemsCents: priced.itemsCents, discountCents: priced.discountCents, feeCents: priced.feeCents, feeDiscountCents: priced.feeDiscountCents, cashbackCents: priced.cashbackCents, totalCents: priced.totalCents,
+    offers: priced.applied.map(a => ({ name: a.name, cents: a.itemCents + a.feeCents, ...(a.code ? { code: a.code } : {}) })),
+    refused: priced.excluded.filter(e => e.chosen).map(e => ({ name: e.name, reason: e.reason, ...(e.code ? { code: e.code } : {}) })),
+    minimumCents, area: area && { name: area.name, minutes: area.minutes }, minutes: prep + travel, methods, slots,
+    ...(who.customerId === null ? {} : { benefits: await benefitsOf(tx, who.customerId) }) } }
+}
+/** Stations of the cart, only to read how busy they are. */
+function costedStations(items: MenuItem[], lines: CheckedLine[]) {
+  return lines.flatMap(l => { const item = items.find(i => i.id === l.productId); if (!item) return []; try { return [{ stations: prepare(item, l.changes, true, items).stations }] } catch { return [] } }) as Parameters<typeof ticketStations>[0]
+}
+/** A chosen option the stock no longer covers. */
+function chosenOut(item: MenuItem, changes: Record<string, string>) {
+  for (const group of item.groups) for (const option of group.options) if (option.stockOut
+    && (group.halves ? [changes["1ª metade"], changes["2ª metade"]].includes(option.label) : (group.max ?? 1) > 1 ? !!changes["#" + option.id] : changes[group.label] === option.label)) return option.label
+  return item.extras.find(e => e.stockOut && changes["+" + e.label])?.label
+}
+
+export const checkCart = (input: CheckInput, who: Visitor, now = Date.now()) =>
+  db.$transaction(async tx => (await evaluateCart(tx, input, who, now)).check, { timeout: 15_000 })
+
+const newCode = () => Array.from({ length: 5 }, () => codeLetters[randomInt(codeLetters.length)]).join("")
+const contentOf = ({ token: _t, again: _a, id: _i, link: _l, ...rest }: SubmitInput) => digest(JSON.stringify(rest))
+export const maximumPending = 60
+
+export type Submitted = { state: OnlineOrder["state"]; code: string; repeated: boolean }
+/**
+ * Saves what the customer sent. Answers the same for the same id and secret, however many times it arrives. Nothing here
+ * is an order yet: numbers, tickets and stock belong to acceptance.
+ */
+export async function submit(input: SubmitInput, who: Visitor, now = Date.now()): Promise<Submitted> {
+  const tokenHash = digest(input.token), content = contentOf(input)
+  return db.$transaction(async tx => {
+    // Submissions take turns here, so the last place in a window or under a limit goes to one of them.
+    await lockStore(tx)
+    const saved = await tx.onlineOrder.findUnique({ where: { id: input.id } })
+    if (saved) {
+      check(saved.tokenHash === tokenHash && saved.digest === content, "Este pedido já foi usado. Comece um novo.", "used")
+      return { state: saved.state, code: saved.code, repeated: true }
+    }
+    check(await tx.onlineOrder.count({ where: { state: "submitted" } }) < maximumPending, "Muitos pedidos esperando resposta. Tente em alguns minutos.", "busy")
+    const work = await evaluateCart(tx, input, who, now), { check: result, config } = work, { kind } = input
+    if (result.problems.length) throw new StoreError(result.problems[0].text, "changed")
+    if (result.menuVersion !== input.menuVersion || result.totalCents !== input.expectedCents || result.lines.some(l => l.without.length))
+      throw new StoreError("O cardápio ou os valores mudaram. Confira antes de enviar.", "changed")
+    check(result.lines.length, "O carrinho está vazio.")
+    const method = result.methods.find(m => m.id === input.method) ?? null
+    check(method || kind === "table", "Escolha a forma de pagamento.")
+    check(input.name.trim().length >= 2 || kind === "table", "Informe seu nome.")
+    check(kind === "table" || /^\d{10,11}$/.test(phoneKey(input.phone)), "Confira o telefone com DDD.")
+    if (kind === "delivery") check(input.place && input.place.street.trim().length >= 3 && input.place.number.trim() && input.place.district.trim(), "Complete rua, número e bairro.")
+    const tenderedCents = method?.cash ? input.tenderedCents : null
+    check(tenderedCents === null || (tenderedCents >= result.totalCents && tenderedCents <= result.totalCents + 100_000), "O troco precisa ser para um valor maior que o total.")
+    const phone = phoneKey(input.phone)
+    if (!input.again && kind !== "table" && await tx.onlineOrder.count({ where: { state: { in: ["submitted", "accepted"] }, createdAt: { gte: new Date(now - 15 * minute) }, totalCents: result.totalCents, details: { path: ["phone"], equals: phone } } }))
+      throw new StoreError("Você enviou um pedido igual há poucos minutos.", "duplicate")
+    const slot = input.slot ? Date.parse(input.slot) : null, { travel, prep } = work
+    const details: Details = { name: input.name.trim(), phone, kind, notes: input.notes.trim(), lines: result.lines,
+      place: kind === "delivery" ? { ...input.place!, point: input.point } : null, area: work.areaId ? { id: work.areaId, name: result.area!.name, minutes: result.area!.minutes } : null, method, tenderedCents,
+      itemsCents: result.itemsCents, discountCents: result.discountCents, feeCents: result.feeCents, feeDiscountCents: result.feeDiscountCents, cashbackCents: result.cashbackCents, totalCents: result.totalCents, offers: result.offers,
+      asked: { codes: input.codes, rewards: who.customerId === null ? [] : input.rewards, cashback: who.customerId === null ? 0 : input.cashback }, prep, travel, table: work.table }
+    const code = newCode(), link = input.link && await tx.storeLink.count({ where: { code: input.link, archivedAt: null } }) ? input.link : ""
+    // A booked order has time, but never past the start of its preparation.
+    const start = slot === null ? now : slot - (prep + travel) * minute, wait = slot === null ? config.acceptance.minutes * minute : Math.max(config.acceptance.minutes * minute, Math.min(start - now, 12 * 60 * minute))
+    await tx.onlineOrder.create({ data: { id: input.id, tokenHash, digest: content, code, orderType: kindType[kind], details: details as unknown as Prisma.InputJsonValue, totalCents: result.totalCents,
+      menuVersion: result.menuVersion, storeVersion: result.storeVersion, areaVersion: work.plan.version, slot: slot === null ? null : new Date(slot), promisedAt: new Date(slot ?? now + (prep + travel) * minute), deadline: new Date(now + wait),
+      accountId: who.accountId, visitId: kind === "table" ? input.visit : null, link, createdAt: new Date(now), events: { create: { action: "Enviado", actor: customerActor } } } })
+    return { state: "submitted" as const, code, repeated: false }
+  }, { timeout: 20_000, maxWait: 15_000 })
+}
+
+async function lockRow(tx: Tx, id: string) {
+  await tx.$queryRaw`SELECT id FROM "OnlineOrder" WHERE id = ${id} FOR UPDATE`
+  const row = await tx.onlineOrder.findUnique({ where: { id }, include: { account: { select: { customerId: true } } } })
+  check(row, "Pedido online não encontrado.")
+  return row
+}
+const event = (tx: Tx, onlineId: string, who: By, action: string, detail = "") => tx.onlineEvent.create({ data: { onlineId, actor: who.actor, deviceId: who.deviceId, action, detail: detail.slice(0, 500) } })
+
+const money = (cents: number) => (cents / 100).toFixed(2)
+const cut = (text: string, size: number) => text.length > size ? text.slice(0, size - 1) + "…" : text
+
+/** What today's kitchen cannot make of an order agreed earlier. */
+export function shortages(lines: CheckedLine[], items: MenuItem[], out: Set<number>) {
+  return lines.flatMap(line => {
+    const item = items.find(i => i.id === line.productId)
+    if (!item || item.availability !== "active") return [line.name + " saiu do cardápio"]
+    if (item.stockOut) return [line.name + " em falta"]
+    const missing = missingRemovals(item, out).filter(name => !line.changes["-" + name])
+    if (missing.length) return [line.name + ": " + missing.join(", ") + " em falta"]
+    try { const short = prepare(item, line.changes, false, items).parts.find(p => usesOut(p, out)); return short ? [line.name + ": " + short.name + " em falta"] : [] } catch { return [line.name + " mudou no cardápio"] }
+  })
+}
+
+export type Acceptance = { /** Minutes added to what the customer was told. */ delay?: number; /** Staff agreed with the customer to go without what ran out. */ agreed?: boolean }
+/** Turns the request into an order, with the price and terms the customer agreed to. Two operators together get one order. */
+export async function accept(id: string, input: Acceptance, who: By, now = Date.now()) {
+  return db.$transaction(async tx => {
+    const row = await lockRow(tx, id)
+    if (row.state === "accepted" && row.orderId) throw new StoreError("Este pedido já foi aceito.", "done")
+    check(row.state === "submitted", "Este pedido já foi encerrado. Atualize a lista.", "done")
+    const d = detailsOf(row), delay = (input.delay ?? 0) * minute
+    // Late answers never start a kitchen on something the customer gave up on.
+    check(+row.deadline > now, "O prazo para aceitar terminou.", "done")
+    const revision = await tx.menuRevision.findUniqueOrThrow({ where: { version: row.menuVersion } }), menu = { version: revision.version, items: revision.items as unknown as MenuItem[] }
+    const today = await stockMenu(tx), out = await unavailableIngredients(tx), short = shortages(d.lines, today.items, out)
+    // Going without something is a choice for people. A product that left the menu is not.
+    if (short.length && !(input.agreed && d.lines.every(l => today.items.some(i => i.id === l.productId && i.availability === "active")))) throw new StoreError(short.join(" · "), "short")
+    const planRow = await tx.deliveryPlan.findUnique({ where: { version: row.areaVersion } })
+    const plan: DeliveryPlan = planRow ? { version: planRow.version, feeCents: planRow.feeCents, minutes: planRow.minutes, areas: planRow.areas as unknown as Area[] } : { version: 0, feeCents: 0, minutes: 45, areas: [] }
+    if (row.visitId) { const visit = await tx.tableVisit.findUnique({ where: { id: row.visitId } }); check(visit && !visit.closedAt, "Esta mesa já foi fechada.") }
+    // For now: the time starts when the restaurant says yes, as the customer is told while waiting.
+    const slot = row.slot && +row.slot, travel = d.travel * minute, arrivalAt = (slot ?? now + (d.prep + d.travel) * minute) + delay, readyAt = arrivalAt - travel, start = readyAt - d.prep * minute
+    const heldUntil = slot && start > now + minute ? new Date(start) : null
+    const profile = row.account?.customerId ? await tx.customer.findUnique({ where: { id: row.account.customerId }, select: { id: true, name: true, version: true, mergedIntoId: true, anonymizedAt: true } }) : null
+    const known = profile && profile.mergedIntoId === null && !profile.anonymizedAt ? profile : null
+    const about = [d.table && "Mesa " + d.table, slot && "Agendado para " + timeText(slot) + (dayOf(slot) === dayOf(now) ? "" : " de " + dayOf(slot).slice(8) + "/" + dayOf(slot).slice(5, 7)),
+      d.kind !== "delivery" && d.tenderedCents !== null && "Troco para " + reais(d.tenderedCents), d.notes].filter(Boolean).join(" · ")
+    const place = d.place, method = d.method?.id
+    const delivery: DeliveryInput | undefined = place && d.area ? { areaId: d.area.id, areaVersion: row.areaVersion, ...(place.point ? { point: place.point } : {}), phone: d.phone,
+      address: cut(addressText({ street: place.street.trim(), district: place.district.trim(), city: place.city.trim() }, place.number, place.complement, place.cep), 240), reference: cut([place.reference, place.instructions].map(t => t.trim()).filter(Boolean).join(" · "), 160),
+      fee: money(d.feeCents), minutes: d.area.minutes, collection: method!, tendered: d.tenderedCents === null ? "" : money(d.tenderedCents) } : undefined
+    const sale: NewRestaurantOrder = { id: randomUUID(), source: "Online", orderType: kindType[d.kind], status: "new", customer: known?.name ?? (d.name || "Mesa " + d.table), ...(known ? { customerId: known.id, customerVersion: known.version } : {}),
+      menuVersion: menu.version, createdAt: new Date(now).toISOString(), promisedAt: new Date(readyAt).toISOString(), total: d.totalCents / 100, ...(about ? { notes: cut(about, 200) } : {}),
+      ...(delivery ? { delivery } : method ? { preferredMethod: method } : {}), benefits: { ...d.asked, choices: [], expectedCents: d.totalCents },
+      lines: d.lines.map(l => ({ id: randomUUID(), productId: l.productId, name: l.name, quantity: l.quantity, changes: l.changes, ...(l.notes ? { notes: l.notes } : {}), stations: [] })) }
+    const order = await createOrder(tx, sale, who, false, undefined, undefined, null, { menu, plan, at: +row.createdAt, readyAt: new Date(readyAt), arrival: delivery ? new Date(arrivalAt) : null, heldUntil, contactPhone: delivery ? undefined : d.phone || undefined })
+    check(Math.round(order.total * 100) === d.totalCents, "O total mudou. Recuse e peça para o cliente enviar de novo.")
+    await tx.onlineOrder.update({ where: { id }, data: { state: "accepted", orderId: order.id, issue: null, promisedAt: new Date(arrivalAt), decidedAt: new Date(now), decidedBy: who.actor } })
+    await event(tx, id, who, "Aceito", ["#" + order.number, input.delay && `+${input.delay} min`, input.agreed && short.length && "Combinado com o cliente: " + short.join(" · ")].filter(Boolean).join(" · "))
+    return { orderId: order.id, number: order.number, held: !!heldUntil }
+  }, { timeout: 20_000, maxWait: 15_000 })
+}
+
+/** Errors staff can act on, kept with the request. */
+export const explained = (error: unknown) => error instanceof StoreError || error instanceof MenuInvalid || error instanceof CrmError || error instanceof PaymentError || error instanceof DeliveryError
+/** The automatic rule. A request it cannot accept waits for a person, with the reason. */
+export async function acceptAutomatically(id: string, now = Date.now()) {
+  const state = await readState(), published = await publishedConfig(state)
+  if (!published?.config.acceptance.automatic || (state.manualUntil && +state.manualUntil > now)) return false
+  try { await accept(id, {}, machine, now); return true } catch (error) {
+    if (!explained(error)) throw error
+    await db.onlineOrder.updateMany({ where: { id, state: "submitted" }, data: { issue: (error as Error).message.slice(0, 300) } })
+    return false
+  }
+}
+
+export async function reject(id: string, reason: Rejection, message: string, note: string, who: By) {
+  return db.$transaction(async tx => {
+    const row = await lockRow(tx, id)
+    check(row.state === "submitted", "Este pedido já foi respondido. Atualize a lista.", "done")
+    await tx.onlineOrder.update({ where: { id }, data: { state: "rejected", reason, message: message.trim() || rejections[reason][1], note: note.trim() || null, issue: null, decidedAt: new Date(), decidedBy: who.actor } })
+    await event(tx, id, who, "Recusado", rejections[reason][0] + (note.trim() ? " · " + note.trim() : ""))
+  })
+}
+export async function annotate(id: string, issue: string, who: By) {
+  return db.$transaction(async tx => {
+    await lockRow(tx, id)
+    await tx.onlineOrder.update({ where: { id }, data: { issue: issue.trim() || null } })
+    await event(tx, id, who, issue.trim() ? "Falar com o cliente" : "Resolvido", issue.trim())
+  })
+}
+/** More time to answer, while talking to the customer. */
+export async function extend(id: string, minutes: number, who: By) {
+  return db.$transaction(async tx => {
+    const row = await lockRow(tx, id)
+    check(row.state === "submitted" && +row.deadline > Date.now(), "Este pedido já foi respondido ou venceu.", "done")
+    await tx.onlineOrder.update({ where: { id }, data: { deadline: new Date(+row.deadline + minutes * minute) } })
+    await event(tx, id, who, "Prazo de resposta", `+${minutes} min`)
+  })
+}
+/** The customer gives up. Before the answer it ends at once; afterwards staff decide in Pedidos. */
+export async function cancelByCustomer(id: string) {
+  return db.$transaction(async tx => {
+    const row = await lockRow(tx, id), who = { actor: customerActor, deviceId: machine.deviceId }
+    if (row.state === "submitted") {
+      await tx.onlineOrder.update({ where: { id }, data: { state: "canceled", issue: null, decidedAt: new Date(), decidedBy: customerActor } })
+      await event(tx, id, who, "Cancelado pelo cliente")
+      return
+    }
+    const order = row.orderId ? await tx.order.findUnique({ where: { id: row.orderId }, select: { status: true, canceledAt: true } }) : null
+    check(row.state === "accepted" && order && !order.canceledAt && order.status === "new" && !row.cancelAskedAt, "Este pedido não pode mais ser cancelado por aqui. Fale com o restaurante.")
+    await tx.onlineOrder.update({ where: { id }, data: { cancelAskedAt: new Date(), issue: "Cliente pediu o cancelamento" } })
+    await event(tx, id, who, "Pediu o cancelamento")
+  })
+}
+
+/** Requests nobody answered in time. */
+export async function expireDue(now = new Date()) {
+  const due = await db.onlineOrder.findMany({ where: { state: "submitted", deadline: { lte: now } }, select: { id: true } })
+  let changed = false
+  for (const { id } of due) changed = await db.$transaction(async tx => {
+    const row = await lockRow(tx, id)
+    if (row.state !== "submitted" || +row.deadline > +now) return false
+    await tx.onlineOrder.update({ where: { id }, data: { state: "expired", issue: null, decidedAt: now } })
+    await event(tx, id, machine, "Venceu sem resposta")
+    return true
+  }) || changed
+  return changed
+}
+export const pauseNames = pauses

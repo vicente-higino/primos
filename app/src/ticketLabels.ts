@@ -46,7 +46,7 @@ export function money(value: number) {
 }
 
 export const sourceLabels: Record<OrderSource, string> = {
-  Counter: "Balcão", Kiosk: "Totem", WhatsApp: "WhatsApp", iFood: "iFood", Phone: "Telefone",
+  Counter: "Balcão", Kiosk: "Totem", WhatsApp: "WhatsApp", iFood: "iFood", Phone: "Telefone", Online: "Loja online",
 }
 
 export const typeLabels: Record<RestaurantOrder["orderType"], string> = {

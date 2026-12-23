@@ -17,6 +17,8 @@ enum OrderStatus {
 }
 
 enum Source {
+  /// The restaurant's own online store.
+  Online
   Counter
   WhatsApp
   iFood
@@ -204,6 +206,7 @@ model Order {
   wallet          WalletEntry[]
   notices ChatNotice[]
   marketplace MarketplaceOrder?
+  online OnlineOrder?
   /// Paid to the marketplace, never a Caixa receipt.
   onlinePaid Boolean @default(false)
   /// Accepted for later: kept from the kitchen until this time, then cleared.
@@ -986,6 +989,9 @@ model Customer {
   tiers           TierEntry[]
   invited         Referral[]      @relation("referrer")
   invitedBy       Referral?       @relation("referred")
+
+  storeAccount    StoreAccount?
+  linkCodes       StoreLinkCode[]
 
   @@index([phone])
   @@index([mergedIntoId])
@@ -2415,4 +2421,266 @@ model CrmEvent {
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([customerId, id])
+}
+
+// ---- Online store
+
+/// One row: the unpublished configuration and the switches that act at once.
+model StoreState {
+  id           Int       @id
+  draft        Json
+  draftVersion Int       @default(0)
+  /// StoreVersion in force. Null while nothing was ever published.
+  published    Int?
+  /// The owner opened the store for orders. Off by default, and off again after a restore.
+  accepting    Boolean   @default(false)
+  /// all, delivery or pickup
+  pause        String?
+  pausedUntil  DateTime? @db.Timestamptz(3)
+  extraPrep    Int       @default(0)
+  extraTravel  Int       @default(0)
+  /// Automatic acceptance waits until this time.
+  manualUntil  DateTime? @db.Timestamptz(3)
+  revision     Int       @default(0)
+}
+
+/// A published configuration. Never changed.
+model StoreVersion {
+  version   Int      @id
+  config    Json
+  note      String   @default("")
+  actor     String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model StoreImage {
+  id         String           @id
+  name       String
+  width      Int
+  height     Int
+  size       Int
+  actor      String
+  createdAt  DateTime         @default(now()) @db.Timestamptz(3)
+  archivedAt DateTime?        @db.Timestamptz(3)
+  files      StoreImageFile[]
+}
+
+/// One width of an image, already without metadata.
+model StoreImageFile {
+  imageId String
+  image   StoreImage @relation(fields: [imageId], references: [id], onDelete: Cascade)
+  width   Int
+  type    String
+  data    Bytes
+
+  @@id([imageId, width])
+}
+
+enum OnlineState {
+  submitted
+  accepted
+  rejected
+  expired
+  canceled
+}
+
+/// What a customer sent. It becomes an Order only when accepted.
+model OnlineOrder {
+  /// Chosen by the browser before sending, so a repeat is recognized.
+  id            String         @id
+  /// SHA-256 of the secret that opens the tracking page.
+  tokenHash     String         @unique
+  /// SHA-256 of the content. The same id with other content is refused.
+  digest        String
+  /// Short reference for the customer and the counter. Opens nothing.
+  code          String
+  state         OnlineState    @default(submitted)
+  orderType     String
+  /// Validated name, contact, lines, prices, address and payment, as agreed.
+  details       Json
+  totalCents    Int
+  menuVersion   Int
+  storeVersion  Int
+  areaVersion   Int            @default(0)
+  /// Start of the chosen window. Null for as soon as possible.
+  slot          DateTime?      @db.Timestamptz(3)
+  promisedAt    DateTime       @db.Timestamptz(3)
+  deadline      DateTime       @db.Timestamptz(3)
+  /// Why it could not be accepted yet.
+  issue         String?
+  /// Key of the refusal reason, and what the customer reads.
+  reason        String?
+  message       String?
+  /// Only for staff.
+  note          String?
+  /// The customer asked to cancel after acceptance. Staff decide.
+  cancelAskedAt DateTime?      @db.Timestamptz(3)
+  orderId       String?        @unique
+  order         Order?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  accountId     Int?
+  account       StoreAccount?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  visitId       String?
+  visit         TableVisit?    @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  link          String         @default("")
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  decidedAt     DateTime?      @db.Timestamptz(3)
+  decidedBy     String?
+  events        OnlineEvent[]
+  feedback      OrderFeedback?
+
+  @@index([state, deadline])
+  @@index([slot])
+  @@index([createdAt])
+  @@index([accountId])
+  @@index([visitId])
+}
+
+model OnlineEvent {
+  id        Int         @id @default(autoincrement())
+  onlineId  String
+  online    OnlineOrder @relation(fields: [onlineId], references: [id], onDelete: Cascade)
+  action    String
+  detail    String      @default("")
+  actor     String
+  deviceId  String?
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@index([onlineId])
+}
+
+/// A customer's optional account. Apart from staff accounts in every way.
+model StoreAccount {
+  id         Int            @id @default(autoincrement())
+  name       String
+  phone      String         @default("")
+  addresses  Json           @default("[]")
+  favorites  Json           @default("[]")
+  /// Set only with a code handed over by staff. A matching phone never links.
+  customerId Int?           @unique
+  customer   Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+  /// The customer asked for it to be erased.
+  closedAt   DateTime?      @db.Timestamptz(3)
+  passkeys   StorePasskey[]
+  sessions   StoreSession[]
+  orders     OnlineOrder[]
+}
+
+model StorePasskey {
+  id         String       @id
+  accountId  Int
+  account    StoreAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  publicKey  Bytes
+  counter    Int
+  transports String[]
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+  usedAt     DateTime?    @db.Timestamptz(3)
+
+  @@index([accountId])
+}
+
+model StoreSession {
+  hash      String       @id
+  accountId Int
+  account   StoreAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  /// Browser family only, to tell sessions apart.
+  agent     String       @default("")
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime     @db.Timestamptz(3)
+
+  @@index([accountId])
+}
+
+/// Handed over at the counter to link an account to a profile, or to recover it.
+model StoreLinkCode {
+  hash       String    @id
+  customerId Int
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  actor      String
+  expiresAt  DateTime  @db.Timestamptz(3)
+  usedAt     DateTime? @db.Timestamptz(3)
+
+  @@index([customerId])
+}
+
+model StoreTable {
+  id         Int          @id @default(autoincrement())
+  name       String       @unique
+  /// In the printed QR code. Opens nothing by itself.
+  code       String       @unique
+  archivedAt DateTime?    @db.Timestamptz(3)
+  visits     TableVisit[]
+}
+
+/// A table opened by staff for a party.
+model TableVisit {
+  /// Unguessable. Given to a browser only after the PIN.
+  id        String        @id
+  tableId   Int
+  table     StoreTable    @relation(fields: [tableId], references: [id], onDelete: Restrict)
+  pin       String
+  actor     String
+  openedAt  DateTime      @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime      @db.Timestamptz(3)
+  closedAt  DateTime?     @db.Timestamptz(3)
+  /// Wrong PINs since it opened.
+  misses    Int           @default(0)
+  calls     TableCall[]
+  orders    OnlineOrder[]
+
+  @@index([tableId, closedAt])
+}
+
+model TableCall {
+  id        Int        @id @default(autoincrement())
+  visitId   String
+  visit     TableVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  /// help or bill
+  kind      String
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  doneAt    DateTime?  @db.Timestamptz(3)
+  doneBy    String?
+
+  @@index([visitId])
+  @@index([doneAt])
+}
+
+/// A shareable address with a name, to tell where visits came from.
+model StoreLink {
+  code       String    @id
+  name       String
+  /// Path inside the store.
+  path       String    @default("/")
+  campaignId Int?
+  archivedAt DateTime? @db.Timestamptz(3)
+  actor      String
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+}
+
+/// Counters without any visitor.
+model StoreCount {
+  day   DateTime @db.Date
+  hour  Int
+  kind  String
+  key   String   @default("")
+  link  String   @default("")
+  count Int
+
+  @@id([day, hour, kind, key, link])
+}
+
+model OrderFeedback {
+  onlineId   String      @id
+  online     OnlineOrder @relation(fields: [onlineId], references: [id], onDelete: Cascade)
+  overall    Int
+  food       Int?
+  delivery   Int?
+  packaging  Int?
+  service    Int?
+  comment    String      @default("")
+  createdAt  DateTime    @default(now()) @db.Timestamptz(3)
+  reviewedAt DateTime?   @db.Timestamptz(3)
+  reviewedBy String?
+
+  @@index([createdAt])
 }

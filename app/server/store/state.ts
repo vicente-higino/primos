@@ -1,0 +1,158 @@
+import { createHash } from "node:crypto"
+import type { Prisma, StoreState } from "../../generated/prisma/client.ts"
+import type { Permission } from "../../src/permissions.ts"
+import { defaultConfig, missingToOpen, type Pause, type Published, type StoreConfig, type Switches } from "../../src/store/config.ts"
+import { deliveryPlan } from "../areas.ts"
+import { db } from "../db.ts"
+import { currentMenu } from "../menu.ts"
+import { paymentConfig } from "../payments/config.ts"
+
+export type Tx = Prisma.TransactionClient
+export type By = { actor: string; deviceId: string }
+/** Shown as written, to staff or to the customer. */
+export class StoreError extends Error {
+  code: string
+  constructor(message: string, code = "refused") { super(message); this.code = code }
+}
+export function check(ok: unknown, message: string, code?: string): asserts ok { if (!ok) throw new StoreError(message, code) }
+export const digest = (value: string) => createHash("sha256").update(value).digest("hex")
+export const record = (tx: Tx, who: By, action: string, target: string, detail = "") =>
+  tx.managementEvent.create({ data: { actor: who.actor, deviceId: who.deviceId, action, target: target.slice(0, 200), detail: detail.slice(0, 1000) } })
+
+/** One submission, switch or publication at a time, so two customers never take the last place together. */
+export async function lockStore(tx: Tx): Promise<StoreState> {
+  await tx.$queryRaw`SELECT id FROM "StoreState" WHERE id = 1 FOR UPDATE`
+  return tx.storeState.findUniqueOrThrow({ where: { id: 1 } })
+}
+
+/** Older versions may lack fields added since. */
+export function complete(saved: unknown): StoreConfig {
+  const value = (saved ?? {}) as Partial<StoreConfig>, merge = <K extends "texts" | "kinds" | "schedule" | "limits" | "payments" | "acceptance" | "recommend">(key: K) => ({ ...defaultConfig[key], ...value[key] })
+  return { ...defaultConfig, ...value, texts: merge("texts"), kinds: merge("kinds"), schedule: merge("schedule"), limits: merge("limits"), payments: merge("payments"), acceptance: merge("acceptance"), recommend: merge("recommend") }
+}
+
+/** Starting point: the categories on sale and the everyday methods. Whatever only the owner knows stays empty. */
+async function suggested(tx: Tx | typeof db): Promise<StoreConfig> {
+  const { items } = await currentMenu(tx as Tx), { methods } = await paymentConfig(tx as Tx), plan = await deliveryPlan(tx as Tx)
+  const usual = methods.filter(m => m.active && ["cash", "pix", "credit", "debit", "meal", "food"].includes(m.category))
+  return { ...defaultConfig, kinds: { ...defaultConfig.kinds, delivery: plan.version > 0 },
+    categories: [...new Set(items.filter(i => i.availability !== "archived").map(i => i.category))].map(name => ({ name })),
+    payments: { delivery: usual.filter(m => m.delivery).map(m => m.id), pickup: usual.filter(m => m.pickup).map(m => m.id), table: usual.filter(m => m.dineIn).map(m => m.id) } }
+}
+export async function draftOf(state: StoreState, tx: Tx | typeof db = db): Promise<StoreConfig> {
+  return Object.keys(state.draft as object).length ? complete(state.draft) : suggested(tx)
+}
+export async function publishedConfig(state: Pick<StoreState, "published">, tx: Tx | typeof db = db): Promise<Published | null> {
+  if (state.published === null) return null
+  const row = await tx.storeVersion.findUniqueOrThrow({ where: { version: state.published } })
+  return { version: row.version, config: complete(row.config) }
+}
+export const readState = (tx: Tx | typeof db = db) => tx.storeState.findUniqueOrThrow({ where: { id: 1 } })
+
+/** Methods of Pagamentos the store may offer. Never Fiado, which needs a known customer at the Caixa. */
+export async function offered(tx: Tx | typeof db = db) {
+  return (await paymentConfig(tx as Tx)).methods.filter(m => m.active && m.category !== "customerCredit")
+}
+export async function openProblems(config: StoreConfig, tx: Tx | typeof db = db) {
+  return missingToOpen(config, { methods: (await offered(tx)).map(m => m.id), areas: (await deliveryPlan(tx as Tx)).version > 0 })
+}
+
+export const presentSwitches = (s: StoreState): Switches => ({ accepting: s.accepting, pause: s.pause as Pause | null, pausedUntil: s.pausedUntil?.toISOString() ?? null, extraPrep: s.extraPrep, extraTravel: s.extraTravel, manualUntil: s.manualUntil?.toISOString() ?? null })
+/** A pause with an end stops by itself. */
+export const pausedNow = (s: Pick<StoreState, "pause" | "pausedUntil">, at: number): Pause | null => s.pause && (!s.pausedUntil || +s.pausedUntil > at) ? s.pause as Pause : null
+
+/** Which part of the configuration each permission may change. */
+export const sections: Record<string, { needs: Permission; keys: (keyof StoreConfig)[]; label: string }> = {
+  identity: { needs: "store.content", label: "Identidade", keys: ["name", "description", "legalName", "document", "phone", "whatsapp", "email", "address", "instagram", "facebook", "color", "logo", "cover"] },
+  content: { needs: "store.content", label: "Conteúdo", keys: ["announcement", "banners", "texts", "faq", "feedback", "indexed"] },
+  hours: { needs: "store.hours", label: "Horários", keys: ["hours", "pickupHours", "special", "cutoffMinutes", "schedule"] },
+  products: { needs: "store.products", label: "Produtos", keys: ["categories", "products", "recommend"] },
+  delivery: { needs: "store.delivery", label: "Entrega", keys: ["areas", "minimumCents"] },
+  sales: { needs: "store.sales", label: "Pedidos e pagamento", keys: ["kinds", "payments", "acceptance", "limits", "prepMinutes"] },
+}
+
+export async function saveDraft(who: By, section: string, values: Partial<StoreConfig>, draftVersion: number) {
+  return db.$transaction(async tx => {
+    const state = await lockStore(tx)
+    check(state.draftVersion === draftVersion, "Outra tela alterou o rascunho. Atualize e refaça a alteração.")
+    const draft = await draftOf(state, tx)
+    for (const key of sections[section].keys) if (values[key] !== undefined) Object.assign(draft, { [key]: values[key] })
+    await tx.storeState.update({ where: { id: 1 }, data: { draft: draft as unknown as Prisma.InputJsonValue, draftVersion: { increment: 1 } } })
+    await record(tx, who, "Loja online · rascunho alterado", sections[section].label)
+  })
+}
+export async function publish(who: By, draftVersion: number, note: string) {
+  return db.$transaction(async tx => {
+    const state = await lockStore(tx)
+    check(state.draftVersion === draftVersion, "Outra tela alterou o rascunho. Confira a prévia de novo.")
+    const config = await draftOf(state, tx)
+    // An open store never publishes something it could not open with.
+    if (state.accepting) { const [problem] = await openProblems(config, tx); check(!problem, problem ?? "") }
+    await put(tx, who, config, note)
+  })
+}
+async function put(tx: Tx, who: By, config: StoreConfig, note: string) {
+  const last = (await tx.storeVersion.aggregate({ _max: { version: true } }))._max.version ?? 0, version = last + 1
+  await tx.storeVersion.create({ data: { version, config: config as unknown as Prisma.InputJsonValue, note: note.trim(), actor: who.actor } })
+  await tx.storeState.update({ where: { id: 1 }, data: { published: version, draft: config as unknown as Prisma.InputJsonValue, draftVersion: { increment: 1 } } })
+  await record(tx, who, "Loja online publicada", "Versão " + version, note)
+}
+/** Publishes an earlier version again. The draft in progress is replaced by it. */
+export async function rollback(who: By, version: number, draftVersion: number) {
+  return db.$transaction(async tx => {
+    const state = await lockStore(tx)
+    check(state.draftVersion === draftVersion, "Outra tela alterou o rascunho. Atualize a tela.")
+    const row = await tx.storeVersion.findUnique({ where: { version } })
+    check(row && version !== state.published, "Escolha uma versão anterior.")
+    const config = complete(row.config)
+    if (state.accepting) { const [problem] = await openProblems(config, tx); check(!problem, problem ?? "") }
+    await put(tx, who, config, "Volta à versão " + version)
+  })
+}
+/** Leaves out what was typed since the last publication. */
+export async function discardDraft(who: By, draftVersion: number) {
+  return db.$transaction(async tx => {
+    const state = await lockStore(tx)
+    check(state.draftVersion === draftVersion && state.published !== null, "Atualize a tela.")
+    const { config } = (await publishedConfig(state, tx))!
+    await tx.storeState.update({ where: { id: 1 }, data: { draft: config as unknown as Prisma.InputJsonValue, draftVersion: { increment: 1 } } })
+    await record(tx, who, "Loja online · rascunho descartado", "")
+  })
+}
+
+export async function setOpen(who: By, accepting: boolean) {
+  return db.$transaction(async tx => {
+    const state = await lockStore(tx)
+    if (accepting) {
+      const published = await publishedConfig(state, tx)
+      check(published, "Publique a loja antes de abrir.")
+      const [problem] = await openProblems(published.config, tx)
+      check(!problem, problem ?? "")
+    }
+    await tx.storeState.update({ where: { id: 1 }, data: { accepting, revision: { increment: 1 }, ...(accepting ? { pause: null, pausedUntil: null } : {}) } })
+    await record(tx, who, accepting ? "Loja online aberta" : "Loja online fechada", "")
+  })
+}
+export async function setPause(who: By, pause: Pause | null, until: Date | null) {
+  return db.$transaction(async tx => {
+    await lockStore(tx)
+    check(!until || +until > Date.now(), "Escolha um horário futuro.")
+    await tx.storeState.update({ where: { id: 1 }, data: { pause, pausedUntil: pause ? until : null, revision: { increment: 1 } } })
+    await record(tx, who, pause ? "Pedidos online pausados" : "Pedidos online retomados", pause ?? "", until ? "até " + until.toISOString() : "")
+  })
+}
+/** Extra minutes apply to new orders only. What was promised to a customer does not move. */
+export async function setExtra(who: By, extraPrep: number, extraTravel: number) {
+  return db.$transaction(async tx => {
+    await lockStore(tx)
+    await tx.storeState.update({ where: { id: 1 }, data: { extraPrep, extraTravel, revision: { increment: 1 } } })
+    await record(tx, who, "Prazo da loja online", "", `Preparo +${extraPrep} min · entrega +${extraTravel} min`)
+  })
+}
+export async function setManual(who: By, until: Date | null) {
+  return db.$transaction(async tx => {
+    await lockStore(tx)
+    await tx.storeState.update({ where: { id: 1 }, data: { manualUntil: until, revision: { increment: 1 } } })
+    await record(tx, who, until ? "Aceite automático pausado" : "Aceite automático retomado", "")
+  })
+}

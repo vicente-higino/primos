@@ -29,7 +29,7 @@ const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "curre
 const availabilityOptions = availabilityChoices
 const tabs = ["Produtos", "Grupos", "Ingredientes"] as const
 const channels: Record<OrderSource, string> = {
-  Counter: "Balcão", Kiosk: "Totem", iFood: "iFood", WhatsApp: "WhatsApp", Phone: "Telefone",
+  Counter: "Balcão", Kiosk: "Totem", iFood: "iFood", WhatsApp: "WhatsApp", Phone: "Telefone", Online: "Loja online",
 }
 const blank = (station: Station): MenuItem => ({
   id: "", name: "", category: "", station, base: 0, minutes: null,

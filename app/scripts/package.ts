@@ -22,14 +22,14 @@ mkdirSync(app, { recursive: true })
 const files = run("git", ["ls-files", "--", "server", "src", "shared", "agent", "prisma", "prisma.config.ts", "scripts/db-backup.ts"])
   .split("\n").filter(file => !/\.(tsx|css|md)$/.test(file))
 for (const file of files) cpSync(join(appDirectory, file), join(app, file))
-for (const folder of ["dist", "generated"]) cpSync(join(appDirectory, folder), join(app, folder), { recursive: true })
+for (const folder of ["dist", "dist-store", "generated"]) cpSync(join(appDirectory, folder), join(app, folder), { recursive: true })
 const maps = join(appDirectory, "data", "maps")
 if (existsSync(maps)) cpSync(maps, join(app, "data", "maps"), { recursive: true })
 else console.warn("Sem data/maps: o pacote não terá mapa local. Veja scripts/maps.ps1.")
 
 // The browser libraries are already inside dist. Install what the server imports, at the locked versions.
 const source = JSON.parse(readFileSync(join(appDirectory, "package.json"), "utf8"))
-const needed = ["@hono/node-server", "@prisma/adapter-pg", "@prisma/client", "acme-client", "dotenv", "fflate", "hono", "pg", "read-excel-file", "write-excel-file", "zod"]
+const needed = ["@hono/node-server", "@prisma/adapter-pg", "@prisma/client", "@simplewebauthn/server", "acme-client", "dotenv", "fflate", "hono", "pg", "read-excel-file", "write-excel-file", "zod"]
 const dependencies = Object.fromEntries(needed.map(name => [name, source.dependencies[name]]))
 dependencies.prisma = source.devDependencies.prisma
 writeFileSync(join(app, "package.json"), JSON.stringify({ name: "primos", private: true, version, type: "module", overrides: source.overrides, dependencies }, null, 2))

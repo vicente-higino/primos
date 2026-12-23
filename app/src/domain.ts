@@ -3,7 +3,7 @@ import type { Choices, Part } from "./recipes.ts"
 
 /** Identity of a kitchen station. Names, order and archiving live in the Station table; see stations.ts. */
 export type Station = string
-export type OrderSource = "Counter" | "WhatsApp" | "iFood" | "Kiosk" | "Phone"
+export type OrderSource = "Counter" | "WhatsApp" | "iFood" | "Kiosk" | "Phone" | "Online"
 export type OrderStatus = "new" | "preparing" | "ready" | "completed"
 export type StationTaskStatus = "pending" | "preparing" | "ready"
 

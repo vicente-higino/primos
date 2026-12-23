@@ -28,7 +28,11 @@ export function subscribe(response: ServerResponse, deviceId: string, session?: 
 /** Devices holding a stream now. It can outlive a screen that lost power, so pair it with server/presence.ts. */
 export const openScreens = () => new Set([...screens.values()].map(screen => screen.deviceId))
 
+/** The online store follows its customers' orders through this. */
+export const changes = new EventTarget()
+
 export function ordersChanged() {
+  changes.dispatchEvent(new Event("changed"))
   for (const response of screens.keys()) write(response, "data: changed\n\n")
 }
 

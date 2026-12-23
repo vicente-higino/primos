@@ -171,7 +171,7 @@ export function release(orderId: string, audit: Actor = iFood) {
 }
 
 export async function releaseDue(now = new Date()) {
-  const due = await db.order.findMany({ where: { heldUntil: { lte: now }, canceledAt: null }, select: { id: true } })
+  const due = await db.order.findMany({ where: { heldUntil: { lte: now }, canceledAt: null, source: "iFood" }, select: { id: true } })
   let released = false
   for (const { id } of due) released = await release(id) || released
   return released

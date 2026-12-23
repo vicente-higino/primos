@@ -1,0 +1,85 @@
+import type { Prisma } from "../../generated/prisma/client.ts"
+import type { OrderKind } from "../../src/store/config.ts"
+import { hourText, timeText, whenText } from "../../src/store/hours.ts"
+import type { PastOrder, Step, Track } from "../../src/store/model.ts"
+import { fullyPaid } from "../receipts.ts"
+import { db } from "../db.ts"
+import { detailsOf } from "./orders.ts"
+import { digest } from "./state.ts"
+
+const include = { visit: { select: { table: { select: { name: true } } } }, feedback: { select: { onlineId: true } }, events: { where: { action: { in: ["Aceito"] } }, select: { createdAt: true } },
+  order: { select: { id: true, number: true, status: true, canceledAt: true, heldUntil: true, total: true, updatedAt: true, promisedAt: true,
+    events: { select: { toStatus: true, fromStatus: true, changedAt: true }, orderBy: { id: "asc" as const } },
+    delivery: { select: { state: true, arrival: true, events: { select: { state: true, createdAt: true }, orderBy: { id: "asc" as const } } } } } } } satisfies Prisma.OnlineOrderInclude
+type Row = Prisma.OnlineOrderGetPayload<{ include: typeof include }>
+
+const ends = { rejected: "Pedido recusado", expired: "O restaurante não respondeu a tempo", canceled: "Pedido cancelado" } as const
+/** Changes of a choice as short lines: "Sem cebola", "Ponto: ao ponto", "+ 2× Bacon". Keys of the menu never reach the page. */
+export function choicesText(changes: Record<string, string>, names: Map<string, string>) {
+  return Object.entries(changes).flatMap(([full, value]) => {
+    const inner = /^@([^:]+):(.*)$/.exec(full), key = inner ? inner[2] : full, name = inner ? names.get(inner[1]) : undefined, put = (text: string) => [name ? name + " · " + text : text]
+    if (key.startsWith("-")) return put("Sem " + key.slice(1).toLowerCase())
+    if (key.startsWith("+")) return put("+ " + (/^\d+$/.test(value) && value !== "1" ? value + "× " : "") + key.slice(1) + (/^\d+$/.test(value) ? "" : " · " + value))
+    if (key.startsWith("#")) { const label = names.get(key); return label ? put((value !== "1" ? value + "× " : "") + label) : [] }
+    return put(key + ": " + value)
+  })
+}
+async function optionNames(version: number, lines: { productId: string }[]) {
+  const menu = await db.menuRevision.findUnique({ where: { version }, select: { items: true } }), items = (menu?.items ?? []) as unknown as import("../../src/catalog.ts").MenuItem[], names = new Map<string, string>()
+  const wanted = new Set(lines.map(l => l.productId))
+  for (const item of items) { const used = wanted.has(item.id) || items.some(i => wanted.has(i.id) && i.components?.some(c => c.productId === item.id)); if (!used) continue
+    names.set(item.id, item.name); for (const g of item.groups) for (const o of g.options) if (o.id) names.set("#" + o.id, o.label) }
+  return names
+}
+
+function statusOf(row: Row): Track["state"] {
+  const { order } = row
+  if (row.state !== "accepted" || !order) return row.state === "accepted" ? "submitted" : row.state
+  if (order.canceledAt) return "canceled"
+  if (order.delivery?.state === "failed") return "failed"
+  return order.delivery?.state === "returned" ? "returned" : "accepted"
+}
+/** Whether anything can still change, so the page keeps listening. */
+export const isOpen = (row: Row) => { const s = statusOf(row); return s === "submitted" || s === "failed" || s === "returned" || (s === "accepted" && row.order!.status !== "completed" && row.order!.delivery?.state !== "delivered") }
+
+/** The order as its customer may see it. A list of what is allowed, never a copy of the order. */
+export async function project(row: Row, now = Date.now()): Promise<Track> {
+  const d = detailsOf(row), { order } = row, state = statusOf(row), kind: OrderKind = d.kind, job = order?.delivery
+  const last = (status: string) => order?.events.findLast(e => e.toStatus === status && e.fromStatus !== null)?.changedAt.toISOString() ?? null
+  const accepted = row.events[0]?.createdAt.toISOString() ?? null, held = !!order?.heldUntil && !order.canceledAt
+  const cooking = !!order && !held && order.status !== "new", ready = !!order && (order.status === "ready" || order.status === "completed")
+  const left = !!job && (job.state === "dispatched" || job.state === "delivered"), done = !!order && (job ? job.state === "delivered" : order.status === "completed")
+  const leftAt = job?.events.findLast(e => e.state === "dispatched")?.createdAt.toISOString() ?? null, doneAt = job ? job.events.findLast(e => e.state === "delivered")?.createdAt.toISOString() ?? null : last("completed")
+  const step = (key: Step, label: string, at: string | null, isDone: boolean) => ({ key, label, at: isDone ? at : null, done: isDone })
+  const steps = [step("sent", "Pedido enviado", row.createdAt.toISOString(), true), step("confirmed", "Pedido confirmado", accepted, !!order),
+    ...(row.slot && (held || !cooking) ? [step("scheduled", "Agendado para " + timeText(+row.slot), accepted, !!order)] : []),
+    step("preparing", "Em preparo", last("preparing"), cooking), step("ready", kind === "pickup" ? "Pronto para retirada" : "Pronto", last("ready"), ready),
+    ...(kind === "delivery" ? [step("dispatched", "Saiu para entrega", leftAt, left)] : []), step("done", kind === "delivery" ? "Entregue" : kind === "pickup" ? "Retirado" : "Servido", doneAt, done)]
+  const expected = !order ? +row.promisedAt : job ? +job.arrival : +order.promisedAt, when = row.slot && !cooking ? whenText(+row.slot, now) : hourText(timeText(expected))
+  const [title, detail] = state === "submitted" ? ["Aguardando o restaurante", "Seu pedido chegou ao restaurante e ainda não foi confirmado."]
+    : state === "rejected" || state === "expired" ? [ends[state], row.message ?? "Nada será cobrado."] : state === "canceled" ? [ends.canceled, order ? "Fale com o restaurante se tiver dúvidas." : ""]
+    : state === "failed" ? ["Não conseguimos entregar", "O entregador não encontrou você. Fale com o restaurante."] : state === "returned" ? ["O pedido voltou ao restaurante", "Fale com o restaurante para combinar a entrega."]
+    : done ? [kind === "delivery" ? "Pedido entregue" : kind === "pickup" ? "Pedido retirado" : "Pedido servido", ""] : left ? ["Saiu para entrega", "Previsão de chegada " + when.replace(/^(?=\d)/, "às ") + "."]
+    : ready ? [kind === "pickup" ? "Pronto para retirada" : "Pedido pronto", kind === "delivery" ? "Aguardando o entregador." : ""] : cooking ? ["Em preparo", "Previsão " + when.replace(/^(?=\d)/, "às ") + "."]
+    : held ? ["Pedido agendado", "Para " + when + "."] : ["Pedido confirmado", "Previsão " + when.replace(/^(?=\d)/, "às ") + "."]
+  const paid = !!order && order.total.toNumber() > 0 && await fullyPaid(db as unknown as Prisma.TransactionClient, order.id, order.total), names = await optionNames(row.menuVersion, d.lines), closed = state === "accepted" && done
+  const collect = kind === "delivery" ? " na entrega" : kind === "pickup" ? " na retirada" : ""
+  return { code: row.code, kind, state, steps, title, detail, number: order?.number ?? null, createdAt: row.createdAt.toISOString(), updatedAt: (order && order.updatedAt > row.createdAt ? order.updatedAt : row.decidedAt ?? row.createdAt).toISOString(), deadline: state === "submitted" ? row.deadline.toISOString() : null,
+    expectedAt: ["submitted", "accepted"].includes(state) && !done ? new Date(expected).toISOString() : null, slot: row.slot?.toISOString() ?? null,
+    lines: d.lines.map(l => ({ productId: l.productId, quantity: l.quantity, name: l.name, changes: l.changes, notes: l.notes, cents: l.unitCents * l.quantity, about: choicesText(l.changes, names) })),
+    itemsCents: d.itemsCents, discountCents: d.discountCents, cashbackCents: d.cashbackCents, feeCents: d.feeCents, feeDiscountCents: d.feeDiscountCents, totalCents: order ? Math.round(order.total.toNumber() * 100) || d.totalCents : d.totalCents, offers: d.offers.map(({ name, cents }) => ({ name, cents })),
+    payment: d.method ? d.method.name + collect + (d.tenderedCents ? " · troco para R$ " + (d.tenderedCents / 100).toFixed(2).replace(".", ",") : "") : "Pagamento no caixa", paid,
+    address: d.place ? [d.place.street, d.place.number, d.place.complement, d.place.district].filter(Boolean).join(", ") : "", table: d.table ?? "",
+    canCancel: state === "submitted" || (state === "accepted" && order!.status === "new" && !row.cancelAskedAt), cancelAsked: !!row.cancelAskedAt && !order?.canceledAt, canRate: closed && !row.feedback, canRepeat: closed || ["rejected", "expired", "canceled"].includes(state) }
+}
+
+export const byToken = (token: string) => db.onlineOrder.findUnique({ where: { tokenHash: digest(token) }, include })
+export async function pastOrders(accountId: number): Promise<PastOrder[]> {
+  const rows = await db.onlineOrder.findMany({ where: { accountId }, orderBy: { createdAt: "desc" }, take: 40, include })
+  return rows.map(row => { const d = detailsOf(row); return { id: row.id, code: row.code, at: row.createdAt.toISOString(), kind: d.kind, state: statusOf(row), open: isOpen(row), totalCents: d.totalCents, items: d.lines.map(l => l.quantity + "× " + l.name).join(", "),
+    lines: d.lines.map(({ id, productId, quantity, changes, notes }) => ({ id, productId, quantity, changes, notes })) } })
+}
+export async function pastOrder(accountId: number, id: string) {
+  const row = await db.onlineOrder.findFirst({ where: { id, accountId }, include })
+  return row && project(row)
+}

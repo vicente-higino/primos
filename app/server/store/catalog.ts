@@ -1,0 +1,120 @@
+import type { MenuItem, Option } from "../../src/catalog.ts"
+import { conditionsOf, type Promotion } from "../../src/crm/offers.ts"
+import { available, prepMinutes } from "../../src/recipes.ts"
+import { kitchenDelay } from "../../src/times.ts"
+import { hoursOf, inDates, orderKinds, type OrderKind, type StoreConfig } from "../../src/store/config.ts"
+import { dayOf, nextOpening, openWindow } from "../../src/store/hours.ts"
+import type { KindState, StoreItem, StoreView } from "../../src/store/model.ts"
+import type { StoreState } from "../../generated/prisma/client.ts"
+import { deliveryPlan } from "../areas.ts"
+import { inPeriod, liveOffers } from "../crm/common.ts"
+import { db } from "../db.ts"
+import { kitchenLoad } from "../load.ts"
+import { activeStations } from "../stations.ts"
+import { stockMenu } from "../stock.ts"
+import { busyNow } from "./capacity.ts"
+import { draftOf, offered, pausedNow, publishedConfig, readState, type Tx } from "./state.ts"
+
+const cleanOption = ({ id, label, price, stockOut, parts }: Option): Option => ({ id, label, price, ...(stockOut ? { stockOut } : {}),
+  // Only what may be left out has a name here. Amounts, stations and ingredient ids stay inside.
+  parts: parts.filter(p => p.removable).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "", removable: true })) })
+
+/** The product without recipe, stock, station, preparation time or the prices of other channels. */
+export function storeItem(item: MenuItem, config: StoreConfig, inside = false): StoreItem {
+  const { hidden: _h, position: _p, ...show } = config.products[item.id] ?? {}
+  return { ...show, id: item.id, name: item.name, category: item.category, availability: item.availability, base: item.prices.Online ?? item.base, prices: {}, minutes: null, station: "",
+    parts: item.parts.filter(p => item.removable.includes(p.name)).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "" })), removable: item.removable, limit: item.limit,
+    groups: item.groups.map(({ min, max, label, options, defaultLabel, extraPrice, halves }) => ({ label, options: options.map(cleanOption),
+      ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), ...(defaultLabel === undefined ? {} : { defaultLabel }), ...(extraPrice === undefined ? {} : { extraPrice }), ...(halves ? { halves } : {}) })),
+    extras: item.extras.map(cleanOption), ...(item.halfExtras === undefined ? {} : { halfExtras: item.halfExtras }), ...(item.components?.length ? { components: item.components } : {}),
+    ...(item.stockOut ? { stockOut: true } : {}), ...(item.missing?.length ? { missing: item.missing } : {}), ...(inside ? { inside: true } : {}) }
+}
+export const hiddenOnline = (item: Pick<MenuItem, "id" | "category" | "availability">, config: StoreConfig) =>
+  item.availability === "archived" || !!config.products[item.id]?.hidden || !!config.categories.find(c => c.name === item.category)?.hidden
+
+/** Products on display, in the managers' order, then the parts of their combos. */
+export function storeItems(items: MenuItem[], config: StoreConfig): StoreItem[] {
+  const rank = new Map(config.categories.map((c, i) => [c.name, i])), place = (i: MenuItem) => config.products[i.id]?.position ?? 10_000
+  const shown = items.filter(i => !hiddenOnline(i, config))
+    .sort((a, b) => (rank.get(a.category) ?? 999) - (rank.get(b.category) ?? 999) || place(a) - place(b))
+  const seen = new Set(shown.map(i => i.id)), parts = new Set(shown.flatMap(i => (i.components ?? []).map(c => c.productId)))
+  return [...shown.map(i => storeItem(i, config)), ...items.filter(i => parts.has(i.id) && !seen.has(i.id)).map(i => storeItem(i, config, true))]
+    .map(i => ({ ...i, ...(available(i, items) || i.stockOut ? {} : { stockOut: true }) }))
+}
+
+const popularDays = 60, minimumOrders = 5
+type Ranking = { at: number; popular: string[]; pairs: Map<string, string[]> }
+let ranking: Ranking | undefined
+/** From real finished orders only. A product appears after a few orders, and no number is ever shown. */
+async function rankings(): Promise<Ranking> {
+  if (ranking && Date.now() - ranking.at < 60 * 60_000) return ranking
+  const since = new Date(Date.now() - popularDays * 86_400_000)
+  const popular = await db.$queryRaw<{ id: string }[]>`SELECT l."productId" AS id FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
+    WHERE l."productId" IS NOT NULL AND o."canceledAt" IS NULL AND o.status = 'completed' AND o."createdAt" >= ${since}
+    GROUP BY 1 HAVING count(DISTINCT o.id) >= ${minimumOrders} ORDER BY count(DISTINCT o.id) DESC, 1 LIMIT 12`
+  const pairs = await db.$queryRaw<{ a: string; b: string }[]>`SELECT a."productId" AS a, b."productId" AS b FROM "OrderLine" a JOIN "OrderLine" b ON b."orderId" = a."orderId" AND b."productId" <> a."productId"
+    JOIN "Order" o ON o.id = a."orderId" WHERE o."canceledAt" IS NULL AND o.status = 'completed' AND o."createdAt" >= ${since}
+    GROUP BY 1, 2 HAVING count(DISTINCT o.id) >= ${minimumOrders} ORDER BY a."productId", count(DISTINCT o.id) DESC, b."productId"`
+  const found = new Map<string, string[]>()
+  for (const { a, b } of pairs) if ((found.get(a)?.length ?? 0) < 4) found.set(a, [...found.get(a) ?? [], b])
+  return ranking = { at: Date.now(), popular: popular.map(p => p.id), pairs: found }
+}
+export const forgetRankings = () => { ranking = undefined }
+
+/** Promotions anyone can see. Those for certain customers, or by code, are never announced. */
+async function announced(day: string) {
+  const personal = new Set(["identified", "tag", "segment", "tier", "first", "purchases", "spent", "away", "birthday", "anniversary"])
+  return (await liveOffers(db, ["promotion"])).filter(o => { const def = o.definition as Promotion, rules = conditionsOf(def.rules)
+    return def.trigger === "auto" && !!def.text.trim() && inPeriod(def, day) && !rules.some(c => personal.has(c.kind) || (c.kind === "source" && c.in.includes("Online") === !!c.not)) })
+    .map(o => ({ name: o.name, text: (o.definition as Promotion).text }))
+}
+
+export function kindState(config: StoreConfig, state: StoreState, kind: OrderKind, at: number, busy: Partial<Record<OrderKind, boolean>> = {}): KindState {
+  const hours = hoursOf(config, kind), open = openWindow(hours, at), paused = pausedNow(state, at), next = nextOpening(hours, at)
+  const stopped = paused === "all" || paused === kind, ending = !!open && at >= open[1] - config.cutoffMinutes * 60_000
+  const reason = stopped ? "paused" : !open ? "closed" : ending ? "ending" : busy[kind] ? "full" : ""
+  const until = stopped && state.pausedUntil ? state.pausedUntil.toISOString() : null
+  return { now: state.accepting && !reason, later: state.accepting && kind !== "table" && config.schedule.on && !stopped, reason,
+    opensAt: next === null ? null : new Date(next).toISOString(), closesAt: open ? new Date(open[1]).toISOString() : null, until }
+}
+
+/** Minutes of preparation promised to a new order, before any travel. */
+export async function preparation(tx: Tx | typeof db, config: StoreConfig, state: StoreState, lines: { productId?: string }[], items: MenuItem[], stations: string[] = []) {
+  const load = kitchenDelay(await kitchenLoad(tx as Tx), stations)
+  return (config.prepMinutes ?? prepMinutes(lines, items)) + load + state.extraPrep
+}
+
+let kept: { key: string; at: number; view: StoreView } | undefined
+/** What the store shows now. Kept a few seconds, so a busy evening does not rebuild it for every visitor. */
+export async function storeView(preview = false): Promise<StoreView | null> {
+  const state = await readState(), key = [state.published, state.revision, preview].join()
+  if (!preview && kept && kept.key === key && Date.now() - kept.at < 3_000) return kept.view
+  const source = preview ? { version: state.published ?? 0, config: await draftOf(state) } : await publishedConfig(state)
+  if (!source) return null
+  const { config, version } = source, now = Date.now(), day = dayOf(now), menu = await stockMenu(), plan = await deliveryPlan(), methods = await offered(), ranks = await rankings()
+  const items = storeItems(menu.items, config), visible = new Set(items.filter(i => !i.inside).map(i => i.id)), busy = await busyNow(db, config, now)
+  const prep = await preparation(db, config, state, [], menu.items, [...await activeStations(db as unknown as Tx)])
+  const areas = plan.areas.filter(a => a.active && !config.areas[a.id]?.off), flat = !plan.areas.some(a => a.active) && !config.areas.default?.off
+  const fees = areas.length ? areas.map(a => a.feeCents ?? plan.feeCents) : flat ? [plan.feeCents] : [], travel = areas.length ? areas.map(a => a.minutes ?? plan.minutes) : flat ? [plan.minutes] : []
+  const range = (list: number[], more = 0): [number, number] | null => list.length ? [Math.min(...list) + more, Math.max(...list) + more] : null
+  const shown = config.categories.filter(c => !c.hidden), categories = [...shown, ...[...new Set(items.filter(i => !i.inside).map(i => i.category))].filter(name => !config.categories.some(c => c.name === name)).map(name => ({ name }))]
+    .filter(c => items.some(i => !i.inside && i.category === c.name))
+  const view: StoreView = { version, menuVersion: menu.version, ...(preview ? { preview: true } : {}),
+    name: config.name, description: config.description, legalName: config.legalName, document: config.document, phone: config.phone, whatsapp: config.whatsapp, email: config.email, address: config.address, instagram: config.instagram, facebook: config.facebook,
+    color: config.color, logo: config.logo, cover: config.cover, announcement: config.announcement && inDates(config.announcement, day) ? config.announcement.text : "", banners: config.banners.filter(b => inDates(b, day)),
+    texts: config.texts, faq: config.faq, accepting: state.accepting,
+    kinds: Object.fromEntries(orderKinds.filter(k => config.kinds[k] && (k !== "delivery" || areas.length || flat)).map(k => [k, kindState(config, state, k, now, busy)])),
+    hours: { delivery: hoursOf(config, "delivery"), pickup: hoursOf(config, "pickup") },
+    estimate: { pickup: prep, delivery: range(travel, prep + state.extraTravel) }, schedule: config.schedule.on, minimumCents: config.minimumCents, feeCents: range(fees),
+    methods: Object.fromEntries(orderKinds.filter(k => config.kinds[k]).map(k => [k, methodsFor(config, k, methods)])),
+    offers: await announced(day), categories, popular: ranks.popular.filter(id => visible.has(id)),
+    items: items.map(i => config.recommend.on && !i.inside ? { ...i, suggest: [...new Set([...i.suggest ?? [], ...config.recommend.history ? ranks.pairs.get(i.id) ?? [] : []])].filter(id => visible.has(id) && id !== i.id).slice(0, 4) } : { ...i, suggest: undefined }),
+    feedback: config.feedback, accounts: true, at: new Date(now).toISOString() }
+  if (!preview) kept = { key, at: Date.now(), view }
+  return view
+}
+
+export function methodsFor(config: StoreConfig, kind: OrderKind, methods: Awaited<ReturnType<typeof offered>>) {
+  const place = { delivery: "delivery", pickup: "pickup", table: "dineIn" } as const
+  return methods.filter(m => config.payments[kind].includes(m.id) && m[place[kind]]).map(m => ({ id: m.id, name: m.name, cash: m.category === "cash" }))
+}

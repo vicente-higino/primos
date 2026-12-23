@@ -10,6 +10,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, extname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { db } from "./db.ts"
+import { storeAsset, storePage } from "./store/door.ts"
 import type { IncomingMessage, ServerResponse } from "node:http"
 
 const serverDirectory = dirname(fileURLToPath(import.meta.url))
@@ -58,6 +59,13 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`)
   const path = url.pathname
 
+  // The online store's own files, for the preview inside Gestão. They hold no data.
+  if (request.method === "GET" && path.startsWith("/loja/")) {
+    const page = path === "/loja/" ? await storePage() : null, file = page ? { body: Buffer.from(page), type: "text/html; charset=utf-8" } : await storeAsset(path)
+    if (!file) return send(response, 404, { error: "Not found" })
+    response.writeHead(200, { "content-type": file.type, "content-length": file.body.length, "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "SAMEORIGIN" })
+    return void response.end(file.body)
+  }
   if ((request.method === "GET" || request.method === "HEAD") && !path.startsWith("/api/")) {
     const staticResponse = serveBuiltApp(request, response, path)
     if (staticResponse) return

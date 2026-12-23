@@ -1,0 +1,217 @@
+import { createHash } from "node:crypto"
+import { Hono, type Context } from "hono"
+import { getCookie, setCookie } from "hono/cookie"
+import type { HttpBindings } from "@hono/node-server"
+import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response"
+import { z } from "zod"
+import type { AddressMatch } from "../../src/addresses.ts"
+import { cepPattern } from "../../src/addresses.ts"
+import { orderKinds } from "../../src/store/config.ts"
+import { events, type EventKind } from "../../src/store/model.ts"
+import { CrmError } from "../crm/common.ts"
+import { DeliveryError } from "../delivery.ts"
+import { key, method, point } from "../http/common.ts"
+import { InputError, parse, readJson, type Api, type RequestContext } from "../http/context.ts"
+import { registerBaseMap } from "../http/maps.ts"
+import { ordersChanged } from "../live.ts"
+import { lookup } from "../maps.ts"
+import { MenuInvalid } from "../menu.ts"
+import { deliveryPlan } from "../areas.ts"
+import { pauseWhileRestoring } from "../restore.ts"
+import * as accounts from "./accounts.ts"
+import { storeView } from "./catalog.ts"
+import { follow } from "./follow.ts"
+import { imageFile, picturesOf } from "./images.ts"
+import { allow, visitorOf } from "./limits.ts"
+import { acceptAutomatically, areaAt, cancelByCustomer, checkCart, stranger, submit, type Visitor } from "./orders.ts"
+import { count, rate } from "./reports.ts"
+import { publishedConfig, readState, StoreError } from "./state.ts"
+import { callStaff, enterTable, visitState } from "./tables.ts"
+import { byToken, pastOrder, pastOrders, project } from "./track.ts"
+
+/*
+ * Everything the internet can ask of the restaurant. This is a separate Hono app: the staff routes are not registered in it,
+ * so no path, header or mistake in a list can reach them. Each route validates its body, has a limit and answers only
+ * shapes from src/store/model.ts.
+ */
+export type Site = { origin: string; host: string; secure: boolean }
+type Env = { Bindings: HttpBindings & { site: Site }; Variables: { session: accounts.Session | null } }
+type C = Context<Env>
+const cookie = "primos_loja"
+
+const text = (max: number) => z.string().max(max).regex(/^[^\p{Cc}]*$/u), long = (max: number) => z.string().max(max), id = z.string().regex(/^[\w-]{1,64}$/), secret = z.string().regex(/^[\w-]{43}$/), cents = z.int().min(0).max(10_000_000)
+const changes = z.record(z.string().max(160), z.string().max(80)).refine(c => Object.keys(c).length <= 80)
+const line = z.strictObject({ id: z.uuid(), productId: id, quantity: z.int().min(1).max(99), changes, notes: text(140) })
+const cart = { kind: z.enum(orderKinds), lines: z.array(line).max(60), codes: z.array(text(32).min(1)).max(4), rewards: z.array(z.strictObject({ offerId: key, grantId: key.optional() })).max(5), cashback: cents, point: point.nullable(), method: method.nullable(), slot: z.iso.datetime().nullable(), visit: z.uuid().optional() }
+const place = z.strictObject({ street: text(120), number: text(12), district: text(80), city: text(80), complement: text(60), cep: z.union([z.literal(""), z.string().regex(cepPattern)]), reference: text(80), instructions: text(80), point: point.nullable() })
+const checkInput = z.strictObject(cart)
+const submitInput = z.strictObject({ ...cart, lines: cart.lines.min(1), id: z.uuid(), token: secret, name: text(60), phone: text(24), place: place.nullable(), notes: text(140), tenderedCents: cents.nullable(), expectedCents: cents, menuVersion: key, link: z.string().max(16), again: z.boolean().optional() })
+const stars = z.int().min(1).max(5), rating = z.strictObject({ overall: stars, food: stars.nullable(), delivery: stars.nullable(), packaging: stars.nullable(), service: stars.nullable(), comment: long(500) })
+const street = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("search"), query: z.string().trim().min(3).max(120), number: text(12).optional() }),
+  z.strictObject({ action: z.literal("number"), street: text(120), district: text(80), city: text(80), number: text(12) }),
+  z.strictObject({ action: z.literal("point"), point }),
+])
+const favorite = z.strictObject({ id: z.uuid(), productId: id, name: text(60), changes, notes: text(140) })
+const profile = z.strictObject({ name: text(60).min(2).optional(), phone: text(24).optional(), addresses: z.array(place.extend({ label: text(30) })).max(12).optional(), favorites: z.array(favorite).max(60).optional() })
+const attempt = { attempt: z.string().regex(/^[\w-]{32}$/), response: z.looseObject({}) }
+
+const read = async <T>(c: C, schema: z.ZodType<T>, message?: string) => {
+  if (!c.req.header("content-type")?.startsWith("application/json")) throw new InputError()
+  return parse(schema, await readJson(c as unknown as RequestContext), message)
+}
+/** A position from public map data. Whatever the restaurant learned from earlier deliveries stays inside. */
+const publicMatch = ({ street, district, city, number, point, source }: AddressMatch) => ({ street, district, city, number, point, exact: !!number && source !== "estimate" && source !== "ambiguous" })
+
+export function createStore() {
+  const app = new Hono<Env>()
+  app.notFound(c => c.json({ error: "Not found" }, 404))
+  app.onError((error, c) => {
+    if (error instanceof InputError) return c.json({ error: error.message, code: "input" }, error.status)
+    if (error instanceof StoreError) return c.json({ error: error.message, code: error.code }, 409)
+    if (error instanceof CrmError || error instanceof MenuInvalid || error instanceof DeliveryError) return c.json({ error: error.message, code: "refused" }, 409)
+    // The kind of failure only. A message could carry what a customer typed.
+    console.error("Store:", error.name, "code" in error ? error.code : "")
+    return c.json({ error: "Não foi possível falar com o restaurante. Tente de novo.", code: "unavailable" }, 503)
+  })
+  app.use("*", async (c, next) => {
+    if (!allow(visitorOf(c.env.incoming, c.env.site), "all", 240)) return c.json({ error: "Muitas solicitações. Aguarde um minuto.", code: "slow" }, 429)
+    // A page of another site cannot act with the customer's cookie.
+    if (!["GET", "HEAD"].includes(c.req.method) && c.req.header("origin") !== c.env.site.origin) return c.json({ error: "Not found" }, 404)
+    await next()
+    if (c.res === RESPONSE_ALREADY_SENT) return
+    if (!c.res.headers.has("cache-control")) c.res.headers.set("cache-control", "no-store")
+    c.res.headers.set("x-content-type-options", "nosniff")
+    c.res.headers.set("x-robots-tag", "noindex")
+  })
+  app.use("*", pauseWhileRestoring as never)
+  const limited = (c: C, name: string, perMinute: number) => { if (!allow(visitorOf(c.env.incoming, c.env.site), name, perMinute)) throw new StoreError("Muitas tentativas. Aguarde um minuto.", "slow") }
+  const session = async (c: C) => accounts.sessionOf(getCookie(c, cookie))
+  const signedIn = async (c: C) => { const s = await session(c); if (!s) throw new StoreError("Entre na sua conta de novo.", "signin"); return s }
+  const visitor = async (c: C): Promise<Visitor> => { const s = await session(c); return s ? { accountId: s.accountId, customerId: s.customerId } : stranger }
+  const enter = async (c: C, accountId: number) => {
+    const token = await accounts.openSession(accountId, c.req.header("user-agent") ?? "")
+    setCookie(c, cookie, token, { httpOnly: true, sameSite: "Lax", secure: c.env.site.secure, path: "/", maxAge: accounts.sessionDays * 86_400 })
+  }
+
+  app.get("/api/store/health", c => c.json({ ok: true }))
+  app.get("/api/store/menu", async c => {
+    const view = await storeView()
+    if (!view) return c.json({ error: "A loja ainda não foi publicada.", code: "unpublished" }, 404)
+    // The clock is not part of the content, so an unchanged menu costs a few bytes.
+    const { at, ...content } = view, tag = `"${createHash("sha256").update(JSON.stringify(content)).digest("base64url").slice(0, 24)}"`
+    c.header("etag", tag); c.header("cache-control", "no-cache"); c.header("x-store-at", at)
+    return c.req.header("if-none-match") === tag ? c.body(null, 304) : c.json(view)
+  })
+  app.get("/api/store/images/:id", async c => {
+    const { id: image } = parse(z.object({ id: z.uuid() }), c.req.param()), width = parse(z.coerce.number().pipe(z.int().min(1).max(2_000)).catch(640), c.req.query("w"))
+    const published = await publishedConfig(await readState())
+    // Drafts and archived photos do not exist for visitors.
+    if (!picturesOf(published?.config).includes(image)) return c.notFound()
+    const file = await imageFile(image, width)
+    return file ? c.body(new Uint8Array(file.data), 200, { "content-type": file.type, "cache-control": "public, max-age=31536000, immutable", "content-security-policy": "default-src 'none'" }) : c.notFound()
+  })
+  registerBaseMap(app as unknown as Api)
+
+  app.post("/api/store/check", async c => {
+    limited(c, "check", 90)
+    const input = await read(c, checkInput)
+    if (input.codes.length) limited(c, "coupon", 20)
+    return c.json(await checkCart(input, await visitor(c)))
+  })
+  app.post("/api/store/orders", async c => {
+    limited(c, "submit", 20)
+    const input = await read(c, submitInput, "Confira os dados do pedido.")
+    if (input.codes.length) limited(c, "coupon", 20)
+    const sent = await submit(input, await visitor(c))
+    if (!sent.repeated) {
+      ordersChanged()
+      // Sent is already safe. A failure here only leaves the request for a person.
+      if (await acceptAutomatically(input.id).catch(error => { console.error("Store acceptance:", error instanceof Error ? error.name : ""); return false })) ordersChanged()
+    }
+    const row = await byToken(input.token)
+    return c.json(await project(row!), sent.repeated ? 200 : 201)
+  })
+  const mine = async (c: C) => {
+    const row = await byToken(parse(secret, c.req.header("x-order-token")))
+    if (!row) throw new StoreError("Pedido não encontrado.", "unknown")
+    return row
+  }
+  app.get("/api/store/track", async c => { limited(c, "track", 60); return c.json(await project(await mine(c))) })
+  app.get("/api/store/track/live", async c => {
+    limited(c, "live", 20)
+    const row = await mine(c)
+    if (!follow(c.env.outgoing, c.req.header("x-order-token")!, visitorOf(c.env.incoming, c.env.site), await project(row))) return c.json({ error: "Muitas telas abertas.", code: "slow" }, 429)
+    return RESPONSE_ALREADY_SENT
+  })
+  app.post("/api/store/track/cancel", async c => {
+    limited(c, "cancel", 6)
+    await cancelByCustomer((await mine(c)).id)
+    ordersChanged()
+    return c.json(await project(await mine(c)))
+  })
+  app.post("/api/store/track/rate", async c => {
+    limited(c, "rate", 6)
+    const row = await mine(c), body = await read(c, rating), now = await project(row)
+    if (!now.canRate || !(await publishedConfig(await readState()))?.config.feedback) throw new StoreError("Este pedido não pode ser avaliado.")
+    await rate(row.id, body)
+    return c.json(await project(await mine(c)))
+  })
+
+  // Local index only. The online geocoder and the positions learned from customers have no route here.
+  app.post("/api/store/streets", async c => {
+    limited(c, "streets", 60)
+    const body = await read(c, street), published = await publishedConfig(await readState()), plan = await deliveryPlan()
+    const cover = (p: { lat: number; lng: number }) => { const found = published ? areaAt(plan, published.config, p) : { problem: "Entrega indisponível no momento." }; return "area" in found ? { name: found.area.name, feeCents: found.area.feeCents, minimumCents: found.area.minimumCents } : { problem: found.problem } }
+    if (body.action === "point") { const rows = await lookup({ action: "reverse", point: body.point }); return c.json({ rows: (rows ?? []).map(publicMatch), cover: cover(body.point) }) }
+    const rows = await lookup(body.action === "search" ? body : { action: "number", number: body.number, match: { street: body.street, district: body.district, city: body.city } as never })
+    const found = (rows ?? []).map(publicMatch)
+    return c.json({ available: rows !== null, rows: found, ...(body.action === "number" && found[0]?.number ? { cover: cover(found[0].point) } : {}) })
+  })
+
+  app.post("/api/store/count", async c => {
+    limited(c, "count", 90)
+    const { kind, key: about, link } = await read(c, z.strictObject({ kind: z.enum(Object.keys(events) as [EventKind, ...EventKind[]]), key: text(60).optional(), link: z.string().regex(/^[a-z0-9]{0,16}$/).optional() }))
+    // Whatever looks like a phone or an e-mail was typed in the wrong field and is not kept.
+    const clean = (about ?? "").trim().toLowerCase().slice(0, 60)
+    await count(kind, /\d{5}|@/.test(clean) && !["product", "add", "remove", "suggested"].includes(kind) ? "" : kind === "search" || kind === "nothing" ? clean : (about ?? "").slice(0, 60), link ?? "")
+    return c.body(null, 204)
+  })
+
+  app.post("/api/store/table", async c => { limited(c, "table", 8); const { code, pin } = await read(c, z.strictObject({ code: z.string().max(20), pin: z.string().regex(/^\d{4}$/) }), "Digite os 4 números."); return c.json(await enterTable(code, pin)) })
+  app.post("/api/store/table/state", async c => { const { visit } = await read(c, z.strictObject({ visit: z.uuid() })); return c.json(await visitState(visit)) })
+  app.post("/api/store/table/call", async c => { limited(c, "call", 6); const { visit, kind } = await read(c, z.strictObject({ visit: z.uuid(), kind: z.enum(["help", "bill"]) })); await callStaff(visit, kind); ordersChanged(); return c.json({ ok: true }) })
+
+  // ---- Accounts
+  const empty = z.strictObject({})
+  app.get("/api/store/account", async c => { const s = await session(c); return c.json(s ? await accounts.accountView(s) : null) })
+  app.post("/api/store/account/register", async c => { limited(c, "signin", 12); return c.json(await accounts.startPasskey(c.env.site, await read(c, z.strictObject({ name: text(60), phone: text(24) })), (await session(c))?.accountId)) })
+  app.post("/api/store/account/register/finish", async c => {
+    limited(c, "signin", 12)
+    const body = await read(c, z.strictObject(attempt)), before = await session(c), accountId = await accounts.finishPasskey(c.env.site, body.attempt, body.response)
+    if (before?.accountId !== accountId) await enter(c, accountId)
+    return c.json({ ok: true })
+  })
+  app.post("/api/store/account/signin", async c => { limited(c, "signin", 12); await read(c, empty); return c.json(await accounts.startSignIn(c.env.site)) })
+  app.post("/api/store/account/signin/finish", async c => { limited(c, "signin", 12); const body = await read(c, z.strictObject(attempt)); await enter(c, await accounts.finishSignIn(c.env.site, body.attempt, body.response)); return c.json({ ok: true }) })
+  app.post("/api/store/account/signout", async c => {
+    const { id: other } = await read(c, z.strictObject({ id: z.string().regex(/^[\da-f]{16}$/).optional() })), s = await session(c)
+    if (s) await accounts.closeSession(s.accountId, other ?? null, s.hash)
+    if (!other) setCookie(c, cookie, "", { httpOnly: true, sameSite: "Lax", secure: c.env.site.secure, path: "/", maxAge: 0 })
+    return c.json({ ok: true })
+  })
+  app.post("/api/store/account/save", async c => { const s = await signedIn(c); await accounts.saveAccount(s.accountId, await read(c, profile)); return c.json(await accounts.accountView(s)) })
+  app.post("/api/store/account/passkey/remove", async c => { const s = await signedIn(c); await accounts.removePasskey(s.accountId, (await read(c, z.strictObject({ id: z.string().max(400) }))).id); return c.json(await accounts.accountView(s)) })
+  app.post("/api/store/account/link", async c => {
+    limited(c, "link", 6)
+    const s = await signedIn(c)
+    await accounts.useLinkCode(s.accountId, (await read(c, z.strictObject({ code: text(20) }))).code)
+    return c.json(await accounts.accountView((await session(c))!))
+  })
+  app.post("/api/store/account/marketing", async c => { const s = await signedIn(c); await accounts.setMarketing(s, (await read(c, z.strictObject({ granted: z.boolean() }))).granted, "loja-1"); return c.json(await accounts.accountView(s)) })
+  app.get("/api/store/account/orders", async c => c.json(await pastOrders((await signedIn(c)).accountId)))
+  app.get("/api/store/account/orders/:id", async c => { const found = await pastOrder((await signedIn(c)).accountId, parse(z.uuid(), c.req.param("id"))); return found ? c.json(found) : c.notFound() })
+  app.get("/api/store/account/copy", async c => { limited(c, "copy", 3); const s = await signedIn(c); c.header("content-disposition", "attachment; filename=meus-dados.json"); return c.json(await accounts.accountCopy(s, await pastOrders(s.accountId))) })
+  app.post("/api/store/account/close", async c => { const s = await signedIn(c); await read(c, z.strictObject({ confirm: z.literal(true) })); await accounts.closeAccount(s.accountId); setCookie(c, cookie, "", { httpOnly: true, sameSite: "Lax", secure: c.env.site.secure, path: "/", maxAge: 0 }); return c.json({ ok: true }) })
+  return app
+}

@@ -6,6 +6,7 @@ export const areas = {
   kitchen: "Cozinha",
   delivery: "Entregas",
   customers: "Clientes e promoções",
+  store: "Loja online",
   cash: "Caixa",
   catalog: "Cardápio e estoque",
   finance: "Financeiro",
@@ -56,6 +57,22 @@ export const catalog = {
   "promotions.results": { area: "customers", label: "Ver resultados das promoções", description: "Descontos, custos, margem e desempenho de promoções e campanhas.", sensitive: true },
   "crm.review": { area: "customers", label: "Revisar casos", description: "Conferir indicações e operações fora do comum.", sensitive: true },
   "crm.audit": { area: "customers", label: "Ver o histórico de clientes e promoções", description: "Quem alterou cadastros, saldos, promoções e permissões.", sensitive: true },
+  "online.view": { area: "store", label: "Ver pedidos online", description: "Pedidos enviados pela loja online, com nome, telefone e endereço." },
+  "online.accept": { area: "store", label: "Aceitar pedidos online", description: "Aceitar pedidos da loja e abrir mesas para pedidos pelo QR code." },
+  "online.reject": { area: "store", label: "Recusar pedidos online", description: "Recusar pedidos da loja, com motivo.", sensitive: true },
+  "online.times": { area: "store", label: "Mudar prazos da loja", description: "Somar minutos de preparo e de entrega para novos pedidos online." },
+  "online.pause": { area: "store", label: "Pausar a loja", description: "Pausar e retomar pedidos online, entrega ou retirada." },
+  "store.publish": { area: "store", label: "Publicar a loja", description: "Abrir e fechar a loja, publicar alterações e voltar a uma versão anterior.", sensitive: true },
+  "store.sales": { area: "store", label: "Configurar venda online", description: "Tipos de pedido, formas de pagamento, aceite automático e limites.", sensitive: true },
+  "store.hours": { area: "store", label: "Gerenciar horários da loja", description: "Horários, feriados e agendamento." },
+  "store.products": { area: "store", label: "Gerenciar produtos da loja", description: "O que aparece na loja, ordem, descrições, destaques e sugestões." },
+  "store.content": { area: "store", label: "Gerenciar conteúdo da loja", description: "Identidade, avisos, banners, textos e perguntas frequentes." },
+  "store.images": { area: "store", label: "Gerenciar fotos da loja", description: "Enviar e arquivar fotos." },
+  "store.delivery": { area: "store", label: "Gerenciar entrega online", description: "Áreas que vendem pela loja e pedido mínimo." },
+  "store.links": { area: "store", label: "Gerenciar links e QR codes", description: "Links de divulgação, QR codes e mesas." },
+  "store.analytics": { area: "store", label: "Ver indicadores da loja", description: "Visitas, conversão, vendas e motivos de recusa.", sensitive: true },
+  "store.feedback": { area: "store", label: "Ver avaliações da loja", description: "Notas e comentários dos clientes.", sensitive: true },
+  "store.customers": { area: "store", label: "Vincular contas de clientes", description: "Gerar no balcão o código que liga a conta da loja ao cadastro do cliente.", sensitive: true },
   "cash.operate": { area: "cash", label: "Operar o próprio caixa", description: "Abrir, receber e fechar o próprio turno." },
   "cash.allShifts": { area: "cash", label: "Operar todos os caixas", description: "Receber e fechar turnos de outros e ver todo o histórico." },
   "cash.correct": { area: "cash", label: "Corrigir o caixa", description: "Estornar recebimentos e registrar sangrias e suprimentos.", sensitive: true },
@@ -120,12 +137,15 @@ export function isCourierRole(permissions: readonly Permission[]) {
 
 /** Gestão opens for anyone who can use at least one of its sections. */
 export function canOpenManagement(access: Access) {
-  return access["printers.manage"] || access["settings.manage"] || access["data.manage"] || access["reports.view"] || access["payments.manage"] || access["payments.reconcile"] || access["credit.view"] || access["credit.manage"] || access["staff.manage"] || access["devices.manage"] || access["stations.manage"] || access["audit.view"]
+  return access["printers.manage"] || access["settings.manage"] || access["data.manage"] || access["reports.view"] || access["payments.manage"] || access["payments.reconcile"] || access["credit.view"] || access["credit.manage"] || access["staff.manage"] || access["devices.manage"] || access["stations.manage"] || access["audit.view"] || canOpenStore(access)
 }
 
 /** Clientes and Promoções open for anyone who can use at least one of their sections. */
 export const canOpenCustomers = (access: Access) => access["customers.view"]
 export const canOpenPromotions = (access: Access) => access["promotions.view"] || access["promotions.results"] || access["coupons.manage"] || access["campaigns.manage"]
+
+/** Loja online opens for anyone who can use at least one of its sections. */
+export const canOpenStore = (access: Access) => permissionList.some(permission => permission.startsWith("store.") && access[permission])
 
 /** Financeiro opens for anyone who can use at least one of its sections. */
 export const canOpenFinance = (access: Access) => permissionList.some(permission => permission.startsWith("finance.") && access[permission])

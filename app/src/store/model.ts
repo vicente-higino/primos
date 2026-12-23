@@ -1,0 +1,120 @@
+import type { MenuItem } from "../catalog.ts"
+import type { Choices } from "../recipes.ts"
+import type { Banner, CategoryShow, OrderKind, Picture, TextField } from "./config.ts"
+import type { Hours, Period } from "./hours.ts"
+
+// Shapes the store's public API sends and receives. Nothing here may carry costs, recipes, stock or staff.
+
+/** A product as customers see it. The price rules of recipes.ts work on it unchanged. */
+export type StoreItem = MenuItem & {
+  description?: string; aliases?: string; labels?: string[]; pictures?: Picture[]; featured?: boolean
+  not?: OrderKind[]; hours?: Period[]; suggest?: string[]
+  /** Sold only inside a combo. */
+  inside?: boolean
+}
+/** How one kind of order can be placed at this moment. */
+export type KindState = {
+  now: boolean; later: boolean
+  /** Why it cannot be ordered for now. */
+  reason: "" | "closed" | "ending" | "paused" | "full"
+  opensAt: string | null; closesAt: string | null; until: string | null
+}
+export type StoreView = {
+  version: number; menuVersion: number; preview?: boolean
+  name: string; description: string; legalName: string; document: string; phone: string; whatsapp: string; email: string; address: string; instagram: string; facebook: string
+  color: string; logo: Picture | null; cover: Picture | null; announcement: string; banners: Banner[]
+  texts: Record<TextField, string>; faq: { question: string; answer: string }[]
+  /** Open at all. Off shows the menu without orders. */
+  accepting: boolean
+  kinds: Partial<Record<OrderKind, KindState>>
+  hours: { delivery: Hours; pickup: Hours }
+  /** Minutes until ready, and until the door for the nearest area. */
+  estimate: { pickup: number; delivery: [number, number] | null }
+  schedule: boolean; minimumCents: number; feeCents: [number, number] | null
+  methods: Partial<Record<OrderKind, { id: string; name: string; cash: boolean }[]>>
+  offers: { name: string; text: string }[]
+  categories: CategoryShow[]; popular: string[]; items: StoreItem[]
+  feedback: boolean; accounts: boolean
+  at: string
+}
+
+export type Place = {
+  street: string; number: string; district: string; city: string; complement: string; cep: string; reference: string; instructions: string
+  point: { lat: number; lng: number } | null
+}
+export type CartLine = { id: string; productId: string; quantity: number; changes: Choices; notes: string }
+export type CheckInput = {
+  kind: OrderKind; lines: CartLine[]; codes: string[]; rewards: { offerId: number; grantId?: number }[]; cashback: number
+  point: { lat: number; lng: number } | null; method: string | null; slot: string | null; visit?: string
+}
+export type Problem = { code: "item" | "store" | "area" | "minimum" | "limit" | "slot" | "method" | "benefit"; text: string; line?: string }
+export type CheckedLine = CartLine & { name: string; unitCents: number; /** Ingredients that ran out, removed from this item. */ without: string[] }
+export type Check = {
+  menuVersion: number; storeVersion: number; lines: CheckedLine[]; problems: Problem[]
+  itemsCents: number; discountCents: number; feeCents: number; feeDiscountCents: number; cashbackCents: number; totalCents: number
+  offers: { name: string; cents: number; code?: string }[]; refused: { name: string; reason: string; code?: string }[]
+  minimumCents: number; area: { name: string; minutes: number } | null
+  /** Minutes from now to the door or the counter. */
+  minutes: number
+  methods: { id: string; name: string; cash: boolean }[]
+  slots: { at: string; full: boolean }[]
+  benefits?: StoreBenefits
+}
+/** Balances of the signed-in customer, only with a profile linked by staff. */
+export type StoreBenefits = {
+  term: string | null; points: number; cashbackCents: number; tier: string | null
+  cards: { name: string; stamps: number; needed: number; reward: string }[]
+  rewards: { offerId: number; grantId?: number; name: string; points: number; missing: number }[]
+  coupons: { code: string; name: string; endsOn: string | null }[]
+}
+export type SubmitInput = CheckInput & {
+  /** Both made by the browser before sending, and kept until there is an answer. */
+  id: string; token: string
+  name: string; phone: string; place: Place | null; notes: string; tenderedCents: number | null
+  expectedCents: number; menuVersion: number; link: string
+  /** The customer confirmed a second order equal to a recent one. */
+  again?: boolean
+}
+
+export type Step = "sent" | "confirmed" | "scheduled" | "preparing" | "ready" | "dispatched" | "done"
+export type Track = {
+  code: string; kind: OrderKind; state: "submitted" | "accepted" | "rejected" | "expired" | "canceled" | "failed" | "returned"
+  steps: { key: Step; label: string; at: string | null; done: boolean }[]
+  /** What the customer reads first. */
+  title: string; detail: string
+  number: string | null; createdAt: string; updatedAt: string; deadline: string | null
+  /** When it should arrive or be ready. */
+  expectedAt: string | null; slot: string | null
+  lines: { productId: string; quantity: number; name: string; changes: Choices; notes: string; cents: number; about: string[] }[]
+  itemsCents: number; discountCents: number; cashbackCents: number; feeCents: number; feeDiscountCents: number; totalCents: number
+  offers: { name: string; cents: number }[]
+  payment: string; paid: boolean; address: string; table: string
+  canCancel: boolean; cancelAsked: boolean; canRate: boolean; canRepeat: boolean
+}
+export type StoreAccountView = {
+  name: string; phone: string; linked: boolean; addresses: (Place & { label: string })[]; favorites: Favorite[]
+  passkeys: { id: string; createdAt: string; usedAt: string | null }[]; sessions: { id: string; agent: string; createdAt: string; current: boolean }[]
+  benefits: StoreBenefits | null; marketing: boolean | null
+}
+/** A product liked, or a combination kept to order again. */
+export type Favorite = { id: string; productId: string; name: string; changes: Choices; notes: string }
+export type PastOrder = { id: string; code: string; at: string; kind: OrderKind; state: Track["state"]; open: boolean; totalCents: number; items: string; lines: CartLine[] }
+
+export const events = {
+  visit: "Visitas", menu: "Cardápio visto", product: "Produto visto", search: "Buscas", nothing: "Buscas sem resultado", add: "Colocado no carrinho", remove: "Retirado do carrinho",
+  checkout: "Finalização iniciada", ready: "Dados preenchidos", suggest: "Sugestão vista", suggested: "Sugestão aceita",
+} as const
+export type EventKind = keyof typeof events
+
+/** Two readable groups, without letters that look alike. */
+export const codeLetters = "ACDEFHJKLMNPQRTUVWXY34679"
+
+/** What the customer agreed to, kept with the request. */
+export type Details = {
+  name: string; phone: string; kind: OrderKind; lines: CheckedLine[]; notes: string
+  place: Place | null; area: { id: string; name: string; minutes: number } | null
+  method: { id: string; name: string; cash: boolean } | null; tenderedCents: number | null
+  itemsCents: number; discountCents: number; feeCents: number; feeDiscountCents: number; cashbackCents: number; totalCents: number
+  offers: Check["offers"]; asked: { codes: string[]; rewards: { offerId: number; grantId?: number }[]; cashback: number }
+  prep: number; travel: number; table: string | null
+}

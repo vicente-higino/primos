@@ -360,7 +360,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
   const minutes = input.minutes
   check(minutes === null || (typeof minutes === "number" && Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440), "Tempo de preparo inválido.")
   const prices: MenuItem["prices"] = {}
-  const sources: OrderSource[] = ["Counter", "Kiosk", "WhatsApp", "iFood", "Phone"]
+  const sources: OrderSource[] = ["Counter", "Kiosk", "WhatsApp", "iFood", "Phone", "Online"]
   check(record(input.prices), "Preços por canal inválidos.")
   for (const source of sources) {
     if (input.prices[source] !== undefined) prices[source] = price(input.prices[source])

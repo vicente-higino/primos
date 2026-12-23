@@ -11,7 +11,7 @@ export const channels = {
 } as const
 export type Channel = keyof typeof channels
 export const channelList = Object.keys(channels) as Channel[]
-export const consentSources = { counter: "No balcão", phone: "Por telefone", form: "Formulário assinado", message: "Mensagem do cliente", request: "Pedido do titular", merge: "União de cadastros", anonymized: "Anonimização" } as const
+export const consentSources = { counter: "No balcão", phone: "Por telefone", form: "Formulário assinado", message: "Mensagem do cliente", request: "Pedido do titular", store: "Conta na loja online", merge: "União de cadastros", anonymized: "Anonimização" } as const
 export type ConsentSource = keyof typeof consentSources
 export type ConsentState = { channel: Channel; granted: boolean; at: string; source: string; policy: string; actor: string }
 

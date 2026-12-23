@@ -126,6 +126,20 @@ Measured on this PC by `crm-performance`, with a 136 MB heap. The first tier rev
 
 **Known limits:** the Totem and guided WhatsApp orders apply no offers. Delivery distance is not shown, because the restaurant's position is not stored. No message is ever sent. The official text of the LGPD could not be opened from here, only search extracts of it, and nothing claims compliance.
 
+## Online store, unreleased
+
+Being built since 2026-12-23 (owner request) on `codex/online-store`. [Architecture](docs/storefront-architecture.md). Two migrations run on the next update. The store is off: no listener opens, no address is published and no order is accepted until the owner turns it on.
+
+- [x] 1 Audit, boundaries and data flows
+- [x] 4, 11, 13, 15–20, 22–24 Server: public menu, cart check, guest checkout, areas, hours, slots, limits, payment choice, benefits, submission
+- [x] 25–27 Server: acceptance, refusal, expiry, tracking
+- [ ] 2, 5–12 Store screens
+- [ ] 3, 17, 19, 25, 34, 43 Pedidos online and Gestão → Loja online
+- [ ] 7, 14, 29–33, 35, 36 Photos, accounts, favorites, QR codes, tables, feedback, indicators, links
+- [ ] 28, 38–42 Notices, connectivity, installable page, search engines, privacy, security
+- [ ] 37, 44, 45 Financeiro, Windows package, copies and restores
+- [ ] 46–49 Performance, full suites, 500-order simulation, guides
+
 ## Next: move the restaurant to the installed version
 
 1. [ ] Set up HTTPS with the owner's Cloudflare domain and token (Milestone 14). [Steps](docs/windows.md#other-screens-over-https).

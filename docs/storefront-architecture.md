@@ -1,0 +1,94 @@
+# Online store: architecture
+
+How the customer-facing store is put together and why. For daily use see [online-ordering.md](online-ordering.md). For putting it on the internet see [storefront-deployment.md](storefront-deployment.md), and for its limits on access [storefront-security.md](storefront-security.md).
+
+## What existed (audit, 2026-12-23)
+
+| Fact | Authoritative record | How the store uses it |
+| --- | --- | --- |
+| Products, options, prices | `MenuRevision`, one published revision | Read. A customer copy is derived, never edited apart |
+| Price and choice rules | `prepare()` in `src/recipes.ts` | The same function, in the browser for display and on the server for the truth |
+| Availability | `Ingredient.available` and tracked balances | Read, reduced to available or not |
+| Orders | `saveOrder` in `server/orders.ts` | Split into `createOrder(tx, …)`, called when an online order is accepted |
+| Scheduled orders | `Order.heldUntil`, released to the kitchen at its time | Reused. Release now runs outside the iFood demo too |
+| Orders waiting for staff | `MarketplaceOrder` (iFood) | Same shape: a request row, then a local order on acceptance |
+| Discounts, points, cashback | `src/crm/engine.ts` through `server/crm/quote.ts` | Asked, never recalculated |
+| Payment methods | `PaymentMethod`, planned for later through `checkPlan` | The store chooses which of them to offer |
+| Delivery areas and fees | `DeliveryPlan`, versioned | Read. The store only adds whether an area sells online and its minimum |
+| Streets | Local index in `server/maps.ts` | Read through a narrower route. No Google, no learned customer positions |
+| Internet access | Courier tunnel, its own door and allowlist | Not touched |
+| Files in the database | `FinanceFile` | Same approach for photos |
+| Kiosk | `kioskMenu` hides stock and routes | Same idea, stricter |
+
+Gaps: no customer accounts, no opening hours, no public price check, no photos, no table records, and scheduled orders were released only while the iFood demo ran.
+
+## Pieces
+
+```
+Customer's phone
+   │ HTTPS
+   ▼
+Cloudflare tunnel of its own (production only, opened from inside, needs the owner)
+   │
+   ▼
+Store door: server/store/door.ts        127.0.0.1:3080, off until switched on
+   │  own Hono app, own allowlist, own bundle (dist-store), no staff route or cookie
+   ▼
+server/store/*: check, submit, track, accounts
+   │  the same PostgreSQL transaction rules as the counter
+   ▼
+Order, tickets, stock, printing, CRM, Financeiro
+   ▲
+Staff app ── /api/online/* on the existing listeners, behind staff login
+```
+
+| Boundary | Where |
+| --- | --- |
+| Public store screens | `app/store/`, built by `vite.store.config.ts` into `dist-store` |
+| Public API | `server/store/public.ts`, all under `/api/store/` |
+| Staff screens | `src/store/`, opened from Pedidos online and Gestão → Loja online |
+| Staff API | `server/http/store.ts`, all under `/api/online/` |
+| Submission and acceptance | `server/store/orders.ts` |
+| Tracking | A projection made for customers, read with a secret only their browser holds |
+| Customer login | `StoreAccount`, `StorePasskey`, `StoreSession`. Nothing shared with `Staff` or `Device` |
+| Payment provider callbacks | None. A future one gets its own route beside `server/payments/provider.ts` |
+
+## Why a listener here and not a relay
+
+A hosted relay would keep the store's pages up while the restaurant is offline. It would also hold customer data outside the restaurant, need hosting and credentials, and create a second place where an order can be waiting. The default for a restaurant that cannot be reached is to refuse new orders, so a relay would add risk without adding sales.
+
+With the door, an acknowledged submission is already in the restaurant's own database. There is no window where an order was received and the restaurant does not have it. The cost is that the page does not open while the restaurant's internet is down, except for the menu a returning customer's browser kept, which cannot send orders.
+
+If the owner later wants the page up during outages, a relay can serve the published menu, which is already a versioned snapshot, and nothing else. Orders would still go to the door.
+
+## The life of an order
+
+| State | Meaning | Order exists? |
+| --- | --- | --- |
+| Editing, validating, sending | Only in the customer's browser | No |
+| Uncertain | Sent, no answer. The browser asks again with the same secret | Unknown to the customer |
+| `submitted` | Saved by the restaurant, waiting for an answer | No |
+| `accepted` | Staff or the automatic rule accepted it. A number, tickets and stock exist | Yes |
+| `rejected`, `expired`, `canceled` | Ended before acceptance | No |
+
+The browser creates an id and a secret before sending, and keeps both until it has an answer. The id is the row's key, so sending twice cannot create two. The database keeps only a digest of the secret.
+
+Acceptance locks the request, then runs `createOrder` in the same transaction. Two operators accepting together get one order. Stock, numbers, tickets, printing, benefits and reports happen only there.
+
+An accepted order is priced with the menu revision and delivery plan the customer saw, so it costs what was agreed. Availability is checked against today. If an ingredient ran out meanwhile, the order stays in the list with the reason, for a person to decide.
+
+## Configuration
+
+`StoreState` holds the draft and the switches that act at once: open, paused, extra minutes. `StoreVersion` holds what was published and never changes. Going back publishes an older version again as a new one.
+
+Configuration refers to products and categories by the identities of the menu. It never holds a price. A price only for the store is set in Cardápio, in the same per-channel field the other channels have, and is published with the menu.
+
+## Counting visits
+
+`StoreCount` adds one to a counter per day, hour, event and subject. There is no visitor id, address or phone in it, so the funnel is a ratio between counters and not a path followed by a person.
+
+## Limits of the design
+
+- The door shares the server process. A flood of requests is limited per visitor and in total, and in production by Cloudflare, but it runs on the restaurant's computer.
+- No views, triggers or functions, because a restore recreates only tables, enums and indexes.
+- Photos live in the database, so every copy includes them. There is a total limit.

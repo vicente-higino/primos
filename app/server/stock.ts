@@ -12,14 +12,16 @@ type Delta = {
   delta?: Prisma.Decimal; reservedDelta?: Prisma.Decimal; cost?: Prisma.Decimal; minimum?: Prisma.Decimal
 }
 
-export async function stockMenu() {
-  return db.$transaction(async tx => {
-    const state = await tx.serviceState.findUniqueOrThrow({ where: {id:1} })
-    const menu = await currentMenu(tx)
-    const rows = await tx.ingredient.findMany({where:{tracked:true},select:{id:true,key:true,onHand:true,reserved:true}})
-    const balances = new Map(rows.flatMap(i => stockRefs(i).map(ref => [ref,i.onHand.minus(i.reserved).toNumber()] as const)))
-    return { version:menu.version, stockVersion:state.stockVersion, items:withAvailability(menu.items,balances,await unavailableIngredients(tx)) }
-  }, { isolationLevel:"RepeatableRead" })
+/** The menu with what is out of stock. Inside a transaction, pass it: asking for a second connection there could block. */
+export function stockMenu(tx?: Tx) {
+  return tx ? readStockMenu(tx) : db.$transaction(readStockMenu, { isolationLevel:"RepeatableRead" })
+}
+async function readStockMenu(tx: Tx) {
+  const state = await tx.serviceState.findUniqueOrThrow({ where: {id:1} })
+  const menu = await currentMenu(tx)
+  const rows = await tx.ingredient.findMany({where:{tracked:true},select:{id:true,key:true,onHand:true,reserved:true}})
+  const balances = new Map(rows.flatMap(i => stockRefs(i).map(ref => [ref,i.onHand.minus(i.reserved).toNumber()] as const)))
+  return { version:menu.version, stockVersion:state.stockVersion, items:withAvailability(menu.items,balances,await unavailableIngredients(tx)) }
 }
 
 /** Ingredients marked Esgotado. */

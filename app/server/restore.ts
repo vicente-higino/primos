@@ -79,6 +79,13 @@ DO $$ BEGIN
     UPDATE public."PrintAgent" SET "tokenHash" = NULL, "codeHash" = NULL, "codeExpiresAt" = NULL; END IF;
   IF to_regclass('public."Setting"') IS NOT NULL THEN
     DELETE FROM public."Setting" WHERE name IN (${connectionSettings.map(name => `'${name}'`).join(", ")}); END IF;
+  -- Customers sign in again, no code from the counter works, and the store opens only when someone opens it here.
+  IF to_regclass('public."StoreSession"') IS NOT NULL THEN DELETE FROM public."StoreSession"; DELETE FROM public."StoreLinkCode"; END IF;
+  IF to_regclass('public."TableVisit"') IS NOT NULL THEN UPDATE public."TableVisit" SET "closedAt" = now() WHERE "closedAt" IS NULL; END IF;
+  IF to_regclass('public."StoreState"') IS NOT NULL THEN UPDATE public."StoreState" SET accepting = false, pause = NULL, "pausedUntil" = NULL, revision = revision + 1; END IF;
+  -- Requests waiting in the copy were answered, or given up, long ago.
+  IF to_regclass('public."OnlineOrder"') IS NOT NULL THEN
+    UPDATE public."OnlineOrder" SET state = 'expired', issue = NULL, message = 'O restaurante não respondeu a tempo.', "decidedAt" = now() WHERE state = 'submitted'; END IF;
   IF to_regclass('public."PrintJob"') IS NOT NULL THEN
     UPDATE public."PrintJob" SET status = 'uncertain', note = 'Dados restaurados. Confira o papel.'
       WHERE status IN ('pending', 'retry', 'sending'); END IF;

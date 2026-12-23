@@ -48,6 +48,9 @@ import { registerQueue } from "./queue.ts"
 import { registerSettings } from "./settings.ts"
 import { registerSettlement } from "./settlement.ts"
 import { registerStations } from "./stations.ts"
+import { registerStore } from "./store.ts"
+import { StoreError } from "../store/state.ts"
+import { startStoreWorker, startStore, stopStoreWorker } from "../store/worker.ts"
 
 export function jsonHeaders(tls: boolean) {
   return {
@@ -65,6 +68,7 @@ const duplicates = new Map([
   ["/api/inventory", "Cadastro já existente."],
   ["/api/financial", "Registro já existente. Atualize a tela."],
   ["/api/crm", "Registro já existente. Atualize a tela."],
+  ["/api/online", "Registro já existente. Atualize a tela."],
   ["/api/delivery", "Motoboy já cadastrado."],
   ["/api/manager", "Este cadastro já existe. Atualize a tela."],
   ["/api/printers/agents", "Já existe um computador com este nome."],
@@ -81,6 +85,7 @@ export function createApp(options: {
     start() {
       if (!live) return
       startPrinting()
+      startStoreWorker()
       if (options.demo) {
         startMarketplace(simulator)
         startReplies()
@@ -88,6 +93,7 @@ export function createApp(options: {
     },
     stop() {
       stopPrinting()
+      stopStoreWorker()
       stopMarketplace()
       stopReplies()
     },
@@ -96,6 +102,7 @@ export function createApp(options: {
   if (live && !options.demo) startBackups()
   if (live) startDraftCleanup()
   if (live) startCrm()
+  if (live) startStore()
   const app = new Hono<Env>()
   const headers = jsonHeaders(options.tls)
   app.notFound(c => c.json({ error: "Not found" }, 404))
@@ -113,7 +120,7 @@ export function createApp(options: {
     if (error instanceof DeliveryConflict) return c.json({ error: error.message, code: error.code }, 409)
     if (error instanceof MenuInvalid || error instanceof DeliveryError || (error instanceof CrmError && path === "/api/orders"))
       return c.json({ error: error.message }, path === "/api/orders" || path === "/api/menu" ? 400 : 409)
-    if (error instanceof CorrectionError || error instanceof CashError || error instanceof PaymentError || error instanceof CrmError || error instanceof FinanceError || error instanceof RepeatError || error instanceof InventoryError
+    if (error instanceof StoreError || error instanceof CorrectionError || error instanceof CashError || error instanceof PaymentError || error instanceof CrmError || error instanceof FinanceError || error instanceof RepeatError || error instanceof InventoryError
       || error instanceof ManagementError || error instanceof CustomerError || error instanceof MarketplaceError
       || error instanceof BackupError || error instanceof ImportError || error instanceof UpdateError)
       return c.json({ error: error.message }, 409)
@@ -177,6 +184,7 @@ export function createApp(options: {
   registerManagement(app, options.demo)
   registerFinancial(app)
   registerCrm(app)
+  registerStore(app)
   registerHealth(app, options.demo)
   registerSettings(app, options.demo)
   registerData(app, options.demo, workers)

@@ -97,6 +97,8 @@ export function registerOrders(app: Api, demo: boolean) {
       if (!demo || sale.source !== "WhatsApp") forbidden()
       inboxAccess(c)
     }
+    // Online orders enter only through the store, with what the customer agreed to.
+    if (sale.source === "Online") forbidden()
     if (terminal && !acceptsOrder(terminal, sale)) forbidden()
     if (kiosk && (sale.customerId !== undefined || sale.remember || sale.payment || sale.benefits)) forbidden()
     // Pix and card can be recorded by anyone who takes orders. Cash puts money in the drawer, so it needs drawer access.

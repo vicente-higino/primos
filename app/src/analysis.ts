@@ -108,7 +108,7 @@ export function share(total: number, weights: number[]) {
   })
 }
 
-export const sources = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk"] as const satisfies readonly OrderSource[]
+export const sources = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk", "Online"] as const satisfies readonly OrderSource[]
 export const orderTypes = ["Dine in", "Pickup", "Delivery"] as const satisfies readonly RestaurantOrder["orderType"][]
 
 /** Orders placed in one weekday (1 Monday to 7 Sunday) and hour, by creation time. */

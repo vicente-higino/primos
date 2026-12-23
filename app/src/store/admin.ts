@@ -1,0 +1,28 @@
+import type { StoreConfig, Switches } from "./config.ts"
+import type { Details } from "./model.ts"
+
+// Shapes the staff API sends to Pedidos online and Gestão → Loja online.
+export type StoreDoor = { on: boolean; local: string | null; origin: string | null; problem: string; built: boolean }
+export type OnlineRow = {
+  id: string; code: string; state: "submitted" | "accepted" | "rejected" | "expired" | "canceled"; details: Details
+  slot: string | null; promisedAt: string; deadline: string; createdAt: string; decidedAt: string | null; decidedBy: string | null
+  issue: string | null; reason: string | null; message: string | null; note: string | null; cancelAsked: boolean
+  /** Choices of each line as short texts, by line id. */
+  about: Record<string, string[]>
+  /** What ran out since it was sent. */
+  short: string[]
+  /** The phone matches a customer profile. Not proof of who is ordering. */
+  known: { id: number; name: string } | null; linked: boolean
+  order: { id: string; number: string; status: string; canceled: boolean; heldUntil: string | null } | null
+  events: { action: string; detail: string; actor: string; at: string }[]
+}
+export type OnlineInbox = { rows: OnlineRow[]; switches: Switches; automatic: boolean; published: boolean; busy: boolean }
+/** Sent with every live update, for the notice on general screens. */
+export type OnlineSummary = { waiting: number; deadline: string | null; issues: number; calls: number }
+export type StoreAdmin = {
+  draft: StoreConfig; draftVersion: number; published: { version: number; config: StoreConfig } | null
+  versions: { version: number; note: string; actor: string; at: string }[]; switches: Switches; problems: string[]; door: StoreDoor
+  products: { id: string; name: string; category: string; availability: string }[]; categories: string[]
+  methods: { id: string; name: string; delivery: boolean; pickup: boolean; dineIn: boolean }[]
+  areas: { id: string; name: string; feeCents: number; minutes: number }[]; areasPublished: boolean
+}

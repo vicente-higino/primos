@@ -10,7 +10,7 @@ import { paymentConfig, PaymentError } from "./payments/config.ts"
 import { fits, plannable, type Sale } from "../src/payments.ts"
 import { repeated } from "./once.ts"
 import { deliveryPlan } from "./areas.ts"
-import { quote } from "../src/areas.ts"
+import { quote, type DeliveryPlan } from "../src/areas.ts"
 import { historyPage, searchPage, serviceDayHour } from "../src/orderQueue.ts"
 import { detailsIssue, moved, type OrderDetails } from "../src/orderDetails.ts"
 import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
@@ -281,7 +281,7 @@ async function payOnCreate(tx: Tx, order: RestaurantOrder, payment: NonNullable<
  * Prices the benefits of a new order, or null when there is nothing to record: no program in force and nothing asked.
  * Without a request nothing is discounted, so a screen that did not show the offers never changes what was agreed.
  */
-async function benefitsFor(tx: Tx, order: NewRestaurantOrder, items: MenuItem[], request: NewRestaurantOrder["benefits"]): Promise<Pricing | null> {
+async function benefitsFor(tx: Tx, order: NewRestaurantOrder, items: MenuItem[], request: NewRestaurantOrder["benefits"], agreedAt?: number): Promise<Pricing | null> {
   if (!request && order.customerId === undefined) return null
   if (!request && !await tx.offer.count({ where: { status: "active", kind: { in: ["points", "cashback", "card", "referral"] } } })) return null
   // The drawer goes before the CRM lock, as everywhere else.
@@ -296,7 +296,7 @@ async function benefitsFor(tx: Tx, order: NewRestaurantOrder, items: MenuItem[],
     return pricing.programs.length ? repriceOrder(tx, { ...pricing, offers: [] }, {}) : null
   }
   // Ten minutes for an operator who was already sending when an hour turned.
-  const { pricing, settings } = await priceSale(tx, sale, lines, order.customerId ?? null, request, { at: Date.now() - at < 600_000 ? at : Date.now() })
+  const { pricing, settings } = await priceSale(tx, sale, lines, order.customerId ?? null, request, { at: agreedAt ?? (Date.now() - at < 600_000 ? at : Date.now()) })
   checkManual(pricing.priced, settings.manualPercent, order.discountUnlimited)
   if (pricing.priced.totalCents !== request.expectedCents) throw new MenuInvalid(changedTotal(pricing.priced.totalCents))
   return pricing
@@ -323,128 +323,143 @@ function sameOrder(saved: SavedOrder, order: NewRestaurantOrder) {
     })
 }
 
+/** What the customer already agreed to in the online store: its menu, delivery plan, moment and times. */
+export type Agreed = {
+  menu: { version: number; items: MenuItem[] }; plan: DeliveryPlan
+  /** When the offers were judged. */
+  at: number
+  readyAt: Date; arrival: Date | null; heldUntil: Date | null; contactPhone?: string
+}
+
 export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access, guideVersion?: number, terminal: Terminal | null = null) {
-  return db.$transaction(async tx => {
-    if (kiosk) {
-      // Concurrent retries of the same kiosk order share a single confirmation.
-      await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${audit.deviceId} FOR UPDATE`
-      const existing = await tx.order.findFirst({
-        where: { id: order.id, source: "Kiosk", events: { some: { deviceId: audit.deviceId, fromStatus: null } } },
-        include,
+  return db.$transaction(tx => createOrder(tx, order, audit, kiosk, access, guideVersion, terminal))
+}
+
+/** Creates the order, its tickets, reservations and slips in the caller's transaction: all of it or nothing. */
+export async function createOrder(tx: Tx, order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access, guideVersion?: number, terminal: Terminal | null = null, agreed?: Agreed) {
+  if (kiosk) {
+    // Concurrent retries of the same kiosk order share a single confirmation.
+    await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${audit.deviceId} FOR UPDATE`
+    const existing = await tx.order.findFirst({
+      where: { id: order.id, source: "Kiosk", events: { some: { deviceId: audit.deviceId, fromStatus: null } } },
+      include,
+    })
+    if (existing) return present(existing)
+  } else {
+    await lockDraft(tx, order.id)
+    // A repeat of a submission whose answer was lost gets the order it already saved.
+    const existing = await tx.order.findFirst({
+      where: { id: order.id, events: { some: { ...audit, fromStatus: null } } },
+      include: { ...include, delivery: deliveryDetails, payments: { orderBy: { id: "asc" }, take: 1 } },
+    })
+    if (existing) {
+      if (sameOrder(existing, order)) return { ...present(existing, await fullyPaid(tx, existing.id, existing.total)),
+        delivery: existing.delivery ? presentDelivery(existing.delivery) : undefined }
+      throw new MenuInvalid("Este pedido já foi salvo como #" + existing.number + ". Confira em Pedidos.")
+    }
+    if (order.draftHolder !== undefined && await tx.orderDraft.count({ where: { id: order.id, holder: { not: order.draftHolder } } }))
+      throw new MenuInvalid("Este pedido foi aberto em outra aba.")
+  }
+  let contactPhone = agreed?.contactPhone
+  let profilePhone: string | undefined
+  if (order.customerId !== undefined) {
+    if (kiosk || !Number.isSafeInteger(order.customerId) || !Number.isSafeInteger(order.customerVersion))
+      throw new MenuInvalid("Confira o cadastro do cliente.")
+    // Saving an address to the profile updates it later in this transaction, so take the write lock up front.
+    const lock = order.remember ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.sql`FOR SHARE`
+    const [profile] = await tx.$queryRaw<{name:string; version:number; phone:string; mergedIntoId:number|null}[]>
+      `SELECT name, version, phone, "mergedIntoId" FROM "Customer" WHERE id = ${order.customerId} ${lock}`
+    if (!profile || profile.version !== order.customerVersion || profile.name !== order.customer || profile.mergedIntoId !== null)
+      throw new MenuInvalid("Cadastro alterado. Selecione o cliente novamente.")
+    profilePhone = profile.phone
+    if (!order.delivery) contactPhone ??= profile.phone
+  }
+  const state = await tx.serviceState.update({ where: { id: 1 }, data: { lastNumber: { increment: 1 } } })
+  if (order.chatMessageId !== undefined) {
+    // The service-state update serializes order creation. The unique FK also protects retries.
+    const message = await tx.chatMessage.findUnique({
+      where: { id: order.chatMessageId },
+      select: { origin: true, kind: true, conversationId: true, deferred: true, conversation: { select: { phone: true, guide: true } }, order: { select: { number: true } } },
+    })
+    if (!message || message.deferred || message.origin !== "customer" || order.source !== "WhatsApp")
+      throw new MenuInvalid("Selecione uma mensagem do cliente.")
+    if (message.order) throw new MenuInvalid("Mensagem já vinculada ao pedido #" + message.order.number + ".")
+    if (message.conversation.guide && guideVersion === undefined) throw new MenuInvalid("Conclua ou descarte o pedido guiado primeiro.")
+    if ((message.kind === "guide") !== (guideVersion !== undefined))
+      throw new MenuInvalid("Aceite o resumo confirmado pelo pedido guiado.")
+    if (guideVersion !== undefined) {
+      // Claim the confirmed snapshot in the order transaction. Rollback also restores the draft.
+      const claimed = await tx.conversation.updateMany({
+        where: { id: message.conversationId, version: guideVersion, disconnected: false,
+          guide: { path: ["messageId"], equals: order.chatMessageId } },
+        data: { guide: Prisma.DbNull, version: { increment: 1 }, mode: "human", assignee: audit.actor, replyAt: null },
       })
-      if (existing) return present(existing)
-    } else {
-      await lockDraft(tx, order.id)
-      // A repeat of a submission whose answer was lost gets the order it already saved.
-      const existing = await tx.order.findFirst({
-        where: { id: order.id, events: { some: { ...audit, fromStatus: null } } },
-        include: { ...include, delivery: deliveryDetails, payments: { orderBy: { id: "asc" }, take: 1 } },
-      })
-      if (existing) {
-        if (sameOrder(existing, order)) return { ...present(existing, await fullyPaid(tx, existing.id, existing.total)),
-          delivery: existing.delivery ? presentDelivery(existing.delivery) : undefined }
-        throw new MenuInvalid("Este pedido já foi salvo como #" + existing.number + ". Confira em Pedidos.")
-      }
-      if (order.draftHolder !== undefined && await tx.orderDraft.count({ where: { id: order.id, holder: { not: order.draftHolder } } }))
-        throw new MenuInvalid("Este pedido foi aberto em outra aba.")
+      if (!claimed.count) throw new MenuInvalid("A conversa mudou. Confira o pedido novamente.")
+      await tx.chatAudit.create({ data: { conversationId: message.conversationId, actor: audit.actor!,
+        action: "Pedido guiado aceito · #" + state.lastNumber } })
     }
-    let contactPhone: string | undefined
-    let profilePhone: string | undefined
-    if (order.customerId !== undefined) {
-      if (kiosk || !Number.isSafeInteger(order.customerId) || !Number.isSafeInteger(order.customerVersion))
-        throw new MenuInvalid("Confira o cadastro do cliente.")
-      // Saving an address to the profile updates it later in this transaction, so take the write lock up front.
-      const lock = order.remember ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.sql`FOR SHARE`
-      const [profile] = await tx.$queryRaw<{name:string; version:number; phone:string; mergedIntoId:number|null}[]>
-        `SELECT name, version, phone, "mergedIntoId" FROM "Customer" WHERE id = ${order.customerId} ${lock}`
-      if (!profile || profile.version !== order.customerVersion || profile.name !== order.customer || profile.mergedIntoId !== null)
-        throw new MenuInvalid("Cadastro alterado. Selecione o cliente novamente.")
-      profilePhone = profile.phone
-      if (!order.delivery) contactPhone = profile.phone
-    }
-    const state = await tx.serviceState.update({ where: { id: 1 }, data: { lastNumber: { increment: 1 } } })
-    if (order.chatMessageId !== undefined) {
-      // The service-state update serializes order creation. The unique FK also protects retries.
-      const message = await tx.chatMessage.findUnique({
-        where: { id: order.chatMessageId },
-        select: { origin: true, kind: true, conversationId: true, deferred: true, conversation: { select: { phone: true, guide: true } }, order: { select: { number: true } } },
-      })
-      if (!message || message.deferred || message.origin !== "customer" || order.source !== "WhatsApp")
-        throw new MenuInvalid("Selecione uma mensagem do cliente.")
-      if (message.order) throw new MenuInvalid("Mensagem já vinculada ao pedido #" + message.order.number + ".")
-      if (message.conversation.guide && guideVersion === undefined) throw new MenuInvalid("Conclua ou descarte o pedido guiado primeiro.")
-      if ((message.kind === "guide") !== (guideVersion !== undefined))
-        throw new MenuInvalid("Aceite o resumo confirmado pelo pedido guiado.")
-      if (guideVersion !== undefined) {
-        // Claim the confirmed snapshot in the order transaction. Rollback also restores the draft.
-        const claimed = await tx.conversation.updateMany({
-          where: { id: message.conversationId, version: guideVersion, disconnected: false,
-            guide: { path: ["messageId"], equals: order.chatMessageId } },
-          data: { guide: Prisma.DbNull, version: { increment: 1 }, mode: "human", assignee: audit.actor, replyAt: null },
-        })
-        if (!claimed.count) throw new MenuInvalid("A conversa mudou. Confira o pedido novamente.")
-        await tx.chatAudit.create({ data: { conversationId: message.conversationId, actor: audit.actor!,
-          action: "Pedido guiado aceito · #" + state.lastNumber } })
-      }
-      const phone = phoneKey(message.conversation.phone)
-      if ((order.delivery && phoneKey(order.delivery.phone) !== phone) || (profilePhone && phoneKey(profilePhone) !== phone))
-        throw new MenuInvalid("O telefone precisa corresponder à conversa.")
-      if (!order.delivery) contactPhone = phone
-    }
-    const menu = await currentMenu(tx)
-    if (menu.version !== order.menuVersion) throw new MenuConflict()
-    let priced
-    try {
-      priced = priceOrder({ ...order, contactPhone }, menu.items, false, await unavailableIngredients(tx))
-    } catch (error) {
-      if (error instanceof Shortage) throw error
-      throw new MenuInvalid("Produto indisponível ou personalização inválida.")
-    }
-    // The published Preparo times and the open work at the order's stations set the deadline; the client's value is only its preview.
-    const busy = kitchenDelay(await kitchenLoad(tx), ticketStations(priced.lines))
-    priced.promisedAt = new Date(Date.parse(order.createdAt) + (prepMinutes(order.lines, menu.items) + busy) * 60_000).toISOString()
-    await checkPlan(tx, priced.preferredMethod, priced)
-    await checkPlan(tx, priced.delivery?.collection, priced)
-    if (order.remember && priced.orderType === "Delivery") {
-      if (kiosk || !audit.actor) throw new MenuInvalid("Só é possível salvar clientes de entrega.")
-      // Before the price, so a first purchase already belongs to someone.
-      priced.customerId = await rememberCustomer(tx, priced, audit.actor)
-    }
-    const pricing = kiosk ? null : await benefitsFor(tx, priced, menu.items, order.benefits)
-    const delivery = deliveryData(pricing && priced.orderType === "Delivery" ? { ...priced, total: (pricing.priced.totalCents - pricing.feeCents) / 100 } : priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
-    if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
-    if (pricing) {
-      priced.total = pricing.priced.totalCents / 100
-      if (delivery) delivery.fee = delivery.fee.minus(asMoney(pricing.priced.feeDiscountCents))
-    }
-    if (guideVersion !== undefined && (Math.round(priced.total * 100) !== Math.round(order.total * 100) ||
-      priced.lines.some((line, i) => !isDeepStrictEqual(line.changes, order.lines[i].changes))))
-      throw new MenuInvalid("O pedido mudou. Gere outro resumo para o cliente.")
-    if (order.remember && !delivery) throw new MenuInvalid("Só é possível salvar clientes de entrega.")
-    const saved = await insert(tx, priced, String(state.lastNumber), audit, pricing ? columns(pricing.priced) : undefined)
-    if (pricing) {
-      await holdBenefits(tx, saved.id, priced.customerId ?? null, pricing, { actor: audit.actor ?? "", deviceId: audit.deviceId }, order.discountApproval)
-      Object.assign(saved, presentBenefits(await tx.order.findUniqueOrThrow({ where: { id: saved.id }, select: { discount: true, feeDiscount: true, cashback: true, benefits: benefitShape } })))
-    }
-    await reserve(tx,audit,saved.id,saved.lines)
-    if (delivery) {
-      const row = await tx.delivery.create({ data: { ...delivery, orderId: saved.id }, ...deliveryDetails })
-      saved.delivery = presentDelivery(row)
-      if (audit.actor) await learn(tx, delivery.addressParts, order.delivery?.point, audit.actor, audit.deviceId)
-    }
-    if (order.payment) {
-      if (kiosk || !access || delivery?.collection !== "prepaid")
-        throw new MenuInvalid("Só entregas pagas antes da saída podem ser registradas como pagas.")
-      await payOnCreate(tx, saved, order.payment, audit, access, terminal)
-      if (pricing) await syncOrder(tx, saved.id, { actor: audit.actor!, deviceId: audit.deviceId })
-      saved.paid = true
-    }
-    if (order.chatMessageId !== undefined) await queueNotice(tx, saved.id, "confirmed")
-    await kitchenTickets(tx, saved)
-    // Saved for certain: the draft goes in the same transaction.
-    if (audit.actor) await tx.orderDraft.deleteMany({ where: { id: saved.id, deviceId: audit.deviceId, login: audit.actor } })
-    return saved
-  })
+    const phone = phoneKey(message.conversation.phone)
+    if ((order.delivery && phoneKey(order.delivery.phone) !== phone) || (profilePhone && phoneKey(profilePhone) !== phone))
+      throw new MenuInvalid("O telefone precisa corresponder à conversa.")
+    if (!order.delivery) contactPhone = phone
+  }
+  const menu = agreed?.menu ?? await currentMenu(tx)
+  if (menu.version !== order.menuVersion) throw new MenuConflict()
+  let priced
+  try {
+    priced = priceOrder({ ...order, contactPhone }, menu.items, false, await unavailableIngredients(tx))
+  } catch (error) {
+    if (error instanceof Shortage) throw error
+    throw new MenuInvalid("Produto indisponível ou personalização inválida.")
+  }
+  // The published Preparo times and the open work at the order's stations set the deadline; the client's value is only its preview.
+  const busy = kitchenDelay(await kitchenLoad(tx), ticketStations(priced.lines))
+  priced.promisedAt = (agreed?.readyAt ?? new Date(Date.parse(order.createdAt) + (prepMinutes(order.lines, menu.items) + busy) * 60_000)).toISOString()
+  await checkPlan(tx, priced.preferredMethod, priced)
+  await checkPlan(tx, priced.delivery?.collection, priced)
+  if (order.remember && priced.orderType === "Delivery") {
+    if (kiosk || !audit.actor) throw new MenuInvalid("Só é possível salvar clientes de entrega.")
+    // Before the price, so a first purchase already belongs to someone.
+    priced.customerId = await rememberCustomer(tx, priced, audit.actor)
+  }
+  const pricing = kiosk ? null : await benefitsFor(tx, priced, menu.items, order.benefits, agreed?.at)
+  const delivery = deliveryData(pricing && priced.orderType === "Delivery" ? { ...priced, total: (pricing.priced.totalCents - pricing.feeCents) / 100 } : priced, priced.orderType === "Delivery" ? agreed?.plan ?? await deliveryPlan(tx) : undefined)
+  if (delivery && agreed?.arrival) delivery.arrival = agreed.arrival
+  if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
+  if (pricing) {
+    priced.total = pricing.priced.totalCents / 100
+    if (delivery) delivery.fee = delivery.fee.minus(asMoney(pricing.priced.feeDiscountCents))
+  }
+  if (guideVersion !== undefined && (Math.round(priced.total * 100) !== Math.round(order.total * 100) ||
+    priced.lines.some((line, i) => !isDeepStrictEqual(line.changes, order.lines[i].changes))))
+    throw new MenuInvalid("O pedido mudou. Gere outro resumo para o cliente.")
+  if (order.remember && !delivery) throw new MenuInvalid("Só é possível salvar clientes de entrega.")
+  const saved = await insert(tx, priced, String(state.lastNumber), audit, pricing ? columns(pricing.priced) : undefined)
+  if (pricing) {
+    await holdBenefits(tx, saved.id, priced.customerId ?? null, pricing, { actor: audit.actor ?? "", deviceId: audit.deviceId }, order.discountApproval)
+    Object.assign(saved, presentBenefits(await tx.order.findUniqueOrThrow({ where: { id: saved.id }, select: { discount: true, feeDiscount: true, cashback: true, benefits: benefitShape } })))
+  }
+  if (agreed?.heldUntil) await tx.order.update({ where: { id: saved.id }, data: { heldUntil: agreed.heldUntil } })
+  await reserve(tx,audit,saved.id,saved.lines)
+  if (delivery) {
+    const row = await tx.delivery.create({ data: { ...delivery, orderId: saved.id }, ...deliveryDetails })
+    saved.delivery = presentDelivery(row)
+    // An address typed by a customer teaches the local index nothing.
+    if (audit.actor && !agreed) await learn(tx, delivery.addressParts, order.delivery?.point, audit.actor, audit.deviceId)
+  }
+  if (order.payment) {
+    if (kiosk || !access || delivery?.collection !== "prepaid")
+      throw new MenuInvalid("Só entregas pagas antes da saída podem ser registradas como pagas.")
+    await payOnCreate(tx, saved, order.payment, audit, access, terminal)
+    if (pricing) await syncOrder(tx, saved.id, { actor: audit.actor!, deviceId: audit.deviceId })
+    saved.paid = true
+  }
+  if (order.chatMessageId !== undefined) await queueNotice(tx, saved.id, "confirmed")
+  // A scheduled order reaches the kitchen at its time.
+  if (!agreed?.heldUntil) await kitchenTickets(tx, saved)
+  // Saved for certain: the draft goes in the same transaction.
+  if (audit.actor) await tx.orderDraft.deleteMany({ where: { id: saved.id, deviceId: audit.deviceId, login: audit.actor } })
+  return saved
 }
 
 type Demo = Omit<NewRestaurantOrder, "createdAt" | "promisedAt"> & {

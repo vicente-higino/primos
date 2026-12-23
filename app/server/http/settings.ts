@@ -2,6 +2,7 @@ import { z } from "zod"
 import { settingField, settingNames, type SettingsView } from "../../src/settings.ts"
 import { ordersChanged } from "../live.ts"
 import { syncTunnel, tunnelStatus } from "../tunnel.ts"
+import { syncStoreDoor } from "../store/door.ts"
 import { networkStatus, refreshWays, syncNetwork } from "../network.ts"
 import { availableSettings, saveSettings, settingStates, settingValues } from "../settings.ts"
 import { removeReview, reviewPage, usageReport } from "../messaging/ai/review.ts"
@@ -44,6 +45,7 @@ export function registerSettings(app: Api, demo: boolean) {
     await saveSettings(values, by)
     if ("NETWORK_DOMAIN" in values || "NETWORK_ADAPTER" in values || "CLOUDFLARE_TOKEN" in values) void syncNetwork()
     if ("COURIER_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncTunnel()
+    if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values) await syncStoreDoor()
     ordersChanged()
     return c.json(await view(c))
   })
