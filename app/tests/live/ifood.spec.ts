@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { signIn } from "./session"
+import { openView } from "../management"
 
 type Inbox = { orders: { id: string; displayId: string; state: string; order: { number: string } | null }[] }
 
@@ -17,7 +18,7 @@ test("iFood demo: accept, match an unknown item, refuse and recover from an outa
     await expect.poll(async () => { created = (await inbox()).orders.find(o => !known.has(o.id)); return !!created }).toBe(true)
     return page.getByRole("article", { name: new RegExp("#" + created!.displayId) })
   }
-  await tap(button("iFood"))
+  await openView(page, "iFood", tap)
   await expect(page.getByRole("heading", { name: "iFood · Simulação" })).toBeVisible()
 
   const paid = await example("Entrega paga")
@@ -123,7 +124,7 @@ test("iFood demo: accept, match an unknown item, refuse and recover from an outa
   await expect(page.getByText("#" + local)).toHaveCount(0)
   await tap(button("Pedidos"))
   await expect(page.getByRole("article").filter({ hasText: "#" + local })).toContainText("Agendado")
-  await tap(button("iFood"))
+  await openView(page, "iFood", tap)
   await tap(button("Enviar à cozinha agora", scheduled))
   await expect(scheduled).toContainText("Novo")
   await tap(button("Cozinha"))

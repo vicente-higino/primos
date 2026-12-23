@@ -4,6 +4,7 @@ import type { RestaurantOrder } from "../../src/domain"
 import type { Inventory } from "../../src/stock"
 import { uncovered } from "./reach"
 import { menuVersion, session, signIn } from "./session"
+import { openView } from "../management"
 
 const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: true })
 const landscape = { width: 740, height: 360 }
@@ -143,18 +144,29 @@ test("A refund keeps its actions reachable on a landscape phone", async ({ page,
 
 test("Navigation leaves room for the content on phones and tablets", async ({ page }) => {
   await signIn(page)
-  await button(page, "Gestão").click()
-  const views = page.getByRole("navigation", { name: "Visualização" }).getByRole("button")
+  await openView(page, "Gestão")
+  const views = page.getByRole("navigation", { name: "Visualização" }).getByRole("button").filter({ visible: true })
   const rows = (buttons: Locator) => buttons.evaluateAll(all => new Set(all.map(element => Math.round(element.getBoundingClientRect().top))).size)
   for (const width of [740, 768]) {
     await page.setViewportSize({ width, height: 1024 })
     expect(await rows(views)).toBe(1)
   }
-  const sections = page.getByRole("group", { name: "Seções da gestão" }).getByRole("button")
+  const areas = page.getByRole("group", { name: "Seções da gestão" }).getByRole("button")
   for (const width of [320, 360, 375]) {
     await page.setViewportSize({ width, height: 720 })
-    if (width > 350) expect(await rows(sections)).toBeLessThanOrEqual(4)
-    for (const section of await sections.all()) expect(await section.evaluate(element => element.scrollWidth <= element.clientWidth && element.clientHeight >= 46)).toBe(true)
+    // The main menu is one row, and the six areas of Gestão start within the first screen.
+    expect(await rows(views)).toBe(1)
+    await expect(areas).toHaveCount(6)
+    if (width > 350) await expect(areas.first()).toBeInViewport({ ratio: 1 })
+    for (const area of [...await areas.all(), ...await views.all()]) expect(await area.evaluate(element => element.scrollWidth <= element.clientWidth && element.clientHeight >= 46), await area.innerText()).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
+  // The last button shows the other screens and names the one that is open.
+  const more = page.getByRole("button", { name: "Mais telas · Gestão" })
+  await more.click()
+  await expect(button(page, "Financeiro")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await button(page, "Estoque").click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Estoque")
+  await expect(button(page, "Financeiro")).toBeHidden()
 })

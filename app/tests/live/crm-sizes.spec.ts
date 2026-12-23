@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { expect, test, type Page } from "@playwright/test"
 import { always, everyItem } from "../../src/crm/offers"
 import { menuVersion, session, signIn } from "./session"
+import { openView } from "../management"
 
 // Every section of Clientes and Promoções, with programs in force and sales behind the figures, at five sizes.
 test.use({ actionTimeout: 6_000 })
@@ -66,7 +67,7 @@ test("every section fits and keeps touch targets", async ({ page, hasTouch }, in
   const tap = (name: string, scope: ReturnType<Page["getByRole"]>) => { const b = scope.getByRole("button", { name, exact: true }); return hasTouch ? b.tap() : b.click() }
   const problems: string[] = []
   for (const [board, areas] of Object.entries(boards)) {
-    await tap(board, page.getByRole("navigation", { name: "Visualização" }))
+    await openView(page, board, target => hasTouch ? target.tap() : target.click())
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height })
       for (const [area, sections] of Object.entries(areas)) {

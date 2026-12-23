@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { browserTest, openDetails } from "./browser.ts"
+import { openSection, openView } from "./management.ts"
 import { audit, checkout, sale } from "./operations.ts"
 import { saveOrder } from "../server/orders.ts"
 
@@ -50,8 +51,8 @@ await browserTest(async ({ screen, button }) => {
   await click("Novo ingrediente")
   await dismiss(true)
   await page.setViewportSize({ width: 390, height: 844 })
-  await click("Gestão")
-  await click("Equipe")
+  await openView(page, "Gestão")
+  await openSection(page, "Equipe")
   await click("Adicionar funcionário")
   await dismiss(true)
   await click("Adicionar funcionário")

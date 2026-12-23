@@ -3,6 +3,7 @@ import { expect, test, type Browser, type BrowserContext, type Locator, type Pag
 import { Client } from "pg"
 import { problems, uncovered, walk } from "./reach"
 import { menuVersion, session, signIn } from "./session"
+import { openSection, openView } from "../management"
 
 type Headers = Record<string, string>
 const password = "senha fictícia da noite"
@@ -75,8 +76,8 @@ test.describe("roles, approvals and sessions", () => {
     return response.json()
   }
   async function section(page: Page, name: string) {
-    await button(page, "Gestão").click()
-    await button(page.getByRole("group", { name: "Seções da gestão" }), name).click()
+    await openView(page, "Gestão")
+    await openSection(page, name)
   }
 
   test("Caixa noturno: created, assigned, limited on another screen, changed live and archived", async ({ page, browser, hasTouch }, info) => {
@@ -117,7 +118,7 @@ test.describe("roles, approvals and sessions", () => {
     const row = page.locator("div").filter({ has: page.getByText(name, { exact: false }) }).filter({ has: button(page, "Arquivar") }).last()
     await expect(row).toContainText("0 contas")
 
-    await tap(button(page, "Equipe"))
+    await openSection(page, "Equipe", tap)
     await tap(button(page, "Adicionar funcionário"))
     const add = page.getByRole("dialog", { name: "Adicionar funcionário" })
     await add.getByLabel("Usuário").fill(login)
@@ -185,14 +186,14 @@ test.describe("roles, approvals and sessions", () => {
     // Losing the open section moves to one that is still allowed. Losing them all leaves Gestão.
     await change("devices.manage", false)
     await expect(night.getByRole("heading", { name: "Últimas alterações de acesso" })).toBeVisible()
-    await expect(button(night, "Registro")).toHaveAttribute("aria-pressed", "true")
+    await expect(night.getByRole("heading", { level: 1 })).toHaveText("Registro")
     await expect(night.getByRole("heading", { name: "Dispositivos registrados" })).toHaveCount(0)
     await change("audit.view", false)
     await expect(button(night, "Gestão")).toHaveCount(0)
     await expect(night.getByRole("heading", { level: 1, name: "Pedidos" })).toBeVisible()
 
     // Archived: the employee keeps working, nobody else can receive the role.
-    await tap(button(page, "Funções"))
+    await openSection(page, "Funções", tap)
     await expect(row).toContainText("1 conta")
     await expect(button(row, "Excluir")).toHaveCount(0)
     await everySize(page, info, "roles", async () => { await reachable(button(row, "Editar")); await reachable(button(row, "Arquivar")) })
@@ -201,7 +202,7 @@ test.describe("roles, approvals and sessions", () => {
     await expect(row.or(page.locator("div").filter({ has: button(page, "Reativar") })).filter({ hasText: name + " · Arquivada" }).last()).toBeVisible()
     await night.reload()
     await expect(night.getByRole("heading", { level: 1, name: "Pedidos" })).toBeVisible()
-    await tap(button(page, "Equipe"))
+    await openSection(page, "Equipe", tap)
     await tap(button(page, "Adicionar funcionário"))
     await expect(add.getByLabel("Função").getByRole("option", { name })).toHaveCount(0)
     await tap(button(add, "Cancelar"))
@@ -399,10 +400,10 @@ test.describe("roles, approvals and sessions", () => {
     await signIn(page)
     const press = async (target: Locator) => { await target.focus(); await page.keyboard.press("Enter") }
     const dialog = page.getByRole("dialog")
-    await press(button(page, "Gestão"))
-    const pages = page.getByRole("group", { name: "Seções da gestão" })
+    await openView(page, "Gestão", press)
+    const go = (name: string) => openSection(page, name, press)
     for (const [name, opener] of [["Funções", "Nova função"], ["Equipe", "Adicionar funcionário"], ["Dispositivos", "Renomear"]]) {
-      await press(button(pages, name))
+      await go(name)
       const open = button(page, opener).first()
       await expect(open).toBeVisible()
       expect(problems(await walk(page, 40)), name).toEqual([])
@@ -416,17 +417,17 @@ test.describe("roles, approvals and sessions", () => {
     // The same with about half the height, as on a small cashier screen.
     const size = page.viewportSize()!
     await page.setViewportSize({ width: 1366, height: 400 })
-    await press(button(pages, "Funções"))
+    await go("Funções")
     await press(button(page, "Nova função"))
     expect(problems(await walk(page, 60)), "short role editor").toEqual([])
     await page.keyboard.press("Escape")
-    await press(button(pages, "Equipe"))
+    await go("Equipe")
     await press(button(page, "Adicionar funcionário"))
     expect(problems(await walk(page, 20)), "short employee dialog").toEqual([])
     await page.keyboard.press("Escape")
     await page.setViewportSize(size)
     // Space toggles a permission; a stray Enter must not save the role.
-    await press(button(pages, "Funções"))
+    await go("Funções")
     await press(button(page, "Nova função"))
     await dialog.getByLabel("Nome da função").fill("Não salvar")
     await page.keyboard.press("Enter")

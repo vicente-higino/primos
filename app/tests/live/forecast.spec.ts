@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { addDays, forecast, type ForecastItem, type ForecastView, type ServiceCalendar } from "../../src/forecast"
 import type { Inventory } from "../../src/stock"
 import { session, signIn } from "./session"
+import { openSection, openView } from "../management"
 
 const today = "2026-12-22"
 const past = (count: number) => Array.from({ length: count }, (_, n) => addDays(today, n - count))
@@ -43,7 +44,8 @@ test("Comprar em breve ranks shortages, explains them and records only what staf
     coverage = real.coverage
     await route.fulfill({ json: { ...real, today, next: today, items: items.map(item => forecast(item, calendar, coverage)), gaps: { untracked: ["Orégano (g)"], withoutRecipe: ["Água"] } } })
   })
-  await tap(page.getByRole("button", { name: "Gestão", exact: true }))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Hoje", tap)
   const now = page.getByRole("region", { name: "Operação agora" })
   await expect(now).toContainText("Comprar em breve · 2 podem faltar no próximo atendimento")
   await now.scrollIntoViewIfNeeded()
@@ -124,7 +126,7 @@ test("the forecast needs stock.manage and shows a new ingredient without an esti
   for (const body of [{ action: "coverage", version, days: 5 }, { action: "coverage", version, days: null }])
     expect((await page.request.post("/api/inventory", { headers, data: body })).ok()).toBe(false)
 
-  await tap(page.getByRole("button", { name: "Estoque", exact: true }))
+  await openView(page, "Estoque", tap)
   await expect(page.getByRole("button", { name: "Saldos", exact: true })).toHaveAttribute("aria-pressed", "true")
   await tap(page.getByRole("button", { name: "Comprar em breve", exact: true }))
   await tap(page.getByRole("button", { name: /^Sem previsão/ }))

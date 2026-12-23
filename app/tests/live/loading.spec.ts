@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { signIn } from "./session"
+import { openSection, openView } from "../management"
 
 /** Holds the answers of one address until released, as a slow connection would. */
 async function hold(page: Page, path: RegExp) {
@@ -27,21 +28,18 @@ async function centred(page: Page, text: string) {
 
 test("screens that are still loading show a centred wheel and say what is happening", async ({ page, hasTouch }, info) => {
   await signIn(page)
-  const press = (name: string, group: string) => {
-    const target = page.getByRole(group === "Visualização" ? "navigation" : "group", { name: group }).getByRole("button", { name, exact: true })
-    return hasTouch ? target.tap() : target.click()
-  }
+  const press = (target: Locator) => hasTouch ? target.tap() : target.click()
   for (const [name, path, text] of [["Estoque", /\/api\/inventory(\?|$)/, "Carregando estoque…"], ["Financeiro", /\/api\/financial\/lists/, "Carregando o Financeiro…"], ["Clientes", /\/api\/crm\/lists/, "Carregando clientes…"]] as const) {
     const release = await hold(page, path)
-    await press(name, "Visualização")
+    await openView(page, name, press)
     await centred(page, text)
     await page.screenshot({ path: info.outputPath(name + ".png") })
     release()
     await expect(page.getByText(text)).toHaveCount(0)
   }
   const release = await hold(page, /\/api\/printers(\?|$)/)
-  await press("Gestão", "Visualização")
-  await press("Impressoras", "Seções da gestão")
+  await openView(page, "Gestão", press)
+  await openSection(page, "Impressoras", press)
   await centred(page, "Carregando impressoras…")
   await page.screenshot({ path: info.outputPath("Impressoras.png") })
   release()

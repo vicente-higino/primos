@@ -140,7 +140,7 @@ Use fictional accounts, credentials and orders for HTTP tests. When offline, sig
 
 ## Manager panel
 
-Sign in on a general board as a manager and select **Gestão**. Staff accounts, registered devices and menu publishing have separate controls. The menu editor still requires a manager connecting from loopback.
+Sign in on a general board as a manager and select **Gestão**. It opens on a page with the day's numbers and every section you may use, grouped by subject. Open one, then go back with the **‹** button at its top left. On a phone, choose the subject first. **Loja online** has a first page of its own. On phones, a manager's main menu keeps **Pedidos**, **Cozinha**, **Entregas** and **Caixa** in one row, and the last button opens the other screens. Staff accounts, registered devices and menu publishing have separate controls. The menu editor still requires a manager connecting from loopback.
 
 - **Hoje** shows daily sales by tender, open orders, overdue station tasks and current drawer status. Receipts count on their original payment date in America/Sao_Paulo. Reversed receipts are excluded. Drawer float, deposits and withdrawals affect expected physical cash only. The dashboard updates with live order snapshots.
 - **Tempos** splits each station's time into **Fila** (until Iniciar preparo), **Preparo** (until Pronto) and **Total**, next to the period before. Embalagem's queue starts once the other stations are ready. When both taps come within 15 seconds the ticket has only a total. **Cozinha cheia no prazo** says whether a station's open orders are added to new deadlines: it needs 20 measured tickets in 28 days, under 30 % unusable and under 30 % marked ready in bursts.

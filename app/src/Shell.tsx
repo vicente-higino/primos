@@ -31,13 +31,14 @@ export function TerminalTitle({ children }: { children: ReactNode }) {
   return <strong className="mr-auto border-l border-rule pl-4">{children}</strong>
 }
 
-export type NavItem<View extends string> = { view: View, label: string, open?: () => void }
+/** `main` keeps the view on the first row of a phone when the rest go behind one button. */
+export type NavItem<View extends string> = { view: View, label: string, open?: () => void, main?: boolean }
 
-// Phones use a grid so every view stays one tap away; the column count keeps rows even.
+// Up to eight views, phones use a grid so every view stays one tap away; the column count keeps rows even.
 function phoneColumns(count: number) {
   if (count === 2 || count === 4) return "max-[540px]:grid-cols-2"
   if (count === 7) return "max-[540px]:grid-cols-4 max-[364px]:grid-cols-3"
-  return "max-[540px]:grid-cols-3"
+  return count > 8 ? "max-[540px]:grid-cols-16 max-[540px]:gap-x-1!" : "max-[540px]:grid-cols-3"
 }
 
 export function ViewNav<View extends string>({ items, active, select }: {
@@ -45,6 +46,12 @@ export function ViewNav<View extends string>({ items, active, select }: {
   active: View
   select: (view: View) => void
 }) {
+  // More than eight would fill a phone: four stay in one row, and the last button opens the others below it.
+  const folded = items.length > 8, [more, setMore] = useState(false)
+  const main = folded ? [...items].sort((a, b) => Number(!!b.main) - Number(!!a.main)).slice(0, 4) : items
+  const elsewhere = folded && items.find(item => item.view === active && !main.includes(item))
+  const place = (item: NavItem<View>) => !folded ? "" : main.includes(item) ? "max-[540px]:order-1 max-[540px]:col-span-3 max-[540px]:min-w-0 max-[540px]:text-[.86rem]! max-[379px]:px-0! max-[379px]:text-[.78rem]! max-[339px]:text-[.72rem]!"
+    : `max-[540px]:order-3 max-[540px]:col-span-8 ${more ? "" : "max-[540px]:hidden"}`
   const wideLast = items.length === 7 ? "max-[540px]:col-span-2 max-[364px]:col-span-full" : ""
   // Many views get their own row sooner, so the bar never wraps halfway through.
   const [ownRow, rowButton] = items.length > 8
@@ -54,13 +61,17 @@ export function ViewNav<View extends string>({ items, active, select }: {
     : ["max-[940px]:order-3 max-[940px]:w-full max-[940px]:gap-2", "max-[940px]:flex-auto max-[940px]:px-2 max-[940px]:py-2.5"]
   return <nav aria-label="Visualização" className={`flex flex-wrap items-center gap-1 ${ownRow} max-[540px]:grid max-[540px]:pb-2 ${phoneColumns(items.length)}`}>
     {items.map((item, index) => <Button key={item.view} variant="text" aria-pressed={active === item.view}
-      onClick={() => { item.open?.(); select(item.view) }}
+      onClick={() => { setMore(false); item.open?.(); select(item.view) }}
       className={`rounded-none px-3 py-[18px] text-muted aria-pressed:text-accent aria-pressed:shadow-[inset_0_-3px_var(--color-accent)] ${rowButton}
         max-[540px]:rounded-[5px] max-[540px]:bg-chip max-[540px]:px-0.5 max-[540px]:text-[.92rem]
         max-[540px]:aria-pressed:bg-pressed max-[540px]:aria-pressed:text-white max-[540px]:aria-pressed:shadow-none
-        ${index === items.length - 1 ? wideLast : ""} ${items.length > 11 ? "min-[541px]:max-[880px]:min-w-0 min-[541px]:max-[880px]:text-[.8rem]!" : ""}`}>
+        ${index === items.length - 1 ? wideLast : ""} ${items.length > 11 ? "min-[541px]:max-[880px]:min-w-0 min-[541px]:max-[880px]:text-[.8rem]!" : ""} ${place(item)}`}>
       {item.label}
     </Button>)}
+    {folded && <Button variant="text" aria-expanded={more} aria-label={elsewhere ? `Mais telas · ${elsewhere.label}` : "Mais telas"} onClick={() => setMore(!more)}
+      className={`order-2 col-span-4 min-w-0 rounded-[5px] px-0.5 py-2.5 text-[.86rem] leading-tight max-[379px]:px-0 max-[379px]:text-[.78rem] max-[339px]:text-[.72rem] min-[541px]:hidden ${elsewhere ? "bg-pressed text-white" : "bg-chip text-muted"}`}>
+      {elsewhere ? elsewhere.label : "Mais"}<span aria-hidden="true" className={`ml-1 text-[.6rem] ${more ? "rotate-180" : ""}`}>▼</span>
+    </Button>}
   </nav>
 }
 

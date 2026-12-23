@@ -4,12 +4,12 @@ import Checkbox from "@mui/material/Checkbox"
 import { request } from "../api"
 import { DataTable, Dialog, Line, Loaded, Money, Panel, Submit, read, typed } from "../financial/parts"
 import { useLive } from "../live"
-import { useHistoryState } from "../navigation"
-import type { Access, Permission } from "../permissions"
+import { openStoreTabs, type StoreTab } from "../management"
+import type { Access } from "../permissions"
 import { Notice } from "../Shell"
 import { checkLabel, formRow, managementRow, rowActions } from "../styles"
 import { money } from "../ticketLabels"
-import { ChoiceGroup, Field, FilterButton, FilterGroup } from "../ui"
+import { ChoiceGroup, Field, FilterButton } from "../ui"
 import { useReport } from "../useReport"
 import type { StoreAdmin } from "./admin"
 import { contrast, kindLabels, orderKinds, textFields, type OrderKind, type StoreConfig, type TextField } from "./config"
@@ -23,8 +23,6 @@ import { ProductsPanel } from "./Products"
 import { useStoreCall } from "./useStoreCall"
 
 export type SectionProps = { data: StoreAdmin; access: Access; save: (section: string, values: Partial<StoreConfig>) => void; busy: boolean; error: string }
-const tabs = [["status", "Situação", ["store.publish", "store.sales", "store.hours", "store.products", "store.content", "store.images", "store.delivery", "store.links"]], ["identity", "Identidade", ["store.content"]], ["content", "Conteúdo", ["store.content"]], ["hours", "Horários", ["store.hours"]], ["products", "Produtos", ["store.products"]], ["photos", "Fotos", ["store.images"]], ["delivery", "Entrega", ["store.delivery"]], ["sales", "Venda", ["store.sales"]], ["pix", "Pix agora", ["payments.manage"]], ["links", "Links e QR", ["store.links"]], ["indicators", "Indicadores", ["store.analytics"]], ["feedback", "Avaliações", ["store.feedback"]]] as const satisfies readonly (readonly [string, string, readonly Permission[]])[]
-type Tab = typeof tabs[number][0]
 export const Tick = ({ label, on, change, disabled }: { label: string; on: boolean; change: (on: boolean) => void; disabled?: boolean }) => <label className={checkLabel}><Checkbox checked={on} disabled={disabled} onChange={e => change(e.target.checked)} />{label}</label>
 /** A part of the draft being edited here. The draft of the server changes only on Salvar. */
 export function useEdit<T extends object>(values: T) { const [own, setOwn] = useState<Partial<T>>({}); return { value: { ...values, ...own }, set: (next: Partial<T>) => setOwn(o => ({ ...o, ...next })), changed: Object.entries(own).some(([k, v]) => JSON.stringify(v) !== JSON.stringify(values[k as keyof T])) } }
@@ -124,12 +122,12 @@ function Status({ data, access, reload }: { data: StoreAdmin; access: Access; re
     {back !== undefined && <Dialog title={"Voltar à versão " + back} busy={call.busy} close={() => setBack(undefined)}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); run("rollback", { version: back, draftVersion: data.draftVersion }) }}><p>A loja muda na hora e o rascunho atual é substituído.</p><Submit error={call.error} busy={call.busy} disabled={call.blocked} danger back={() => setBack(undefined)}>Voltar à versão {back}</Submit></form></Dialog>}</div>
 }
 
-export default function StorePanel({ access, refresh }: { access: Access; refresh: number }) {
-  const { online } = useLive(), shown = tabs.filter(([, , needs]) => needs.some(p => access[p])), [chosen, setTab] = useHistoryState<Tab>("loja", shown[0][0], (v): v is Tab => shown.some(([k]) => k === v)), tab = shown.some(([k]) => k === chosen) ? chosen : shown[0][0], configurable = tabs[0][2].some(p => access[p])
-  const [again, setAgain] = useState(0), [fresh, setFresh] = useState<{ from: number; data: StoreAdmin }>(), report = useReport<StoreAdmin>("/api/online/store", online && configurable, refresh + again), call = useStoreCall(), [saved, setSaved] = useState(false), data = fresh?.from === refresh + again ? fresh.data : report.data
-  const save = (section: string, values: Partial<StoreConfig>) => void call.send<StoreAdmin>("store/draft", { section, values, draftVersion: data!.draftVersion }, next => { setFresh({ from: refresh + again, data: next }); setSaved(true) })
+/** One part of Loja online. Gestão shows the list of parts and the way back. */
+export default function StorePanel({ tab, access, refresh, status }: { tab: StoreTab; access: Access; refresh: number; status: () => void }) {
+  const { online } = useLive(), tabs = openStoreTabs(access), configurable = tabs.includes("status")
+  const [fresh, setFresh] = useState<{ from: number; data: StoreAdmin }>(), report = useReport<StoreAdmin>("/api/online/store", online && configurable, refresh), call = useStoreCall(), [saved, setSaved] = useState(false), data = fresh?.from === refresh ? fresh.data : report.data
+  const save = (section: string, values: Partial<StoreConfig>) => void call.send<StoreAdmin>("store/draft", { section, values, draftVersion: data!.draftVersion }, next => { setFresh({ from: refresh, data: next }); setSaved(true) })
   const form = (show: (props: SectionProps) => ReactNode) => <Loaded what="loja online" data={data} failed={report.failed} problem={report.problem}>{d => <div key={d.draftVersion}>{show({ data: d, access, save, busy: call.busy, error: call.error })}</div>}</Loaded>
-  return <><FilterGroup label="Loja online" className="mb-4">{shown.map(([k, label]) => <FilterButton key={k} pressed={k === tab} onClick={() => { if (k !== tab) { setTab(k); setSaved(false); call.setError(""); setAgain(n => n + 1) } }}>{label}</FilterButton>)}</FilterGroup>
-    <div role="status">{saved && tab !== "status" && <Notice severity="success">Salvo no rascunho. A loja muda quando você publicar em Situação.</Notice>}</div>
-    {tab === "status" ? form(p => <Status data={p.data} access={access} reload={next => setFresh({ from: refresh + again, data: next })} />) : tab === "identity" ? form(p => <Identity {...p} />) : tab === "content" ? form(p => <Content {...p} />) : tab === "hours" ? form(p => <HoursForm {...p} />) : tab === "products" ? form(p => <ProductsPanel {...p} />) : tab === "photos" ? <PhotoLibrary /> : tab === "delivery" ? form(p => <DeliveryForm {...p} />) : tab === "sales" ? form(p => <SalesForm {...p} />) : tab === "pix" ? form(p => <PixForm {...p} />) : tab === "links" ? form(p => <LinksPanel data={p.data} />) : tab === "indicators" ? <Indicators refresh={refresh} /> : <Feedback refresh={refresh} />}</>
+  return <><div role="status">{saved && tab !== "status" && <Notice severity="success" action={<Button onClick={status}>Ir para Situação</Button>}>Salvo no rascunho. A loja muda quando você publicar em Situação.</Notice>}</div>
+    {tab === "status" ? form(p => <Status data={p.data} access={access} reload={next => setFresh({ from: refresh, data: next })} />) : tab === "identity" ? form(p => <Identity {...p} />) : tab === "content" ? form(p => <Content {...p} />) : tab === "hours" ? form(p => <HoursForm {...p} />) : tab === "products" ? form(p => <ProductsPanel {...p} />) : tab === "photos" ? <PhotoLibrary /> : tab === "delivery" ? form(p => <DeliveryForm {...p} />) : tab === "sales" ? form(p => <SalesForm {...p} />) : tab === "pix" ? form(p => <PixForm {...p} />) : tab === "links" ? form(p => <LinksPanel data={p.data} />) : tab === "indicators" ? <Indicators refresh={refresh} /> : <Feedback refresh={refresh} />}</>
 }

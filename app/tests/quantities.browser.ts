@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { browserTest } from "./browser.ts"
+import { openView } from "./management.ts"
 import { currentMenu, publish } from "../server/menu.ts"
 import type { Group } from "../src/catalog.ts"
 import type { RestaurantOrder } from "../src/domain.ts"
@@ -21,7 +22,7 @@ await browserTest(async ({ screen, button, fit }) => {
   for (const [width, height, device, fee] of [[1366, 768, "desktop", 5], [390, 844, "mobile", 6], [844, 390, "mobile", 7]] as const) {
     const page = await screen(width, height, undefined, device)
     const press = (label: string) => device === "mobile" ? button(page, label).tap() : button(page, label).click()
-    await press("Cardápio")
+    await openView(page, "Cardápio", target => device === "mobile" ? target.tap() : target.click())
     await press("Grupos")
     await press("Editar grupo Carnes")
     const dialog = page.getByRole("dialog")

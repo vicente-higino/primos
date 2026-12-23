@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
 import type { Check, StoreView } from "../../src/store/model"
 import { boss, press, session, signIn, staff } from "./session"
+import { openSection } from "../management"
 
 /** A customer somewhere else sends an order for pickup. */
 async function customer(page: Page, name: string, phone: string) {
@@ -39,7 +40,7 @@ test("answers requests from any screen", async ({ page }, info) => {
 
 test("changes the store by draft, preview and publication", async ({ page }, info) => {
   const tap = press(page); await signIn(page); await page.goto(staff + "/#/gestao")
-  await tap(page.getByRole("button", { name: "Loja online", exact: true })); await tap(page.getByRole("button", { name: "Identidade" }))
+  await openSection(page, "Loja online", tap); await tap(page.getByRole("button", { name: "Identidade" }))
   const name = "Primos Novo " + n(page), view = async () => (await page.request.get(info.project.use.baseURL + "/api/store/menu")).json()
   await page.getByLabel("Nome da loja").fill(name); await tap(page.getByRole("button", { name: "Salvar no rascunho" })); await expect(page.getByText(/Salvo no rascunho/)).toBeVisible()
   expect((await view()).name).not.toBe(name)
@@ -57,7 +58,7 @@ test("sends a photo, crops it and shows it in the store", async ({ page }, info)
   // The other size may have left its photo here.
   if (own?.pictures?.length) await manager.post("online/store/draft", { section: "products", draftVersion: left.draftVersion, values: { products: { ...left.draft.products, [session.burger.id]: { ...own, pictures: [] } } } })
   await signIn(page); await page.goto(staff + "/#/gestao")
-  await tap(page.getByRole("button", { name: "Loja online", exact: true })); await tap(page.getByRole("button", { name: "Produtos" }))
+  await openSection(page, "Loja online", tap); await tap(page.getByRole("button", { name: "Produtos" }))
   await page.getByLabel("Buscar produto").fill(session.burger.name); await tap(page.getByRole("button", { name: "Editar" }).first())
   // A drawing, plainly not food: colours in bands, so the crop can be told.
   const drawing = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 1600; c.height = 1200; const g = c.getContext("2d")!; ["#444", "#777", "#aaa", "#ccc"].forEach((f, i) => { g.fillStyle = f; g.fillRect(i * 400, 0, 400, 1200) }); return c.toDataURL("image/jpeg").split(",")[1] })
@@ -75,8 +76,9 @@ test("sends a photo, crops it and shows it in the store", async ({ page }, info)
 })
 
 test("opens every section of Loja online", async ({ page }, info) => {
-  const tap = press(page), problems: string[] = []; page.on("pageerror", e => problems.push(e.message)); await signIn(page); await page.goto(staff + "/#/gestao"); await tap(page.getByRole("button", { name: "Loja online", exact: true }))
+  const tap = press(page), problems: string[] = []; page.on("pageerror", e => problems.push(e.message)); await signIn(page); await page.goto(staff + "/#/gestao"); await openSection(page, "Loja online", tap)
   for (const name of ["Conteúdo", "Horários", "Produtos", "Fotos", "Entrega", "Venda", "Links e QR", "Indicadores", "Avaliações", "Situação"]) {
+    if (name !== "Conteúdo") await tap(page.getByRole("button", { name: "Voltar para Loja online" }))
     await tap(page.getByRole("group", { name: "Loja online" }).getByRole("button", { name, exact: true })); await page.waitForTimeout(250)
     await expect(page.getByText(/Falha ao/)).toHaveCount(0); expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0)
     if (["Horários", "Indicadores", "Produtos"].includes(name)) await page.screenshot({ path: `${shots}/${info.project.name}-${name}.png`, fullPage: true })

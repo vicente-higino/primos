@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { signIn } from "./session"
+import { openSection, openView } from "../management"
 
 // serve.ts finishes its orders with Iniciar preparo and Pronto in the same instant, as staff often do.
 test("Tempos says why taps made together give no preparation time", async ({ page, hasTouch }, info) => {
@@ -7,8 +8,8 @@ test("Tempos says why taps made together give no preparation time", async ({ pag
   page.on("pageerror", error => errors.push(error.message))
   await signIn(page)
   const press = (name: string) => { const target = page.getByRole("button", { name, exact: true }); return hasTouch ? target.tap() : target.click() }
-  await press("Gestão")
-  await press("Tempos")
+  await openView(page, "Gestão", target => hasTouch ? target.tap() : target.click())
+  await openSection(page, "Tempos", target => hasTouch ? target.tap() : target.click())
   const row = page.getByRole("group", { name: "Chapa", exact: true })
   await expect(row).toContainText("Medição não confiável")
   await expect(row.getByRole("row", { name: /^Período/ })).toContainText("Sem medição")

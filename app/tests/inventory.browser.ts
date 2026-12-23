@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { browserTest } from "./browser.ts"
+import { openView } from "./management.ts"
 
 await browserTest(async ({screen,button,fit}) => {
   const stock=await screen(375,740)
@@ -8,7 +9,7 @@ await browserTest(async ({screen,button,fit}) => {
   const field=(name:string)=>stock.getByRole("textbox",{name})
   const pick=(name:string)=>stock.getByRole("combobox",{name})
   const row=stock.getByRole("article")
-  await tap("Estoque")
+  await openView(stock, "Estoque", target => target.tap())
   await tap("Novo ingrediente")
   await pick("Ingrediente da receita").selectOption({label:"Chokito 32g · un"})
   await field("Saldo inicial").fill("1")

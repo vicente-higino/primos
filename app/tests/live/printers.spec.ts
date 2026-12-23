@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { expect, test, type Locator } from "@playwright/test"
 import { signIn } from "./session"
 import { livePorts } from "./ports"
+import { openSection, openView } from "../management"
 
 test("configure a virtual printer, inspect both copies, resolve uncertainty and reprint", async ({ page, hasTouch }, info) => {
   test.setTimeout(60000)
@@ -10,8 +11,8 @@ test("configure a virtual printer, inspect both copies, resolve uncertainty and 
   const button = (name: string, scope = page.locator("body")) => scope.getByRole("button", { name, exact: true })
   const name = "Teste " + info.project.name
   const dialog = page.getByRole("dialog")
-  await tap(button("Gestão"))
-  await tap(button("Impressoras"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Impressoras", tap)
   const panel = page.getByRole("region", { name: "Impressoras e fila" })
   await tap(button("Nova impressora"))
   await dialog.getByLabel("Nome da impressora").fill(name)
@@ -63,8 +64,8 @@ test("select a Windows queue and persist a LAN printer without restarting", asyn
   await page.route("**/api/printers/windows", route => route.fulfill({ json: { queues: [
     { name: "Cozinha térmica", supported: true }, { name: "Print to PDF", supported: false },
   ] } }))
-  await tap(button("Gestão"))
-  await tap(button("Impressoras"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Impressoras", tap)
   await tap(button("Nova impressora"))
   await dialog.getByLabel("Nome da impressora").fill(name)
   await tap(button("Windows"))
@@ -102,8 +103,8 @@ test("connect another computer, choose its printer and remove it", async ({ page
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
   const button = (name: string, scope = page.locator("body")) => scope.getByRole("button", { name, exact: true })
   const dialog = page.getByRole("dialog")
-  await tap(button("Gestão"))
-  await tap(button("Impressoras"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Impressoras", tap)
   const panel = page.getByRole("region", { name: "Computadores com impressora" })
   await tap(button("Conectar computador", panel))
   await dialog.getByLabel("Nome do computador").fill(pc)

@@ -1,14 +1,15 @@
 import { readFileSync } from "node:fs"
 import { expect, test, type Locator } from "@playwright/test"
 import { signIn } from "./session"
+import { openSection, openView } from "../management"
 
 test("financial report reconciles with the manager overview, exports and handles an empty period", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
   const button = (name: string) => page.getByRole("button", { name, exact: true })
   const { report } = await (await page.request.get("/api/manager", { headers })).json()
-  await tap(button("Gestão"))
-  await tap(button("Vendas"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Vendas", tap)
   await tap(button("Hoje").last())
   const panel = page.getByRole("region", { name: "Relatório financeiro" })
   await expect(panel.getByRole("heading", { name: "Receita líquida" })).toBeVisible()
@@ -47,8 +48,8 @@ test("products and peak hours agree with the receipts, filter, compare and keep 
   const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const { report: { day } } = await (await page.request.get("/api/manager", { headers })).json()
   const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
-  await tap(page.getByRole("button", { name: "Gestão", exact: true }))
-  await tap(page.getByRole("button", { name: "Vendas", exact: true }))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Vendas", tap)
   await tap(button("Hoje"))
   await tap(button("Produtos"))
   const { products } = await (await page.request.get(`/api/manager/products?from=${day}&to=${day}`, { headers })).json()

@@ -1,13 +1,14 @@
 import { expect, test, type Locator } from "@playwright/test"
 import { signIn } from "./session"
+import { openSection, openView } from "../management"
 
 test("save, replace and remove integration settings without exposing the key", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
   const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
   const key = "fictional-key-for-" + info.project.name + "-test"
-  await tap(button("Gestão"))
-  await tap(button("Integrações"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Integrações", tap)
   const google = page.getByRole("region", { name: /Google Maps/ })
   const field = google.getByLabel("Chave da API", { exact: true })
   const limit = google.getByLabel("Limite de consultas por dia")
@@ -72,8 +73,8 @@ test("manager reviews simulated voice usage, disables assistance and removes onl
     consent: true, menuVersion: menu.version, stockVersion: menu.stockVersion }
   expect((await post("messaging/ai", command)).ok()).toBe(true)
   expect((await post("messaging/ai", { ...command, apply: true })).ok()).toBe(true)
-  await tap(button("Gestão"))
-  await tap(button("Integrações"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Integrações", tap)
   const ai = page.getByRole("region", { name: "OpenAI (simulação)" })
   // The whole transcript: other tests leave reviews of longer messages that contain the same words.
   const transcript = ai.locator("blockquote").filter({ hasText: new RegExp("^Transcrição fictícia\\s*" + body + "$") })
@@ -127,8 +128,8 @@ test("monthly AI warning uses simulated minutes and the saved limit", async ({ p
   }
   expect((await post("settings", { values: { PRIMOS_AI_BUDGET_USD: "0,01" } })).ok()).toBe(true)
   try {
-    await tap(page.getByRole("button", { name: "Gestão", exact: true }))
-    await tap(page.getByRole("button", { name: "Integrações", exact: true }))
+    await openView(page, "Gestão", tap)
+    await openSection(page, "Integrações", tap)
     await expect(page.getByText(/% do limite mensal|Limite mensal atingido/)).toBeVisible()
   } finally {
     expect((await post("settings", { values: { PRIMOS_AI_BUDGET_USD: null } })).ok()).toBe(true)
@@ -157,8 +158,8 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
     return route.fulfill({ json: { local: true, fields, network, tunnel, storeTunnel: tunnel } })
   })
   const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
-  await tap(button("Gestão"))
-  await tap(button("Integrações"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Integrações", tap)
   const group = page.getByRole("region", { name: "Telas na rede (HTTPS)" })
   await group.getByLabel("Endereço das telas").fill("https://caixa.exemplo.com.br")
   await group.getByLabel("Token da Cloudflare", { exact: true }).fill("token-ficticio-de-teste-1234567890")
@@ -194,7 +195,7 @@ test("the store's internet address says where it stands", async ({ page, hasTouc
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
   const storeTunnel = { phase: "working", origin: null as string | null, problem: "" }
   await page.route("**/api/settings", async route => { if (route.request().method() !== "GET") return route.continue(); const reply = await route.fetch(); await route.fulfill({ response: reply, json: { ...await reply.json(), storeTunnel } }) })
-  await tap(page.getByRole("button", { name: "Gestão", exact: true })); await tap(page.getByRole("button", { name: "Integrações", exact: true }))
+  await openView(page, "Gestão", tap); await openSection(page, "Integrações", tap)
   const group = page.getByRole("region", { name: "Loja online" })
   await expect(group.getByText("Conectando à Cloudflare…")).toBeVisible()
   Object.assign(storeTunnel, { phase: "ready", origin: "https://pedidos.exemplo.com.br" })

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { addBurger, boss, press, signIn, staff } from "./session"
+import { openSection } from "../management"
 
 // A customer pays by Pix before preparation and the Caixa confirms it, on two pages of the same restaurant.
 test("pays a Pix before preparation and the Caixa confirms it", async ({ page, context, browser }, info) => {
@@ -9,7 +10,7 @@ test("pays a Pix before preparation and the Caixa confirms it", async ({ page, c
   test.setTimeout(35_000); page.setDefaultTimeout(8_000); till.setDefaultTimeout(8_000)
   try {
     // The manager sets the key on the screen. A wrong one never reaches the draft.
-    await signIn(till); await till.goto(staff + "/#/gestao"); await press2(till.getByRole("button", { name: "Loja online", exact: true })); await press2(till.getByRole("button", { name: "Pix agora", exact: true }))
+    await signIn(till); await till.goto(staff + "/#/gestao"); await openSection(till, "Loja online", press2); await press2(till.getByRole("button", { name: "Pix agora", exact: true }))
     await till.getByLabel("Receber Pix antes do preparo").check(); await till.getByLabel("Chave Pix do restaurante").fill("529.982.247-26")
     await expect(till.getByRole("button", { name: "Salvar no rascunho" })).toBeDisabled()
     await till.getByLabel("Chave Pix do restaurante").fill("529.982.247-25"); await expect(till.getByText("CPF · 52998224725")).toBeVisible()

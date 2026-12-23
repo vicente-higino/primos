@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test"
 import { signIn } from "./session"
+import { openSection, openView } from "../management"
 
 test("a courier's phone waits for approval at login", async ({ page, hasTouch }, info) => {
   // tests/tunnel.integration.ts covers the real internet door. Here only its answer matters.
@@ -37,8 +38,8 @@ test("a manager approves a courier's phone", async ({ page, hasTouch }, info) =>
       outside: waiting ? "pending" : "approved", outsideLogin: "joao" })
     return route.fulfill({ response, json: data })
   })
-  await tap(button("Gestão"))
-  await tap(button("Dispositivos"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Dispositivos", tap)
   await expect(page.getByRole("heading", { name: "Telefones aguardando aprovação" })).toBeVisible()
   await page.screenshot({ path: info.outputPath("approve.png") })
   expect((await button("Aprovar").boundingBox())!.height).toBeGreaterThanOrEqual(48)
@@ -59,8 +60,8 @@ test("Equipe creates the account and the courier in one step", async ({ page, ha
   const post = async (path: string, data: unknown) => expect((await page.request.post(path, { headers, data })).ok()).toBe(true)
   await post("/api/manager", { action: "createRole", name: "Motoboy " + id, permissions: ["delivery.own"] })
   await post("/api/delivery", { action: "add", name: "Antigo " + id })
-  await tap(button("Gestão"))
-  await tap(button("Equipe"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Equipe", tap)
   const dialog = page.getByRole("dialog")
 
   await tap(button("Adicionar funcionário"))

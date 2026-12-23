@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, test, type Locator } from "@playwright/test"
 import { session, signIn } from "./session"
+import { openSection, openView } from "../management"
 
 test("save, download, import and restore a copy, then sign in again", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
@@ -10,8 +11,8 @@ test("save, download, import and restore a copy, then sign in again", async ({ p
   const button = (name: string | RegExp, scope: Locator = page.locator("body")) =>
     scope.getByRole("button", { name, exact: typeof name === "string" })
   const phone = info.project.name === "phone" ? "11955550002" : "11955550001"
-  await tap(button("Gestão"))
-  await tap(button("Dados"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Dados", tap)
   const copies = page.getByRole("region", { name: "Cópias de segurança" })
   await tap(button("Salvar cópia agora", copies))
   await expect(copies.getByText("Cópia salva.")).toBeVisible()
@@ -91,8 +92,8 @@ test("import only the menu of a copy and stay signed in", async ({ page, hasTouc
   const before = (await menu()).items.find(item => item.name === "X-tudo")!
   // The first publication fills in optional fields, so the copy holds the menu as Cardápio saves it.
   await publish({})
-  await tap(button("Gestão"))
-  await tap(button("Dados"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Dados", tap)
   const copies = page.getByRole("region", { name: "Cópias de segurança" })
   await tap(button("Salvar cópia agora", copies))
   await expect(copies.getByText("Cópia salva.")).toBeVisible()
@@ -130,8 +131,8 @@ test("send an encrypted copy outside, open it with its password and turn it off"
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
   const folder = mkdtempSync(join(tmpdir(), "primos-fora-"))
   const password = "senha fictícia longa"
-  await tap(page.getByRole("button", { name: "Gestão", exact: true }))
-  await tap(page.getByRole("button", { name: "Dados", exact: true }))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Dados", tap)
   const outside = page.getByRole("region", { name: "Cópia fora deste computador" })
   const button = (name: string, scope: Locator = outside) => scope.getByRole("button", { name, exact: true })
   try {
@@ -188,8 +189,8 @@ test("find an update, install it and see a failed one", async ({ page, hasTouch 
     return route.fulfill({ json: view })
   })
   const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
-  await tap(button("Gestão"))
-  await tap(button("Dados"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Dados", tap)
   const panel = page.getByRole("region", { name: "Versão do Primos" })
   const check = button("Procurar atualizações", panel)
   await tap(check)
