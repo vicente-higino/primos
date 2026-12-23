@@ -35,6 +35,12 @@ test("an employee changes their own password from the account menu", async ({ pa
   await repeat.fill(next)
   await tap(save)
   await expect(dialog.getByRole("alert")).toHaveText("Senha atual incorreta.")
+  // The browser's own words for a lost connection are in English.
+  await page.route("**/api/password", route => route.abort())
+  await dialog.getByLabel("Senha atual").fill(initial)
+  await tap(save)
+  await expect(dialog.getByRole("alert")).toHaveText("Sem resposta do servidor. Confira a conexão.")
+  await page.unroute("**/api/password")
   await tap(button("Mostrar", dialog))
   await expect(repeat).toHaveAttribute("type", "text")
   for (const control of await dialog.getByRole("button").all()) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(48)

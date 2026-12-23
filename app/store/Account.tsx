@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import type { PastOrder, StoreAccountView } from "../src/store/model.ts"
-import { api } from "./api.ts"
+import { api, ApiError } from "./api.ts"
 import Address, { emptyPlace } from "./Address.tsx"
 import { forgetKnown, loadKnown } from "./keep.ts"
 import { Link, Notice, Top } from "./parts.tsx"
@@ -16,7 +16,13 @@ async function withKey(kind: "register" | "signin", body: object) {
   const response = kind === "register" ? await web.startRegistration({ optionsJSON: options }) : await web.startAuthentication({ optionsJSON: options })
   await api(`account/${kind}/finish`, { attempt, response })
 }
-const said = (error: unknown) => error instanceof Error && ["NotAllowedError", "AbortError"].includes(error.name) ? "Cancelado. Nada foi alterado." : error instanceof Error && error.name === "InvalidStateError" ? "Este aparelho já tem uma chave desta conta." : error instanceof Error ? error.message : "Não foi possível agora."
+/** Only the restaurant's own messages are shown as they come. The browser and the passkey library write theirs in English. */
+const problems: Record<string, string> = {
+  NotAllowedError: "Cancelado. Nada foi alterado.", AbortError: "Cancelado. Nada foi alterado.", InvalidStateError: "Este aparelho já tem uma chave desta conta.",
+  SecurityError: "As chaves de acesso não funcionam neste endereço. Abra a loja pelo endereço oficial.",
+  ConstraintError: "Este aparelho não consegue guardar a chave. Ative o bloqueio de tela ou use outro aparelho.", NotSupportedError: "Este aparelho não aceita chaves de acesso. Use outro aparelho ou peça sem conta.",
+}
+const said = (error: unknown) => error instanceof ApiError ? error.message : error instanceof Error && problems[error.name] || "Não foi possível agora. Tente de novo."
 
 export default function Account() {
   const { account, setAccount, say, view, liked } = useStore(), [error, setError] = useState(""), [busy, setBusy] = useState(false), [name, setName] = useState(""), [phone, setPhone] = useState(""), [creating, setCreating] = useState(false), [orders, setOrders] = useState<PastOrder[]>(), [notes, setNotes] = useState<string[]>([]), [code, setCode] = useState(""), [address, setAddress] = useState<StoreAccountView["addresses"][number]>(), [closing, setClosing] = useState(false), known = loadKnown(), repeat = useRepeat()

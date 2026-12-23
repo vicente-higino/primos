@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { Map, Marker, NavigationControl, setWorkerUrl } from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
-import { mapStyle, type Coverage } from "../src/mapStyle.ts"
+import { mapLocale, mapStyle, type Coverage } from "../src/mapStyle.ts"
 
 setWorkerUrl(workerUrl)
 type Point = { lat: number; lng: number }
@@ -15,7 +15,7 @@ export default function PinMap({ point, start, pick }: { point: Point | null; st
     void fetch("/api/map/info").then(r => r.ok ? r.json() as Promise<Coverage> : null, () => null).then(info => {
       if (!live || !box.current) return
       const middle = info ? { lng: (info.bounds[0] + info.bounds[2]) / 2, lat: (info.bounds[1] + info.bounds[3]) / 2 } : { lat: -22.81, lng: -43.323 }
-      view = new Map({ container: box.current, style: mapStyle(info), center: first ?? middle, zoom: first ? 17 : 13, minZoom: 9, maxZoom: 19, attributionControl: false, dragRotate: false, maxPitch: 0, cooperativeGestures: false })
+      view = new Map({ container: box.current, locale: mapLocale, style: mapStyle(info), center: first ?? middle, zoom: first ? 17 : 13, minZoom: 9, maxZoom: 19, attributionControl: false, dragRotate: false, maxPitch: 0, cooperativeGestures: false })
       view.addControl(new NavigationControl({ showCompass: false }), "top-right")
       view.on("click", e => choose({ lat: round(e.lngLat.lat), lng: round(e.lngLat.lng) }))
       setMap(view)

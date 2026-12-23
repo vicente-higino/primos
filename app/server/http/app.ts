@@ -64,7 +64,7 @@ export function jsonHeaders(tls: boolean) {
 }
 
 const duplicates = new Map([
-  ["/api/orders", "An order with this id or number already exists"],
+  ["/api/orders", "Este pedido já foi registrado. Confira a fila."],
   ["/api/inventory", "Cadastro já existente."],
   ["/api/financial", "Registro já existente. Atualize a tela."],
   ["/api/crm", "Registro já existente. Atualize a tela."],
@@ -105,7 +105,7 @@ export function createApp(options: {
   if (live) startStore()
   const app = new Hono<Env>()
   const headers = jsonHeaders(options.tls)
-  app.notFound(c => c.json({ error: "Not found" }, 404))
+  app.notFound(c => c.json({ error: "Não encontrado." }, 404))
   app.onError((error, c) => {
     const path = c.req.path
     if (error instanceof InputError) return c.json({ error: error.message }, error.status)
@@ -127,9 +127,9 @@ export function createApp(options: {
     const duplicate = duplicates.get(path)
     if (duplicate && "code" in error && error.code === "P2002") return c.json({ error: duplicate }, 409)
     if (c.var.audit && c.req.method === "POST" && path === "/api/orders")
-      return c.json({ error: "Could not save order" }, 500)
+      return c.json({ error: "Não foi possível salvar o pedido." }, 500)
     if (c.var.audit && c.req.method === "PATCH" && path.startsWith("/api/orders/"))
-      return c.json({ error: path.endsWith("/status") ? "Could not update order" : "Could not update station ticket" }, 500)
+      return c.json({ error: path.endsWith("/status") ? "Não foi possível atualizar o pedido." : "Não foi possível atualizar o preparo." }, 500)
     return c.json({ error: "Serviço temporariamente indisponível" }, 503)
   })
 

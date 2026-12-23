@@ -115,8 +115,8 @@ export function registerOrders(app: Api, demo: boolean) {
 
   app.patch("/api/orders/:id/status", async c => {
     if (!c.var.access?.["orders.create"]) forbidden()
-    const { id } = parse(orderPath, c.req.param(), "Invalid order id")
-    const { status, revision } = parse(orderUpdate, await readJson(c), "Unknown order status")
+    const { id } = parse(orderPath, c.req.param(), "Pedido inválido.")
+    const { status, revision } = parse(orderUpdate, await readJson(c), "Situação do pedido inválida.")
     const result = await changeOrder(id, { status }, c.var.audit, revision)
     if ("error" in result) return c.json({ error: result.error }, result.statusCode)
     ordersChanged()
@@ -126,9 +126,9 @@ export function registerOrders(app: Api, demo: boolean) {
   app.patch("/api/orders/:id/stations/:station", async c => {
     const { device: { station: assigned }, access, audit } = c.var
     if (!assigned && !access?.["kitchen.advance"]) forbidden()
-    const { id, station } = parse(stationPath, c.req.param(), "Unknown kitchen station")
+    const { id, station } = parse(stationPath, c.req.param(), "Estação inválida.")
     if (assigned && assigned !== station) forbidden()
-    const { status, revision } = parse(ticketUpdate, await readJson(c), "Unknown station ticket status")
+    const { status, revision } = parse(ticketUpdate, await readJson(c), "Situação do preparo inválida.")
     const result = await changeOrder(id, { station, status }, audit, revision)
     if ("error" in result) return c.json({ error: result.error }, result.statusCode)
     ordersChanged()

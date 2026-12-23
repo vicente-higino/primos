@@ -11,11 +11,11 @@ export const pictureUrl = (id: string, width: number) => preview ? previewPictur
 
 export async function api<T>(path: string, body?: unknown, headers: Record<string, string> = {}, timeout = 20_000): Promise<T> {
   if (preview) throw new ApiError("Esta é só uma prévia. Nada é enviado.", 0, "preview")
-  let response
+  let response, text
   try {
     response = await fetch("/api/store/" + path, { method: body === undefined ? "GET" : "POST", headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(timeout) })
+    text = await response.text()
   } catch { throw new ApiError("Sem resposta do restaurante. Confira sua conexão.", 0, "offline") }
-  const text = await response.text()
   let data = null
   try { data = text ? JSON.parse(text) : null } catch { /* A page from the connection in between, not from the restaurant. */ }
   if (!response.ok) throw new ApiError(data?.error ?? "Não foi possível falar com o restaurante. Tente de novo.", data ? response.status : 0, data?.code ?? "offline")

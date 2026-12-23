@@ -14,6 +14,10 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Portuguese everywhere, after 0.9.1
+
+Built 2026-12-23 (owner request). A passkey refused by the browser showed its English message in the online store. Browser and library messages are now replaced in **Minha conta**, in every staff screen when the connection is lost, and on both maps. The remaining English answers of the API and the two demo customer names were translated. Text drawn by the browser or Windows itself (the passkey window, required-field balloons, file and date pickers) follows the language of the device.
+
 ## Production readiness
 
 Software review of 2026-12-22, released in 0.9.0. Nothing was installed, published or changed in the running `Primos` service, DNS or the network.

@@ -144,7 +144,7 @@ test("Hono auth boundaries, session expiry, streaming limit and redacted errors"
     const request = new Request("http://localhost/api/orders", { method: "POST", headers: staff, body, duplex: "half" })
     const large = await app.request(request)
     assert.equal(large.status, 400)
-    assert.deepEqual(await large.json(), { error: "Request body is too large" })
+    assert.deepEqual(await large.json(), { error: "Os dados enviados passam do limite." })
     const blocked = await enroll()
     for (let i = 0; i < 6; i++)
       assert.equal((await post("session", blocked, { login: manager.login, secret: "wrong" })).status, i === 5 ? 429 : 403)

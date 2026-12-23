@@ -105,6 +105,13 @@ export function clearDeviceToken(): void {
   }
 }
 
+/** The browser describes a lost connection in English. Not an ApiError: the server may have received the request. */
+function noAnswer(cause: unknown, signal?: AbortSignal | null) {
+  // Whoever canceled on purpose tells it apart by the original error.
+  if (signal?.aborted && !(cause instanceof Error && cause.name === "TimeoutError")) return cause
+  return new Error("Sem resposta do servidor. Confira a conexão.", { cause })
+}
+
 async function send(path: string, init?: RequestInit, authenticated = true) {
   const headers = new Headers(init?.headers)
   // A file goes as it is, with its own type.
@@ -115,7 +122,7 @@ async function send(path: string, init?: RequestInit, authenticated = true) {
   const response = await fetch(path, {
     ...init,
     headers,
-  })
+  }).catch(error => { throw noAnswer(error, init?.signal) })
   if (!response.ok) {
     const value: unknown = await response.json().catch(() => null)
     const message = value && typeof value === "object" && "error" in value && typeof value.error === "string"
@@ -132,11 +139,14 @@ export async function request<T>(path: string, init?: RequestInit, authenticated
 }
 
 /** A protected file as an address for an image. Release it with URL.revokeObjectURL. */
-export const fileAddress = async (path: string) => URL.createObjectURL(await (await send(path)).blob())
+export const fileAddress = async (path: string) => {
+  const response = await send(path)
+  return URL.createObjectURL(await response.blob().catch(error => { throw noAnswer(error) }))
+}
 
 /** Saves a protected file. A plain link cannot carry the device and staff credentials. */
 export async function download(path: string, name: string) {
-  const url = URL.createObjectURL(await (await send(path)).blob())
+  const url = await fileAddress(path)
   Object.assign(document.createElement("a"), { href: url, download: name }).click()
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

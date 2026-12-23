@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { setWorkerUrl, Map, Marker, LngLatBounds, ScaleControl, type MapMouseEvent } from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { validPoint, type Point } from "./areas"
-import { mapStyle, type Coverage } from "./mapStyle"
+import { mapLocale, mapStyle, type Coverage } from "./mapStyle"
 import { Suggestions, type MapProps } from "./LocalMap"
 import AreaOutline from "./AreaOutline"
 import { areaColor, edgeAt } from "./mapView"
@@ -53,7 +53,7 @@ export default function VectorMap({ areas, points, mark, mode = "pin", editor, t
       const info: Coverage | null = await fetch("/api/map/info", { signal: controller.signal })
         .then(r => r.ok ? r.json() : null).catch(() => null)
       if (controller.signal.aborted || !container.current) return
-      const m = new Map({ container: container.current, style: mapStyle(info), center: origin, zoom: 15,
+      const m = new Map({ container: container.current, locale: mapLocale, style: mapStyle(info), center: origin, zoom: 15,
         minZoom: 9, maxZoom: 19, attributionControl: false, dragRotate: false, pitchWithRotate: false,
         maxPitch: 0, renderWorldCopies: false, doubleClickZoom: false, touchZoomRotate: true })
       view = m

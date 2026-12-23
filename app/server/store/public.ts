@@ -70,7 +70,7 @@ const gzip = promisify<string, Buffer>(gzipBuffer)
 let packed: { tag: string; body: Promise<Buffer> } | undefined
 export function createStore() {
   const app = new Hono<Env>()
-  app.notFound(c => c.json({ error: "Not found" }, 404))
+  app.notFound(c => c.json({ error: "Não encontrado." }, 404))
   app.onError((error, c) => {
     if (error instanceof InputError) return c.json({ error: error.message, code: "input" }, error.status)
     if (error instanceof StoreError) return c.json({ error: error.message, code: error.code }, 409)
@@ -82,7 +82,7 @@ export function createStore() {
   app.use("*", async (c, next) => {
     if (!allow(visitorOf(c.env.incoming, c.env.site), "all", 240)) return c.json({ error: "Muitas solicitações. Aguarde um minuto.", code: "slow" }, 429)
     // A page of another site cannot act with the customer's cookie.
-    if (!["GET", "HEAD"].includes(c.req.method) && c.req.header("origin") !== c.env.site.origin) return c.json({ error: "Not found" }, 404)
+    if (!["GET", "HEAD"].includes(c.req.method) && c.req.header("origin") !== c.env.site.origin) return c.json({ error: "Não encontrado." }, 404)
     await next()
     if (c.res === RESPONSE_ALREADY_SENT) return
     if (!c.res.headers.has("cache-control")) c.res.headers.set("cache-control", "no-store")

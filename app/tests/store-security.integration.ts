@@ -35,7 +35,7 @@ test("the online store's boundary", { skip: !isolated, timeout: 110_000 }, async
       const [method, path] = route.split(" ")
       if (path.startsWith("/api/map/")) continue
       const reply = await raw(path, { method, headers: { ...json, ...boss, "content-length": method === "GET" ? "0" : "2" }, ...(method === "GET" ? {} : { body: "{}" }) })
-      assert.equal(reply.status, 404, route); assert.equal(reply.body, '{"error":"Not found"}', route)
+      assert.equal(reply.status, 404, route); assert.equal(reply.body, '{"error":"Não encontrado."}', route)
     }
     for (const path of ["/./api/settings", "//api/settings", "/%61pi/settings", "/x/../api/settings", "/loja/../api/settings", "/loja/..%2f..%2fpackage.json", "/loja/%2e%2e/server/index.ts", "/loja/assets/..%5c..%5c..%5c.env", "/.env", "/loja/index.html%00.js"]) {
       const { body } = await raw(path); assert.doesNotMatch(body, /DATABASE_URL|"dependencies"|getRequestListener|GOOGLE_MAPS/, path)

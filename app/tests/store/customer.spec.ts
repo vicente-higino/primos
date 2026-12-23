@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { ports } from "./ports"
 import { addBurger, boss, press, session } from "./session"
 
 const real = /R\$ \d/
@@ -179,6 +180,18 @@ test("creates an account with a passkey, links it at the counter and repeats an 
   await expect(page.getByRole("heading", { name: "Aguardando o restaurante" })).toBeVisible(); await tap(page.getByRole("button", { name: "Cancelar pedido" })); await tap(page.getByRole("button", { name: "Cancelar pedido" })); await expect(page.getByRole("heading", { name: "Pedido cancelado" })).toBeVisible()
   await page.goto("/conta"); await tap(page.getByRole("button", { name: "Pedir de novo" }).first()); await expect(page.getByRole("heading", { level: 1, name: "Carrinho" })).toBeVisible(); await expect(page.getByText(session.burger.name).first()).toBeVisible()
   await page.goto("/conta"); await tap(page.getByRole("button", { name: "Apagar minha conta" })); await tap(page.getByRole("button", { name: "Apagar conta", exact: true })); await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeVisible()
+})
+
+test("says in Portuguese why a passkey failed", async ({ page }) => {
+  const tap = press(page), alert = page.getByRole("alert"), enter = page.getByRole("button", { name: "Entrar", exact: true })
+  // A real refusal: browsers accept no passkey for an address made of numbers.
+  await page.goto(`http://127.0.0.1:${ports.store}/conta`); await tap(enter)
+  await expect(alert).toHaveText("As chaves de acesso não funcionam neste endereço. Abra a loja pelo endereço oficial.")
+  await page.goto("/conta")
+  for (const [name, text] of [["NotAllowedError", "Cancelado. Nada foi alterado."], ["UnknownError", "Não foi possível agora. Tente de novo."]]) {
+    await page.evaluate(name => { navigator.credentials.get = () => Promise.reject(new DOMException("The operation failed in English", name)) }, name)
+    await tap(enter); await expect(alert).toHaveText(text)
+  }
 })
 
 test("a table orders only with the code from staff", async ({ page }) => {

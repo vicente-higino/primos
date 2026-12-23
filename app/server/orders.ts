@@ -508,7 +508,7 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
     if ("station" in change && change.status === "ready") await lockStock(tx)
     // Lock the parent before reading tickets so parallel stations cannot miss the final ready transition.
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`
-    if (!locked.length) return { error: "Order not found", statusCode: 404 }
+    if (!locked.length) return { error: "Pedido não encontrado. Atualize a fila.", statusCode: 404 }
     const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { stationTasks: { where: { active: true } } } })
     if (order.canceledAt || order.revision !== revision) return { error: "Pedido alterado. Confira a fila.", statusCode: 409 }
     const paid = await fullyPaid(tx, id, order.total)
@@ -518,13 +518,13 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
       if (order.heldUntil) return { error: "Pedido agendado. Aguarde o horário da cozinha.", statusCode: 409 }
       const { station, status: next } = change
       const task = order.stationTasks.find(item => item.station === station)
-      if (!task) return { error: "Station ticket not found", statusCode: 404 }
+      if (!task) return { error: "Este pedido não passa mais por esta estação.", statusCode: 404 }
       if (status === "completed" || status === "ready" || task.status === "ready" || task.status === next
         || (task.status === "pending" && next !== "preparing"))
-        return { error: "Station ticket transition is not allowed", statusCode: 409 }
+        return { error: "Este preparo já mudou. Confira a fila.", statusCode: 409 }
       const othersReady = order.stationTasks.every(item => item.station === station || item.status === "ready")
       if (station === "Packing" && !othersReady)
-        return { error: "Packing waits for the other stations", statusCode: 409 }
+        return { error: "Aguarde as outras estações antes de embalar.", statusCode: 409 }
       await tx.stationTask.update({
         where: { orderId_station: { orderId: id, station } },
         data: { status: next, events: { create: { ...audit, fromStatus: task.status, toStatus: next } } },
@@ -533,7 +533,7 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
       else if (status === "new" && next === "preparing") status = "preparing"
     } else {
       if (status !== "ready" || change.status !== "completed")
-        return { error: "Order status transition is not allowed", statusCode: 409 }
+        return { error: "Só pedidos prontos podem ser finalizados. Confira a fila.", statusCode: 409 }
       if (await tx.delivery.findUnique({ where: { orderId: id } }))
         return { error: "Finalize a entrega em Entregas e confira o acerto no caixa.", statusCode: 409 }
       if (!paid) return { error: "Registre o pagamento antes de finalizar.", statusCode: 409 }

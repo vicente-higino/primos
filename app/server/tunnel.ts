@@ -22,12 +22,12 @@ export async function openDoor() {
     response.setHeader("strict-transport-security", "max-age=31536000")
     response.setHeader("x-robots-tag", "noindex, nofollow")
     const path = (request.url ?? "/").split("?")[0]
-    const answer = (code: number, value: object) => response.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(value))
+    const answer = (code: number, value: object) => response.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(JSON.stringify(value))
     if (routes.has(request.method + " " + path)) void listener(request, response)
     // The first manager is never created from the internet.
     else if (request.method === "GET" && path === "/api/setup") answer(200, { needed: false })
     else if (["GET", "HEAD"].includes(request.method ?? "") && !path.startsWith("/api/")) pageFromMain(request, response)
-    else answer(404, { error: "Not found" })
+    else answer(404, { error: "Não encontrado." })
   })
   server.on("connection", markOutside)
   await new Promise<void>((ready, fail) => server.once("error", fail).listen(0, "127.0.0.1", ready))

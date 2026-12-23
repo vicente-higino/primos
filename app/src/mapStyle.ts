@@ -1,6 +1,11 @@
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl"
 import font from "@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff2?url"
 
+/** The library labels the map and its controls in English unless told otherwise. */
+export const mapLocale = {
+  "Map.Title": "Mapa", "Marker.Title": "Marcador no mapa", "NavigationControl.ZoomIn": "Ampliar", "NavigationControl.ZoomOut": "Reduzir",
+}
+
 export type Coverage = { bounds: [number,number,number,number]; revision: number }
 export function mapStyle(info: Coverage | null): StyleSpecification {
   const layers: LayerSpecification[] = [{ id: "land", type: "background", paint: { "background-color": "#f2f0e9" } }]

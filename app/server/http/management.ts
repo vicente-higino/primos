@@ -157,7 +157,7 @@ export function registerManagement(app: Api, demo: boolean) {
       ordersChanged()
       return c.json(orders)
     } catch {
-      return c.json({ error: "Could not restore demo orders" }, 500)
+      return c.json({ error: "Não foi possível restaurar os pedidos de demonstração." }, 500)
     }
   })
 }

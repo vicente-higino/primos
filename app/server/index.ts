@@ -62,7 +62,7 @@ const serverHandler = async (request: IncomingMessage, response: ServerResponse)
   // The online store's own files, for the preview inside Gestão. They hold no data.
   if (request.method === "GET" && path.startsWith("/loja/")) {
     const page = path === "/loja/" ? await storePage() : null, file = page ? { body: Buffer.from(page), type: "text/html; charset=utf-8" } : await storeAsset(path)
-    if (!file) return send(response, 404, { error: "Not found" })
+    if (!file) return send(response, 404, { error: "Não encontrado." })
     response.writeHead(200, { "content-type": file.type, "content-length": file.body.length, "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "SAMEORIGIN" })
     return void response.end(file.body)
   }
@@ -82,12 +82,12 @@ function serveBuiltApp(request: IncomingMessage, response: ServerResponse, reque
   try {
     decodedPath = decodeURIComponent(requestPath)
   } catch {
-    send(response, 400, { error: "Invalid URL path" })
+    send(response, 400, { error: "Endereço inválido." })
     return true
   }
   const candidate = resolve(builtAppDirectory, `.${decodedPath}`)
   if (candidate !== builtAppDirectory && !candidate.startsWith(`${builtAppDirectory}${sep}`)) {
-    send(response, 403, { error: "Forbidden" })
+    send(response, 403, { error: "Acesso negado." })
     return true
   }
 
