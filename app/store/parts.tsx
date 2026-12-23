@@ -34,5 +34,7 @@ export function Entry({ label, error, ...props }: InputHTMLAttributes<HTMLInputE
   return <div className="field" data-wrong={!!error || undefined}><label><span>{label}</span><input {...props} aria-invalid={!!error} aria-describedby={error ? id : undefined} /></label>{error && <small id={id} role="alert">{error}</small>}</div>
 }
 export const Notice = ({ tone = "info", children, action }: { tone?: "info" | "warn" | "bad"; children: ReactNode; action?: ReactNode }) => <div className={"notice " + tone} role={tone === "bad" ? "alert" : "status"}><div>{children}</div>{action}</div>
+/** A turning wheel, centred, with a short line that says what is being fetched. */
+export const Loading = ({ children }: { children: ReactNode }) => <div className="loading" role="status"><span className="spin" aria-hidden="true" /><p>{children}</p></div>
 /** Paragraphs of plain text. What a manager typed is never read as markup. */
 export const Prose = ({ text }: { text: string }) => <>{text.split(/\n{2,}/).map((p, i) => <p key={i} className="prose">{p}</p>)}</>

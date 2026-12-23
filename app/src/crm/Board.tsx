@@ -4,7 +4,7 @@ import { useLive } from "../live"
 import { useHistoryState } from "../navigation"
 import type { Access, Permission } from "../permissions"
 import { Notice } from "../Shell"
-import { FilterButton, FilterGroup, PageHeading } from "../ui"
+import { FilterButton, FilterGroup, PageHeading, Loading, Empty } from "../ui"
 import { useReport } from "../useReport"
 import { CrmContext, type CustomerSection, type Focus, type Lists, type PromotionSection } from "./context"
 
@@ -29,7 +29,7 @@ export default function Board({ title, name, groups, access, start, leave }: { t
     if (next !== section) { setSection(next); window.scrollTo({ top: 0 }) }
   }
   if (!section || !group) return <Notice severity="info">Sua função não abre nenhuma parte desta tela.</Notice>
-  if (!lists) return failed ? <Notice severity="error">{problem || `Falha ao abrir ${title}.`} <Button onClick={() => setRefresh(refresh + 1)}>Tentar novamente</Button></Notice> : <p role="status">{online ? "Carregando…" : "Aguarde a conexão."}</p>
+  if (!lists) return failed ? <Notice severity="error">{problem || `Falha ao abrir ${title}.`} <Button onClick={() => setRefresh(refresh + 1)}>Tentar novamente</Button></Notice> : online ? <Loading page>Carregando {title.toLocaleLowerCase("pt-BR")}…</Loading> : <Empty>Aguarde a conexão.</Empty>
   return <CrmContext value={{ access, lists, refresh, focus: visit.focus, open, changed: text => { setRefresh(n => n + 1); if (text) setMessage(text) } }}><div className="mx-auto max-w-[1180px] [overflow-wrap:anywhere] max-[760px]:[&_h2]:text-[1.23rem]">
     <PageHeading title={title} className="print:hidden"><Button disabled={!online} onClick={() => { setMessage(""); setRefresh(refresh + 1) }}>Atualizar</Button></PageHeading>
     <FilterGroup label={"Áreas de " + title} className="mb-3 print:hidden">{shown.map(g => <FilterButton key={g.label} pressed={g === group} onClick={() => { if (g !== group) open(g.sections[0].key) }}>{g.label}</FilterButton>)}</FilterGroup>

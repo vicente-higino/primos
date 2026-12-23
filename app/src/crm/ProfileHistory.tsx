@@ -49,7 +49,7 @@ export function TimelinePanel({ customerId, only, title = "Histórico" }: { cust
       <div className="grid grid-cols-2 gap-3"><Field type="date" label="De" value={from} onChange={e => { setFrom(e.target.value); reset() }} /><Field type="date" label="Até" value={to} onChange={e => { setTo(e.target.value); reset() }} /></div>
       </div></details>
     </div>}
-    <Loaded data={data} failed={failed} problem={problem}>{page => <>
+    <Loaded what="histórico" data={data} failed={failed} problem={problem}>{page => <>
       {page.rows.length ? <ol aria-label={title} className="m-0 mt-3 list-none p-0">{page.rows.map(e => <li key={e.key} className={managementRow}>
         <div className="min-w-0 flex-1"><b>{titleOf(e)}{e.number && " · #" + e.number}</b><small>{[when(e.at), e.actor].filter(Boolean).join(" · ")}</small>{e.detail && <span className="block whitespace-pre-wrap">{detailOf(e)}</span>}</div>
         {e.cents !== null && <b className="whitespace-nowrap">{reais(e.cents)}</b>}
@@ -62,7 +62,7 @@ export function TimelinePanel({ customerId, only, title = "Histórico" }: { cust
 /** The last 30 orders with their items, as in Clientes of Novo pedido. */
 export function OrdersPanel({ customerId }: { customerId: number }) {
   const { online } = useLive(), { refresh } = useCrm(), { data, failed } = useReport<RestaurantOrder[]>(`/api/customers/${customerId}/orders`, online, refresh)
-  return <Panel title="Últimos pedidos"><Loaded data={data} failed={failed}>{orders => orders.length ? <div className="grid">{orders.map(o => <details key={o.id} className="border-0 border-t border-solid border-rule">
+  return <Panel title="Últimos pedidos"><Loaded what="pedidos" data={data} failed={failed}>{orders => orders.length ? <div className="grid">{orders.map(o => <details key={o.id} className="border-0 border-t border-solid border-rule">
     <summary className="flex min-h-12 cursor-pointer flex-wrap justify-between gap-x-3 py-3"><b>#{o.number} · {when(o.createdAt)}</b><b>{money(o.total)}</b></summary>
     <div className="pb-3"><span>{typeLabels[o.orderType]}{o.canceled ? " · Cancelado" : ""}{o.delivery && " · " + o.delivery.address}</span>
       <ul className="my-2 pl-5">{o.lines.map(l => <li key={l.id}>{l.quantity}× {menuLabel(l.name)}{l.notes && " · " + l.notes}

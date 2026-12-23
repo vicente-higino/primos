@@ -7,7 +7,7 @@ import { dateLabel } from "./finance"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow } from "./styles"
 import { money } from "./ticketLabels"
-import { ChoiceGroup } from "./ui"
+import { ChoiceGroup, Loading } from "./ui"
 import { useReport } from "./useReport"
 
 const reais = (cents: number) => money(cents / 100)
@@ -115,7 +115,7 @@ export default function ProductPanel({ from, to, online, refresh }: { from: stri
   const { data, current, failed, problem } = useReport<ProductReport>("/api/manager/products?" + new URLSearchParams({ from, to }), online, refresh)
   if (failed) return <Notice severity="error">{problem || "Falha ao consultar."} Toque em Atualizar painel para tentar novamente.</Notice>
   return <>
-    {!current && <p role="status">Calculando produtos…</p>}
+    {!current && <Loading row={!!data}>Calculando produtos…</Loading>}
     {data && <div className={current ? "" : "opacity-60"} aria-busy={!current}><Products report={data} /></div>}
   </>
 }

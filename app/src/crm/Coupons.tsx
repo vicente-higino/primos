@@ -55,7 +55,7 @@ type Uses = { id: number; number: string; customer: string | null; discountCents
 const useStates = { reserved: "Pedido em aberto", used: "Usado", released: "Devolvido" }
 function UsesDialog({ coupon, close }: { coupon: CouponRow; close: () => void }) {
   const { data, failed, problem } = useData<Uses>(`coupons/${coupon.id}/uses`)
-  return <Dialog title={"Usos · " + coupon.code} close={close}><Loaded data={data} failed={failed} problem={problem}>{rows => <div>
+  return <Dialog title={"Usos · " + coupon.code} close={close}><Loaded what="usos" data={data} failed={failed} problem={problem}>{rows => <div>
     {rows.map(r => <div key={r.id} className={managementRow}>
       <div><b>Pedido #{r.number}</b>{r.customer && " · " + r.customer}<small className="block text-muted">{new Date(r.at).toLocaleString("pt-BR")} · {useStates[r.state]}</small></div><b>{reais(r.discountCents)}</b></div>)}
     {!rows.length && <p className="m-0">Nenhum uso.</p>}
@@ -121,7 +121,7 @@ export default function Coupons() {
       </div>}
       {(command.error || fileIssue) && <p role="alert" className="m-0! text-danger!">{command.error || fileIssue}</p>}
     </div>
-    <Loaded data={data} failed={failed} problem={problem}>{page => <div className="mt-4">
+    <Loaded what="cupons" data={data} failed={failed} problem={problem}>{page => <div className="mt-4">
       {page.rows.map(c => <CouponLine key={c.id} coupon={c} showUses={() => setUses(c)} cancel={() => setTarget({ id: c.id, name: "o cupom " + c.code })} />)}
       {!page.rows.length && <Empty>Nenhum cupom aqui.</Empty>}
       <More offset={offset} more={page.more} step={pageSize} change={setOffset} />

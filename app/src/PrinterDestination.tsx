@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import Button from "@mui/material/Button"
 import { request } from "./api"
 import { privateIPv4, targetName, type PrintAgent, type WindowsQueue } from "./printing"
-import { ChoiceGroup, Field } from "./ui"
+import { ChoiceGroup, Field, Loading } from "./ui"
 
 function WindowsPrinters({ target, change }: { target: string; change: (value: string) => void }) {
   const [queues, setQueues] = useState<WindowsQueue[]>([])
@@ -24,10 +24,10 @@ function WindowsPrinters({ target, change }: { target: string; change: (value: s
     {queues.length > 0 && <ChoiceGroup label="Impressoras do servidor" maxButtons={6}
       value={missing ? "" : name} change={v => change("windows:" + v)}
       options={queues.map(q => [q.name, q.name, { disabled: !q.supported, detail: q.supported ? undefined : "Incompatível" }])} />}
-    <p role="status" className="text-sm">{loading ? "Buscando impressoras no servidor…" : error ||
+    {loading ? <Loading row>Buscando impressoras no servidor…</Loading> : <p role="status" className="text-sm">{error ||
       (missing ? "Fila indisponível · " + name : !queues.some(q => q.supported)
         ? "Instale uma impressora térmica no Windows e atualize a lista."
-        : "Confira a bobina e o corte nas preferências do driver do Windows.")}</p>
+        : "Confira a bobina e o corte nas preferências do driver do Windows.")}</p>}
     <Button className="min-h-12" variant="outlined" disabled={loading}
       onClick={() => { setError(""); setQueues([]); setLoading(true); setRefresh(v => v + 1) }}>Atualizar lista</Button>
   </div>

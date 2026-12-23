@@ -4,7 +4,7 @@ import { ApiError, request } from "../api"
 import { DataTable, Dialog, Loaded, percent, reais, Submit } from "../financial/parts"
 import { Notice } from "../Shell"
 import { formRow, rowActions, summaryClass } from "../styles"
-import { ChoiceGroup, Field, SelectField } from "../ui"
+import { ChoiceGroup, Field, SelectField, Loading } from "../ui"
 import BenefitList, { benefitIssue } from "./BenefitForm"
 import { useCommand, useCrm, useData } from "./context"
 import { Check, CountInput, DayInput, MoneyInput } from "./Inputs"
@@ -66,7 +66,7 @@ export function ReviewStep<K extends OfferKind>({ draft, back, done, accept }: {
   }, "")
   return <div className="grid min-w-0 gap-4">
     <p className="m-0 text-[1.1rem] font-semibold">{describe(kind, definition, namesOf(lists))}</p>
-    {margins && !checked && !problem && <p role="status">Conferindo custos e outras ofertas…</p>}
+    {margins && !checked && !problem && <Loading row>Conferindo custos e outras ofertas…</Loading>}
     {problem && <Notice severity="error">{problem}</Notice>}
     {checked?.warnings.map(text => <Notice key={text} severity="warning">{text}</Notice>)}
     {!!checked?.products.length && <DataTable label="Margem por produto" columns={[{ title: "Produto" }, { title: "Preço", end: true }, { title: "Desconto", end: true }, { title: "Ingredientes", end: true }, { title: "Sobra", end: true }]}
@@ -128,7 +128,7 @@ export function PresetDialog({ choose, close }: { choose: (definition: Promotion
 type History = { version: number; actor: string; at: string; summary: string }[]
 export function HistoryDialog({ row, close }: { row: OfferRow; close: () => void }) {
   const { data, failed, problem } = useData<History>(`offers/${row.id}/history`)
-  return <Dialog title={"Versões · " + row.name} close={close}><Loaded data={data} failed={failed} problem={problem}>{versions => versions.length ? <ol className="m-0 grid list-none gap-4 p-0">{versions.map(v => <li key={v.version} className="border-0 border-t border-solid border-rule pt-3">
+  return <Dialog title={"Versões · " + row.name} close={close}><Loaded what="versões" data={data} failed={failed} problem={problem}>{versions => versions.length ? <ol className="m-0 grid list-none gap-4 p-0">{versions.map(v => <li key={v.version} className="border-0 border-t border-solid border-rule pt-3">
     <b>Versão {v.version}{v.version === row.version && " · em uso"}</b><p className="my-1">{v.summary}</p><small className="text-muted">{new Date(v.at).toLocaleString("pt-BR")} · {v.actor}</small></li>)}</ol> : <p>Ainda não foi publicada.</p>}</Loaded></Dialog>
 }
 export function DuplicateDialog({ row, close }: { row: OfferRow; close: () => void }) {

@@ -8,7 +8,7 @@ import type { RestaurantOrder } from "../domain"
 import { useLive } from "../live"
 import { ledgerLine, modalHeading } from "../styles"
 import { money } from "../ticketLabels"
-import { CloseButton, Modal } from "../ui"
+import { CloseButton, Modal, Loading } from "../ui"
 import { usePayments } from "../usePayments"
 import ApprovalFields, { type Approver } from "./ApprovalFields"
 import OrderBenefits from "./OrderBenefits"
@@ -56,7 +56,7 @@ export default function BenefitsDialog({ order, approver, close }: { order: Rest
   return <Modal className="scroll-pb-24" aria-labelledby="benefits-title" onCancel={e => busy ? e.preventDefault() : close()}>
     <div className="grid gap-4">
       <div className={modalHeading}><Typography variant="h2" id="benefits-title">Benefícios · #{order.number}</Typography><CloseButton disabled={busy} onClick={() => close()} /></div>
-      {!current && !error && <p role="status">Consultando…</p>}
+      {!current && !error && <Loading>Consultando benefícios…</Loading>}
       {current && <>
         <div className="flex flex-wrap items-center justify-between gap-2"><strong>{who?.name ?? "Sem cliente identificado"}</strong>
           {staff && <Button type="button" disabled={busy} onClick={() => setBook(true)}>{who ? "Trocar cliente" : "Identificar cliente"}</Button>}</div>

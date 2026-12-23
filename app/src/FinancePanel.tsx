@@ -9,7 +9,7 @@ import ProductPanel from "./ProductPanel"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow } from "./styles"
 import { money, sourceLabels } from "./ticketLabels"
-import { ChoiceGroup, Field } from "./ui"
+import { ChoiceGroup, Field, Loading } from "./ui"
 import { useReport } from "./useReport"
 
 const choices = [["today", "Hoje"], ["week", "7 dias"], ["month", "Este mês"], ["custom", "Escolher datas"]] as const
@@ -146,7 +146,7 @@ function ResultPanel({ from, to, refresh }: { from: string; to: string; refresh:
   // The server refuses while this employee still has a drawer to count.
   return failed ? <Notice severity="error">{problem || "Falha ao consultar."} Toque em Atualizar painel para tentar novamente.</Notice>
     : data && current ? <Results report={data} />
-    : <p role="status">Consultando movimentações…</p>
+    : <Loading>Consultando movimentações…</Loading>
 }
 
 export default function FinancePanel({ refresh }: { refresh: number }) {

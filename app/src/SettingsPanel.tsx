@@ -7,7 +7,7 @@ import { settingField, settingGroups, type SettingChanges, type SettingName, typ
 import { Notice } from "./Shell"
 import type { NetworkStatus, TunnelStatus } from "./network"
 import { managementPanel, managementRow, reviewContent, stack } from "./styles"
-import { ChoiceGroup, Field, Modal } from "./ui"
+import { ChoiceGroup, Field, Modal, Loading } from "./ui"
 
 const endpoint = "/api/settings"
 const when = (date: string) => new Date(date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
@@ -152,7 +152,7 @@ function Group({ group, view, online, update }: {
 function NetworkState({ network, local, retry }: { network: NetworkStatus; local: boolean; retry: () => void }) {
   if (network.phase === "off") return null
   return <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-3">
-    {network.phase === "working" && <p role="status">Preparando o endereço. Leva cerca de um minuto…</p>}
+    {network.phase === "working" && <Loading row>Preparando o endereço. Leva cerca de um minuto…</Loading>}
     {network.problem && <Notice severity={network.origin ? "warning" : "error"}
       action={local && <Button onClick={retry}>Tentar de novo</Button>}>{network.problem}</Notice>}
     {network.origin && <>
@@ -167,7 +167,7 @@ function NetworkState({ network, local, retry }: { network: NetworkStatus; local
 function TunnelState({ tunnel, local, open, retry }: { tunnel: TunnelStatus; local: boolean; open: string; retry: () => void }) {
   if (tunnel.phase === "off") return null
   return <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-3">
-    {tunnel.phase === "working" && <p role="status">Conectando à Cloudflare…</p>}
+    {tunnel.phase === "working" && <Loading row>Conectando à Cloudflare…</Loading>}
     {tunnel.problem && <Notice severity={tunnel.origin ? "warning" : "error"}
       action={local && <Button onClick={retry}>Tentar de novo</Button>}>{tunnel.problem}</Notice>}
     {tunnel.origin && <Notice severity="success">{open}: <b>{tunnel.origin}</b></Notice>}
@@ -198,7 +198,7 @@ export default function SettingsPanel({ online, refresh }: { online: boolean; re
   }, [working])
   return <div className="grid max-w-[720px] grid-cols-[minmax(0,1fr)] gap-5">
     {failed && <Notice severity="error">Falha ao carregar as integrações. Toque em Atualizar painel.</Notice>}
-    {!view && !failed && online && <p role="status">Carregando integrações…</p>}
+    {!view && !failed && online && <Loading>Carregando integrações…</Loading>}
     {view && !view.local && <Notice severity="warning">Altere as integrações no computador do servidor.</Notice>}
     {view && settingGroups.filter(group => group.fields.every(name => view.fields[name])).map(group =>
       <Group key={group.id} group={group} view={view} online={online} update={setView} />)}

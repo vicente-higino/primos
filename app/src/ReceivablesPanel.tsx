@@ -10,7 +10,7 @@ import { noAccount, receivableViews, type Receivable, type ReceivableFilter, typ
 import { Notice } from "./Shell"
 import { ledgerLine, managementPanel, managementRow, modalHeading, rowActions, summaryClass } from "./styles"
 import { money } from "./ticketLabels"
-import { ChoiceGroup, CloseButton, Field, Modal, SelectField } from "./ui"
+import { ChoiceGroup, CloseButton, Field, Modal, SelectField, Loading } from "./ui"
 import { useReport } from "./useReport"
 
 const reais = (units: number) => money(units / 100)
@@ -70,7 +70,7 @@ function Waiting({ filter, setFilter, refresh, changed, notice }: { filter: Rece
   const [problem, setProblem] = useState("")
   const { data, failed, current } = useReport<ReceivablePage>("/api/payments/receivables?" + query({ view, ...filter, offset }), online, refresh, orders)
   if (failed && !data) return <Notice severity="error">Falha ao carregar os repasses.</Notice>
-  if (!data) return <p role="status">Carregando repasses…</p>
+  if (!data) return <Loading>Carregando repasses…</Loading>
   const { totals, rows, more, filters, today } = data
   // A refund made meanwhile changes what a marked payment is worth.
   const chosen = [...picked.values()].map(old => rows.find(r => r.id === old.id) ?? old)
@@ -163,7 +163,7 @@ function Received({ filter, refresh, changed, notice }: { filter: ReceivableFilt
   const [offset, setOffset] = useState(0)
   const { data, failed } = useReport<SettlementPage>("/api/payments/settlements?" + query({ account: filter.account, offset }), online, refresh, orders)
   if (failed && !data) return <Notice severity="error">Falha ao carregar as conciliações.</Notice>
-  if (!data) return <p role="status">Carregando conciliações…</p>
+  if (!data) return <Loading>Carregando conciliações…</Loading>
   return <>
     {notice && <p role="status" className="!text-ok">{notice}</p>}
     <div className={managementRow}><span>Total recebido das operadoras</span><b>{reais(data.totals.received)}</b></div>

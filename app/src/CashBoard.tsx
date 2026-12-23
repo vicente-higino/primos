@@ -25,7 +25,7 @@ import { TicketLine } from "./Ingredients"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { CloseButton, Field, Modal, PageHeading } from "./ui"
+import { CloseButton, Field, Modal, PageHeading, Loading } from "./ui"
 import type { Access } from "./permissions"
 import { useStoreCall } from "./store/useStoreCall"
 import type { CorrectionAction } from "./OrderCorrection"
@@ -294,7 +294,7 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
         <Typography variant="h2" id="receive-title">Receber #{order.number} · {order.customer}</Typography>
         <CloseButton disabled={busy} onClick={close} />
       </div>
-      {pending && pending.state !== "sending" ? <PendingPayment login={staff.login} /> : busy && !current ? <p role="status">Registrando…</p>
+      {pending && pending.state !== "sending" ? <PendingPayment login={staff.login} /> : busy && !current ? <Loading>Registrando o pagamento…</Loading>
         : !active ? <p role="alert">Caixa fechado. Abra o caixa antes de receber.</p>
         : !canReceive(staff, active.openedBy, "Delivery") ? <p role="alert">Sua função não permite receber pagamentos.</p>
         : !current ? <Overtaken order={order} />

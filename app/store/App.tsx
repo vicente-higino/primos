@@ -4,7 +4,7 @@ import { api, ApiError, loadMenu, noteCampaign, preview, previewPictures, tally 
 import CartPage from "./Cart.tsx"
 import Home from "./Home.tsx"
 import { loadCart, loadLiked, loadTable, saveCart, saveLiked, type Cart, type KeptLine } from "./keep.ts"
-import { Link } from "./parts.tsx"
+import { Link, Loading } from "./parts.tsx"
 import { go, useScroll, useStep } from "./route.ts"
 import { defaultKind, money, StoreContext, type Store } from "./store.ts"
 import Product from "./Product.tsx"
@@ -38,7 +38,7 @@ export default function App() {
   // Another person in this browser never inherits balances asked for by the first.
   const who = account?.name
   useEffect(() => { if (account === null) setCart(c => c.rewards.length || c.cashback ? { ...c, rewards: [], cashback: 0 } : c) }, [account, who])
-  if (!view) return <main className="center first">{problem ? <><h1>{problem.code === "unpublished" ? "A loja ainda não abriu" : "Não foi possível confirmar a disponibilidade da loja"}</h1><p>{problem.code === "unpublished" ? "Volte em breve." : "Confira sua conexão ou tente em alguns minutos."}</p><button type="button" className="button" onClick={() => void reload()}>Tentar de novo</button></> : <div className="spin" role="status" aria-label="Carregando" />}</main>
+  if (!view) return <main className="center first">{problem ? <><h1>{problem.code === "unpublished" ? "A loja ainda não abriu" : "Não foi possível confirmar a disponibilidade da loja"}</h1><p>{problem.code === "unpublished" ? "Volte em breve." : "Confira sua conexão ou tente em alguns minutos."}</p><button type="button" className="button" onClick={() => void reload()}>Tentar de novo</button></> : <Loading>Abrindo o cardápio…</Loading>}</main>
   const change = (next: Partial<Cart> | ((cart: Cart) => Partial<Cart>)) => setCart(c => ({ ...c, ...(typeof next === "function" ? next(c) : next) }))
   const kind = table && view.kinds.table ? "table" as const : cart.kind && cart.kind !== "table" && view.kinds[cart.kind] ? cart.kind : defaultKind(view, null)
   const same = (a: KeptLine, b: KeptLine) => a.productId === b.productId && a.notes === b.notes && a.cents === b.cents && JSON.stringify(Object.entries(a.changes).sort()) === JSON.stringify(Object.entries(b.changes).sort())
@@ -51,7 +51,7 @@ export default function App() {
   return <StoreContext value={store}><div className="app" style={{ "--brand": view.color } as CSSProperties}>
     {(wanted === "entrega" || wanted === "retirada") && <Wanted kind={wanted === "entrega" ? "delivery" : "pickup"} />}
     {kept && home && <p className="offline" role="status">Sem conexão com o restaurante. Cardápio das {new Date(view.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}: preços e disponibilidade podem ter mudado.</p>}
-    <Suspense fallback={<main className="center"><div className="spin" role="status" aria-label="Carregando" /></main>}>{page}</Suspense>
+    <Suspense fallback={<main className="center"><Loading>Abrindo a página…</Loading></main>}>{page}</Suspense>
     {home && table && <Link to={"/mesa/" + table.table} className="tablebar">Mesa {table.table} · chamar atendente ou pedir a conta</Link>}
     {home && units > 0 && <footer className="action"><button type="button" className="button primary cartbar" onClick={() => go("/carrinho")}><span>{units} {units === 1 ? "item" : "itens"}</span><b>Ver carrinho</b><span>{money(cart.lines.reduce((n, l) => n + l.cents * l.quantity, 0))}</span></button></footer>}
     <div className="toast" role="status" aria-live="polite" data-on={!!toast || undefined}>{toast && <><span>{toast.text}</span>{toast.undo && <button type="button" onClick={() => { toast.undo?.(); setToast(undefined) }}>Desfazer</button>}</>}</div>

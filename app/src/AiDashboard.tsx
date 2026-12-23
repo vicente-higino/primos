@@ -4,7 +4,7 @@ import { request } from "./api"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
 import { actionLine, reviewContent, stack } from "./styles"
-import { Modal } from "./ui"
+import { Modal, Loading } from "./ui"
 
 type Usage = {
   month: string; enabled: boolean; limit: number; analyses: number; microUsd: number
@@ -114,6 +114,7 @@ export default function AiDashboard({ local, refresh, disable, locked }: {
       <Button disabled={!online} onClick={() => reload(n => n + 1)}>Atualizar consumo</Button>
     </div>
     {failed && <Notice severity="error">Não foi possível atualizar o consumo.</Notice>}
+    {!usage && !failed && online && <Loading row>Consultando o consumo…</Loading>}
     {usage && <>
       <div className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
         <strong className="text-xl">{usd(usage.microUsd)} de {usd(usage.limit)}</strong>

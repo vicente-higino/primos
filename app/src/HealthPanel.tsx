@@ -6,6 +6,7 @@ import { useLive } from "./live"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, summaryClass } from "./styles"
 import { terminalLabels } from "./terminals"
+import { Loading } from "./ui"
 import { usePolling } from "./usePolling"
 import { useStations } from "./useStations"
 
@@ -101,7 +102,7 @@ export default function HealthPanel({ refresh, section }: { refresh: number; sec
   if (status === 403) return <Notice severity="warning">Sua função não permite ver a saúde do sistema.</Notice>
   const database = failed && status === 503
   const down = failed ? !database : !online
-  if (!data && !failed) return <p role="status">Consultando o sistema…</p>
+  if (!data && !failed) return <Loading page>Consultando o sistema…</Loading>
   const current = data && !failed && online ? data : undefined
   const warnings = current ? healthWarnings(current) : []
   return <div className="grid gap-5">

@@ -28,7 +28,7 @@ import type { CustomerSection, PromotionSection } from "./crm/context"
 import TimesPanel from "./TimesPanel"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { FilterButton, FilterGroup, PageHeading } from "./ui"
+import { FilterButton, FilterGroup, PageHeading, Loading } from "./ui"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, summaryClass } from "./styles"
 import type { StockTab } from "./StockBoard"
@@ -135,7 +135,7 @@ export default function ManagerPanel(props: ManagerProps) {
       {available.map(name => <FilterButton key={name} className="max-[540px]:min-w-0 max-[540px]:flex-auto max-[540px]:px-1 max-[540px]:text-[.86rem]" pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
     </FilterGroup>
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
-    {!data && !failed && online && <p role="status">Carregando painel…</p>}
+    {!data && !failed && online && (page === "Hoje" || page === "Equipe" || page === "Funções" || page === "Dispositivos" || page === "Registro") && <Loading page>Carregando painel…</Loading>}
     {page === "Hoje" && access["reports.view"] && <>
       <Operations {...props} refresh={retry} section={setPage} />
       {props.finance && access["finance.view"] && !data?.blind && <FinanceSummary access={access} refresh={retry} open={props.finance} />}
@@ -143,7 +143,7 @@ export default function ManagerPanel(props: ManagerProps) {
       {data?.report && <Overview {...props} data={data.report} />}
       {data?.blind && <Notice severity="info">Vendas do dia aparecem depois que você fechar seu caixa.</Notice>}
     </>}
-    {page === "Loja online" && <Suspense fallback={<p role="status">Carregando…</p>}><StorePanel access={access} refresh={retry} /></Suspense>}
+    {page === "Loja online" && <Suspense fallback={<Loading page>Abrindo a loja online…</Loading>}><StorePanel access={access} refresh={retry} /></Suspense>}
     {page === "Pagamentos" && <Payments access={access} online={online} refresh={retry} />}
     {page === "Estações" && <StationsPanel online={online} refresh={retry} />}
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}

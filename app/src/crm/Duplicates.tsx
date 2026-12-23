@@ -25,7 +25,7 @@ function shown(f: ProfileFields, key: Choice, method: (id: string) => string): s
 
 function Join({ pair, back, swap }: { pair: Pair; back: () => void; swap: () => void }) {
   const { data, failed, problem } = useData<MergePreview>("merge?" + query(pair))
-  return <Loaded data={data} failed={failed} problem={problem || "Um dos cadastros já foi unido ou anonimizado."}>{preview => <JoinForm key={`${preview.target.id}:${preview.target.version}:${preview.source.version}`} preview={preview} back={back} swap={swap} />}</Loaded>
+  return <Loaded what="cadastros" data={data} failed={failed} problem={problem || "Um dos cadastros já foi unido ou anonimizado."}>{preview => <JoinForm key={`${preview.target.id}:${preview.target.version}:${preview.source.version}`} preview={preview} back={back} swap={swap} />}</Loaded>
 }
 
 function JoinForm({ preview: { target, source, result, problem }, back, swap }: { preview: MergePreview; back: () => void; swap: () => void }) {
@@ -63,7 +63,7 @@ export default function Duplicates() {
   const [pair, setPair] = useState<Pair | undefined>(focus.target && focus.source ? { target: Number(focus.target), source: Number(focus.source) } : undefined), [picked, setPicked] = useState<CustomerRow>()
   if (pair) return <Join key={pair.target + ":" + pair.source} pair={pair} back={() => { setPair(undefined); setPicked(undefined) }} swap={() => setPair({ target: pair.source, source: pair.target })} />
   return <div className="grid gap-4">
-    <Panel title="Possíveis repetidos"><Loaded data={data} failed={failed} problem={problem}>{rows => rows.length ? <ul aria-label="Possíveis repetidos" className="m-0 list-none p-0">{rows.map(r => <li key={r.a.id + ":" + r.b.id} className={managementRow}>
+    <Panel title="Possíveis repetidos"><Loaded what="cadastros parecidos" data={data} failed={failed} problem={problem}>{rows => rows.length ? <ul aria-label="Possíveis repetidos" className="m-0 list-none p-0">{rows.map(r => <li key={r.a.id + ":" + r.b.id} className={managementRow}>
       <div className="min-w-0 flex-[1_1_260px]"><b>{r.a.name}</b> · {phoneText(r.a.phone)}<br /><b>{r.b.name}</b> · {phoneText(r.b.phone)}<small>{r.reasons.join(", ")}</small></div>
       <Button aria-label={`Comparar ${r.a.name} e ${r.b.name}`} onClick={() => setPair({ target: r.a.id, source: r.b.id })}>Comparar</Button></li>)}</ul> : <Empty>Nenhum cadastro parecido.</Empty>}</Loaded></Panel>
     <Panel title="Escolher dois cadastros">

@@ -3,7 +3,7 @@ import type { PastOrder, StoreAccountView } from "../src/store/model.ts"
 import { api, ApiError } from "./api.ts"
 import Address, { emptyPlace } from "./Address.tsx"
 import { forgetKnown, loadKnown } from "./keep.ts"
-import { Link, Notice, Top } from "./parts.tsx"
+import { Link, Loading, Notice, Top } from "./parts.tsx"
 import { go } from "./route.ts"
 import { money, phoneText, useStore } from "./store.ts"
 import { useRepeat } from "./Track.tsx"
@@ -33,7 +33,7 @@ export default function Account() {
   const save = (change: Partial<StoreAccountView>, message = "Salvo") => run(async () => setAccount(await api("account/save", change)), message)
   const again = (o: PastOrder) => { const { notes: found, added } = repeat(o.lines, new Map(o.lines.map(l => [l.productId, { name: "Um produto" }]))); if (added && !found.length) go("/carrinho"); else setNotes(found) }
   const here = known.length > 0 && <section><h2>Pedidos neste aparelho</h2><ul className="orders">{known.map(k => <li key={k.token}><Link to={"/pedido#" + k.token}><b>{k.code}</b><span>{new Date(k.at).toLocaleDateString("pt-BR")}</span></Link></li>)}</ul><button type="button" className="plain" onClick={() => { forgetKnown(); say("Lista apagada deste aparelho"); go("/conta", true) }}>Apagar desta lista</button></section>
-  if (account === undefined) return <><Top title="Minha conta" /><main className="center"><div className="spin" role="status" aria-label="Carregando" /></main></>
+  if (account === undefined) return <><Top title="Minha conta" /><main className="center"><Loading>Carregando sua conta…</Loading></main></>
   if (!account) return <><Top title="Minha conta" /><main>
     {error && <Notice tone="bad">{error}</Notice>}
     {!supported() ? <p>Este navegador não aceita chaves de acesso. Você pode pedir sem conta.</p> : creating ? <form className="stack" onSubmit={e => { e.preventDefault(); void run(async () => { await withKey("register", { name, phone }); await load(); setCreating(false) }, "Conta criada") }}><h2>Criar conta</h2><label className="field"><span>Nome</span><input required minLength={2} maxLength={60} autoComplete="name" value={name} onChange={e => setName(e.target.value)} /></label><label className="field"><span>Telefone (opcional)</span><input type="tel" inputMode="tel" autoComplete="tel-national" value={phone} onChange={e => setPhone(phoneText(e.target.value))} /></label><p>Seu aparelho vai pedir a digital, o rosto ou a senha da tela. Não há senha para lembrar.</p><button className="button primary" disabled={busy}>Criar chave de acesso</button><button type="button" className="plain" onClick={() => setCreating(false)}>Voltar</button></form>

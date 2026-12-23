@@ -11,7 +11,7 @@ import { TicketLine } from "./Ingredients"
 import type { OrderLine, RestaurantOrder } from "./domain"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
+import { CloseButton, Field, FilterButton, FilterGroup, Modal, Loading } from "./ui"
 import { cashLayout, ledgerLine, modalHeading, panel } from "./styles"
 
 const note = "block font-normal text-muted mt-1"
@@ -34,7 +34,7 @@ function StoredItems({ id }: { id: number }) {
     receiptItems(id, request.signal).then(setItems, () => { if (!request.signal.aborted) setItems("failed") })
     return () => request.abort()
   }, [id, attempt])
-  if (items === "loading") return <p role="status" className="text-muted">Carregando itens…</p>
+  if (items === "loading") return <Loading row>Carregando itens…</Loading>
   if (items === "failed") return <div className="flex flex-wrap items-center justify-between gap-3">
     <p role="alert" className="text-danger">Não foi possível carregar os itens.</p>
     <Button onClick={() => { setItems("loading"); setAttempt(n => n + 1) }}>Tentar novamente</Button>
@@ -270,7 +270,7 @@ export function History({ manager, online }: { manager: boolean; online: boolean
       <Typography variant="h2">{manager ? "Turnos fechados" : "Meus turnos fechados"}</Typography>
       <Button className="my-3" disabled={!online || busy} onClick={() => void load()}>Atualizar histórico</Button>
       {failed && <p role="alert" className="text-danger">Não foi possível carregar o histórico. Tente novamente.</p>}
-      {busy && <p role="status">Carregando…</p>}
+      {busy && <Loading row={shifts.length > 0}>Carregando turnos…</Loading>}
       {!failed && !busy && !shifts.length && <p>Nenhum turno fechado.</p>}
       {shifts.map(row => <Button key={row.id} id={"turno-" + row.id} aria-pressed={row.id === selected}
         className="mb-1.5 flex min-h-[68px] w-full flex-wrap justify-between gap-2 rounded-none border-0 border-t border-solid border-rule px-2.5 py-3.5 text-left aria-pressed:bg-[#eef3ec] aria-pressed:shadow-[inset_4px_0_var(--color-ok)]"

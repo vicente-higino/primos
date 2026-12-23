@@ -19,7 +19,7 @@ import { useStations } from "./useStations"
 import { BenefitLines } from "./crm/OrderBenefits"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { CloseButton, Empty, Field, FilterButton, FilterGroup, Modal, PageHeading } from "./ui"
+import { CloseButton, Empty, Field, FilterButton, FilterGroup, Modal, PageHeading, Loading } from "./ui"
 import { actionLine, stateTone } from "./styles"
 
 const detail = "block text-[.92rem] text-muted"
@@ -325,8 +325,8 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
     </div>}
     <section aria-label="Pedidos da fila">
       {visible.map(order => <OrderRow key={order.id} order={order} online={online} clock={clock} dated={every} {...actions} />)}
-      {!visible.length && <Empty>{!online ? "Fila indisponível" : loading ? "Carregando…" : closed && past.error ? past.error : every ? search ? "Nenhum pedido encontrado." : "Busque por número, nome ou telefone." :
-        shown.length ? "Nenhum pedido encontrado." : closed ? "Nenhum pedido concluído." : "Nenhum pedido pendente."}</Empty>}
+      {!visible.length && (online && loading ? <Loading>{every ? "Buscando pedidos…" : "Carregando pedidos do dia…"}</Loading> : <Empty>{!online ? "Fila indisponível" : closed && past.error ? past.error : every ? search ? "Nenhum pedido encontrado." : "Busque por número, nome ou telefone." :
+        shown.length ? "Nenhum pedido encontrado." : closed ? "Nenhum pedido concluído." : "Nenhum pedido pendente."}</Empty>)}
       {closed && past.more && <Button className="mt-3 min-h-[52px] w-full" disabled={!online} onClick={past.next}>Carregar mais</Button>}
     </section>
   </>

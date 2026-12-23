@@ -8,7 +8,7 @@ import FileButton from "./FileButton"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, reviewContent, rowActions, stack } from "./styles"
-import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal } from "./ui"
+import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal, Loading } from "./ui"
 import UpdatePanel from "./UpdatePanel"
 
 const endpoint = "/api/data"
@@ -93,7 +93,7 @@ function RestoreDialog({ copy, preview, close, imported }: { copy: BackupCopy; p
         toggle={part => setChosen(list => list.includes(part) ? list.filter(other => other !== part) : [...list, part])} />}
       {(scope === "all" || parts) && <span>Os dados atuais são salvos antes em uma nova cópia.</span>}
       {notice}
-      {busy && <p role="status">{scope === "all" ? "Restaurando. Não feche o Primos." : parts ? "Importando. Não feche o Primos." : "Lendo a cópia…"}</p>}
+      {busy && <Loading row>{scope === "all" ? "Restaurando. Não feche o Primos." : parts ? "Importando. Não feche o Primos." : "Lendo a cópia…"}</Loading>}
       <div className="flex flex-wrap justify-end gap-3 max-[760px]:[&_button]:flex-1">
         <Button type="button" disabled={busy} onClick={close}>Cancelar</Button>
         {scope === "all" ? <Button type="button" variant="contained" color="error" disabled={busy} onClick={() => void restore()}>Substituir os dados</Button>
@@ -353,7 +353,7 @@ export default function DataPanel({ online, refresh }: { online: boolean; refres
   const locked = !online || !view?.local
   return <div className="grid max-w-[720px] grid-cols-[minmax(0,1fr)] gap-5">
     {failed && <Notice severity="error">Falha ao carregar as cópias. Toque em Atualizar painel.</Notice>}
-    {!view && !failed && online && <p role="status">Carregando dados…</p>}
+    {!view && !failed && online && <Loading>Carregando cópias…</Loading>}
     {view && <>
       {!view.local && <Notice severity="warning">Use os dados no computador do servidor.</Notice>}
       <UpdatePanel locked={locked} />

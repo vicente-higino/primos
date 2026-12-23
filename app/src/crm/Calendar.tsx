@@ -61,7 +61,7 @@ export default function Calendar() {
     <div className="mb-4 grid gap-3"><FilterGroup label="Visão">{views.map(([key, name]) => <FilterButton key={key} pressed={view === key} onClick={() => setView(key)}>{name}</FilterButton>)}</FilterGroup>
       <div className="flex flex-wrap items-center gap-2"><Button aria-label={view === "week" ? "Semana anterior" : "Mês anterior"} onClick={() => move(-1)}>←</Button><b className="min-w-[10rem] flex-1 text-center" aria-live="polite">{view === "week" ? `${dateLabel(from)} a ${dateLabel(to)}` : monthName(at)}</b>
         <Button aria-label={view === "week" ? "Próxima semana" : "Próximo mês"} onClick={() => move(1)}>→</Button><Button onClick={() => setAt(lists.today)}>Hoje</Button></div></div>
-    <Loaded data={data} failed={failed} problem={problem}>{all => {
+    <Loaded what="calendário" data={data} failed={failed} problem={problem}>{all => {
       const name = (id: number) => all.offers.find(o => o.id === id)?.name ?? "", tight = all.campaigns.filter(c => c.budget !== null && c.spentCents >= c.budget * 0.8)
       return <div className="grid min-w-0 gap-3">
         {all.conflicts.length > 0 && <Notice severity="warning">Descontos que podem somar no mesmo pedido: {all.conflicts.slice(0, 5).map(([a, b]) => `${name(a)} + ${name(b)}`).join("; ")}{all.conflicts.length > 5 && ` e mais ${all.conflicts.length - 5}`}.</Notice>}

@@ -8,7 +8,7 @@ import type { RestaurantOrder } from "./domain"
 import { MethodDetails, MethodPicker, paidWith, payingIssue } from "./PaymentFields"
 import { ledgerLine, stack } from "./styles"
 import { money } from "./ticketLabels"
-import { Field, FilterGroup } from "./ui"
+import { Field, FilterGroup, Loading } from "./ui"
 import { usePayments } from "./usePayments"
 
 /** summary: what is being recorded, without customer names. Kept on screen if the answer is lost. */
@@ -32,7 +32,7 @@ function CreditTerms({ customerId, amount, ready }: { customerId?: number; amoun
   const ok = !!known && !known.blocked && known.available >= amount
   useEffect(() => ready(ok), [ok, ready])
   if (!customerId) return <p role="alert" className="text-danger">Fiado só para cliente cadastrado. Este pedido não tem cadastro vinculado.</p>
-  if (account === undefined) return <p role="status">Consultando o fiado…</p>
+  if (account === undefined) return <Loading row>Consultando o fiado…</Loading>
   if (account === "failed") return <div className="flex flex-wrap items-center justify-between gap-3"><p role="alert" className="text-danger">Não foi possível consultar o fiado.</p>
     <Button type="button" onClick={() => { setAccount(undefined); setAttempt(n => n + 1) }}>Tentar novamente</Button></div>
   if (!known) return <p role="alert" className="text-danger">Este cliente não tem conta de fiado.</p>

@@ -95,7 +95,7 @@ function PeriodReport() {
   return <div className="grid gap-4">
     <Panel><PeriodPicker value={period} change={setPeriod} />
       <label className={checkLabel + " mt-3"}><Checkbox color="success" checked={compare} onChange={e => setCompare(e.target.checked)} />Comparar com {dateLabel(before.from)} a {dateLabel(before.to)}</label></Panel>
-    <Loaded data={data} failed={failed} problem={problem}>{r => <div className={`grid gap-4 ${current ? "" : "opacity-60"}`} aria-busy={!current}>
+    <Loaded what="relatório" data={data} failed={failed} problem={problem}>{r => <div className={`grid gap-4 ${current ? "" : "opacity-60"}`} aria-busy={!current}>
       <Panel title="Clientes"><Metrics t={r.current} before={r.previous} /></Panel>
       <Panel title="Novos e que voltaram"><Buyers key={r.from + r.to} rows={r.series} /></Panel>
       <Panel title="Retorno por mês da primeira compra"><Cohorts rows={r.cohorts} /></Panel>

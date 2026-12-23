@@ -8,7 +8,7 @@ import { changeIngredient, ingredientList, type IngredientCommand } from "./api"
 import type { IngredientEntry, Portion } from "./catalog"
 import type { Station } from "./domain"
 import { useStations } from "./useStations"
-import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal, SelectField } from "./ui"
+import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal, SelectField, Loading, Empty } from "./ui"
 import { availabilityChoices, checkLabel, modalHeading } from "./styles"
 
 const units = (["un", "g", "ml", "porção"] as const).map(unit => [unit, unit] as const)
@@ -159,7 +159,7 @@ export default function IngredientBoard({ online, stockVersion, menuVersion }: {
       setFailure({ id: entry.id, message: reason instanceof Error ? reason.message : "Não foi possível salvar." })
     } finally { setBusy(null) }
   }
-  if (!list) return <p role="status">{online ? "Carregando ingredientes…" : "Aguarde a conexão."}</p>
+  if (!list) return online ? <Loading page>Carregando ingredientes…</Loading> : <Empty>Aguarde a conexão.</Empty>
   const edit = menuVersion !== undefined
   const visible = list.filter(entry => !entry.hidden)
   const hidden = list.filter(entry => entry.hidden)

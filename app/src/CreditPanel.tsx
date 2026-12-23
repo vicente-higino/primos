@@ -16,7 +16,7 @@ import { permissions } from "./staff"
 import { ledgerLine, managementPanel, managementRow, modalHeading, rowActions, stack } from "./styles"
 import { SlipPrint } from "./ThermalPrint"
 import { money } from "./ticketLabels"
-import { ChoiceGroup, CloseButton, Field, Modal } from "./ui"
+import { ChoiceGroup, CloseButton, Field, Modal, Loading } from "./ui"
 import { usePayments } from "./usePayments"
 import { useReport } from "./useReport"
 
@@ -51,7 +51,7 @@ export function CreditDetails({ customerId, name }: { customerId: number; name: 
   const [error, setError] = useState("")
   const attempt = useRef<{ id: string; body: string }>(undefined)
   if (failed) return <Notice severity="error">Não foi possível consultar o fiado.</Notice>
-  if (!data) return <p role="status">Consultando o fiado…</p>
+  if (!data) return <Loading>Consultando o fiado…</Loading>
   const { account } = data
   async function send(command: CreditCommand) {
     setBusy(true)
@@ -158,7 +158,7 @@ export default function CreditPanel({ online, refresh }: { online: boolean; refr
   const [adding, setAdding] = useState(false)
   const [search, setSearch] = useState("")
   if (failed && !data) return <Notice severity="error">Falha ao carregar as contas de fiado.</Notice>
-  if (!data) return <p role="status">Carregando contas de fiado…</p>
+  if (!data) return <Loading>Carregando contas de fiado…</Loading>
   const { accounts, enabled } = data
   const shown = accounts.filter(a => a.name.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")))
   const sum = (key: "balance" | "overdue") => accounts.reduce((total, a) => total + Math.max(0, a[key]), 0)
@@ -207,7 +207,7 @@ export function RepaymentDialog({ shiftId, submit, busy, error, close }: { shift
         `${method.name} ${reais(amount)}` + (cash ? " · Troco " + reais((cents(received.value) ?? 0) - amount) : ""))
     }}>
       <div className={modalHeading}><Typography variant="h2" id="repay-title">Receber fiado{account && " · " + account.name}</Typography><CloseButton disabled={busy} onClick={close} /></div>
-      {failed ? <p role="alert" className="text-danger">Não foi possível consultar as contas.</p> : !data ? <p role="status">Consultando contas…</p>
+      {failed ? <p role="alert" className="text-danger">Não foi possível consultar as contas.</p> : !data ? <Loading>Consultando contas de fiado…</Loading>
         : !account ? <div className="grid gap-1.5">{owing.map(a => <AccountRow key={a.customerId} account={a} open={() => setChosen(a.customerId)} />)}
           {!owing.length && <p>Nenhum cliente com dívida.</p>}</div>
         : <>

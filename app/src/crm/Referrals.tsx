@@ -13,7 +13,7 @@ type Row = { id: number; referrerId: number; referrer: string; referredId: numbe
 export default function Referrals() {
   const { access, open } = useCrm(), { data, failed, problem } = useData<{ rows: Row[]; totals: Partial<Record<State, number>> }>("referrals"), { busy, blocked, error, send } = useCommand()
   const [state, setState] = useState<State>(), [deciding, setDeciding] = useState<{ id: number; approve: boolean }>()
-  return <Panel title="Indicações"><Loaded data={data} failed={failed} problem={problem}>{({ rows, totals }) => {
+  return <Panel title="Indicações"><Loaded what="indicações" data={data} failed={failed} problem={problem}>{({ rows, totals }) => {
     const shown = rows.filter(r => !state || r.state === state)
     return <>
       <FilterGroup label="Situação" className="mb-3"><FilterButton pressed={!state} onClick={() => setState(undefined)}>Todas</FilterButton>{(Object.keys(states) as State[]).filter(s => totals[s]).map(s => <FilterButton key={s} pressed={state === s} count={totals[s]} onClick={() => setState(s)}>{states[s]}</FilterButton>)}</FilterGroup>

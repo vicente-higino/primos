@@ -19,7 +19,7 @@ import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
-import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading } from "./ui"
+import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading, Loading } from "./ui"
 import { Notice } from "./Shell"
 import { summaryClass } from "./styles"
 import ReasonField, { failReasons, returnReasons } from "./ReasonField"
@@ -84,7 +84,7 @@ function LoginForm({ courier, online, busy, save, close }: { courier: Courier; o
     {/* "-" is not a valid login, so it can stand for removing the link. */}
     {names.length > 0 && <ChoiceGroup label="Login no celular" value={login} change={setLogin} disabled={busy} maxButtons={6}
       options={[...names.map(name => [name, name] as const), ...current ? [["-", "Sem login"] as const] : []]} />}
-    {!free && !failed && <p role="status">Carregando contas…</p>}
+    {!free && !failed && <Loading row>Carregando contas…</Loading>}
     {free && !names.length && <p role="status">Nenhuma conta de motoboy livre. Crie em Gestão → Equipe.</p>}
     {failed && <p role="alert" className="text-danger">Não foi possível carregar as contas.</p>}
     <div className="flex flex-wrap justify-end gap-2">

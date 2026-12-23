@@ -21,7 +21,7 @@ export default function OfferList() {
   const edit = (row: OfferRow) => setEditing({ kind: "promotion", id: row.id, revision: row.revision, name: row.name, campaignId: row.campaignId, definition: (row.draft ?? row.definition) as Promotion, row })
   return <Panel title="Promoções" action={access["promotions.edit"] && <Button variant="contained" color="primary" onClick={() => setChoosing(true)}>Nova promoção</Button>}>
     <FilterGroup label="Situação" className="mb-4">{filters.map(([key, label]) => <FilterButton key={key} pressed={!only && filter === key} count={data && filter !== "archived" && key !== "archived" ? data.filter(r => key === "now" ? r.standing !== "expired" : r.standing === key).length : undefined} onClick={() => { setFilter(key); setOnly(undefined) }}>{label}</FilterButton>)}</FilterGroup>
-    <Loaded data={data} failed={failed} problem={problem}>{all => {
+    <Loaded what="promoções" data={data} failed={failed} problem={problem}>{all => {
       const rows = all.filter(r => only ? r.id === only : filter === "archived" || (filter === "now" ? r.standing !== "expired" : r.standing === filter))
       return rows.length ? <div>{rows.map(row => <article key={row.id} aria-label={row.name} className={managementRow + " grid! gap-2"}>
         <OfferHead row={row} /><p className="m-0! text-inherit!">{row.summary}</p>

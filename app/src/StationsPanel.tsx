@@ -6,7 +6,7 @@ import { useLive } from "./live"
 import { Notice } from "./Shell"
 import { packingStation, type ManagedStation, type StationCommand } from "./stations"
 import { managementPanel, managementRow, modalHeading } from "./styles"
-import { CloseButton, Field, Modal } from "./ui"
+import { CloseButton, Field, Modal, Loading } from "./ui"
 
 const count = (n: number, one: string, many: string) => n > 0 && n + " " + (n === 1 ? one : many)
 
@@ -123,7 +123,7 @@ export default function StationsPanel({ online, refresh }: { online: boolean; re
     </div>
     {failed && <Notice severity="error">Falha ao carregar as estações.</Notice>}
     {error && !editing && <Notice severity="error">{error}</Notice>}
-    {!list && !failed && <p role="status">Carregando estações…</p>}
+    {!list && !failed && <Loading>Carregando estações…</Loading>}
     {list && <ul className="m-0 list-none p-0" aria-label="Estações em uso">
       {prep.map((station, index) => <StationRow key={station.id} station={station} disabled={disabled} run={run} rename={() => show(station)}
         move={by => move(index, by)} first={index === 0} last={index === prep.length - 1} />)}

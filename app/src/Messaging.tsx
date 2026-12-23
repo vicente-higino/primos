@@ -7,7 +7,7 @@ import { summaryClass } from "./styles"
 import { request } from "./api"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
-import { ChoiceGroup, Field } from "./ui"
+import { ChoiceGroup, Field, Loading } from "./ui"
 import usePhoneMatch from "./usePhoneMatch"
 import type { Customer } from "./customers"
 import type { OrderStatus } from "./domain"
@@ -97,7 +97,7 @@ export default function Messaging({ reply, newId, draftId, start }: Props) {
     <p className="mb-4 text-muted">Use dados fictícios. Nenhuma mensagem sai do Primos.</p>
     {error && <Notice severity="error" action={<Button onClick={() => reload(n => n + 1)}>Atualizar</Button>}>{error}</Notice>}
     {failure && <Notice severity="error">{failure}</Notice>}
-    {!threads && !error && <p role="status">Carregando conversas…</p>}
+    {!threads && !error && <Loading page>Carregando conversas…</Loading>}
     {threads?.length === 0 && (reply
       ? <Button variant="contained" disabled={pending || !online} onClick={() => void submit({ action: "start" })}>Iniciar conversas de exemplo</Button>
       : <p>Nenhuma conversa. Peça à equipe para iniciar a simulação.</p>)}

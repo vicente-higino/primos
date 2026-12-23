@@ -3,7 +3,7 @@ import type { Track } from "../src/store/model.ts"
 import { api, ApiError } from "./api.ts"
 import { loadKnown, type KeptLine } from "./keep.ts"
 import { keepValid } from "./Product.tsx"
-import { Notice, Top } from "./parts.tsx"
+import { Loading, Notice, Top } from "./parts.tsx"
 import { go } from "./route.ts"
 import { lineCents, money, newId, phoneText, useStore } from "./store.ts"
 
@@ -77,14 +77,14 @@ export default function TrackPage() {
   useEffect(() => { if (!track) return; if (before.current && before.current !== track.title) { say(track.title); navigator.vibrate?.(80) } before.current = track.title }, [track, say])
   const known = loadKnown()
   if (!token) return <><Top title="Meus pedidos" /><main>{known.length ? <ul className="orders">{known.map(k => <li key={k.token}><button type="button" onClick={() => { go("/pedido#" + k.token); setToken(k.token) }}><b>{k.code}</b><span>{new Date(k.at).toLocaleDateString("pt-BR")} às {hour.format(k.at)}</span></button></li>)}</ul> : <p>Nenhum pedido neste aparelho.</p>}</main></>
-  if (!track) return <><Top title="Pedido" /><main className="center">{error ? error.code === "unknown" ? <><h2>Pedido não encontrado</h2><p>Confira o endereço ou fale com o restaurante.</p></> : <><h2>Sem conexão</h2><p>{error.message}</p><button type="button" className="button" onClick={retry}>Tentar de novo</button></> : <div className="spin" role="status" aria-label="Carregando" />}</main></>
+  if (!track) return <><Top title="Pedido" /><main className="center">{error ? error.code === "unknown" ? <><h2>Pedido não encontrado</h2><p>Confira o endereço ou fale com o restaurante.</p></> : <><h2>Sem conexão</h2><p>{error.message}</p><button type="button" className="button" onClick={retry}>Tentar de novo</button></> : <Loading>Buscando seu pedido…</Loading>}</main></>
   const contact = view.whatsapp ? "https://wa.me/" + (view.whatsapp.length <= 11 ? "55" : "") + view.whatsapp : "", over = ["rejected", "expired", "canceled"].includes(track.state)
   const cancel = async () => { setAsking(false); try { setTrack(await api<Track>("track/cancel", {}, { "x-order-token": token })); setProblem("") } catch (reason) { setProblem((reason as Error).message); retry() } }
   const again = () => { const { notes: found, added } = repeat(track.lines, new Map(track.lines.map(l => [l.productId, { name: l.name, cents: l.cents }]))); if (added && !found.length) go("/carrinho"); else setNotes(found) }
   return <><Top title={"Pedido " + track.code} /><main className="tracking">
     <section className="now" data-state={track.state} aria-live="polite"><h2>{track.title}</h2>{track.detail && <p>{track.detail}</p>}{track.number && !over && <p className="number">Número <b>{track.number}</b></p>}{track.cancelAsked && <p>Você pediu o cancelamento. O restaurante vai responder.</p>}</section>
     {error && <Notice tone="warn">Sem conexão. Mostrando o último andamento, das {at(track.updatedAt)}.</Notice>}
-    {track.pix && <Suspense fallback={<div className="spin" role="status" aria-label="Carregando o Pix" />}><Pix pix={track.pix} code={track.code} token={token} update={setTrack} refresh={retry} /></Suspense>}
+    {track.pix && <Suspense fallback={<Loading>Carregando o Pix…</Loading>}><Pix pix={track.pix} code={track.code} token={token} update={setTrack} refresh={retry} /></Suspense>}
     {!over && <ol className="steps">{track.steps.map(s => <li key={s.key} data-done={s.done || undefined}><span>{s.label}</span>{s.at && <time dateTime={s.at}>{at(s.at)}</time>}<span className="hidden">{s.done ? "feito" : "ainda não"}</span></li>)}</ol>}
     {track.state === "submitted" && track.deadline && <p className="hint">O restaurante tem até as {at(track.deadline)} para responder.</p>}
     {track.canRate && view.feedback && <Rate token={token} done={t => { setTrack(t); say("Obrigado pela avaliação") }} />}

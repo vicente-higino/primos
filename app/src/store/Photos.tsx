@@ -6,7 +6,7 @@ import { Dialog, Loaded, Panel } from "../financial/parts"
 import { useLive } from "../live"
 import { Notice } from "../Shell"
 import { rowActions } from "../styles"
-import { ChoiceGroup, Field } from "../ui"
+import { ChoiceGroup, Field, Loading } from "../ui"
 import { useReport } from "../useReport"
 import type { Picture } from "./config"
 import { draw, encode, openPhoto, type Crop } from "./photo"
@@ -41,14 +41,14 @@ export function Upload({ shape = "product", saved, label = "Enviar foto" }: { sh
 }
 /** One picture of the configuration: choose a sent photo or send another, and describe it. */
 export function PictureField({ label, value, change, shape, mayUpload }: { label: string; value: Picture | null; change: (next: Picture | null) => void; shape: Shape; mayUpload: boolean }) {
-  const { online } = useLive(), [choosing, setChoosing] = useState(false), { data } = useReport<List>("/api/online/images", online && choosing, 0), pick = (id: string) => { change({ id, alt: value?.alt ?? "", x: 50, y: 50 }); setChoosing(false) }
+  const { online } = useLive(), [choosing, setChoosing] = useState(false), { data, failed } = useReport<List>("/api/online/images", online && choosing, 0), pick = (id: string) => { change({ id, alt: value?.alt ?? "", x: 50, y: 50 }); setChoosing(false) }
   return <div className="grid gap-2"><b>{label}</b>{value && <div className="flex flex-wrap items-end gap-3"><Thumb id={value.id} alt={value.alt} className="h-24 w-36" /><Field className="min-w-52 flex-1" label="Descrição da foto, para quem não a vê" value={value.alt} input={{ maxLength: 160 }} onChange={e => change({ ...value, alt: e.target.value })} /></div>}
     <div className="flex flex-wrap gap-2">{mayUpload && <Upload shape={shape} saved={pick} label={value ? "Trocar foto" : "Enviar foto"} />}<Button onClick={() => setChoosing(true)}>Escolher das enviadas</Button>{value && <Button color="error" onClick={() => change(null)}>Retirar</Button>}</div>
-    {choosing && <Dialog title="Fotos enviadas" close={() => setChoosing(false)} wide><div className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">{data?.images.filter(i => !i.archived).map(i => <button key={i.id} type="button" className="grid min-h-12 cursor-pointer gap-1 rounded-md border border-solid border-rule bg-white p-2 text-left" onClick={() => pick(i.id)}><Thumb id={i.id} alt="" className="h-24 w-full" /><span className="[overflow-wrap:anywhere]">{i.name}</span></button>)}</div>{data && !data.images.some(i => !i.archived) && <p>Nenhuma foto enviada.</p>}</Dialog>}</div>
+    {choosing && <Dialog title="Fotos enviadas" close={() => setChoosing(false)} wide><div className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">{data?.images.filter(i => !i.archived).map(i => <button key={i.id} type="button" className="grid min-h-12 cursor-pointer gap-1 rounded-md border border-solid border-rule bg-white p-2 text-left" onClick={() => pick(i.id)}><Thumb id={i.id} alt="" className="h-24 w-full" /><span className="[overflow-wrap:anywhere]">{i.name}</span></button>)}</div>{!data && (failed ? <Notice severity="error">Não foi possível carregar as fotos. Feche e abra de novo.</Notice> : <Loading>Carregando fotos…</Loading>)}{data && !data.images.some(i => !i.archived) && <p>Nenhuma foto enviada.</p>}</Dialog>}</div>
 }
 export function PhotoLibrary() {
   const { online } = useLive(), [refresh, setRefresh] = useState(0), report = useReport<List>("/api/online/images", online, refresh), call = useStoreCall(), [archived, setArchived] = useState(false), again = () => setRefresh(n => n + 1)
-  return <Panel title="Fotos" action={<Upload saved={again} />}><Loaded {...report}>{data => <><p>{(data.used / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} de {data.limit / 1e6} MB</p>{call.error && <Notice severity="error">{call.error}</Notice>}
+  return <Panel title="Fotos" action={<Upload saved={again} />}><Loaded what="fotos" {...report}>{data => <><p>{(data.used / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} de {data.limit / 1e6} MB</p>{call.error && <Notice severity="error">{call.error}</Notice>}
     <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4">{data.images.filter(i => i.archived === archived).map(i => <figure key={i.id} className="grid content-start gap-2"><Thumb id={i.id} alt={i.name} className="h-32 w-full" /><figcaption className="[overflow-wrap:anywhere]">{i.name}{i.used && <b className="block text-ok">Em uso</b>}</figcaption>{archived ? <div className="grid gap-2"><Button disabled={call.blocked} onClick={() => void call.send("images/archive", { id: i.id, archived: false }, again)}>Restaurar</Button><Button color="error" disabled={call.blocked} onClick={() => void call.send("images/delete", { id: i.id }, again)}>Apagar</Button></div> : !i.used && <Button disabled={call.blocked} onClick={() => void call.send("images/archive", { id: i.id, archived: true }, again)}>Arquivar</Button>}</figure>)}</div>
     {!data.images.some(i => i.archived === archived) && <p>{archived ? "Nenhuma foto arquivada." : "Nenhuma foto enviada."}</p>}<div className="mt-4"><Button onClick={() => setArchived(!archived)}>{archived ? "Ver fotos em uso" : "Ver arquivadas"}</Button></div></>}</Loaded></Panel>
 }

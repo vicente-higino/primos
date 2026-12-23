@@ -55,7 +55,7 @@ import { useDrafts, type DraftLoss } from "./useDrafts"
 import { blankDelivery, blankRemember, blankSale, saleReducer, type Sale } from "./sale"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { Brand, ChoiceGroup, Field, Modal, ScreenCard } from "./ui"
+import { Brand, ChoiceGroup, Field, Modal, ScreenCard, Loading } from "./ui"
 import { actionLine, entryForm, reviewContent } from "./styles"
 import { Connection, Notice, Operator, Page, PageFooter, Screen, TerminalTitle, TopBar, ViewNav, type NavItem } from "./Shell"
 import KitchenDisplay from "./KitchenDisplay"
@@ -263,7 +263,7 @@ function Workspace() {
   }
 
   if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} newId={createLocalId} />
-  if (!staff) return <ScreenCard><p role="status">Carregando acesso…</p></ScreenCard>
+  if (!staff) return <ScreenCard><Loading>Carregando acesso…</Loading></ScreenCard>
   const access = permissions(staff)
   const cashier = access["cash.operate"] || access["cash.allShifts"]
   const views = ([
@@ -300,14 +300,14 @@ function Workspace() {
     {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"]) && <PinButton />}
     <PasswordButton />
   </Operator>
-  const finance = <Suspense fallback={<p role="status">Carregando…</p>}><FinanceBoard access={access} start={financeStart} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
+  const finance = <Suspense fallback={<Loading page>Abrindo o Financeiro…</Loading>}><FinanceBoard access={access} start={financeStart} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
   const openCrm = (section: CustomerSection | PromotionSection, focus?: CrmFocus) => {
     setCrmStart({ section, focus })
     setActiveView(view => view === "customers" ? "promotions" : "customers")
   }
   const crmBoard = (view: "customers" | "promotions") => {
     const Shown = view === "customers" ? CustomersBoard : PromotionsBoard
-    return <Suspense fallback={<p role="status">Carregando…</p>}><Shown key={view} access={access} start={crmStart} leave={openCrm} /></Suspense>
+    return <Suspense fallback={<Loading page>{view === "customers" ? "Abrindo clientes…" : "Abrindo promoções…"}</Loading>}><Shown key={view} access={access} start={crmStart} leave={openCrm} /></Suspense>
   }
   // The server scopes these snapshots to the courier or the kitchen.
   if (!access["orders.view"]) return <Screen>
@@ -324,7 +324,7 @@ function Workspace() {
     </Page>
     <PageFooter version={version} />
   </Screen>
-  if (!menu) return <ScreenCard><p role="status">Carregando cardápio…</p></ScreenCard>
+  if (!menu) return <ScreenCard><Loading>Carregando cardápio…</Loading></ScreenCard>
   const counter = terminal === "Cashier"
   const dispatch = terminal === "Delivery"
   const forDelivery = dispatch || activeView === "delivery"

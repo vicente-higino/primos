@@ -131,7 +131,7 @@ test("history, habits and every section fit the screen", async ({ page, hasTouch
       await tap(area(page, name))
       for (const s of sections.length ? sections : [""]) {
         if (s) await tap(section(page, name, s))
-        await expect(page.getByText(/^(Consultando…|Carregando…)$/)).toHaveCount(0)
+        await expect(page.getByText(/^(Consultando|Carregando|Calculando|Buscando) .*…$/)).toHaveCount(0)
         await expect(page.getByText(/^Falha/)).toHaveCount(0)
         await fits(page, `${name} ${s} ${width}`)
         if (height !== 375) await page.screenshot({ path: info.outputPath(`${width}-${name}-${s || "0"}.png`), fullPage: true })

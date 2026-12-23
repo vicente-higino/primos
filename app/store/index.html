@@ -9,8 +9,8 @@
     <link rel="apple-touch-icon" href="/loja/icon-192.png" />
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>Para pedir pela internet, ative o JavaScript do navegador ou ligue para o restaurante.</noscript>
+    <!-- Shown while the page itself downloads. App.tsx replaces it with the same. -->
+    <div id="root"><main class="center first"><div class="loading" role="status"><span class="spin" aria-hidden="true"></span><p>Abrindo o cardápio…</p><noscript>Para pedir pela internet, ative o JavaScript do navegador ou ligue para o restaurante.</noscript></div></main></div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

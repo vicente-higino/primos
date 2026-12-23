@@ -12,7 +12,7 @@ export default function Reviews() {
   const { access, open } = useCrm(), [closed, setClosed] = useState(false), { data, failed, problem } = useData<ReviewRow[]>("reviews" + (closed ? "?closed=1" : "")), { busy, blocked, error, send } = useCommand(), [closing, setClosing] = useState<number>()
   return <Panel title="Casos a conferir">
     <ChoiceGroup label="Mostrar" className="mb-3" value={closed ? "closed" : "open"} change={v => { setClosed(v === "closed"); setClosing(undefined) }} options={[["open", "Abertos"], ["closed", "Conferidos"]]} />
-    <Loaded data={data} failed={failed} problem={problem}>{rows => rows.length ? <ul aria-label="Casos" className="m-0 list-none p-0">{rows.map(r => <li key={r.id} className={managementRow}>
+    <Loaded what="casos" data={data} failed={failed} problem={problem}>{rows => rows.length ? <ul aria-label="Casos" className="m-0 list-none p-0">{rows.map(r => <li key={r.id} className={managementRow}>
       <div className="min-w-0 flex-[1_1_260px]"><b>{r.kind}{r.number && " · pedido #" + r.number}</b><span className="block">{r.detail}</span><small>{when(r.at)}{r.closedBy && ` · conferido por ${r.closedBy}: ${r.note}`}</small></div>
       <div className={rowActions}>
         {r.customerId !== null && access["customers.view"] && <Button onClick={() => open("people", { customer: r.customerId! })}>Ver {r.customer}</Button>}
@@ -30,7 +30,7 @@ export function EventHistory() {
   const { data, failed, problem } = useData<{ more: boolean; rows: EventRow[] }>("events?" + query({ search: search.trim(), before }))
   return <Panel title="Histórico de alterações">
     <SearchField label="Buscar ação ou pessoa da equipe" value={search} update={v => { setSearch(v); setCursors([]) }} />
-    <Loaded data={data} failed={failed} problem={problem}>{page => <>
+    <Loaded what="histórico" data={data} failed={failed} problem={problem}>{page => <>
       {page.rows.length ? <ol aria-label="Alterações" className="m-0 mt-3 list-none p-0">{page.rows.map(e => <li key={e.id} className={managementRow}><div className="min-w-0"><b>{e.action}</b> · {e.target}{e.detail && <span className="block">{e.detail}</span>}<small>{when(e.at)} · {e.actor}</small></div></li>)}</ol> : <Empty>Nada registrado.</Empty>}
       <div className="mt-3 flex flex-wrap gap-3">{cursors.length > 0 && <Button onClick={() => setCursors(cursors.slice(0, -1))}>Mais recentes</Button>}{page.more && <Button onClick={() => setCursors([...cursors, page.rows.at(-1)!.id])}>Mais antigas</Button>}</div>
     </>}</Loaded>

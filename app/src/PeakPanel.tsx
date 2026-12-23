@@ -6,7 +6,7 @@ import { dateLabel, validPeriod } from "./finance"
 import { Notice } from "./Shell"
 import { managementPanel } from "./styles"
 import { money, sourceLabels, typeLabels } from "./ticketLabels"
-import { ChoiceGroup, Field } from "./ui"
+import { ChoiceGroup, Field, Loading } from "./ui"
 import { useReport } from "./useReport"
 
 const weekdays = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
@@ -154,7 +154,7 @@ export default function PeakPanel({ from, to, today, online, refresh }: { from: 
     </div>
     {!valid ? <Notice severity="warning">Escolha até 366 dias em ordem para comparar, de 2020 até hoje.</Notice>
       : failed ? <Notice severity="error">Falha ao consultar. Toque em Atualizar painel para tentar novamente.</Notice> : <>
-        {!current && <p role="status">Calculando horários…</p>}
+        {!current && <Loading row={!!data}>Calculando horários…</Loading>}
         {data && <div className={current ? "" : "opacity-60"} aria-busy={!current}><Peaks report={data} today={today} /></div>}
       </>}
   </>

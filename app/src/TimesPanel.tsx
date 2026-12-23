@@ -6,7 +6,7 @@ import { useStations } from "./useStations"
 import { warningMinutes } from "./ticketLabels"
 import { change, doubtfulShare, minimumSample, outlierMinutes, minutes, orders, plural, ticketMinutes, timingIssues, timingQuality,
   type StationTimes, type TimeFigure, type TimesFilter, type TimesReport, type TimingIssue } from "./times"
-import { ChoiceGroup } from "./ui"
+import { ChoiceGroup, Loading } from "./ui"
 import { managementPanel } from "./styles"
 
 // Stacked rows read the same on a phone, a tablet and the cashier screen.
@@ -134,7 +134,7 @@ export default function TimesPanel({ online }: { online: boolean }) {
       </div>
     </section>
     {failed && <Notice severity="error">Falha ao carregar os tempos. Tente novamente.</Notice>}
-    {!current && !failed && online && <p role="status">Calculando tempos…</p>}
+    {!current && !failed && online && <Loading row={!!report}>Calculando tempos…</Loading>}
     {report && <div className={`grid grid-cols-2 gap-5 max-[760px]:grid-cols-1 ${current ? "" : "opacity-60"}`}>
       <section className={managementPanel}>
         <Typography variant="h2">Pedidos</Typography>

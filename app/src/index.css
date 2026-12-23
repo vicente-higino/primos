@@ -28,6 +28,8 @@
   --font-brand: "Arial Black", Arial, sans-serif;
 }
 
+@keyframes loading-in { from { opacity: 0; } }
+
 @layer base {
   :root {
     font-family: Inter, "Segoe UI", Arial, sans-serif;

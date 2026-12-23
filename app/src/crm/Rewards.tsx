@@ -84,7 +84,7 @@ export default function Rewards() {
   const edit = (row: OfferRow) => setEditing({ kind: "reward", id: row.id, revision: row.revision, name: row.name, campaignId: row.campaignId, definition: (row.draft ?? row.definition) as Reward, row })
   return <Panel title="Recompensas" action={manage && <Button variant="contained" color="primary" onClick={() => setChoosing(true)}>Nova recompensa</Button>}>
     <FilterGroup label="Situação" className="mb-4"><FilterButton pressed={!archived} onClick={() => setArchived(false)}>Em uso</FilterButton><FilterButton pressed={archived} onClick={() => setArchived(true)}>Arquivadas</FilterButton></FilterGroup>
-    <Loaded data={data} failed={failed} problem={problem}>{rows => rows.length ? <div>{rows.map(row => <article key={row.id} aria-label={row.name} className={managementRow + " grid! gap-2"}>
+    <Loaded what="recompensas" data={data} failed={failed} problem={problem}>{rows => rows.length ? <div>{rows.map(row => <article key={row.id} aria-label={row.name} className={managementRow + " grid! gap-2"}>
       <OfferHead row={row} /><p className="m-0! text-inherit!">{row.summary}</p>
       <small>{row.uses.toLocaleString("pt-BR")} {row.uses === 1 ? "uso" : "usos"} · {reais(row.discountCents)} em descontos</small>
       <RewardImage row={row} edit={manage && !archived} />
