@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { ports } from "./ports"
 import { press, signIn } from "./session"
+import { openSection, openView } from "../management"
 
 const codeFor = async (page: Page, email: string) => /\b\d{6}\b/.exec(await (await page.request.get(`http://127.0.0.1:${ports.mail}/?to=${email}`)).text())![0]
 const mine = (page: Page, name: string) => `${name}.${page.viewportSize()!.width}.${Date.now()}@exemplo.test`
@@ -47,7 +48,7 @@ test("beside passkeys: creates by e-mail, adds a key, changes and removes the ad
 })
 
 test("the manager sets it up in Integrações and never sees the key again", async ({ page }) => {
-  const tap = press(page); await signIn(page); await tap(page.getByRole("button", { name: "Gestão", exact: true })); await tap(page.getByRole("button", { name: "Integrações", exact: true }))
+  const tap = press(page); await signIn(page); await openView(page, "Gestão", tap); await openSection(page, "Integrações", tap)
   const group = page.getByRole("region", { name: "Códigos por e-mail da loja (Resend)" })
   await expect(group).toBeVisible(); await expect(group.getByLabel("Chave da API", { exact: true })).toHaveValue(""); await expect(group.getByLabel("E-mail que envia os códigos")).toHaveValue("loja@exemplo.test"); await group.screenshot({ path: test.info().outputPath("settings.png") })
 })

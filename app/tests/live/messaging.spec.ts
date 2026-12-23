@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test"
 import { session, signIn } from "./session"
+import { openView } from "../management"
 
 test("WhatsApp demo matches a customer and mirrors staff and phone replies", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
@@ -9,7 +10,7 @@ test("WhatsApp demo matches a customer and mirrors staff and phone replies", asy
   const phone = hasTouch ? "11900000103" : "11900000101"
   const profile = { name: name + " Teste", phone, addresses: [{ label: "Casa", address: "Rua de Teste, 20", reference: "" }] }
   expect((await page.request.post("/api/customers", { headers, data: { action: "save", profile } })).ok()).toBeTruthy()
-  await tap(button("WhatsApp"))
+  await openView(page, "WhatsApp", tap)
   const start = button("Iniciar conversas de exemplo")
   await expect(start.or(page.getByRole("button", { name: /Ana Lima/ }))).toBeVisible()
   if (await start.isVisible()) await tap(start)
@@ -85,7 +86,7 @@ test("simulated takeover and outage recover phone messages once", async ({ page,
     await tap(button("Simular"))
   }
   expect((await page.request.post("/api/messaging", { headers, data: { action: "start" } })).ok()).toBe(true)
-  await tap(button("WhatsApp"))
+  await openView(page, "WhatsApp", tap)
   await tap(contact)
   await tap(page.getByRole("button", { name: /^(Ativar|Retomar) automático$/ }))
   await send("Cliente", "Tem mesa?")
@@ -149,7 +150,7 @@ test("guided chat saves the cart, confirms a saved address and waits for staff",
   if (!(await (await customer({ action: "phone", phone: profile.phone })).json()).customer)
     expect((await customer({ action: "save", profile })).ok()).toBeTruthy()
   expect((await page.request.post("/api/messaging", { headers, data: { action: "start" } })).ok()).toBeTruthy()
-  await tap(button("WhatsApp"))
+  await openView(page, "WhatsApp", tap)
   await tap(contact)
   await expect(page.getByText("Cadastro encontrado · Rui Teste")).toBeVisible()
   await tap(button("Simular pedido guiado"))
@@ -239,7 +240,7 @@ test("local suggestions need consent and a reviewed cart for text and fictional 
   const log = page.getByRole("log", { name: "Mensagens" })
   const input = page.getByLabel("Mensagem", { exact: true })
   expect((await page.request.post("/api/messaging", { headers, data: { action: "start" } })).ok()).toBeTruthy()
-  await tap(button("WhatsApp"))
+  await openView(page, "WhatsApp", tap)
   await tap(page.getByRole("button", { name: /Rui Alves/ }))
   await tap(button("Cliente"))
   await input.fill("Quero uma batata")
@@ -313,7 +314,7 @@ test("simulated AI previews and applies draft changes once", async ({ page, hasT
   const input = page.getByLabel("Mensagem", { exact: true })
   const log = page.getByRole("log", { name: "Mensagens" })
   expect((await page.request.post("/api/messaging", { headers, data: { action: "start" } })).ok()).toBeTruthy()
-  await tap(button("WhatsApp"))
+  await openView(page, "WhatsApp", tap)
   await tap(page.getByRole("button", { name: /Rui Alves/ }))
   async function preview(text: string) {
     await tap(button("Cliente"))

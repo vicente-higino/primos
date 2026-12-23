@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { always, everyItem } from "../../src/crm/offers"
 import { signIn } from "./session"
+import { openView } from "../management"
 
 // Forms a manager fills in a customer's profile and around it, and what a role with less access gets instead.
 test.use({ actionTimeout: 6_000 })
@@ -21,7 +22,7 @@ test("balances, rewards, levels, tags, templates and anonymizing", async ({ page
   await run("saveTag", { name: "Etiqueta " + tag, tone: "info", archived: false })
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
   const go = async (board: string, area: string, item?: string) => {
-    await tap(button(page.getByRole("navigation", { name: "Visualização" }), board))
+    await openView(page, board, tap)
     await tap(button(page.getByRole("group", { name: "Áreas de " + board }), area))
     if (item) await tap(button(page.getByRole("navigation", { name: area }), item))
   }

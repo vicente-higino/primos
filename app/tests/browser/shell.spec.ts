@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test"
 import type { HealthView } from "../../src/health"
+import { openSection } from "../management"
 
 test("top bar keeps every view one tap away and the account actions apart", async ({ page, hasTouch }) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
@@ -71,6 +72,30 @@ test("the account panel stays on screen when a long login wraps the bar", async 
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
 })
 
+test("more than eight views leave one row on a phone, with the others behind a button", async ({ page, hasTouch }) => {
+  await page.goto("/tests/browser/shell.html?many=1")
+  const nav = page.getByRole("navigation", { name: "Visualização" })
+  const shown = nav.getByRole("button").filter({ visible: true })
+  const more = nav.getByRole("button", { name: /^Mais telas/ })
+  if (!hasTouch) {
+    await expect(shown).toHaveCount(12)
+    await expect(more).toBeHidden()
+    return
+  }
+  await expect(shown).toHaveCount(5)
+  const tops = await shown.evaluateAll(all => new Set(all.map(b => Math.round(b.getBoundingClientRect().top))).size)
+  expect(tops).toBe(1)
+  await expect(nav.getByRole("button", { name: "Caixa" })).toBeVisible()
+  await more.tap()
+  await expect(more).toHaveAttribute("aria-expanded", "true")
+  await expect(shown).toHaveCount(13)
+  for (const button of await shown.all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await nav.getByRole("button", { name: "Promoções" }).tap()
+  await expect(more).toHaveText(/Promoções/)
+  await expect(shown).toHaveCount(5)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test("connection state stays readable on narrow screens", async ({ page, hasTouch }) => {
   await page.goto("/tests/browser/shell.html?state=offline")
   await expect(page.getByRole("status").getByText(hasTouch ? "Sem servidor" : "Servidor indisponível", { exact: true })).toBeVisible()
@@ -136,20 +161,29 @@ test("Back returns to the previous Gestão section, and a reload keeps the secti
   await page.goto("/tests/browser/shell.html?manager=1")
   await activate(page.getByRole("navigation", { name: "Visualização" }).getByRole("button", { name: "Gestão" }))
   const sections = page.getByRole("group", { name: "Seções da gestão" })
-  const pressed = sections.locator("[aria-pressed=true]")
-  await expect(pressed).toHaveText("Hoje")
-  await activate(sections.getByRole("button", { name: "Turnos" }))
-  await activate(sections.getByRole("button", { name: "Equipe" }))
-  await expect(pressed).toHaveText("Equipe")
+  // The fixture has its own heading above the panel.
+  const title = page.locator("main").getByRole("heading", { level: 1 }).last()
+  const back = page.getByRole("button", { name: /^Voltar para / }).filter({ visible: true })
+  await expect(title).toHaveText("Painel do gerente")
+  await expect(back).toHaveCount(0)
+  await openSection(page, "Turnos", activate)
+  await expect(title).toHaveText("Turnos")
   await page.reload()
-  await expect(pressed).toHaveText("Equipe")
+  await expect(title).toHaveText("Turnos")
+  // Phones pass through the area; a larger screen returns straight to the home page.
+  await expect(back).toHaveText(hasTouch ? "‹ Relatórios" : "‹ Gestão")
+  await activate(back)
+  await expect(title).toHaveText(hasTouch ? "Relatórios" : "Painel do gerente")
+  if (hasTouch) await activate(back)
+  await expect(sections).toBeVisible()
+  await openSection(page, "Equipe", activate)
+  await expect(title).toHaveText("Equipe")
   await page.goBack()
-  await expect(pressed).toHaveText("Turnos")
-  await page.goBack()
-  await expect(pressed).toHaveText("Hoje")
+  if (hasTouch) await page.goBack()
+  await expect(title).toHaveText("Painel do gerente")
   await page.goForward()
-  await expect(pressed).toHaveText("Turnos")
-  // Back past the first section leaves Gestão.
+  await expect(title).toHaveText(hasTouch ? "Equipe e acesso" : "Equipe")
+  // Back past the home page leaves Gestão.
   await page.goBack()
   await page.goBack()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedidos")
@@ -204,8 +238,10 @@ test("system health separates device states, links each warning and recovers", a
     : route.fulfill({ json: mode === "ok" ? health() : health({ devices: { list: [], revoked: [] }, printing: { printers: [], agents: [], failed: 0, uncertain: 0, retry: 0, pending: 0 },
       data: { ...health().data!, backups: { latest: "2026-12-22T12:00:00Z", daily: true, dailyFailed: false, overdue: false, outside: null } } }) }))
   await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=devices.manage,printers.manage,data.manage#/gestao")
-  const open = page.getByRole("button", { name: "Saúde do sistema", exact: true })
-  await activate(open)
+  // The home page already counts what needs attention.
+  await expect(page.getByRole("group", { name: "Seções da gestão" }).getByText("4 avisos").filter({ visible: true })).toHaveCount(1)
+  const open = () => openSection(page, "Saúde do sistema", activate)
+  await open()
   const summary = page.getByRole("region", { name: "Saúde do sistema" })
   const devices = page.getByRole("region", { name: "Dispositivos" })
   await expect(devices).toContainText("Ativos agora · 1")
@@ -221,8 +257,8 @@ test("system health separates device states, links each warning and recovers", a
 
   for (const [warning, section] of [["Tablet da chapa · Sem conexão", "Dispositivos"], ["Impressões com falha · 1", "Impressoras"], ["Falha na cópia diária", "Dados"]]) {
     await activate(page.getByRole("button", { name: `Abrir ${section} · ${warning}` }))
-    await expect(page.getByRole("button", { name: section, exact: true })).toHaveAttribute("aria-pressed", "true")
-    await activate(open)
+    await expect(page.getByRole("heading", { level: 1, name: section, exact: true })).toBeVisible()
+    await open()
   }
   const reload = page.getByRole("button", { name: "Atualizar painel" })
   mode = "database"
@@ -243,15 +279,16 @@ test("system health hides what the role cannot manage", async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: {} }))
   await page.route("**/api/manager/health", route => { requested++; return route.fulfill({ json: health({ devices: null, data: null }) }) })
   await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=printers.manage#/gestao")
-  await page.getByRole("button", { name: "Saúde do sistema", exact: true }).click()
+  await openSection(page, "Saúde do sistema")
   await expect(page.getByRole("region", { name: "Impressão" })).toBeVisible()
   for (const name of ["Dispositivos", "Dados e versão"]) await expect(page.getByRole("region", { name })).toHaveCount(0)
   await expect(page.getByRole("list", { name: "Avisos" }).getByRole("button")).toHaveCount(2)
   requested = 0
   await page.goto("about:blank")
   await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=reports.view,audit.view#/gestao")
-  await expect(page.getByRole("button", { name: "Registro", exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Saúde do sistema", exact: true })).toHaveCount(0)
+  const areas = page.getByRole("group", { name: "Seções da gestão" })
+  await expect(areas.getByRole("button", { name: /^(Registro|Equipe e acesso)$/ })).toBeVisible()
+  await expect(areas.getByRole("button", { name: /^(Saúde do sistema|Sistema)$/ })).toHaveCount(0)
   expect(requested).toBe(0)
 })
 
@@ -268,6 +305,9 @@ test("live operations counts orders once and links to the relevant work", async 
   await page.route("**/api/inventory/forecast", route => route.fulfill({ status: failed ? 503 : 200, json: { version: 1, coverage: 7, today: "2026-12-22", next: "2026-12-22",
     gaps: { untracked: [], withoutRecipe: [] }, items: [shortage(1, "maybe"), shortage(2, "out"), shortage(3, "next"), shortage(4, "next"), shortage(5, "coverage"), shortage(6, null, "insufficient")] } }))
   await page.goto("/tests/browser/shell.html?manager=1&operations=1#/gestao")
+  const day = page.getByRole("region", { name: "Resumo do dia" })
+  for (const text of ["3 pedidos", "1 em atraso", "1 entrega"]) await expect(day).toContainText(text)
+  await activate(day.getByRole("button", { name: "Ver o dia" }))
   const panel = page.getByRole("region", { name: "Operação agora" })
   for (const text of ["Cozinha · 3 na fila", "1 em preparo", "Em atraso · 1", "Prazo em até 5 min · 1",
     "#100", "#101", "Sem motoboy · 1", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Saúde do sistema · 4 avisos"]) {
@@ -314,7 +354,7 @@ test("Tempos separates queue, preparation and total, and explains a missing esti
   })
   await page.goto("/tests/browser/shell.html?manager=1&operations=1#/gestao")
   const press = (name: string) => { const button = page.getByRole("button", { name, exact: true }); return hasTouch ? button.tap() : button.click() }
-  await press("Tempos")
+  await openSection(page, "Tempos", target => hasTouch ? target.tap() : target.click())
   const grill = page.getByRole("group", { name: "Chapa", exact: true })
   await expect(grill).toContainText("Medição confiável")
   await expect(grill.getByRole("row", { name: "Período 4 min 6 min 11 min" })).toBeVisible()

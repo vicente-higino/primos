@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { currentMenu, publish } from "../server/menu.ts"
 import type { Group } from "../src/catalog.ts"
 import { browserTest } from "./browser.ts"
+import { openView } from "./management.ts"
 
 await browserTest(async ({ screen, button, fit }) => {
   let menu = await currentMenu()
@@ -23,7 +24,7 @@ await browserTest(async ({ screen, button, fit }) => {
   for (const [width, height, device] of [[1366, 768, "desktop"], [1024, 768, "mobile"], [390, 844, "mobile"], [844, 390, "mobile"], [320, 568, "mobile"]] as const) {
     const page = await screen(width, height, undefined, device)
     const press = (name: string) => device === "mobile" ? button(page, name).tap() : button(page, name).click()
-    await press("Cardápio")
+    await openView(page, "Cardápio", target => device === "mobile" ? target.tap() : target.click())
     await press("Grupos")
     const article = page.getByRole("article").filter({ has: button(page, "Editar grupo Carne") })
     const singles = article.getByRole("group", { name: /^1× Hambúrguer/ })

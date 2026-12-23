@@ -4,7 +4,8 @@ import { getManagement } from "./api"
 import { useHistoryState } from "./navigation"
 import type { Drawer } from "./cash"
 import type { RestaurantOrder } from "./domain"
-import { permissionList, type Access } from "./permissions"
+import ManagementHome, { AreaPage, StoreHome } from "./ManagementHome"
+import { managementAreas, openPages, openPlaces, openStoreTabs, storeLabel, type Place } from "./management"
 import { permissions, type Employee } from "./staff"
 import RolesPanel from "./RolesPanel"
 import type { ManagerData } from "./manager"
@@ -28,7 +29,7 @@ import type { CustomerSection, PromotionSection } from "./crm/context"
 import TimesPanel from "./TimesPanel"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { FilterButton, FilterGroup, PageHeading, Loading } from "./ui"
+import { PageHeading, Loading } from "./ui"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, summaryClass } from "./styles"
 import type { StockTab } from "./StockBoard"
@@ -48,9 +49,6 @@ export type ManagerProps = {
   open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockTab) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Vendas", "Turnos", "Pagamentos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Loja online", "Saúde do sistema", "Registro"] as const
-const needs = { Hoje: "reports.view", Vendas: "reports.view", Turnos: "reports.view", "Loja online": permissionList.filter(p => p.startsWith("store.")), Pagamentos: ["payments.manage", "payments.reconcile", "credit.view", "credit.manage"], Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
-
 function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: NonNullable<ManagerData["report"]> }) {
   const access = permissions(staff)
   const ready = orders.filter(order => order.status === "ready" && (!order.delivery || ["waiting", "assigned"].includes(order.delivery.state))).length
@@ -86,29 +84,27 @@ function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: 
   </div>
 }
 
-const moneyViews = [["methods", "Formas de pagamento", ["payments.manage"]], ["deposits", "Repasses", ["payments.reconcile"]], ["credit", "Fiado", ["credit.view", "credit.manage"]]] as const
-type MoneyView = typeof moneyViews[number][0]
-
-/** Settings, provider deposits and customer debts, each for those who may open it. */
-function Payments({ access, online, refresh }: { access: Access; online: boolean; refresh: number }) {
-  const allowed = moneyViews.filter(([, , needed]) => needed.some(permission => access[permission]))
-  const [chosen, setView] = useHistoryState<MoneyView>("pagamentos", allowed[0][0], (value): value is MoneyView => allowed.some(([key]) => key === value))
-  const view = allowed.some(([key]) => key === chosen) ? chosen : allowed[0][0]
-  return <>
-    {allowed.length > 1 && <FilterGroup label="Pagamentos" className="mb-4">{allowed.map(([key, label]) =>
-      <FilterButton key={key} pressed={view === key} onClick={() => { if (view !== key) setView(key) }}>{label}</FilterButton>)}</FilterGroup>}
-    {view === "methods" ? <PaymentsPanel online={online} refresh={refresh} /> : view === "deposits" ? <ReceivablesPanel refresh={refresh} /> : <CreditPanel online={online} refresh={refresh} />}
-  </>
+/** Goes before the title, like the back button of a phone screen. */
+function Back({ to, open, className = "" }: { to: string; open: () => void; className?: string }) {
+  return <Button aria-label={"Voltar para " + to} className={`order-first ${className}`} onClick={open}>‹ {to}</Button>
 }
 
 export default function ManagerPanel(props: ManagerProps) {
   const { online, clock } = useLive()
   const access = permissions(props.staff)
-  const available = pages.filter(name => [needs[name]].flat().some(permission => access[permission]))
-  // Each section is a history step, so Back returns to the previous one.
-  const [chosen, setPage] = useHistoryState("gestao", available[0] ?? "Hoje", (value): value is typeof pages[number] => available.some(name => name === value))
-  // A permission change can take the open section away while it is on screen.
-  const page = available.find(name => name === chosen) ?? available[0]
+  const available = openPages(access), places = openPlaces(access)
+  // Someone with a single section goes straight to it, as in Loja online with a single part.
+  const only = available.length === 1 ? available[0] : undefined
+  // Each place is a history step, so Back returns to the previous one. A permission change can take the open one away.
+  const [chosen, setPlace] = useHistoryState<Place>("gestao", "home", (value): value is Place => places.some(place => place === value))
+  const storeTabs = openStoreTabs(access)
+  const asked = !places.includes(chosen) || (chosen === "home" && only) ? only ?? "home" : chosen
+  const place: Place = asked === "Loja online" && storeTabs.length === 1 ? `store/${storeTabs[0]}` : asked
+  const tab = storeTabs.find(t => place === `store/${t}`), page = tab ? "Loja online" : available.find(name => name === place)
+  const area = managementAreas.find(a => page ? a.pages.includes(page) : place === `area/${a.name}`)
+  const go = (next: Place) => { if (next !== place) { setPlace(next); window.scrollTo({ top: 0 }) } }
+  // Phones reach a section through its area, larger screens straight from the home page.
+  const viaArea = !!page && !tab && !!area && available.filter(name => area.pages.includes(name)).length > 1
   const [data, setData] = useState<ManagerData>()
   const [retry, setRetry] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -128,28 +124,36 @@ export default function ManagerPanel(props: ManagerProps) {
   }, [orders, day, online, retry])
   return <div className="mx-auto max-w-[1180px] [overflow-wrap:anywhere] max-[760px]:[&_h2]:text-[1.23rem]">
     {page !== "Hoje" && props.stockAlert}
-    <PageHeading title="Painel do gerente">
-      <Button disabled={!online} onClick={() => setRetry(n => n + 1)}>Atualizar painel</Button>
+    <PageHeading title={tab ? storeLabel(tab) : page ?? area?.name ?? "Painel do gerente"}
+      className={place !== "home" && !only ? "max-[760px]:[&_h1]:order-last max-[760px]:[&_h1]:basis-full" : ""}>
+      {tab && storeTabs.length > 1 ? <Back to="Loja online" open={() => go("Loja online")} />
+        : place !== "home" && !only && <>
+          {viaArea && <Back to={area.name} className="min-[761px]:hidden" open={() => go(`area/${area.name}`)} />}
+          <Back to="Gestão" className={viaArea ? "max-[760px]:hidden" : ""} open={() => go("home")} />
+        </>}
+      <Button aria-label="Atualizar painel" disabled={!online} onClick={() => setRetry(n => n + 1)}>Atualizar</Button>
     </PageHeading>
-    <FilterGroup label="Seções da gestão" className="mb-[22px]">
-      {available.map(name => <FilterButton key={name} className="max-[540px]:min-w-0 max-[540px]:flex-auto max-[540px]:px-1 max-[540px]:text-[.86rem]" pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
-    </FilterGroup>
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && (page === "Hoje" || page === "Equipe" || page === "Funções" || page === "Dispositivos" || page === "Registro") && <Loading page>Carregando painel…</Loading>}
     {page === "Hoje" && access["reports.view"] && <>
-      <Operations {...props} refresh={retry} section={setPage} />
+      <Operations {...props} refresh={retry} section={go} />
       {props.finance && access["finance.view"] && !data?.blind && <FinanceSummary access={access} refresh={retry} open={props.finance} />}
       {props.crm && (access["customers.view"] || access["promotions.view"]) && <CrmSummary access={access} refresh={retry} open={props.crm} />}
       {data?.report && <Overview {...props} data={data.report} />}
       {data?.blind && <Notice severity="info">Vendas do dia aparecem depois que você fechar seu caixa.</Notice>}
     </>}
-    {page === "Loja online" && <Suspense fallback={<Loading page>Abrindo a loja online…</Loading>}><StorePanel access={access} refresh={retry} /></Suspense>}
-    {page === "Pagamentos" && <Payments access={access} online={online} refresh={retry} />}
+    {place === "home" && <ManagementHome access={access} go={go} data={data} orders={orders} refresh={retry} />}
+    {!page && area && <AreaPage name={area.name} access={access} go={go} />}
+    {page === "Loja online" && !tab && <StoreHome access={access} go={go} />}
+    {tab && <Suspense fallback={<Loading page>Abrindo a loja online…</Loading>}><StorePanel key={tab} tab={tab} access={access} refresh={retry} status={() => go("store/status")} /></Suspense>}
+    {page === "Formas de pagamento" && <PaymentsPanel online={online} refresh={retry} />}
+    {page === "Repasses" && <ReceivablesPanel refresh={retry} />}
+    {page === "Fiado" && <CreditPanel online={online} refresh={retry} />}
     {page === "Estações" && <StationsPanel online={online} refresh={retry} />}
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
     {page === "Integrações" && <SettingsPanel online={online} refresh={retry} />}
     {page === "Dados" && <DataPanel online={online} refresh={retry} />}
-    {page === "Saúde do sistema" && <HealthPanel refresh={retry} section={setPage} />}
+    {page === "Saúde do sistema" && <HealthPanel refresh={retry} section={go} />}
     {page === "Vendas" && <FinancePanel refresh={retry} />}
     {page === "Turnos" && <>
       {props.drawer && !props.drawer.closedAt && <details className="mb-[18px]">

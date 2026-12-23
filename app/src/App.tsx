@@ -267,14 +267,14 @@ function Workspace() {
   const access = permissions(staff)
   const cashier = access["cash.operate"] || access["cash.allShifts"]
   const views = ([
-    access["orders.view"] && { view: "orders", label: "Pedidos" },
+    access["orders.view"] && { view: "orders", label: "Pedidos", main: true },
     !terminal && access["online.view"] && !!onlineOrders?.on && { view: "online", label: "Pedidos online" },
     demo && !terminal && access["orders.view"] && { view: "ifood", label: "iFood" },
     demo && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp" },
     !access["orders.view"] && access["delivery.own"] && { view: "courier", label: "Minhas entregas" },
-    access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && { view: "kitchen", label: "Cozinha" },
-    access["orders.view"] && { view: "delivery", label: "Entregas" },
-    access["orders.view"] && cashier && { view: "cash", label: "Caixa", open: () => { setSelectedOrder(""); setAfterPay(undefined) } },
+    access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && { view: "kitchen", label: "Cozinha", main: true },
+    access["orders.view"] && { view: "delivery", label: "Entregas", main: true },
+    access["orders.view"] && cashier && { view: "cash", label: "Caixa", main: true, open: () => { setSelectedOrder(""); setAfterPay(undefined) } },
     !!menu?.canEdit && access["menu.edit"] && { view: "menu", label: "Cardápio" },
     !!menu && access["stock.manage"] && { view: "stock", label: "Estoque" },
     canOpenFinance(access) && { view: "finance", label: "Financeiro", open: () => setFinanceStart(undefined) },

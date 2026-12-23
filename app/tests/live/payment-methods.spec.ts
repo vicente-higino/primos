@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import type { PaymentSettings } from "../../src/payments"
 import { uncovered } from "./reach"
 import { menuVersion, session, signIn } from "./session"
+import { openSection, openView } from "../management"
 
 const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: typeof name === "string" })
 
@@ -40,8 +41,8 @@ test("a manager registers a voucher, machines and a fee, and every open Caixa fo
   await expect(button(receive, "Pix")).toBeVisible()
   await expect(button(receive, vale)).toHaveCount(0)
 
-  await tap(button(page, "Gestão").first())
-  await tap(button(page.getByRole("group", { name: "Seções da gestão" }), "Pagamentos"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Formas de pagamento", tap)
   const dialog = page.getByRole("dialog")
   const tab = (name: string) => tap(button(page.getByRole("group", { name: "Configurações de pagamento" }), name))
   await tab("Contas")
@@ -184,9 +185,8 @@ test("deposits are confirmed with their difference and corrected later", async (
   const shiftId = (await api("queue")).cash.id
   const orders = [await place(), await place()]
   for (const order of orders) await api("cash", { action: "pay", shiftId, orderId: order.id, method, expectedDueCents: Math.round(order.total * 100) })
-  await tap(button(page, "Gestão").first())
-  await tap(button(page.getByRole("group", { name: "Seções da gestão" }), "Pagamentos"))
-  await tap(button(page.getByRole("group", { name: "Pagamentos", exact: true }), "Repasses"))
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Repasses", tap)
   await page.getByText("Filtros", { exact: true }).click()
   await page.getByLabel("Conta", { exact: true }).selectOption(accountId)
   const list = page.getByRole("list", { name: "Recebimentos a conciliar" })
@@ -219,7 +219,7 @@ test("deposits are confirmed with their difference and corrected later", async (
   await expect(row).not.toContainText("Diferença")
   await fits(page)
   await page.screenshot({ path: info.outputPath("settled.png") })
-  await tap(button(page.getByRole("group", { name: "Seções da gestão" }), "Vendas"))
+  await openSection(page, "Vendas", tap)
   await expect(page.getByText("Repasses recebidos no período")).toBeVisible()
   await tap(button(page.getByRole("group", { name: "Recebimentos por" }), "Conta"))
   await expect(page.getByRole("region", { name: "Recebimentos por origem" })).toContainText("Banco " + info.project.name)
@@ -238,14 +238,14 @@ test("Fiado and Cortesia, from Gestão to the Caixa", async ({ page, hasTouch },
   const customer = await api("customers", { action: "save", profile: { name, phone: info.project.name === "phone" ? "21977776602" : "21977776601", addresses: [] } })
   const fiado = (await settings()).methods.find(m => m.id === "fiado")!
   if (fiado.state !== "active") await api("payments", { action: "methodState", id: "fiado", version: fiado.version, state: "active" })
-  await tap(button(page, "Gestão").first())
-  const section = (label: string) => tap(button(page.getByRole("group", { name: "Seções da gestão" }), label))
-  await section("Pagamentos")
+  await openView(page, "Gestão", tap)
+  const section = (label: string) => openSection(page, label, tap)
+  await section("Formas de pagamento")
   await tap(button(page, "Cortesia"))
   await button(page, /^(Ativar|Desativar) cortesias$/).waitFor()
   if (await button(page, "Ativar cortesias").count()) await tap(button(page, "Ativar cortesias"))
   await expect(button(page, "Desativar cortesias")).toBeVisible()
-  await tap(button(page.getByRole("group", { name: "Pagamentos", exact: true }), "Fiado"))
+  await section("Fiado")
   await tap(button(page, "Abrir conta"))
   const dialog = page.getByRole("dialog")
   await dialog.getByLabel(/^Buscar cliente/).fill(name)

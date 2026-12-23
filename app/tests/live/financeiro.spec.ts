@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { signIn } from "./session"
+import { openView } from "../management"
 
 const areas: Record<string, string[]> = { Resumo: [], "A pagar": ["Contas", "Recorrentes", "Pessoal", "Empréstimos e sócios"], "A receber": ["Contas", "Repasses", "Fiado"], Dinheiro: ["Contas financeiras", "Movimentações", "Fluxo de caixa", "Conciliação"], Compras: ["Pedidos", "Fornecedores"],
   Resultados: ["DRE", "Custos e CMV", "Rentabilidade", "Ponto de equilíbrio", "Metas", "Projeções", "Vendas"], Fechamento: ["Mês", "Relatórios", "Histórico", "Configurações"] }
@@ -12,7 +13,7 @@ test("an account, a quick expense, installments, a partial payment and the DRE",
   const headers = await signIn(page), tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click(), tag = info.project.name, dialog = page.getByRole("dialog")
   const errors: string[] = []
   page.on("pageerror", error => errors.push(error.message))
-  await tap(page.getByRole("navigation", { name: "Visualização" }).getByRole("button", { name: "Financeiro", exact: true }))
+  await openView(page, "Financeiro", tap)
   await tap(area(page, "Dinheiro"))
   await tap(page.getByRole("button", { name: "Nova conta", exact: true }))
   await dialog.getByLabel("Nome").fill("Conta corrente " + tag)
@@ -90,7 +91,7 @@ test("every section opens, fits and keeps touch targets at phone, tablet, landsc
   await signIn(page)
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click(), errors: string[] = []
   page.on("pageerror", error => errors.push(error.message))
-  await tap(page.getByRole("navigation", { name: "Visualização" }).getByRole("button", { name: "Financeiro", exact: true }))
+  await openView(page, "Financeiro", tap)
   const sizes = info.project.name === "desktop" ? [[1366, 768], [1024, 640]] : [[390, 844], [844, 390], [768, 1024]]
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })

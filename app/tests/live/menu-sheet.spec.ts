@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { strFromU8, unzipSync } from "fflate"
 import { menuVersion, signIn } from "./session"
+import { openView } from "../management"
 
 const tapWith = (hasTouch: boolean) => (target: Locator) => hasTouch ? target.tap() : target.click()
 
@@ -14,7 +15,7 @@ async function fits(page: Page, scope: Locator) {
 test("choose products, review a bulk change and publish it", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page), tap = tapWith(hasTouch)
   const button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })
-  await tap(button("Cardápio"))
+  await openView(page, "Cardápio", tap)
   const before = await menuVersion(page, headers)
   await tap(button("Selecionar"))
   const bar = page.getByRole("region", { name: "Produtos selecionados" })
@@ -51,7 +52,7 @@ test("choose products, review a bulk change and publish it", async ({ page, hasT
 test("export, edit and import the menu", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page), tap = tapWith(hasTouch)
   const button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })
-  await tap(button("Cardápio"))
+  await openView(page, "Cardápio", tap)
   await tap(button("Planilha"))
   const dialog = page.getByRole("dialog", { name: "Planilha do cardápio" })
   await fits(page, dialog)
