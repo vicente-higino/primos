@@ -350,7 +350,13 @@ export function partsFor(line: OrderLine) {
   return line.parts ?? legacyParts(line)
 }
 
-export function demand(orders: RestaurantOrder[], station?: Station) {
+/**
+ * Ingredients still to prepare: every station's, one station's, or those of a screen that shows several. Embalagem alone
+ * checks the full contents; beside other stations it adds only its own items, so nothing counts twice.
+ */
+export function demand(orders: RestaurantOrder[], shown?: Station | Station[]) {
+  const several = Array.isArray(shown) ? shown : undefined
+  const station = Array.isArray(shown) ? undefined : shown
   const totals = new Map<string, number>()
   for (const order of orders) {
     if (order.canceled || order.heldUntil) continue
@@ -359,6 +365,7 @@ export function demand(orders: RestaurantOrder[], station?: Station) {
     if (station && finished.has(station)) continue
     for (const line of order.lines) {
       for (const part of partsFor(line)) {
+        if (several && !several.includes(part.station)) continue
         if (!part.amount || (station && station !== "Packing" && part.station !== station)) continue
         // Packing checks the full contents. Production counts only unfinished work.
         if (station !== "Packing" && finished.has(part.station)) continue

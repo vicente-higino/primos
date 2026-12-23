@@ -17,7 +17,7 @@ export function connection(open: boolean, seenAt: number | null, now: number, ou
 }
 
 export type DeviceHealth = {
-  id: string; name: string; station: Station | null; terminal: Terminal | null
+  id: string; name: string; station: Station | null; otherStations?: Station[]; terminal: Terminal | null
   /** Login of a courier's phone approved for use outside. */
   outsideLogin: string | null
   state: Connection; lastSeenAt: string | null

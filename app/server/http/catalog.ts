@@ -9,6 +9,7 @@ import { ordersChanged } from "../live.ts"
 import { changeMenu, createIngredient, editIngredient, currentMenu, frequentProducts, mergeIngredient, publish, setIngredientHidden } from "../menu.ts"
 import { proposeSheet, writeSheet } from "../menuSheet.ts"
 import { changeShortcuts, menuShortcuts } from "../shortcuts.ts"
+import { screenStations } from "../../src/stations.ts"
 import { stationList } from "../stations.ts"
 import { ingredientCatalog, ingredientEntries, setIngredientAvailability, setIngredientHighlight, stockMenu } from "../stock.ts"
 import { kioskMenu } from "../terminals.ts"
@@ -172,8 +173,8 @@ export function registerCatalog(app: Api) {
     const { device, access, audit } = c.var
     const body = parse(ingredient, await readJson(c), "Ingrediente inválido.")
     if (body.action === "highlight") {
-      // A KDS screen picks only its own station's summary; kitchen roles and Cardápio may pick any station.
-      if (device.station ? device.station !== body.station : !access?.["ingredients.availability"] && !access?.["menu.edit"]) forbidden()
+      // A KDS screen picks only its own stations' summary; kitchen roles and Cardápio may pick any station.
+      if (device.station ? !screenStations(device).includes(body.station) : !access?.["ingredients.availability"] && !access?.["menu.edit"]) forbidden()
       await setIngredientHighlight(body.id, body.station, body.highlighted, audit)
     } else if (body.action === "availability") {
       if (!device.station && !access?.["ingredients.availability"]) forbidden()

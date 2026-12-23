@@ -4,6 +4,7 @@ import { inboxAccess } from "./messaging.ts"
 import { acceptsOrder } from "../../src/terminals.ts"
 import { ordersChanged } from "../live.ts"
 import { changeOrder, correctOrder, customerOrders, ordersOnDay, saveOrder, searchOrders, stationView } from "../orders.ts"
+import { screenStations } from "../../src/stations.ts"
 import { key, method, money, paidWith, point, source, station, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
@@ -124,15 +125,16 @@ export function registerOrders(app: Api, demo: boolean) {
   })
 
   app.patch("/api/orders/:id/stations/:station", async c => {
-    const { device: { station: assigned }, access, audit } = c.var
-    if (!assigned && !access?.["kitchen.advance"]) forbidden()
+    const { access, audit } = c.var
+    const assigned = screenStations(c.var.device)
+    if (!assigned.length && !access?.["kitchen.advance"]) forbidden()
     const { id, station } = parse(stationPath, c.req.param(), "Estação inválida.")
-    if (assigned && assigned !== station) forbidden()
+    if (assigned.length && !assigned.includes(station)) forbidden()
     const { status, revision } = parse(ticketUpdate, await readJson(c), "Situação do preparo inválida.")
     const result = await changeOrder(id, { station, status }, audit, revision)
     if ("error" in result) return c.json({ error: result.error }, result.statusCode)
     ordersChanged()
-    return c.json(assigned ? stationView(result.order, assigned) : !access?.["orders.view"] ? kitchenView(result.order) : result.order)
+    return c.json(assigned.length ? stationView(result.order, assigned) : !access?.["orders.view"] ? kitchenView(result.order) : result.order)
   })
 
   app.post("/api/corrections", async c => {

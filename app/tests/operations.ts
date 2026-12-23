@@ -26,7 +26,7 @@ export async function setup() {
 }
 
 /** Registers a screen, optionally dedicated, and returns its credential header. */
-export async function enroll(assignment: { station?: Station; terminal?: Terminal } = {}) {
+export async function enroll(assignment: { station?: Station; otherStations?: Station[]; terminal?: Terminal } = {}) {
   assert.ok(isolated, "Use a disposable verify_ database")
   const token = randomBytes(32).toString("base64url")
   await db.device.create({ data: { id: randomUUID(), name: "Teste", tokenHash: createHash("sha256").update(token).digest("hex"), ...assignment } })

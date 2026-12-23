@@ -3,7 +3,7 @@ import type { Prisma } from "../generated/prisma/client.ts"
 import type { MenuItem } from "../src/catalog.ts"
 import type { Station } from "../src/domain.ts"
 import { normalize } from "../src/search.ts"
-import { packingStation, type ManagedStation, type StationCommand, type StationInfo } from "../src/stations.ts"
+import { packingStation, screenStations, type ManagedStation, type StationCommand, type StationInfo } from "../src/stations.ts"
 import { db } from "./db.ts"
 import { ManagementError } from "./manager.ts"
 import { currentMenu } from "./menu.ts"
@@ -26,6 +26,14 @@ export async function activeStations(tx: Tx | typeof db = db) {
   return new Set((await stationList(tx)).filter(s => !s.archived).map(s => s.id))
 }
 
+/** Checks the stations chosen for a kitchen screen. Callers hold the ServiceState row lock, so none is archived meanwhile. */
+export async function screenAssignment(tx: Tx, chosen: Station[]) {
+  const active = await activeStations(tx)
+  const [station, ...otherStations] = new Set(chosen)
+  if (!station || !chosen.every(id => active.has(id))) return null
+  return { station, otherStations }
+}
+
 export function productStations(item: MenuItem) {
   const options = [...item.groups.flatMap(g => g.options), ...item.extras]
   return new Set([item.station, ...item.routes ?? [], ...item.parts.map(p => p.station),
@@ -36,7 +44,7 @@ export async function managedStations(tx: Tx | typeof db = db): Promise<ManagedS
   const rows = await tx.station.findMany(sorted)
   const { items } = await currentMenu(tx)
   const uses = items.filter(item => item.availability !== "archived").map(item => ({ name: item.name, stations: productStations(item) }))
-  const devices = await tx.device.findMany({ where: { station: { not: null } }, select: { name: true, station: true }, orderBy: { name: "asc" } })
+  const devices = await tx.device.findMany({ where: { station: { not: null } }, select: { name: true, station: true, otherStations: true }, orderBy: { name: "asc" } })
   const printers = await tx.printer.findMany({ where: { enabled: true }, select: { name: true, stations: true }, orderBy: { id: "asc" } })
   // A ready order can still be edited back into preparation, so it counts until it is handed over.
   const open = await tx.order.findMany({ where: { canceledAt: null, status: { not: "completed" } },
@@ -44,7 +52,7 @@ export async function managedStations(tx: Tx | typeof db = db): Promise<ManagedS
   const orders = open.map(o => new Set([...o.lines.flatMap(l => l.stations), ...o.stationTasks.map(t => t.station)]))
   return rows.map(({ id, name, version, archivedAt }) => ({ id, name, version, archived: archivedAt !== null,
     products: uses.filter(p => p.stations.has(id)).map(p => p.name),
-    screens: devices.filter(d => d.station === id).map(d => d.name),
+    screens: devices.filter(d => screenStations(d).includes(id)).map(d => d.name),
     printers: printers.filter(p => p.stations.includes(id)).map(p => p.name),
     orders: orders.filter(o => o.has(id)).length }))
 }

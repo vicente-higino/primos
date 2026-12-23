@@ -21,14 +21,16 @@ export function useIngredientList(online: boolean, stockVersion?: number) {
 
 export type IngredientList = ReturnType<typeof useIngredientList>
 
-/** Ingredients a kitchen view works with: a station's recipe ingredients, or every one a product uses. */
-export function relevantTo(entry: IngredientEntry, station?: Station) {
-  return !entry.hidden && (station ? entry.stations.includes(station) : entry.products.length > 0)
+const uses = (list: Station[], shown: Station | Station[]) => [shown].flat().some(station => list.includes(station))
+
+/** Ingredients a kitchen view works with: the recipe ingredients of its stations, or every one a product uses. */
+export function relevantTo(entry: IngredientEntry, shown?: Station | Station[]) {
+  return !entry.hidden && (shown ? uses(entry.stations, shown) : entry.products.length > 0)
 }
 
 export const amountText = (amount: number, unit: string) => (Math.round(amount * 1000) / 1000) + (unit === "un" ? "" : " " + unit)
 
-/** Demand keys a station shows in its summary and tickets. Without a station, any station's. */
-export function pinnedFor(list: IngredientEntry[] | null, station?: Station) {
-  return new Set((list ?? []).filter(entry => !entry.hidden && (station ? entry.highlight.includes(station) : entry.highlight.length > 0)).map(demandKey))
+/** Demand keys the given stations show in their summary and tickets. Without a station, any station's. */
+export function pinnedFor(list: IngredientEntry[] | null, shown?: Station | Station[]) {
+  return new Set((list ?? []).filter(entry => !entry.hidden && (shown ? uses(entry.highlight, shown) : entry.highlight.length > 0)).map(demandKey))
 }

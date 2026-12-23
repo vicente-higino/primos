@@ -9,7 +9,7 @@ import type { Terminal } from "../../src/terminals.ts"
 export type Env = {
   Bindings: HttpBindings
   Variables: {
-    device: { id: string; station: Station | null; terminal: Terminal | null; outside: string | null; outsideLogin: string | null }
+    device: { id: string; station: Station | null; otherStations: Station[]; terminal: Terminal | null; outside: string | null; outsideLogin: string | null }
     staff: Awaited<ReturnType<typeof employee>>
     access: Access | null
     sessionHash: string

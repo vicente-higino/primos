@@ -93,7 +93,7 @@ function App() {
 }
 
 function Workspace() {
-  const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load, programs, onlineOrders,
+  const { orders, station: assigned, otherStations, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load, programs, onlineOrders,
     connection, online, error: apiError, setError: setApiError, clock, demo, version, retry } = useLive()
   const { methodsFor, plansFor } = usePayments()
   const [sale, updateSale] = useReducer(saleReducer, blankSale)
@@ -237,7 +237,7 @@ function Workspace() {
   const door = orderType === "Delivery"
   const quoted = useQuote(asksPrice && !missingChoice ? { source, orderType, method: (door ? delivery.paid ?? (delivery.collection === "prepaid" ? null : delivery.collection) : payMethod) || null,
     areaId: door ? delivery.areaId ?? null : null, feeCents: door ? cents(delivery.fee) ?? 0 : 0, customerId: profile?.id ?? null, newCustomer: door && !profile && remember.on && phoneMatch === null && !!customer.trim(), lines: quoteLines(draft), asked: benefits } : null, online)
-  if (assigned) return <KitchenDisplay notices={updates()} station={assigned} orders={orders} stockVersion={menu?.stockVersion} />
+  if (assigned) return <KitchenDisplay notices={updates()} screen={{ station: assigned, otherStations }} orders={orders} stockVersion={menu?.stockVersion} />
 
   async function advanceOrder(id: string) {
     const current = orders.find((order) => order.id === id)

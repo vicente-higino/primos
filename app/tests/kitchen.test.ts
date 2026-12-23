@@ -46,6 +46,17 @@ test("finished prep unlocks packing without double counting ingredients", () => 
   assert.deepEqual(demand([{ ...order, status: "ready" }]), [])
 })
 
+test("a screen with several stations counts only their open work, once", () => {
+  const mixed: RestaurantOrder = { ...order, lines: [...order.lines,
+    { id: "2", name: "Batata", quantity: 1, stations: ["Fryer", "Packing"], parts: [{ name: "Batata", station: "Fryer", unit: "g", amount: 100 }] },
+    { id: "3", name: "Suco", quantity: 1, stations: ["Drinks", "Packing"], parts: [{ name: "Limão", station: "Drinks", unit: "g", amount: 50 }] }],
+    stationTasks: ["Grill", "Fryer", "Drinks", "Packing"].map(station => ({ station, status: "pending" as const })) }
+  assert.deepEqual(demand([mixed], ["Grill", "Fryer"]), [["Hambúrguer (un)", 4], ["Batata (g)", 100]])
+  assert.deepEqual(demand([mixed], ["Grill", "Packing"]), [["Hambúrguer (un)", 4]])
+  const grilled = { ...mixed, stationTasks: mixed.stationTasks.map(t => t.station === "Grill" ? { ...t, status: "ready" as const } : t) }
+  assert.deepEqual(demand([grilled], ["Grill", "Fryer"]), [["Batata (g)", 100]])
+})
+
 test("packing joins only to gather stations or for its own items", () => {
   type Line = Pick<OrderLine, "stations" | "parts">
   const burger: Line = order.lines[0]

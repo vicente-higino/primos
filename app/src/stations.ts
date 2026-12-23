@@ -5,6 +5,14 @@ export type StationInfo = { id: Station; name: string; archived: boolean }
 /** Gathers finished orders. It can be renamed, always comes last and is never archived. */
 export const packingStation: Station = "Packing"
 
+/** A kitchen screen's first station and any others it also shows. */
+export type ScreenStations = { station: Station | null; otherStations?: Station[] }
+
+/** Every station a dedicated kitchen screen shows and may change. Empty for any other screen. */
+export function screenStations({ station, otherStations = [] }: ScreenStations): Station[] {
+  return station ? [station, ...otherStations] : []
+}
+
 /** Seeded by the migration. The server's list replaces it as soon as a screen connects. */
 export const defaultStations: StationInfo[] = [
   ["Grill", "Chapa"], ["Fryer", "Fritura"], ["Drinks", "Bebidas"],

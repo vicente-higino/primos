@@ -4,7 +4,8 @@ import { permissions } from "../../src/staff.ts"
 import { changePassword, checkAccount, courierOnly, employee, renewSession, requestOutside, signIn, signOut } from "../access.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
-import { activeStations, stationNames } from "../stations.ts"
+import { screenStations } from "../../src/stations.ts"
+import { screenAssignment, stationNames } from "../stations.ts"
 import { touch } from "../presence.ts"
 import { terminalAllows } from "../terminals.ts"
 import { createFirstManager, needsManager } from "../manager.ts"
@@ -95,7 +96,7 @@ export function registerAccess(app: Api) {
     const authorization = c.req.header("authorization") ?? ""
     const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : ""
     const device = token && await db.device.findUnique({
-      where: { tokenHash: hashToken(token).toString("hex") }, select: { id: true, station: true, terminal: true, outside: true, outsideLogin: true },
+      where: { tokenHash: hashToken(token).toString("hex") }, select: { id: true, station: true, otherStations: true, terminal: true, outside: true, outsideLogin: true },
     })
     if (!device) return c.json({ error: "Dispositivo não registrado" }, 401)
     c.set("device", device)
@@ -117,6 +118,7 @@ export function registerAccess(app: Api) {
 
   app.use("/api/*", async (c, next) => {
     const { id, station, terminal } = c.var.device
+    const stations = screenStations(c.var.device)
     const token = c.req.header("x-staff-session") ?? ""
     const needsStaff = !station && terminal !== "Kiosk"
     const staff = needsStaff ? await employee(id, token) : null
@@ -130,8 +132,8 @@ export function registerAccess(app: Api) {
     // KDS screens may also mark ingredients Esgotado; the route refuses edits without a staff login.
     if (station && !(method === "GET" && ["/api/events", "/api/queue", "/api/orders", "/api/ingredients"].includes(path))
       && !(method === "POST" && path === "/api/ingredients")
-      && !(method === "PATCH" && /^\/api\/orders\/[^/]+\/stations\/[^/]+$/.test(path) && path.endsWith("/" + station)))
-      throw new InputError("Esta tela só pode atualizar a própria estação.", 403)
+      && !(method === "PATCH" && /^\/api\/orders\/[^/]+\/stations\/[^/]+$/.test(path) && stations.some(own => path.endsWith("/" + own))))
+      throw new InputError("Esta tela só pode atualizar as próprias estações.", 403)
     c.set("staff", staff)
     c.set("sessionHash", hashToken(token).toString("hex"))
     c.set("access", staff && permissions(staff))
@@ -162,7 +164,7 @@ export function registerAccess(app: Api) {
 
   app.post("/api/device/dedicate", async c => {
     const { actor, deviceId } = operator(c, "devices.manage", true)
-    const { deviceName, assignment } = parse(dedicatedInput, await readJson(c))
+    const { deviceName, assignment, otherStations } = parse(dedicatedInput, await readJson(c))
     const token = randomBytes(32).toString("base64url")
     const target = terminals.find(t => t === assignment)
     const station = target ? null : assignment
@@ -173,13 +175,15 @@ export function registerAccess(app: Api) {
         staff: { enabled: true, role: { OR: [{ system: true }, { permissions: { has: "devices.manage" } }] } },
       } })
       if (!valid) forbidden()
-      if (station && !(await activeStations(tx)).has(station)) throw new InputError("Estação arquivada ou inexistente. Escolha outra.")
+      const kitchen = station ? await screenAssignment(tx, [station, ...otherStations]) : null
+      if (station && !kitchen) throw new InputError("Estação arquivada ou inexistente. Escolha outra.")
       await tx.device.update({ where: { id: deviceId }, data: {
-        name: deviceName, terminal: target ?? null, station, tokenHash: hashToken(token).toString("hex"),
+        name: deviceName, terminal: target ?? null, station: null, otherStations: [], ...kitchen, tokenHash: hashToken(token).toString("hex"),
       } })
       await tx.staffSession.deleteMany({ where: { deviceId } })
+      const names = await stationNames(tx)
       await tx.managementEvent.create({ data: { actor, deviceId, action: "Tela dedicada", target: deviceName,
-        detail: station ? (await stationNames(tx))(station) : assignment } })
+        detail: kitchen ? screenStations(kitchen).map(names).join(" + ") : assignment } })
     })
     ordersChanged()
     return c.json({ token })

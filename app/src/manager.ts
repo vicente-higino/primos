@@ -16,6 +16,7 @@ export type ManagementCommand =
   | { action: "revokeSession"; id: number }
   | { action: "revokeDevice"; id: string }
   | { action: "rename"; id: string; name: string }
+  | { action: "stations"; id: string; stations: Station[] }
   | { action: "approveOutside"; id: string; login: string }
   | { action: "createRole"; name: string; permissions: Permission[] }
   | { action: "updateRole"; id: number; version: number; name: string; permissions: Permission[] }
@@ -36,7 +37,7 @@ export type ManagerData = {
   couriers: { id: number; name: string }[] | null
   roles: RoleSummary[] | null
   devices: {
-    id: string; name: string; station: Station | null; terminal: Terminal | null; createdAt: string; current: boolean
+    id: string; name: string; station: Station | null; otherStations?: Station[]; terminal: Terminal | null; createdAt: string; current: boolean
     /** A courier's phone that asked to be used outside the restaurant, and for whom. */
     outside: "pending" | "approved" | null; outsideLogin: string | null
     logins: { id: number; login: string; expiresAt: string; current: boolean }[]

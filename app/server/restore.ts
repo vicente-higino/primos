@@ -13,6 +13,7 @@ import { ensureMenu } from "./menu.ts"
 import { sendOutside } from "./outside.ts"
 import { appDirectory } from "./paths.ts"
 import { adoptSettings, keepSettings } from "./settings.ts"
+import { screenStations } from "../src/stations.ts"
 import { activeStations } from "./stations.ts"
 import { keepWithdrawals, withdrawals } from "./crm/privacy.ts"
 import { doors, keepClosed } from "./store/personal.ts"
@@ -150,9 +151,12 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
     try {
       if (includedMigrations().some(migration => !copy.migrations.includes(migration))) await migrate()
       await db.$transaction(async tx => {
-        // A screen dedicated to a station the copy does not have, or has archived, is set up again.
+        // A kitchen screen keeps the stations the copy has in use. Without any of them it is set up again.
         const stations = await activeStations(tx)
-        await tx.device.createMany({ data: devices.filter(d => !d.station || stations.has(d.station)) })
+        await tx.device.createMany({ data: devices.flatMap(d => {
+          const [station = null, ...otherStations] = screenStations(d).filter(id => stations.has(id))
+          return d.station && !station ? [] : [{ ...d, station, otherStations }]
+        }) })
         for (const { id, name, tokenHash, codeHash, codeExpiresAt } of agents)
           await tx.printAgent.updateMany({ where: { id, name }, data: { tokenHash, codeHash, codeExpiresAt } })
         if (existsSync(keyBeside(file))) await adoptSettings(tx, readFileSync(keyBeside(file)))

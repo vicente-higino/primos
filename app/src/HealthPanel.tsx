@@ -39,8 +39,8 @@ function Panel({ title, action, children }: { title: string; action?: ReactNode;
 const seen = (at: string | null) => at ? "Última comunicação em " + when(at) : "Sem comunicação registrada"
 
 function Devices({ devices, open }: { devices: NonNullable<HealthView["devices"]>; open: () => void }) {
-  const { stationName } = useStations()
-  const kind = (device: DeviceHealth) => device.station ? "KDS · " + stationName(device.station)
+  const { screenName } = useStations()
+  const kind = (device: DeviceHealth) => device.station ? "KDS · " + screenName(device)
     : device.terminal ? terminalLabels[device.terminal] : device.outsideLogin ? "Motoboy · " + device.outsideLogin : "Painel geral"
   const row = (device: DeviceHealth) => <Row key={device.id} title={device.name}
     detail={<>{kind(device)}{device.signedOut && " · Sem login"}<br />{seen(device.lastSeenAt)}</>}

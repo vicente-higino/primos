@@ -15,4 +15,6 @@ export const passwordInput = z.object({ secret: z.string().max(128), password: z
 export const dedicatedInput = z.object({
   deviceName: z.string().trim().min(1).max(60),
   assignment: z.union([z.enum(terminals), station]),
+  /** A kitchen screen may show more stations than the one in `assignment`. */
+  otherStations: z.array(station).max(24).default([]),
 })

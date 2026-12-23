@@ -23,7 +23,7 @@ async function devices(now: number): Promise<HealthView["devices"]> {
   const [rows, events] = await Promise.all([
     // A phone still waiting for approval is not one of the restaurant's screens.
     db.device.findMany({ where: { OR: [{ outside: null }, { outside: "approved" }] }, orderBy: { name: "asc" },
-      select: { id: true, name: true, station: true, terminal: true, outside: true, outsideLogin: true, lastSeenAt: true,
+      select: { id: true, name: true, station: true, otherStations: true, terminal: true, outside: true, outsideLogin: true, lastSeenAt: true,
         logins: { where: { expiresAt: { gt: new Date(now) } }, take: 1, select: { id: true } } } }),
     // Revoking deletes the registration. Its audit entry is what remains.
     db.managementEvent.findMany({ where: { action: "Tela revogada" }, orderBy: { id: "desc" }, take: 10,
@@ -31,9 +31,9 @@ async function devices(now: number): Promise<HealthView["devices"]> {
   ])
   const open = openScreens()
   return {
-    list: rows.map(({ id, name, station, terminal, outside, outsideLogin, lastSeenAt, logins }) => {
+    list: rows.map(({ id, name, station, otherStations, terminal, outside, outsideLogin, lastSeenAt, logins }) => {
       const seenAt = lastSeen(id, lastSeenAt)
-      return { id, name, station, terminal, outsideLogin, lastSeenAt: iso(seenAt),
+      return { id, name, station, otherStations, terminal, outsideLogin, lastSeenAt: iso(seenAt),
         state: connection(open.has(id), seenAt, now, !!outside), signedOut: !station && terminal !== "Kiosk" && !logins.length }
     }),
     revoked: events.map(({ target, detail, createdAt }) => ({ id: detail, name: target, at: createdAt.toISOString() })),

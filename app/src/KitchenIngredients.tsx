@@ -15,8 +15,8 @@ import { ChoiceGroup, FilterButton, FilterGroup, Modal, Loading, Empty } from ".
 
 type Props = {
   orders: RestaurantOrder[]
-  /** Without one (Cozinha · Todas): every station's picks, no summary checkboxes. */
-  station?: Station
+  /** Without one (Cozinha · Todas): every station's picks, no summary checkboxes. A screen with several lets each be chosen in the dialog. */
+  station?: Station | Station[]
   online: boolean
   /** From useIngredientList, shared with the tickets. */
   ingredients: IngredientList
@@ -62,9 +62,13 @@ export default function KitchenIngredients(props: Props) {
   </section>
 }
 
-/** Queue totals, summary picks and Disponível / Esgotado for one station, in one list. */
-function IngredientsDialog({ orders, station, online, ingredients: { list, setList }, canEdit, close }: Props & { close: () => void }) {
+/** Queue totals, summary picks and Disponível / Esgotado for the stations shown, in one list. */
+function IngredientsDialog({ orders, station: shown, online, ingredients: { list, setList }, canEdit, close }: Props & { close: () => void }) {
   const { stationName } = useStations()
+  const several = Array.isArray(shown) ? shown : undefined
+  const [chosen, choose] = useState<Station>()
+  const single = several ? chosen && several.includes(chosen) ? chosen : undefined : shown as Station | undefined
+  const station = single ?? several
   const [search, setSearch] = useState("")
   const [busy, setBusy] = useState<number | null>(null)
   const [failure, setFailure] = useState<{ id: number; message: string } | null>(null)
@@ -87,7 +91,7 @@ function IngredientsDialog({ orders, station, online, ingredients: { list, setLi
   const [view, setView] = useState<View>(queue.length ? "queue" : "all")
   const showing = view === "queue" ? queue : view === "out" ? out : all
   const results = showing.filter(item => normalize(item.label).includes(normalize(search.trim())))
-  const canPick = canEdit && !!station && !!list
+  const canPick = canEdit && !!single && !!list
   const estimated = orders.some(order => order.lines.some(line => !line.parts))
   const counts: [View, string, number][] = [["queue", "Na fila", queue.length], ["all", "Todos", all.length], ["out", "Em falta", out.length]]
 
@@ -104,10 +108,14 @@ function IngredientsDialog({ orders, station, online, ingredients: { list, setLi
   return <Modal variant="panel" aria-labelledby="kitchen-ingredients-title" onCancel={close}
     className="h-[min(820px,var(--visible-height,100dvh))] max-h-[var(--visible-height,100dvh)] w-[min(720px,100vw)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden open:grid">
     <header className={`${bar} border-b`}>
-      <Typography variant="h2" id="kitchen-ingredients-title">Ingredientes · {station ? stationName(station) : "Todas"}</Typography>
+      <Typography variant="h2" id="kitchen-ingredients-title">Ingredientes · {single ? stationName(single) : several ? several.map(stationName).join(" + ") : "Todas"}</Typography>
       <Button type="button" className="min-h-12" onClick={close}>Fechar</Button>
     </header>
     <div className="grid gap-3 px-4 pt-3">
+      {several && <FilterGroup label="Estação">
+        {[undefined, ...several].map(id => <FilterButton key={id ?? "all"} pressed={single === id} className="min-h-12 flex-auto"
+          onClick={() => { choose(id); if (list) setTop(pinnedFor(list, id ?? several)) }}>{id ? stationName(id) : "Todas"}</FilterButton>)}
+      </FilterGroup>}
       <FilterGroup label="Mostrar ingredientes">
         {counts.map(([key, label, count]) => <FilterButton key={key} pressed={view === key} count={count} className="min-h-12 flex-auto"
           onClick={() => { setView(key); if (list) setTop(pinnedFor(list, station)) }}>{label}</FilterButton>)}
@@ -117,12 +125,12 @@ function IngredientsDialog({ orders, station, online, ingredients: { list, setLi
     </div>
     <ul className="m-0 list-none overflow-y-auto px-4 py-2" aria-label="Ingredientes">
       {results.map(({ key, label, amount, entry }) => {
-        const highlighted = !!entry && !!station && entry.highlight.includes(station)
+        const highlighted = !!entry && !!single && entry.highlight.includes(single)
         const shown = busy === entry?.id ? (entry.available ? "soldOut" : "active") : entry?.available === false ? "soldOut" : "active"
         return <li key={key} className={`grid items-center gap-x-3 gap-y-1 border-0 border-b border-solid border-rule py-2 [overflow-wrap:anywhere] ${canPick ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto]"} ${canEdit && entry ? canPick ? "min-[620px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(200px,240px)]" : "min-[620px]:grid-cols-[minmax(0,1fr)_auto_minmax(200px,240px)]" : ""}`}>
           {canPick && (entry ? <Checkbox color="success" checked={highlighted} disabled={!online || busy !== null}
             slotProps={{ input: { "aria-label": "Mostrar " + label + " no resumo da fila" } }}
-            onChange={event => void send(entry, { action: "highlight", id: entry.id, station: station!, highlighted: event.target.checked })} />
+            onChange={event => void send(entry, { action: "highlight", id: entry.id, station: single!, highlighted: event.target.checked })} />
             : <span className="w-[42px]" />)}
           <span className="font-semibold">{label}
             {!canEdit && entry?.available === false && <small className="block font-semibold text-danger">Em falta</small>}

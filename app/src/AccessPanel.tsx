@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react"
 import DedicatedButton from "./DedicatedButton"
 import { changeAccess } from "./api"
 import type { ManagementCommand, ManagerData, RoleSummary } from "./manager"
+import StationChoices from "./StationChoices"
 import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -100,18 +101,19 @@ function Confirmation({ prompt, online, refresh, close, roles, accounts, courier
       </div>}
       {command.action === "rename" && <Field label="Nome da tela" required value={command.name} input={{ maxLength: 60 }}
         onChange={e => setCommand({ ...command, name: e.target.value })} />}
+      {command.action === "stations" && <StationChoices value={command.stations} disabled={busy} change={stations => setCommand({ ...command, stations })} />}
       {!online && <p role="alert">Aguarde a reconexão para salvar.</p>}
       {error && <p role="alert" className="text-danger">{error}</p>}
       <div className={footer}>
         <Button type="button" disabled={busy} onClick={close}>Cancelar</Button>
-        <Button type="submit" variant="contained" color="primary" disabled={busy || sameRole || !online}>{busy ? "Salvando…" : "Confirmar"}</Button>
+        <Button type="submit" variant="contained" color="primary" disabled={busy || sameRole || !online || (command.action === "stations" && !command.stations.length)}>{busy ? "Salvando…" : "Confirmar"}</Button>
       </div>
     </form>}
   </Modal>
 }
 
 export default function AccessPanel({ page, data, login, online, refresh }: Props) {
-  const { stationName } = useStations()
+  const { screenName, shownOn } = useStations()
   const [prompt, ask] = useState<Prompt>()
   const [search, setSearch] = useState("")
   const matches = (value: string) => normalize(value).includes(normalize(search))
@@ -119,7 +121,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
   const roles = data.roles ?? []
   const defaultRole = roles.find(role => !role.archived && !role.system)?.id ?? roles[0]?.id ?? 0
   const devices = (data.devices ?? []).filter(device => matches([device.name, device.id,
-    device.station ? stationName(device.station) : device.terminal ? terminalLabels[device.terminal] : "Painel geral",
+    device.station ? screenName(device) : device.terminal ? terminalLabels[device.terminal] : "Painel geral",
     device.outsideLogin ?? "", ...device.logins.map(session => session.login)].join(" ")))
   const events = (data.events ?? []).filter(event => matches([event.action, event.target, event.detail, event.actor].join(" ")))
   const labels = { Equipe: "Buscar funcionário ou função", Dispositivos: "Buscar tela ou usuário", Registro: "Buscar alteração" }
@@ -186,11 +188,13 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         {devices.filter(device => device.outside !== "pending").map(device => <div key={device.id} className="border-0 border-t border-solid border-rule py-3.5">
           <div className={managementRow}>
             <div><b>{device.name}{device.current && " · Esta tela"}</b>
-              <small>{device.station ? "KDS · " + stationName(device.station) : device.terminal ? terminalLabels[device.terminal] : device.outside ? "Motoboy · " + device.outsideLogin : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
+              <small>{device.station ? "KDS · " + screenName(device) : device.terminal ? terminalLabels[device.terminal] : device.outside ? "Motoboy · " + device.outsideLogin : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
             </div>
             <div className={rowActions}>
               <Button onClick={() => ask({ title: "Renomear dispositivo", description: "",
                 command: { action: "rename", id: device.id, name: device.name } })}>Renomear</Button>
+              {device.station && <Button onClick={() => ask({ title: "Estações de " + device.name, description: "",
+                command: { action: "stations", id: device.id, stations: shownOn(device) } })}>Alterar estações</Button>}
               {!device.current && <Button color="error" className="ms-2 max-[760px]:ms-0 max-[760px]:mt-1.5" onClick={() => ask({ title: "Revogar " + device.name + "?", description: "A função dedicada será removida e todas as sessões serão encerradas. Um novo login poderá registrar a tela novamente.",
                 command: { action: "revokeDevice", id: device.id } })}>Revogar tela</Button>}
             </div>

@@ -1,6 +1,7 @@
 import { onlineSummary } from "../store/inbox.ts"
 import type { RestaurantOrder } from "../../src/domain.ts"
 import { kitchenLines } from "../../src/kitchen.ts"
+import { screenStations } from "../../src/stations.ts"
 import { kitchenLoad } from "../load.ts"
 import { deliveryPlan } from "../areas.ts"
 import { drawer } from "../cash.ts"
@@ -24,14 +25,15 @@ export function courierView(order: RestaurantOrder): RestaurantOrder {
 
 export function registerQueue(app: Api) {
   app.on("GET", ["/api/orders", "/api/queue"], async c => {
-    const { device: { station: assigned, terminal }, staff, access } = c.var
+    const { device: { station: assigned, otherStations, terminal }, staff, access } = c.var
+    const kitchen = screenStations(c.var.device)
     const stockVersion = (await db.serviceState.findUniqueOrThrow({where:{id:1}})).stockVersion
     if (terminal === "Kiosk") {
       const { version } = await db.menuRevision.findFirstOrThrow({ orderBy: { version: "desc" }, select: { version: true } })
       return c.json({ terminal, version, stockVersion })
     }
     const visible = assigned || access?.["orders.view"] || access?.["kitchen.view"] || access?.["delivery.own"]
-    const rows = !visible ? [] : assigned ? await stationQueue(assigned) : await listOrders(terminal === "Delivery")
+    const rows = !visible ? [] : assigned ? await stationQueue(...kitchen) : await listOrders(terminal === "Delivery")
     // Courier screen: only this courier's open deliveries, without order history, receipts or other customers.
     const own = staff && !access?.["orders.view"] && access?.["delivery.own"]
       ? await db.courier.findUnique({ where: { login: staff.login } }) : null
@@ -49,7 +51,7 @@ export function registerQueue(app: Api) {
         login: access["delivery.couriers"] ? login : undefined })) : []
     const changes = !visible || (!access?.["orders.view"] && access?.["delivery.own"]) ? [] : await db.orderCorrection.findMany({
       where: { action: { in: ["cancel", "edit"] }, createdAt: { gt: new Date(Date.now() - 300000) },
-        order: assigned ? { heldUntil: null, stationTasks: { some: { station: assigned } } } : terminal === "Delivery" ? { delivery: { isNot: null } } : {} },
+        order: assigned ? { heldUntil: null, stationTasks: { some: { station: { in: kitchen } } } } : terminal === "Delivery" ? { delivery: { isNot: null } } : {} },
       select: { action: true, order: { select: { number: true, orderType: true } } },
       orderBy: { id: "desc" }, take: 12,
     })
@@ -68,6 +70,6 @@ export function registerQueue(app: Api) {
     // Whether orders have anything to ask about offers or balances. While both are off nothing changes in Novo pedido.
     const programs = !assigned && access?.["orders.create"] ? await programsOn() : undefined
     // The courier screen keeps unsent steps apart by registration. This id opens nothing.
-    return c.json({ device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, stations: await stationList(), station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load, programs })
+    return c.json({ device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, stations: await stationList(), station: assigned, otherStations, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load, programs })
   })
 }

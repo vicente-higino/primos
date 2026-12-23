@@ -17,7 +17,7 @@ import { orderTypes, sources } from "../../src/analysis.ts"
 import { timesReport } from "../times.ts"
 import { dayParts, periods, weekParts } from "../../src/times.ts"
 import { restoreDemoOrders } from "../orders.ts"
-import { cursor, key, version } from "./common.ts"
+import { cursor, key, station, version } from "./common.ts"
 import { operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
 
 const login = z.string()
@@ -41,6 +41,7 @@ const management = z.discriminatedUnion("action", [
   z.object({ action: z.literal("revokeDevice"), id: z.string() }),
   z.object({ action: z.literal("approveOutside"), id: z.string(), login: z.string().max(32) }),
   z.object({ action: z.literal("rename"), id: z.string(), name: z.string() }),
+  z.object({ action: z.literal("stations"), id: z.string(), stations: z.array(station).min(1).max(24) }),
 ])
 const pinInput = z.object({ secret: z.string().max(128), pin: z.string().regex(/^\d{4,8}$/) })
 const query = z.object({

@@ -4,6 +4,9 @@ import type { ManagerData } from "../src/manager.ts"
 import { catalog, isCourierRole, isPermission, permissionList, resolvePermissions, type Access, type Permission } from "../src/permissions.ts"
 import { encode } from "./access.ts"
 import { db } from "./db.ts"
+import type { Station } from "../src/domain.ts"
+import { screenStations, type ScreenStations } from "../src/stations.ts"
+import { screenAssignment, stationNames } from "./stations.ts"
 import { paymentConfig } from "./payments/config.ts"
 
 export class ManagementError extends Error {}
@@ -48,7 +51,7 @@ export async function managerData(operator: Operator, access: Access, blind = fa
       select: { id: true, name: true, permissions: true, system: true, archivedAt: true, version: true, _count: { select: { staff: true } } } }) : null,
     access["devices.manage"] ? db.device.findMany({
       orderBy: { createdAt: "desc" },
-      select: { id: true, name: true, station: true, terminal: true, createdAt: true, outside: true, outsideLogin: true,
+      select: { id: true, name: true, station: true, otherStations: true, terminal: true, createdAt: true, outside: true, outsideLogin: true,
         logins: { where: { expiresAt: { gt: new Date() } }, orderBy: { id: "desc" },
           select: { id: true, login: true, expiresAt: true, hash: true } } },
     }) : null,
@@ -110,7 +113,7 @@ export async function createFirstManager(login: string, password: string) {
 }
 
 const accountActions = new Set(["add", "reset", "disable", "role", "clearPin"])
-const deviceActions = new Set(["revokeSession", "revokeDevice", "rename", "approveOutside"])
+const deviceActions = new Set(["revokeSession", "revokeDevice", "rename", "stations", "approveOutside"])
 const roleActions = new Set(["createRole", "updateRole", "archiveRole", "deleteRole"])
 
 // The server CLI also uses this transaction. The HTTP handler always supplies a verified operator.
@@ -239,6 +242,18 @@ export async function manage(body: Record<string, unknown>, operator: Operator |
       const { count } = await tx.device.updateMany({ where: { id, outside: "pending", outsideLogin: typeof login === "string" ? login : "" }, data: { outside: "approved" } })
       if (!count) throw new ManagementError("Este pedido mudou. Atualize o painel.")
       return log("Acesso de fora aprovado", String(login), id)
+    }
+    if (action === "stations" && typeof id === "string") {
+      await tx.$queryRaw`SELECT id FROM "ServiceState" WHERE id = 1 FOR UPDATE`
+      const device = await tx.device.findUnique({ where: { id }, select: { name: true, station: true, otherStations: true } })
+      // Only a screen already dedicated to the kitchen. Any other keeps its login and is set up again.
+      if (!device?.station) throw new ManagementError("Esta tela não é mais da cozinha. Atualize o painel.")
+      const kitchen = await screenAssignment(tx, body.stations as Station[])
+      if (!kitchen) throw new ManagementError("Estação arquivada ou inexistente. Confira a lista.")
+      await tx.device.update({ where: { id }, data: kitchen })
+      const names = await stationNames(tx)
+      const list = (screen: ScreenStations) => screenStations(screen).map(names).join(" + ")
+      return log("Estações da tela alteradas", device.name, list(device) + " → " + list(kitchen))
     }
     if ((action === "revokeDevice" || action === "rename") && typeof id === "string") {
       const device = await tx.device.findUnique({ where: { id }, select: { name: true } })

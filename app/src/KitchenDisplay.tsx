@@ -10,6 +10,7 @@ import { updateStationTask } from "./api"
 import type { RestaurantOrder, Station } from "./domain"
 import { deadlineCounts, elapsedMinutes, timeUntil, urgencyLevel } from "./ticketLabels"
 import { useStations } from "./useStations"
+import type { ScreenStations } from "./stations"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Connection, Notice } from "./Shell"
@@ -17,9 +18,11 @@ import { useLive } from "./live"
 import { Empty, Summary } from "./ui"
 import { card } from "./styles"
 
-export function Ticket({ order, station, clock, online, supervisor, readOnly = false, pinned }: {
+export function Ticket({ order, station, clock, online, supervisor, named = supervisor, readOnly = false, pinned }: {
   station: Station; clock: number; online: boolean
   order: RestaurantOrder; supervisor?: boolean; readOnly?: boolean
+  /** Shows the station's name, where tickets of several stations share the screen. */
+  named?: boolean
   /** Ingredients this station checked for its queue summary; their totals show on each line. */
   pinned?: Set<string>
 }) {
@@ -71,7 +74,7 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
   const timeColor = urgency === "late" ? "text-danger" : urgency === "warning" ? "text-warning" : ""
   return <article aria-busy={saving} className={`${card} border-t-[5px] max-[540px]:p-3.5 short:p-3.5 ${supervisor ? "text-[1.07rem]" : "text-[1.25rem]"} ${borderColors}`}>
     <header className={`mb-2.5 flex items-center justify-between gap-3 ${headerInset} ${headerBg}`}>
-      <Typography variant="h2" className={supervisor ? "text-[1.28rem]" : "text-[1.9rem]"}>{supervisor && stationName(station) + " "}#{order.number}{!!order.revision && " · Revisado " + order.revision}</Typography>
+      <Typography variant="h2" className={supervisor ? "text-[1.28rem]" : "text-[1.9rem]"}>{named && stationName(station) + " "}#{order.number}{!!order.revision && " · Revisado " + order.revision}</Typography>
       <strong className={`text-right text-base ${timeColor}`}>
         {remaining < 0 ? `${-remaining} min de atraso` : remaining === 0 ? "Prazo agora" : urgency === "warning" ? `Prazo em ${remaining} min` : `Prazo ${due}`}
       </strong>
@@ -94,27 +97,35 @@ export function Ticket({ order, station, clock, online, supervisor, readOnly = f
   </article>
 }
 
-export default function KitchenDisplay({ notices, station, orders, stockVersion }: {
-  station: Station
+export default function KitchenDisplay({ notices, screen, orders, stockVersion }: {
+  screen: ScreenStations
   orders: RestaurantOrder[]
   /** Reloads the ingredient list when availability or summary picks change on any screen. */
   stockVersion?: number
   notices: ReactNode
 }) {
-  const { stationName } = useStations()
+  const { shownOn, screenName } = useStations()
+  const stations = shownOn(screen)
+  const several = stations.length > 1
+  const title = screenName(screen)
   const { online, clock, connection, demo, retry } = useLive()
-  const { late, atRisk } = deadlineCounts(orders, clock)
-  const started = orders.filter(order => order.stationTasks.some(task =>
-    task.station === station && task.status === "preparing")).length
+  // One ticket per station, by deadline. Orders arrive in that order. Beside other stations, a ticket that still waits for them goes last.
+  const tickets = orders.flatMap(order => stations.flatMap(station => {
+    const task = order.stationTasks.find(item => item.station === station)
+    return task && task.status !== "ready" ? [{ order, station, status: task.status, blocked: dependencies(order, station).length > 0 }] : []
+  }))
+  if (several) tickets.sort((a, b) => Number(a.blocked) - Number(b.blocked))
+  const { late, atRisk } = deadlineCounts(tickets.map(ticket => ticket.order), clock)
+  const started = tickets.filter(ticket => ticket.status === "preparing").length
   const ingredients = useIngredientList(online, stockVersion)
-  const pinned = pinnedFor(ingredients.list, station)
-  const sound = useOrderSound({ screen: "kds", initial: true, tickets: orders.filter(order => !dependencies(order, station).length
-    && order.stationTasks.some(task => task.station === station && task.status !== "ready")).map(order => order.id) })
+  const pinned = new Map(stations.map(station => [station, pinnedFor(ingredients.list, station)]))
+  const sound = useOrderSound({ screen: "kds", initial: true,
+    tickets: tickets.filter(ticket => !ticket.blocked).map(({ order, station }) => station + ":" + order.id) })
   return <main className="min-h-dvh bg-kitchen px-[clamp(12px,2vw,32px)] pb-6">
     <header className="sticky top-0 z-[1] flex flex-wrap items-center gap-x-5 gap-y-2 border-b-2 border-current bg-kitchen py-3 max-[540px]:static [@media(max-height:520px)]:static">
       <div className="mr-auto">
         <small className="text-xs font-bold tracking-[.09em]">PRIMOS · {demo ? "DEMONSTRAÇÃO" : "COZINHA"}</small>
-        <Typography variant="h1" className="leading-[1.1]">{stationName(station)}</Typography>
+        <Typography variant="h1" className="leading-[1.1] [overflow-wrap:anywhere]">{title}</Typography>
       </div>
       <div className="max-[540px]:order-3 max-[540px]:w-full"><Connection state={connection} /></div>
       <SoundButton sound={sound} />
@@ -122,16 +133,17 @@ export default function KitchenDisplay({ notices, station, orders, stockVersion 
     </header>
     {!online && <Notice severity="error" action={<Button onClick={retry}>Reconectar agora</Button>}>Fila pausada. Reconectando…</Notice>}
     <Summary className="text-base max-[540px]:gap-x-3 max-[540px]:text-[.93rem]">
-      <b>{orders.length} na fila</b>
+      <b>{tickets.length} na fila</b>
       <span>{started} em preparo</span>
       {atRisk > 0 && <span className="text-warning">{atRisk} em risco</span>}
       {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
     </Summary>
     {notices}
-    <KitchenIngredients orders={orders} station={station} online={online} ingredients={ingredients} canEdit large />
-    <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4" aria-label={`Fila de ${stationName(station)} por prazo`}>
-      {orders.map(order => <Ticket key={order.id} order={order} station={station} clock={clock} online={online} pinned={pinned} />)}
-      {!orders.length && <Empty>{online ? "Nenhum pedido pendente nesta estação." : "Fila indisponível"}</Empty>}
+    <KitchenIngredients orders={orders} station={several ? stations : stations[0]} online={online} ingredients={ingredients} canEdit large />
+    <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4" aria-label={`Fila de ${title} por prazo`}>
+      {tickets.map(({ order, station }) => <Ticket key={order.id + ":" + station} order={order} station={station} named={several}
+        clock={clock} online={online} pinned={pinned.get(station)} />)}
+      {!tickets.length && <Empty>{online ? several ? "Nenhum pedido pendente nestas estações." : "Nenhum pedido pendente nesta estação." : "Fila indisponível"}</Empty>}
     </section>
   </main>
 }

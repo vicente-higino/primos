@@ -55,6 +55,8 @@ model Device {
   logins StaffSession[]
   drafts OrderDraft[]
   station   String?
+  /// Further stations of a kitchen screen, after `station`. Always empty without one.
+  otherStations String[] @default([])
   stationInfo Station? @relation(fields: [station], references: [id], onDelete: Restrict)
   id        String   @id
   name      String

@@ -210,24 +210,27 @@ function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {
   })
 }
 
-export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
+/** What a kitchen screen receives: the open work of its stations, without customer or payment data. */
+export function stationView(order: RestaurantOrder, stations: Station[]): RestaurantOrder {
   return {
     ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, courtesy: undefined, benefits: undefined, customer: "", total: 0, paid: undefined, onlinePaid: undefined, delivery: undefined,
-    lines: kitchenLines(order.lines, station),
-    stationTasks: order.stationTasks.filter(task => station === "Packing" || task.station === station),
+    // With several stations each line keeps what every one of them finished, and the screen splits it into tickets.
+    lines: stations.length === 1 ? kitchenLines(order.lines, stations[0])
+      : order.lines.filter(line => stations.some(station => kitchenLines([line], station).length)),
+    stationTasks: order.stationTasks.filter(task => stations.includes("Packing") || stations.includes(task.station)),
   }
 }
 
-export async function stationQueue(station: Station) {
+export async function stationQueue(...stations: Station[]) {
   const rows = await db.order.findMany({
     where: {
       canceledAt: null, status: { not: "completed" }, heldUntil: null,
-      stationTasks: { some: { active: true, station, status: { not: "ready" } } },
+      stationTasks: { some: { active: true, station: { in: stations }, status: { not: "ready" } } },
     },
     include,
     orderBy: [{ promisedAt: "asc" }, { createdAt: "asc" }, { number: "asc" }],
   })
-  return rows.map(row => stationView(present(row), station))
+  return rows.map(row => stationView(present(row), stations))
 }
 
 export async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?: Audit, off?: ReturnType<typeof columns>) {
