@@ -214,17 +214,28 @@ test("offers, coupons, points, cashback and cards through the counter, correctio
       await x.status(trip, "paused")
     })
 
+    await t.test("whoever counts the drawer blind reads no sales here either", async () => {
+      const counter = await x.employee("caixacego", ["cash.operate", "customers.view", "customers.insights", "promotions.view", "promotions.results"]), day = today(), { openedBy } = await db.cashShift.findFirstOrThrow({ where: { closedAt: null } })
+      const read = (path: string) => call<{ salesMonthCents: number | null }>("GET", "crm/" + path, counter), figures = [`results?from=${day}&to=${day}`, `insights?from=${day}&to=${day}`, "rfm", `export/results?from=${day}&to=${day}&format=csv`]
+      for (const path of figures) assert.equal((await read(path)).status, 200, path)
+      await db.cashShift.updateMany({ where: { closedAt: null }, data: { openedBy: "caixacego" } })
+      for (const path of figures) assert.match((await read(path)).error!, /Feche seu caixa/, path)
+      assert.equal((await read("overview")).data.salesMonthCents, null)
+      await db.cashShift.updateMany({ where: { closedAt: null }, data: { openedBy } })
+    })
+
     await t.test("the reports count each discount once and still add up", async () => {
       const day = today(), report = await productReport(day, day), paid = await db.payment.aggregate({ where: { reversedAt: null, orderId: { not: null } }, _sum: { amount: true } })
       assert.equal(report.received, paid._sum.amount!.times(100).toNumber())
       const net = report.products.reduce((sum, p) => sum + p.gross - p.discounts - p.reversals, 0) + report.fees + report.unpriced.total
       assert.equal(net, report.received - report.refunded)
       const { current } = (await call<ResultReport>("GET", `financial/result?from=${day}&to=${day}`, boss)).data, line = (key: string) => current.rows.find(r => r.key === key)!
-      const given = await db.benefitUse.aggregate({ where: { state: "used" }, _sum: { itemCents: true, feeCents: true } }), off = given._sum.itemCents! + given._sum.feeCents!
+      const given = await db.benefitUse.aggregate({ where: { usedAt: { not: null } }, _sum: { itemCents: true, feeCents: true } }), off = given._sum.itemCents! + given._sum.feeCents!
       assert.equal(line("gross").children!.find(c => c.key === "valor-descontos")!.cents, off)
       assert.equal(current.totals.net, report.received - report.refunded)
+      const kept = await db.benefitUse.aggregate({ where: { state: "used" }, _sum: { itemCents: true, feeCents: true } })
       const r = (await call<{ rows: { orders: number; discountCents: number }[]; total: { discountCents: number; deliveryCents: number; cashbackUsed: number } }>("GET", `crm/results?from=${day}&to=${day}`, boss)).data
-      assert.equal(r.total.discountCents + r.total.deliveryCents + r.total.cashbackUsed, off)
+      assert.equal(r.total.discountCents + r.total.deliveryCents + r.total.cashbackUsed, (kept._sum.itemCents ?? 0) + (kept._sum.feeCents ?? 0))
     })
   } finally { await x.close() }
 })

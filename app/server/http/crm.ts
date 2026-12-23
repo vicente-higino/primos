@@ -23,6 +23,7 @@ import { setTier } from "../crm/tiers.ts"
 import { deliveryPlan } from "../areas.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
+import { counting, refuseWhileCounting } from "../cash.ts"
 import { currentMenu } from "../menu.ts"
 import { repeated } from "../once.ts"
 import { paymentConfig } from "../payments/config.ts"
@@ -198,7 +199,9 @@ export function registerCrm(app: Api) {
       offers: all.map(o => ({ id: o.id, kind: o.kind, name: o.name, status: o.status, version: o.version, trigger: (o.versions[0]?.definition as { trigger?: string } | undefined)?.trigger ?? null })), tiers: all.filter(o => o.kind === "tiers" && o.status === "active").flatMap(o => (o.versions[0]?.definition as unknown as Definitions["tiers"]).levels.map(l => ({ id: l.id, name: l.name, tone: l.tone }))),
       campaigns: await db.campaign.findMany({ where: { status: { not: "archived" } }, orderBy: { startsOn: "desc" }, select: { id: true, name: true } }), config: { ...values, version: settingsVersion }, staff: access["campaigns.manage"] ? (await db.staff.findMany({ where: { enabled: true }, orderBy: { login: "asc" }, select: { login: true } })).map(s => s.login) : [] })
   })
-  app.get("/api/crm/overview", async c => c.json(await overview(who(c, ["customers.view", "promotions.view"]).access)))
+  // Sales figures wait until a drawer counted without its expected cash is closed, here as in the other reports.
+  const blind = (c: RequestContext, to: string) => refuseWhileCounting(c.var.staff!, to)
+  app.get("/api/crm/overview", async c => { const { access } = who(c, ["customers.view", "promotions.view"]); return c.json(await overview(await counting(c.var.staff!) ? { ...access, "promotions.results": false } : access)) })
   // Names and numbers travel in the body, never in an address.
   app.post("/api/crm/customers", async c => {
     const { access } = who(c, "customers.view"), q = parse(z.object({ search: words(120).optional(), tag: key.optional(), segment: key.optional(), status: z.enum(keysOf(customerStatuses)).optional(), sort: z.enum(["name", "recent", "spent"]).optional(), offset: z.int().min(0).max(1_000_000).default(0) }), await readJson(c))
@@ -219,8 +222,8 @@ export function registerCrm(app: Api) {
   app.get("/api/crm/merge", async c => { who(c, "customers.merge"); const q = parse(z.object({ target: z.string().transform(Number).pipe(key), source: z.string().transform(Number).pipe(key) }), c.req.query()); return found(c, await mergePreview(q.target, q.source)) })
   const range = z.object({ from: day, to: day, compareFrom: day.optional(), compareTo: day.optional(), by: z.enum(["offer", "campaign", "coupon"]).default("offer") }).refine(p => validPeriod(p.from, p.to, today()) && (p.compareFrom && p.compareTo ? validPeriod(p.compareFrom, p.compareTo, today()) : p.compareFrom === p.compareTo))
   const compared = (q: z.infer<typeof range>) => q.compareFrom ? { from: q.compareFrom, to: q.compareTo! } : null
-  app.get("/api/crm/insights", async c => { who(c, "customers.insights"); const q = parse(range, c.req.query(), "Escolha um período de até 366 dias."); return c.json(await insights(q.from, q.to, compared(q))) })
-  app.get("/api/crm/rfm", async c => { who(c, "customers.insights"); return c.json(await rfm()) })
+  app.get("/api/crm/insights", async c => { who(c, "customers.insights"); const q = parse(range, c.req.query(), "Escolha um período de até 366 dias."); await blind(c, q.to); return c.json(await insights(q.from, q.to, compared(q))) })
+  app.get("/api/crm/rfm", async c => { who(c, "customers.insights"); await blind(c, today()); return c.json(await rfm()) })
   app.get("/api/crm/referrals", async c => {
     who(c, "customers.view")
     const rows = await db.referral.findMany({ orderBy: { id: "desc" }, take: 200, include: { referrer: { select: { name: true } }, referred: { select: { name: true } } } }), state = await db.referral.groupBy({ by: ["state"], _count: true })
@@ -256,7 +259,7 @@ export function registerCrm(app: Api) {
     const input = parse(quoteShape.omit({ orderId: true, newCustomer: true }).extend({ day, minute: z.int().min(0).max(1439), points: z.int().min(0), cashback: cents, terminalId: words(40).optional(), shopper: z.object({ tags: list(key), segments: list(key), tier: id.nullable(), enrolled: z.boolean(), purchases: z.int().min(0), spentCents: cents, firstOn: day.nullable(), lastOn: day.nullable(), registeredOn: day.nullable(), birthday: z.object({ day: z.int().min(1).max(31), month: z.int().min(1).max(12) }).nullable() }).nullable() }), await readJson(c), "Confira os itens e o cliente da simulação.")
     return c.json(await simulate(input, access["finance.costs"] || access["finance.results"]))
   })
-  app.get("/api/crm/results", async c => { const { access } = who(c, "promotions.results"), q = parse(range, c.req.query(), "Escolha um período de até 366 dias."); return c.json(await results(q.from, q.to, q.by, compared(q), access)) })
+  app.get("/api/crm/results", async c => { const { access } = who(c, "promotions.results"), q = parse(range, c.req.query(), "Escolha um período de até 366 dias."); await blind(c, q.to); return c.json(await results(q.from, q.to, q.by, compared(q), access)) })
   app.get("/api/crm/promise", async c => { who(c, ["promotions.results", "finance.results"]); return c.json(await promise(db)) })
   app.get("/api/crm/templates", async c => { who(c, ["campaigns.manage", "customers.consent"]); return c.json(await db.messageTemplate.findMany({ where: { archivedAt: null }, orderBy: { id: "asc" } })) })
   /** How many of a segment a future message could reach today. Consent is read again at each real sending. */
@@ -294,7 +297,9 @@ export function registerCrm(app: Api) {
     return file(c, [["Código", "Promoção", "Lote", "Situação", "Começa", "Vence", "Usos", "Limite", "Desconto dado", "Vendas"], ...rows.map(r => [r.code, r.offer, r.batch, r.status, r.startsOn, r.endsOn, r.uses, r.maxUses, r.discountCents / 100, r.revenueCents / 100])], q.format)
   })
   app.get("/api/crm/export/results", async c => {
-    const operator = who(c, "promotions.results"), q = parse(range.and(z.object({ format })), c.req.query(), "Escolha um período de até 366 dias."), r = await results(q.from, q.to, q.by, null, operator.access), reais = (v: number | null) => v === null ? null : v / 100
+    const operator = who(c, "promotions.results"), q = parse(range.and(z.object({ format })), c.req.query(), "Escolha um período de até 366 dias.")
+    await blind(c, q.to)
+    const r = await results(q.from, q.to, q.by, null, operator.access), reais = (v: number | null) => v === null ? null : v / 100
     await db.$transaction(tx => record(tx, operator, "Resultados exportados", `${q.from} a ${q.to}`))
     return file(c, [["Oferta", "Pedidos", "Clientes", "Novos clientes", "Itens sem desconto", "Descontos", "Desconto na entrega", "Recebido", "Ingredientes", "Taxas", "Motoboys", "Contribuição", "Cashback usado", "Cashback dado", "Pontos usados", "Pontos dados"], ...r.rows.map(x => [x.name, x.orders, x.customers, x.newCustomers, reais(x.grossCents), reais(x.discountCents), reais(x.deliveryCents), reais(x.netCents), reais(x.ingredientsCents), reais(x.feesCents), reais(x.couriersCents), reais(x.contributionCents), reais(x.cashbackUsed), reais(x.cashbackGiven), x.pointsUsed, x.pointsGiven])], q.format)
   })

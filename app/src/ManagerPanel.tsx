@@ -23,6 +23,8 @@ import DataPanel from "./DataPanel"
 import FinancePanel from "./FinancePanel"
 import type { Focus, Section } from "./financial/context"
 import { FinanceSummary } from "./financial/Overview"
+import CrmSummary from "./crm/CrmSummary"
+import type { CustomerSection, PromotionSection } from "./crm/context"
 import TimesPanel from "./TimesPanel"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -41,6 +43,7 @@ export type ManagerProps = {
   drawer: Drawer | null
   /** Opens Financeiro at a section. Missing where it is not offered. */
   finance?: (section: Section, focus?: Focus) => void
+  crm?: (section: CustomerSection | PromotionSection) => void
   open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockTab) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
@@ -135,6 +138,7 @@ export default function ManagerPanel(props: ManagerProps) {
     {page === "Hoje" && access["reports.view"] && <>
       <Operations {...props} refresh={retry} section={setPage} />
       {props.finance && access["finance.view"] && !data?.blind && <FinanceSummary access={access} refresh={retry} open={props.finance} />}
+      {props.crm && (access["customers.view"] || access["promotions.view"]) && <CrmSummary access={access} refresh={retry} open={props.crm} />}
       {data?.report && <Overview {...props} data={data.report} />}
       {data?.blind && <Notice severity="info">Vendas do dia aparecem depois que você fechar seu caixa.</Notice>}
     </>}
