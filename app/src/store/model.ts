@@ -54,6 +54,8 @@ export type Check = {
   itemsCents: number; discountCents: number; feeCents: number; feeDiscountCents: number; cashbackCents: number; totalCents: number
   offers: { name: string; cents: number; code?: string }[]; refused: { name: string; reason: string; code?: string }[]
   minimumCents: number; area: { name: string; minutes: number } | null
+  /** Missing in items for free delivery: 0 when reached, null when there is nothing to promise. */
+  freeDeliveryCents: number | null
   /** Minutes from now to the door or the counter. */
   minutes: number
   methods: { id: string; name: string; cash: boolean }[]

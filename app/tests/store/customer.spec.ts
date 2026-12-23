@@ -108,6 +108,16 @@ test("delivers only where the restaurant goes", async ({ page }) => {
   await expect(page.getByText(/Entregamos aí · Perto · taxa R\$ 5,00/)).toBeVisible()
 })
 
+test("shows what is missing for free delivery", async ({ page }) => {
+  const tap = press(page), footer = page.locator("footer").getByRole("button")
+  await addBurger(page); await page.goto("/carrinho"); await tap(page.getByRole("radio", { name: /Entrega/ }))
+  await expect(page.getByText(/^Faltam R\$ [\d,]+ para a entrega grátis\.$/)).toBeVisible(); await expect(page.getByRole("progressbar", { name: "Entrega grátis" })).toBeVisible(); await expect(footer).toContainText("+ entrega")
+  await page.screenshot({ path: test.info().outputPath("missing.png"), fullPage: true })
+  await tap(page.getByRole("button", { name: "Mais " + session.burger.name }))
+  await expect(page.getByText("Entrega grátis neste pedido.")).toBeVisible(); await expect(footer).not.toContainText("+ entrega"); await expect(page.getByText("Pelo endereço")).toHaveCount(0)
+  await tap(page.getByRole("radio", { name: /Retirada/ })); await expect(page.getByText(/entrega grátis/i)).toHaveCount(0)
+})
+
 test("without signal the menu stays, and nothing can be sent", async ({ page, context }) => {
   await addBurger(page); await page.goto("/"); await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await page.waitForTimeout(500)
   await context.setOffline(true); await page.reload()

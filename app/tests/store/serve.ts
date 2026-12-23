@@ -23,6 +23,7 @@ await s.ok("POST", "online/tables", { action: "open", id: table.id })
 const [{ visit }] = await s.ok<{ visit: { pin: string } }[]>("GET", "online/tables")
 const customerId = await s.person("Cliente Vinculado"), offer = await s.offer("promotion", "Dez por cento", { text: "10% com cupom", internal: "", trigger: "code", priority: 0, combine: "together", group: "", rules: { all: true, groups: [] }, limits: {}, benefits: [{ kind: "percent", percent: 1_000, of: { products: [], categories: [], options: [], notProducts: [], notCategories: [] } }] } as never)
 await s.run("createCoupons", { offerId: offer, code: "TESTE10", count: 1, prefix: "", batch: "", customerId: null, segmentId: null, startsOn: null, endsOn: null, maxUses: null, perCustomer: null, perDay: null, minCents: null, maxDiscountCents: null })
+await s.offer("promotion", "Entrega grátis", { text: "Entrega grátis", internal: "", trigger: "auto", priority: 0, combine: "together", group: "", rules: { all: true, groups: [{ all: true, items: [{ kind: "subtotal", min: Math.round(burger.base * 100) * 2 }] }] }, limits: {}, benefits: [{ kind: "delivery", mode: "free", value: 0 }] })
 await saveSettings({ STORE_LISTENER: "on" }, audit)
 mkdirSync(folder, { recursive: true })
 // Credentials of this disposable database only; the folder is ignored by Git.

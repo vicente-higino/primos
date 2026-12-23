@@ -64,6 +64,27 @@ test("online orders", { skip: !isolated, timeout: 110_000 }, async t => {
     assert.equal(await db.deliveryEntrance.count(), 0, "a customer's address teaches the local index nothing")
   })
 
+  await t.test("free delivery says what is missing, and keeps it", async () => {
+    const items = (await s.check()).itemsCents
+    const offer = (name: string, min: number, areas: string[]) => s.offer("promotion", name, { text: name, internal: "", trigger: "auto", priority: 0, combine: "together", group: "", limits: {}, benefits: [{ kind: "delivery", mode: "free", value: 0 }], rules: { all: true, groups: [{ all: true, items: [{ kind: "subtotal", min }, ...(areas.length ? [{ kind: "area" as const, in: areas }] : [])] }] } })
+    assert.equal((await s.check({ kind: "delivery" })).freeDeliveryCents, null)
+    const close = await offer("Frete grátis perto", items + 1, ["perto"])
+    assert.equal((await s.check({ kind: "delivery", point: near })).freeDeliveryCents, 1)
+    for (const point of [far, nowhere, null]) assert.equal((await s.check({ kind: "delivery", point })).freeDeliveryCents, null, "nothing is promised outside the area or before the address")
+    await s.status(close, "paused")
+    const everywhere = await offer("Frete grátis", items * 2, [])
+    for (const point of [near, far, null]) assert.equal((await s.check({ kind: "delivery", point })).freeDeliveryCents, items)
+    assert.equal((await s.check({ kind: "pickup" })).freeDeliveryCents, null)
+    // Adding exactly what was missing does it, and the accepted order keeps it.
+    const lines = [line(plain[0], 2)], reached = await s.check({ kind: "delivery", lines })
+    assert.equal(reached.freeDeliveryCents, 0); assert.equal(reached.feeDiscountCents, 500); assert.equal(reached.totalCents, items * 2)
+    assert.equal((await s.check({ kind: "delivery", point: null, lines })).freeDeliveryCents, 0)
+    const { orderId } = await s.accepted({ kind: "delivery", lines })
+    assert.equal(+(await db.order.findUniqueOrThrow({ where: { id: orderId } })).total * 100, items * 2)
+    await s.status(everywhere, "paused")
+    assert.equal((await s.check({ kind: "delivery" })).freeDeliveryCents, null)
+  })
+
   await t.test("a menu change never passes unseen", async () => {
     const stale = await s.prepare(), { items, version } = await currentMenu(), item = items.find(i => i.id === plain[0].id)!
     const waiting = await s.sent({ lines: [line(plain[0], 2)] })

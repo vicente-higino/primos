@@ -14,6 +14,7 @@ import { dayOf, openWindow, slotsOf, timeText, whenText } from "../../src/store/
 import { codeLetters, type Check, type CheckInput, type CheckedLine, type Details, type Problem, type SubmitInput } from "../../src/store/model.ts"
 import { deliveryPlan } from "../areas.ts"
 import { CrmError, rootOf } from "../crm/common.ts"
+import { freeDeliveryGap } from "../../src/crm/engine.ts"
 import { pricedLines, priceSale } from "../crm/pricing.ts"
 import { db } from "../db.ts"
 import { MenuInvalid } from "../menu.ts"
@@ -59,6 +60,15 @@ const paused = (state: ReturnType<typeof kindState>, kind: OrderKind, now: numbe
   if (state.reason === "paused") return name + " em pausa" + (state.until ? ". Voltamos " + whenText(Date.parse(state.until), now) + "." : " no momento.")
   if (state.reason === "full") return "A cozinha está no limite agora. Tente em alguns minutos" + (state.later ? " ou agende." : ".")
   return (state.reason === "ending" ? "Os pedidos de hoje já encerraram." : "Estamos fechados.") + (state.opensAt ? " Abrimos " + whenText(Date.parse(state.opensAt), now) + "." : "")
+}
+
+/** What is missing for free delivery. Before the address is known, only what holds in every area the store serves. */
+function missingForFree(plan: DeliveryPlan, config: StoreConfig, area: { id: string; feeCents: number } | null, { pricing, candidates, settings }: Awaited<ReturnType<typeof priceSale>>): number | null {
+  // A hard margin floor depends on the cost of items not chosen yet, so nothing can be promised.
+  if (!pricing.lines.length || (settings.marginHard && settings.marginPercent !== null)) return null
+  const areas = area ? [area] : plan.areas.filter(a => a.active && !config.areas[a.id]?.off).map(a => ({ id: a.id, feeCents: a.feeCents ?? plan.feeCents }))
+  const gaps = areas.map(a => freeDeliveryGap({ lines: pricing.lines, feeCents: a.feeCents, facts: { ...pricing.facts, areaId: a.id === "default" ? null : a.id }, candidates, guard: pricing.guard }))
+  return gaps.length && gaps.every(g => g !== null) ? Math.max(...gaps) : null
 }
 
 /**
@@ -109,12 +119,13 @@ export async function evaluateCart(tx: Tx, input: CheckInput, who: Visitor, now:
   const asked = { codes: input.codes, rewards: who.customerId === null ? [] : input.rewards, choices: [], cashback: who.customerId === null ? 0 : input.cashback }
   const sale = { source: "Online" as const, orderType: kindType[kind], method: method?.id ?? null, areaId: area && area.id !== "default" ? area.id : null, feeCents }
   const costed = pricedLines(valid.map(({ id, productId, name, quantity, changes }) => ({ id, productId, name, quantity, changes })), menu.items, "Online")
-  let priced
-  try { priced = (await priceSale(tx, sale, costed, who.customerId, asked, { at: now })).pricing.priced } catch (error) {
+  let sold
+  try { sold = await priceSale(tx, sale, costed, who.customerId, asked, { at: now }) } catch (error) {
     if (!(error instanceof CrmError)) throw error
     problems.push({ code: "benefit", text: error.message })
-    priced = (await priceSale(tx, sale, costed, who.customerId, { codes: [], rewards: [], choices: [], cashback: 0 }, { at: now })).pricing.priced
+    sold = await priceSale(tx, sale, costed, who.customerId, { codes: [], rewards: [], choices: [], cashback: 0 }, { at: now })
   }
+  const { priced } = sold.pricing
   // Limits
   const units = lines.reduce((sum, l) => sum + l.quantity, 0), minimumCents = Math.max(config.minimumCents, area?.minimumCents ?? 0), { limits } = config
   if (priced.itemsCents < minimumCents && kind !== "table") problems.push({ code: "minimum", text: `O pedido mínimo é ${reais(minimumCents)}. Faltam ${reais(minimumCents - priced.itemsCents)}.` })
@@ -139,6 +150,7 @@ export async function evaluateCart(tx: Tx, input: CheckInput, who: Visitor, now:
     offers: priced.applied.map(a => ({ name: a.name, cents: a.itemCents + a.feeCents, ...(a.code ? { code: a.code } : {}) })),
     refused: priced.excluded.filter(e => e.chosen).map(e => ({ name: e.name, reason: e.reason, ...(e.code ? { code: e.code } : {}) })),
     minimumCents, area: area && { name: area.name, minutes: area.minutes }, minutes: prep + travel, methods, slots,
+    freeDeliveryCents: kind === "delivery" && plan.version && (area || !input.point) ? missingForFree(plan, config, area, sold) : null,
     ...(who.customerId === null ? {} : { benefits: await benefitsOf(tx, who.customerId) }) } }
 }
 /** Stations of the cart, only to read how busy they are. */

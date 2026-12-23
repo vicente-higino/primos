@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { cashbackFor, evaluate, extras, judge, pointsFor, stampsFor, yearlyWindow, type Candidate, type Facts, type Line, type Shopper } from "../src/crm/engine.ts"
+import { cashbackFor, evaluate, extras, freeDeliveryGap, judge, pointsFor, stampsFor, yearlyWindow, type Candidate, type Facts, type Line, type Shopper } from "../src/crm/engine.ts"
 import { always, describe, everyItem, standing, type Benefit, type CashbackProgram, type Condition, type Names, type PointsProgram, type Promotion, type Reward, type Rules, type Selector, type StampCard } from "../src/crm/offers.ts"
 
 const of = (part: Partial<Selector>): Selector => ({ ...everyItem, ...part })
@@ -27,6 +27,24 @@ const price = (lines: Line[], candidates: Candidate[], part: Partial<Parameters<
 }
 const off = (lines: Line[], benefit: Benefit | Benefit[], part: Partial<Promotion> = {}, more: Partial<Parameters<typeof evaluate>[0]> = {}) => price(lines, [promo(benefit, part)], more).discountCents
 const names: Names = { product: id => id, method: id => id, area: id => id, tag: String, segment: String, tier: id => id === "ouro" ? "Ouro" : id, offer: String }
+
+test("what is missing for free delivery", () => {
+  const free: Benefit = { kind: "delivery", mode: "free", value: 0 }, over = (cents: number, part: Partial<Promotion> = {}, more: Partial<Candidate> = {}) => promo(free, { rules: when({ kind: "subtotal", min: cents }), ...part }, more)
+  const gap = (candidates: Candidate[], part: Partial<Parameters<typeof freeDeliveryGap>[0]> = {}) => freeDeliveryGap({ lines: [burger], feeCents: 500, facts: facts({ type: "Delivery", areaId: "perto" }), candidates, ...part })
+  assert.equal(gap([over(6_000)]), 2_000)
+  assert.equal(gap([over(6_000)], { lines: [burger, line("x", "Bebidas", 1_999)] }), 1, "to the last centavo")
+  assert.equal(gap([over(4_000)]), 0); assert.equal(gap([]), null); assert.equal(gap([], { feeCents: 0 }), 0)
+  assert.equal(gap([over(9_000), over(6_000)]), 2_000, "the nearest one")
+  assert.equal(gap([promo(free, { rules: when({ kind: "subtotal", max: 5_999, not: true }) })]), 2_000)
+  assert.equal(gap([promo(free, { rules: when({ kind: "items", of: everyItem, cents: 6_000 }) })]), 2_000)
+  assert.equal(gap([over(6_000)], { guard: { minCents: 7_000 } }), 3_000, "the store's own minimum for promotions")
+  // Nothing is promised when more items would not be enough, or when it depends on which ones.
+  for (const other of [over(6_000, {}, { blocked: "Quantidade esgotada" }), over(6_000, { maxCents: 300 }), over(6_000, { endsOn: "2027-11-30" }), over(6_000, {}, { capCents: 100 }),
+    promo({ kind: "delivery", mode: "percent", value: 5_000 }, { rules: when({ kind: "subtotal", min: 6_000 }) }),
+    promo(free, { rules: when({ kind: "subtotal", min: 6_000 }, { kind: "area", in: ["longe"] }) }), promo(free, { rules: when({ kind: "subtotal", min: 6_000 }, { kind: "method", in: ["pix"] }) }),
+    promo(free, { rules: when({ kind: "subtotal", min: 6_000 }, { kind: "items", of: of({ notCategories: ["Bebidas"] }), cents: 5_000 }) })]) assert.equal(gap([other]), null)
+  assert.equal(gap([over(6_000, { combine: "alone" }), promo({ kind: "percent", percent: 2_000, of: everyItem }, { combine: "alone" })]), null, "a larger offer that does not combine wins")
+})
 
 test("every kind of discount, in whole centavos", () => {
   assert.equal(off([burger, fries], { kind: "amount", cents: 1_000, of: everyItem }, { rules: when({ kind: "subtotal", min: 5_000 }) }), 1_000)

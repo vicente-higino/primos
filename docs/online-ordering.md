@@ -63,6 +63,8 @@ An account shows points, rewards, cashback and coupons only after it is linked t
 
 Offers for the store use the channel **Loja online** in Promoções. For free delivery over a value, create a promotion of that kind.
 
+The cart then says how much is missing in items, and when delivery is already free. Before the address is known it shows only what holds in every area the store serves; the checkout shows the rest once the address is set. It stays hidden while the minimum order is not met, when the offer needs something else, such as a payment method not chosen yet, and while a fixed margin limit is on, because the next item's cost is unknown.
+
 ## Tables
 
 Off by default. Create tables in **Links e QR → Mesas** and print each QR code. When a party sits down, tap **Abrir mesa** in Pedidos online and tell them the four-digit code. The QR code alone only shows the menu. Closing the table, or five hours, ends their access. After eight wrong codes the table must be opened again. Payment is at the Caixa. There are no shared tabs or split bills.

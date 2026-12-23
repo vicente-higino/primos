@@ -5,7 +5,7 @@ import { dayOf, dayText, timeText } from "../src/store/hours.ts"
 import type { CheckInput, Place, SubmitInput, Track } from "../src/store/model.ts"
 import Address, { emptyPlace } from "./Address.tsx"
 import { api, ApiError, campaign, tally } from "./api.ts"
-import { agree, changesIn, stripped, Totals } from "./Cart.tsx"
+import { agree, changesIn, FreeDelivery, stripped, Totals } from "./Cart.tsx"
 import { choiceLines } from "./describe.ts"
 import { KindSwitch } from "./Home.tsx"
 import { addKnown, emptyCart, loadContent, loadPerson, loadSending, saveContent, savePerson, saveSending } from "./keep.ts"
@@ -102,12 +102,12 @@ export default function Checkout() {
         {chosen?.cash && <div role="radiogroup" aria-label="Troco"><Choice on={needChange === false} label="Não preciso de troco" pick={() => setNeedChange(false)} /><Choice on={needChange === true} label="Preciso de troco" pick={() => setNeedChange(true)} />{needChange && <label className="field"><span>Troco para quanto?</span><input inputMode="decimal" placeholder="100,00" value={tendered} aria-invalid={!!wrong.change} onChange={e => setTendered(e.target.value)} /></label>}{wrong.change && <p role="alert" className="bad">{wrong.change}</p>}</div>}
         {view.texts.payment && <p>{view.texts.payment}</p>}</section></>}
     <section><h2>Resumo</h2><ul className="review">{cart.lines.map(l => <li key={l.id}><div className="line"><b>{l.quantity}× {l.name}</b><span className="dots" aria-hidden="true" /><span className="price">{money((check?.lines.find(c => c.id === l.id)?.unitCents || l.cents) * l.quantity)}</span></div>{choiceLines(l.changes, view.items, l.productId).map(t => <small key={t}>{t}</small>)}{l.notes && <small>“{l.notes}”</small>}</li>)}</ul>
-      <label className="field"><span>Observação para o restaurante</span><input value={notes} maxLength={140} onChange={e => setNotes(e.target.value)} /></label>{check && <Totals check={check} kind={kind} />}
+      <label className="field"><span>Observação para o restaurante</span><input value={notes} maxLength={140} onChange={e => setNotes(e.target.value)} /></label>{check && <Totals check={check} kind={kind} />}{check && kind === "delivery" && <FreeDelivery check={check} />}
       {view.texts.cancellation && <details><summary>Cancelamento</summary><p className="prose">{view.texts.cancellation}</p></details>}{(view.texts.terms || view.texts.privacy) && <p className="hint">{view.texts.terms && <Link to="/sobre/terms">Termos de uso</Link>} {view.texts.privacy && <Link to="/sobre/privacy">Privacidade</Link>}</p>}</section>
     {price.length > 0 && check && <Notice tone="warn" action={<button type="button" className="button" onClick={() => change({ lines: agree(cart.lines, check) })}>Entendi</button>}>{price.map(n => <p key={n}>{n}</p>)}</Notice>}
     {stops.map(p => <Notice key={p.text} tone="bad" action={p.line || p.code === "minimum" ? <Link to="/carrinho" className="plain">Ver carrinho</Link> : p.code === "area" && view.kinds.pickup ? <button type="button" className="plain" onClick={() => change({ kind: "pickup" })}>Retirar no local</button> : undefined}>{p.text}</Notice>)}
     {error && <Notice tone="bad" action={<button type="button" className="plain" onClick={() => setRefresh(refresh + 1)}>Tentar de novo</button>}>{error.message}</Notice>}
     {message && <Notice tone="bad" action={twin ? <button type="button" className="button" onClick={() => submit(true)}>Enviar mesmo assim</button> : undefined}>{message}</Notice>}
   </main>
-  <footer className="action"><div className="sum-line"><span>{table ? "Mesa " + table.table : unknown ? "Sem a taxa de entrega" : kindLabels[kind]}{minutes && !later ? " · " + minutesText(minutes) : ""}</span><b>{check ? money(check.totalCents) : "…"}</b></div><button type="button" className="button primary" disabled={!check || kept || wish !== undefined || (tried && !issues && !ready && current)} onClick={() => submit()}>{wish !== undefined ? "Conferindo…" : "Enviar pedido"}</button></footer></>
+  <footer className="action"><div className="sum-line"><span>{table ? "Mesa " + table.table : unknown && check?.freeDeliveryCents !== 0 ? "Sem a taxa de entrega" : kindLabels[kind]}{minutes && !later ? " · " + minutesText(minutes) : ""}</span><b>{check ? money(check.totalCents) : "…"}</b></div><button type="button" className="button primary" disabled={!check || kept || wish !== undefined || (tried && !issues && !ready && current)} onClick={() => submit()}>{wish !== undefined ? "Conferindo…" : "Enviar pedido"}</button></footer></>
 }

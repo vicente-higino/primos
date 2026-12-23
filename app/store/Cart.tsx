@@ -23,8 +23,15 @@ export function Totals({ check, kind }: { check: Check; kind: string }) {
   return <dl className="totals"><div><dt>Itens</dt><dd>{money(check.itemsCents)}</dd></div>
     {check.offers.map((o, i) => <div key={i} className="off"><dt>{o.name}{o.code && ` (${o.code})`}</dt><dd>− {money(o.cents)}</dd></div>)}
     {check.cashbackCents > 0 && <div className="off"><dt>Cashback</dt><dd>− {money(check.cashbackCents)}</dd></div>}
-    {kind === "delivery" && <div><dt>Entrega{check.area?.name && " · " + check.area.name}</dt><dd>{check.area ? check.feeCents ? money(check.feeCents) : "Grátis" : "Pelo endereço"}</dd></div>}
-    <div className="total"><dt>{kind === "delivery" && !check.area ? "Total sem a entrega" : "Total"}</dt><dd>{money(check.totalCents)}</dd></div></dl>
+    {kind === "delivery" && <div><dt>Entrega{check.area?.name && " · " + check.area.name}</dt><dd>{check.area ? check.feeCents ? money(check.feeCents) : "Grátis" : check.freeDeliveryCents === 0 ? "Grátis" : "Pelo endereço"}</dd></div>}
+    <div className="total"><dt>{kind === "delivery" && !check.area && check.freeDeliveryCents !== 0 ? "Total sem a entrega" : "Total"}</dt><dd>{money(check.totalCents)}</dd></div></dl>
+}
+
+/** Shown once the minimum order is met, so the cart asks for one thing at a time. */
+export function FreeDelivery({ check }: { check: Check }) {
+  const missing = check.freeDeliveryCents
+  if (missing === null || check.minimumCents > check.itemsCents || (!missing && check.area)) return null
+  return <div className="minimum" role="status">{missing > 0 && <progress max={check.itemsCents + missing} value={check.itemsCents} aria-label="Entrega grátis" />}<small>{missing ? `Faltam ${money(missing)} para a entrega grátis.` : "Entrega grátis neste pedido."}</small></div>
 }
 
 export function Coupons({ check, error }: { check: Check | undefined; error?: ApiError }) {
@@ -71,6 +78,7 @@ export default function CartPage() {
     <Coupons check={check} error={error} />{check && <Benefits check={check} />}
     {check ? <Totals check={check} kind={kind ?? ""} /> : <dl className="totals"><div className="total"><dt>Itens</dt><dd>{money(local)}</dd></div></dl>}
     {kind !== "table" && minimum > subtotal && <div className="minimum"><progress max={minimum} value={subtotal} aria-label="Pedido mínimo" /><small>Faltam {money(minimum - subtotal)} para o pedido mínimo de {money(minimum)}.</small></div>}
+    {check && kind === "delivery" && <FreeDelivery check={check} />}
   </main>
-  <footer className="action"><button type="button" className="button primary" disabled={!view.accepting || kept || !check || notes.length > 0 || bad.length > 0 || problems.length > 0} onClick={() => go("/finalizar")}>{!view.accepting ? "Pedidos desligados" : bad.length ? "Ajuste os itens marcados" : notes.length ? "Confira as mudanças" : `Continuar · ${money(check?.totalCents ?? local)}${kind === "delivery" ? " + entrega" : ""}`}</button></footer></>
+  <footer className="action"><button type="button" className="button primary" disabled={!view.accepting || kept || !check || notes.length > 0 || bad.length > 0 || problems.length > 0} onClick={() => go("/finalizar")}>{!view.accepting ? "Pedidos desligados" : bad.length ? "Ajuste os itens marcados" : notes.length ? "Confira as mudanças" : `Continuar · ${money(check?.totalCents ?? local)}${kind === "delivery" && check?.freeDeliveryCents !== 0 ? " + entrega" : ""}`}</button></footer></>
 }

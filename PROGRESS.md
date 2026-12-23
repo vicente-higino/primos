@@ -132,10 +132,10 @@ Built 2026-12-23 (owner request). Guides: [use](docs/online-ordering.md), [brand
 
 - [x] 1–6, 8–11 Architecture, store screens, branding, public menu, search, products, pizzas, combos, cart
 - [x] 7 Photos, cropped in the manager's browser and checked on the server
+- [x] 12 Suggestions, and how much is missing for free delivery (owner request, 2026-12-23), worked out by the promotion engine
 - [x] 13, 14, 16–20, 22–26 Checkout, accounts, fees, hours, scheduling, capacity, payment choice, loyalty, coupons, submission, inbox, operations
 - [x] 27–33 Tracking, notices on the page, history, favorites, QR codes, tables, feedback
 - [x] 37–49 Financeiro, connectivity, installable page, search engines, privacy, security, permissions, package, copies, tests, simulation, guides
-- [ ] 12 Suggestions work. How much is missing for free delivery is not shown
 - [ ] 15 Addresses, areas and map work. CEP finds no street: the local data has none
 - [ ] 19 Limits and extra minutes work. Capacity per station waits for reliable preparation times
 - [ ] 21 Only the boundary for a future provider. No online payment, and no Pix confirmed by hand

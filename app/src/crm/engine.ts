@@ -372,6 +372,25 @@ export function evaluate({ lines, feeCents, facts, candidates, manual, cashback,
     totalCents: itemsCents - discountCents - cashbackCents + feeCents - work.fee, applied, excluded: excluded.sort((a, b) => Number(b.chosen) - Number(a.chosen)), notes }
 }
 
+/**
+ * Centavos in items still missing for the offers to cover the whole fee. 0 when they already do, null when more items
+ * alone would not. It prices the order again with the missing value added, so every rule, limit and combination counts.
+ */
+export function freeDeliveryGap(input: Pick<Parameters<typeof evaluate>[0], "lines" | "feeCents" | "facts" | "candidates" | "guard">): number | null {
+  const { lines, feeCents, facts, candidates, guard } = input, itemsCents = sum(lines.map(l => l.units * l.unitCents))
+  const free = (trial: Line[], offers: Candidate[]) => evaluate({ ...input, lines: trial, candidates: offers }).feeDiscountCents === feeCents
+  if (free(lines, candidates)) return 0
+  const values = candidates.filter(c => c.def.benefits.some(b => b.kind === "delivery")).flatMap(c => [c.minCents, ...conditionsOf(c.def.rules).flatMap(r => r.kind === "subtotal" ? [r.min, r.max === undefined ? undefined : r.max + 1] : r.kind === "items" && wholeOrder(r.of) ? [r.cents] : [])])
+  for (const value of [...new Set([guard?.minCents, ...values])].filter(v => v !== undefined).sort((a, b) => a - b)) {
+    if (value <= itemsCents) continue
+    const trial = [...lines, { id: "missing", category: "", name: "", units: 1, unitCents: value - itemsCents, options: [] }]
+    // Offers that ask for certain items are left out when the unknown item would decide them: it may be any product.
+    const sure = candidates.filter(c => conditionsOf(c.def.rules).every(r => r.kind !== "items" || wholeOrder(r.of) || holds(r, facts, lines) === holds(r, facts, trial)))
+    if (free(trial, sure)) return value - itemsCents
+  }
+  return null
+}
+
 // ---- What an order earns
 
 export type Extra = { factor: number; bonus: number; percent: number; cents: number }
