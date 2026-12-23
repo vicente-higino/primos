@@ -123,6 +123,9 @@ const commands: Record<string, Command> = {
   }),
 }
 
+/** Their ledger rows are named after the request. The others never see it, so it cannot end up in a table. */
+const keyed = new Set(["adjust", "issueReward"])
+
 const asked = z.object({ codes: list(words(40), 5), rewards: list(z.object({ offerId: key, grantId: key.optional() }), 5), choices: list(key, 5), cashback: cents, manual: z.object({ percent: percent.min(1).optional(), cents: cents.min(1).optional(), reason: words() }).refine(m => (m.percent === undefined) !== (m.cents === undefined) && m.reason.trim().length > 0, "manual").optional() })
 export const benefitRequest = asked.extend({ expectedCents: z.int().min(0).max(999_999_999) })
 export const discountApproval = z.object({ login: z.string().max(32), pin: z.string().regex(/^\d{4,8}$/) }).optional()
@@ -157,7 +160,7 @@ export function registerCrm(app: Api) {
     const found = Object.hasOwn(commands, action) ? commands[action] : undefined
     if (!found) throw new InputError("Operação desconhecida.")
     const operator = who(c, found.needs), body = parse(found.schema, input, "Confira os campos e os valores.")
-    const result = await db.$transaction(async tx => await repeated(tx, requestId, operator, { action, body }) ? undefined : found.run(tx, operator, { ...body as object, requestId } as never), { timeout: 60_000 })
+    const result = await db.$transaction(async tx => await repeated(tx, requestId, operator, { action, body }) ? undefined : found.run(tx, operator, (keyed.has(action) ? { ...body as object, requestId } : body) as never), { timeout: 60_000 })
     if (found.screens) ordersChanged()
     return c.json({ ok: true, ...(typeof result === "number" || typeof result === "string" ? { id: result } : {}) })
   })
