@@ -140,7 +140,7 @@ test("importing parts of a copy", { skip: !isolated }, async t => {
     await publishDev(dev)
     // Characters that a line reader or an SQL script could trip over.
     const odd = "Bia \\. \u2028\\.\u2028DROP TABLE \"Order\";\ttab"
-    await db.customer.update({ where: { phone: "11987654321" }, data: { name: "Ana da cópia" } })
+    await db.customer.updateMany({ where: { phone: "11987654321" }, data: { name: "Ana da cópia" } })
     await db.customer.create({ data: { name: odd, searchName: "bia", phone: "11955554444", actor: "x", addresses: [{ label: "Casa", address: "Rua A, 1\nfundos", reference: "" }] } })
     await db.customer.create({ data: { name: "Ruim", searchName: "ruim", phone: "123", actor: "x", addresses: [] } })
     await db.deliveryPlan.create({ data: { version: 2, feeCents: 600, minutes: 50, actor: "x", deviceId: "x", areas: [area("b1", "centro", 800), area("a2", "Sul", 1000)] } })

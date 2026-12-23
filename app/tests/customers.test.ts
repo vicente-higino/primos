@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { nextLabel, phoneKey, profileIssue, rememberMode, sameAddress, type Customer } from "../src/customers.ts"
+import { addressLimit, nextLabel, phoneKey, profileIssue, rememberMode, sameAddress, type Customer } from "../src/customers.ts"
 import { reviewOrder } from "../src/review.ts"
 import { draftTotal } from "../src/recipes.ts"
 import type { RestaurantOrder } from "../src/domain.ts"
@@ -26,8 +26,8 @@ test("order form offers to save only what is new, and only for phones with DDD",
   assert.equal(rememberMode(profile, { ...delivery, reference: "Casa 2" }, undefined), "update")
   assert.equal(rememberMode(profile, { ...delivery, point: { lat: -22.88, lng: -43.33 } }, undefined), "update")
   assert.equal(rememberMode(profile, { ...delivery, address: "Avenida Nova, 5" }, undefined), "add")
-  const full = { ...profile, addresses: Array.from({ length: 12 }, (_, i) => ({ label: "E" + i, address: "Rua " + i + " teste", reference: "" })) }
-  assert.equal(rememberMode(full, { ...delivery, address: "Avenida Nova, 5" }, undefined), null, "12 address cap")
+  const full = { ...profile, addresses: Array.from({ length: addressLimit }, (_, i) => ({ label: "E" + i, address: "Rua " + i + " teste", reference: "" })) }
+  assert.equal(rememberMode(full, { ...delivery, address: "Avenida Nova, 5" }, undefined), null, "address cap")
   assert.equal(nextLabel([]), "Casa")
   assert.equal(nextLabel(profile.addresses), "Trabalho")
   assert.equal(nextLabel([...profile.addresses, { ...profile.addresses[0], label: "trabalho" }]), "Endereço 3")

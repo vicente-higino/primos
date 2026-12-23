@@ -167,6 +167,18 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
 
       // Back to the station enum, as in copies made before stations became rows. Undoes that migration and the later ones.
       await sql(`DELETE FROM "_prisma_migrations" WHERE migration_name >= '202612210023_stations'`)
+      // Customers and promotions out, with the one phone per profile there was.
+      await sql(`DO $$ BEGIN
+        DROP TABLE "WalletSplit", "WalletEntry", "BenefitUse", "RewardGrant", "Coupon", "OrderPricing", "OfferImage", "OfferVersion", "Offer", "Campaign", "SegmentMember", "Segment",
+          "CustomerTag", "Tag", "CustomerPhone", "CustomerNote", "Consent", "TierEntry", "Referral", "CustomerMerge", "ReviewItem", "MessageTemplate", "CrmSettings", "CrmEvent" CASCADE;
+        ALTER TABLE "Order" DROP COLUMN "discount", DROP COLUMN "feeDiscount", DROP COLUMN "cashback";
+        DROP INDEX "one_profile_per_phone", "Customer_phone_idx";
+        ALTER TABLE "Customer" DROP COLUMN "shared", DROP COLUMN "registeredAt", DROP COLUMN "business", DROP COLUMN "status", DROP COLUMN "preferredName", DROP COLUMN "whatsapp", DROP COLUMN "email",
+          DROP COLUMN "birthDay", DROP COLUMN "birthMonth", DROP COLUMN "birthYear", DROP COLUMN "document", DROP COLUMN "origin", DROP COLUMN "preferredSource", DROP COLUMN "preferredMethod",
+          DROP COLUMN "preferences", DROP COLUMN "referralCode", DROP COLUMN "enrolledAt", DROP COLUMN "mergedIntoId", DROP COLUMN "anonymizedAt";
+        CREATE UNIQUE INDEX "Customer_phone_key" ON "Customer"("phone");
+        DROP TYPE "CustomerStatus", "OfferKind", "OfferStatus", "CouponStatus", "UseState", "Currency", "ReferralState";
+      END $$`)
       // The financial system out, with what it added to older tables.
       await sql(`DO $$ BEGIN
         DROP TABLE "FinanceCategory", "CostCenter", "FinanceEntry", "Bill", "BillSplit", "BillInstallment", "BillPayment", "BillRefund", 

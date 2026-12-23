@@ -99,7 +99,7 @@ test("saving delivery customers with the order: new, added, refreshed, races, ro
     const found = await post("customers", staff, { action: "phone", phone: "+55 21 97777-0001" })
     assert.equal(found.status, 200)
     assert.equal((await found.json()).customer.id, ana.id)
-    assert.deepEqual(await (await post("customers", staff, { action: "phone", phone: "21900000000" })).json(), { customer: null })
+    assert.deepEqual(await (await post("customers", staff, { action: "phone", phone: "21900000000" })).json(), { customer: null, others: [] })
     const search = await post("customers", staff, { action: "search", query: "ana" })
     assert.ok((await search.json()).customers.some((c: { id: number }) => c.id === ana.id))
     const viaTerminal = await post("orders", staff, await order({ delivery: { ...delivery, phone: "21977770006" }, remember: { label: "Casa" } }))
