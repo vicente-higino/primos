@@ -1,8 +1,9 @@
+import type { TunnelStatus } from "../network.ts"
 import type { StoreConfig, Switches } from "./config.ts"
 import type { Details } from "./model.ts"
 
 // Shapes the staff API sends to Pedidos online and Gestão → Loja online.
-export type StoreDoor = { on: boolean; local: string | null; origin: string | null; problem: string; built: boolean }
+export type StoreDoor = { on: boolean; local: string | null; origin: string | null; problem: string; built: boolean; /** Kept by the installed Primos. Off everywhere else. */ tunnel: TunnelStatus }
 export type OnlineRow = {
   id: string; code: string; state: "submitted" | "accepted" | "rejected" | "expired" | "canceled"; details: Details
   slot: string | null; promisedAt: string; deadline: string; createdAt: string; decidedAt: string | null; decidedBy: string | null

@@ -63,7 +63,7 @@ Couriers can open **Minhas entregas** from anywhere at a second name, such as `h
 
 ### Online store
 
-The package carries the store's files beside the staff app's. Its listener starts with the service only when **Loja online** is on in Integrações, on `127.0.0.1:3080`. The setup, firewall and couriers' tunnel do not change. Putting it on the internet needs a tunnel of its own and the owner's approval. [Steps](storefront-deployment.md).
+The package carries the store's files beside the staff app's. Its listener starts with the service only when **Loja online** is on in Integrações, on `127.0.0.1:3080`. The setup, firewall and couriers' tunnel do not change. Saving an address there makes Primos create a tunnel of its own and run a second copy of `primos-tunnel.exe`. [Steps](storefront-deployment.md).
 
 ## Moving the current restaurant data
 

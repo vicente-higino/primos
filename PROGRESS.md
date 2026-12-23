@@ -163,7 +163,9 @@ Menu visible in 1.4 s on an emulated slow phone and connection, with 101 kB. A m
 
 The simulation also found that many simultaneous carts could block the database for seconds, because measuring the kitchen's load asked for a second connection. The load is now read before, and few public requests use the database at once.
 
-**Owner decisions waiting:** the internet address, a tunnel of its own and their cost; whether to accept automatically; who besides Gerente gets access; limits and minimums; how long to keep personal data in finished requests, now 90 days; the legal texts, with a professional; real photos; and whether to have online payment and with which provider.
+**Internet address** (owner request, 2026-12-23): the installed Primos creates the store's own Cloudflare tunnel when an address is saved, as for couriers. Tested against a local stand-in only: no real account, domain or tunnel program was used.
+
+**Owner decisions waiting:** the internet address and its cost; whether to accept automatically; who besides Gerente gets access; limits and minimums; how long to keep personal data in finished requests, now 90 days; the legal texts, with a professional; real photos; and whether to have online payment and with which provider.
 
 **Known limits:** the page does not open while the restaurant is without internet. Tracking opens only on the device that ordered, or with its address. No message leaves Primos. See [all limits](docs/online-ordering.md#limits).
 

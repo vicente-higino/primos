@@ -137,6 +137,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `crm-review` | one case for each defect found by the independent review |
 | `store-orders` | the online store from cart to handoff: menu changes, shortages, slots, limits, expiry, booked orders, automatic acceptance |
 | `store-pix` | Pix before preparation: the kitchen hold, parts, late money, bookings, the key and restore |
+| `store-tunnel` | the store's own Cloudflare tunnel against a local stand-in: when it exists, what it opens, and that it never mixes with the couriers' |
 | `store-security` | what the store's listener refuses, accounts, tables, photos, permissions, removed customers and restore |
 | `store-simulation` | 500 online orders with lost answers, restarts and shortages against separate accounts. About 45 seconds |
 | `store-performance` | 600 products with photos and many visitors at once |

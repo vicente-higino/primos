@@ -64,6 +64,7 @@ export type SettingsView = {
   fields: Partial<Record<SettingName, SettingState>>
   network: NetworkStatus
   tunnel: TunnelStatus
+  storeTunnel: TunnelStatus
 }
 /** null removes the saved value. */
 export type SettingChanges = Partial<Record<SettingName, string | null>>

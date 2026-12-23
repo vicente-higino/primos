@@ -8,6 +8,7 @@ import { currentMenu } from "../menu.ts"
 import { stockMenu, unavailableIngredients } from "../stock.ts"
 import { busyNow } from "./capacity.ts"
 import { storeDoor } from "./door.ts"
+import { storeTunnelStatus } from "./tunnel.ts"
 import { detailsOf, shortages } from "./orders.ts"
 import { draftOf, offered, openProblems, presentSwitches, publishedConfig, readState } from "./state.ts"
 import { openCalls } from "./tables.ts"
@@ -43,7 +44,7 @@ export async function onlineSummary(): Promise<OnlineSummary> {
 export async function admin(): Promise<StoreAdmin> {
   const state = await readState(), draft = await draftOf(state), { items } = await currentMenu(), plan = await deliveryPlan(), methods = await offered()
   const versions = await db.storeVersion.findMany({ orderBy: { version: "desc" }, take: 30, omit: { config: true } }), sold = items.filter(i => i.availability !== "archived")
-  return { draft, draftVersion: state.draftVersion, published: await publishedConfig(state), versions: versions.map(v => ({ version: v.version, note: v.note, actor: v.actor, at: v.createdAt.toISOString() })), switches: presentSwitches(state), problems: await openProblems(draft), door: await storeDoor(),
+  return { draft, draftVersion: state.draftVersion, published: await publishedConfig(state), versions: versions.map(v => ({ version: v.version, note: v.note, actor: v.actor, at: v.createdAt.toISOString() })), switches: presentSwitches(state), problems: await openProblems(draft), door: { ...await storeDoor(), tunnel: storeTunnelStatus() },
     products: sold.map(({ id, name, category, availability }) => ({ id, name, category, availability })), categories: [...new Set(sold.map(i => i.category))],
     methods: methods.map(({ id, name, category, delivery, pickup, dineIn }) => ({ id, name, category, delivery, pickup, dineIn })), areasPublished: plan.version > 0,
     areas: plan.areas.some(a => a.active) ? plan.areas.filter(a => a.active).map(a => ({ id: a.id, name: a.name, feeCents: a.feeCents ?? plan.feeCents, minutes: a.minutes ?? plan.minutes })) : plan.version ? [{ id: "default", name: "Taxa padrão", feeCents: plan.feeCents, minutes: plan.minutes }] : [] }

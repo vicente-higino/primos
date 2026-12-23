@@ -121,7 +121,11 @@ function Group({ group, view, online, update }: {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
     })} />}
-    {group.id === "couriers" && <TunnelState tunnel={view.tunnel} local={view.local} retry={() => void run(async () => {
+    {group.id === "couriers" && <TunnelState open="Abra no telefone do motoboy" tunnel={view.tunnel} local={view.local} retry={() => void run(async () => {
+      update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
+      return ""
+    })} />}
+    {group.id === "store" && <TunnelState open="Endereço dos clientes" tunnel={view.storeTunnel} local={view.local} retry={() => void run(async () => {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
     })} />}
@@ -160,13 +164,13 @@ function NetworkState({ network, local, retry }: { network: NetworkStatus; local
   </div>
 }
 
-function TunnelState({ tunnel, local, retry }: { tunnel: TunnelStatus; local: boolean; retry: () => void }) {
+function TunnelState({ tunnel, local, open, retry }: { tunnel: TunnelStatus; local: boolean; open: string; retry: () => void }) {
   if (tunnel.phase === "off") return null
   return <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-3">
     {tunnel.phase === "working" && <p role="status">Conectando à Cloudflare…</p>}
     {tunnel.problem && <Notice severity={tunnel.origin ? "warning" : "error"}
       action={local && <Button onClick={retry}>Tentar de novo</Button>}>{tunnel.problem}</Notice>}
-    {tunnel.origin && <Notice severity="success">Abra no telefone do motoboy: <b>{tunnel.origin}</b></Notice>}
+    {tunnel.origin && <Notice severity="success">{open}: <b>{tunnel.origin}</b></Notice>}
   </div>
 }
 
@@ -184,11 +188,11 @@ export default function SettingsPanel({ online, refresh }: { online: boolean; re
     return () => controller.abort()
   }, [online, refresh])
   // The certificate takes about a minute. Follow it without another tap.
-  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working")
+  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working" || view?.storeTunnel.phase === "working")
   useEffect(() => {
     if (!working) return
     const timer = window.setInterval(() => {
-      void request<SettingsView>(endpoint).then(({ network, tunnel }) => setView(current => current && { ...current, network, tunnel })).catch(() => {})
+      void request<SettingsView>(endpoint).then(({ network, tunnel, storeTunnel }) => setView(current => current && { ...current, network, tunnel, storeTunnel })).catch(() => {})
     }, 3000)
     return () => window.clearInterval(timer)
   }, [working])

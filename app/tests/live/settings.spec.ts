@@ -150,11 +150,11 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
       fields.CLOUDFLARE_TOKEN = { state: "saved", updatedAt: new Date().toISOString() }
       network.phase = "working"
     }
-    return route.fulfill({ json: { local: true, fields, network, tunnel } })
+    return route.fulfill({ json: { local: true, fields, network, tunnel, storeTunnel: tunnel } })
   })
   await page.route("**/api/settings/network/retry", route => {
     Object.assign(network, { phase: "ready", origin: "https://caixa.exemplo.com.br", expiresAt: "2027-03-20T12:00:00Z", problem: "" })
-    return route.fulfill({ json: { local: true, fields, network, tunnel } })
+    return route.fulfill({ json: { local: true, fields, network, tunnel, storeTunnel: tunnel } })
   })
   const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
   await tap(button("Gestão"))
@@ -186,5 +186,22 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
   await expect(group.getByText("https://caixa.exemplo.com.br")).toBeVisible()
   await group.scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath("network-ready.png"), fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test("the store's internet address says where it stands", async ({ page, hasTouch }, info) => {
+  await signIn(page)
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const storeTunnel = { phase: "working", origin: null as string | null, problem: "" }
+  await page.route("**/api/settings", async route => { if (route.request().method() !== "GET") return route.continue(); const reply = await route.fetch(); await route.fulfill({ response: reply, json: { ...await reply.json(), storeTunnel } }) })
+  await tap(page.getByRole("button", { name: "Gestão", exact: true })); await tap(page.getByRole("button", { name: "Integrações", exact: true }))
+  const group = page.getByRole("region", { name: "Loja online" })
+  await expect(group.getByText("Conectando à Cloudflare…")).toBeVisible()
+  Object.assign(storeTunnel, { phase: "ready", origin: "https://pedidos.exemplo.com.br" })
+  await expect(group.getByText("https://pedidos.exemplo.com.br")).toBeVisible(); await expect(group.getByText(/motoboy/)).toHaveCount(0)
+  await group.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("store-ready.png") })
+  Object.assign(storeTunnel, { phase: "failed", origin: null, problem: "O token também precisa da permissão Conta → Cloudflare Tunnel → Editar." })
+  await page.reload(); await expect(group.getByRole("alert")).toContainText("Cloudflare Tunnel → Editar")
+  expect((await group.getByRole("button", { name: "Tentar de novo" }).boundingBox())!.height).toBeGreaterThanOrEqual(48)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

@@ -1,6 +1,6 @@
 # Online store: putting it on the internet
 
-Nothing here was done or paid for. No domain, tunnel, server or DNS record was created. Each step needs the owner.
+Nothing here was done or paid for. No domain, tunnel, server or DNS record exists until the owner saves an address on the installed Primos.
 
 ## How it is laid out
 
@@ -20,13 +20,20 @@ Phones on the Wi-Fi cannot open it, on purpose. From source, run `npm run build`
 
 Requirements: a domain in the owner's Cloudflare account and a name just for the store, such as `pedidos.exemplo.com.br`. The restaurant's upload speed limits how many people load photos at once.
 
-1. In Cloudflare, create a **new** tunnel for the store, with a public hostname pointing to `http://127.0.0.1:3080` and nothing else.
-2. Install its connector on the server computer as Cloudflare instructs. It must be separate from the couriers' one.
-3. In Integrações, set **Endereço da loja na internet** to the same name. The listener refuses any other name.
-4. In Cloudflare, turn on HTTPS only and rate limiting for `/api/store/`. Do not cache `/api/store/`, except `/api/store/images/`.
-5. Go through the [launch list](online-ordering.md#before-the-real-launch).
+Go through the [launch list](online-ordering.md#before-the-real-launch) first: saving the address puts the store on the internet at once.
 
-Primos does not create this tunnel. Automating it, as for couriers, waits for the owner's approval.
+1. On the installed Primos, in **Gestão → Integrações → Telas na rede (HTTPS)**, save a Cloudflare token with **Zone → DNS → Edit**, **Zone → Zone → Read** and **Account → Cloudflare Tunnel → Edit** for that domain. It is the same one the screens and couriers use.
+2. In **Loja online**, choose **Loja ligada**, enter a name directly below the domain in **Endereço da loja na internet** and save.
+3. Primos creates the tunnel and its DNS record, and shows the address when it answers, usually within a minute.
+4. In Cloudflare, add rate limiting for `/api/store/`. Do not cache `/api/store/`, except `/api/store/images/`.
+
+The tunnel is separate from the couriers' one: other credentials, other program, and it knows only the store's listener. The same name cannot be used for both. A DNS record Primos did not create is never changed. A visit without HTTPS is sent to the secure address.
+
+**Loja desligada** takes the store off the internet at once and keeps the name for later. Clearing the address also removes the DNS record. The empty tunnel stays in the account for the next time.
+
+### Running from source
+
+The source version creates no tunnel. To test one there, make it by hand in Cloudflare, pointing only to `http://127.0.0.1:3080`, and save the same name in Integrações. The listener refuses any other name.
 
 Costs: check Cloudflare's current plans and the domain's yearly price. None is quoted here.
 
@@ -38,7 +45,7 @@ Costs: check Cloudflare's current plans and the domain's yearly price. None is q
 | Turn off | **Loja desligada** in Integrações closes the listener at once. The staff app is not affected |
 | Restart | The listener opens again with the service. Requests and deadlines are kept |
 | Updates | The store's files come in the same package as the server, so versions always match |
-| Credentials | The tunnel's belong to Cloudflare's program. To replace them, create new ones in Cloudflare and reinstall the connector. Primos stores none |
+| Credentials | In the data folder, under `https`, in files starting with `store-tunnel`. To replace them, delete the tunnel in Cloudflare and tap **Tentar de novo** or restart Primos: it makes another |
 | Data | Everything is in the restaurant's database. Cloudflare carries the traffic and sees it decrypted, so mention that in the privacy notice |
 | Another computer | The address and the switch belong to one computer. A restored copy never brings them |
 

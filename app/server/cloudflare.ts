@@ -43,8 +43,8 @@ export async function pointName(token: string, records: string, host: string, re
   await cloud(token, records + (own ? "/" + own.id : ""), recordShape, own ? "PUT" : "POST", { ...record, name: host, comment: mark })
 }
 
-/** Removes records Primos made for a name. */
-export async function removeOwn(token: string, records: string, type: string, name: string) {
+/** Removes records Primos made for a name. With `content`, only the one still pointing there: the name may have a new use. */
+export async function removeOwn(token: string, records: string, type: string, name: string, content?: string) {
   for (const old of await cloud(token, records + "?type=" + type + "&name=" + name, z.array(recordShape)))
-    if (old.comment === mark) await cloud(token, records + "/" + old.id, z.unknown(), "DELETE")
+    if (old.comment === mark && (content === undefined || old.content === content)) await cloud(token, records + "/" + old.id, z.unknown(), "DELETE")
 }

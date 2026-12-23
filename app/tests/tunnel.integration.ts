@@ -46,7 +46,8 @@ test("couriers reach only their own deliveries from the internet", { skip: !isol
 
   const { db } = await import("../server/db.ts")
   const { createApp } = await import("../server/http/app.ts")
-  const { program, startTunnel, syncTunnel, tunnelStatus, watch } = await import("../server/tunnel.ts")
+  const { startTunnel, syncTunnel, tunnelStatus, watch } = await import("../server/tunnel.ts")
+  const { program } = await import("../server/tunnelEngine.ts")
   const { saveSettings } = await import("../server/settings.ts")
   const { manage } = await import("../server/manager.ts")
   const { saveOrder } = await import("../server/orders.ts")

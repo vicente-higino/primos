@@ -28,7 +28,7 @@ Gaps: no customer accounts, no opening hours, no public price check, no photos, 
 Customer's phone
    │ HTTPS
    ▼
-Cloudflare tunnel of its own (production only, opened from inside, needs the owner)
+Cloudflare tunnel of its own (server/store/tunnel.ts, installed version only, opened from inside once the owner saves an address)
    │
    ▼
 Store door: server/store/door.ts        127.0.0.1:3080, off until switched on

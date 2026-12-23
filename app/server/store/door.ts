@@ -75,6 +75,8 @@ export async function openStoreDoor(port = storePort) {
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 15_000, maxHeaderSize: 16_384 }, (request, response) => {
     const site = siteOf(request, (server.address() as { port: number } | null)?.port ?? port), path = (request.url ?? "/").split("?")[0]
     if (!site) return void response.writeHead(421, { "content-type": "text/plain" }).end()
+    // Typed without https, the address would carry names and phones in the clear. Only ever makes a visit safer, so the header may be believed.
+    if (site.secure && request.headers["x-forwarded-proto"] === "http") return void (request.method === "GET" || request.method === "HEAD" ? response.writeHead(308, { location: site.origin + (request.url?.startsWith("/") ? request.url : "/"), "cache-control": "no-store" }) : response.writeHead(403)).end()
     if (path.startsWith("/api/")) return void getRequestListener((r, env) => app.fetch(r, { ...env, site }), { overrideGlobalObjects: false })(request, response)
     if (!["GET", "HEAD"].includes(request.method ?? "")) return void response.writeHead(405).end()
     if (!allow(visitorOf(request, site), "pages", 240)) return void response.writeHead(429, { "content-type": "text/plain; charset=utf-8", "retry-after": "30" }).end("Muitas solicitações. Aguarde um minuto.")
@@ -105,7 +107,7 @@ export function syncStoreDoor() {
   }).catch(() => { problem = "Não foi possível ler as configurações da loja." })
 }
 /** The address customers use, once the owner set one. No QR code or link is offered without it. */
-export async function storeDoor(): Promise<StoreDoor> {
+export async function storeDoor(): Promise<Omit<StoreDoor, "tunnel">> {
   const { STORE_LISTENER: on = "off", STORE_DOMAIN: name = "" } = await settingValues()
   return { on: on === "on", local: doorPort() ? "http://localhost:" + doorPort() : null, origin: name ? "https://" + name : null, problem, built: existsSync(join(folder, "index.html")) }
 }

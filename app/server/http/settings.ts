@@ -3,6 +3,7 @@ import { settingField, settingNames, type SettingsView } from "../../src/setting
 import { ordersChanged } from "../live.ts"
 import { syncTunnel, tunnelStatus } from "../tunnel.ts"
 import { syncStoreDoor } from "../store/door.ts"
+import { storeTunnelStatus, syncStoreTunnel } from "../store/tunnel.ts"
 import { networkStatus, refreshWays, syncNetwork } from "../network.ts"
 import { availableSettings, saveSettings, settingStates, settingValues } from "../settings.ts"
 import { removeReview, reviewPage, usageReport } from "../messaging/ai/review.ts"
@@ -25,7 +26,7 @@ function localOperator(c: RequestContext) {
 }
 
 export function registerSettings(app: Api, demo: boolean) {
-  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: isLocal(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus() })
+  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: isLocal(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), storeTunnel: storeTunnelStatus() })
   app.get("/api/settings", async c => {
     operator(c, "settings.manage", true)
     await refreshWays(60_000)
@@ -42,10 +43,15 @@ export function registerSettings(app: Api, demo: boolean) {
       if (value !== null && !settingField(name).pattern.test(value))
         throw new InputError(settingField(name).label + ": " + settingField(name).invalid)
     }
+    // One name leads to one place. A second use would take the DNS record of the first.
+    const names = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "STORE_DOMAIN"] as const, now = await settingValues()
+    const used = names.map(name => values[name] === undefined ? now[name] : values[name]).filter(Boolean)
+    if (names.some(name => values[name]) && new Set(used).size < used.length) throw new InputError("Este nome já é usado por outro endereço do Primos. Escolha outro.")
     await saveSettings(values, by)
     if ("NETWORK_DOMAIN" in values || "NETWORK_ADAPTER" in values || "CLOUDFLARE_TOKEN" in values) void syncNetwork()
     if ("COURIER_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncTunnel()
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values) await syncStoreDoor()
+    if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncStoreTunnel()
     ordersChanged()
     return c.json(await view(c))
   })
@@ -53,6 +59,7 @@ export function registerSettings(app: Api, demo: boolean) {
     localOperator(c)
     void syncNetwork()
     void syncTunnel()
+    void syncStoreTunnel()
     return c.json(await view(c))
   })
   if (demo) {
