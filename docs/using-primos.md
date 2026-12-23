@@ -154,6 +154,10 @@ Sign in on a general board as a manager and select **Gestão**. Staff accounts, 
   - The disk warning starts below 5 GB free on the disk holding Primos' data folder.
 - **Registro** shows the 50 most recent access changes with actor, target and time. Terminal commands are labeled by source because they have no signed-in operator. Earlier actions are not backfilled.
 
+## Online store
+
+**Pedidos online** receives what customers send from the restaurant's own store, and **Gestão → Loja online** configures it. It starts off. An online order enters Pedidos, Cozinha and Caixa only after someone accepts it. [Guide](online-ordering.md).
+
 ## Delivery and motoboys
 
 1. A manager opens **Entregas → Motoboys** to register couriers and mark them available or unavailable. A courier who uses the phone screen is registered with the account in **Gestão → Equipe**; register here only those without a login. **Login no celular** lists the courier accounts not linked yet. A courier with an assignment or outstanding attempt must finish, return or transfer the assignment first.

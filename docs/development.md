@@ -74,6 +74,14 @@ Run one local API process for all screens. Each registered screen opens an authe
 
 Heartbeats run every 15 seconds and check for revoked devices. Screens confirm every second one through `POST /api/presence`, which `server/presence.ts` keeps in memory and saves every ten minutes. On disconnect or 40 seconds of silence the board disables editing and retries automatically, with delays from 1 to 15 seconds. A successful snapshot restores editing.
 
+## Online store
+
+`app/store` is a separate client, built into `dist-store` by `npm run build` or `npm run build:store`. The server gives it to customers from its own listener and to managers as a preview under `/loja/`. It may import from `app/src` only what has no staff code: today the price rules, search, map style and `app/src/store`.
+
+To open it from source, build, turn on **Loja online** in Gestão → Integrações and open `http://localhost:3080`. `PRIMOS_STORE_PORT` changes the port.
+
+`npm run test:store` runs its browser tests against the real server: build first, use a fresh migrated `verify_*` database, `PRIMOS_TEST=1` and `PRIMOS_STORE_UNLIMITED=1`, which lifts the visitor limits in tests only. `PRIMOS_STORE_TEST_PORT` lets runs share the computer (default 5480; the staff app uses that number plus 30000).
+
 ## Tests
 
 Unit tests and static checks need no database:
@@ -127,6 +135,10 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `crm-people` | registration, shared numbers, joining and undoing, timeline, segments, contact permissions and anonymizing |
 | `crm-access` | every route and command of Clientes and Promoções against each permission, terminals, spreadsheets and restored copies |
 | `crm-review` | one case for each defect found by the independent review |
+| `store-orders` | the online store from cart to handoff: menu changes, shortages, slots, limits, expiry, booked orders, automatic acceptance |
+| `store-security` | what the store's listener refuses, accounts, tables, photos, permissions, removed customers and restore |
+| `store-simulation` | 500 online orders with lost answers, restarts and shortages against separate accounts. About 45 seconds |
+| `store-performance` | 600 products with photos and many visitors at once |
 | `crm-simulation` | 184 simulated days against a separate model. About 75 seconds |
 | `crm-performance` | response times with 10,000 customers and 100,000 orders. About a minute |
 | `receipts` | Caixa receipt items and their shift scope |

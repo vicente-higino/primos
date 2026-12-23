@@ -52,6 +52,10 @@ The **Simulador** uses the same calculation as a sale and records nothing.
 
 **Resultados** shows sales **associated** with each offer. A customer may have bought without it, so this is not proof of extra sales. An order with two offers appears in both lines and once in the total. In Financeiro, discounts are added to the gross and taken out below, so net revenue is what customers paid.
 
+## Online store
+
+Automatic promotions with a customer text appear in the store, unless they depend on who the customer is. Codes work at checkout. Offers that need a known customer work only for accounts linked at the counter. A coupon's last use goes to the first order accepted. To limit an offer to the store or keep it out, use the channel **Loja online**.
+
 ## Limits
 
 - The Totem and guided WhatsApp orders apply no offers.

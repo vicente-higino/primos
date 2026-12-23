@@ -9,6 +9,7 @@ The on-site Node.js server runs a [Hono API](app/server/http/README.md) with Zod
 - [Install on Windows, updates, HTTPS and backups](docs/windows.md)
 - [Using Primos](docs/using-primos.md)
 - [WhatsApp and iFood simulations](docs/whatsapp-demo.md)
+- [Online store](docs/online-ordering.md)
 - [Financial management](docs/financial-management.md)
 - [Offline maps](docs/maps.md)
 - [Development and tests](docs/development.md)
@@ -64,6 +65,7 @@ npm run test:browser
 ## Limits
 
 - iFood and WhatsApp are simulations. Card, Pix and voucher payments are recorded by hand, with no provider connected, and no fiscal documents are issued. [Payment methods, fees, Fiado and deposits](docs/payments.md).
+- The online store is off and has no internet address until the owner sets one up. It takes no online payment. [Limits](docs/online-ordering.md#limits).
 - Financeiro is managerial. It is not accounting, payroll, tax or banking software, and it never moves money.
 - Other screens need HTTPS with a certificate each device trusts. [Plain HTTP](docs/development.md#shared-http-phone-testing-without-certificates-windows) is for fictional data only.
 - Thermal printers, physical tablets and the real HTTPS domain still need [on-site checks](ON-SITE-CHECKS.md).

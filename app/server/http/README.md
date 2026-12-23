@@ -11,6 +11,37 @@
 | POST /queue/ack | Relay bearer token and matching key and receipt (512 bytes max) | Idempotent 204 |
 | POST /queue/status | Relay bearer token | Pending, retried and stalled counts |
 
+## Online store
+
+Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
+
+**Public**, only on the store's own listener ([public.ts](../store/public.ts)). No staff route exists there. Changes need the store's origin and JSON. Refusals carry `error` and a `code`.
+
+| Endpoint under /api/store | Access and inputs | Response |
+| --- | --- | --- |
+| GET health, menu, images/:id | Public | State; the published menu with ETag, or 404 while unpublished; a published photo |
+| POST check | Cart: kind, lines, codes, rewards, position, method, slot | Prices, offers, fee, times, slots and problems. Changes nothing |
+| POST orders | Cart, contact, browser-made id and secret, total shown | 201 with the tracking view, 200 for a repeat, 409 with `code` `changed`, `duplicate`, `waiting`, `busy`, `slow`, `many`, `closed` or `used` |
+| GET track, track/live; POST track/cancel, track/rate | X-Order-Token | The customer's view of one order; the same as SSE when it changes |
+| POST streets | Text, number or position | Streets of the local index and whether the place is served. Never Google or learned positions |
+| POST count | Event, product or search, link | 204. Hourly counters without a visitor |
+| POST table, table/state, table/call | Table code and PIN; then the visit id | Access for a party, staff call |
+| account… | HttpOnly customer cookie, passkeys | Own data only |
+
+**Staff** ([store.ts](store.ts)), on the usual listeners.
+
+| Endpoint under /api/online | Permission |
+| --- | --- |
+| GET / | online.view |
+| POST accept, issue, extend, manual | online.accept. A delay also needs online.times |
+| POST reject; pause; extra | online.reject; online.pause; online.times |
+| GET / POST tables | online.view or store.links; online.accept to open, close and answer, store.links to edit |
+| GET store, preview | Any store.* permission of the configuration |
+| POST store/draft | The permission of the section |
+| POST store/publish, rollback, discard, open | store.publish |
+| images…, links, indicators, feedback | store.images, store.links, store.analytics, store.feedback. Money waits for whoever counts a drawer |
+| POST customers/code, customers/unlink | store.customers |
+
 ## Restaurant API
 
 Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdown in [index.ts](../index.ts). Both listeners use the same [Hono app](app.ts). The client contracts live in [api.ts](../../src/api.ts) and [domain.ts](../../src/domain.ts).

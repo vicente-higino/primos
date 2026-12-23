@@ -24,7 +24,7 @@ export const settingFields = {
   NETWORK_ADAPTER: { label: "Endereço deste computador na rede", pattern: /^[^\p{Cc}]{1,150}$/u, invalid: "Escolha uma opção.", initial: "auto" },
   CLOUDFLARE_TOKEN: { label: "Token da Cloudflare", secret: true, pattern: /^[\w-]{30,200}$/, invalid: "Confira o token: só letras, números, _ e -." },
   COURIER_DOMAIN: { label: "Endereço dos motoboys", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como entregas.seudominio.com.br, sem https://.", inputMode: "url" },
-  STORE_LISTENER: { label: "Loja online neste computador", pattern: /^(on|off)$/, invalid: "Escolha uma opção.", initial: "off", choices: [["off", "Desligada"], ["on", "Ligada"]] },
+  STORE_LISTENER: { label: "Loja online neste computador", pattern: /^(on|off)$/, invalid: "Escolha uma opção.", initial: "off", choices: [["off", "Loja desligada"], ["on", "Loja ligada"]] },
   STORE_DOMAIN: { label: "Endereço da loja na internet", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como pedidos.seudominio.com.br, sem https://.", inputMode: "url" },
   PRIMOS_AI_MODE: { label: "Assistência", pattern: /^(simulated|off)$/, invalid: "Escolha uma opção.", initial: "simulated", choices: [["simulated", "Simulada"], ["off", "Desligada"]] },
   PRIMOS_AI_BUDGET_USD: { label: "Limite mensal estimado (US$)", pattern: /^(?!0+([.,]0+)?$)\d{1,3}([.,]\d{1,2})?$/, invalid: "Use um valor de 0,01 a 999,99.", initial: "10", inputMode: "decimal" },

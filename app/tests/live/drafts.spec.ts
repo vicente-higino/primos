@@ -285,7 +285,7 @@ test("Signing out keeps the draft for its employee only", async ({ page }, info)
     await page.getByLabel("Usuário").fill(user)
     await page.getByLabel("Senha", { exact: true }).fill(password)
     await tap(button(page, "Entrar"))
-    await tap(page.getByRole("navigation", { name: "Telas disponíveis" }).getByRole("button", { name: "Pedidos" }))
+    await tap(page.getByRole("navigation", { name: "Telas disponíveis" }).getByRole("button", { name: "Pedidos", exact: true }))
     await connected(page)
     await page.waitForTimeout(500)
   }

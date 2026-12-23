@@ -61,6 +61,10 @@ Couriers can open **Minhas entregas** from anywhere at a second name, such as `h
 - Without internet at the restaurant or signal on the phone, couriers keep recording. See [recording without signal](using-primos.md#recording-without-signal).
 - The package carries Cloudflare's `cloudflared` at a pinned version. Raise `tunnelVersion` and its checksums in `app/scripts/package.ts` from time to time.
 
+### Online store
+
+The package carries the store's files beside the staff app's. Its listener starts with the service only when **Loja online** is on in Integrações, on `127.0.0.1:3080`. The setup, firewall and couriers' tunnel do not change. Putting it on the internet needs a tunnel of its own and the owner's approval. [Steps](storefront-deployment.md).
+
 ## Moving the current restaurant data
 
 In the current copy, open **Gestão → Dados**, save a copy and download it. Install Primos, create the manager account, then use **Importar cópia** and **Restaurar** there. Enter integration keys again if they were not in an encrypted copy. The HTTPS address, courier address and Cloudflare token always stay as they are on this computer. Keep the old copy stopped afterwards, so orders go to one place.
@@ -103,6 +107,8 @@ Gerente, or a role with the sensitive **Gerenciar dados e cópias** permission, 
 - **Importar clientes** reads a CSV with the columns Nome and Telefone and, optionally, Nome do endereço, Endereço, Referência, Latitude and Longitude. Use one line per address. Review the counts before saving. Phones that already have a profile are not changed.
 
 Integration keys stay encrypted in a `.dump` copy and need `settings.key` from the same data folder (see Integration settings). The server needs `pg_dump`, `pg_restore` and `psql` 17.6 or newer on PATH; the Windows package includes them.
+
+Copies include the store: configuration, photos, requests, accounts and feedback. After a restore the store is closed, its customers sign in again, waiting requests end as expired, and past bookings print nothing. The store's address and switch stay with each computer.
 
 ## Integration settings
 

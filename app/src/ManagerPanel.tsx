@@ -48,7 +48,7 @@ export type ManagerProps = {
   open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockTab) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Vendas", "Turnos", "Loja online", "Pagamentos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const
+const pages = ["Hoje", "Vendas", "Turnos", "Pagamentos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Loja online", "Saúde do sistema", "Registro"] as const
 const needs = { Hoje: "reports.view", Vendas: "reports.view", Turnos: "reports.view", "Loja online": permissionList.filter(p => p.startsWith("store.")), Pagamentos: ["payments.manage", "payments.reconcile", "credit.view", "credit.manage"], Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: NonNullable<ManagerData["report"]> }) {
@@ -132,7 +132,7 @@ export default function ManagerPanel(props: ManagerProps) {
       <Button disabled={!online} onClick={() => setRetry(n => n + 1)}>Atualizar painel</Button>
     </PageHeading>
     <FilterGroup label="Seções da gestão" className="mb-[22px]">
-      {available.map(name => <FilterButton key={name} className="max-[540px]:min-w-0 max-[540px]:flex-auto max-[540px]:px-2 max-[540px]:text-[.86rem]" pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
+      {available.map(name => <FilterButton key={name} className="max-[540px]:min-w-0 max-[540px]:flex-auto max-[540px]:px-1 max-[540px]:text-[.86rem]" pressed={name === page} onClick={() => { if (name !== page) setPage(name) }}>{name}</FilterButton>)}
     </FilterGroup>
     {failed && <Notice severity="error">Falha ao atualizar. Os dados podem estar desatualizados.</Notice>}
     {!data && !failed && online && <p role="status">Carregando painel…</p>}

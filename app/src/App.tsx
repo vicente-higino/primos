@@ -92,7 +92,7 @@ function App() {
 }
 
 function Workspace() {
-  const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load, programs,
+  const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load, programs, onlineOrders,
     connection, online, error: apiError, setError: setApiError, clock, demo, version, retry } = useLive()
   const { methodsFor, plansFor } = usePayments()
   const [sale, updateSale] = useReducer(saleReducer, blankSale)
@@ -267,7 +267,7 @@ function Workspace() {
   const cashier = access["cash.operate"] || access["cash.allShifts"]
   const views = ([
     access["orders.view"] && { view: "orders", label: "Pedidos" },
-    !terminal && access["online.view"] && { view: "online", label: "Pedidos online" },
+    !terminal && access["online.view"] && !!onlineOrders?.on && { view: "online", label: "Pedidos online" },
     demo && !terminal && access["orders.view"] && { view: "ifood", label: "iFood" },
     demo && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp" },
     !access["orders.view"] && access["delivery.own"] && { view: "courier", label: "Minhas entregas" },

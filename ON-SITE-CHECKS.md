@@ -106,6 +106,26 @@ Do these after the owner chooses the first program. Start with one, not all.
 - [ ] Close the drawer and compare Financeiro with the discounts of the day.
 - [ ] Have a lawyer read the permission text before recording the first yes.
 
+## Loja online
+
+With fictional orders, before any internet address.
+
+- [ ] Hear the sound of a new request at the counter, from another screen, with the kitchen running.
+- [ ] Accept one, refuse one and let one expire. Read what the customer's page says each time.
+- [ ] Compare the slip, the ticket and the courier's screen with what the customer sent.
+- [ ] Restart the computer with a request waiting and one booked.
+- [ ] Pause delivery for 15 minutes and watch it come back.
+- [ ] Print a table's QR code, open the table and order from two phones.
+- [ ] Restore a copy on another computer and see the store closed.
+
+After the owner approves an address:
+
+- [ ] iPhone and a cheap Android on mobile data: menu, map, checkout, keyboard, tracking with the screen locked and back.
+- [ ] Create an account with a passkey on both, and link it at the counter.
+- [ ] Add the store to the home screen on both.
+- [ ] Cut the restaurant's internet during an order.
+- [ ] From outside, confirm that the staff app's addresses do not open.
+
 ## Delivery (Milestones 41, 47)
 
 - [ ] Delivery order for a returning customer: the phone lookup finds them, the saved address and pin are reused, and a new customer is saved.

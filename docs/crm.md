@@ -33,6 +33,10 @@ If one side refused a kind of contact, the refusal stays. Fiado limits are not a
 
 A **segmento automático** is a rule, read again each time. A **lista fixa** has only who you put in. Check the count before saving. Tags can be applied to a whole segment at once.
 
+## Online store accounts
+
+A customer's store account is linked to a profile only with a code generated in **Permissões → Conta na loja online**. Joining profiles keeps the link. Anonymizing erases the account and takes name, phone and address out of the online orders. The customer's copy includes them. [More](online-ordering.md#accounts-and-loyalty).
+
 ## Contact permissions
 
 Without a record, the answer is no. An order, a phone number, an import or joining the loyalty program never counts as permission.

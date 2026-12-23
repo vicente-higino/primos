@@ -10,7 +10,7 @@ Never point a tunnel or proxy at the listeners of the staff app (`API_PORT`, 443
 
 ## On one computer, for testing
 
-1. **Gestão → Integrações → Loja online → Ligada**, on the server computer.
+1. **Gestão → Integrações → Loja online → Loja ligada**, on the server computer.
 2. Publish and open the store.
 3. Open `http://localhost:3080` there. Passkeys work at `localhost`, not at `127.0.0.1`.
 
@@ -35,7 +35,7 @@ Costs: check Cloudflare's current plans and the domain's yearly price. None is q
 | | |
 | --- | --- |
 | Health | `GET /api/store/health` on the store's address. Situação shows whether it opened |
-| Turn off | **Desligada** in Integrações closes the listener at once. The staff app is not affected |
+| Turn off | **Loja desligada** in Integrações closes the listener at once. The staff app is not affected |
 | Restart | The listener opens again with the service. Requests and deadlines are kept |
 | Updates | The store's files come in the same package as the server, so versions always match |
 | Credentials | The tunnel's belong to Cloudflare's program. To replace them, create new ones in Cloudflare and reinstall the connector. Primos stores none |

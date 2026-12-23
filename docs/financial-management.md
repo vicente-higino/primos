@@ -96,6 +96,10 @@ Tap a line to see its records. **Caixa** shows what really entered and left inst
 
 **Metas** sets goals and limits per month. **Projeções** uses the average of each weekday. It needs three weeks of sales, and says so when there are not enough.
 
+### The online store
+
+Orders from the store have their own channel, **Loja online**, in Resultados, Rentabilidade and the sales reports. A request is not revenue. The sale counts when the Caixa records its payment, like any other, with no marketplace commission. Discounts, cashback, free delivery and courier pay follow the usual lines.
+
 ## Staff, loans and owners
 
 Salaries and similar categories need **Ver despesas com pessoal**. Others see that something was left out, never names or amounts in lists. The DRE without them is marked incomplete.

@@ -89,6 +89,10 @@ A closed shift keeps its own totals and method names, so later changes do not al
 
 Staff without **Operar todos os caixas** never receive the expected cash or cash total of the open shift. Until they close their own shift, Vendas do dia, Financeiro and the sales spreadsheets for its days are also refused to them. They can still see each receipt they handled.
 
+## Online store
+
+**Gestão → Loja online → Venda** chooses which active methods customers may plan for the door or the counter. Fiado is never offered, and Cortesia is not a method. The choice is a plan: money is recorded only in the Caixa or the courier's settlement. No provider is connected, so there is no Pix code, card form or link, and a customer's word or screenshot never marks an order as paid. An online provider would implement `provider.ts`, with its notices on a route of its own.
+
 ## Discounts and cashback
 
 Promotions, rewards and cashback lower the order's total before payment. They are never a payment method, so they reach neither the drawer nor a provider, and card fees are charged on what is really paid. An order that comes to zero still needs a receipt of R$ 0,00. A price for one method is refused in another. See [promotions](promotions.md).

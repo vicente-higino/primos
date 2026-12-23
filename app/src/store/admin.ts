@@ -20,7 +20,8 @@ export type OnlineRow = {
 }
 export type OnlineInbox = { rows: OnlineRow[]; switches: Switches; automatic: boolean; published: boolean; busy: boolean }
 /** Sent with every live update, for the notice on general screens. */
-export type OnlineSummary = { waiting: number; deadline: string | null; issues: number; calls: number }
+/** `on`: the store was published at least once, so its screen has something to show. */
+export type OnlineSummary = { on: boolean; waiting: number; deadline: string | null; issues: number; calls: number }
 export type StoreAdmin = {
   draft: StoreConfig; draftVersion: number; published: { version: number; config: StoreConfig } | null
   versions: { version: number; note: string; actor: string; at: string }[]; switches: Switches; problems: string[]; door: StoreDoor

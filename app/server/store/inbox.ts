@@ -38,7 +38,7 @@ export async function inbox(older = false): Promise<OnlineInbox> {
 export async function onlineSummary(): Promise<OnlineSummary> {
   const waiting = await db.onlineOrder.aggregate({ where: { state: "submitted", deadline: { gt: new Date() } }, _count: true, _min: { deadline: true } })
   const issues = await db.onlineOrder.count({ where: { cancelAskedAt: { not: null }, order: { canceledAt: null, status: { not: "completed" } } } })
-  return { waiting: waiting._count, deadline: waiting._min.deadline?.toISOString() ?? null, issues, calls: await openCalls() }
+  return { on: (await readState()).published !== null, waiting: waiting._count, deadline: waiting._min.deadline?.toISOString() ?? null, issues, calls: await openCalls() }
 }
 export async function admin(): Promise<StoreAdmin> {
   const state = await readState(), draft = await draftOf(state), { items } = await currentMenu(), plan = await deliveryPlan(), methods = await offered()
