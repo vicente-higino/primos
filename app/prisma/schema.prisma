@@ -211,6 +211,8 @@ model Order {
   onlinePaid Boolean @default(false)
   /// Accepted for later: kept from the kitchen until this time, then cleared.
   heldUntil DateTime? @db.Timestamptz(3)
+  /// Kept from the kitchen, whatever the time, until the Caixa records its Pix.
+  awaitingPix Boolean @default(false)
   chatMessageId Int? @unique
   chatMessage ChatMessage? @relation(fields: [chatMessageId], references: [id], onDelete: Restrict)
   reservations StockReservation[]
@@ -2515,6 +2517,9 @@ model OnlineOrder {
   note          String?
   /// The customer asked to cancel after acceptance. Staff decide.
   cancelAskedAt DateTime?      @db.Timestamptz(3)
+  /// Until when the customer sees the Pix code, and when they said it was paid. Neither is a payment.
+  payBy         DateTime?      @db.Timestamptz(3)
+  pixSaidAt     DateTime?      @db.Timestamptz(3)
   orderId       String?        @unique
   order         Order?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
   accountId     Int?

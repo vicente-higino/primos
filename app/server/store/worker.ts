@@ -10,7 +10,7 @@ import { expireDue, machine } from "./orders.ts"
 /** Sends booked orders to the kitchen when their time comes, also after the computer was off. */
 export async function releaseBooked(now = new Date()) {
   let released = false
-  for (const { id } of await db.order.findMany({ where: { heldUntil: { lte: now }, canceledAt: null, source: "Online" }, select: { id: true } })) released = await release(id, machine) || released
+  for (const { id } of await db.order.findMany({ where: { heldUntil: { lte: now }, canceledAt: null, source: "Online", awaitingPix: false }, select: { id: true } })) released = await release(id, machine) || released
   return released
 }
 /** Pauses with an end stop by themselves; clearing them keeps the switches honest on screen. */

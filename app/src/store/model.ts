@@ -31,7 +31,7 @@ export type StoreView = {
   /** Minutes until ready, and until the door for the nearest area. */
   estimate: { pickup: number; delivery: [number, number] | null }
   schedule: boolean; minimumCents: number; feeCents: [number, number] | null
-  methods: Partial<Record<OrderKind, { id: string; name: string; cash: boolean }[]>>
+  methods: Partial<Record<OrderKind, StoreMethod[]>>
   offers: { name: string; text: string }[]
   categories: CategoryShow[]; popular: string[]; items: StoreItem[]
   feedback: boolean; accounts: boolean
@@ -43,9 +43,11 @@ export type Place = {
   point: { lat: number; lng: number } | null
 }
 export type CartLine = { id: string; productId: string; quantity: number; changes: Choices; notes: string }
+/** `prepay`: Pix now, by a code, before the kitchen starts. */
+export type StoreMethod = { id: string; name: string; cash: boolean; prepay?: boolean }
 export type CheckInput = {
   kind: OrderKind; lines: CartLine[]; codes: string[]; rewards: { offerId: number; grantId?: number }[]; cashback: number
-  point: { lat: number; lng: number } | null; method: string | null; slot: string | null; visit?: string
+  point: { lat: number; lng: number } | null; method: string | null; /** Paid by Pix before preparation. */ prepay?: boolean; slot: string | null; visit?: string
 }
 export type Problem = { code: "item" | "store" | "area" | "minimum" | "limit" | "slot" | "method" | "benefit"; text: string; line?: string }
 export type CheckedLine = CartLine & { name: string; unitCents: number; /** Ingredients that ran out, removed from this item. */ without: string[] }
@@ -58,7 +60,7 @@ export type Check = {
   freeDeliveryCents: number | null
   /** Minutes from now to the door or the counter. */
   minutes: number
-  methods: { id: string; name: string; cash: boolean }[]
+  methods: StoreMethod[]
   slots: { at: string; full: boolean }[]
   benefits?: StoreBenefits
 }
@@ -78,7 +80,7 @@ export type SubmitInput = CheckInput & {
   again?: boolean
 }
 
-export type Step = "sent" | "confirmed" | "scheduled" | "preparing" | "ready" | "dispatched" | "done"
+export type Step = "sent" | "confirmed" | "paid" | "scheduled" | "preparing" | "ready" | "dispatched" | "done"
 export type Track = {
   code: string; kind: OrderKind; state: "submitted" | "accepted" | "rejected" | "expired" | "canceled" | "failed" | "returned"
   steps: { key: Step; label: string; at: string | null; done: boolean }[]
@@ -90,7 +92,10 @@ export type Track = {
   lines: { productId: string; quantity: number; name: string; changes: Choices; notes: string; cents: number; about: string[] }[]
   itemsCents: number; discountCents: number; cashbackCents: number; feeCents: number; feeDiscountCents: number; totalCents: number
   offers: { name: string; cents: number }[]
-  payment: string; paid: boolean; address: string; table: string
+  payment: string; paid: boolean
+  /** While the restaurant waits for the Pix. The code goes away when the time ends, unless the customer said it was paid. */
+  pix: { code: string | null; cents: number; name: string; payBy: string; said: boolean } | null
+  address: string; table: string
   canCancel: boolean; cancelAsked: boolean; canRate: boolean; canRepeat: boolean
 }
 export type StoreAccountView = {
@@ -115,7 +120,7 @@ export const codeLetters = "ACDEFHJKLMNPQRTUVWXY34679"
 export type Details = {
   name: string; phone: string; kind: OrderKind; lines: CheckedLine[]; notes: string
   place: Place | null; area: { id: string; name: string; minutes: number } | null
-  method: { id: string; name: string; cash: boolean } | null; tenderedCents: number | null
+  method: StoreMethod | null; tenderedCents: number | null
   itemsCents: number; discountCents: number; feeCents: number; feeDiscountCents: number; cashbackCents: number; totalCents: number
   offers: Check["offers"]; asked: { codes: string[]; rewards: { offerId: number; grantId?: number }[]; cashback: number }
   prep: number; travel: number; table: string | null

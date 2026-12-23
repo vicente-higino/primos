@@ -27,6 +27,7 @@ import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
 import { CloseButton, Field, Modal, PageHeading } from "./ui"
 import type { Access } from "./permissions"
+import { useStoreCall } from "./store/useStoreCall"
 import type { CorrectionAction } from "./OrderCorrection"
 import { cashLayout, ledgerLine, modalHeading, panel, stack } from "./styles"
 
@@ -219,6 +220,21 @@ function OrderList({ label, orders, selected, choose, detail, amount = o => o.to
   </div>
 }
 
+const clockTime = (at: string) => new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+/** What to look for in the bank before saying that a Pix arrived. Not every bank shows the code. */
+function PixCheck({ order, changed }: { order: RestaurantOrder; changed: (message: string) => void }) {
+  const { clock } = useLive(), call = useStoreCall(), pix = order.pix!, place = order.delivery ? "entrega" : "retirada"
+  return <section aria-label="Conferir o Pix" className="grid gap-1 border-0 border-s-4 border-solid border-warning bg-amber-50 p-3.5">
+    <b>Procure no banco um Pix de {money(amountDue(order))}</b>
+    <div className={ledgerLine}><span>Código do pedido</span><b>{pix.code}</b></div>
+    <div className={ledgerLine}><span>Cliente</span><b>{order.customer}</b></div>
+    <div className={ledgerLine}><span>{pix.saidAt ? "Avisou que pagou" : Date.parse(pix.payBy) > clock ? "Pode pagar até" : "Prazo terminou"}</span><b>{clockTime(pix.saidAt ?? pix.payBy)}</b></div>
+    <p>A cozinha começa quando você registrar.</p>
+    {!order.receipt && <Button type="button" className="mt-2 justify-self-start" disabled={call.blocked} onClick={() => void call.send("charge-later", { orderId: order.id, revision: order.revision ?? 0 }, () => changed(`#${order.number} vai pagar na ${place}. A cozinha já recebeu ou recebe no horário marcado.`))}>Não pagou: cobrar na {place}</Button>}
+    {call.error && <p role="alert" className="text-danger">{call.error}</p>}
+  </section>
+}
+
 /** The order open for payment was paid, changed or canceled on another screen meanwhile. */
 function Overtaken({ order }: { order?: RestaurantOrder }) {
   if (!order?.paid) return <p role="alert">Pedido cancelado ou alterado em outra tela. Confira antes de receber.</p>
@@ -284,6 +300,7 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
         : !current ? <Overtaken order={order} />
         : <>
           <Items order={current} />
+          {current.pix && <PixCheck order={current} changed={done} />}
           {partNotice && <p role="status" className="text-ok">{partNotice}</p>}
           <fieldset className={stack} disabled={!online || busy}>
             <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision + ":" + amountDue(current)}
@@ -428,8 +445,10 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
                   </div>}
                   {(dedicated || search || unpaid.length > 5) && <SearchField label="Buscar por número ou nome" value={search}
                     update={value => { setSearch(value); setSelected(""); setNotice(""); setError("") }} />}
-                  <OrderList label="Pedidos a receber" orders={matches} selected={current?.id} amount={amountDue}
-                    detail={o => o.delivery?.courierId && o.delivery.collection !== "prepaid"
+                  {matches.some(o => o.pix?.saidAt) && <OrderList label="Pix para conferir" orders={matches.filter(o => o.pix?.saidAt)} selected={current?.id} amount={amountDue} detail={o => o.pix!.code + " · avisou às " + clockTime(o.pix!.saidAt!)}
+                    choose={id => { setSelected(id); setPart(""); setOtherId(""); setNotice(""); setError("") }} />}
+                  <OrderList label="Pedidos a receber" orders={matches.filter(o => !o.pix?.saidAt)} selected={current?.id} amount={amountDue}
+                    detail={o => o.pix ? "Aguardando Pix · " + o.pix.code : o.delivery?.courierId && o.delivery.collection !== "prepaid"
                       ? "Acerto · " + (couriers.find(c => c.id === o.delivery!.courierId)?.name ?? "motoboy") : ""}
                     choose={id => { setSelected(id); setPart(""); setOtherId(""); setNotice(""); setError("") }} />
                   {current && <Modal className="scroll-pb-24" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>
@@ -440,6 +459,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
                       </div>
                       <Items order={current} />
                       {part && <p role="status" className="text-ok">{part}</p>}
+                      {current.pix && <PixCheck order={current} changed={message => { setSelected(""); setNotice(message) }} />}
                       <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision + ":" + amountDue(current)} order={current} shiftId={active.id} submit={submit}
                         finishing={!!afterPay?.finish && current.id === afterPay.id && finishable(current)} />
                       {error && <p className="text-danger" role="alert">{error}</p>}

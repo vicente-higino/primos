@@ -14,7 +14,7 @@ import { openCalls } from "./tables.ts"
 import { choicesText } from "./track.ts"
 
 const ran = (list: ReturnType<typeof shortages>) => ({ short: list.map(x => x.text), without: list.length > 0 && list.every(x => x.without) })
-const include = { events: { orderBy: { id: "asc" as const } }, account: { select: { customerId: true } }, order: { select: { id: true, number: true, status: true, canceledAt: true, heldUntil: true } } } satisfies Prisma.OnlineOrderInclude
+const include = { events: { orderBy: { id: "asc" as const } }, account: { select: { customerId: true } }, order: { select: { id: true, number: true, status: true, canceledAt: true, heldUntil: true, awaitingPix: true, revision: true } } } satisfies Prisma.OnlineOrderInclude
 
 /** Requests waiting, whatever needs someone, and what was answered in the last day or is still booked. */
 export async function inbox(older = false): Promise<OnlineInbox> {
@@ -33,7 +33,7 @@ export async function inbox(older = false): Promise<OnlineInbox> {
     rows: rows.map((r): OnlineRow => { const details = detailsOf(r), person = people.find(p => p.phone === details.phone); return { id: r.id, code: r.code, state: r.state, details, slot: r.slot?.toISOString() ?? null, promisedAt: r.promisedAt.toISOString(), deadline: r.deadline.toISOString(), createdAt: r.createdAt.toISOString(),
       decidedAt: r.decidedAt?.toISOString() ?? null, decidedBy: r.decidedBy, issue: r.issue, reason: r.reason, message: r.message, note: r.note, cancelAsked: !!r.cancelAskedAt, about: Object.fromEntries(details.lines.map(l => [l.id, choicesText(l.changes, names.get(r.menuVersion)!)])),
       ...ran(r.state === "submitted" && today ? shortages(details.lines, today.items, out) : []), known: person ? { id: person.id, name: person.name } : null, linked: !!r.account?.customerId,
-      order: r.order && { id: r.order.id, number: r.order.number, status: r.order.status, canceled: !!r.order.canceledAt, heldUntil: r.order.heldUntil?.toISOString() ?? null }, events: r.events.map(e => ({ action: e.action, detail: e.detail, actor: e.actor, at: e.createdAt.toISOString() })) } }) }
+      order: r.order && { id: r.order.id, number: r.order.number, status: r.order.status, canceled: !!r.order.canceledAt, heldUntil: r.order.heldUntil?.toISOString() ?? null, revision: r.order.revision, pix: r.order.awaitingPix && !r.order.canceledAt && r.payBy ? { payBy: r.payBy.toISOString(), saidAt: r.pixSaidAt?.toISOString() ?? null } : null }, events: r.events.map(e => ({ action: e.action, detail: e.detail, actor: e.actor, at: e.createdAt.toISOString() })) } }) }
 }
 export async function onlineSummary(): Promise<OnlineSummary> {
   const waiting = await db.onlineOrder.aggregate({ where: { state: "submitted", deadline: { gt: new Date() } }, _count: true, _min: { deadline: true } })
@@ -45,6 +45,6 @@ export async function admin(): Promise<StoreAdmin> {
   const versions = await db.storeVersion.findMany({ orderBy: { version: "desc" }, take: 30, omit: { config: true } }), sold = items.filter(i => i.availability !== "archived")
   return { draft, draftVersion: state.draftVersion, published: await publishedConfig(state), versions: versions.map(v => ({ version: v.version, note: v.note, actor: v.actor, at: v.createdAt.toISOString() })), switches: presentSwitches(state), problems: await openProblems(draft), door: await storeDoor(),
     products: sold.map(({ id, name, category, availability }) => ({ id, name, category, availability })), categories: [...new Set(sold.map(i => i.category))],
-    methods: methods.map(({ id, name, delivery, pickup, dineIn }) => ({ id, name, delivery, pickup, dineIn })), areasPublished: plan.version > 0,
+    methods: methods.map(({ id, name, category, delivery, pickup, dineIn }) => ({ id, name, category, delivery, pickup, dineIn })), areasPublished: plan.version > 0,
     areas: plan.areas.some(a => a.active) ? plan.areas.filter(a => a.active).map(a => ({ id: a.id, name: a.name, feeCents: a.feeCents ?? plan.feeCents, minutes: a.minutes ?? plan.minutes })) : plan.version ? [{ id: "default", name: "Taxa padrão", feeCents: plan.feeCents, minutes: plan.minutes }] : [] }
 }

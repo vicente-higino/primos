@@ -1,6 +1,7 @@
 import { Prisma } from "../../generated/prisma/client.ts"
 import { money } from "../../src/ticketLabels.ts"
 import { db } from "../db.ts"
+import { startPaid } from "../store/pix.ts"
 import { repeated } from "../once.ts"
 import { activeCourtesies, activeReceipts, courtesyTotal, receiptSummary } from "../receipts.ts"
 import { PaymentError } from "./config.ts"
@@ -52,6 +53,7 @@ export function changeCourtesy(command: CourtesyCommand, by: By, approvedBy?: st
     const amount = new Prisma.Decimal(command.amountCents).div(100)
     await tx.courtesy.create({ data: { ...by, orderId: order.id, amount, reason, approvedBy,
       ...(job && job.collection !== "prepaid" ? { collection: job.collection, tendered: job.tendered } : {}) } })
+    await startPaid(tx, order.id, by, "Cortesia")
     await record("Cortesia", money(amount.toNumber()) + (command.amountCents === due ? "" : " de " + money(due / 100)))
   })
 }

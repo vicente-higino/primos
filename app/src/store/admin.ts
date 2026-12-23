@@ -15,7 +15,7 @@ export type OnlineRow = {
   without: boolean
   /** The phone matches a customer profile. Not proof of who is ordering. */
   known: { id: number; name: string } | null; linked: boolean
-  order: { id: string; number: string; status: string; canceled: boolean; heldUntil: string | null } | null
+  order: { id: string; number: string; status: string; canceled: boolean; heldUntil: string | null; revision: number; pix: { payBy: string; saidAt: string | null } | null } | null
   events: { action: string; detail: string; actor: string; at: string }[]
 }
 export type OnlineInbox = { rows: OnlineRow[]; switches: Switches; automatic: boolean; published: boolean; busy: boolean }
@@ -26,6 +26,6 @@ export type StoreAdmin = {
   draft: StoreConfig; draftVersion: number; published: { version: number; config: StoreConfig } | null
   versions: { version: number; note: string; actor: string; at: string }[]; switches: Switches; problems: string[]; door: StoreDoor
   products: { id: string; name: string; category: string; availability: string }[]; categories: string[]
-  methods: { id: string; name: string; delivery: boolean; pickup: boolean; dineIn: boolean }[]
+  methods: { id: string; name: string; category: string; delivery: boolean; pickup: boolean; dineIn: boolean }[]
   areas: { id: string; name: string; feeCents: number; minutes: number }[]; areasPublished: boolean
 }

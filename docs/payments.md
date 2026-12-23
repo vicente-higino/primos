@@ -91,7 +91,10 @@ Staff without **Operar todos os caixas** never receive the expected cash or cash
 
 ## Online store
 
-**Gestão → Loja online → Venda** chooses which active methods customers may plan for the door or the counter. Fiado is never offered, and Cortesia is not a method. The choice is a plan: money is recorded only in the Caixa or the courier's settlement. No provider is connected, so there is no Pix code, card form or link, and a customer's word or screenshot never marks an order as paid. An online provider would implement `provider.ts`, with its notices on a route of its own.
+**Gestão → Loja online → Venda** chooses which active methods customers may plan for the door or the counter. Fiado is never offered, and Cortesia is not a method. The choice is a plan: money is recorded only in the Caixa or the courier's settlement. No provider is connected, so there is no card form or link, and a customer's word or screenshot never marks an order as paid.
+
+**Pix agora** shows a code made on this computer for the restaurant's own key, with the order's code as its identifier. The kitchen waits until the Caixa finds the money in the bank and records it, by the same screen and checks as any payment. The delivery goes out as paid beforehand, so the courier charges nothing. See [Pix agora](online-ordering.md#pix-agora).
+ An online provider would implement `provider.ts`, with its notices on a route of its own.
 
 ## Discounts and cashback
 
@@ -106,7 +109,7 @@ Promotions, rewards and cashback lower the order's total before payment. They ar
 
 ## Limits
 
-- No provider, bank or Pix connection, and no fiscal documents.
+- No provider or bank connection: nobody is told automatically that a Pix arrived. No no fiscal documents.
 - One cash drawer, in reais.
 - Local holidays are not in the business-day calendar.
 - Fees and settlements were tested with fictional rates only.

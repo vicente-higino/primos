@@ -53,7 +53,21 @@ If something runs out before the day, staff see it as with any order and talk to
 
 ## Payment
 
-The customer chooses how to pay at the door or counter, and how much change is needed. That is a plan, not a payment. Money is recorded in the Caixa or the courier's settlement, as always. There is no online payment: no Pix code, card or link. [Payments](payments.md).
+The customer chooses how to pay at the door or counter, and how much change is needed. That is a plan, not a payment. Money is recorded in the Caixa or the courier's settlement, as always. There is no card, payment link or automatic confirmation. [Payments](payments.md).
+
+### Pix agora
+
+Lets customers pay by Pix before preparation, straight to the restaurant's key. It is off until someone with **Gerenciar formas de pagamento** fills in **Gestão → Loja online → Pix agora** and the store is published. The screen shows how the key was understood; a phone needs +55 or the DDD in parentheses. After publishing or changing the key, make a small test Pix and check that it reaches the right account.
+
+1. Accept the order as usual. The customer's page then shows the QR code and the code to copy, with the exact amount.
+2. The kitchen does not receive the order yet. In Pedidos it says **Aguardando Pix**.
+3. The customer taps **Já paguei**. A notice appears for whoever works at the Caixa. It proves nothing, and neither does a screenshot.
+4. Look for the money in the bank's app, by amount, time, payer and order code. Not every bank shows the code.
+5. In the Caixa, open the order in **Pix para conferir** and tap **Pix recebido**. The payment is recorded with your name and the kitchen starts. The promised time counts from then.
+
+The Caixa must be open to record it. If the money does not come, tap **Não pagou: cobrar na entrega** or **na retirada**, and the kitchen starts, or cancel the order in Pedidos. Nothing is cancelled by itself when the time ends, because the money may have arrived late: the order goes to **Precisam de atenção**. To cancel one already paid, return the Pix in the bank's app and record the refund in Primos.
+
+A booked order waits for both the money and its time. Going back to an earlier version of the store keeps the current key.
 
 ## Accounts and loyalty
 

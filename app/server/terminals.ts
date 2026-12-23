@@ -12,6 +12,8 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if (method === "POST" && path === "/api/addresses") return true
   if (method === "POST" && path === "/api/customers") return true
   if (method === "POST" && path === "/api/corrections") return true
+  // Where the Pix is looked for: what to do when it did not come.
+  if (method === "POST" && path === "/api/online/charge-later") return true
   // Prices with offers and balances, for the order being keyed in or corrected there.
   if (method === "POST" && (path === "/api/crm/quote" || path === "/api/crm/preview-edit")) return true
   if (method === "GET" && path === "/api/orders") return true

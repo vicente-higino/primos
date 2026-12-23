@@ -162,7 +162,8 @@ export function release(orderId: string, audit: Actor = iFood) {
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const order = await tx.order.findUnique({ where: { id: orderId } })
-    if (!order?.heldUntil || order.canceledAt) return false
+    // An order waiting for its Pix goes only when the Caixa records the money.
+    if (!order?.heldUntil || order.awaitingPix || order.canceledAt) return false
     await tx.order.update({ where: { id: orderId }, data: { heldUntil: null,
       events: { create: { ...audit, fromStatus: order.status, toStatus: order.status } } } })
     await kitchenTickets(tx, await printableOrder(tx, orderId))

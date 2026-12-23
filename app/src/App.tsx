@@ -1,6 +1,7 @@
 import Messaging from "./Messaging"
 import IfoodBoard, { MarketAlert } from "./IfoodBoard"
 import OnlineAlert from "./store/OnlineAlert"
+import PixAlert from "./store/PixAlert"
 import CustomerBook from "./CustomerBook"
 import { OrderCorrection, type CorrectionAction, type Correct } from "./OrderCorrection"
 import { phoneKey, nextLabel, rememberMode, sameAddress, savedAddress, type Customer, type Address } from "./customers"
@@ -585,6 +586,7 @@ function Workspace() {
         {apiError && (activeView !== "kitchen" || connection === "offline") && <Notice severity="error"
           action={<Button onClick={retry}>Tentar novamente</Button>}>{apiError}</Notice>}
         {!terminal && online && access["printers.manage"] && activeView !== "manager" && <PrinterAlert />}
+        {!terminal && access["cash.operate"] && <PixAlert hidden={activeView === "cash"} open={() => setActiveView("cash")} />}
         {!terminal && access["online.view"] && <OnlineAlert hidden={activeView === "online"} open={() => setActiveView("online")} />}
         {demo && !terminal && activeView !== "ifood" && <MarketAlert open={() => setActiveView("ifood")} />}
         {activeView !== "manager" && stockAlert}

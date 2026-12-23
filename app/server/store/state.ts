@@ -27,8 +27,8 @@ export async function lockStore(tx: Tx): Promise<StoreState> {
 
 /** Older versions may lack fields added since. */
 export function complete(saved: unknown): StoreConfig {
-  const value = (saved ?? {}) as Partial<StoreConfig>, merge = <K extends "texts" | "kinds" | "schedule" | "limits" | "payments" | "acceptance" | "recommend">(key: K) => ({ ...defaultConfig[key], ...value[key] })
-  return { ...defaultConfig, ...value, texts: merge("texts"), kinds: merge("kinds"), schedule: merge("schedule"), limits: merge("limits"), payments: merge("payments"), acceptance: merge("acceptance"), recommend: merge("recommend") }
+  const value = (saved ?? {}) as Partial<StoreConfig>, merge = <K extends "texts" | "kinds" | "schedule" | "limits" | "payments" | "pix" | "acceptance" | "recommend">(key: K) => ({ ...defaultConfig[key], ...value[key] })
+  return { ...defaultConfig, ...value, texts: merge("texts"), kinds: merge("kinds"), schedule: merge("schedule"), limits: merge("limits"), payments: merge("payments"), pix: merge("pix"), acceptance: merge("acceptance"), recommend: merge("recommend") }
 }
 
 /** Starting point: the categories on sale and the everyday methods. Whatever only the owner knows stays empty. */
@@ -54,7 +54,7 @@ export async function offered(tx: Tx | typeof db = db) {
   return (await paymentConfig(tx as Tx)).methods.filter(m => m.active && m.category !== "customerCredit")
 }
 export async function openProblems(config: StoreConfig, tx: Tx | typeof db = db) {
-  return missingToOpen(config, { methods: (await offered(tx)).map(m => m.id), areas: (await deliveryPlan(tx as Tx)).version > 0 })
+  return missingToOpen(config, { methods: await offered(tx), areas: (await deliveryPlan(tx as Tx)).version > 0 })
 }
 
 export const presentSwitches = (s: StoreState): Switches => ({ accepting: s.accepting, pause: s.pause as Pause | null, pausedUntil: s.pausedUntil?.toISOString() ?? null, extraPrep: s.extraPrep, extraTravel: s.extraTravel, manualUntil: s.manualUntil?.toISOString() ?? null })
@@ -69,6 +69,8 @@ export const sections: Record<string, { needs: Permission; keys: (keyof StoreCon
   products: { needs: "store.products", label: "Produtos", keys: ["categories", "products", "recommend"] },
   delivery: { needs: "store.delivery", label: "Entrega", keys: ["areas", "minimumCents"] },
   sales: { needs: "store.sales", label: "Pedidos e pagamento", keys: ["kinds", "payments", "acceptance", "limits", "prepMinutes", "keepDays"] },
+  // Whoever changes the key decides where customers send their money.
+  pix: { needs: "payments.manage", label: "Pix agora", keys: ["pix"] },
 }
 
 export async function saveDraft(who: By, section: string, values: Partial<StoreConfig>, draftVersion: number) {
@@ -105,7 +107,8 @@ export async function rollback(who: By, version: number, draftVersion: number) {
     check(state.draftVersion === draftVersion, "Outra tela alterou o rascunho. Atualize a tela.")
     const row = await tx.storeVersion.findUnique({ where: { version } })
     check(row && version !== state.published, "Escolha uma versão anterior.")
-    const config = complete(row.config)
+    // The money keeps going to the key in force. An older page never brings back an older account.
+    const config = { ...complete(row.config), pix: (await publishedConfig(state, tx))!.config.pix }
     if (state.accepting) { const [problem] = await openProblems(config, tx); check(!problem, problem ?? "") }
     await put(tx, who, config, "Volta à versão " + version)
   })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { Track } from "../src/store/model.ts"
 import { api, ApiError } from "./api.ts"
 import { loadKnown, type KeptLine } from "./keep.ts"
@@ -7,6 +7,7 @@ import { Notice, Top } from "./parts.tsx"
 import { go } from "./route.ts"
 import { lineCents, money, newId, phoneText, useStore } from "./store.ts"
 
+const Pix = lazy(() => import("./Pix.tsx"))
 const hour = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }), at = (t: string) => hour.format(new Date(t))
 /** Follows one order: a live stream while it holds, and a question every few seconds when it does not. */
 function useTrack(token: string) {
@@ -41,7 +42,8 @@ function useTrack(token: string) {
     document.addEventListener("visibilitychange", seen); addEventListener("online", seen)
     return () => { control.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", seen); removeEventListener("online", seen) }
   }, [token, refresh])
-  return { track, error, live, setTrack, retry: () => setRefresh(n => n + 1) }
+  const retry = useCallback(() => setRefresh(n => n + 1), [])
+  return { track, error, live, setTrack, retry }
 }
 
 /** The lines of an earlier order as today's menu makes them, and what is different now. */
@@ -82,12 +84,13 @@ export default function TrackPage() {
   return <><Top title={"Pedido " + track.code} /><main className="tracking">
     <section className="now" data-state={track.state} aria-live="polite"><h2>{track.title}</h2>{track.detail && <p>{track.detail}</p>}{track.number && !over && <p className="number">Número <b>{track.number}</b></p>}{track.cancelAsked && <p>Você pediu o cancelamento. O restaurante vai responder.</p>}</section>
     {error && <Notice tone="warn">Sem conexão. Mostrando o último andamento, das {at(track.updatedAt)}.</Notice>}
+    {track.pix && <Suspense fallback={<div className="spin" role="status" aria-label="Carregando o Pix" />}><Pix pix={track.pix} code={track.code} token={token} update={setTrack} refresh={retry} /></Suspense>}
     {!over && <ol className="steps">{track.steps.map(s => <li key={s.key} data-done={s.done || undefined}><span>{s.label}</span>{s.at && <time dateTime={s.at}>{at(s.at)}</time>}<span className="hidden">{s.done ? "feito" : "ainda não"}</span></li>)}</ol>}
     {track.state === "submitted" && track.deadline && <p className="hint">O restaurante tem até as {at(track.deadline)} para responder.</p>}
     {track.canRate && view.feedback && <Rate token={token} done={t => { setTrack(t); say("Obrigado pela avaliação") }} />}
     <section><h2>Resumo</h2><ul className="review">{track.lines.map((l, i) => <li key={i}><div className="line"><b>{l.quantity}× {l.name}</b><span className="dots" aria-hidden="true" /><span className="price">{money(l.cents)}</span></div>{l.about.map(t => <small key={t}>{t}</small>)}{l.notes && <small>“{l.notes}”</small>}</li>)}</ul>
       <dl className="totals">{track.offers.map((o, i) => <div key={i} className="off"><dt>{o.name}</dt><dd>− {money(o.cents)}</dd></div>)}{track.kind === "delivery" && <div><dt>Entrega</dt><dd>{track.feeCents ? money(track.feeCents) : "Grátis"}</dd></div>}<div className="total"><dt>Total</dt><dd>{money(track.totalCents)}</dd></div></dl>
-      <p>{track.payment}{!over && ` · ${track.paid ? "pagamento confirmado" : "a pagar"}`}</p>{track.address && <p>Entrega em {track.address}</p>}{track.kind === "pickup" && !over && view.address && <p>Retire em {view.address}. {view.texts.pickup}</p>}</section>
+      <p>{track.payment}{!over && ` · ${track.paid ? "pagamento confirmado" : track.pix?.said ? "em conferência" : "a pagar"}`}</p>{track.address && <p>Entrega em {track.address}</p>}{track.kind === "pickup" && !over && view.address && <p>Retire em {view.address}. {view.texts.pickup}</p>}</section>
     {notes.length > 0 && <Notice tone="warn" action={<button type="button" className="button" onClick={() => go("/carrinho")}>Ver carrinho</button>}>{notes.map(n => <p key={n}>{n}</p>)}</Notice>}
     <div className="buttons">{track.canRepeat && <button type="button" className="button primary" onClick={again}>Pedir de novo</button>}{contact && <a className="button" href={contact} target="_blank" rel="noopener noreferrer">Falar no WhatsApp</a>}{view.phone && <a className="button" href={"tel:" + view.phone.replace(/[^\d+]/g, "")}>Ligar {view.phone}</a>}{!contact && !view.phone && view.whatsapp && phoneText(view.whatsapp)}</div>
     {problem && <Notice tone="bad">{problem}</Notice>}

@@ -3,6 +3,7 @@ import { validPeriod } from "../../src/finance.ts"
 import type { Permission } from "../../src/permissions.ts"
 import { orderKinds, pauses, rejections, textFields, type Pause, type Rejection, type StoreConfig, type TextField } from "../../src/store/config.ts"
 import { dayOf } from "../../src/store/hours.ts"
+import { pixKey } from "../../src/store/pix.ts"
 import { ordersChanged } from "../live.ts"
 import { createLinkCode, unlink } from "../store/accounts.ts"
 import { storeView } from "../store/catalog.ts"
@@ -10,6 +11,7 @@ import { addImage, archiveImage, deleteImage, fileLimit, imageFile, imageList } 
 import { admin, inbox } from "../store/inbox.ts"
 import { archiveLink, linkList, saveLink, storePath } from "../store/links.ts"
 import { accept, annotate, extend, reject } from "../store/orders.ts"
+import { chargeLater } from "../store/pix.ts"
 import { feedback, indicators, reviewFeedback } from "../store/reports.ts"
 import { discardDraft, publish, rollback, saveDraft, sections, setExtra, setManual, setOpen, setPause } from "../store/state.ts"
 import { answerCall, archiveTable, closeTable, openTable, saveTable, tableList } from "../store/tables.ts"
@@ -34,12 +36,12 @@ const parts: { [K in keyof StoreConfig]: z.ZodType<StoreConfig[K]> } = {
   kinds: kinds(z.boolean()), hours: z.array(period).max(30), pickupHours: z.array(period).max(30).nullable(), special: z.array(z.strictObject({ day: z.iso.date(), spans: z.array(z.strictObject(span)).max(6), note: text(80) })).max(100).refine(list => new Set(list.map(s => s.day)).size === list.length),
   cutoffMinutes: z.int().min(0).max(240), schedule: z.strictObject({ on: z.boolean(), leadMinutes: z.int().min(0).max(2_880), days: z.int().min(0).max(30), slotMinutes: z.int().min(10).max(240), perSlot: count }), prepMinutes: z.int().min(1).max(240).nullable(), keepDays: z.int().min(7).max(1_825),
   limits: z.strictObject({ active: count, interval: z.int().min(5).max(240), perInterval: count, deliveryPerInterval: count, pickupPerInterval: count, units: count, totalCents: cents }), minimumCents: cents,
-  areas: z.record(id, z.strictObject({ off: z.boolean().optional(), minimumCents: cents.optional() })), payments: kinds(z.array(method).max(40)), acceptance: z.strictObject({ automatic: z.boolean(), minutes: z.int().min(2).max(60) }),
+  areas: z.record(id, z.strictObject({ off: z.boolean().optional(), minimumCents: cents.optional() })), payments: kinds(z.array(method).max(40)), pix: z.strictObject({ on: z.boolean(), key: text(80), name: text(25), city: text(15), method: z.union([z.literal(""), method]), minutes: z.int().min(5).max(120) }).refine(p => !p.key || !!pixKey(p.key)), acceptance: z.strictObject({ automatic: z.boolean(), minutes: z.int().min(2).max(60) }),
   categories: z.array(z.strictObject({ name: text(80).min(1), hidden: z.boolean().optional(), description: text(200).optional(), picture: picture.optional() })).max(200),
   products: z.record(id, z.strictObject({ hidden: z.boolean().optional(), featured: z.boolean().optional(), not: z.array(z.enum(orderKinds)).max(3).optional(), description: text(400).optional(), aliases: text(200).optional(), labels: z.array(text(40).min(1)).max(8).optional(), pictures: z.array(picture).max(6).optional(), hours: z.array(period).max(14).optional(), position: z.int().min(0).max(10_000).optional(), suggest: z.array(id).max(8).optional() })),
   recommend: z.strictObject({ on: z.boolean(), history: z.boolean() }), feedback: z.boolean(), indexed: z.boolean(),
 }
-const names: Partial<Record<keyof StoreConfig, string>> = { whatsapp: "Use o WhatsApp só com números, com DDD.", instagram: "Use um endereço https://instagram.com/….", facebook: "Use um endereço https://facebook.com/….", document: "Confira o CNPJ.", email: "Confira o e-mail.", hours: "Confira os horários.", special: "Confira as datas especiais.", color: "Escolha uma cor." }
+const names: Partial<Record<keyof StoreConfig, string>> = { whatsapp: "Use o WhatsApp só com números, com DDD.", instagram: "Use um endereço https://instagram.com/….", facebook: "Use um endereço https://facebook.com/….", document: "Confira o CNPJ.", email: "Confira o e-mail.", hours: "Confira os horários.", special: "Confira as datas especiais.", color: "Escolha uma cor.", pix: "Confira a chave Pix e os dados de quem recebe." }
 
 export function registerStore(app: Api) {
   const who = (c: RequestContext, permission: Permission | Permission[]) => { const { actor, deviceId } = operator(c, permission, true); return { actor, deviceId } }
@@ -51,6 +53,8 @@ export function registerStore(app: Api) {
   const orderId = z.strictObject({ id: z.uuid() }), minutes = z.int().min(0).max(120)
   app.get("/api/online", async c => { who(c, "online.view"); return c.json(await inbox(c.req.query("mais") === "1")) })
   app.post("/api/online/accept", async c => { const by = who(c, "online.accept"), { id: order, ...input } = await body(c, orderId.extend({ delay: minutes.optional(), agreed: z.boolean().optional() })); if (input.delay && !c.var.access?.["online.times"]) forbidden(); return changed(c, await accept(order, input, by)) })
+  // Also for whoever works only at the Caixa, where the Pix is looked for.
+  app.post("/api/online/charge-later", async c => { const { actor, deviceId } = operator(c, ["online.accept", "cash.operate"]), input = await body(c, z.strictObject({ orderId: z.string().max(64), revision: z.int().min(0) })); await chargeLater(input.orderId, input.revision, { actor, deviceId }, c.var.device.terminal === "Delivery"); return changed(c, { ok: true }) })
   app.post("/api/online/reject", async c => { const by = who(c, "online.reject"), input = await body(c, orderId.extend({ reason: z.enum(Object.keys(rejections) as [Rejection, ...Rejection[]]), message: text(200), note: text(200) })); await reject(input.id, input.reason, input.message, input.note, by); return changed(c, { ok: true }) })
   app.post("/api/online/issue", async c => { const by = who(c, "online.accept"), input = await body(c, orderId.extend({ issue: text(200) })); await annotate(input.id, input.issue, by); return changed(c, { ok: true }) })
   app.post("/api/online/extend", async c => { const by = who(c, "online.accept"), input = await body(c, orderId.extend({ minutes: z.int().min(1).max(30) })); await extend(input.id, input.minutes, by); return changed(c, { ok: true }) })

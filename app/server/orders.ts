@@ -40,6 +40,7 @@ import { money } from "../src/ticketLabels.ts"
 import { lockCrm, rootOf } from "./crm/common.ts"
 import { amount as asMoney, bare, benefitShape, changedTotal, checkManual, columns, holdBenefits, presentBenefits, pricedLines, priceSale, read, repriceOrder, type Pricing } from "./crm/pricing.ts"
 import { flagMethod, syncOrder } from "./crm/settle.ts"
+import { startPaid } from "./store/pix.ts"
 
 type Audit = { actor?: string; deviceId: string }
 type Tx = Prisma.TransactionClient
@@ -48,6 +49,7 @@ const include = {
   lines: { orderBy: { position: "asc" } },
   stationTasks: { where: { active: true }, select: { station: true, status: true }, orderBy: { stationInfo: { position: "asc" } } },
   benefits: benefitShape,
+  online: { select: { code: true, payBy: true, pixSaidAt: true } },
 } satisfies Prisma.OrderInclude
 
 function isPart(value: Prisma.JsonValue): value is Part {
@@ -92,6 +94,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
     ...(row.chatMessageId != null ? { simulatedChat: true } : {}),
     ...(row.marketplace ? { marketplace: { displayId: row.marketplace.displayId, ...(row.marketplace.state === "canceled" ? { canceled: true } : {}) } } : {}), ...(row.onlinePaid ? { onlinePaid: true } : {}),
     ...(row.heldUntil && !row.canceledAt ? { heldUntil: row.heldUntil.toISOString() } : {}),
+    ...(row.awaitingPix && !row.canceledAt && row.online?.payBy ? { pix: { code: row.online.code, payBy: row.online.payBy.toISOString(), ...(row.online.pixSaidAt ? { saidAt: row.online.pixSaidAt.toISOString() } : {}) } } : {}),
     id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined, ...(row.notes ? { notes: row.notes } : {}),
     ...presentBenefits(row),
@@ -329,6 +332,8 @@ export type Agreed = {
   /** When the offers were judged. */
   at: number
   readyAt: Date; arrival: Date | null; heldUntil: Date | null; contactPhone?: string
+  /** Kept from the kitchen until the Caixa records the Pix. */
+  awaitingPix?: boolean
 }
 
 export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access, guideVersion?: number, terminal: Terminal | null = null) {
@@ -439,7 +444,7 @@ export async function createOrder(tx: Tx, order: NewRestaurantOrder, audit: Audi
     await holdBenefits(tx, saved.id, priced.customerId ?? null, pricing, { actor: audit.actor ?? "", deviceId: audit.deviceId }, order.discountApproval)
     Object.assign(saved, presentBenefits(await tx.order.findUniqueOrThrow({ where: { id: saved.id }, select: { discount: true, feeDiscount: true, cashback: true, benefits: benefitShape } })))
   }
-  if (agreed?.heldUntil) await tx.order.update({ where: { id: saved.id }, data: { heldUntil: agreed.heldUntil } })
+  if (agreed?.heldUntil) await tx.order.update({ where: { id: saved.id }, data: { heldUntil: agreed.heldUntil, awaitingPix: agreed.awaitingPix } })
   await reserve(tx,audit,saved.id,saved.lines)
   if (delivery) {
     const row = await tx.delivery.create({ data: { ...delivery, orderId: saved.id }, ...deliveryDetails })
@@ -509,6 +514,7 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
     const paid = await fullyPaid(tx, id, order.total)
     let status = order.status
     if ("station" in change) {
+      if (order.awaitingPix) return { error: "Aguardando o Pix. O Caixa confirma antes do preparo.", statusCode: 409 }
       if (order.heldUntil) return { error: "Pedido agendado. Aguarde o horário da cozinha.", statusCode: 409 }
       const { station, status: next } = change
       const task = order.stationTasks.find(item => item.station === station)
@@ -861,6 +867,8 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       const current = await printableOrder(tx, orderId)
       // Nothing was printed for an order the kitchen has not received yet.
       if (!row.heldUntil) await kitchenTickets(tx, current, before)
+      // An edit can settle the balance or move the payment to the door.
+      if (action === "edit") await startPaid(tx, orderId, audit, "Pagamento recebido")
       if (replacement) await receiptTicket(tx, current, replacement)
     }
     if (refund.gt(0)) await enqueue(tx, [{ kind: "refund", orderId, number: row.number, token: revision,

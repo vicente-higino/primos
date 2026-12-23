@@ -56,6 +56,8 @@ type Actions = {
   started?: boolean
 }
 
+const clockTime = (at: string) => new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+
 function DeliveryDetails({ delivery, order }: { delivery: NonNullable<RestaurantOrder["delivery"]>; order: RestaurantOrder }) {
   const { couriers } = useLive()
   const { methodName } = usePayments()
@@ -98,9 +100,10 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
   const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
   const status = <>
     <strong className={order.status === "new" && !closed ? "text-new" : stateTone[order.status]}>
-      {order.canceled ? "Cancelado" : held ? "Agendado" : minutes ? `${statusLabels[order.status]} (${minutes}\u00a0min)` : dispatch ?? statusLabels[order.status]}
+      {order.canceled ? "Cancelado" : held ? order.pix ? "Aguardando Pix" : "Agendado" : minutes ? `${statusLabels[order.status]} (${minutes}\u00a0min)` : dispatch ?? statusLabels[order.status]}
     </strong>
-    {held && <small className={detail}>Cozinha às {new Date(held).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small>}
+    {held && order.pix && <small className={detail}>{order.pix.saidAt ? "Cliente avisou às " + clockTime(order.pix.saidAt) : (Date.parse(order.pix.payBy) > clock ? "Prazo até " : "Prazo vencido às ") + clockTime(order.pix.payBy)}</small>}
+    {held && !order.pix && <small className={detail}>Cozinha às {new Date(held).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small>}
     {dispatch && waited !== undefined && <small className={detail}>{dispatch}</small>}
   </>
   const refunded = order.corrections?.reduce((sum, c) => c.action === "refund" ? sum + c.refund : sum, 0) ?? 0

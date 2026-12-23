@@ -5,10 +5,11 @@ import type { PastOrder, Step, Track } from "../../src/store/model.ts"
 import { fullyPaid } from "../receipts.ts"
 import { db } from "../db.ts"
 import { detailsOf } from "./orders.ts"
+import { pixFor } from "./pix.ts"
 import { digest } from "./state.ts"
 
-const include = { visit: { select: { table: { select: { name: true } } } }, feedback: { select: { onlineId: true } }, events: { where: { action: { in: ["Aceito"] } }, select: { createdAt: true } },
-  order: { select: { id: true, number: true, status: true, canceledAt: true, heldUntil: true, total: true, updatedAt: true, promisedAt: true,
+const include = { visit: { select: { table: { select: { name: true } } } }, feedback: { select: { onlineId: true } }, events: { where: { action: { in: ["Aceito", "Pix recebido", "Pagamento recebido", "Cortesia", "Cobrar na entrega", "Cobrar na retirada"] } }, orderBy: { id: "asc" as const }, select: { action: true, createdAt: true } },
+  order: { select: { id: true, number: true, status: true, canceledAt: true, heldUntil: true, awaitingPix: true, total: true, updatedAt: true, promisedAt: true,
     events: { select: { toStatus: true, fromStatus: true, changedAt: true }, orderBy: { id: "asc" as const } },
     delivery: { select: { state: true, arrival: true, events: { select: { state: true, createdAt: true }, orderBy: { id: "asc" as const } } } } } } } satisfies Prisma.OnlineOrderInclude
 type Row = Prisma.OnlineOrderGetPayload<{ include: typeof include }>
@@ -46,29 +47,32 @@ export const isOpen = (row: Row) => { const s = statusOf(row); return s === "sub
 export async function project(row: Row, now = Date.now()): Promise<Track> {
   const d = detailsOf(row), { order } = row, state = statusOf(row), kind: OrderKind = d.kind, job = order?.delivery
   const last = (status: string) => order?.events.findLast(e => e.toStatus === status && e.fromStatus !== null)?.changedAt.toISOString() ?? null
-  const accepted = row.events[0]?.createdAt.toISOString() ?? null, held = !!order?.heldUntil && !order.canceledAt
+  const accepted = row.events.find(e => e.action === "Aceito")?.createdAt.toISOString() ?? null, held = !!order?.heldUntil && !order.canceledAt, waiting = !!order?.awaitingPix && state === "accepted"
+  const pix = waiting ? await pixFor({ ...row, order }, now) : null, later = row.events.some(e => e.action.startsWith("Cobrar"))
   const cooking = !!order && !held && order.status !== "new", ready = !!order && (order.status === "ready" || order.status === "completed")
   const left = !!job && (job.state === "dispatched" || job.state === "delivered"), done = !!order && (job ? job.state === "delivered" : order.status === "completed")
   const leftAt = job?.events.findLast(e => e.state === "dispatched")?.createdAt.toISOString() ?? null, doneAt = job ? job.events.findLast(e => e.state === "delivered")?.createdAt.toISOString() ?? null : last("completed")
   const step = (key: Step, label: string, at: string | null, isDone: boolean) => ({ key, label, at: isDone ? at : null, done: isDone })
   const steps = [step("sent", "Pedido enviado", row.createdAt.toISOString(), true), step("confirmed", "Pedido confirmado", accepted, !!order),
+    ...(d.method?.prepay && !later ? [step("paid", "Pagamento confirmado", row.events.findLast(e => ["Pix recebido", "Pagamento recebido", "Cortesia"].includes(e.action))?.createdAt.toISOString() ?? null, !!order && !waiting)] : []),
     ...(row.slot && (held || !cooking) ? [step("scheduled", "Agendado para " + timeText(+row.slot), accepted, !!order)] : []),
     step("preparing", "Em preparo", last("preparing"), cooking), step("ready", kind === "pickup" ? "Pronto para retirada" : "Pronto", last("ready"), ready),
     ...(kind === "delivery" ? [step("dispatched", "Saiu para entrega", leftAt, left)] : []), step("done", kind === "delivery" ? "Entregue" : kind === "pickup" ? "Retirado" : "Servido", doneAt, done)]
   const expected = !order ? +row.promisedAt : job ? +job.arrival : +order.promisedAt, when = row.slot && !cooking ? whenText(+row.slot, now) : hourText(timeText(expected))
-  const [title, detail] = state === "submitted" ? ["Aguardando o restaurante", "Seu pedido chegou ao restaurante e ainda não foi confirmado."]
-    : state === "rejected" || state === "expired" ? [ends[state], row.message ?? "Nada será cobrado."] : state === "canceled" ? [ends.canceled, order ? "Fale com o restaurante se tiver dúvidas." : ""]
+  const [title, detail] = state === "submitted" ? ["Aguardando o restaurante", "Seu pedido chegou ao restaurante e ainda não foi confirmado." + (d.method?.prepay ? " O código do Pix aparece depois da confirmação." : "")]
+    : state === "rejected" || state === "expired" ? [ends[state], row.message ?? "Nada será cobrado."] : state === "canceled" ? [ends.canceled, order ? row.pixSaidAt ? "Se você já pagou, fale com o restaurante sobre a devolução." : "Fale com o restaurante se tiver dúvidas." : ""]
     : state === "failed" ? ["Não conseguimos entregar", "O entregador não encontrou você. Fale com o restaurante."] : state === "returned" ? ["O pedido voltou ao restaurante", "Fale com o restaurante para combinar a entrega."]
+    : pix ? pix.said ? ["Conferindo seu Pix", "O preparo começa quando o restaurante confirmar o pagamento."] : pix.code ? ["Pague o Pix para começar", "O preparo começa quando o restaurante confirmar o pagamento."] : ["O prazo do Pix terminou", "Se você já pagou, avise abaixo. Se não, fale com o restaurante."]
     : done ? [kind === "delivery" ? "Pedido entregue" : kind === "pickup" ? "Pedido retirado" : "Pedido servido", ""] : left ? ["Saiu para entrega", "Previsão de chegada " + when.replace(/^(?=\d)/, "às ") + "."]
     : ready ? [kind === "pickup" ? "Pronto para retirada" : "Pedido pronto", kind === "delivery" ? "Aguardando o entregador." : ""] : cooking ? ["Em preparo", "Previsão " + when.replace(/^(?=\d)/, "às ") + "."]
     : held ? ["Pedido agendado", "Para " + when + "."] : ["Pedido confirmado", "Previsão " + when.replace(/^(?=\d)/, "às ") + "."]
   const paid = !!order && order.total.toNumber() > 0 && await fullyPaid(db as unknown as Prisma.TransactionClient, order.id, order.total), names = await optionNames(row.menuVersion, d.lines), closed = state === "accepted" && done
   const collect = kind === "delivery" ? " na entrega" : kind === "pickup" ? " na retirada" : ""
   return { code: row.code, kind, state, steps, title, detail, number: order?.number ?? null, createdAt: row.createdAt.toISOString(), updatedAt: (order && order.updatedAt > row.createdAt ? order.updatedAt : row.decidedAt ?? row.createdAt).toISOString(), deadline: state === "submitted" ? row.deadline.toISOString() : null,
-    expectedAt: ["submitted", "accepted"].includes(state) && !done ? new Date(expected).toISOString() : null, slot: row.slot?.toISOString() ?? null,
+    expectedAt: ["submitted", "accepted"].includes(state) && !done && !waiting ? new Date(expected).toISOString() : null, slot: row.slot?.toISOString() ?? null,
     lines: d.lines.map(l => ({ productId: l.productId, quantity: l.quantity, name: l.name, changes: l.changes, notes: l.notes, cents: l.unitCents * l.quantity, about: choicesText(l.changes, names) })),
     itemsCents: d.itemsCents, discountCents: d.discountCents, cashbackCents: d.cashbackCents, feeCents: d.feeCents, feeDiscountCents: d.feeDiscountCents, totalCents: order ? Math.round(order.total.toNumber() * 100) || d.totalCents : d.totalCents, offers: d.offers.map(({ name, cents }) => ({ name, cents })),
-    payment: d.method ? d.method.name + collect + (d.tenderedCents ? " · troco para R$ " + (d.tenderedCents / 100).toFixed(2).replace(".", ",") : "") : "Pagamento no caixa", paid,
+    payment: d.method ? d.method.prepay && !later ? d.method.name : (d.method.prepay ? "Pix" : d.method.name) + collect + (d.tenderedCents ? " · troco para R$ " + (d.tenderedCents / 100).toFixed(2).replace(".", ",") : "") : "Pagamento no caixa", paid, pix,
     address: d.place ? [d.place.street, d.place.number, d.place.complement, d.place.district].filter(Boolean).join(", ") : "", table: d.table ?? "",
     canCancel: state === "submitted" || (state === "accepted" && order!.status === "new" && !row.cancelAskedAt), cancelAsked: !!row.cancelAskedAt && !order?.canceledAt, canRate: closed && !row.feedback, canRepeat: closed || ["rejected", "expired", "canceled"].includes(state) }
 }

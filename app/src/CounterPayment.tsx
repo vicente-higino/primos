@@ -107,7 +107,7 @@ export default function CounterPayment({ order, shiftId, submit, finishing, sett
     {/* Always in sight, however many methods or fields come before it. */}
     <div className="sticky -bottom-[22px] z-10 bg-white py-2.5 max-[660px]:-bottom-4">
       <Button type="submit" fullWidth variant="contained" color="primary" disabled={blocked}>{!method ? "Escolha a forma de pagamento"
-        : `Registrar ${method.name}${whole && finishing ? " e finalizar" : ""}` + (amount === null ? "" : " · " + money(amount / 100))}</Button>
+        : `${order.pix && whole && method.category === "pix" ? "Pix recebido" : "Registrar " + method.name}${whole && finishing ? " e finalizar" : ""}` + (amount === null ? "" : " · " + money(amount / 100))}</Button>
     </div>
   </form>
 }

@@ -171,6 +171,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await sql(`DO $$ BEGIN
         DROP TABLE "StoreState", "StoreVersion", "StoreImage", "StoreImageFile", "OnlineOrder", "OnlineEvent", "StoreAccount", "StorePasskey", "StoreSession", "StoreLinkCode", "StoreTable", "TableVisit", "TableCall", "StoreLink", "StoreCount", "OrderFeedback" CASCADE;
         DROP TYPE "OnlineState";
+        ALTER TABLE "Order" DROP COLUMN "awaitingPix";
       END $$`)
       // Customers and promotions out, with the one phone per profile there was.
       await sql(`DO $$ BEGIN

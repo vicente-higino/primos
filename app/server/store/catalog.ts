@@ -4,7 +4,8 @@ import { available, prepMinutes } from "../../src/recipes.ts"
 import { kitchenDelay } from "../../src/times.ts"
 import { hoursOf, inDates, orderKinds, type OrderKind, type StoreConfig } from "../../src/store/config.ts"
 import { dayOf, nextOpening, openWindow } from "../../src/store/hours.ts"
-import type { KindState, StoreItem, StoreView } from "../../src/store/model.ts"
+import { pixProblem } from "../../src/store/pix.ts"
+import type { KindState, StoreItem, StoreMethod, StoreView } from "../../src/store/model.ts"
 import type { StoreState } from "../../generated/prisma/client.ts"
 import { deliveryPlan } from "../areas.ts"
 import { inPeriod, liveOffers } from "../crm/common.ts"
@@ -114,7 +115,8 @@ export async function storeView(preview = false): Promise<StoreView | null> {
   return view
 }
 
-export function methodsFor(config: StoreConfig, kind: OrderKind, methods: Awaited<ReturnType<typeof offered>>) {
+export function methodsFor(config: StoreConfig, kind: OrderKind, methods: Awaited<ReturnType<typeof offered>>): StoreMethod[] {
   const place = { delivery: "delivery", pickup: "pickup", table: "dineIn" } as const
-  return methods.filter(m => config.payments[kind].includes(m.id) && m[place[kind]]).map(m => ({ id: m.id, name: m.name, cash: m.category === "cash" }))
+  const now = kind !== "table" && config.pix.on && !pixProblem(config.pix, methods) ? methods.filter(m => m.id === config.pix.method && m[place[kind]]).map(m => ({ id: m.id, name: "Pix agora", cash: false, prepay: true })) : []
+  return [...now, ...methods.filter(m => config.payments[kind].includes(m.id) && m[place[kind]]).map(m => ({ id: m.id, name: m.name, cash: m.category === "cash" }))]
 }

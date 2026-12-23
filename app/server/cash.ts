@@ -18,6 +18,7 @@ import { enqueue, receiptTicket, repaymentTicket, timestamp } from "./printing/t
 import { money } from "../src/ticketLabels.ts"
 import { totalWith } from "./crm/pricing.ts"
 import { flagMethod, syncOrder } from "./crm/settle.ts"
+import { awaitRest, startPaid } from "./store/pix.ts"
 
 export class CashError extends Error {}
 export type CashRequest = CashCommand & { requestId?: string }
@@ -297,5 +298,6 @@ async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employe
     if (other !== null) await flagMethod(tx, orderId, body.method)
     if (collection && amount.equals(due)) await completeDelivery(tx, orderId, { actor: staff.login, deviceId })
     else await syncOrder(tx, orderId, { actor: staff.login, deviceId })
+    if (order.awaitingPix && !await startPaid(tx, orderId, { actor: staff.login, deviceId }, chosen.row.category === "pix" ? "Pix recebido" : "Pagamento recebido")) await awaitRest(tx, orderId)
     await receiptTicket(tx, await printableOrder(tx, orderId), payment)
 }

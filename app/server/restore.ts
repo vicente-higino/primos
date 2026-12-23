@@ -89,7 +89,9 @@ DO $$ BEGIN
     UPDATE public."OnlineOrder" SET state = 'expired', issue = NULL, message = 'O restaurante não respondeu a tempo.', "decidedAt" = now() WHERE state = 'submitted'; END IF;
   -- Food booked for a time already past was served, or never will be. No slip comes out for it.
   IF to_regclass('public."OnlineOrder"') IS NOT NULL THEN
-    UPDATE public."Order" o SET "heldUntil" = NULL FROM public."OnlineOrder" w WHERE w."orderId" = o.id AND o."heldUntil" <= now(); END IF;
+    UPDATE public."Order" o SET "heldUntil" = NULL FROM public."OnlineOrder" w WHERE w."orderId" = o.id AND o."heldUntil" <= now()
+      -- One that waits for its Pix keeps waiting for the Caixa. Older copies have no such column.
+      AND to_jsonb(o)->>'awaitingPix' IS DISTINCT FROM 'true'; END IF;
   IF to_regclass('public."PrintJob"') IS NOT NULL THEN
     UPDATE public."PrintJob" SET status = 'uncertain', note = 'Dados restaurados. Confira o papel.'
       WHERE status IN ('pending', 'retry', 'sending'); END IF;

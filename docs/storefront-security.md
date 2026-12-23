@@ -18,6 +18,10 @@ What protects the restaurant and its customers, for whoever maintains it. This d
 
 Add a public route only when a customer screen needs it, with a limit, a strict body and an answer typed in `src/store/model.ts`. Then run `tests/store-security.integration.ts`, which asks the store for every staff route.
 
+## The Pix key
+
+Whoever changes it decides where customers send their money, so it needs **Gerenciar formas de pagamento**, not only access to the store. Each published version keeps the key it had, and going back never restores an older one. The key leaves the restaurant only inside the code of an accepted order. **Já paguei** calls someone and changes nothing else.
+
 ## Never trusted from the browser
 
 Prices, discounts, fee, area, availability, hours, payment state, identity and balances. The browser sends products, choices, a position and the total it showed. The server works everything out and refuses if the total differs.

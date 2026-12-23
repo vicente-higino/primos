@@ -149,7 +149,7 @@ test("five hundred online orders agree with independent accounts", { skip: !isol
         const { revision } = await db.order.findUniqueOrThrow({ where: { id } }); assert.equal((await call("PATCH", `orders/${id}/status`, boss, { status: "completed", revision })).status, 200) }
       money.received += o.expected
       if (o.linked) money.points.set(o.linked, (money.points.get(o.linked) ?? 0) + Math.floor((o.expected - o.fee) / 100))
-      if (i % 15 === 7 && !o.linked) { const reply = await s.correct(id, { action: "refund", amount: "5.00" }); assert.equal(reply.status, 200, reply.error); money.refunded += 500 }
+      if (i % 15 === 7 && !o.linked && o.expected >= 500) { const reply = await s.correct(id, { action: "refund", amount: "5.00" }); assert.equal(reply.status, 200, reply.error); money.refunded += 500 }
     }
     assert.ok(money.deliveries > 20 && money.refunded > 1_000)
   })

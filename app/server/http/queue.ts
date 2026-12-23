@@ -18,7 +18,7 @@ export function kitchenView(order: RestaurantOrder) {
 
 export function courierView(order: RestaurantOrder): RestaurantOrder {
   const { delivery } = order
-  return { ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, benefits: undefined,
+  return { ...order, pix: undefined, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, benefits: undefined,
     lines: [], stationTasks: [], delivery: delivery && { ...delivery, events: [], courierPay: undefined } }
 }
 

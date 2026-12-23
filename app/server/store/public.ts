@@ -29,6 +29,7 @@ import { acceptAutomatically, areaAt, cancelByCustomer, checkCart, stranger, sub
 import { count, rate } from "./reports.ts"
 import { liveConfig, StoreError } from "./state.ts"
 import { callStaff, enterTable, visitState } from "./tables.ts"
+import { saidPaid } from "./pix.ts"
 import { byToken, pastOrder, pastOrders, project } from "./track.ts"
 
 /*
@@ -44,7 +45,7 @@ const cookie = "primos_loja"
 const text = (max: number) => z.string().max(max).regex(/^[^\p{Cc}]*$/u), long = (max: number) => z.string().max(max), id = z.string().regex(/^[\w-]{1,64}$/), secret = z.string().regex(/^[\w-]{43}$/), cents = z.int().min(0).max(10_000_000)
 const changes = z.record(z.string().max(160), z.string().max(80)).refine(c => Object.keys(c).length <= 80)
 const line = z.strictObject({ id: z.uuid(), productId: id, quantity: z.int().min(1).max(99), changes, notes: text(140) })
-const cart = { kind: z.enum(orderKinds), lines: z.array(line).max(60), codes: z.array(text(32).min(1)).max(4), rewards: z.array(z.strictObject({ offerId: key, grantId: key.optional() })).max(5), cashback: cents, point: point.nullable(), method: method.nullable(), slot: z.iso.datetime().nullable(), visit: z.uuid().optional() }
+const cart = { kind: z.enum(orderKinds), lines: z.array(line).max(60), codes: z.array(text(32).min(1)).max(4), rewards: z.array(z.strictObject({ offerId: key, grantId: key.optional() })).max(5), cashback: cents, point: point.nullable(), method: method.nullable(), prepay: z.boolean().optional(), slot: z.iso.datetime().nullable(), visit: z.uuid().optional() }
 const place = z.strictObject({ street: text(120), number: text(12), district: text(80), city: text(80), complement: text(60), cep: z.union([z.literal(""), z.string().regex(cepPattern)]), reference: text(80), instructions: text(80), point: point.nullable() })
 const checkInput = z.strictObject(cart)
 const submitInput = z.strictObject({ ...cart, lines: cart.lines.min(1), id: z.uuid(), token: secret, name: text(60), phone: text(24), place: place.nullable(), notes: text(140), tenderedCents: cents.nullable(), expectedCents: cents, menuVersion: key, link: z.string().max(16), again: z.boolean().optional() })
@@ -159,6 +160,12 @@ export function createStore() {
   app.post("/api/store/track/cancel", async c => {
     limited(c, "cancel", 6)
     await cancelByCustomer((await mine(c)).id)
+    ordersChanged()
+    return c.json(await project(await mine(c)))
+  })
+  app.post("/api/store/track/paid", async c => {
+    limited(c, "paid", 6)
+    await saidPaid((await mine(c)).id)
     ordersChanged()
     return c.json(await project(await mine(c)))
   })

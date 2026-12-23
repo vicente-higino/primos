@@ -114,6 +114,7 @@ With fictional orders, before any internet address.
 - [ ] Accept one, refuse one and let one expire. Read what the customer's page says each time.
 - [ ] Compare the slip, the ticket and the courier's screen with what the customer sent.
 - [ ] Restart the computer with a request waiting and one booked.
+- [ ] With a small real Pix to the restaurant's own key: copy the code on a phone, scan the QR code from another, check the account, name and amount, and see whether the bank shows the order code.
 - [ ] Pause delivery for 15 minutes and watch it come back.
 - [ ] Print a table's QR code, open the table and order from two phones.
 - [ ] Restore a copy on another computer and see the store closed.

@@ -20,9 +20,9 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | Endpoint under /api/store | Access and inputs | Response |
 | --- | --- | --- |
 | GET health, menu, images/:id | Public | State; the published menu with ETag, or 404 while unpublished; a published photo |
-| POST check | Cart: kind, lines, codes, rewards, position, method, slot | Prices, offers, fee, times, slots and problems. Changes nothing |
+| POST check | Cart: kind, lines, codes, rewards, position, method, prepay, slot | Prices, offers, fee, times, slots and problems. Changes nothing |
 | POST orders | Cart, contact, browser-made id and secret, total shown | 201 with the tracking view, 200 for a repeat, 409 with `code` `changed`, `duplicate`, `waiting`, `busy`, `slow`, `many`, `closed` or `used` |
-| GET track, track/live; POST track/cancel, track/rate | X-Order-Token | The customer's view of one order; the same as SSE when it changes |
+| GET track, track/live; POST track/cancel, track/paid, track/rate | X-Order-Token | The customer's view of one order, with the Pix code while it is awaited. track/paid only notes what the customer says; the same as SSE when it changes |
 | POST streets | Text, number or position | Streets of the local index and whether the place is served. Never Google or learned positions |
 | POST count | Event, product or search, link | 204. Hourly counters without a visitor |
 | POST table, table/state, table/call | Table code and PIN; then the visit id | Access for a party, staff call |
@@ -34,6 +34,7 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | --- | --- |
 | GET / | online.view |
 | POST accept, issue, extend, manual | online.accept. A delay also needs online.times |
+| POST charge-later | online.accept or cash.operate, also on a Caixa screen. Body orderId, revision. Ends the wait for a Pix: charges at the door or counter and starts the kitchen |
 | POST reject; pause; extra | online.reject; online.pause; online.times |
 | GET / POST tables | online.view or store.links; online.accept to open, close and answer, store.links to edit |
 | GET store, preview | Any store.* permission of the configuration |

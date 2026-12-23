@@ -138,12 +138,14 @@ Built 2026-12-23 (owner request). Guides: [use](docs/online-ordering.md), [brand
 - [x] 37–49 Financeiro, connectivity, installable page, search engines, privacy, security, permissions, package, copies, tests, simulation, guides
 - [ ] 15 Addresses, areas and map work. CEP finds no street: the local data has none
 - [ ] 19 Limits and extra minutes work. Capacity per station waits for reliable preparation times
-- [ ] 21 Only the boundary for a future provider. No online payment, and no Pix confirmed by hand
+- [ ] 21 **Pix agora** (owner request, 2026-12-23): Pix to the restaurant's key, confirmed by the Caixa, and the kitchen waits for it. Off until a key is published. One more migration. No provider, so nothing is confirmed automatically
 - [ ] 31 QR codes are not printed on thermal receipts
 - [ ] 34 Notices and banners have dates. The rest is published by hand, not at a set time
 - [ ] 35, 36 Preparation time stays in Tempos, and links show sales and discounts but not contribution
 
 **Checked** (fictional data, 2026-12-23): 162 unit tests; every integration suite except the paid `whatsapp-eval`; 128 fixture browser tests; every live spec with desktop mouse and emulated touch; the store's own browser tests at seven sizes, by keyboard, offline and on a slow connection; the simulated shift; the 13 browser scripts; and the Windows package and recovery suites. An independent review reported 15 defects by reading the code, among them one visitor able to use up everyone's limit, slips for past bookings after a restore, and an order sent with a total not seen. All are fixed; most have a test. `installer.ps1` and `updates.ps1` need an administrator and were not run. Nothing was checked on physical phones, printers, a real domain or restaurant data.
+
+**Checked for Pix agora** (fictional data, 2026-12-23): its own suite, the integration suites, the 500-order simulation, the store's browser tests at two sizes and the existing Caixa, Pedidos and Entregas flows. A review by reading found eight defects, among them another button that could send an unpaid order to the kitchen; all are fixed. No real Pix was made: [try one](ON-SITE-CHECKS.md#loja-online) before offering it.
 
 | Simulation, `store-simulation` | |
 | --- | --- |
