@@ -6,7 +6,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 LAN testing can opt into HTTP with `API_ALLOW_HTTP=1` on one private interface. See [development setup](docs/development.md#shared-http-phone-testing-without-certificates-windows). Use fictional data only. Physical LAN testing remains open.
 
-The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. [0.8.0](https://github.com/vicente-higino/primos/releases/tag/v0.8.0) added order recovery, payment retries, offline courier steps, bulk menu edits, stock forecasts and financial reports. 0.9.0 adds configurable payments, Financeiro, Clientes and Promoções, and the online store, which stays off until the owner turns it on. 0.9.1 makes later updates download only what changed. Verify the signed download after publication. An earlier release, [0.7.6](https://github.com/vicente-higino/primos/releases/tag/v0.7.6), was published on 2026-12-22, and its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
+The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. [0.8.0](https://github.com/vicente-higino/primos/releases/tag/v0.8.0) added order recovery, payment retries, offline courier steps, bulk menu edits, stock forecasts and financial reports. 0.9.0 adds configurable payments, Financeiro, Clientes and Promoções, and the online store, which stays off until the owner turns it on. 0.9.1 makes later updates download only what changed. 0.9.2 starts a stopped Primos from its shortcut and finishes the Portuguese messages. Verify the signed download after publication. An earlier release, [0.7.6](https://github.com/vicente-higino/primos/releases/tag/v0.7.6), was published on 2026-12-22, and its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
 
 A taken database port is the likely cause, not yet confirmed in that PC's database log. Port 55440 is in the range Windows lends to any program. 0.7.1 has the fix: the launcher starts PostgreSQL on another free port for that run, and new installs choose one from 15440. Checked with the built package, a taken port, and 0.5.0 before and after it on the same data. Not checked: the real installer, service and updater (`tests/updates.ps1` needs an administrator). The service crash at 19:06 on 2026-12-21 is unexplained.
 
@@ -14,13 +14,13 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
-## Portuguese everywhere, after 0.9.1
+## Portuguese everywhere, in 0.9.2
 
 Built 2026-12-23 (owner request). A passkey refused by the browser showed its English message in the online store. Browser and library messages are now replaced in **Minha conta**, in every staff screen when the connection is lost, and on both maps. The remaining English answers of the API and the two demo customer names were translated. Text drawn by the browser or Windows itself (the passkey window, required-field balloons, file and date pickers) follows the language of the device.
 
-## Open a stopped Primos from its shortcut, after 0.9.1
+## Open a stopped Primos from its shortcut, in 0.9.2
 
-Built 2026-12-23 (owner request), not released. The shortcuts opened only the web address, so with the service stopped the browser showed an error. They now open `Primos.exe`, which starts the service first. See [Windows package](docs/windows.md). Checked with fictional folders and a fake server: not installed, start refused, update in progress and opening once Primos answers. The package and interrupted-update tests pass. Not checked: the Windows administrator prompt, a real service and the installed shortcuts, which `tests/installer.ps1` covers and needs an administrator. The owner's service was found stopped on 2026-12-23 with no crash recorded by Windows; its own log needs an administrator to read.
+Built 2026-12-23 (owner request). The shortcuts opened only the web address, so with the service stopped the browser showed an error. They now open `Primos.exe`, which starts the service first. See [Windows package](docs/windows.md). Checked with fictional folders and a fake server: not installed, start refused, update in progress and opening once Primos answers. The package and interrupted-update tests pass. The owner ran `tests/installer.ps1` and `tests/updates.ps1` as administrator on 2026-12-23, and both passed on the `PrimosTeste` copy: the shortcut started a real stopped service, an update of only the changed files worked and changed older shortcuts, and broken, tampered and interrupted updates went back. Not checked: answering the Windows administrator prompt from the shortcut, since the test already runs as administrator, and an update of the owner's own copy. All suites except the paid `whatsapp-eval` passed before the release. One phone test of a lost answer (`drafts.spec.ts`) failed once on an aborted page reload with six runs at a time, and passed three times when repeated. The owner's service was found stopped on 2026-12-23 with no crash recorded by Windows; its own log needs an administrator to read.
 
 ## Production readiness
 
@@ -30,7 +30,7 @@ Software review of 2026-12-22, released in 0.9.0. Nothing was installed, publish
 | --- | --- | --- | --- |
 | Install without tools | Package runs with only Windows on PATH | — | Real setup on a clean PC |
 | PostgreSQL and ports | Taken database and web ports, slow repair, missing folder, crash | Power cuts, by ending the processes | Real power cut |
-| Updates | Signature, tampered and broken downloads, failed version returns | Interruption at each step, with a stand-in for Windows Services | `updates.ps1` as administrator, a real update |
+| Updates | Signature, tampered and broken downloads, failed version returns | Interruption at each step, with a stand-in for Windows Services. `updates.ps1` passed as administrator on 2026-12-23 | A real update of only the changed files |
 | HTTPS | Certificate, renewal, outage, address change | Cloudflare and Let's Encrypt | Domain, token, router DNS |
 | Courier tunnel | Every other API route refused, roles, revocation, throttling | Cloudflare's tunnel | Phone on mobile data |
 | Outside copy | Missing folder, stuck old file, damaged settings, wrong password | Folder on the same disk | USB, network and synced folders |
