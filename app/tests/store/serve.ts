@@ -13,9 +13,12 @@ const s = await store({ kinds: { delivery: true, pickup: true, table: true }, ac
 { const { version, items } = await currentMenu(), sandwich = items.find(i => i.removable.length > 1 && !i.groups.length && i.availability === "active")!, side = items.find(i => /batata/i.test(i.name) && !i.groups.length)!, pizza = items.find(i => i.groups.some(g => g.halves))!
   const base = { station: "Packing", availability: "active", minutes: null, prices: {}, parts: [], category: "Combos" }
   await publish({ version, product: { ...base, name: "Combo da casa", base: 27, components: [{ productId: sandwich.id, quantity: 1 }, { productId: side.id, quantity: 1 }] } }, "test")
-  await publish({ version: version + 1, product: { ...base, name: "Combo pizza", base: 80, components: [{ productId: pizza.id, quantity: 1 }, { productId: side.id, quantity: 1 }] } }, "test") }
+  await publish({ version: version + 1, product: { ...base, name: "Combo pizza", base: 80, components: [{ productId: pizza.id, quantity: 1 }, { productId: side.id, quantity: 1 }] } }, "test")
+  // An option sold by quantity, as the meats of a real menu.
+  const { id: _, ...like } = items.find(i => i.extras.length > 1 && i.limit > 2 && !i.groups.length && i.availability === "active")!, option = (label: string, price: number) => ({ label, price, parts: [] })
+  await publish({ version: version + 2, product: { ...like, name: "X-carnes", extras: like.extras.map(({ id: _own, ...e }) => e), groups: [{ label: "Carne", min: 1, max: 3, extraPrice: 6, defaultLabel: "Hambúrguer", options: [option("Hambúrguer", 0), option("Hambúrguer de picanha", 5)] }] } }, "test") }
 const { items } = await s.menu(), named = (test: (i: typeof items[number]) => boolean) => items.find(i => !i.inside && test(i))!
-const burger = named(i => i.removable.length > 1 && !i.groups.length), pizza = named(i => i.groups.some(g => g.halves)), combo = named(i => i.name === "Combo da casa"), drink = named(i => /refrigerante|coca|suco|água/i.test(i.name + i.category))
+const burger = named(i => i.removable.length > 1 && !i.groups.length), pizza = named(i => i.groups.some(g => g.halves)), meats = named(i => !!i.extras.length && i.groups.some(g => g.extraPrice !== undefined && (g.max ?? 1) > 1 && g.options.length > 1)), combo = named(i => i.name === "Combo da casa"), drink = named(i => /refrigerante|coca|suco|água/i.test(i.name + i.category))
 await s.set({ products: { [burger.id]: { featured: true, description: "Pão, carne e o molho da casa.", aliases: "xburger sanduba", suggest: drink ? [drink.id] : [] }, ...(pizza ? { [pizza.id]: { description: "Um sabor ou meio a meio." } } : {}) } })
 await s.ok("POST", "online/tables", { action: "save", id: null, name: "4" })
 const [table] = await s.ok<{ id: number; code: string }[]>("GET", "online/tables")
@@ -27,7 +30,7 @@ await s.offer("promotion", "Entrega grátis", { text: "Entrega grátis", interna
 await saveSettings({ STORE_LISTENER: "on" }, audit)
 mkdirSync(folder, { recursive: true })
 // Credentials of this disposable database only; the folder is ignored by Git.
-writeFileSync(sessionFile, JSON.stringify({ login: audit.actor, secret: s.secret, burger, pizza, combo, drink, table: { code: table.code, pin: visit.pin }, customerId }))
+writeFileSync(sessionFile, JSON.stringify({ login: audit.actor, secret: s.secret, burger, pizza, meats, combo, drink, table: { code: table.code, pin: visit.pin }, customerId }))
 await s.close()
 const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: "inherit", env: { ...process.env, API_PORT: String(ports.api), API_HOST: "127.0.0.1", PRIMOS_STORE_PORT: String(ports.store) } })
 const stop = () => { api.kill(); process.exit() }

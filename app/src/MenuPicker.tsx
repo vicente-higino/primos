@@ -5,7 +5,7 @@ import type { RepeatFlag } from "./review"
 import SearchField from "./SearchField"
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import type { Group, MenuItem, Option, Product } from "./catalog"
-import { componentChoices, halfKeys, initialChoices, removableNames, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, type Choices, type Draft } from "./recipes"
+import { componentChoices, halfKeys, initialChoices, removableNames, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, tapOption, type Choices, type Draft } from "./recipes"
 import { duplicateLine, lineLimit, plainLine, replaceLine, restoreLine, type RemovedLine } from "./cart"
 import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
@@ -126,14 +126,11 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
             const key = "#" + option.id
             if (group.extraPrice !== undefined) {
               const units = Number(line.changes[key] ?? 0)
-              // Tapping the name moves every unit of the group here; once it holds them all, it adds one more.
-              const holdsAll = units > 0 && units === count
-              const target = Math.min(max, Math.max(count, min, 1))
-              const swap = () => holdsAll ? choose(key, String(units + 1))
-                : chooseAll(Object.fromEntries(group.options.map(other => ["#" + other.id, other === option ? String(target) : ""])))
+              const tap = tapOption(group, option, line.changes)
+              const swap = () => { if (tap.units) chooseAll(Object.fromEntries([...tap.units].map(([k, n]) => [k, n ? String(n) : ""]))) }
               return <div className={`${optionRow} flex flex-wrap items-center justify-between gap-2 font-semibold`} key={key}>
-                <button type="button" aria-label={(holdsAll ? "Mais 1 · " : "Trocar para ") + option.label}
-                  disabled={option.stockOut || holdsAll && count >= max} onClick={swap} className={nameTap}>
+                <button type="button" aria-label={(tap.adds ? "Mais 1 · " : "Trocar para ") + option.label}
+                  disabled={option.stockOut || !tap.units} onClick={swap} className={nameTap}>
                   {option.label}{option.stockOut && " · esgotado"}
                   {option.price > 0 && <small className={hint}>+{money(option.price)} por unidade</small>}
                 </button>

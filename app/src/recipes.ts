@@ -142,6 +142,16 @@ export function initialChoices(item: MenuItem, items: MenuItem[]): Choices {
   return changes
 }
 
+/**
+ * Tapping an option of a group sold by quantity. It takes every unit of the group; once it holds them all, it adds one
+ * more. `units` are the new quantities by option, null when the group is full. `prefix` is the combo's part.
+ */
+export function tapOption(group: Group, option: Option, changes: Choices, prefix = "") {
+  const units = (o: Option) => Number(changes[prefix + "#" + o.id] ?? 0), count = group.options.reduce((sum, o) => sum + units(o), 0), max = group.max ?? 1
+  const adds = units(option) > 0 && units(option) === count, wanted = adds ? count + 1 : Math.min(max, Math.max(count, group.min ?? 1, 1))
+  return { adds, units: wanted > max ? null : new Map(group.options.map(o => [prefix + "#" + o.id, o === option ? wanted : 0])) }
+}
+
 export function componentChoices(changes: Choices, id: string) {
   const prefix = "@" + id + ":"
   return Object.fromEntries(Object.entries(changes).filter(([key]) => key.startsWith(prefix))

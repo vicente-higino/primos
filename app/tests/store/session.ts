@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { expect, type Page } from "@playwright/test"
 import type { StoreItem } from "../../src/store/model"
 import { ports, sessionFile } from "./ports"
-export const session: { login: string; secret: string; burger: StoreItem; pizza: StoreItem; combo: StoreItem; drink?: StoreItem; table: { code: string; pin: string }; customerId: number } = JSON.parse(readFileSync(sessionFile, "utf8"))
+export const session: { login: string; secret: string; burger: StoreItem; pizza: StoreItem; meats: StoreItem; combo: StoreItem; drink?: StoreItem; table: { code: string; pin: string }; customerId: number } = JSON.parse(readFileSync(sessionFile, "utf8"))
 export const staff = "http://127.0.0.1:" + ports.api
 let headers: Record<string, string> | undefined
 /** Talks to the restaurant's own listener as the manager. */

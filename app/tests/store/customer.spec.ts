@@ -82,6 +82,25 @@ test("a half and half pizza explains its price", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Adicionar ao carrinho/ })).toContainText(real)
 })
 
+test("options replace or add on tap, and add-ons only add, as in Novo pedido", async ({ page }) => {
+  const tap = press(page), item = session.meats, group = item.groups.find(g => g.extraPrice !== undefined)!, max = group.max!, [first, second] = group.options
+  await page.goto("/p/" + item.id); const box = page.getByRole("group", { name: group.label }), units = (label: string) => box.getByRole("group", { name: "Quantidade de " + label, exact: true }).getByRole("status")
+  const take = (label: string) => box.getByRole("button", { name: new RegExp("^(Trocar para|Mais 1 ·) " + label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$") }), total = page.getByRole("button", { name: /Adicionar ao carrinho/ })
+  await expect(units(first.label)).toHaveText("1")
+  await tap(take(second.label)); await expect(units(second.label)).toHaveText("1"); await expect(units(first.label)).toHaveText("0")
+  const one = await total.textContent()
+  for (let n = 2; n <= max; n++) { await tap(take(second.label)); await expect(units(second.label)).toHaveText(String(n)) }
+  await expect(take(second.label)).toBeDisabled(); expect(await total.textContent()).not.toBe(one)
+  // The whole quantity moves, and the steppers still mix them.
+  await tap(take(first.label)); await expect(units(first.label)).toHaveText(String(max)); await expect(units(second.label)).toHaveText("0")
+  await tap(box.getByRole("button", { name: "Menos " + first.label, exact: true })); await tap(box.getByRole("button", { name: "Mais " + second.label, exact: true })); await expect(units(second.label)).toHaveText("1"); await expect(units(first.label)).toHaveText(String(max - 1))
+  await page.screenshot({ path: test.info().outputPath("taps.png"), fullPage: true })
+  await tap(page.getByText("Adicionais")); const [a, b] = item.extras, extra = (label: string) => page.getByRole("group", { name: "Quantidade de " + label, exact: true }).getByRole("status"), more = (label: string) => page.getByRole("button", { name: "Mais 1 · " + label, exact: true })
+  await tap(more(a.label)); await tap(more(a.label)); await tap(more(b.label)); await expect(extra(a.label)).toHaveText("2"); await expect(extra(b.label)).toHaveText("1")
+  for (let n = 3; n < item.limit; n++) await tap(more(b.label))
+  await expect(more(a.label)).toBeDisabled(); await expect(extra(a.label)).toHaveText("2")
+})
+
 test("a combo keeps each part apart", async ({ page }) => {
   const tap = press(page)
   await page.goto("/p/" + session.combo.id)

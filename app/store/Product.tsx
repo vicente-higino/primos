@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import type { Group } from "../src/catalog.ts"
-import { extraCount, halfKeys, initialChoices, minimumCharge, prepare, removableNames, usesHalves, withRemovals, type Choices } from "../src/recipes.ts"
+import { extraCount, halfKeys, initialChoices, minimumCharge, prepare, removableNames, tapOption, usesHalves, withRemovals, type Choices } from "../src/recipes.ts"
 import { normalize } from "../src/search.ts"
 import type { StoreItem } from "../src/store/model.ts"
 import { api, preview, tally } from "./api.ts"
@@ -50,8 +50,9 @@ function Options({ group, edit, missing, absolute }: { group: Group; edit: Edit;
   const total = group.options.reduce((n, o) => n + Number(changes[prefix + "#" + o.id] ?? 0), 0), repeat = group.extraPrice !== undefined, fee = group.extraPrice ?? 0
   const note = [min === max ? `Escolha ${min}` : min ? `De ${min} a ${max}` : `Até ${max}`, repeat && min > 0 && max > min && (fee ? `${min} ${min === 1 ? "incluído" : "incluídos"}, depois + ${money(cents(fee))} cada` : `${min} incluídos`)].filter(Boolean).join(" · ")
   return <fieldset className="group-edit" data-group aria-label={group.label}><Title group={group} note={`${note} · ${total} de ${max}`} missing={missing} />
-    {group.options.map(o => { const key = prefix + "#" + o.id, n = Number(changes[key] ?? 0)
-      return repeat ? <div key={o.id} className="choice count" data-on={n > 0 || undefined}><span className="grow">{o.label}</span><span className="detail">{o.stockOut ? "Em falta" : cost(o.price)}</span><Stepper name={o.label} value={n} min={0} max={o.stockOut ? n : n + max - total} change={v => change(set(changes, key, v ? String(v) : null))} /></div>
+    {group.options.map(o => { const key = prefix + "#" + o.id, n = Number(changes[key] ?? 0), tap = tapOption(group, o, changes, prefix)
+      const take = () => { if (tap.units) change({ ...without(changes, [...tap.units.keys()]), ...Object.fromEntries([...tap.units].filter(([, units]) => units).map(([k, units]) => [k, String(units)])) }) }
+      return repeat ? <div key={o.id} className="choice count" data-on={n > 0 || undefined}><button type="button" className="take" aria-label={(tap.adds ? "Mais 1 · " : "Trocar para ") + o.label} disabled={o.stockOut || !tap.units} onClick={take}><span className="grow">{o.label}</span><span className="detail">{o.stockOut ? "Em falta" : cost(o.price)}</span></button><Stepper name={o.label} value={n} min={0} max={o.stockOut ? n : n + max - total} change={v => change(set(changes, key, v ? String(v) : null))} /></div>
         : <Choice key={o.id} multiple on={n > 0} label={o.label} detail={o.stockOut ? "Em falta" : cost(o.price)} disabled={o.stockOut || (!n && total >= max)} pick={() => change(set(changes, key, n ? null : "1"))} /> })}</fieldset>
 }
 
@@ -61,7 +62,7 @@ function Editor({ item, edit, lacking }: { item: StoreItem; edit: Edit; lacking:
   return <>
     {item.groups.map(g => <Options key={g.label} group={g} edit={edit} missing={lacking(g.label)} absolute={!item.base && !prefix} />)}
     {extras.length > 0 && <details className="group-edit" open={used > 0 || undefined}><summary><h3>Adicionais</h3><span>{used ? used + " de " : "Até "}{item.limit}</span></summary>{extras.map(e => { const key = prefix + "+" + e.label, value = own["+" + e.label]
-      if (!halves) return <div key={e.label} className="choice count" data-on={!!value || undefined}><span className="grow">{e.label}</span><span className="detail">{e.stockOut ? "Em falta" : "+ " + money(cents(e.price))}</span><Stepper name={e.label} value={Number(value ?? 0)} min={0} max={e.stockOut ? Number(value ?? 0) : Number(value ?? 0) + item.limit - used} change={v => change(set(changes, key, v ? String(v) : null))} /></div>
+      if (!halves) return <div key={e.label} className="choice count" data-on={!!value || undefined}><button type="button" className="take" tabIndex={-1} aria-label={"Mais 1 · " + e.label} disabled={e.stockOut || used >= item.limit} onClick={() => change(set(changes, key, String(Number(value ?? 0) + 1)))}><span className="grow">{e.label}</span><span className="detail">{e.stockOut ? "Em falta" : "+ " + money(cents(e.price))}</span></button><Stepper name={e.label} value={Number(value ?? 0)} min={0} max={e.stockOut ? Number(value ?? 0) : Number(value ?? 0) + item.limit - used} change={v => change(set(changes, key, v ? String(v) : null))} /></div>
       return <div key={e.label} className="extra"><span className="grow"><b>{e.label}</b> <span className="detail">{e.stockOut ? "Em falta" : `${money(cents(e.price))} a metade`}</span></span><div className="pills" role="radiogroup" aria-label={e.label}>{["", "inteira", ...halfKeys].map(v => <button key={v} type="button" role="radio" aria-checked={(value ?? "") === v} disabled={!!v && (e.stockOut || (v !== value && used - (value ? extraCount(item, value) : 0) + (v === "inteira" ? 2 : 1) > item.limit))} onClick={() => change(set(changes, key, v || null))}>{v || "Sem"}</button>)}</div></div> })}</details>}
     {names.length > 0 && <details className="group-edit" open={names.some(n => own["-" + n]) || undefined}><summary><h3>Retirar ingredientes</h3><span>{names.filter(n => own["-" + n]).length || "Opcional"}</span></summary>{names.map(n => { const gone = item.missing?.includes(n); return <Choice key={n} multiple on={!!own["-" + n] || !!gone} label={"Sem " + n.toLowerCase()} detail={gone ? "Em falta hoje" : ""} disabled={gone} pick={() => change(set(changes, prefix + "-" + n, own["-" + n] ? null : "remove"))} /> })}</details>}
   </>
