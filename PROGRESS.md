@@ -6,17 +6,17 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 LAN testing can opt into HTTP with `API_ALLOW_HTTP=1` on one private interface. See [development setup](docs/development.md#shared-http-phone-testing-without-certificates-windows). Use fictional data only. Physical LAN testing remains open.
 
-The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. [0.8.0](https://github.com/vicente-higino/primos/releases/tag/v0.8.0) adds order recovery, payment retries, offline courier steps, bulk menu edits, stock forecasts and financial reports. Verify the signed download after publication. The previous release was [0.7.6](https://github.com/vicente-higino/primos/releases/tag/v0.7.6), published on 2026-12-22. Its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
+The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. [0.8.0](https://github.com/vicente-higino/primos/releases/tag/v0.8.0) added order recovery, payment retries, offline courier steps, bulk menu edits, stock forecasts and financial reports. 0.9.0 adds configurable payments, Financeiro, Clientes and Promoções, and the online store, which stays off until the owner turns it on. Verify the signed download after publication. An earlier release, [0.7.6](https://github.com/vicente-higino/primos/releases/tag/v0.7.6), was published on 2026-12-22, and its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
 
 A taken database port is the likely cause, not yet confirmed in that PC's database log. Port 55440 is in the range Windows lends to any program. 0.7.1 has the fix: the launcher starts PostgreSQL on another free port for that run, and new installs choose one from 15440. Checked with the built package, a taken port, and 0.5.0 before and after it on the same data. Not checked: the real installer, service and updater (`tests/updates.ps1` needs an administrator). The service crash at 19:06 on 2026-12-21 is unexplained.
 
-Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so a newer one is offered only after the service restarts. A failed update also stays on screen after a newer version is installed by hand. 0.7.2 fixes both. The owner's PC went from 0.5.0 to 0.7.1 with the setup file on 2026-12-21. An update from inside Primos has not yet succeeded there; 0.8.0 is the next chance to check it.
+Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so a newer one is offered only after the service restarts. A failed update also stays on screen after a newer version is installed by hand. 0.7.2 fixes both. The owner's PC went from 0.5.0 to 0.7.1 with the setup file on 2026-12-21. An update from inside Primos has not yet succeeded there; 0.9.0 is the next chance to check it.
 
 The restaurant still runs the source copy over plain HTTP.
 
 ## Production readiness
 
-Software review of 2026-12-22, unreleased. Nothing was installed, published or changed in the running `Primos` service, DNS or the network.
+Software review of 2026-12-22, released in 0.9.0. Nothing was installed, published or changed in the running `Primos` service, DNS or the network.
 
 | Area | Automated, passed | Simulated only | Still on site |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ Checked on this branch: 132 unit and 126 fixture browser tests; every integratio
 
 Known limits: the version installed now has none of this, so the first update to it has the old protection. An installed copy from before cannot settle an update that was cut off before the new version was registered; it just keeps running, and the next update cleans up. If the cut falls between a migration's commit and Prisma's note of it, the start fails with the data intact, and an update returns to the previous version.
 
-## Configurable payments, unreleased
+## Configurable payments, released in 0.9.0
 
 Built 2026-12-22 (owner request). [Guide, rules and limits](docs/payments.md). Two migrations run on the next update. Crédito and Débito replace Cartão at checkout (owner decision, 2026-12-22); Cartão stays off for old receipts and deliveries already agreed. Fiado and Cortesia are off, and no fee is set.
 
@@ -55,7 +55,7 @@ Counted by `payment-taps.spec.ts` on 0.8.0 and on this version, with mouse and e
 
 Owner decisions waiting: the real fees, machines and accounts; whether to use Fiado (limits, days, who manages it) and Cortesia (who approves). Provider connections stay deferred.
 
-## Financial management, unreleased
+## Financial management, released in 0.9.0
 
 Built 2026-12-22 (owner request). [Guide](docs/financial-management.md), [architecture](docs/financial-architecture.md), [on-site checks](ON-SITE-CHECKS.md#financeiro). One migration runs on the next update. Only Gerente gets the 19 new permissions. The former Gestão → Financeiro is now Gestão → Vendas.
 
@@ -84,7 +84,7 @@ Main reports over 36,000 orders took 0.03 to 1.3 s on this PC (`financial-perfor
 
 **Known limits:** iFood orders paid online are outside revenue. History before the opening date is not rebuilt. OFX is read by a small reader written here, tested with fictional files only. Personal CPF and CNPJ checks cover digits, not registration. Marketplace commission is always zero until iFood is connected. Marketplace, tax, bank and fiscal connections stay out.
 
-## Customers, loyalty and promotions, unreleased
+## Customers, loyalty and promotions, released in 0.9.0
 
 Built 2026-12-22 (owner request). Guides: [customers](docs/crm.md), [loyalty](docs/loyalty.md), [promotions](docs/promotions.md), [campaigns](docs/campaigns.md). [Architecture](docs/crm-architecture.md), [on-site checks](ON-SITE-CHECKS.md#clientes-e-promoções). One migration runs on the next update. Only Gerente gets the 22 new permissions. Every program and promotion starts off, and until one is published nothing changes in Novo pedido.
 
@@ -126,7 +126,7 @@ Measured on this PC by `crm-performance`, with a 136 MB heap. The first tier rev
 
 **Known limits:** the Totem and guided WhatsApp orders apply no offers. Delivery distance is not shown, because the restaurant's position is not stored. No message is ever sent. The official text of the LGPD could not be opened from here, only search extracts of it, and nothing claims compliance.
 
-## Online store, unreleased
+## Online store, released in 0.9.0
 
 Built 2026-12-23 (owner request). Guides: [use](docs/online-ordering.md), [branding](docs/storefront-branding.md), [deployment](docs/storefront-deployment.md), [security](docs/storefront-security.md), [architecture](docs/storefront-architecture.md), [on-site checks](ON-SITE-CHECKS.md#loja-online). Two migrations run on the next update. Only Gerente gets the 16 new permissions. The store is off: no listener opens, no address is published and no order enters until the owner turns it on. Pedidos online appears after the first publication.
 
