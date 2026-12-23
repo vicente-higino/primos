@@ -17,7 +17,7 @@ export async function salesDays(from: string, to: string, tx: Tx): Promise<Sales
     GROUP BY day ORDER BY day`
 }
 
-export type FlowFilter = { account?: string; category?: string; center?: string; forecast?: boolean; variableRate?: number | null }
+export type FlowFilter = { /** False without finance.personnel: payroll then enters totals only, never a filtered view that would single it out. */ sees?: boolean; account?: string; category?: string; center?: string; forecast?: boolean; variableRate?: number | null }
 
 /** What is agreed and not settled yet. Overdue bills and deposits count today: they are still due. */
 export async function commitments(tx: Tx, until: string, filter: FlowFilter): Promise<{ items: FlowItem[]; overdueCredit: number }> {
@@ -26,7 +26,7 @@ export async function commitments(tx: Tx, until: string, filter: FlowFilter): Pr
     SELECT x."billId" AS id, to_char(x."dueOn", 'YYYY-MM-DD') AS due, round((x.amount - x.settled) * ${narrowed ? Prisma.sql`coalesce((SELECT sum(s.amount) FROM "BillSplit" s WHERE s."billId" = x."billId"
         AND ${filter.category ? Prisma.sql`s."categoryId" IN (SELECT id FROM "FinanceCategory" WHERE id = ${filter.category} OR "parentId" = ${filter.category})` : Prisma.sql`true`} AND ${filter.center ? Prisma.sql`s."costCenterId" = ${filter.center}` : Prisma.sql`true`}), 0) / (SELECT total FROM "Bill" b WHERE b.id = x."billId")` : Prisma.sql`1`} * 100)::float8 AS cents,
       x.receivable, x.description, x.party, x.restricted, x.estimated, to_char(x."scheduledOn", 'YYYY-MM-DD') AS scheduled
-    FROM (${installments}) x WHERE NOT x.canceled AND x.settled < x.amount AND coalesce(x."scheduledOn", x."dueOn") <= ${until}::date AND ${filter.account ? Prisma.sql`x."scheduledId" = ${filter.account}` : Prisma.sql`true`}`
+    FROM (${installments}) x WHERE NOT x.canceled AND x.settled < x.amount AND ${narrowed && filter.sees === false ? Prisma.sql`NOT x.restricted` : Prisma.sql`true`} AND coalesce(x."scheduledOn", x."dueOn") <= ${until}::date AND ${filter.account ? Prisma.sql`x."scheduledId" = ${filter.account}` : Prisma.sql`true`}`
   const items: FlowItem[] = bills.filter(b => b.cents).map(b => { const on = b.scheduled ?? b.due
     return { on: on < now ? now : on, due: b.due, cents: b.receivable ? b.cents : -b.cents, label: b.restricted ? "Despesa com pessoal" : [b.description, b.party].filter(Boolean).join(" · "), kind: b.receivable ? "receivable" : "bill", id: b.restricted ? null : b.id, estimated: b.estimated, scheduled: !!b.scheduled } })
   if (narrowed) return { items, overdueCredit: 0 }
@@ -67,6 +67,7 @@ const labels: Record<string, [string, CashClass]> = { payment: ["Recebido de cli
 
 /** Confirmed days from the ledger, then commitments from today on. The sales forecast is a separate line and never enters the balance. */
 export async function cashFlow(from: string, to: string, filter: FlowFilter, tx: Tx, sees = true): Promise<CashFlow> {
+  filter = { ...filter, sees }
   const now = today(), narrowed = !!(filter.category || filter.center)
   const accounts = await tx.paymentAccount.findMany({ where: filter.account ? { id: filter.account } : { inFunds: true, archivedAt: null }, select: { id: true, openingOn: true, opening: true } })
   const ids = accounts.filter(a => a.openingOn).map(a => a.id)
@@ -92,7 +93,7 @@ export async function cashFlow(from: string, to: string, filter: FlowFilter, tx:
   for (const r of rows) {
     if (r.kind === "bill" && r.entry && splits.has(r.entry)) {
       const list = splits.get(r.entry)!, weights = list.map(s => s.amount), ins = share(r.in, weights), outs = share(r.out, weights)
-      for (const [i, s] of list.entries()) if ((!filter.category || s.categoryId === filter.category || s.parent === filter.category) && (!filter.center || s.center === filter.center)) put(r.on, "category:" + s.categoryId, s.name, s.cashClass, ins[i], outs[i])
+      for (const [i, s] of list.entries()) if ((sees || !narrowed || s.categoryId !== "pessoal") && (!filter.category || s.categoryId === filter.category || s.parent === filter.category) && (!filter.center || s.center === filter.center)) put(r.on, "category:" + s.categoryId, s.name, s.cashClass, ins[i], outs[i])
     } else if (!narrowed) { const [label, cashClass] = r.kind === "transfer" && filter.account ? ["Transferências", "operating"] as const : labels[r.kind] ?? [r.kind, "operating"]; put(r.on, r.kind, label, cashClass, r.in, r.out) }
   }
   const { items, overdueCredit } = to >= now ? await commitments(tx, to, filter) : { items: [], overdueCredit: 0 }

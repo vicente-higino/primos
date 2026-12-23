@@ -28,11 +28,11 @@ export function BillForm({ start = {}, editing, series, close }: { start?: BillS
   const [when, setWhen] = useState<"now" | "later">(start.cashMovementId || (access["finance.pay"] && !editing && !series && !start.repeat) ? "now" : "later")
   const [account, setAccount] = useState(start.cashMovementId ? drawerAccount : "")
   const [paidOn, setPaidOn] = useState(start.on ?? today)
-  const [due, setDue] = useState(editing?.installments[0].dueOn ?? series?.view.next ?? today)
+  const [due, setDue] = useState(editing?.installments[0].dueOn ?? (series ? "" : today))
   const [count, setCount] = useState("1")
   const [repeat, setRepeat] = useState<Repeat>(series ? "custom" : start.repeat ? "month" : "no")
   const [rule, setRule] = useState<Rule>(series?.view.rule ?? { frequency: "month", interval: 1, startsOn: today, endsOn: null, count: null, adjust: "none" })
-  const [competenceBack, setCompetenceBack] = useState("0")
+  const [competenceBack, setCompetenceBack] = useState(String(series?.view.competenceBack ?? 0))
   const [party, setParty] = useState(base?.party ?? ""), [supplier, setSupplier] = useState(String(base?.supplierId ?? start.supplierId ?? "")), [invoice, setInvoice] = useState(base?.invoice ?? ""), [document, setDocument] = useState(base?.document ?? "")
   const [issuedOn, setIssuedOn] = useState(editing?.issuedOn ?? start.on ?? today), [competenceOn, setCompetenceOn] = useState(editing?.competenceOn ?? start.on ?? today), [estimated, setEstimated] = useState(base?.estimated ?? false), [notes, setNotes] = useState(base?.notes ?? "")
   const [parts, setParts] = useState(editing && editing.installments.length > 1 ? editing.installments.map(i => ({ dueOn: i.dueOn, value: typed(i.amount) })) : null)
@@ -47,7 +47,7 @@ export function BillForm({ start = {}, editing, series, close }: { start?: BillS
     const bill: BillInput = { receivable, description, supplierId: supplier ? Number(supplier) : null, customerId: base?.customerId ?? null, courierId, party: supplier ? "" : party, issuedOn: now && !editing ? paidOn : issuedOn, competenceOn: now && competenceOn === today ? paidOn : competenceOn, document, invoice, notes, estimated,
       splits: splits.map((s, i) => ({ categoryId: s.categoryId, costCenterId: s.costCenterId || null, cents: values[i]! })), installments }
     const end = (message: string) => ({ done: () => close(), message })
-    if (series) { const { done, message } = end("Recorrência alterada."); void send("editSeries", { id: series.view.id, version: series.view.version, from: series.from, bill: { ...bill, installments: [{ dueOn: due, cents: total }] }, rule: { ...rule, startsOn: due }, competenceBack: Number(competenceBack) }, done, message) }
+    if (series) { const { done, message } = end("Recorrência alterada."); void send("editSeries", { id: series.view.id, version: series.view.version, from: series.from, dueOn: due || null, bill: { ...bill, installments: [{ dueOn: due || today, cents: total }] }, rule: { frequency: rule.frequency, interval: rule.interval, endsOn: rule.endsOn, count: rule.count, adjust: rule.adjust }, competenceBack: Number(competenceBack) }, done, message) }
     else if (editing) { const { done, message } = end("Conta corrigida."); void send("editBill", { id: editing.id, version: editing.version, bill: parts || editing.installments.length > 1 ? bill : { ...bill, installments: [{ dueOn: due, cents: total }] } }, done, message) }
     else if (recurring) { const { done, message } = end("Recorrência criada."); void send("series", { bill: { ...bill, installments: [{ dueOn: due, cents: total }] }, rule: { ...rule, ...(repeat === "custom" ? {} : { frequency: repeat, interval: 1 }), startsOn: due }, competenceBack: Number(competenceBack) }, done, message) }
     else void send("bill", { bill, sure, pay: now ? { account, on: paidOn, method: "", cashMovementId: start.cashMovementId } : undefined }, reply => reply.ok ? close() : setFound(reply.duplicates as Duplicate[]), receivable ? "Receita registrada." : "Despesa registrada.")
@@ -67,7 +67,7 @@ export function BillForm({ start = {}, editing, series, close }: { start?: BillS
       {!start.cashMovementId && <AccountChoice label={receivable ? "Entrou em" : "Saiu de"} value={account} change={setAccount} />}
       {!start.cashMovementId && <Field type="date" label="Data" required value={paidOn} input={{ max: today }} onChange={e => setPaidOn(e.target.value)} />}
     </> : <>
-      {!parts && <Field type="date" label={recurring ? "Primeiro vencimento" : "Vencimento"} required value={due} onChange={e => setDue(e.target.value)} />}
+      {!parts && <Field type="date" label={series ? "Novo vencimento da primeira alterada (vazio: mantém os dias)" : recurring ? "Primeiro vencimento" : "Vencimento"} required={!series} value={due} onChange={e => setDue(e.target.value)} />}
       {!editing && !series && <ChoiceGroup label="Repete" value={repeat} change={setRepeat} options={[["no", "Não"], ["week", "Semana"], ["month", "Mês"], ["year", "Ano"], ["custom", "Outro"]]} compact />}
       {(repeat === "custom") && <div className={formRow}><Field label="A cada" required value={String(rule.interval)} input={{ inputMode: "numeric", maxLength: 3 }} onChange={e => setRule({ ...rule, interval: Number(e.target.value.replace(/\D/g, "")) })} />
         <ChoiceGroup label="Unidade" compact value={rule.frequency} change={frequency => setRule({ ...rule, frequency })} options={(Object.keys(frequencies) as Frequency[]).map(f => [f, frequencies[f]] as const)} /></div>}
@@ -93,7 +93,7 @@ export function BillForm({ start = {}, editing, series, close }: { start?: BillS
     </div></details>
     {found && <Notice severity="warning">Parece já registrada:{found.map(d => <div key={d.id}>#{d.id} · {d.description} · {reais(d.total)} · {dateLabel(d.issuedOn)}{d.invoice && " · NF " + d.invoice}</div>)}
       <Button type="button" className="mt-2" disabled={blocked} onClick={e => submit(e, true)}>Registrar mesmo assim</Button></Notice>}
-    <Submit error={error} busy={busy} disabled={blocked || !ready || !!found || (now && (!account || !paidOn)) || (!parts && !now && !due) || wrongParts}>{series || editing ? "Salvar" : recurring ? "Criar recorrência" : "Registrar"}{total > 0 && " · " + reais(total)}</Submit>
+    <Submit error={error} busy={busy} disabled={blocked || !ready || !!found || (now && (!account || !paidOn)) || (!parts && !now && !due && !series) || wrongParts}>{series || editing ? "Salvar" : recurring ? "Criar recorrência" : "Registrar"}{total > 0 && " · " + reais(total)}</Submit>
   </form></Dialog>
 }
 

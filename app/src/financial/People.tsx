@@ -7,7 +7,7 @@ import { OwnerForm } from "./Accounts"
 import Bills, { BillDetail, BillForm, Files } from "./Bills"
 import { query, useCommand, useData, useFinance } from "./context"
 import { addMonths, drawerAccount } from "./model"
-import { AccountChoice, DataTable, Dialog, Line, Loaded, Money, Panel, PeriodPicker, periodOf, read, reais, Submit, typed } from "./parts"
+import { AccountChoice, DataTable, Dialog, Line, Loaded, Money, Panel, PeriodPicker, periodOf, read, ReasonForm, reais, Submit, typed } from "./parts"
 import { loanDraft, type CourierDebt, type LoanView, type OwnerSummary } from "./reports"
 
 function PayCourier({ debt, close }: { debt: CourierDebt; close: () => void }) {
@@ -34,10 +34,10 @@ function LoanForm({ close }: { close: () => void }) {
     <Field label="Observações" value={notes} onChange={e => setNotes(e.target.value.slice(0, 1000))} /><Submit error={error} busy={busy} disabled={blocked || !name.trim() || !lender.trim() || !principal || !list.length || wrong || (entered === "yes" && !account)}>Registrar</Submit></form></Dialog>
 }
 function LoanCard({ loan }: { loan: LoanView }) {
-  const { access } = useFinance(), [bill, setBill] = useState<number>()
+  const { access } = useFinance(), [bill, setBill] = useState<number>(), [canceling, setCanceling] = useState(false), { busy, blocked, error, send } = useCommand()
   return <Panel title={loan.name}><p className="mt-0!">{loan.lender} · {dateLabel(loan.startedOn)}{loan.account ? " · entrou em " + loan.account : " · sem entrada de dinheiro"}{loan.notes && " · " + loan.notes}</p><div className={metrics}><span>Falta pagar do principal<strong>{reais(loan.balance)}</strong></span><span>Principal<strong>{reais(loan.principal)}</strong></span><span>Juros do contrato<strong>{reais(loan.interest)}</strong></span>{loan.next && <span className={loan.overdue ? "text-danger" : ""}>Próxima parcela<strong>{reais(loan.next.open)} · {dateLabel(loan.next.dueOn)}</strong></span>}</div>
     <details><summary className={summaryClass}>Parcelas ({loan.installments.length}){loan.overdue > 0 && ` · ${loan.overdue} vencidas`}</summary><DataTable label={"Parcelas de " + loan.name} open={access["finance.view"] ? key => setBill(Number(key)) : undefined} columns={[{ title: "Vencimento" }, { title: "Principal", end: true }, { title: "Juros", end: true }, { title: "Parcela", end: true }, { title: "Situação" }]} rows={loan.installments.map(i => ({ key: i.billId, cells: [`${i.number} · ${dateLabel(i.dueOn)}`, reais(i.principal), reais(i.interest), reais(i.total), i.settled >= i.total ? "Paga" : i.settled ? "Paga em parte" : "Em aberto"] }))} /></details>
-    <details><summary className={summaryClass}>Contrato</summary><LoanFiles id={loan.id} /></details>{bill !== undefined && <BillDetail id={bill} close={() => setBill(undefined)} />}</Panel>
+    <details><summary className={summaryClass}>Contrato</summary><LoanFiles id={loan.id} />{loan.installments.every(i => !i.settled) && !canceling && <Button color="error" className="mt-3" onClick={() => setCanceling(true)}>Cancelar empréstimo</Button>}{canceling && <ReasonForm action="Cancelar empréstimo" busy={busy} blocked={blocked} error={error} back={() => setCanceling(false)} send={reason => void send("cancelLoan", { id: loan.id, reason }, undefined, "Empréstimo cancelado.")} />}</details>{bill !== undefined && <BillDetail id={bill} close={() => setBill(undefined)} />}</Panel>
 }
 function LoanFiles({ id }: { id: number }) { const { data } = useData<Record<number, Parameters<typeof Files>[0]["files"]>>("loan-files"); return <Files files={data?.[id] ?? []} target={{ loanId: id }} edit /> }
 

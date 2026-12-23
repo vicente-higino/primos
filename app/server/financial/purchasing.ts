@@ -2,6 +2,7 @@ import { Prisma } from "../../generated/prisma/client.ts"
 import { share } from "../../src/analysis.ts"
 import { creditDays, equalParts } from "../../src/financial/model.ts"
 import { type LoosePurchase, type OrderInput, type OrderRow, type OrderView, type PurchaseState, type PurchasesView, type ReceiveInput } from "../../src/financial/purchasing.ts"
+import { financialDate } from "../../src/finance.ts"
 import { money } from "../../src/ticketLabels.ts"
 import { db } from "../db.ts"
 import { stockReceipt } from "../inventory.ts"
@@ -218,7 +219,7 @@ export async function billLoose(tx: Tx, who: Operator, input: { purchaseId: numb
   if (!input.installments) return void await record(tx, who, "Compra sem conta a pagar", "Compra #" + row.id + " · " + row.ingredient.name)
   const value = Math.round(row.total.times(100).times(row.received).div(row.quantity).toNumber())
   const last = await tx.stockMovement.findFirstOrThrow({ where: { purchaseId: row.id, kind: "receipt" }, orderBy: { id: "desc" } })
-  const on = last.createdAt.toISOString().slice(0, 10) > today() ? today() : last.createdAt.toISOString().slice(0, 10)
+  const on = financialDate(last.createdAt.getTime())
   await createBill(tx, who, { receivable: false, description: "Compra de " + row.ingredient.name, supplierId: row.supplierId, customerId: null, courierId: null, party: "", issuedOn: on, competenceOn: on, document: "", invoice: input.invoice || row.reference.slice(0, 60),
     notes: "", estimated: false, splits: [{ categoryId: stockCategory, costCenterId: null, cents: value }], installments: input.installments }, { internal: true })
 }

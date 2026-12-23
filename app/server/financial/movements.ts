@@ -39,12 +39,12 @@ export const movements = Prisma.sql`
   FROM (
     SELECT s.id, s."openedAt", s."openedBy", s.opening - coalesce(s.counted, 0) - coalesce(moved.amount, 0) AS amount
     FROM (SELECT id, "openedAt", "openedBy", opening, lag(counted) OVER (ORDER BY id) AS counted, lag(id) OVER (ORDER BY id) AS previous FROM "CashShift") s
-      LEFT JOIN (SELECT "afterShiftId" AS id, sum(CASE WHEN "toId" = 'drawer' THEN amount ELSE -amount END) AS amount FROM "FinanceEntry" WHERE "afterShiftId" IS NOT NULL GROUP BY 1) moved ON moved.id = s.previous
+      LEFT JOIN (SELECT "afterShiftId" AS id, sum(CASE WHEN "toId" = 'drawer' THEN amount ELSE -amount END) AS amount FROM "FinanceEntry" WHERE "afterShiftId" IS NOT NULL AND "releasedAt" IS NULL GROUP BY 1) moved ON moved.id = s.previous
   ) g WHERE g.amount <> 0
   UNION ALL
   SELECT 'entry:' || e.id, side.account, e."on", e."createdAt", CASE WHEN e.kind = 'refund' THEN 'supplier' ELSE e.kind::text END, side.sign * e.amount, e.description, e.actor, e.id, e.restricted
   FROM "FinanceEntry" e CROSS JOIN LATERAL (VALUES (e."fromId", -1), (e."toId", 1)) side(account, sign)
-  WHERE side.account IS NOT NULL AND (side.account <> 'drawer' OR e."cashMovementId" IS NULL)`
+  WHERE e."releasedAt" IS NULL AND side.account IS NOT NULL AND (side.account <> 'drawer' OR e."cashMovementId" IS NULL)`
 
 /** The same, limited to each account's own beginning. Accounts without an opening balance stay out. */
 export const counted = Prisma.sql`SELECT m.* FROM (${movements}) m JOIN "PaymentAccount" a ON a.id = m.account WHERE a."openingOn" IS NOT NULL AND m."on" >= a."openingOn"`

@@ -3,9 +3,9 @@ import type { CourierDebt, LoanInput, LoanView, OwnerSummary } from "../../src/f
 import { drawerAccount } from "../../src/financial/model.ts"
 import { money } from "../../src/ticketLabels.ts"
 import { db } from "../db.ts"
-import { br, by, check, date, dayOf, reais, record, text, today, units, type Operator, type Tx } from "./common.ts"
+import { assertOpen, br, by, check, date, dayOf, reais, record, text, today, units, type Operator, type Tx } from "./common.ts"
 import { cashOf, createBill } from "./bills.ts"
-import { postEntry } from "./entries.ts"
+import { postEntry, reverseEntry } from "./entries.ts"
 
 /** The contract as informed: principal is a debt, never an expense, and interest is a cost of each installment's month. */
 export async function createLoan(tx: Tx, who: Operator, input: LoanInput) {
@@ -24,8 +24,25 @@ export async function createLoan(tx: Tx, who: Operator, input: LoanInput) {
   return loan.id
 }
 
+/** For a contract recorded by mistake. With an installment paid, reverse that payment first. */
+export async function cancelLoan(tx: Tx, who: Operator, id: number, reason: string) {
+  await tx.$queryRaw`SELECT id FROM "Loan" WHERE id = ${id} FOR UPDATE`
+  const loan = await tx.loan.findUnique({ where: { id }, include: { bills: { orderBy: { id: "asc" }, include: { installments: { include: { payments: true } } } } } })
+  check(loan && !loan.canceledAt, "Empréstimo não encontrado ou já cancelado.")
+  check(text(reason), "Informe o motivo.")
+  for (const bill of loan.bills) await tx.$queryRaw`SELECT id FROM "Bill" WHERE id = ${bill.id} FOR UPDATE`
+  const paid = await tx.billPayment.aggregate({ where: { installment: { bill: { loanId: id } } }, _sum: { settled: true } })
+  check(!units(paid._sum.settled), "Estorne os pagamentos das parcelas antes de cancelar.")
+  await assertOpen(tx, ...loan.bills.map(b => dayOf(b.competenceOn)))
+  if (loan.entryId) await reverseEntry(tx, who, loan.entryId, reason)
+  const canceled = { canceledAt: new Date(), canceledBy: who.actor, cancelReason: text(reason).slice(0, 240) }
+  await tx.bill.updateMany({ where: { loanId: id, canceledAt: null }, data: { ...canceled, version: { increment: 1 } } })
+  await tx.loan.update({ where: { id }, data: canceled })
+  await record(tx, who, "Empréstimo cancelado", loan.name + " · " + loan.lender, text(reason))
+}
+
 export async function loans(): Promise<LoanView[]> {
-  const rows = await db.loan.findMany({ orderBy: { id: "desc" }, include: { account: { select: { name: true } }, bills: { orderBy: { loanNumber: "asc" }, include: { splits: true, installments: { include: { payments: true } } } } } })
+  const rows = await db.loan.findMany({ where: { canceledAt: null }, orderBy: { id: "desc" }, include: { account: { select: { name: true } }, bills: { orderBy: { loanNumber: "asc" }, include: { splits: true, installments: { include: { payments: true } } } } } })
   const now = today()
   return rows.map(loan => {
     const list = loan.bills.map(b => {
@@ -41,7 +58,7 @@ export async function loans(): Promise<LoanView[]> {
 
 export async function ownerSummary(from: string, to: string): Promise<OwnerSummary> {
   const rows = await db.$queryRaw<{ kind: string; total: number }[]>`SELECT "ownerKind" AS kind, round(sum(CASE WHEN ("ownerKind" = 'contribution') = ("toId" IS NOT NULL) THEN amount ELSE -amount END) * 100)::float8 AS total FROM "FinanceEntry"
-    WHERE kind = 'owner' AND "on" BETWEEN ${from}::date AND ${to}::date GROUP BY 1`
+    WHERE kind = 'owner' AND "releasedAt" IS NULL AND "on" BETWEEN ${from}::date AND ${to}::date GROUP BY 1`
   const of = (kind: string) => rows.find(r => r.kind === kind)?.total ?? 0
   return { contribution: of("contribution"), withdrawal: of("withdrawal"), profit: of("profit") }
 }
@@ -53,7 +70,8 @@ export async function ownerSummary(from: string, to: string): Promise<OwnerSumma
 export const courierDebt = Prisma.sql`SELECT c.id, c.name, coalesce(e.pay, 0) AS earned, coalesce(e.count, 0) AS deliveries, coalesce(e.unrated, 0) AS unrated, coalesce(p.paid, 0) AS paid FROM "Courier" c
   LEFT JOIN (SELECT d."courierId" AS id, sum(d."courierPay") AS pay, count(*) AS count, count(*) FILTER (WHERE d."courierPay" IS NULL) AS unrated FROM "DeliveryEvent" v JOIN "Delivery" d USING ("orderId")
     WHERE v.state = 'delivered' AND (v."createdAt" AT TIME ZONE 'America/Sao_Paulo')::date >= (SELECT "openingOn" FROM "PaymentAccount" WHERE id = 'drawer') GROUP BY 1) e ON e.id = c.id
-  LEFT JOIN (SELECT "courierId" AS id, sum(CASE WHEN "fromId" IS NOT NULL THEN amount ELSE -amount END) AS paid FROM "FinanceEntry" WHERE kind = 'courier' GROUP BY 1) p ON p.id = c.id`
+  LEFT JOIN (SELECT "courierId" AS id, sum(CASE WHEN "fromId" IS NOT NULL THEN amount ELSE -amount END) AS paid FROM "FinanceEntry"
+    WHERE kind = 'courier' AND "releasedAt" IS NULL AND "on" >= (SELECT "openingOn" FROM "PaymentAccount" WHERE id = 'drawer') GROUP BY 1) p ON p.id = c.id`
 export const courierDebts = (tx: Tx | typeof db = db) => tx.$queryRaw<CourierDebt[]>`SELECT id, name, deliveries::int, unrated::int, round(earned * 100)::float8 AS earned, round(paid * 100)::float8 AS paid, round((earned - paid) * 100)::float8 AS open FROM (${courierDebt}) x WHERE earned <> 0 OR paid <> 0 OR unrated > 0 ORDER BY open DESC, name`
 
 export async function payCourier(tx: Tx, who: Operator, input: { courierId: number; cents: number; expectedCents: number; account: string; on: string; note: string; cashMovementId?: number }) {

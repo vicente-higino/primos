@@ -115,13 +115,13 @@ export async function recordLine(tx: Tx, who: Operator, input: { id: number; as:
   await match(tx, who, { account: line.accountId, lineIds: [line.id], refs: ["entry:" + entry], note: "" })
 }
 
-export async function reconciliations(account: string | undefined, offset: number, sees: boolean): Promise<{ rows: ReconciliationView[]; more: boolean; ignored: { id: number; on: string; amount: number; description: string; reason: string; by: string }[] }> {
-  const rows = await db.reconciliation.findMany({ where: { accountId: account }, orderBy: { id: "desc" }, skip: offset, take: 51, include: { account: { select: { name: true } }, items: { include: { line: true } } } })
+export async function reconciliations(account: string | undefined, offset: number, sees: boolean, between?: { from: string; to: string }): Promise<{ rows: ReconciliationView[]; more: boolean; ignored: { id: number; on: string; amount: number; description: string; reason: string; by: string }[] }> {
+  const rows = await db.reconciliation.findMany({ where: { accountId: account, ...(between ? { createdAt: { gte: new Date(between.from + "T00:00:00-03:00"), lt: new Date(addDays(between.to, 1) + "T00:00:00-03:00") } } : {}) }, orderBy: { id: "desc" }, skip: offset, take: between ? 5000 : 51, include: { account: { select: { name: true } }, items: { include: { line: true } } } })
   const refs = rows.flatMap(r => r.items.flatMap(i => i.ref ?? []))
   // What each record is worth now. A payment reversed or a deposit undone after the match shows up here.
   const now = new Map((await db.$queryRaw<{ ref: string; account: string; amount: number; description: string; restricted: boolean }[]>`SELECT m.ref, m.account, round(m.amount * 100)::float8 AS amount, m.description, m.restricted FROM (${counted}) m WHERE m.ref = ANY(${refs})`).map(m => [m.account + m.ref, m]))
   const ignored = await db.statementLine.findMany({ where: { accountId: account, ignoredAt: { not: null } }, orderBy: { id: "desc" }, take: 50 })
-  return { more: rows.length > 50, ignored: ignored.map(l => ({ id: l.id, on: dayOf(l.on), amount: units(l.amount), description: l.description, reason: l.ignoreReason!, by: l.ignoredBy! })), rows: rows.slice(0, 50).map(r => {
+  return { more: !between && rows.length > 50, ignored: ignored.map(l => ({ id: l.id, on: dayOf(l.on), amount: units(l.amount), description: l.description, reason: l.ignoreReason!, by: l.ignoredBy! })), rows: rows.slice(0, between ? 5000 : 50).map(r => {
     const movements = r.items.filter(i => i.ref).map(i => { const m = now.get(r.accountId + i.ref!); return { ref: i.ref!, amount: units(i.amount), now: m?.amount ?? null, description: m ? m.restricted && !sees ? "Despesa com pessoal" : m.description : "Registro desfeito" } })
     return { id: r.id, account: r.account.name, at: r.createdAt.toISOString(), actor: r.actor, note: r.note, difference: units(r.difference), movements, broken: !r.undoneAt && movements.some(m => m.now !== m.amount), lines: r.items.flatMap(i => i.line ? { on: dayOf(i.line.on), amount: units(i.line.amount), description: i.line.description } : []),
       undone: r.undoneAt ? { by: r.undoneBy!, reason: r.undoReason!, at: r.undoneAt.toISOString() } : null }

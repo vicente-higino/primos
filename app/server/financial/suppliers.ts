@@ -32,23 +32,23 @@ export async function saveSupplier(tx: Tx, who: Operator, input: { id?: number; 
   return id
 }
 
-const owed = () => Prisma.sql`SELECT "supplierId", sum(amount - settled) AS open, sum(amount - settled) FILTER (WHERE "dueOn" < ${today()}::date) AS overdue, sum(settled) AS paid FROM (${installments}) x WHERE NOT receivable AND NOT canceled AND "supplierId" IS NOT NULL GROUP BY 1`
+const owed = (sees: boolean) => Prisma.sql`SELECT "supplierId", sum(amount - settled) AS open, sum(amount - settled) FILTER (WHERE "dueOn" < ${today()}::date) AS overdue, sum(settled) AS paid FROM (${installments}) x WHERE NOT receivable AND NOT canceled AND "supplierId" IS NOT NULL AND (${sees} OR NOT restricted) GROUP BY 1`
 /** Everything received, with or without an order, by the price really paid. */
 const receipts = Prisma.sql`SELECT m.id, p."supplierId", p."ingredientId", (m."createdAt" AT TIME ZONE 'America/Sao_Paulo')::date AS "on", m.delta AS quantity, p.total / p.quantity AS price, p.total / p.quantity * m.delta AS total
   FROM "StockMovement" m JOIN "Purchase" p ON p.id = m."purchaseId" WHERE m.kind = 'receipt'`
 
-export async function supplierRows(): Promise<SupplierRow[]> {
+export async function supplierRows(sees: boolean): Promise<SupplierRow[]> {
   return db.$queryRaw<SupplierRow[]>`
     SELECT s.id, s.version, s.name, s.contact, s.phone, s.active, round(coalesce(o.open, 0) * 100)::float8 AS open, round(coalesce(o.overdue, 0) * 100)::float8 AS overdue, round(coalesce(c.credit, 0) * 100)::float8 AS credit, to_char(r.last, 'YYYY-MM-DD') AS "lastOn"
-    FROM "Supplier" s LEFT JOIN (${owed()}) o ON o."supplierId" = s.id LEFT JOIN (SELECT "supplierId", sum(amount) AS credit FROM "SupplierCredit" GROUP BY 1) c ON c."supplierId" = s.id
+    FROM "Supplier" s LEFT JOIN (${owed(sees)}) o ON o."supplierId" = s.id LEFT JOIN (SELECT "supplierId", sum(amount) AS credit FROM "SupplierCredit" GROUP BY 1) c ON c."supplierId" = s.id
       LEFT JOIN (SELECT "supplierId", max("on") AS last FROM (${receipts}) x GROUP BY 1) r ON r."supplierId" = s.id ORDER BY s.active DESC, s.name`
 }
 
-export async function supplierView(id: number): Promise<SupplierView | null> {
+export async function supplierView(id: number, sees: boolean): Promise<SupplierView | null> {
   const s = await db.supplier.findUnique({ where: { id }, include: { items: { include: { ingredient: { select: { name: true, unit: true } } } }, credits: { orderBy: { id: "desc" }, take: 50 } } })
   if (!s) return null
-  const row = (await supplierRows()).find(r => r.id === id)!
-  const [paid] = await db.$queryRaw<{ paid: number }[]>`SELECT round(coalesce(paid, 0) * 100)::float8 AS paid FROM (${owed()}) o WHERE "supplierId" = ${id}`
+  const row = (await supplierRows(sees)).find(r => r.id === id)!
+  const [paid] = await db.$queryRaw<{ paid: number }[]>`SELECT round(coalesce(paid, 0) * 100)::float8 AS paid FROM (${owed(sees)}) o WHERE "supplierId" = ${id}`
   const months = await db.$queryRaw<{ month: string; total: number }[]>`SELECT to_char("on", 'YYYY-MM') AS month, round(sum(total) * 100)::float8 AS total FROM (${receipts}) r WHERE "supplierId" = ${id} GROUP BY 1 ORDER BY 1 DESC LIMIT 12`
   const ingredients = await db.$queryRaw<SupplierView["ingredients"]>`SELECT i.id, i.name, i.unit, sum(r.quantity)::float8 AS quantity, round(sum(r.total) * 100)::float8 AS total, count(*)::int AS times FROM (${receipts}) r JOIN "Ingredient" i ON i.id = r."ingredientId" WHERE r."supplierId" = ${id} GROUP BY i.id ORDER BY times DESC, total DESC LIMIT 20`
   const prices = await db.$queryRaw<SupplierView["prices"]>`SELECT i.id AS "ingredientId", i.name, i.unit, to_char(r."on", 'YYYY-MM-DD') AS "on", (r.price * 100)::float8 AS price FROM (${receipts}) r JOIN "Ingredient" i ON i.id = r."ingredientId" WHERE r."supplierId" = ${id} ORDER BY r.id DESC LIMIT 60`

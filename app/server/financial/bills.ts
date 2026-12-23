@@ -74,6 +74,7 @@ async function lockBill(tx: Tx, who: Operator, id: number) {
   return bill
 }
 type Locked = Awaited<ReturnType<typeof lockBill>>
+const fromStock = (bill: Locked) => !!bill.receiptId || bill.splits.some(s => s.line === "stock")
 const settledOf = (row: Locked["installments"][number]) => sum(row.payments.map(p => units(p.settled)))
 const current = (bill: Locked, version: number) => {
   check(!bill.canceledAt, "Esta conta foi cancelada.")
@@ -89,11 +90,13 @@ export async function editBill(tx: Tx, who: Operator, id: number, version: numbe
   const before = { splits: bill.splits.map(s => [s.categoryId, s.costCenterId, units(s.amount)]), competence: dayOf(bill.competenceOn) }
   const classified = JSON.stringify(before) !== JSON.stringify({ splits: input.splits.map(s => [s.categoryId, s.costCenterId, s.cents]), competence: input.competenceOn })
   check(!(classified && bill.loanId), "Os valores vêm do contrato do empréstimo.")
-  check(!(bill.receiptId && total !== units(bill.total)), "O valor vem do recebimento da compra.")
+  const goods = (list: { categoryId: string; cents: number }[]) => JSON.stringify(list.map(s => [s.categoryId, s.cents]))
+  // In stock already: another category would count the goods now and again when they are used.
+  check(!fromStock(bill) || goods(input.splits) === goods(bill.splits.map(s => ({ categoryId: s.categoryId, cents: units(s.amount) }))), "O valor e a categoria vêm do recebimento da compra.")
   if (classified) {
     await assertOpen(tx, before.competence, input.competenceOn)
     const { splits, restricted, automatic } = await classify(tx, who, input.splits, bill.receivable)
-    check(!automatic || bill.receiptId, "Esta categoria é preenchida pelo próprio Primos.")
+    check(!automatic || fromStock(bill), "Esta categoria é preenchida pelo próprio Primos.")
     // An untouched category keeps the classification it was recorded with.
     const same = splits.map(s => { const old = bill.splits.find(o => o.categoryId === s.categoryId); return old ? { ...s, categoryName: old.categoryName, line: old.line, cashClass: old.cashClass, fixed: old.fixed } : s })
     await tx.billSplit.deleteMany({ where: { billId: id } })
@@ -113,13 +116,14 @@ export async function editBill(tx: Tx, who: Operator, id: number, version: numbe
   await tx.bill.update({ where: { id }, data: { ...next, supplierId: input.supplierId, customerId: input.customerId, courierId: input.courierId, issuedOn: date(input.issuedOn), competenceOn: date(input.competenceOn),
     estimated: input.estimated, customized: true, version: { increment: 1 } } })
   await record(tx, who, "Conta corrigida", "#" + id + " · " + next.description, [bill.description !== next.description && "era " + bill.description, units(bill.total) !== total && money(units(bill.total) / 100) + " → " + money(total / 100),
-    before.competence !== input.competenceOn && "competência " + br(before.competence) + " → " + br(input.competenceOn)].filter(Boolean).join(" · "), bill.restricted)
+    before.competence !== input.competenceOn && "competência " + br(before.competence) + " → " + br(input.competenceOn)].filter(Boolean).join(" · "), bill.restricted || await tx.bill.count({ where: { id, restricted: true } }) > 0)
 }
 
 /** The real invoice of an estimated bill. Splits keep their proportions. */
 export async function confirmAmount(tx: Tx, who: Operator, input: { id: number; version: number; cents: number; dueOn: string; invoice: string }) {
   const bill = await lockBill(tx, who, input.id)
   current(bill, input.version)
+  check(bill.estimated, "O valor desta conta já foi confirmado. Use Corrigir.")
   check(bill.installments.length === 1, "Corrija as parcelas na própria conta.")
   const parts = share(input.cents, bill.splits.map(s => units(s.amount)))
   check(input.cents > 0 && parts.every(p => p > 0), "Informe um valor maior que zero.")
@@ -134,6 +138,8 @@ export async function cancelBill(tx: Tx, who: Operator, id: number, version: num
   current(bill, version)
   check(text(reason), "Informe o motivo.")
   check(!bill.installments.some(i => settledOf(i) !== 0), "Estorne os pagamentos antes de cancelar.")
+  check(!fromStock(bill), "Esta mercadoria já entrou no estoque. Registre a devolução ao fornecedor.")
+  check(!bill.loanId, "Cancele o empréstimo inteiro em Empréstimos e sócios.")
   await assertOpen(tx, dayOf(bill.competenceOn))
   await tx.bill.update({ where: { id }, data: { canceledAt: new Date(), canceledBy: who.actor, cancelReason: text(reason).slice(0, 240), version: { increment: 1 } } })
   await record(tx, who, "Conta cancelada", "#" + id + " · " + bill.description, money(units(bill.total) / 100) + " · " + text(reason), bill.restricted)
@@ -194,7 +200,7 @@ export async function reversePayment(tx: Tx, who: Operator, id: number, reason: 
   const on = entry ? dayOf(entry.on) : await isClosed(tx, dayOf(row.on)) ? today() : dayOf(row.on)
   await assertOpen(tx, on)
   const undo = await tx.billPayment.create({ data: { ...by(who), installmentId: row.installmentId, on: date(on), settled: row.settled.negated(), discount: row.discount.negated(), interest: row.interest.negated(), fine: row.fine.negated(),
-    note: text(reason).slice(0, 240), entryId: entry?.id, reversesId: row.id } })
+    note: text(reason).slice(0, 240), entryId: entry?.id ?? undefined, reversesId: row.id } })
   if (row.credit) await tx.supplierCredit.create({ data: { ...by(who), supplierId: row.credit.supplierId, amount: row.credit.amount.negated(), on: date(on), reason: "Estorno na conta #" + bill.id, paymentId: undo.id } })
   await tx.bill.update({ where: { id: bill.id }, data: { version: { increment: 1 } } })
   await record(tx, who, "Pagamento estornado", "#" + bill.id + " · " + bill.description, money(cashOf(row) / 100) + " · " + text(reason), bill.restricted)

@@ -62,6 +62,13 @@ test("financial permissions, payroll privacy, blind counts and documents", { ski
       for (const path of ["events", "reconcile?account=" + bank, "overview", `report?name=statement&format=json&${span}`, `report?name=expenses&format=json&${span}`, "flow?" + span]) assert.equal(JSON.stringify((await call("GET", "financial/" + path, partner)).data).includes("Beatriz"), false, path)
       const expenses = (await call<ReportTable>("GET", `financial/report?name=expenses&format=json&${span}`, partner)).data
       assert.equal(expenses.rows.some(r => r.includes(200_000)), false)
+      // A filter must not single out what the totals only include.
+      assert.deepEqual((await call<{ groups: unknown[]; items: unknown[] }>("GET", `financial/flow?${span}&category=salarios`, partner)).data.groups, [])
+      const plain = await bill(700, "software", { description: "Assinatura" })
+      await run("editBill", { id: plain, version: 0, bill: input(700, "salarios", { description: "Salário de Beatriz de novo" }) })
+      const series = await run("series", { bill: input(800, "salarios", { description: "Beatriz mensal" }), rule: { frequency: "month", interval: 1, startsOn: today, endsOn: null, count: null, adjust: "none" }, competenceBack: 0 })
+      await run("endSeries", { id: series, version: 0, from: 1 })
+      for (const path of ["events", "series"]) assert.equal(JSON.stringify((await call("GET", "financial/" + path, partner)).data).includes("Beatriz"), false, path)
       await refused("closeMonth", { month: "2026-01-01", notes: "", expectedCents: 0 }, /inclusive as de pessoal/, partner)
       assert.equal((await db.managementEvent.findMany()).some(e => (e.target + e.detail).includes("Beatriz")), false)
       // The drawer slip and the Caixa say no names either.

@@ -1353,6 +1353,13 @@ model FinanceEntry {
   /// Money taken from or put in the drawer after this shift closed and before the next one opened.
   afterShiftId Int?
   afterShift CashShift? @relation(fields: [afterShiftId], references: [id], onDelete: Restrict)
+  /// True when the drawer movement existed first and this entry only says what it was.
+  classified Boolean @default(false)
+  /// A wrong classification: this row stops counting, and the drawer movement waits for another one. No cash moves.
+  releasedAt DateTime? @db.Timestamptz(3)
+  releasedBy String?
+  releaseReason String?
+  releasedMovementId Int?
   reversesId Int? @unique
   reverses FinanceEntry? @relation("reversal", fields: [reversesId], references: [id], onDelete: Restrict)
   reversal FinanceEntry? @relation("reversal")
@@ -1532,6 +1539,7 @@ model BillSeries {
   count Int?
   adjust DayAdjust @default(none)
   estimated Boolean @default(false)
+  restricted Boolean @default(false)
   /// Months from the due date back to the competence, 0 or more.
   competenceBack Int @default(0)
   endedAt DateTime? @db.Timestamptz(3)
@@ -1709,6 +1717,9 @@ model Loan {
   entryId Int? @unique
   entry FinanceEntry? @relation(fields: [entryId], references: [id], onDelete: Restrict)
   notes String @default("")
+  canceledAt DateTime? @db.Timestamptz(3)
+  canceledBy String?
+  cancelReason String?
   actor String
   deviceId String
   createdAt DateTime @default(now()) @db.Timestamptz(3)

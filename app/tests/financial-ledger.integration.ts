@@ -134,11 +134,11 @@ test("accounts, bills, recurrence, reconciliation and closing", { skip: !isolate
       await run("editBill", { id: two.id, version: second.version, bill: { ...input(55_000, "aluguel", { description: "Aluguel com reforma" }), competenceOn: second.competenceOn, installments: [{ dueOn: second.installments[0].dueOn, cents: 55_000 }] } })
       // This and the next ones.
       const series = (await get<SeriesView[]>("series")).find(s => s.id === id)!
-      await run("editSeries", { id, version: series.version, from: 3, bill: input(60_000, "aluguel", { description: "Aluguel novo" }), rule: { ...series.rule, firstNumber: undefined, startsOn: addMonths(today, 2) }, competenceBack: 0 })
+      await run("editSeries", { id, version: series.version, from: 3, bill: input(60_000, "aluguel", { description: "Aluguel novo" }), rule: series.rule, dueOn: null, competenceBack: 0 })
       const rows = await db.bill.findMany({ where: { seriesId: id }, orderBy: { occurrence: "asc" } })
       assert.deepEqual(rows.slice(0, 4).map(r => r.total.toNumber()), [500, 550, 600, 600])
       assert.deepEqual([rows.length, rows.some(r => r.id === three.id)], [before, false])
-      await refused("editSeries", { id, version: series.version, from: 4, bill: input(1), rule: series.rule, competenceBack: 0 }, /mudou/)
+      await refused("editSeries", { id, version: series.version, from: 4, dueOn: null, bill: input(1), rule: series.rule, competenceBack: 0 }, /mudou/)
       await run("endSeries", { id, version: series.version + 1, from: null })
       assert.equal(await db.bill.count({ where: { seriesId: id, total: 600 } }), 0)
       assert.equal(await db.bill.count({ where: { seriesId: id } }), 2)
@@ -179,6 +179,43 @@ test("accounts, bills, recurrence, reconciliation and closing", { skip: !isolate
       const equipment = await run("loan", { name: "Forno", lender: "Loja", principal: 20_000, startedOn: today, account: null, notes: "", installments: [{ dueOn: addMonths(today, 1), principal: 20_000, interest: 0 }] })
       assert.equal(await balance(bank), start + 68_000)
       assert.equal((await get<LoanView[]>("loans")).find(l => l.id === equipment)!.financing, true)
+    })
+    await t.test("undoing what a sangria was called returns no cash, and it can be called something else", async () => {
+      const s = await shift(), start = (await balance("drawer"))!, safeStart = (await balance(safe))!
+      await cash({ action: "move", shiftId: s.id, kind: "withdrawal", amount: "10,00", reason: "Sem nota", correctionCount: s.correctionCount })
+      const loose = async () => (await get<AccountsView>("accounts")).loose, [l] = await loose()
+      await run("transfer", { from: "drawer", to: safe, cents: 1_000, on: today, note: "", cashMovementId: l.id })
+      assert.deepEqual([await balance("drawer"), await balance(safe), (await loose()).length], [start - 1_000, safeStart + 1_000, 0])
+      const entry = await db.financeEntry.findFirstOrThrow({ where: { cashMovementId: l.id } })
+      await run("reverse", { id: entry.id, reason: "Foi despesa" })
+      assert.deepEqual([await balance("drawer"), await balance(safe), (await loose()).map(x => x.id), await db.cashMovement.count({ where: { shiftId: s.id } })], [start - 1_000, safeStart, [l.id], 1])
+      const id = await bill(1_000, "gas")
+      await pay(id, "drawer", { cashMovementId: l.id })
+      await run("reversePayment", { id: (await view(id)).installments[0].payments[0].id, reason: "Era outra conta" })
+      assert.deepEqual([(await view(id)).settled, await balance("drawer"), (await loose()).length], [0, start - 1_000, 1])
+      await run("owner", { kind: "withdrawal", account: "drawer", cents: 1_000, on: today, note: "", cashMovementId: l.id })
+      assert.deepEqual([await balance("drawer"), (await loose()).length], [start - 1_000, 0])
+    })
+    await t.test("a recurrence on day 31 stays on day 31 whichever occurrence is changed", async () => {
+      const rule = { frequency: "month", interval: 1, endsOn: null, count: null, adjust: "none" }, startsOn = "2027-01-31"
+      const id = await run("series", { bill: input(1_000, "seguros"), rule: { ...rule, startsOn }, competenceBack: 1 }), days = async () => (await db.billInstallment.findMany({ where: { bill: { seriesId: id } }, orderBy: { dueOn: "asc" } })).map(i => i.dueOn.toISOString().slice(0, 10))
+      const before = await days(), of = async () => (await get<SeriesView[]>("series")).find(s => s.id === id)!
+      assert.deepEqual(before.slice(0, 3), ["2027-01-31", "2027-02-28", "2027-03-31"])
+      assert.equal((await of()).competenceBack, 1)
+      await run("editSeries", { id, version: 0, from: 2, dueOn: null, bill: input(2_000, "seguros"), rule, competenceBack: 1 })
+      assert.deepEqual(await days(), before)
+      await run("editSeries", { id, version: 1, from: 4, dueOn: "2027-04-10", bill: input(3_000, "seguros"), rule, competenceBack: 1 })
+      assert.deepEqual((await days()).slice(0, 6), ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-10", "2027-05-10", "2027-06-10"])
+      assert.deepEqual((await db.bill.findMany({ where: { seriesId: id }, orderBy: { occurrence: "asc" }, take: 4 })).map(b => b.total.toNumber()), [10, 20, 20, 30])
+      await run("endSeries", { id, version: 2, from: 1 })
+    })
+    await t.test("a loan recorded by mistake is undone whole", async () => {
+      const start = (await balance(bank))!, before = (await get<LoanView[]>("loans")).length
+      const id = await run("loan", { name: "Engano", lender: "x", principal: 5_000, startedOn: today, account: bank, notes: "", installments: [{ dueOn: addMonths(today, 1), principal: 5_000, interest: 100 }] })
+      const row = (await get<LoanView[]>("loans")).find(l => l.id === id)!.installments[0]
+      await refused("cancelBill", { id: row.billId, version: 0, reason: "x" }, /empréstimo inteiro/)
+      await run("cancelLoan", { id, reason: "Contrato não saiu" })
+      assert.deepEqual([await balance(bank), (await get<LoanView[]>("loans")).length, (await view(row.billId)).canceled !== null], [start, before, true])
     })
     await t.test("adjustments are entries, never overwrites", async () => {
       const now = (await balance(safe))!
@@ -262,7 +299,19 @@ test("accounts, bills, recurrence, reconciliation and closing", { skip: !isolate
       await refused("saveAccount", { id: bank, version: (await db.paymentAccount.findUniqueOrThrow({ where: { id: bank } })).version, fields: { name: "Banco Teste", kind: "checking", institution: "", reference: "", notes: "", inFunds: true, openingCents: 1, openingOn: last } }, /meses fechados/)
       await run("reopenMonth", { month: last, reason: "Faltou uma nota" })
       await run("bill", { sure: true, bill: input(100, "agua", { competenceOn: day }) })
-      assert.ok((await get<ClosingView>("closing?month=" + last)).history[0].reopened)
+      // Closed again: neither a new account nor a recurrence reaches it, and a refund undone now belongs to today.
+      const service = await bill(900, "agua", { competenceOn: day, installments: [{ dueOn: day, cents: 900 }] })
+      await pay(service, bank, { on: day })
+      await run("refundBill", { id: service, version: (await view(service)).version, cents: 300, account: bank, on: day, reason: "x" })
+      const again = await get<ClosingView>("closing?month=" + last)
+      await run("closeMonth", { month: last, notes: "", expectedCents: again.totals.result })
+      await run("reverse", { id: (await view(service)).refunds[0].id, reason: "Não devolveram" })
+      const late1 = await get<ClosingView>("closing?month=" + last)
+      assert.deepEqual([late1.totals.fixed, late1.totals.funds], [again.totals.fixed, again.totals.funds])
+      const extra = { name: "Outra", kind: "checking", institution: "", reference: "", notes: "", inFunds: true, openingCents: 500, openingOn: day }
+      await refused("saveAccount", { fields: extra }, /meses fechados/)
+      await refused("confirmAmount", { id: late, version: (await view(late)).version, cents: 1, dueOn: today, invoice: "" }, /já foi confirmado/)
+      assert.ok((await get<ClosingView>("closing?month=" + last)).history.some(h => h.reopened))
     })
   } finally { await f.close() }
 })

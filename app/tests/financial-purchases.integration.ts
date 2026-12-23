@@ -51,6 +51,8 @@ test("suppliers, purchases, stock, CMV and profitability", { skip: !isolated }, 
       // Stock is an asset: nothing in the result yet.
       assert.deepEqual((await result()).totals, expenses)
       await refused("editBill", { id: bill.id, version: bill.version, bill: { ...bill, splits: [{ categoryId: "estoque", costCenterId: null, cents: 1 }], installments: [{ dueOn: today, cents: 1 }] } }, /recebimento da compra/)
+      await refused("editBill", { id: bill.id, version: bill.version, bill: { ...bill, splits: [{ categoryId: "carnes", costCenterId: null, cents: 6_240 }], installments: bill.installments.map(i => ({ dueOn: i.dueOn, cents: i.amount })) } }, /recebimento da compra/)
+      await refused("cancelBill", { id: bill.id, version: bill.version, reason: "x" }, /já entrou no estoque/)
       await run("receive", { ...body, invoice: "124", lines: [{ lineId: o.lines[0].id, quantity: "20", refused: "4", reason: "Amassadas" }, { lineId: o.lines[1].id, quantity: "3", refused: "0", reason: "" }] })
       o = await open(id)
       assert.deepEqual([await onHand(), o.state, o.lines[0].received, o.lines[0].refused, o.received], [54, "ordered", 44, 4, 6_240 + 5_200 + 3_120])

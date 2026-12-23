@@ -131,7 +131,7 @@ export type InstallmentRow = { id: number; billId: number; number: number; count
 export type InstallmentPage = { today: string; /** Payroll bills exist and this person may not read them. */ hidden: boolean; rows: InstallmentRow[]; more: boolean; total: { count: number; open: number }
   summary: Record<"overdue" | "today" | "week" | "month", { count: number; open: number }> }
 export type Duplicate = { id: number; description: string; party: string; issuedOn: string; total: number; invoice: string }
-export type SeriesView = { id: number; version: number; description: string; party: string; total: number; category: string; rule: Rule; estimated: boolean; ended: boolean; next: string | null; template: BillInput }
+export type SeriesView = { id: number; version: number; description: string; party: string; total: number; category: string; rule: Rule; competenceBack: number; estimated: boolean; ended: boolean; next: string | null; template: BillInput }
 
 export type FileView = { id: string; name: string; type: string; size: number; at: string; actor: string }
 

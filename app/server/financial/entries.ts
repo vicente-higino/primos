@@ -42,7 +42,7 @@ async function drawerSide(tx: Tx, who: Operator, entry: NewEntry): Promise<{ cas
   const last = await tx.cashShift.findFirst({ orderBy: { id: "desc" }, select: { id: true } })
   check(last, "Abra o caixa antes de movimentar o dinheiro da gaveta.")
   await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${last.id} FOR UPDATE`
-  const shift = await tx.cashShift.findUniqueOrThrow({ where: { id: last.id }, include: { payments: true, movements: true, refunds: { select: { method: true, refund: true } }, between: true } })
+  const shift = await tx.cashShift.findUniqueOrThrow({ where: { id: last.id }, include: { payments: true, movements: true, refunds: { select: { method: true, refund: true } }, between: { where: { releasedAt: null } } } })
   const amount = new Prisma.Decimal(reais(entry.cents))
   check(entry.on === today(), "O dinheiro da gaveta só pode ser movimentado hoje. Para dias anteriores, use a sangria já registrada.")
   if (shift.closedAt) {
@@ -67,16 +67,25 @@ export async function postEntry(tx: Tx, who: Operator, entry: NewEntry): Promise
   const drawer = sides.includes(drawerAccount) ? await drawerSide(tx, who, entry) : {}
   return tx.financeEntry.create({ data: { ...by(who), kind: entry.kind, on: date(entry.on), amount: reais(entry.cents), fromId: entry.from ?? null, toId: entry.to ?? null,
     description: text(entry.description).slice(0, 200), note: text(entry.note ?? "").slice(0, 240), restricted: entry.restricted ?? false, ownerKind: entry.ownerKind, courierId: entry.courierId,
-    reversesId: entry.reversesId, ...drawer } })
+    reversesId: entry.reversesId, classified: !!entry.cashMovementId, ...drawer } })
 }
 
-/** An opposite entry on the same day, or today when that month is closed or the money is in the drawer. The original stays. */
+/**
+ * An opposite entry on the same day, or today when that month is closed or the money is in the drawer. The original stays.
+ * An entry that only classified an earlier sangria is released instead: that cash left the drawer whatever it was for, so
+ * nothing may come back. Returns the day the correction belongs to.
+ */
 export async function reverseEntry(tx: Tx, who: Operator, id: number, reason: string) {
   await tx.$queryRaw`SELECT id FROM "FinanceEntry" WHERE id = ${id} FOR UPDATE`
   const row = await tx.financeEntry.findUnique({ where: { id }, include: { reversal: true } })
-  check(row && !row.reversesId && !row.reversal, "Lançamento indisponível ou já estornado.")
+  check(row && !row.reversesId && !row.reversal && !row.releasedAt, "Lançamento indisponível ou já estornado.")
   check(reason.trim(), "Informe o motivo.")
   check(!await tx.reconciliationItem.count({ where: { active: true, ref: { in: ["entry:" + id, ...(row.cashMovementId ? ["cash:" + row.cashMovementId] : [])] } } }), "Este lançamento está conciliado. Desfaça a conciliação antes.")
+  if (row.classified) {
+    await assertOpen(tx, dayOf(row.on))
+    await tx.financeEntry.update({ where: { id }, data: { cashMovementId: null, releasedMovementId: row.cashMovementId, releasedAt: new Date(), releasedBy: who.actor, releaseReason: text(reason).slice(0, 240) } })
+    return { id: null, on: row.on }
+  }
   const drawer = [row.fromId, row.toId].includes(drawerAccount)
   const on = drawer || await isClosed(tx, dayOf(row.on)) ? today() : dayOf(row.on)
   return postEntry(tx, who, { kind: row.kind, on, cents: row.amount.times(100).toNumber(), from: row.toId, to: row.fromId, description: "Estorno · " + row.description, note: reason, restricted: row.restricted,

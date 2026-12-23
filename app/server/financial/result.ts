@@ -19,7 +19,10 @@ async function billLines(tx: Tx, from: string, to: string, sees: boolean, center
       WHERE b."canceledAt" IS NULL AND b."competenceOn" BETWEEN ${from}::date AND ${to}::date AND ${visible}
       UNION ALL
       SELECT s.line::text, s."categoryId", -r.amount * s.amount / b.total FROM "BillRefund" r JOIN "Bill" b ON b.id = r."billId" JOIN "BillSplit" s ON s."billId" = b.id
-      WHERE r."on" BETWEEN ${from}::date AND ${to}::date AND NOT EXISTS (SELECT FROM "FinanceEntry" e WHERE e."reversesId" = r."entryId") AND ${visible}
+      WHERE r."on" BETWEEN ${from}::date AND ${to}::date AND ${visible}
+      UNION ALL
+      SELECT s.line::text, s."categoryId", r.amount * s.amount / b.total FROM "BillRefund" r JOIN "FinanceEntry" e ON e."reversesId" = r."entryId" JOIN "Bill" b ON b.id = r."billId" JOIN "BillSplit" s ON s."billId" = b.id
+      WHERE e."on" BETWEEN ${from}::date AND ${to}::date AND ${visible}
     )
     SELECT p.line, p.id, c.name, g.name AS parent, round(sum(p.amount) * 100)::float8 AS cents FROM part p JOIN "FinanceCategory" c ON c.id = p.id LEFT JOIN "FinanceCategory" g ON g.id = c."parentId"
     GROUP BY p.line, p.id, c.name, g.name, c.position ORDER BY c.position`
@@ -73,7 +76,7 @@ export async function statement(from: string, to: string, access: Access, center
     SELECT (SELECT round(coalesce(sum(expected - counted), 0) * 100)::float8 FROM "CashShift", bounds WHERE "closedAt" >= lo AND "closedAt" < hi) AS difference,
       (SELECT round(coalesce(sum(owed - got) FILTER (WHERE owed > got), 0) * 100)::float8 FROM due) AS shortfall,
       (SELECT round(coalesce(sum(amount), 0) * 100)::float8 FROM "SupplierCredit" WHERE "returnId" IS NULL AND "paymentId" IS NULL AND "entryId" IS NULL AND "on" BETWEEN ${from}::date AND ${to}::date) AS credits`
-  const seesFees = access["payments.fees"] || access["finance.results"]
+  const seesFees = access["payments.fees"] || access["finance.results"] || access["finance.close"]
   const variable = [...(sums.fees && seesFees ? [row("taxas-cartao", "Taxas de pagamento", sums.fees, { view: "deposits" })] : []), ...(drawer?.shortfall ? [row("repasses", "Repasses recebidos a menos", drawer.shortfall, { view: "deposits" })] : []),
     ...(sums.couriers ? [row("motoboys-entrega", "Motoboys por entrega", sums.couriers, { view: "couriers" })] : []), ...of("variable")]
   const fixed = [...of("fixed"), ...(drawer?.difference ? [row("diferencas-caixa", "Diferenças de caixa", drawer.difference, { view: "cash" })] : [])], personnel = of("personnel")
@@ -107,7 +110,7 @@ export async function statement(from: string, to: string, access: Access, center
   const [moved] = !whole ? [null] : await tx.$queryRaw<{ contribution: number; withdrawal: number; profit: number; adjustment: number; loan: number }[]>`
     SELECT ${Prisma.join((["contribution", "withdrawal", "profit"] as const).map(k => Prisma.sql`round(coalesce(sum(CASE WHEN "toId" IS NOT NULL THEN amount ELSE -amount END) FILTER (WHERE "ownerKind" = ${k}), 0) * 100)::float8 AS ${Prisma.raw(k)}`))},
       round(coalesce(sum(CASE WHEN "toId" IS NOT NULL THEN amount ELSE -amount END) FILTER (WHERE kind = 'adjustment'), 0) * 100)::float8 AS adjustment, round(coalesce(sum(CASE WHEN "toId" IS NOT NULL THEN amount ELSE -amount END) FILTER (WHERE kind = 'loan'), 0) * 100)::float8 AS loan
-    FROM "FinanceEntry" WHERE "on" BETWEEN ${from}::date AND ${to}::date`
+    FROM "FinanceEntry" WHERE "releasedAt" IS NULL AND "on" BETWEEN ${from}::date AND ${to}::date`
   const outside = some([...of("stock"), ...of("outside")].map(r => ({ ...r, cents: -r.cents })).concat(moved ? [row("emprestimos-recebidos", "Empréstimos recebidos", moved.loan), row("aportes", "Aportes dos sócios", moved.contribution), row("retiradas", "Retiradas dos sócios", moved.withdrawal),
     row("lucros", "Distribuição de lucros", moved.profit), row("ajustes-saldo", "Ajustes de saldo", moved.adjustment)] : []))
   return { from, to, rows, totals: t, gaps, outside }

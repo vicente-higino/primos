@@ -95,6 +95,11 @@ CREATE TABLE "FinanceEntry" (
     "courierId" INTEGER,
     "cashMovementId" INTEGER,
     "afterShiftId" INTEGER,
+    "classified" BOOLEAN NOT NULL DEFAULT false,
+    "releasedAt" TIMESTAMPTZ(3),
+    "releasedBy" TEXT,
+    "releaseReason" TEXT,
+    "releasedMovementId" INTEGER,
     "reversesId" INTEGER,
     "actor" TEXT NOT NULL,
     "deviceId" TEXT NOT NULL,
@@ -213,6 +218,7 @@ CREATE TABLE "BillSeries" (
     "count" INTEGER,
     "adjust" "DayAdjust" NOT NULL DEFAULT 'none',
     "estimated" BOOLEAN NOT NULL DEFAULT false,
+    "restricted" BOOLEAN NOT NULL DEFAULT false,
     "competenceBack" INTEGER NOT NULL DEFAULT 0,
     "endedAt" TIMESTAMPTZ(3),
     "version" INTEGER NOT NULL DEFAULT 0,
@@ -348,6 +354,9 @@ CREATE TABLE "Loan" (
     "accountId" TEXT,
     "entryId" INTEGER,
     "notes" TEXT NOT NULL DEFAULT '',
+    "canceledAt" TIMESTAMPTZ(3),
+    "canceledBy" TEXT,
+    "cancelReason" TEXT,
     "actor" TEXT NOT NULL,
     "deviceId" TEXT NOT NULL,
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -909,7 +918,8 @@ ALTER TABLE "FinanceEntry" ADD CONSTRAINT "valid_entry_sides" CHECK (
   AND ("kind" = 'owner') = ("ownerKind" IS NOT NULL) AND ("ownerKind" IS NULL OR "ownerKind" IN ('contribution', 'withdrawal', 'profit'))
   AND ("kind" = 'courier') = ("courierId" IS NOT NULL)
   AND num_nonnulls("cashMovementId", "afterShiftId") <= 1
-  AND ('drawer' IN (coalesce("fromId", ''), coalesce("toId", ''))) = (num_nonnulls("cashMovementId", "afterShiftId") = 1)
+  AND ('drawer' IN (coalesce("fromId", ''), coalesce("toId", ''))) = (num_nonnulls("cashMovementId", "afterShiftId", "releasedMovementId") = 1)
+  AND num_nonnulls("releasedAt", "releasedBy", "releaseReason", "releasedMovementId") IN (0, 4)
   AND ("kind" <> 'adjustment' OR length(btrim("note")) > 0)
 );
 ALTER TABLE "Bill" ADD CONSTRAINT "valid_bill" CHECK (
@@ -940,7 +950,7 @@ ALTER TABLE "PurchaseReceipt" ADD CONSTRAINT "valid_receipt" CHECK ("value" >= 0
 ALTER TABLE "PurchaseReceiptItem" ADD CONSTRAINT "valid_receipt_item" CHECK ("quantity" >= 0 AND "refused" >= 0 AND "quantity" + "refused" > 0 AND "value" >= 0);
 ALTER TABLE "SupplierReturn" ADD CONSTRAINT "valid_return" CHECK ("quantity" > 0 AND "value" >= 0);
 ALTER TABLE "SupplierCredit" ADD CONSTRAINT "valid_supplier_credit" CHECK ("amount" <> 0);
-ALTER TABLE "Loan" ADD CONSTRAINT "valid_loan" CHECK ("principal" > 0 AND "financing" = ("accountId" IS NULL) AND "financing" = ("entryId" IS NULL));
+ALTER TABLE "Loan" ADD CONSTRAINT "valid_loan" CHECK ("principal" > 0 AND "financing" = ("accountId" IS NULL) AND "financing" = ("entryId" IS NULL) AND num_nonnulls("canceledAt", "canceledBy", "cancelReason") IN (0, 3));
 ALTER TABLE "StatementLine" ADD CONSTRAINT "valid_statement_line" CHECK ("amount" <> 0 AND num_nonnulls("ignoredAt", "ignoredBy", "ignoreReason") IN (0, 3));
 ALTER TABLE "Reconciliation" ADD CONSTRAINT "valid_reconciliation" CHECK (
   num_nonnulls("undoneAt", "undoneBy", "undoReason") IN (0, 3) AND ("difference" = 0 OR length(btrim("note")) > 0)

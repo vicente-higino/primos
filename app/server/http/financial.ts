@@ -68,11 +68,11 @@ const commands: Record<string, Command> = {
     const row = await tx.financeEntry.findUnique({ where: { id: b.id }, include: { payment: true, credit: true, loan: true } })
     check(row, "Lançamento não encontrado.")
     check(!row.payment, "Estorne o pagamento na própria conta.")
-    check(!row.loan, "Cancele as parcelas e registre um ajuste para desfazer um empréstimo.")
+    check(!row.loan, "Cancele o empréstimo em Empréstimos e sócios.")
     const need = ({ owner: "finance.owners", courier: "finance.personnel", transfer: "finance.accounts", adjustment: "finance.accounts" } as Record<string, Permission>)[row.kind] ?? "finance.pay"
     check(who.access[need] && (!row.restricted || who.access["finance.personnel"]), "Sua função não permite estornar este lançamento.")
     const undo = await entries.reverseEntry(tx, who, b.id, b.reason)
-    if (row.credit) await tx.supplierCredit.create({ data: { actor: who.actor, deviceId: who.deviceId, supplierId: row.credit.supplierId, amount: row.credit.amount.negated(), on: undo.on, reason: "Estorno · " + b.reason.trim(), entryId: undo.id } })
+    if (row.credit && undo.id) await tx.supplierCredit.create({ data: { actor: who.actor, deviceId: who.deviceId, supplierId: row.credit.supplierId, amount: row.credit.amount.negated(), on: undo.on, reason: "Estorno · " + b.reason.trim(), entryId: undo.id } })
     await record(tx, who, "Lançamento estornado", row.description, b.reason.trim(), row.restricted)
   }),
   saveCategory: command("finance.accounts", z.object({ id: id.optional(), version: version.optional(), fields: category }), setup.saveCategory),
@@ -99,7 +99,7 @@ const commands: Record<string, Command> = {
   reschedule: command("finance.edit", z.object({ ids: list(key, 100), dueOn: day }), (tx, who, b) => bills.reschedule(tx, who, b.ids, b.dueOn)),
   schedule: command("finance.pay", z.object({ ids: list(key, 100), on: day.nullable(), account: id.nullable() }), (tx, who, b) => bills.schedule(tx, who, b.ids, b.on, b.account)),
   series: command("finance.record", z.object({ bill, rule, competenceBack: z.int().min(0).max(3) }), series.createSeries),
-  editSeries: command("finance.edit", z.object({ id: key, version, from: key.nullable(), bill, rule, competenceBack: z.int().min(0).max(3) }), series.changeSeries),
+  editSeries: command("finance.edit", z.object({ id: key, version, from: key.nullable(), dueOn: day.nullable(), bill, rule: rule.omit({ startsOn: true }), competenceBack: z.int().min(0).max(3) }), series.changeSeries),
   endSeries: command("finance.edit", z.object({ id: key, version, from: key.nullable() }), (tx, who, b) => series.endSeries(tx, who, b.id, b.version, b.from)),
 
   supplier: command("finance.suppliers", supplier, suppliers.saveSupplier, true),
@@ -114,6 +114,7 @@ const commands: Record<string, Command> = {
   billLoose: command("finance.purchases", z.object({ purchaseId: key, invoice: words(60), installments: list(due, 60).nullable() }), purchasing.billLoose),
 
   loan: command("finance.loans", z.object({ name: words(100), lender: words(100), principal: positive, startedOn: day, account: id.nullable(), notes: words(1000), installments: list(z.object({ dueOn: day, principal: cents, interest: cents }), 480) }), lending.createLoan),
+  cancelLoan: command("finance.loans", z.object({ id: key, reason: words() }), (tx, who, b) => lending.cancelLoan(tx, who, b.id, b.reason)),
   payCourier: command(["finance.pay", "finance.personnel"], z.object({ courierId: key, cents: positive, expectedCents: positive, account: id, on: day, note: words(), ...cash }), lending.payCourier),
 
   match: command("finance.reconcile", z.object({ account: id, lineIds: z.array(key).max(200), refs: list(z.string().regex(/^[a-zA-Z]+:\d+$/), 300), note: words() }), reconcile.match),
@@ -174,8 +175,8 @@ export function registerFinancial(app: Api) {
   const found = <T>(c: RequestContext, value: T | null) => value === null ? c.json({ error: "Registro não encontrado." }, 404) : c.json(value)
   app.get("/api/financial/bills/:id", async c => found(c, await bills.billView(await reader(c, "finance.view"), number(c))))
   app.get("/api/financial/series", async c => c.json(await series.seriesList(await reader(c, "finance.view"))))
-  app.get("/api/financial/suppliers", async c => { await reader(c, ["finance.suppliers", "finance.purchases"]); return c.json(await suppliers.supplierRows()) })
-  app.get("/api/financial/suppliers/:id", async c => { await reader(c, ["finance.suppliers", "finance.purchases"]); return found(c, await suppliers.supplierView(number(c))) })
+  app.get("/api/financial/suppliers", async c => c.json(await suppliers.supplierRows((await reader(c, ["finance.suppliers", "finance.purchases"])).access["finance.personnel"])))
+  app.get("/api/financial/suppliers/:id", async c => found(c, await suppliers.supplierView(number(c), (await reader(c, ["finance.suppliers", "finance.purchases"])).access["finance.personnel"])))
   app.get("/api/financial/prices", async c => { await reader(c, ["finance.suppliers", "finance.purchases"]); return c.json(await suppliers.comparePrices()) })
   app.get("/api/financial/orders", async c => {
     await reader(c, "finance.purchases")

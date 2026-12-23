@@ -3,7 +3,7 @@ import { ingredientCost, grossContribution, margin, netSales } from "../../src/a
 import { toCsv } from "../../src/csv.ts"
 import { billStates, movementKinds, monthEnd, monthName, monthStart, resultLines } from "../../src/financial/model.ts"
 import { dimensions, reportNames, targetKinds, type Dimension, type ReportCell, type ReportColumn, type ReportName, type ReportTable, type ResultRow } from "../../src/financial/reports.ts"
-import { dateLabel } from "../../src/finance.ts"
+import { dateLabel, financialDate } from "../../src/finance.ts"
 import type { Access, Permission } from "../../src/permissions.ts"
 import { sourceLabels } from "../../src/ticketLabels.ts"
 import { db } from "../db.ts"
@@ -71,8 +71,8 @@ const build: Record<ReportName, (from: string, to: string, who: Operator, by: Di
     return { columns: [col("Data", "date"), col("Pedido"), col("Forma"), col("Maquininha"), col("Bruto", "money"), col("Taxa", "money"), col("Líquido", "money"), col("Previsto para", "date")], rows: rows.map(p => { const back = p.refunds.reduce((sum, r) => sum + units(r.feeRefund), 0); return [dayOf(new Date(p.paidAt.getTime() - 3 * 3_600_000)), p.order?.number ?? "Fiado", p.methodName, p.terminalName, units(p.amount), p.fee && units(p.fee) - back, p.net && units(p.net), p.settlesOn && dayOf(p.settlesOn)] }), sum: [4, 5, 6], notes: ["Taxa em branco: nenhuma taxa cadastrada no dia do recebimento."] }
   },
   async reconciliation(from, to, who, _by, account) {
-    const { rows } = await reconciliations(account, 0, who.access["finance.personnel"]), inside = rows.filter(r => r.at.slice(0, 10) >= from && r.at.slice(0, 10) <= to)
-    return { columns: [col("Data", "date"), col("Conta"), col("Responsável"), col("Extrato", "money"), col("Primos", "money"), col("Diferença", "money"), col("Observação"), col("Situação")], rows: inside.map(r => [r.at.slice(0, 10), r.account, r.actor, r.lines.reduce((s, l) => s + l.amount, 0), r.movements.reduce((s, m) => s + m.amount, 0), r.difference, r.note, r.undone ? "Desfeita · " + r.undone.reason : r.broken ? "Registro mudou" : "Válida"]) }
+    const { rows } = await reconciliations(account, 0, who.access["finance.personnel"], { from, to })
+    return { columns: [col("Data", "date"), col("Conta"), col("Responsável"), col("Extrato", "money"), col("Primos", "money"), col("Diferença", "money"), col("Observação"), col("Situação")], rows: rows.map(r => [financialDate(Date.parse(r.at)), r.account, r.actor, r.lines.reduce((s, l) => s + l.amount, 0), r.movements.reduce((s, m) => s + m.amount, 0), r.difference, r.note, r.undone ? "Desfeita · " + r.undone.reason : r.broken ? "Registro mudou" : "Válida"]) }
   },
   async credit() {
     const rows = await creditAccounts()
@@ -94,8 +94,8 @@ const build: Record<ReportName, (from: string, to: string, who: Operator, by: Di
       notes: [monthName(month), ...rows.filter(r => r.kind === "cmvPercent").map(r => `CMV máximo ${r.planned / 100}%, realizado ${r.actual === null ? "sem dados" : r.actual / 100 + "%"}.`)] }
   },
   async adjustments(from, to, who) {
-    const rows = await db.financeEntry.findMany({ where: { on: { gte: date(from), lte: date(to) }, OR: [{ kind: "adjustment" }, { reversesId: { not: null } }] }, orderBy: { id: "asc" }, include: { from: true, to: true } }), sees = who.access["finance.personnel"]
-    return { columns: [col("Data", "date"), col("Conta"), col("Descrição"), col("Motivo"), col("Valor", "money"), col("Responsável")], rows: rows.filter(r => sees || !r.restricted).map(r => [dayOf(r.on), [r.from?.name, r.to?.name].filter(Boolean).join(" → "), r.description, r.note, r.kind === "transfer" ? units(r.amount) : r.toId ? units(r.amount) : -units(r.amount), r.actor]) }
+    const rows = await db.financeEntry.findMany({ where: { on: { gte: date(from), lte: date(to) }, OR: [{ kind: "adjustment" }, { reversesId: { not: null } }, { releasedAt: { not: null } }] }, orderBy: { id: "asc" }, include: { from: true, to: true } }), sees = who.access["finance.personnel"]
+    return { columns: [col("Data", "date"), col("Conta"), col("Descrição"), col("Motivo"), col("Valor", "money"), col("Responsável")], rows: rows.filter(r => sees || !r.restricted).map(r => [dayOf(r.on), [r.from?.name, r.to?.name].filter(Boolean).join(" → "), r.releasedAt ? "Classificação desfeita · " + r.description : r.description, r.releaseReason ?? r.note, r.kind === "transfer" ? units(r.amount) : r.toId ? units(r.amount) : -units(r.amount), r.actor]) }
   },
   async closing(from, to) {
     const rows = await db.financeClosing.findMany({ where: { month: { gte: date(monthStart(from)), lte: date(monthEnd(to)) } }, orderBy: { id: "asc" } })

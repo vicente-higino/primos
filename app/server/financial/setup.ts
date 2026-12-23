@@ -2,7 +2,7 @@ import { type Account, type AccountsView, type AccountKind, type CategoryFields,
 import { addDays } from "../../src/payments.ts"
 import { money } from "../../src/ticketLabels.ts"
 import { db } from "../db.ts"
-import { br, check, date, dayOf, newId, reais, record, settings, text, today, units, type Operator, type Tx } from "./common.ts"
+import { br, check, date, dayOf, lockPeriods, newId, reais, record, settings, text, today, units, type Operator, type Tx } from "./common.ts"
 import { installments } from "./bills.ts"
 import { balances, counted, movements } from "./movements.ts"
 
@@ -21,10 +21,12 @@ export async function saveAccount(tx: Tx, who: Operator, input: { id?: string; v
   check(drawer === (f.kind === "drawer"), "O caixa físico é uma conta só.")
   check(!openingOn || openingOn <= today(), "A data inicial não pode ser futura.")
   check(drawer ? openingOn && openingCents === null : (openingCents === null) === (openingOn === null), "Informe o saldo inicial e a data.")
-  if (row?.openingOn && (row.openingOn.getTime() !== (openingOn ? Date.parse(openingOn) : 0) || units(row.opening) !== (openingCents ?? 0))) {
-    const closed = await tx.financeClosing.findFirst({ where: { reopenedAt: null, month: { gte: date(monthStart([dayOf(row.openingOn), openingOn ?? "9999-12-31"].sort()[0])) } } })
-    check(!closed, "Há meses fechados com este saldo inicial. Reabra os meses antes de mudar.")
-    check(openingOn || !await tx.financeEntry.count({ where: { OR: [{ fromId: row.id }, { toId: row.id }] } }), "Esta conta já tem lançamentos.")
+  const old = row?.openingOn ? dayOf(row.openingOn) : null
+  if (old !== openingOn || (old && units(row!.opening) !== (openingCents ?? 0))) {
+    await lockPeriods(tx)
+    const closed = await tx.financeClosing.findFirst({ where: { reopenedAt: null, month: { gte: date(monthStart([old, openingOn].filter(d => d !== null).sort()[0] ?? "9999-12-31")) } } })
+    check(!closed, "Há meses fechados depois desta data. Use uma data de um mês aberto ou reabra os meses.")
+    check(!row || openingOn || !await tx.financeEntry.count({ where: { OR: [{ fromId: row.id }, { toId: row.id }] } }), "Esta conta já tem lançamentos.")
   }
   const data = { name, kind: f.kind, institution: text(f.institution).slice(0, 80), reference: text(f.reference).slice(0, 80), notes: f.notes.trim().slice(0, 500), inFunds: f.inFunds, opening: openingCents === null ? null : reais(openingCents), openingOn: openingOn ? date(openingOn) : null }
   let id = input.id
