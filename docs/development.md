@@ -100,9 +100,9 @@ npm test -- changed
 npm test -- payments live:roles
 ```
 
-The first runs everything, as before a release. `changed` runs only what the changes since `master` need, including uncommitted ones. Names choose suites, and `--list` shows the choice without running it. It needs the PostgreSQL 17 tools on PATH and Google Chrome. It type checks, lints and builds, starts a PostgreSQL of its own on a free port, gives each part a fresh database, and erases them at the end. Logs and times stay in `node_modules/.tmp/tests` until the next run.
+The first runs everything: only once per release, on the final version before publishing, or when the owner asks. For everyday work and merges use `changed`, which runs what the changes since `master` need, including uncommitted ones. Run it on the branch, before merging: on `master` it sees only uncommitted changes. After a failure, rerun only the suites that failed, by name, and do not repeat a run that passed on the same code. Names choose suites, and `--list` shows the choice without running it. It needs the PostgreSQL 17 tools on PATH and Google Chrome. It type checks, lints and builds, starts a PostgreSQL of its own on a free port, gives each part a fresh database, and erases them at the end. Logs and times stay in `node_modules/.tmp/tests` until the next run.
 
-- `app/scripts/testPlan.ts` lists the areas that `changed` can test apart. A file outside them, such as orders, payments, login, the database or shared components, needs everything. Check what imports a file before adding it to an area.
+- `app/scripts/testPlan.ts` lists the areas that `changed` can test apart. A file outside them, such as orders, payments, login, the database or shared components, makes it pick everything. `npm test -- changed --list` shows that first; then name the suites of the changed area and of what uses it instead. Check what imports a file before adding it to an area.
 - New test files are found by themselves. `whatsapp-eval` (paid), `installer.ps1` and `updates.ps1` (administrator) are never included.
 - A part that fails runs again alone. If it then passes, it is listed as **UNSTEADY**: read the first log and fix the cause.
 - The three `-performance` suites run last with nothing beside them, since they measure time.

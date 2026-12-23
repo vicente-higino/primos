@@ -87,7 +87,7 @@ On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gest�
 2. Save the contents of `release-key.pem` as the repository secret `RELEASE_KEY`.
 3. Zip the files inside `app/data/maps` as `maps.zip` and publish it in a release tagged `maps`, not marked as latest.
 
-For each version, raise `version` in `app/package.json` and its lock file, commit, then push an annotated tag such as `v0.3.0`. Its message becomes the notes shown in Gestão. [The workflow](../.github/workflows/release.yml) builds, tests, signs and publishes. `npm run installer` also makes `Primos-Files-<version>.bin`, every file compressed on its own, and `.idx`, their list. Publish both with the setup: without them, installed copies download the whole setup.
+For each version, raise `version` in `app/package.json` and its lock file, commit, run the full set (`npm test` in `app`) once on that commit, then push an annotated tag such as `v0.3.0`. Its message becomes the notes shown in Gestão. [The workflow](../.github/workflows/release.yml) builds, tests, signs and publishes. `npm run installer` also makes `Primos-Files-<version>.bin`, every file compressed on its own, and `.idx`, their list. Publish both with the setup: without them, installed copies download the whole setup.
 
 `tests/updates.ps1` rehearses good, damaged, tampered, broken and interrupted updates on a `PrimosTeste` copy. After `npm run package`, `node tests/updates-prepare.ts` builds the test setups with a key of their own and prints one command that runs this and `tests/installer.ps1`.
 
