@@ -150,7 +150,7 @@ test("A repeated order shows what changed and can be edited before sending", asy
   await expect(page.getByRole("heading", { name: "Novo pedido" })).toBeAttached()
   await expect(dialog.getByText("Confira · Saiu do cardápio: + Bacon")).toBeVisible()
   await expect(dialog.getByText("1 item com opções para conferir")).toBeVisible()
-  await expect(dialog.getByText("Sem cebola crua")).toBeVisible()
+  await expect(dialog.getByText("Sem cebola crua", { exact: true })).toBeVisible()
   // The address that order went to, though another comes first in the profile.
   await expect(dialog.getByText("Entrega em Rua Fictícia, 10")).toBeVisible()
   await page.screenshot({ path: info.outputPath("changed.png") })

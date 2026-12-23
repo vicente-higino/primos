@@ -63,9 +63,12 @@ writeFileSync(sessionFile, JSON.stringify({ secret, cook: cook.secret, login: au
 // requests for about a minute on a cold cache. Vite runs in its own processes, apart from the server modules.
 const viteCli = ["node_modules/vite/bin/vite.js"]
 const viteEnv = { ...process.env, API_PORT: String(livePorts.api) }
-const built = spawnSync(process.execPath, [...viteCli, "build", "--config", "tests/live/vite.config.ts", "--logLevel", "warn"],
-  { windowsHide: true, stdio: "inherit", env: viteEnv })
-assert.equal(built.status, 0, "client build failed")
+// With PRIMOS_LIVE_BUILD the test runner has already built it, once for every part.
+if (!process.env.PRIMOS_LIVE_BUILD) {
+  const built = spawnSync(process.execPath, [...viteCli, "build", "--config", "tests/live/vite.config.ts", "--logLevel", "warn"],
+    { windowsHide: true, stdio: "inherit", env: viteEnv })
+  assert.equal(built.status, 0, "client build failed")
+}
 const vite = spawn(process.execPath, [...viteCli, "preview", "--config", "tests/live/vite.config.ts",
   "--host", "127.0.0.1", "--port", String(livePorts.web), "--strictPort"], { windowsHide: true, stdio: "inherit", env: viteEnv })
 

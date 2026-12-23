@@ -53,7 +53,10 @@ test("changes the store by draft, preview and publication", async ({ page }, inf
 })
 
 test("sends a photo, crops it and shows it in the store", async ({ page }, info) => {
-  const tap = press(page), url = info.project.use.baseURL!; await signIn(page); await page.goto(staff + "/#/gestao")
+  const tap = press(page), url = info.project.use.baseURL!, manager = await boss(page), left = await manager.get("online/store"), own = left.draft.products[session.burger.id]
+  // The other size may have left its photo here.
+  if (own?.pictures?.length) await manager.post("online/store/draft", { section: "products", draftVersion: left.draftVersion, values: { products: { ...left.draft.products, [session.burger.id]: { ...own, pictures: [] } } } })
+  await signIn(page); await page.goto(staff + "/#/gestao")
   await tap(page.getByRole("button", { name: "Loja online", exact: true })); await tap(page.getByRole("button", { name: "Produtos" }))
   await page.getByLabel("Buscar produto").fill(session.burger.name); await tap(page.getByRole("button", { name: "Editar" }).first())
   // A drawing, plainly not food: colours in bands, so the crop can be told.

@@ -63,7 +63,7 @@ test("A refresh keeps the whole order, half-made choices included", async ({ pag
   // Nothing about the order stays in the browser.
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toMatch(/Rui|duplo|Calabresa|fundo/i)
   await tap(resume(page))
-  await expect(dialog.getByText("Sem cebola crua")).toBeVisible()
+  await expect(dialog.getByText("Sem cebola crua", { exact: true })).toBeVisible()
   await expect(dialog.getByText("+ 1× Bacon")).toBeVisible()
   await expect(dialog.getByText("Obs. · Bem passado")).toBeVisible()
   await expect(dialog.getByLabel("Observação do pedido")).toHaveValue("Mesa do fundo")

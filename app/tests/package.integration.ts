@@ -2,19 +2,26 @@
 import assert from "node:assert/strict"
 import { spawn, spawnSync, execFileSync, type ChildProcess } from "node:child_process"
 import { createServer } from "node:net"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
 import pg from "pg"
 import { appDirectory, version } from "../server/paths.ts"
 
-const folder = join(appDirectory, "data", "package", version)
+const built = join(appDirectory, "data", "package", version)
 const windows = process.env.SystemRoot ?? "C:\\Windows"
 
-test("the package runs, restarts, updates and refuses a downgrade", { skip: !existsSync(join(folder, "manifest.json")), timeout: 180_000 }, async t => {
+test("the package runs, restarts, updates and refuses a downgrade", { skip: !existsSync(join(built, "manifest.json")), timeout: 180_000 }, async t => {
   const root = mkdtempSync(join(tmpdir(), "primos pacote "))
   const home = join(root, "dados")
+  // A copy, since one step adds a migration to it and the other package tests read the built folder meanwhile.
+  // The large parts nothing writes to are links.
+  const folder = join(root, "programa")
+  mkdirSync(join(folder, "app"), { recursive: true })
+  for (const item of readdirSync(built)) if (!["app", "node", "pgsql"].includes(item)) cpSync(join(built, item), join(folder, item), { recursive: true })
+  for (const item of readdirSync(join(built, "app"))) if (item !== "node_modules") cpSync(join(built, "app", item), join(folder, "app", item), { recursive: true })
+  for (const part of ["node", "pgsql", join("app", "node_modules")]) symlinkSync(join(built, part), join(folder, part), "junction")
   const env: NodeJS.ProcessEnv = { SystemRoot: windows, PATH: join(windows, "System32"), TEMP: tmpdir(), TMP: tmpdir(),
     USERPROFILE: process.env.USERPROFILE, PRIMOS_HOME: home, PRIMOS_TEST: "1" }
   const launch = (...args: string[]) => spawn(join(folder, "node", "node.exe"), [join(folder, "app", "server", "launcher.ts"), ...args],
@@ -63,9 +70,9 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
       // As left by a power cut during an earlier first start.
       mkdirSync(join(home, "logs"), { recursive: true })
       writeFileSync(join(home, "config.json.new"), '{"apiPort": 30')
-      const files = () => readdirSync(folder, { recursive: true }) as string[]
+      const files = () => [folder, built].flatMap(place => (readdirSync(place, { recursive: true }) as string[]).map(name => join(place, name)))
       const before = new Set(files())
-      assert.ok(before.has("PrimosTray.exe"))
+      assert.ok(before.has(join(folder, "PrimosTray.exe")))
       await start()
       assert.deepEqual(files().filter(name => !before.has(name)), [], "The service account cannot write to the program folder")
       const health = await get("/api/health")

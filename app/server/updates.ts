@@ -177,7 +177,8 @@ export function startUpdate(wanted: string) {
     console.error("Update failed:", error instanceof Error ? error.message : error)
     problem = error instanceof UpdateError ? error.message : phase === "installing" ? "Não foi possível iniciar a instalação." : "O download falhou. Confira a internet e tente novamente."
   }).finally(async () => {
-    phase = "idle"
+    // Before a new try is allowed, or this could remove what that one downloads.
     await rm(folder, { recursive: true, force: true }).catch(() => {})
+    phase = "idle"
   })
 }

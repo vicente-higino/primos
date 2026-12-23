@@ -38,6 +38,7 @@
     "release:sign": "node scripts/release.ts",
     "lint": "oxlint",
     "preview": "vite preview",
+    "test": "node scripts/test.ts",
     "test:browser": "playwright test",
     "test:live": "playwright test --config playwright.live.config.ts",
     "build:store": "vite build --config vite.store.config.ts",

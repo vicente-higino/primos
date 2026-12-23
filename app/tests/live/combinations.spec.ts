@@ -45,6 +45,9 @@ async function makeFrequent(page: Page, headers: Headers, names: string[]) {
 }
 /** Novo pedido freezes its first page when it opens, so wait for it to be read. */
 async function reload(page: Page) {
+  // Closing Novo pedido takes a step back in the browser history. A reload during that step is aborted.
+  await expect(page.getByRole("dialog", { name: "Novo pedido" })).toHaveCount(0)
+  await page.waitForFunction(() => !history.state?.overlays?.length)
   const read = page.waitForResponse("**/api/menu/frequent")
   await page.reload()
   await (await read).finished()
