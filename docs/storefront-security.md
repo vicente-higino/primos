@@ -29,11 +29,33 @@ Prices, discounts, fee, area, availability, hours, payment state, identity and b
 ## Secrets
 
 - **Tracking**: 32 random bytes made in the browser. The database keeps a digest. It travels in a header and sits after `#` in the address, which browsers do not send or log.
-- **Accounts**: passkeys through SimpleWebAuthn, with user verification. Sessions are random, kept as digests, in an HttpOnly, SameSite cookie, for 60 days.
+- **Accounts**: passkeys through SimpleWebAuthn, with user verification. Sessions are random, kept as digests, in an HttpOnly, SameSite cookie, for 60 days after the last visit. A visit moves the end at most once a day, in the database and the cookie together, and never revives a session that ended.
+- **E-mail code**: six digits, 10 minutes, one use, five tries. The database keeps an HMAC of it, whose key is a secret only the asking browser has. See [below](#codes-by-e-mail).
 - **Counter code**: eight characters, 30 minutes, one use, kept as a digest.
 - **Table PIN**: four digits, eight tries, five hours.
 
 A phone number proves nothing. Typing someone's number shows no name, address, order or balance, and the answer is the same whether it is known or not.
+
+## Codes by e-mail
+
+They exist because a passkey can be lost with the phone, and some browsers have none. `server/store/emailCodes.ts` decides, `mail.ts` sends.
+
+- Asking never looks for an account. The answer, its time and the message are the same either way. Only whoever reads the mailbox finds out, after the code.
+- Erasing an account removes the address but keeps its digest for a day, so opening and erasing accounts does not start the limits over.
+- A try is counted before it is checked, in one statement, so tries sent together cannot pass the limit.
+- An address belongs to one account, compared in lower case. It never joins accounts and never links a profile. When a profile moves with the counter's code, the old account's address is not carried over: whoever still reads that mailbox would keep a way in.
+- Removing the last way in is refused. The e-mail counts as one only while sending is set up.
+- The key is kept as the other integration secrets are. The log gets only the kind of failure.
+
+| Codes, at most | In an hour | In 24 hours |
+| --- | --- | --- |
+| One address, a minute apart | 4 | 8 |
+| One visitor, or one IPv6 network | 10 | 20 |
+| Everyone | a third of the day's | the limit in Integrações, 90 by default |
+
+Someone can still use up the codes of an address, or with many connections those of the day. Passkeys and ordering without an account do not depend on them.
+
+A restored copy has no codes. It never brings back an address removed or changed here since: each account keeps the address it had just before the restore.
 
 ## Personal data
 
@@ -41,9 +63,11 @@ A phone number proves nothing. Typing someone's number shows no name, address, o
 | --- | --- | --- |
 | Customer's browser | Cart, without personal data. Name and address while the tab is open, or longer if they ask | Theirs to clear |
 | `OnlineOrder` | Name, phone, address, items | Removed after the days set in Venda. The order itself keeps what the restaurant's records need |
-| `StoreAccount` | Name, optional phone, addresses, favorites | Until the customer erases it |
+| `StoreAccount` | Name, optional phone and e-mail, addresses, favorites | Until the customer erases it |
+| `StoreEmailCode` | Address, and digests of it and of the visitor | The address until the code is used or, within about an hour, expires. The rest a day |
+| Resend, when set up | Address and message with the code | As its own terms say. Mention it in the privacy notice |
 | `StoreCount` | Counters per hour | No person in them |
-| Logs | The kind of error | Never a body, name or address |
+| Logs | The kind of error | Never a body, name, address, e-mail or code |
 
 Customers can download and erase their account by themselves. Correcting, exporting and anonymizing a profile stays in Clientes, and anonymizing also clears that person's online orders and account. Ordering never counts as permission for marketing; that is a separate, unmarked choice.
 

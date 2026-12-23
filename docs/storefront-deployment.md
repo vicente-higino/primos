@@ -31,6 +31,19 @@ The tunnel is separate from the couriers' one: other credentials, other program,
 
 **Loja desligada** takes the store off the internet at once and keeps the name for later. Clearing the address also removes the DNS record. The empty tunnel stays in the account for the next time.
 
+### Codes by e-mail
+
+Optional. Lets customers sign in with a code, besides passkeys. Nothing was signed up for or sent: the owner does these steps.
+
+1. Create an account at [Resend](https://resend.com). When this was written, search results gave its free plan as 100 messages a day and 3,000 a month. Check [its limits](https://resend.com/docs/knowledge-base/account-quotas-and-limits).
+2. Add your domain there and create the DNS records it shows, in Cloudflare. Wait until it says the domain is verified.
+3. Create an API key that can only send.
+4. On the server computer, in **Gestão → Integrações → Códigos por e-mail da loja (Resend)**, save the key and a sender of that domain, such as `loja@exemplo.com.br`. Keep **Limite de códigos em 24 horas** below the plan's daily quota.
+5. Within a few seconds **Minha conta** offers the e-mail. Create an account with an address of your own, also on another provider, and look in the spam folder.
+6. Mention Resend in the privacy notice.
+
+Removing the key or the sender hides the option at once. Accounts keep their address, but those without a passkey cannot sign in again until it returns.
+
 ### Running from source
 
 The source version creates no tunnel. To test one there, make it by hand in Cloudflare, pointing only to `http://127.0.0.1:3080`, and save the same name in Integrações. The listener refuses any other name.

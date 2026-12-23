@@ -2,6 +2,7 @@ import { db } from "../db.ts"
 import { release } from "../ifood/intake.ts"
 import { ordersChanged } from "../live.ts"
 import { defaultConfig } from "../../src/store/config.ts"
+import { clearCodes } from "./emailCodes.ts"
 import { forgetOld } from "./personal.ts"
 import { liveConfig } from "./state.ts"
 import { startStoreDoor } from "./door.ts"
@@ -23,6 +24,7 @@ let forgotten = 0
 async function forget(now: Date) {
   if (+now - forgotten < 3_600_000) return
   forgotten = +now
+  await clearCodes(db, now)
   await forgetOld((await liveConfig())?.config.keepDays ?? defaultConfig.keepDays, now)
 }
 export async function storeStep(now = new Date()) {

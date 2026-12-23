@@ -6,10 +6,13 @@ import { codeLetters, type Favorite, type StoreAccountView } from "../../src/sto
 import { family, rootOf } from "../crm/common.ts"
 import { db } from "../db.ts"
 import { benefitsOf } from "./benefits.ts"
+import { mailReady } from "./mail.ts"
+import { forgetCodes } from "./personal.ts"
 import { check, digest, record, StoreError, type By } from "./state.ts"
 
 /*
- * Optional customer accounts. A passkey proves the person, so there is no password to leak and no message to pay for.
+ * Optional customer accounts. A passkey proves the person, or a code sent to their e-mail (emailCodes.ts), so there is no
+ * password to leak.
  * Nothing here reads or writes staff accounts. A phone typed by a customer is only contact information: an account sees a
  * customer profile only after staff hand over a code at the counter.
  */
@@ -73,21 +76,25 @@ export async function openSession(accountId: number, agent: string) {
 }
 const browserName = (agent: string) => [/iPhone|iPad/.test(agent) ? "iPhone ou iPad" : /Android/.test(agent) ? "Android" : /Windows/.test(agent) ? "Windows" : /Mac/.test(agent) ? "Mac" : "Outro aparelho",
   /Edg\//.test(agent) ? "Edge" : /Firefox\//.test(agent) ? "Firefox" : /Chrome\//.test(agent) ? "Chrome" : /Safari\//.test(agent) ? "Safari" : ""].filter(Boolean).join(" · ")
-export type Session = { hash: string; accountId: number; customerId: number | null }
-export async function sessionOf(token: string | undefined): Promise<Session | null> {
+/** `renewed`: this visit moved the end of the session, so the cookie has to follow. */
+export type Session = { hash: string; accountId: number; customerId: number | null; renewed: boolean }
+/** The days count from the last visit. Written at most once a day for each session, and only while it is still open. */
+export async function sessionOf(token: string | undefined, renew = false): Promise<Session | null> {
   if (!token || !/^[\w-]{43}$/.test(token)) return null
   const row = await db.storeSession.findUnique({ where: { hash: digest(token) }, include: { account: { select: { customerId: true, closedAt: true } } } })
   if (!row || +row.expiresAt <= Date.now() || row.account.closedAt) return null
-  return { hash: row.hash, accountId: row.accountId, customerId: row.account.customerId === null ? null : await rootOf(db, row.account.customerId) }
+  const end = Date.now() + sessionDays * 86_400_000
+  const renewed = renew && end - +row.expiresAt >= 86_400_000 && (await db.storeSession.updateMany({ where: { hash: row.hash, AND: [{ expiresAt: row.expiresAt }, { expiresAt: { gt: new Date() } }] }, data: { expiresAt: new Date(end) } })).count === 1
+  return { hash: row.hash, renewed, accountId: row.accountId, customerId: row.account.customerId === null ? null : await rootOf(db, row.account.customerId) }
 }
 export const closeSession = (accountId: number, id: string | null, hash: string) => id === null ? db.storeSession.deleteMany({ where: { hash } })
   : db.storeSession.deleteMany({ where: { accountId, hash: { startsWith: id } } })
 
 type Saved = StoreAccountView["addresses"]
-export async function accountView({ accountId, hash, customerId }: Session): Promise<StoreAccountView> {
+export async function accountView({ accountId, hash, customerId }: Omit<Session, "renewed">): Promise<StoreAccountView> {
   const row = await db.storeAccount.findUniqueOrThrow({ where: { id: accountId }, include: { passkeys: { orderBy: { createdAt: "asc" } }, sessions: { where: { expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" } } } })
   const consent = customerId === null ? null : await db.consent.findFirst({ where: { customerId, channel: "marketing" }, orderBy: { id: "desc" } })
-  return { name: row.name, phone: row.phone, linked: customerId !== null, addresses: row.addresses as unknown as Saved, favorites: row.favorites as unknown as Favorite[],
+  return { name: row.name, phone: row.phone, email: row.email, linked: customerId !== null, addresses: row.addresses as unknown as Saved, favorites: row.favorites as unknown as Favorite[],
     passkeys: row.passkeys.map(p => ({ id: p.id, createdAt: p.createdAt.toISOString(), usedAt: p.usedAt?.toISOString() ?? null })),
     sessions: row.sessions.map(s => ({ id: s.hash.slice(0, 16), agent: s.agent, createdAt: s.createdAt.toISOString(), current: s.hash === hash })),
     benefits: customerId === null ? null : await benefitsOf(db, customerId), marketing: customerId === null ? null : !!consent?.granted }
@@ -97,9 +104,12 @@ export async function saveAccount(accountId: number, change: { name?: string; ph
     ...(change.addresses ? { addresses: change.addresses as unknown as Prisma.InputJsonValue } : {}), ...(change.favorites ? { favorites: change.favorites as unknown as Prisma.InputJsonValue } : {}) } })
 }
 export async function removePasskey(accountId: number, id: string) {
+  const mail = await mailReady()
   await db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "StoreAccount" WHERE id = ${accountId} FOR UPDATE`
-    check(await tx.storePasskey.count({ where: { accountId } }) > 1, "Crie outra chave antes de remover esta, ou você perde o acesso.")
+    // The e-mail counts as a way in only while codes can be sent.
+    const { email } = await tx.storeAccount.findUniqueOrThrow({ where: { id: accountId }, select: { email: true } })
+    check(await tx.storePasskey.count({ where: { accountId, id: { not: id } } }) || email && mail, "Tenha outra chave ou um e-mail confirmado antes de remover esta, ou você perde o acesso.")
     await tx.storePasskey.deleteMany({ where: { accountId, id } })
   })
 }
@@ -116,6 +126,7 @@ export async function accountCopy(session: Session, orders: unknown) {
 export async function closeAccount(accountId: number) {
   await db.$transaction(async tx => {
     await tx.onlineOrder.updateMany({ where: { accountId }, data: { accountId: null } })
+    await forgetCodes(tx, [accountId])
     await tx.storeAccount.delete({ where: { id: accountId } })
   })
 }
@@ -134,7 +145,9 @@ export async function createLinkCode(who: By, customerId: number) {
   })
   return { code: code.slice(0, 4) + "-" + code.slice(4), minutes: codeMinutes }
 }
-/** Links a signed-in account to the profile. A profile linked before moves to this account: that is how access is recovered. */
+/** Links a signed-in account to the profile. A profile linked before moves to this account: that is how access is recovered.
+ * The e-mail of the account before does not come along: whoever still reads that mailbox would keep a way in. It becomes free to
+ * be confirmed again. */
 export async function useLinkCode(accountId: number, typed: string) {
   const hash = digest(typed.toUpperCase().replace(/[^A-Z0-9]/g, ""))
   await db.$transaction(async tx => {
@@ -147,6 +160,7 @@ export async function useLinkCode(accountId: number, typed: string) {
       const mine = await tx.storeAccount.findUniqueOrThrow({ where: { id: accountId } }), keep = (a: unknown, b: unknown) => ((a as unknown[]).length ? a : b) as Prisma.InputJsonValue
       await tx.storeSession.deleteMany({ where: { accountId: before.id } })
       await tx.onlineOrder.updateMany({ where: { accountId: before.id }, data: { accountId } })
+      await forgetCodes(tx, [before.id])
       await tx.storeAccount.delete({ where: { id: before.id } })
       await tx.storeAccount.update({ where: { id: accountId }, data: { addresses: keep(mine.addresses, before.addresses), favorites: keep(mine.favorites, before.favorites) } })
     }

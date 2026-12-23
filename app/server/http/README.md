@@ -27,6 +27,10 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | POST count | Event, product or search, link | 204. Hourly counters without a visitor |
 | POST table, table/state, table/call | Table code and PIN; then the visit id | Access for a party, staff call |
 | account… | HttpOnly customer cookie, passkeys | Own data only |
+| POST account/email | E-mail | Sends a sign-in code: `{ attempt, minutes, again }`, the same whether or not an account exists. 409 with `code` `slow` past a limit, `mail` when sending failed, `refused` while it is not set up |
+| POST account/email/change | Customer cookie, e-mail | The same, to add or change the account's address |
+| POST account/email/finish | attempt, 6 digits; name and phone for a new account | Opens the session or confirms the address. `{ need: "name" }` when a new account still needs one. 409 `code`, `expired`, `used` or `signin` |
+| POST account/email/remove | Customer cookie | The account. 409 when it is the only way in |
 
 **Staff** ([store.ts](store.ts)), on the usual listeners.
 

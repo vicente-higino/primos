@@ -80,7 +80,7 @@ Heartbeats run every 15 seconds and check for revoked devices. Screens confirm e
 
 To open it from source, build, turn on **Loja online** in Gestão → Integrações and open `http://localhost:3080`. `PRIMOS_STORE_PORT` changes the port.
 
-`npm run test:store` runs its browser tests against the real server: build first, use a fresh migrated `verify_*` database, `PRIMOS_TEST=1` and `PRIMOS_STORE_UNLIMITED=1`, which lifts the visitor limits in tests only. `PRIMOS_STORE_TEST_PORT` lets runs share the computer, each with its own database: `-- --project=desktop` and `-- --project=phone` can run at the same time, and the photo test needs a product without one (default 5480; the staff app uses that number plus 30000).
+`npm run test:store` runs its browser tests against the real server: build first, use a fresh migrated `verify_*` database, `PRIMOS_TEST=1` and `PRIMOS_STORE_UNLIMITED=1`, which lifts the visitor limits in tests only. `PRIMOS_STORE_TEST_PORT` lets runs share the computer, each with its own database: `-- --project=desktop` and `-- --project=phone` can run at the same time, and the photo test needs a product without one (default 5480; the staff app uses that number plus 30000, and the stand-in for the e-mail provider plus 20000). With `PRIMOS_TEST=1` the server never contacts Resend: `PRIMOS_RESEND_URL` names a stand-in.
 
 ## Tests
 
@@ -137,6 +137,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `crm-review` | one case for each defect found by the independent review |
 | `store-orders` | the online store from cart to handoff: menu changes, shortages, slots, limits, expiry, booked orders, automatic acceptance |
 | `store-pix` | Pix before preparation: the kitchen hold, parts, late money, bookings, the key and restore |
+| `store-email` | sign-in by a code: guesses and requests sent at once, limits, address changes, sessions, a stand-in for the provider and restore. Needs the PostgreSQL tools on PATH |
 | `store-tunnel` | the store's own Cloudflare tunnel against a local stand-in: when it exists, what it opens, and that it never mixes with the couriers' |
 | `store-security` | what the store's listener refuses, accounts, tables, photos, permissions, removed customers and restore |
 | `store-simulation` | 500 online orders with lost answers, restarts and shortages against separate accounts. About 45 seconds |

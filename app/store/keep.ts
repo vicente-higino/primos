@@ -29,6 +29,10 @@ export const saveSending = (value: Sending | null) => write(local, "loja-envio",
 /** The exact content, to send the same again. It has personal data, so it leaves with the tab. */
 export const loadContent = () => read<SubmitInput | null>(tab, "loja-conteudo", () => true, null)
 export const saveContent = (value: SubmitInput | null) => write(tab, "loja-conteudo", value)
+/** A code by e-mail on its way. It leaves with the tab, or when its time ends. */
+export type Code = { attempt: string; email: string; change: boolean; until: number; again: number; name: string; phone: string }
+export const loadCode = (change: boolean) => { const c = read<Code | null>(tab, "loja-codigo", v => !!v && typeof v.attempt === "string" && typeof v.email === "string", null); return c && c.change === change && c.until > Date.now() ? c : null }
+export const saveCode = (value: Code | null) => write(tab, "loja-codigo", value)
 export const loadKnown = () => read<Known[]>(local, "loja-pedidos", Array.isArray, [])
 export const addKnown = (order: Known) => write(local, "loja-pedidos", [order, ...loadKnown().filter(o => o.token !== order.token)].slice(0, 8))
 export const forgetKnown = () => write(local, "loja-pedidos", null)
