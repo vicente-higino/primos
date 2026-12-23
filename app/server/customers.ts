@@ -1,19 +1,24 @@
 import { db } from "./db.ts"
-import { normalize } from "../src/search.ts"
-import { phoneKey, profileIssue, sameAddress, type ProfileInput, type Address } from "../src/customers.ts"
+import { normalize, searchTerms } from "../src/search.ts"
+import { addressDetails, phoneKey, profileIssue, sameAddress, type ProfileInput, type Address } from "../src/customers.ts"
 import type { NewRestaurantOrder } from "../src/domain.ts"
 import { Prisma } from "../generated/prisma/client.ts"
 
 export class CustomerError extends Error {}
 
-const fields = { id: true, version: true, name: true, phone: true, addresses: true } as const
+const fields = { id: true, version: true, name: true, phone: true, addresses: true, status: true } as const
+/** Profiles staff can pick. Joined ones are reached through the profile that kept them. */
+export const listed = { mergedIntoId: null, anonymizedAt: null } as const
 function present(row: Prisma.CustomerGetPayload<{select: typeof fields}>) {
-  return { ...row, addresses: row.addresses as Address[] }
+  const { status, ...customer } = row
+  // Archived addresses stay in Clientes and out of the order form.
+  return { ...customer, ...(status === "restricted" ? { restricted: true } : {}), addresses: (row.addresses as Address[]).filter(a => !a.archived) }
 }
 
 export function stored(a: Address): Address {
-  return { label: a.label.trim(), address: a.address.trim(), reference: a.reference.trim(),
-    ...(a.point ? { point: { lat: a.point.lat, lng: a.point.lng } } : {}) }
+  const extra = Object.fromEntries(addressDetails.flatMap(key => a[key]?.trim() ? [[key, a[key].trim()]] : []))
+  return { label: a.label.trim(), address: a.address.trim(), reference: a.reference.trim(), ...extra,
+    ...(a.point ? { point: { lat: a.point.lat, lng: a.point.lng } } : {}), ...(a.archived ? { archived: true } : {}) }
 }
 
 export async function findCustomers(query: unknown, offset: unknown) {
@@ -22,8 +27,8 @@ export async function findCustomers(query: unknown, offset: unknown) {
   const text = normalize(query)
   const phone = phoneKey(text)
   const rows = await db.customer.findMany({
-    where: phone && !/[a-z]/.test(text) ? { phone: { contains: phone } }
-      : { searchName: { contains: text.replace(/[\\%_]/g, "\\$&") } },
+    where: { ...listed, status: { not: "archived" }, ...(phone && !/[a-z]/.test(text) ? { OR: [{ phone: { contains: phone } }, { phones: { some: { phone: { contains: phone } } } }] }
+      : { AND: searchTerms(text).map(term => ({ searchName: { contains: term.replace(/[\\%_]/g, "\\$&") } })) }) },
     select: fields, orderBy: [{searchName:"asc"},{id:"asc"}], skip: offset, take: 21,
   })
   return { customers: rows.slice(0,20).map(present), more: rows.length > 20 }
@@ -34,24 +39,27 @@ export async function findCustomer(tx: Prisma.TransactionClient, id: number) {
   return row && present(row)
 }
 
-/** Exact match for the phone typed in the order form. */
+/** Exact match for the phone typed in the order form. `others` share the number: which one is calling is for staff to ask. */
 export async function findByPhone(phone: string) {
   const key = phoneKey(phone)
-  if (!/^\d{8,11}$/.test(key)) return { customer: null }
-  const row = await db.customer.findUnique({ where: { phone: key }, select: fields })
-  return { customer: row ? present(row) : null }
+  if (!/^\d{8,11}$/.test(key)) return { customer: null, others: [] }
+  const rows = await db.customer.findMany({ where: { ...listed, status: { not: "archived" }, OR: [{ phone: key }, { phones: { some: { phone: key } } }] }, select: { ...fields, shared: true }, orderBy: [{ shared: "asc" }, { id: "asc" }], take: 6 })
+  const [first, ...others] = rows.sort((a, b) => Number(b.phone === key) - Number(a.phone === key)).map(({ shared: _s, ...row }) => present(row))
+  return { customer: first ?? null, others }
 }
 
 export async function saveCustomer(input: ProfileInput, actor: string) {
   const issue = profileIssue(input)
   if (issue) throw new CustomerError(issue)
-  const data = { name: input.name.trim(), phone: phoneKey(input.phone), searchName: normalize(input.name), actor,
-    addresses: input.addresses.map(stored) }
+  const data = { name: input.name.trim(), phone: phoneKey(input.phone), searchName: normalize(input.name), actor }
+  // The order form never receives archived addresses, so they are put back when it saves.
+  const kept = input.id === undefined ? [] : ((await db.customer.findUnique({ where: { id: input.id }, select: { addresses: true } }))?.addresses as Address[] | undefined)?.filter(a => a.archived) ?? []
+  const addresses = [...input.addresses.map(stored), ...kept]
   try {
-    if (input.id === undefined) return present(await db.customer.create({ data, select: fields }))
+    if (input.id === undefined) return present(await db.customer.create({ data: { ...data, shared: !!input.shared, addresses }, select: fields }))
     if (!Number.isSafeInteger(input.id) || !Number.isSafeInteger(input.version)) throw new CustomerError("Cliente inválido.")
     return present(await db.customer.update({ where: { id: input.id, version: input.version },
-      data: { ...data, version: { increment: 1 } }, select: fields }))
+      data: { ...data, addresses, version: { increment: 1 } }, select: fields }))
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === "P2002") throw new CustomerError("Este telefone já tem cadastro. Busque o cliente pelo número.")
@@ -76,7 +84,7 @@ export async function rememberCustomer(tx: Prisma.TransactionClient, order: NewR
     if (issue) throw new CustomerError(issue)
     const phone = phoneKey(delivery.phone)
     if (!/^\d{10,11}$/.test(phone)) throw new CustomerError("Confira o telefone com DDD.")
-    if (await tx.customer.findUnique({ where: { phone }, select: { id: true } }))
+    if (await tx.customer.count({ where: { phone, shared: false } }))
       throw new CustomerError("Este telefone já tem cadastro. Use o cadastro encontrado.")
     try {
       const row = await tx.customer.create({ select: { id: true },
@@ -91,9 +99,9 @@ export async function rememberCustomer(tx: Prisma.TransactionClient, order: NewR
   const row = await tx.customer.findUniqueOrThrow({ where: { id: order.customerId }, select: { name: true, phone: true, addresses: true } })
   const addresses = row.addresses as Address[]
   const index = addresses.findIndex(a => sameAddress(a.address, address.address))
-  // A saved address keeps its name. Refresh its reference and pin from this order.
+  // A saved address keeps its name and details. Refresh its reference and pin from this order.
   const next = index >= 0
-    ? addresses.map((a, i) => i === index ? { ...address, label: a.label, point: address.point ?? a.point } : a)
+    ? addresses.map((a, i) => i === index ? { ...a, address: address.address, reference: address.reference, point: address.point ?? a.point, archived: undefined } : a)
     : [...addresses, address]
   const issue = profileIssue({ name: row.name, phone: row.phone, addresses: next })
   if (issue) throw new CustomerError(issue === "Dê um nome diferente a cada endereço."

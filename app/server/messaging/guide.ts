@@ -27,7 +27,7 @@ export async function quote(tx: Tx, chat: Conversation, cart: GuideCart) {
   const method = plannable((await paymentConfig(tx)).methods).find(m => m.id === cart.method)
   if (!method?.active || !fits(method, { source: "WhatsApp", orderType: cart.type })) throw new InputError("Forma de pagamento indisponível. Escolha outra.")
   const phone = phoneKey(chat.phone)
-  const profile = await tx.customer.findUnique({ where: { phone } })
+  const profile = await tx.customer.findFirst({ where: { phone, shared: false } })
   if (profile?.version !== cart.customerVersion) conflict("Cadastro alterado. Reabra a conversa e confira os dados.")
   const menu = await currentMenu(tx)
   if (menu.version !== cart.menuVersion) conflict("O cardápio mudou. Revise o pedido.")

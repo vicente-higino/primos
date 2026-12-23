@@ -6,6 +6,7 @@ import { prepare, type Choices, type Part } from "../src/recipes.ts"
 import { requirements } from "../src/stock.ts"
 import { share, type ProductReport, type ProductSales } from "../src/analysis.ts"
 import { currentMenu } from "./menu.ts"
+import { read, type Pricing } from "./crm/pricing.ts"
 
 type Tx = Prisma.TransactionClient
 type Sale = { id: string; paid: number; refunded: number; courtesy: number; processing: number; unknownFees: number }
@@ -15,8 +16,8 @@ const batchSize = 300
 
 const select = {
   id: true, source: true, total: true, menuVersion: true, canceledAt: true,
-  delivery: { select: { fee: true } }, marketplace: { select: { details: true } },
-  lines: { orderBy: { position: "asc" }, select: { productId: true, name: true, quantity: true, choices: true, parts: true } },
+  delivery: { select: { fee: true } }, pricing: { select: { data: true } }, marketplace: { select: { details: true } },
+  lines: { orderBy: { position: "asc" }, select: { id: true, productId: true, name: true, quantity: true, choices: true, parts: true } },
 } satisfies Prisma.OrderSelect
 type Row = Prisma.OrderGetPayload<{ select: typeof select }>
 type Line = Row["lines"][number]
@@ -75,7 +76,14 @@ function lineValues(order: Row, subtotal: number, versions: number[], menus: Men
   return { values: share(subtotal, values), approximate: lines.length > 1 }
 }
 
-/** iFood sets its own prices and is the only origin of discounts. Its items match the order lines one by one. */
+/** An order with benefits keeps each line's own price and share of the discounts. */
+function benefitValues(order: Row, data: Pricing) {
+  const rows = order.lines.map(line => data.priced.lines.find(l => l.id === line.id))
+  if (rows.some(r => !r)) return null
+  return { values: rows.map(r => r!.gross), approximate: false, off: rows.map(r => r!.discount + r!.cashback) }
+}
+
+/** iFood sets its own prices and is the only origin of its discounts. Its items match the order lines one by one. */
 function marketValues(order: Row, details: MarketDetails) {
   const values = details.items.map(item => item.quantity * (item.unitCents + item.options.reduce((sum, o) => sum + o.quantity * o.unitCents, 0)))
   const exact = values.length === order.lines.length && values.reduce((a, b) => a + b, 0) === details.subtotalCents
@@ -171,7 +179,8 @@ async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
       const reversal = Math.max(0, total - courtesy - (paid - refunded))
       const market = order.marketplace?.details ? marketValues(order, order.marketplace.details as unknown as MarketDetails) : null
       const fees = market ? market.fees : order.delivery ? cents(order.delivery.fee) : 0
-      const priced = market ?? lineValues(order, total - fees, versionsOf(order), menus)
+      const benefit = !market && order.pricing ? benefitValues(order, read(order.pricing.data)) : null
+      const priced = market ?? benefit ?? lineValues(order, total - fees, versionsOf(order), menus)
       if (!priced) {
         report.unpriced.orders++
         report.unpriced.total += total - reversal
@@ -179,9 +188,10 @@ async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
       }
       const { values, approximate } = priced
       // A partial Cortesia comes off the items like a discount, and off the delivery fee once they are free.
-      const gift = Math.min(courtesy, values.reduce((a, b) => a + b, 0))
+      const off = benefit?.off ?? values.map(() => 0)
+      const gift = Math.min(courtesy, values.reduce((a, b, i) => a + b - off[i], 0))
       report.fees += fees - (courtesy - gift)
-      const discounts = share((market?.discount ?? 0) + gift, values)
+      const discounts = share((market?.discount ?? 0) + gift, values.map((v, i) => v - off[i])).map((d, i) => d + off[i])
       // A refund names no item, so it is shared by value, the fee included.
       const reversals = share(reversal, [...values.map((value, i) => Math.max(0, value - discounts[i])), fees])
       report.fees -= reversals.at(-1)!

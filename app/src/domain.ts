@@ -50,6 +50,8 @@ export interface RestaurantOrder {
   receipt?: import("./cash.ts").OrderReceipt
   /** Cortesia in force: the part of the total the customer will not pay. */
   courtesy?: number
+  /** Promotions, coupons, rewards, cashback and staff discounts, already out of the total. */
+  benefits?: import("./crm/model.ts").OrderBenefits
   delivery?: Delivery
   /** Nothing left to receive: paid, given away, or both. */
   paid?: boolean
@@ -79,7 +81,11 @@ export interface RestaurantOrder {
   stationTasks: StationTask[]
 }
 
-export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid" | "delivery" | "courtesy"> & {
+export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid" | "delivery" | "courtesy" | "benefits"> & {
+  /** What to apply. The server works it out again and refuses another total. */
+  benefits?: import("./crm/model.ts").BenefitRequest
+  /** Checked by the route: who approved a staff discount beyond the actor's own permission. */
+  discountApproval?: string
   /** Optional originating customer message, validated in the order transaction. */
   chatMessageId?: number
   /** The browser tab sending the draft, refused once another tab has taken it over. */

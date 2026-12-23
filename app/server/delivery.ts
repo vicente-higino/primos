@@ -11,6 +11,7 @@ import { arrivalTime, deliveryIssue, states, type ConflictCode, type CourierStep
 import type { NewRestaurantOrder } from "../src/domain.ts"
 import { isCourierRole, resolvePermissions } from "../src/permissions.ts"
 import { db } from "./db.ts"
+import { syncOrder } from "./crm/settle.ts"
 import { addressParts, partsOf } from "./entrances.ts"
 
 export class DeliveryError extends Error {}
@@ -63,6 +64,7 @@ export async function completeDelivery(tx: Tx, orderId: string, audit: Actor) {
     status: "completed", events: { create: { ...audit, fromStatus: "ready", toStatus: "completed" } },
   } })
   if (completed.chatMessageId) await queueNotice(tx, orderId, "completed")
+  await syncOrder(tx, orderId, audit)
 }
 
 function courierKey(value: unknown) {

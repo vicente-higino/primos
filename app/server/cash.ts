@@ -16,6 +16,8 @@ import { financialDate } from "../src/finance.ts"
 import { orderReceipt, printableOrder } from "./orders.ts"
 import { enqueue, receiptTicket, repaymentTicket, timestamp } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
+import { totalWith } from "./crm/pricing.ts"
+import { flagMethod, syncOrder } from "./crm/settle.ts"
 
 export class CashError extends Error {}
 export type CashRequest = CashCommand & { requestId?: string }
@@ -188,7 +190,11 @@ export async function recordCash(body: CashRequest, staff: Employee, deviceId: s
         await reversePayment(tx, receipt, reason, by)
         const replacement = await recordPayment(tx, receipt.orderId ? { orderId: receipt.orderId, customer: order!.customerId } : { repays: receipt.customerId! }, chosen,
           { ...by, shiftId: id, amount: receipt.amount, tendered, paidAt: receipt.paidAt, replacesId: receipt.id })
-        if (receipt.orderId) await receiptTicket(tx, await printableOrder(tx, receipt.orderId), replacement)
+        if (receipt.orderId) {
+          await flagMethod(tx, receipt.orderId, method)
+          await syncOrder(tx, receipt.orderId, by)
+          await receiptTicket(tx, await printableOrder(tx, receipt.orderId), replacement)
+        }
         else await printRepayment(tx, replacement)
         return
       }
@@ -207,6 +213,7 @@ export async function recordCash(body: CashRequest, staff: Employee, deviceId: s
       if (delivery && ["dispatched", "failed"].includes(delivery.state))
         throw new CashError("Aguarde a entrega ou o retorno antes de estornar.")
       await reversePayment(tx, receipt, reason, { actor: staff.login, deviceId })
+      await syncOrder(tx, receipt.orderId, { actor: staff.login, deviceId })
       const sale = await tx.order.findUniqueOrThrow({ where: { id: receipt.orderId } })
       await undone(sale.id, sale.number)
       return
@@ -280,10 +287,15 @@ async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employe
       throw new CashError("Confirme a entrega e o recebimento do motoboy antes do acerto.")
     const asPlanned = !!collection && body.method === job.collection
     const chosen = await chooseMethod(tx, body, { login: staff.login, planned: asPlanned, sale: { source: order.source, orderType: order.orderType as RestaurantOrder["orderType"] } })
+    // A price that holds for one method needs that method. At the door the money already changed hands, so the case only goes to review.
+    const other = await totalWith(tx, orderId, body.method)
+    if (other !== null && !collection) throw new CashError(`O desconto deste pedido não vale para ${chosen.row.name}. Em ${chosen.row.name} o total é ${money(other / 100)}. Ajuste em Benefícios antes de receber.`)
     const tendered = body.method === "cash" ? tenderedAmount(body.tendered) : amount
     if (asPlanned && job.tendered && !order.payments.length && amount.equals(due) && !tendered.equals(job.tendered)) throw new CashError("Valor diferente do registrado pelo motoboy.")
     if (tendered.lt(amount)) throw new CashError("Valor recebido menor que o saldo.")
     const payment = await recordPayment(tx, { orderId, customer: order.customerId }, chosen, { shiftId: id, amount, tendered, deviceId, actor: staff.login })
-    await receiptTicket(tx, await printableOrder(tx, orderId), payment)
+    if (other !== null) await flagMethod(tx, orderId, body.method)
     if (collection && amount.equals(due)) await completeDelivery(tx, orderId, { actor: staff.login, deviceId })
+    else await syncOrder(tx, orderId, { actor: staff.login, deviceId })
+    await receiptTicket(tx, await printableOrder(tx, orderId), payment)
 }

@@ -11,6 +11,9 @@ import { PaymentError } from "./config.ts"
 type Tx = Prisma.TransactionClient
 type By = { actor: string; deviceId: string }
 
+/** A joined profile's debt moved to the one that kept it. */
+const holder = async (tx: Tx, customerId: number) => (await tx.customer.findUnique({ where: { id: customerId }, select: { mergedIntoId: true } }))?.mergedIntoId ?? customerId
+
 /** Locks the account, so two orders at once cannot both use the last of the limit, and adds up its ledger. */
 export async function lockCredit(tx: Tx, customerId: number) {
   const [row] = await tx.$queryRaw<{ customerId: number }[]>`SELECT "customerId" FROM "CreditAccount" WHERE "customerId" = ${customerId} FOR UPDATE`
@@ -22,6 +25,7 @@ export async function lockCredit(tx: Tx, customerId: number) {
 
 export async function chargeCredit(tx: Tx, customerId: number | null, paymentId: number, amount: Prisma.Decimal, by: By) {
   if (!customerId) throw new PaymentError("Fiado só para cliente cadastrado. Vincule o cliente ao pedido.")
+  customerId = await holder(tx, customerId)
   const account = await lockCredit(tx, customerId)
   if (!account) throw new PaymentError("Este cliente não tem conta de fiado.")
   if (account.blocked) throw new PaymentError("Fiado bloqueado para este cliente.")
@@ -42,7 +46,7 @@ export async function repayCredit(tx: Tx, customerId: number, paymentId: number,
 export async function reverseCredit(tx: Tx, paymentId: number, reason: string, by: By) {
   const entries = await tx.creditEntry.findMany({ where: { paymentId } })
   if (!entries.length) return
-  const { customerId } = entries[0]
+  const customerId = await holder(tx, entries[0].customerId)
   await lockCredit(tx, customerId)
   const held = entries.reduce((sum, e) => sum.plus(e.amount), new Prisma.Decimal(0))
   if (!held.isZero()) await tx.creditEntry.create({ data: { ...by, customerId, kind: "reversal", amount: held.negated(), paymentId, reason } })
@@ -51,8 +55,9 @@ export async function reverseCredit(tx: Tx, paymentId: number, reason: string, b
 export async function refundCredit(tx: Tx, paymentId: number, amount: Prisma.Decimal, reason: string, by: By) {
   const sale = await tx.creditEntry.findFirst({ where: { paymentId, kind: "sale" } })
   if (!sale) return
-  await lockCredit(tx, sale.customerId)
-  await tx.creditEntry.create({ data: { ...by, customerId: sale.customerId, kind: "refund", amount: amount.negated(), paymentId, reason } })
+  const customerId = await holder(tx, sale.customerId)
+  await lockCredit(tx, customerId)
+  await tx.creditEntry.create({ data: { ...by, customerId, kind: "refund", amount: amount.negated(), paymentId, reason } })
 }
 
 const day = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null
@@ -71,7 +76,7 @@ function present(row: Prisma.CreditAccountGetPayload<{ include: typeof shape }>)
 }
 
 export async function creditAccounts(tx: Tx | typeof db = db): Promise<CreditAccount[]> {
-  const rows = await tx.creditAccount.findMany({ include: shape })
+  const rows = await tx.creditAccount.findMany({ where: { customer: { mergedIntoId: null } }, include: shape })
   return rows.map(row => { const { entries: _, ...account } = present(row); return account })
     .sort((a, b) => b.overdue - a.overdue || b.balance - a.balance || a.name.localeCompare(b.name, "pt-BR"))
 }

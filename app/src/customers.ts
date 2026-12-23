@@ -3,9 +3,16 @@ import { withoutCep } from "./addresses.ts"
 import { normalize } from "./search.ts"
 
 /** A saved delivery address. The map point stays on the restaurant network with the rest of the profile. */
-export type Address = { label: string; address: string; reference: string; point?: Point }
-export type Customer = { id: number; version: number; name: string; phone: string; addresses: Address[] }
-export type ProfileInput = Omit<Customer,"id"|"version"> & { id?: number; version?: number }
+export type Address = { label: string; address: string; reference: string; point?: Point; archived?: boolean } & Partial<Record<typeof addressDetails[number], string>>
+/** Optional parts of an address, filled in Clientes. The order uses `address`, which holds the whole text. */
+export const addressDetails = ["street", "number", "complement", "district", "city", "state", "cep", "instructions", "areaId"] as const
+export const addressLimit = 200
+export type Customer = { id: number; version: number; name: string; phone: string; addresses: Address[]
+  /** Staff should read the notes before selling. Never a block. */
+  restricted?: boolean }
+export type ProfileInput = Omit<Customer,"id"|"version"> & { id?: number; version?: number
+  /** Someone else at a number that already has a profile, as staff confirmed. */
+  shared?: boolean }
 export type SearchResult = { customers: Customer[]; more: boolean }
 /** Saving from the order form: create the profile, add the typed address, or refresh a saved one. */
 export type RememberMode = "new" | "add" | "update"
@@ -56,7 +63,7 @@ export function rememberMode(profile: Customer | undefined, delivery: { phone: s
   if (delivery.address.trim().length < 4) return null
   if (!profile) return match === null && fullPhone(delivery.phone) ? "new" : null
   const saved = savedAddress(profile, delivery.address)
-  if (!saved) return profile.addresses.length < 12 ? "add" : null
+  if (!saved) return profile.addresses.length < addressLimit ? "add" : null
   return saved.reference !== delivery.reference.trim() || (!!delivery.point && !samePoint(saved.point, delivery.point)) ? "update" : null
 }
 
@@ -64,14 +71,14 @@ export function profileIssue(profile: ProfileInput) {
   if (typeof profile.name !== "string" || !profile.name.trim() || profile.name.length > 120) return "Confira o nome do cliente."
   if (typeof profile.phone !== "string" || !/^[+()\d -]{8,24}$/.test(profile.phone) || !/^\d{8,11}$/.test(phoneKey(profile.phone)))
     return "Confira o telefone com DDD."
-  if (!Array.isArray(profile.addresses) || profile.addresses.length > 12) return "Cadastre até 12 endereços."
+  if (!Array.isArray(profile.addresses) || profile.addresses.length > addressLimit) return `Cadastre até ${addressLimit} endereços.`
   const labels = new Set<string>()
   for (const a of profile.addresses) {
     if (!a || typeof a.label !== "string" || !a.label.trim() || a.label.length > 40 || labels.has(a.label.trim().toLowerCase()))
       return "Dê um nome diferente a cada endereço."
     labels.add(a.label.trim().toLowerCase())
     if (typeof a.address !== "string" || a.address.trim().length < 4 || a.address.length > 240 ||
-        typeof a.reference !== "string" || a.reference.length > 160 || !validPoint(a.point)) return "Confira o endereço e a referência."
+        typeof a.reference !== "string" || a.reference.length > 160 || addressDetails.some(key => a[key] !== undefined && (typeof a[key] !== "string" || a[key].length > 240)) || !validPoint(a.point)) return "Confira o endereço e a referência."
   }
   return ""
 }

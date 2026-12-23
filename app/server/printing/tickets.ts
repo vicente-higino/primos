@@ -109,11 +109,19 @@ export function packingTicket(tx: Tx, order: RestaurantOrder) {
     lines: [...header(order), "CONFERIR · NÃO PREPARAR", ...itemLines(order.lines)] }])
 }
 
+/** What was taken off, by name. Points and rewards are named without any note about the customer. */
+export function benefitLines(order: RestaurantOrder) {
+  const b = order.benefits
+  if (!b) return []
+  return ["Valor sem descontos " + money((Math.round(order.total * 100) + Math.round((b.discount + b.fee + b.cashback) * 100)) / 100),
+    ...b.items.filter(i => i.amount > 0).map(i => (i.kind === "cashback" ? "Cashback usado" : i.name) + " -" + money(i.amount))]
+}
+
 export function receiptTicket(tx: Tx, order: RestaurantOrder, payment: Payment) {
   const label = payment.methodName + (payment.terminalName ? " · " + payment.terminalName : "")
   return enqueue(tx, [{ kind: "receipt", orderId: order.id, number: order.number, token: payment.id,
     lines: ["Recebimento " + payment.id, timestamp(payment.paidAt), ...itemLines(order.lines),
-      "Total do pedido " + money(order.total), ...(order.courtesy ? ["Cortesia " + money(order.courtesy)] : []), "Nesta via · " + label + " " + money(payment.amount.toNumber()),
+      ...benefitLines(order), "Total do pedido " + money(order.total), ...(order.courtesy ? ["Cortesia " + money(order.courtesy)] : []), "Nesta via · " + label + " " + money(payment.amount.toNumber()),
       ...(payment.method === "cash" ? ["Dinheiro " + money(payment.tendered.toNumber()),
         "Troco " + money(payment.tendered.minus(payment.amount).toNumber())] : [])] }])
 }

@@ -37,6 +37,9 @@ import { queueNotice } from "./messaging/notices.ts"
 import { tellMarketplace } from "./ifood/outbox.ts"
 import { enqueue, kitchenTickets, packingTicket, receiptTicket } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
+import { lockCrm, rootOf } from "./crm/common.ts"
+import { amount as asMoney, bare, benefitShape, changedTotal, columns, holdBenefits, presentBenefits, pricedLines, priceSale, read, repriceOrder, type Pricing } from "./crm/pricing.ts"
+import { flagMethod, syncOrder } from "./crm/settle.ts"
 
 type Audit = { actor?: string; deviceId: string }
 type Tx = Prisma.TransactionClient
@@ -44,6 +47,7 @@ const include = {
   marketplace: { select: { displayId: true, state: true } },
   lines: { orderBy: { position: "asc" } },
   stationTasks: { where: { active: true }, select: { station: true, status: true }, orderBy: { stationInfo: { position: "asc" } } },
+  benefits: benefitShape,
 } satisfies Prisma.OrderInclude
 
 function isPart(value: Prisma.JsonValue): value is Part {
@@ -90,6 +94,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
     ...(row.heldUntil && !row.canceledAt ? { heldUntil: row.heldUntil.toISOString() } : {}),
     id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined, ...(row.notes ? { notes: row.notes } : {}),
+    ...presentBenefits(row),
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
     lines: row.lines.map(({ id, name, quantity, notes, stations, parts, productId, choices, prepared }) =>
       ({ id, name, quantity, stations, prepared: prepared as OrderLine["prepared"] ?? undefined,
@@ -181,7 +186,7 @@ export async function orderReceipt(id: string): Promise<RestaurantOrder | null> 
 
 /** A customer's most recent orders, for Clientes and Repetir pedido. */
 export async function customerOrders(customerId: number, deliveryOnly = false) {
-  return listed(await db.order.findMany({ where: { customerId, ...(deliveryOnly ? { delivery: { isNot: null } } : {}) }, include: detailed, orderBy: newest, take: 30 }))
+  return listed(await db.order.findMany({ where: { profile: { OR: [{ id: customerId }, { mergedIntoId: customerId }] }, ...(deliveryOnly ? { delivery: { isNot: null } } : {}) }, include: detailed, orderBy: newest, take: 30 }))
 }
 
 function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {
@@ -204,7 +209,7 @@ function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {
 
 export function stationView(order: RestaurantOrder, station: Station): RestaurantOrder {
   return {
-    ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, courtesy: undefined, customer: "", total: 0, paid: undefined, onlinePaid: undefined, delivery: undefined,
+    ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, courtesy: undefined, benefits: undefined, customer: "", total: 0, paid: undefined, onlinePaid: undefined, delivery: undefined,
     lines: kitchenLines(order.lines, station),
     stationTasks: order.stationTasks.filter(task => station === "Packing" || task.station === station),
   }
@@ -222,11 +227,11 @@ export async function stationQueue(station: Station) {
   return rows.map(row => stationView(present(row), station))
 }
 
-export async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?: Audit) {
+export async function insert(tx: Tx, order: NewRestaurantOrder, number: string, audit?: Audit, off?: ReturnType<typeof columns>) {
   const { id, customer, orderType, source, status, total } = order
   return present(await tx.order.create({
     data: {
-      id, chatMessageId: order.chatMessageId, preferredMethod: order.preferredMethod, customer, notes: order.notes?.trim() || null, customerId: order.customerId, contactPhone: order.contactPhone, orderType, source, status, total, number, menuVersion: order.menuVersion,
+      ...off, id, chatMessageId: order.chatMessageId, preferredMethod: order.preferredMethod, customer, notes: order.notes?.trim() || null, customerId: order.customerId, contactPhone: order.contactPhone, orderType, source, status, total, number, menuVersion: order.menuVersion,
       createdAt: new Date(order.createdAt), promisedAt: new Date(order.promisedAt),
       lines: { create: order.lines.map(({ id, name, notes, quantity, stations, parts, productId, changes }, position) =>
         ({ id, name, notes, quantity, stations, position, productId, choices: changes, ...(parts ? { parts } : {}) })) },
@@ -270,6 +275,30 @@ async function payOnCreate(tx: Tx, order: RestaurantOrder, payment: NonNullable<
   const paymentRow = await recordPayment(tx, { orderId: order.id, customer: order.customerId ?? null }, chosen,
     { shiftId: shift.id, amount: total, tendered, deviceId: audit.deviceId, actor: audit.actor })
   await receiptTicket(tx, order, paymentRow)
+}
+
+/**
+ * Prices the benefits of a new order, or null when there is nothing to record: no program in force and nothing asked.
+ * Without a request nothing is discounted, so a screen that did not show the offers never changes what was agreed.
+ */
+async function benefitsFor(tx: Tx, order: NewRestaurantOrder, items: MenuItem[], request: NewRestaurantOrder["benefits"]): Promise<Pricing | null> {
+  if (!request && order.customerId === undefined) return null
+  if (!request && !await tx.offer.count({ where: { status: "active", kind: { in: ["points", "cashback", "card", "referral"] } } })) return null
+  // The drawer goes before the CRM lock, as everywhere else.
+  if (order.payment) await tx.$queryRaw`SELECT id FROM "CashShift" WHERE "closedAt" IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE`
+  await lockCrm(tx)
+  const job = order.delivery, method = order.payment?.method ?? (job && job.collection !== "prepaid" ? job.collection : order.preferredMethod) ?? null
+  const sale = { source: order.source, orderType: order.orderType, method, areaId: job?.areaId ?? null, feeCents: job ? cents(job.fee) ?? 0 : 0 }
+  const lines = pricedLines(order.lines, items, order.source), at = Math.min(Date.now(), Date.parse(order.createdAt) || Date.now())
+  if (!request) {
+    const { pricing } = await priceSale(tx, sale, lines, order.customerId!, { codes: [], rewards: [], choices: [], cashback: 0 }, { at: Date.now() })
+    // Programs only: whatever would discount was not shown to the operator.
+    return pricing.programs.length ? repriceOrder(tx, { ...pricing, offers: [] }, {}) : null
+  }
+  // Ten minutes for an operator who was already sending when an hour turned.
+  const { pricing } = await priceSale(tx, sale, lines, order.customerId ?? null, request, { at: Date.now() - at < 600_000 ? at : Date.now() })
+  if (pricing.priced.totalCents !== request.expectedCents) throw new MenuInvalid(changedTotal(pricing.priced.totalCents))
+  return pricing
 }
 
 type SavedOrder = Prisma.OrderGetPayload<{ include: typeof include & { delivery: typeof deliveryDetails } }>
@@ -325,9 +354,9 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
         throw new MenuInvalid("Confira o cadastro do cliente.")
       // Saving an address to the profile updates it later in this transaction, so take the write lock up front.
       const lock = order.remember ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`
-      const [profile] = await tx.$queryRaw<{name:string; version:number; phone:string}[]>
-        `SELECT name, version, phone FROM "Customer" WHERE id = ${order.customerId} ${lock}`
-      if (!profile || profile.version !== order.customerVersion || profile.name !== order.customer)
+      const [profile] = await tx.$queryRaw<{name:string; version:number; phone:string; mergedIntoId:number|null}[]>
+        `SELECT name, version, phone, "mergedIntoId" FROM "Customer" WHERE id = ${order.customerId} ${lock}`
+      if (!profile || profile.version !== order.customerVersion || profile.name !== order.customer || profile.mergedIntoId !== null)
         throw new MenuInvalid("Cadastro alterado. Selecione o cliente novamente.")
       profilePhone = profile.phone
       if (!order.delivery) contactPhone = profile.phone
@@ -375,16 +404,27 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
     priced.promisedAt = new Date(Date.parse(order.createdAt) + (prepMinutes(order.lines, menu.items) + busy) * 60_000).toISOString()
     await checkPlan(tx, priced.preferredMethod, priced)
     await checkPlan(tx, priced.delivery?.collection, priced)
-    const delivery = deliveryData(priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
+    if (order.remember && priced.orderType === "Delivery") {
+      if (kiosk || !audit.actor) throw new MenuInvalid("Só é possível salvar clientes de entrega.")
+      // Before the price, so a first purchase already belongs to someone.
+      priced.customerId = await rememberCustomer(tx, priced, audit.actor)
+    }
+    const pricing = kiosk ? null : await benefitsFor(tx, priced, menu.items, order.benefits)
+    const delivery = deliveryData(pricing && priced.orderType === "Delivery" ? { ...priced, total: (pricing.priced.totalCents - pricing.feeCents) / 100 } : priced, priced.orderType === "Delivery" ? await deliveryPlan(tx) : undefined)
     if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()
+    if (pricing) {
+      priced.total = pricing.priced.totalCents / 100
+      if (delivery) delivery.fee = delivery.fee.minus(asMoney(pricing.priced.feeDiscountCents))
+    }
     if (guideVersion !== undefined && (Math.round(priced.total * 100) !== Math.round(order.total * 100) ||
       priced.lines.some((line, i) => !isDeepStrictEqual(line.changes, order.lines[i].changes))))
       throw new MenuInvalid("O pedido mudou. Gere outro resumo para o cliente.")
-    if (order.remember) {
-      if (kiosk || !delivery || !audit.actor) throw new MenuInvalid("Só é possível salvar clientes de entrega.")
-      priced.customerId = await rememberCustomer(tx, priced, audit.actor)
+    if (order.remember && !delivery) throw new MenuInvalid("Só é possível salvar clientes de entrega.")
+    const saved = await insert(tx, priced, String(state.lastNumber), audit, pricing ? columns(pricing.priced) : undefined)
+    if (pricing) {
+      await holdBenefits(tx, saved.id, priced.customerId ?? null, pricing, { actor: audit.actor ?? "", deviceId: audit.deviceId }, order.discountApproval)
+      Object.assign(saved, presentBenefits(await tx.order.findUniqueOrThrow({ where: { id: saved.id }, select: { discount: true, feeDiscount: true, cashback: true, benefits: benefitShape } })))
     }
-    const saved = await insert(tx, priced, String(state.lastNumber), audit)
     await reserve(tx,audit,saved.id,saved.lines)
     if (delivery) {
       const row = await tx.delivery.create({ data: { ...delivery, orderId: saved.id }, ...deliveryDetails })
@@ -395,6 +435,7 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       if (kiosk || !access || delivery?.collection !== "prepaid")
         throw new MenuInvalid("Só entregas pagas antes da saída podem ser registradas como pagas.")
       await payOnCreate(tx, saved, order.payment, audit, access, terminal)
+      if (pricing) await syncOrder(tx, saved.id, { actor: audit.actor!, deviceId: audit.deviceId })
       saved.paid = true
     }
     if (order.chatMessageId !== undefined) await queueNotice(tx, saved.id, "confirmed")
@@ -483,6 +524,7 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
     }
     if (order.chatMessageId && status !== order.status && status !== "new")
       await queueNotice(tx, id, status, order.revision)
+    if (status === "completed" && status !== order.status) await syncOrder(tx, id, { actor: audit.actor ?? "", deviceId: audit.deviceId })
     const current = present(await tx.order.findUniqueOrThrow({ where: { id }, include }), paid)
     if (status === "ready" && status !== order.status) {
       await packingTicket(tx, current)
@@ -584,9 +626,12 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     if (market && action === "edit") throw new CorrectionError("Pedido do iFood. Itens, valores e endereço não mudam aqui.")
     if (market && action === "cancel" && market.state !== "canceled" && !body.marketplaceReason && !body.marketplaceRedo)
       throw new CorrectionError("Cancele este pedido na tela iFood.")
+    const pricingRow = await tx.orderPricing.findUnique({ where: { orderId } }), was = pricingRow && read(pricingRow.data)
+    let repriced: Pricing | undefined
     const before = present(row, row.onlinePaid || settled(row.total, collected, courtesy, receipts.length))
     let afterTotal = row.total
     let priced: Pick<NewRestaurantOrder, "lines" | "total" | "menuVersion"> | undefined
+    let gross: Pricing["lines"] | undefined
     let deliveryChanges: Prisma.DeliveryUncheckedUpdateInput | undefined
     const promised = row.promisedAt.getTime()
     let deadline = promised
@@ -598,17 +643,22 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         const out = await unavailableIngredients(tx)
         if (additions) {
           const extra = priceOrder({ ...edit, lines: additions, source: row.source }, menu.items, false, out)
+          const unitOf = (line: OrderLine) => pricedLines([line], menu.items, row.source)[0].unitCents
           // Retain earlier prices, parts and routing even after a menu publication.
           const lines = before.lines.map(line => ({ ...line }))
           for (const added of extra.lines) {
-            const match = lines.find(line => samePortion(line, added) && line.quantity + added.quantity <= 1000)
+            // With benefits each line has one price, so units at a new price stay apart.
+            const match = lines.find(line => samePortion(line, added) && line.quantity + added.quantity <= 1000
+              && (!was || was.lines.find(l => l.id === line.id)?.unitCents === unitOf(added)))
             if (match) match.quantity += added.quantity
             else lines.push({ ...added, id: randomUUID() })
           }
           if (lines.length > 100) throw new MenuInvalid("Limite de itens do pedido atingido.")
-          priced = { lines, menuVersion: menu.version, total: row.total.minus(row.delivery?.fee ?? 0).plus(extra.total).toNumber() }
+          priced = { lines, menuVersion: menu.version, total: (was ? asMoney(was.priced.itemsCents) : row.total.minus(row.delivery?.fee ?? 0)).plus(extra.total).toNumber() }
+          if (was) gross = lines.map(line => { const old = was.lines.find(l => l.id === line.id); return old ? { ...old, units: line.quantity } : bare(pricedLines([line], menu.items, row.source))[0] })
         } else {
           priced = priceOrder({ ...edit, source: row.source }, menu.items, false, out, new Set(row.lines.map(line => line.id)))
+          if (was) gross = bare(pricedLines(priced.lines, menu.items, row.source))
         }
       } catch (error) {
         if (error instanceof Shortage || error instanceof MenuInvalid) throw error
@@ -617,11 +667,20 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       deadline = correctedDeadline(promised, before.lines, priced.lines, menu.items)
     }
     if (action === "edit") {
-      const subtotal = priced ? new Prisma.Decimal(priced.total) : row.total.minus(row.delivery?.fee ?? 0)
-      afterTotal = subtotal.plus(row.delivery?.fee ?? 0)
+      // What the customer accepted decides the discounts again: the same offers, terms and day, over the new items.
+      const reprice = async (change: Parameters<typeof repriceOrder>[2]) => {
+        if (!was) return null
+        repriced = await repriceOrder(tx, repriced ?? was, change)
+        return repriced.priced
+      }
+      const agreed = priced && await reprice({ lines: gross })
+      let subtotal = agreed ? asMoney(agreed.itemsCents - agreed.discountCents - agreed.cashbackCents) : priced ? new Prisma.Decimal(priced.total) : row.total.minus(row.delivery?.fee ?? 0)
+      let netFee = agreed && row.delivery ? asMoney(agreed.feeCents - agreed.feeDiscountCents) : row.delivery?.fee
+      afterTotal = subtotal.plus(netFee ?? 0)
       if (details) {
         const plan = await deliveryPlan(tx)
-        const issue = detailsIssue(details, row.delivery, subtotal.toNumber(), plan)
+        // The form checks the change against what will be paid, whose fee may be discounted.
+        const issue = detailsIssue(details, row.delivery, was && details.delivery ? (await reprice({ feeCents: cents(details.delivery.fee) ?? 0 }))!.totalCents / 100 - (cents(details.delivery.fee) ?? 0) / 100 : subtotal.toNumber(), plan)
         if (issue) throw new CorrectionError(issue)
         const input = details.delivery
         const sale = { source: row.source, orderType: before.orderType }
@@ -632,7 +691,11 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
           if (courtesy.gt(0) && input.collection !== "prepaid") throw new CorrectionError("Desfaça a cortesia antes de cobrar na entrega.")
           if (payment && input.collection !== "prepaid")
             throw new CorrectionError("Estorne o pagamento no caixa antes de cobrar na entrega.")
-          const fee = new Prisma.Decimal(cents(input.fee)!).div(100)
+          let fee = new Prisma.Decimal(cents(input.fee)!).div(100)
+          // Before payment a new method or fee can change what applies. Afterwards the agreement stands.
+          const again = await reprice({ feeCents: cents(input.fee)!, areaId: input.areaId ?? null, ...(!payment && input.collection !== "prepaid" && input.collection !== row.delivery.collection ? { method: input.collection } : {}) })
+          if (again) { fee = asMoney(again.feeCents - again.feeDiscountCents); subtotal = asMoney(again.itemsCents - again.discountCents - again.cashbackCents) }
+          netFee = fee
           afterTotal = subtotal.plus(fee)
           const parts = partsOf(input)
           deliveryChanges = {
@@ -704,7 +767,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     // One ledger entry per original receipt keeps shift totals, reversals and daily
     // reporting accurate across methods. Only the last entry changes the order.
     let revision = row.revision
-    const snapshot = JSON.parse(JSON.stringify({ ...before, delivery: row.delivery, receipt }))
+    const snapshot = JSON.parse(JSON.stringify({ ...before, delivery: row.delivery, receipt, ...(was ? { pricing: was } : {}) }))
     for (const part of allocations.length ? allocations : [undefined]) {
       const last = part === allocations.at(-1)
       const feeRefund = part && await refundEffects(tx, part.id, new Prisma.Decimal(part.amount), reason, audit)
@@ -758,6 +821,14 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         events: { create: { ...audit, fromStatus: "ready", toStatus: "preparing" } },
       } : {}),
     } })
+    if (repriced) {
+      await lockCrm(tx)
+      await tx.order.update({ where: { id: orderId }, data: columns(repriced.priced) })
+      if (row.delivery && !deliveryChanges) await tx.delivery.update({ where: { orderId }, data: { fee: asMoney(repriced.priced.feeCents - repriced.priced.feeDiscountCents) } })
+      await holdBenefits(tx, orderId, row.customerId === null ? null : await rootOf(tx, row.customerId), repriced, audit)
+    }
+    if (was) await syncOrder(tx, orderId, audit)
+    if (replacement) await flagMethod(tx, orderId, replacement.method)
     if (row.chatMessageId && action === "cancel") await queueNotice(tx, orderId, "canceled", revision)
     if (row.chatMessageId && priced && row.status === "ready") await queueNotice(tx, orderId, "preparing", revision)
     if (market && action === "cancel") {

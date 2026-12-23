@@ -15,7 +15,7 @@ async function order(fields: Record<string, unknown> = {}) {
   return { ...await sale(), orderType: "Delivery" as const, source: "Phone" as const, customer: "Ana Fictícia", delivery, ...fields }
 }
 async function profile(phone = "21977770001") {
-  const row = await db.customer.findUniqueOrThrow({ where: { phone } })
+  const row = await db.customer.findFirstOrThrow({ where: { phone } })
   return { ...row, addresses: row.addresses as Address[] }
 }
 
