@@ -128,18 +128,42 @@ Measured on this PC by `crm-performance`, with a 136 MB heap. The first tier rev
 
 ## Online store, unreleased
 
-Being built since 2026-12-23 (owner request) on `codex/online-store`. [Architecture](docs/storefront-architecture.md). Two migrations run on the next update. The store is off: no listener opens, no address is published and no order is accepted until the owner turns it on.
+Built 2026-12-23 (owner request). Guides: [use](docs/online-ordering.md), [branding](docs/storefront-branding.md), [deployment](docs/storefront-deployment.md), [security](docs/storefront-security.md), [architecture](docs/storefront-architecture.md), [on-site checks](ON-SITE-CHECKS.md#loja-online). Two migrations run on the next update. Only Gerente gets the 16 new permissions. The store is off: no listener opens, no address is published and no order enters until the owner turns it on. Pedidos online appears after the first publication.
 
-- [x] 1 Audit, boundaries and data flows
-- [x] 4, 11, 13, 15–20, 22–24 Server: public menu, cart check, guest checkout, areas, hours, slots, limits, payment choice, benefits, submission
-- [x] 25–27 Server: acceptance, refusal, expiry, tracking
-- [x] 2, 5–12 Store screens (`npm run build:store`, `playwright.store.config.ts`)
-- [x] 3, 17, 19, 25, 34, 43 Pedidos online and Gestão → Loja online
-- [x] 7, 14, 29–33, 35, 36 Photos, accounts, favorites, QR codes, tables, feedback, indicators, links
-- [x] 28, 38–40 Notices, connectivity, installable page, search engines
-- [ ] 41, 42 Privacy and security tests
-- [ ] 37, 44, 45 Financeiro, Windows package, copies and restores
-- [ ] 46–49 Performance, full suites, 500-order simulation, guides
+- [x] 1–6, 8–11 Architecture, store screens, branding, public menu, search, products, pizzas, combos, cart
+- [x] 7 Photos, cropped in the manager's browser and checked on the server
+- [x] 13, 14, 16–20, 22–26 Checkout, accounts, fees, hours, scheduling, capacity, payment choice, loyalty, coupons, submission, inbox, operations
+- [x] 27–33 Tracking, notices on the page, history, favorites, QR codes, tables, feedback
+- [x] 37–49 Financeiro, connectivity, installable page, search engines, privacy, security, permissions, package, copies, tests, simulation, guides
+- [ ] 12 Suggestions work. How much is missing for free delivery is not shown
+- [ ] 15 Addresses, areas and map work. CEP finds no street: the local data has none
+- [ ] 19 Limits and extra minutes work. Capacity per station waits for reliable preparation times
+- [ ] 21 Only the boundary for a future provider. No online payment, and no Pix confirmed by hand
+- [ ] 31 QR codes are not printed on thermal receipts
+- [ ] 34 Notices and banners have dates. The rest is published by hand, not at a set time
+- [ ] 35, 36 Preparation time stays in Tempos, and links show sales and discounts but not contribution
+
+**Checked** (fictional data, 2026-12-23): 162 unit tests; every integration suite except the paid `whatsapp-eval`; 128 fixture browser tests; every live spec with desktop mouse and emulated touch; the store's own browser tests at seven sizes, by keyboard, offline and on a slow connection; the simulated shift; the 13 browser scripts; and the Windows package and recovery suites. An independent review reported 15 defects by reading the code, among them one visitor able to use up everyone's limit, slips for past bookings after a restore, and an order sent with a total not seen. All are fixed; most have a test. `installer.ps1` and `updates.ps1` need an administrator and were not run. Nothing was checked on physical phones, printers, a real domain or restaurant data.
+
+| Simulation, `store-simulation` | |
+| --- | --- |
+| Volume | 502 requests, 457 accepted, 53 sent again after a lost answer, 2 listener restarts, a price change and shortages |
+| Agreed exactly with a separate model | Prices, fees, coupons, places in windows, reserved stock, payments, refunds, points, drawer, Resultados and Rentabilidade by channel |
+
+| Measured on this PC | Median | 95% |
+| --- | --- | --- |
+| Cart check, twelve customers at once | 52 ms | 96 ms |
+| Order sent; accepted | 115 ms; 55 ms | 172 ms; 95 ms |
+| Tracking page | 14 ms | 25 ms |
+| 100 menus of 600 products at once | 649 ms | 661 ms |
+
+Menu visible in 1.4 s on an emulated slow phone and connection, with 101 kB. A menu of 600 products travels as 74 kB.
+
+The simulation also found that many simultaneous carts could block the database for seconds, because measuring the kitchen's load asked for a second connection. The load is now read before, and few public requests use the database at once.
+
+**Owner decisions waiting:** the internet address, a tunnel of its own and their cost; whether to accept automatically; who besides Gerente gets access; limits and minimums; how long to keep personal data in finished requests, now 90 days; the legal texts, with a professional; real photos; and whether to have online payment and with which provider.
+
+**Known limits:** the page does not open while the restaurant is without internet. Tracking opens only on the device that ordered, or with its address. No message leaves Primos. See [all limits](docs/online-ordering.md#limits).
 
 ## Next: move the restaurant to the installed version
 
