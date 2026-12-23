@@ -67,7 +67,7 @@ createRoot(document.getElementById("root")).render(
     <ThemeProvider theme={theme}>
       <LiveContext.Provider value={{ online: true, clock, couriers: [], connection: "online", demo: true }}>
         {scenario === "board" ? <KitchenBoard orders={deadlines} canAdvance={false} />
-          : scenario === "station" ? <KitchenDisplay orders={deadlines} station="Grill" />
+          : scenario === "station" ? <KitchenDisplay orders={deadlines} screen={{ station: "Grill" }} />
           : scenario === "drink" ? <Ticket station="st-bar" clock={clock} online readOnly order={drink} />
           : scenario === "combo" ? <Ticket station="Grill" clock={clock} online readOnly order={combo} /> : scenario === "kitchen" ? <Ticket station="Packing" clock={clock} online readOnly order={{
           ...late, revision: 1, notes: "Tudo sem sal", stationTasks: [{ station: "Packing", status: "pending" }],

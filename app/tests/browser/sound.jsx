@@ -23,7 +23,7 @@ function Screen() {
     <button onClick={() => setOrders(list => [...list, ticket(String(901 + list.length), grill)])}>Novo na chapa</button>
     <button onClick={() => setOrders(list => [...list, ticket(String(901 + list.length), [...grill, { station: "Packing", status: "pending" }])].map(o => ({ ...o })))}>Novo com embalagem</button>
     <button onClick={() => setOrders(list => list.map(o => ({ ...o })))}>Recarregar</button>
-    {board ? <KitchenBoard orders={orders} canAdvance /> : <KitchenDisplay station="Grill" orders={orders} />}
+    {board ? <KitchenBoard orders={orders} canAdvance /> : <KitchenDisplay screen={{ station: "Grill" }} orders={orders} />}
   </LiveContext.Provider>
 }
 
