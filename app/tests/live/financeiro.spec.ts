@@ -48,6 +48,8 @@ test("an account, a quick expense, installments, a partial payment and the DRE",
   await dialog.getByLabel("Parcelas mensais").fill("3")
   await expect(dialog).toContainText("3× de R$ 333,33")
   await tap(dialog.getByRole("button", { name: /Registrar · / }))
+  // The dialog covers the page until the bill is saved.
+  await expect(dialog).toBeHidden()
   await page.getByRole("searchbox", { name: "Buscar conta" }).fill("Freezer " + tag)
   const rows = page.getByRole("list", { name: "Contas" }).getByRole("listitem")
   await expect(rows).toHaveCount(3)
