@@ -10,7 +10,7 @@ The core system is built and checked in software: orders, kitchen stations, cash
 
 A taken database port is the likely cause, not yet confirmed in that PC's database log. Port 55440 is in the range Windows lends to any program. 0.7.1 has the fix: the launcher starts PostgreSQL on another free port for that run, and new installs choose one from 15440. Checked with the built package, a taken port, and 0.5.0 before and after it on the same data. Not checked: the real installer, service and updater (`tests/updates.ps1` needs an administrator). The service crash at 19:06 on 2026-12-21 is unexplained.
 
-Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so a newer one is offered only after the service restarts. A failed update also stays on screen after a newer version is installed by hand. 0.7.2 fixes both. The owner's PC went from 0.5.0 to 0.7.1 with the setup file on 2026-12-21. An update from inside Primos has not yet succeeded there; 0.9.0 is the next chance to check it.
+Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so a newer one is offered only after the service restarts. A failed update also stays on screen after a newer version is installed by hand. 0.7.2 fixes both. The owner's PC went from 0.5.0 to 0.7.1 with the setup file on 2026-12-21. The first update from inside Primos to succeed there was 0.7.6 to 0.8.0, on 2026-12-22.
 
 The restaurant still runs the source copy over plain HTTP.
 
@@ -256,6 +256,8 @@ Provider references include the [API guide](https://actionconnect.com.br/guia), 
 - 2026-12-22 — Gestão → Hoje now opens with Operação agora. Counts kitchen orders once, flags deadlines within five minutes, expands overdue tasks by station and shows ready deliveries without a courier, low stock, print issues (10 s) and the latest local copy (60 s), subject to permissions. Existing server data only. Browser fixtures passed on desktop and emulated touch (14 shell checks, then both dashboard cases after spacing and station detail changes), client TypeScript passed. Next check on physical screens with the restaurant printer and backup folder. Unreleased.
 
 Newest first. Move older entries to the archive.
+
+- 2026-12-23 — Updates from Gestão download only the files that changed, and Primos stays open until the new version is ready (owner request). Between the installed 0.7.6 and 0.8.0, 1,741 of 34,836 files changed: about 6 MB instead of the 180 MB setup. In the owner's update to 0.8.0, copying files took about 70 of some 95 seconds with Primos closed; now only the database copy and the start need it closed. A file that does not match, or a failed piece, falls back to the whole setup. The setup file also copies before it stops Primos. No migration. Unreleased. The update that first brings this still downloads the whole setup, but already closes Primos for less time. Not checked: the real services, setup and uninstall (`installer.ps1` and `updates.ps1` need an administrator).
 
 - 2026-12-22 — The update itself turns on Crédito and Débito and turns off Cartão. The **Separar agora** button is gone (owner request).
 - 2026-12-22 — Payment methods, machines, accounts, fees, split payments, deposit checking, Fiado and Cortesia, all edited in **Gestão → Pagamentos** (owner request). The three fixed methods became rows with the same IDs. Fixed on the way: the expected cash of an open shift was only hidden on screen and still reached staff who count blind.

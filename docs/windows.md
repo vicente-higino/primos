@@ -22,7 +22,7 @@ After building, these check the package in temporary folders, without an adminis
 
 `npm run installer` builds the package and `app/data/package/Primos-Setup-<version>.exe`. The build PC needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). Raise `version` in `app/package.json` (and its lock file) for each release.
 
-- **Install or update:** run the setup file and approve the Windows prompt. The file is not signed, so Windows may warn about an unknown publisher. Setup stops Primos, adds the new version beside the old one, starts it and waits for it to answer. It refuses to replace a newer version. Orders and settings are kept.
+- **Install or update:** run the setup file and approve the Windows prompt. The file is not signed, so Windows may warn about an unknown publisher. Setup adds the new version beside the old one while Primos stays open, then stops Primos, starts the new version and waits for it to answer. Installing the same version again keeps Primos stopped while the files are copied. It refuses to replace a newer version. Orders and settings are kept.
 - **Service:** Primos starts with Windows, before anyone signs in, and restarts after a failure. It is the `Primos` entry in Windows Services and runs under its own limited account. Printers must be installed for the whole computer. A network printer added for a single Windows user is not visible to it.
 - **Icon beside the clock:** appears for every Windows user who signs in, red while Primos answers and gray otherwise. Tap it to open, restart, stop or start Primos. **Abrir Primos** and the shortcuts open the HTTPS address when one is set and its name can be found, otherwise the local address. Restarting, stopping and starting ask for a Windows administrator and are refused during an update. A stopped Primos starts again with Windows. **Ocultar este ícone** lasts until the next sign-in and does not stop Primos. Windows may keep the icon behind the **^** arrow; drag it out to keep it visible. After an update from Gestão, a running icon moves to the new version by itself. The first update from a version without it shows it at the next sign-in.
 - **Logs:** `%ProgramData%\Primos\logs\primos.log` (five older files of 5 MB) and one PostgreSQL log per weekday in `pg17\log`. Opening the folder needs an administrator.
@@ -71,8 +71,9 @@ In the current copy, open **Gestão → Dados**, save a copy and download it. In
 
 ## Updates
 
-On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gestão → Dados** on the server PC and chooses **Procurar atualizações**. Choose it again to look for a newer one. **Atualizar** downloads the version, closes Primos on every screen for a few minutes and opens it again. Nothing installs by itself, and nothing about the restaurant is sent.
+On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gestão → Dados** on the server PC and chooses **Procurar atualizações**. Choose it again to look for a newer one. **Atualizar** downloads and prepares the version while Primos stays open, then closes Primos on every screen for a minute or two and opens it again. Nothing installs by itself, and nothing about the restaurant is sent.
 
+- Only the files that changed are downloaded. The helper takes the others from the installed version and checks every file against the signed list. If that is not possible, Primos downloads the whole setup instead. This starts with the first update made by a version that includes it: the one installed before still downloads the whole setup.
 - A copy of the database is made with Primos stopped. If the new version does not answer, the previous version and that copy return by themselves, and Dados shows what happened. Running a setup file by hand has the same protection.
 - If the PC loses power during an update, Primos settles it at the next start: it finishes the update if the new version answers, otherwise the previous version returns with its data. Dados shows which. The steps are kept in `Program Files\Primos\update-steps.txt` while an update runs. If the new version had been in use and then did not open, its database stays in the data folder as `pg17.….failed`. This protection starts with the first version that includes it.
 - The previous version stays in `Program Files\Primos\versions`. Older ones are removed.
@@ -85,7 +86,7 @@ On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gest�
 2. Save the contents of `release-key.pem` as the repository secret `RELEASE_KEY`.
 3. Zip the files inside `app/data/maps` as `maps.zip` and publish it in a release tagged `maps`, not marked as latest.
 
-For each version, raise `version` in `app/package.json` and its lock file, commit, then push an annotated tag such as `v0.3.0`. Its message becomes the notes shown in Gestão. [The workflow](../.github/workflows/release.yml) builds, tests, signs and publishes.
+For each version, raise `version` in `app/package.json` and its lock file, commit, then push an annotated tag such as `v0.3.0`. Its message becomes the notes shown in Gestão. [The workflow](../.github/workflows/release.yml) builds, tests, signs and publishes. `npm run installer` also makes `Primos-Files-<version>.bin`, every file compressed on its own, and `.idx`, their list. Publish both with the setup: without them, installed copies download the whole setup.
 
 `tests/updates.ps1` rehearses good, damaged, tampered, broken and interrupted updates on a `PrimosTeste` copy. After `npm run package`, `node tests/updates-prepare.ts` builds the test setups with a key of their own and prints the commands for this and `tests/installer.ps1`.
 

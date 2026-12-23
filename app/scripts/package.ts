@@ -1,11 +1,13 @@
 // Builds the self-contained Windows folder in data/package/<version>. Usage: npm run package
-// With --installer (npm run installer) it also builds data/package/Primos-Setup-<version>.exe with Inno Setup 6.
+// With --installer (npm run installer) it also builds data/package/Primos-Setup-<version>.exe with Inno Setup 6, and
+// Primos-Files-<version>.bin and .idx, from which installed copies download only what changed.
 // It carries this computer's Node.js and the PostgreSQL 17 found on PATH, so the restaurant PC needs neither.
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { appDirectory, version } from "../server/paths.ts"
+import { packFiles } from "./pack.ts"
 
 const run = (program: string, args: string[], cwd = appDirectory) => execFileSync(program, args, { cwd, encoding: "utf8", windowsHide: true }).trim()
 const postgres = run("pg_config", ["--bindir"]).replace(/[\\/]bin$/i, "")
@@ -94,6 +96,7 @@ if (process.argv.includes("--installer")) {
   const places = [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, join(process.env.LOCALAPPDATA ?? "", "Programs")]
   const compiler = places.map(place => join(place ?? "", "Inno Setup 6", "ISCC.exe")).find(existsSync)
   if (!compiler) throw new Error("Instale o Inno Setup 6 para gerar o instalador.")
+  await packFiles(target, join(dirname(target), `Primos-Files-${version}`))
   run(compiler, ["/Qp", "/DVersion=" + version, "/DSource=" + target, "/O" + dirname(target), join(appDirectory, "installer", "primos.iss")])
   console.log("Instalador pronto: " + join(dirname(target), `Primos-Setup-${version}.exe`))
 }

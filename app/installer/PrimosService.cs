@@ -5,16 +5,19 @@
 //        PrimosService.exe setup-stop|setup-start <service name>   (around the copying of files)
 //        PrimosService.exe verify <folder with latest.json, latest.sig and the setup file>
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Primos")]
@@ -44,7 +47,7 @@ class PrimosService : ServiceBase
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), name);
         try
         {
-            if (verb == "verify") { Console.WriteLine(Release.Verify(args[1]).Version); return 0; }
+            if (verb == "verify") { Console.WriteLine(Release.Verify(args[1], false).Version); return 0; }
             if (verb == "close-tray") { CloseTrays(args[1]); return 0; }
             if (!Regex.IsMatch(name, @"^\w+$")) throw new Exception("Nome de serviço inválido.");
             switch (verb)
@@ -185,9 +188,16 @@ class PrimosService : ServiceBase
         public virtual void Start(string name) { StartService(name); }
         public virtual void Stop(string name) { StopService(name); }
         public virtual bool Stopped(string name) { return Find(name).Status == ServiceControllerStatus.Stopped; }
-        /// <summary>Setup already recorded the new version. The earlier one must stay installable over it.</summary>
+        /// <summary>
+        /// The version in Windows' list of programs, which decides what can be installed over it, and the icon that starts with
+        /// Windows. A setup records its own version before trying it. An update of only the changed files has no setup.
+        /// </summary>
         public virtual void List(string name, string version)
         {
+            string tray = Path.Combine(Root, "versions", version, "PrimosTray.exe");
+            if (File.Exists(tray))
+                using (var key = Registry.LocalMachine.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+                    key.SetValue(name, "\"" + tray + "\" " + name);
             using (var key = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + name + "-restaurante_is1", true))
                 if (key != null) key.SetValue("DisplayVersion", version);
         }
@@ -329,6 +339,7 @@ class PrimosService : ServiceBase
                     GoBack(name, home, journal, false);
                     throw new Exception("A versão " + Path.GetFileName(Folder) + " não iniciou. A versão " + Path.GetFileName(previous) + " voltou com os dados de antes. " + error.Message);
                 }
+                machine.List(name, Path.GetFileName(Folder));
                 journal.Finish(Root);
                 DeleteFolder(Saved);
             }
@@ -392,6 +403,7 @@ class PrimosService : ServiceBase
             {
                 // PostgreSQL may have to repair its files first, so this waits longer than a normal install.
                 StartAndWait(name, home, Path.GetFileName(current), 35);
+                machine.List(name, Path.GetFileName(current));
                 journal.Finish(Root);
                 DeleteFolder(Saved);
                 WriteShortcut(home);
@@ -556,7 +568,8 @@ class PrimosService : ServiceBase
             return match.Groups[1].Value;
         }
 
-        public static Release Verify(string folder)
+        /// <summary>Checks the setup, or with changes the list of files in its place.</summary>
+        public static Release Verify(string folder, bool changes)
         {
             string keyFile = Path.Combine(Folder, "release-key.xml");
             if (!System.IO.File.Exists(keyFile)) throw new Exception("Este Primos não tem a chave de atualizações.");
@@ -571,11 +584,89 @@ class PrimosService : ServiceBase
             string json = Encoding.UTF8.GetString(manifest);
             var release = new Release { Version = Field(json, "version"), File = Field(json, "file") };
             if (!Regex.IsMatch(release.Version, @"^\d+\.\d+\.\d+$") || !Regex.IsMatch(release.File, @"^\w+-Setup-[\d.]+\.exe$")) throw new Exception("Versão publicada inválida.");
-            using (var stream = System.IO.File.OpenRead(Path.Combine(folder, release.File)))
-            using (var hash = SHA256.Create())
-                if (BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant() != Field(json, "sha256")) throw new Exception("O arquivo baixado não confere.");
+            if (Sum(Path.Combine(folder, changes ? ListName : release.File)) != Field(json, changes ? "indexSha256" : "sha256")) throw new Exception("O arquivo baixado não confere.");
             return release;
         }
+    }
+
+    // ---- Updates of only the changed files ----
+
+    /// <summary>In each version folder: every file of that version. Written by scripts/pack.ts.</summary>
+    const string ListName = "files.txt";
+
+    static string Sum(string file)
+    {
+        using (var stream = File.OpenRead(file))
+        using (var hash = new SHA256Cng())
+            return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+    }
+
+    /// <summary>Path, SHA-256 and size of each file.</summary>
+    static List<Tuple<string, string, long>> ReadList(string folder)
+    {
+        var files = new List<Tuple<string, string, long>>();
+        foreach (string line in File.ReadAllLines(Path.Combine(folder, ListName)))
+        {
+            var match = Regex.Match(line, @"^([0-9a-f]{64}) (\d+) \d+ \d+ ([^:\\]+)$");
+            if (!match.Success || Regex.IsMatch(match.Groups[3].Value, @"(^|/)(\.\.?)?(/|$)")) throw new Exception("Lista de arquivos inválida.");
+            files.Add(Tuple.Create(match.Groups[3].Value.Replace('/', '\\'), match.Groups[1].Value, long.Parse(match.Groups[2].Value)));
+        }
+        return files;
+    }
+
+    /// <summary>
+    /// Puts the new version together from the downloaded files and those of this version, while Primos stays open. Every file is
+    /// checked against the signed list: a downloaded one after it was copied, since the Primos account can write to the original.
+    /// Returns the new version's folder.
+    /// </summary>
+    internal static string Assemble(string source, string work)
+    {
+        File.Copy(Path.Combine(source, ListName), Path.Combine(work, ListName));
+        var release = Release.Verify(work, true);
+        NewerOnly(release);
+        var own = new Dictionary<string, string>();
+        foreach (var file in ReadList(Folder)) own[file.Item2] = Path.Combine(Folder, file.Item1);
+        string fresh = Path.Combine(work, "version"), target = Path.Combine(Root, "versions", release.Version);
+        // Part of the processor stays free for the restaurant, which is still working.
+        var few = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(4, Environment.ProcessorCount / 2)) };
+        try
+        {
+            Parallel.ForEach(ReadList(work), few, file =>
+            {
+                string from, to = Path.Combine(fresh, file.Item1);
+                bool installed = own.TryGetValue(file.Item2, out from);
+                if (!installed) from = Path.Combine(source, "files", file.Item2);
+                if (new FileInfo(from).Length != file.Item3) throw new Exception("Um arquivo não confere: " + file.Item1);
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                if (installed) Share(from, to); else File.Copy(from, to);
+                if (Sum(to) != file.Item2) throw new Exception("Um arquivo não confere: " + file.Item1);
+            });
+        }
+        catch (AggregateException error) { throw new Exception(error.InnerException.Message); }
+        File.Copy(Path.Combine(work, ListName), Path.Combine(fresh, ListName));
+        // Left by an earlier try that did not start. In one move, so a version folder is never half filled.
+        CloseTrays(target);
+        DeleteFolder(target);
+        Directory.Move(fresh, target);
+        return target;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateHardLink(string link, string file, IntPtr reserved);
+
+    /// <summary>
+    /// The same file in both versions, which nothing writes to. Besides the copying, this spares the antivirus from reading
+    /// thousands of files again when the new version first opens them. Windows does not remove a program in use by any of its
+    /// names, so those are copied, or an older version could not be deleted.
+    /// </summary>
+    static void Share(string from, string to)
+    {
+        if (Regex.IsMatch(from, @"\.(exe|dll|node)$", RegexOptions.IgnoreCase) || !CreateHardLink(to, from, IntPtr.Zero)) File.Copy(from, to);
+    }
+
+    static void NewerOnly(Release release)
+    {
+        if (new Version(release.Version) <= new Version(Path.GetFileName(Folder))) throw new Exception("A versão " + release.Version + " não é mais nova.");
     }
 
     class UpdaterService : ServiceBase
@@ -624,11 +715,22 @@ class PrimosService : ServiceBase
                 DeleteFolder(work);
                 Directory.CreateDirectory(work);
                 foreach (string file in new[] { "latest.json", "latest.sig" }) File.Copy(Path.Combine(source, file), Path.Combine(work, file));
-                foreach (string file in Directory.GetFiles(source, name + "-Setup-*.exe")) File.Copy(file, Path.Combine(work, Path.GetFileName(file)));
-                var release = Release.Verify(work);
-                offered = release.Version;
-                if (new Version(offered) <= new Version(current)) throw new Exception("A versão " + offered + " não é mais nova.");
-                int code = Start(Path.Combine(work, release.File), "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART").Item1;
+                int code;
+                if (File.Exists(Path.Combine(source, ListName)))
+                {
+                    string folder = Assemble(source, work);
+                    offered = Path.GetFileName(folder);
+                    // The new version switches to itself, as it does when a setup runs it.
+                    code = Start(Path.Combine(folder, "PrimosService.exe"), "install " + name + " \"" + home + "\"").Item1 == 0 ? 0 : 10;
+                }
+                else
+                {
+                    foreach (string file in Directory.GetFiles(source, name + "-Setup-*.exe")) File.Copy(file, Path.Combine(work, Path.GetFileName(file)));
+                    var release = Release.Verify(work, false);
+                    offered = release.Version;
+                    NewerOnly(release);
+                    code = Start(Path.Combine(work, release.File), "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART").Item1;
+                }
                 if (Resume()) return; // The setup itself was ended halfway.
                 if (code != 0)
                 {

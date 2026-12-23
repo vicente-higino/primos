@@ -7,6 +7,7 @@ import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirS
 import { createServer } from "node:http"
 import { join } from "node:path"
 import { promisify } from "node:util"
+import { packFiles } from "../scripts/pack.ts"
 import { appDirectory, version } from "../server/paths.ts"
 
 const run = promisify(execFile)
@@ -49,6 +50,7 @@ await Promise.all(["0.3.0", "0.3.1", "0.3.2"].map(async each => {
   if (each === "0.3.2") writeFileSync(join(app, "server", "service.ts"), "process.exit(1)")
   const output = join(target, each)
   mkdirSync(output)
+  await packFiles(folder, join(output, "PrimosTeste-Files-" + each), 1)
   await run(compiler, ["/Q", "/DName=PrimosTeste", "/DPack=none", "/DVersion=" + each, "/DSource=" + folder, "/O" + output, join(appDirectory, "installer", "primos.iss")])
   await run(process.execPath, [join(appDirectory, "scripts", "release.ts"), join(output, `PrimosTeste-Setup-${each}.exe`)],
     { env: { ...process.env, RELEASE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }) as string, PRIMOS_RELEASE_KEY: keyFile } })
@@ -58,7 +60,9 @@ await Promise.all(["0.3.0", "0.3.1", "0.3.2"].map(async each => {
 createServer((request, response) => {
   const name = (request.url ?? "").slice(1)
   if (!readdirSync(www).includes(name)) return void response.writeHead(404).end()
-  createReadStream(join(www, name)).on("error", () => response.destroy()).pipe(response)
+  const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range ?? "")
+  if (range) response.writeHead(206)
+  createReadStream(join(www, name), range ? { start: Number(range[1]), end: Number(range[2]) } : {}).on("error", () => response.destroy()).pipe(response)
 }).listen(port, "127.0.0.1", () => {
   const tests = join(appDirectory, "tests"), setup = (each: string) => join(target, each, `PrimosTeste-Setup-${each}.exe`)
   const start = "powershell -ExecutionPolicy Bypass -File "

@@ -7,12 +7,15 @@ import { Readable, Transform } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import type { ReadableStream } from "node:stream/web"
 import { promisify } from "node:util"
+import { brotliDecompress } from "node:zlib"
 import { z } from "zod"
 import { newer, type UpdateResult, type UpdateView } from "../src/updates.ts"
 import { appDirectory, dataDirectory, version } from "./paths.ts"
+import { downloadPieces, listName, missingPieces, piecesSize, readList, type Piece } from "./updateFiles.ts"
 
 /*
- * Updates published as GitHub release files: latest.json, its signature latest.sig and the setup program.
+ * Updates published as GitHub release files: latest.json, its signature latest.sig, the setup program and, for updates that
+ * download only what changed, a list of files and the files themselves. Whatever goes wrong with those, the setup is next.
  * This process only downloads. The helper service (installer/PrimosService.cs) checks the signature again on its own
  * copy, installs with the system account and returns to the previous version if the new one does not answer.
  * Nothing about the restaurant is sent.
@@ -27,6 +30,7 @@ export class UpdateError extends Error {}
 const releaseShape = z.object({
   version: z.string().regex(/^\d+\.\d+\.\d+$/), file: z.string().regex(/^\w+-Setup-[\d.]+\.exe$/),
   size: z.number().int().positive().max(sizeLimit), sha256: z.string().regex(/^[0-9a-f]{64}$/), notes: z.string().max(5000),
+  changes: z.object({ index: z.string().regex(/^\w+-Files-[\d.]+\.idx$/), pack: z.string().regex(/^\w+-Files-[\d.]+\.bin$/), indexSha256: z.string().regex(/^[0-9a-f]{64}$/) }).optional(),
 })
 export type Release = z.infer<typeof releaseShape>
 const resultShape = z.object({ from: z.string(), to: z.string(), at: z.string(), problem: z.string() })
@@ -45,18 +49,31 @@ export function openRelease(manifest: Buffer, signature: string, key: KeyObject)
 }
 
 const key = readReleaseKey(join(appDirectory, "..", "release-key.xml"))
-let found: { release: Release; manifest: Buffer; signature: string } | undefined
+type Changes = { list: Buffer; pieces: Piece[]; size: number }
+let found: { release: Release; manifest: Buffer; signature: string; changes?: Changes } | undefined
 let checkedAt: number | undefined
 let phase: UpdateView["phase"] = "idle"
 let percent = 0
 let problem = ""
 
-async function small(name: string) {
+async function small(name: string, limit = 20_000) {
   const response = await fetch(source + name, { signal: AbortSignal.timeout(15_000), cache: "no-store" })
   if (!response.ok) throw new Error(name + " " + response.status)
   const bytes = Buffer.from(await response.arrayBuffer())
-  if (bytes.length > 20_000) throw new Error(name + " is too large")
+  if (bytes.length > limit) throw new Error(name + " is too large")
   return bytes
+}
+
+/** What this copy would have to download, or nothing when only the setup will do. */
+async function findChanges({ changes, size, version: offered }: Release): Promise<Changes | undefined> {
+  const installed = join(appDirectory, "..", listName)
+  if (!changes || !newer(offered, version) || !existsSync(installed)) return
+  try {
+    const list = await promisify(brotliDecompress)(await small(changes.index, 10_000_000), { maxOutputLength: 50_000_000 })
+    if (createHash("sha256").update(list).digest("hex") !== changes.indexSha256) throw new Error("the file list does not match")
+    const pieces = missingPieces(readList(list.toString("utf8")), readList(readFileSync(installed, "utf8")))
+    if (piecesSize(pieces) < size) return { list, pieces, size: piecesSize(pieces) }
+  } catch (error) { console.error("Update by changed files is not available:", error instanceof Error ? error.message : error) }
 }
 
 export async function checkUpdates() {
@@ -64,7 +81,8 @@ export async function checkUpdates() {
   if (phase !== "idle") return
   try {
     const [manifest, signature] = await Promise.all([small("latest.json"), small("latest.sig")])
-    found = { release: openRelease(manifest, signature.toString("utf8"), key), manifest, signature: signature.toString("utf8") }
+    const release = openRelease(manifest, signature.toString("utf8"), key)
+    found = { release, manifest, signature: signature.toString("utf8"), changes: await findChanges(release) }
     checkedAt = Date.now()
   } catch (error) {
     if (error instanceof UpdateError) throw error
@@ -83,13 +101,24 @@ export function updateView(local: boolean): UpdateView {
   return {
     version, ready: local && !!service && !!key, phase, percent, problem, last: lastResult(),
     checkedAt: checkedAt ? new Date(checkedAt).toISOString() : null,
-    available: release && newer(release.version, version) ? { version: release.version, notes: release.notes, size: release.size } : null,
+    available: release && newer(release.version, version) ? { version: release.version, notes: release.notes, size: found?.changes?.size ?? release.size } : null,
   }
 }
 
-async function install({ release, manifest, signature }: NonNullable<typeof found>) {
+async function emptyFolder() {
   await rm(folder, { recursive: true, force: true })
   await mkdir(folder, { recursive: true })
+}
+
+async function downloadChanges(release: Release, { list, pieces, size }: Changes) {
+  await emptyFolder()
+  let received = 0
+  await downloadPieces(source + release.changes!.pack, pieces, join(folder, "files"), bytes => { percent = Math.min(100, Math.floor((received += bytes) / size * 100)) })
+  await writeFile(join(folder, listName), list)
+}
+
+async function downloadSetup(release: Release) {
+  await emptyFolder()
   const response = await fetch(source + release.file, { signal: AbortSignal.timeout(60 * 60_000) })
   if (!response.ok || !response.body) throw new Error("setup " + response.status)
   const hash = createHash("sha256")
@@ -105,11 +134,35 @@ async function install({ release, manifest, signature }: NonNullable<typeof foun
   }), createWriteStream(target + ".part", { flush: true }))
   if (hash.digest("hex") !== release.sha256) throw new UpdateError("O arquivo baixado não confere. Tente novamente.")
   await rename(target + ".part", target)
+}
+
+/** Hands the download to the helper. Returns only when it refused or could not finish, with the reason it gave. */
+async function install({ manifest, signature }: NonNullable<typeof found>) {
+  const before = lastResult()?.at
   await writeFile(join(folder, "latest.json"), manifest)
   await writeFile(join(folder, "latest.sig"), signature)
   phase = "installing"
-  // From here the helper stops this server, so a normal update never returns to this line's caller.
+  // The helper stops this server, so a normal update never gets past the wait below.
   await promisify(execFile)(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "sc.exe"), ["start", service + "Updater"], { windowsHide: true })
+  for (const limit = Date.now() + 15 * 60_000; Date.now() < limit && lastResult()?.at === before;) await new Promise(done => setTimeout(done, 1000).unref())
+  return lastResult()?.at === before ? null : lastResult()!.problem
+}
+
+async function update(offered: NonNullable<typeof found>) {
+  if (offered.changes) {
+    const ready = await downloadChanges(offered.release, offered.changes).then(() => true, error => {
+      console.error("Downloading only the changes failed:", error instanceof Error ? error.message : error)
+      return false
+    })
+    // No answer means the helper may still be working. A refusal, such as an installed file that was changed, leaves the setup.
+    const refused = ready && await install(offered)
+    if (refused === null) return null
+    if (refused) console.error("Installing only the changes failed:", refused)
+    phase = "downloading"
+    percent = 0
+  }
+  await downloadSetup(offered.release)
+  return install(offered)
 }
 
 /** Starts the download and returns at once. The view reports its progress. */
@@ -120,12 +173,7 @@ export function startUpdate(wanted: string) {
   phase = "downloading"
   percent = 0
   problem = ""
-  const before = lastResult()?.at
-  void install(found).then(async () => {
-    // Still here means the helper refused or could not finish. It says why in its result.
-    for (const limit = Date.now() + 15 * 60_000; Date.now() < limit && lastResult()?.at === before;) await new Promise(done => setTimeout(done, 1000).unref())
-    problem = lastResult()?.at === before ? "A atualização não terminou." : lastResult()!.problem
-  }).catch(async error => {
+  void update(found).then(reason => { problem = reason ?? "A atualização não terminou." }).catch(async error => {
     console.error("Update failed:", error instanceof Error ? error.message : error)
     problem = error instanceof UpdateError ? error.message : phase === "installing" ? "Não foi possível iniciar a instalação." : "O download falhou. Confira a internet e tente novamente."
   }).finally(async () => {

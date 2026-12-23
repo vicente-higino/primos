@@ -50,10 +50,9 @@ Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\versions\{#Version}\PrimosTray.exe"; Parameters: "{#Name}"; Flags: nowait skipifsilent runasoriginaluser
 Filename: "{app}\Primos.url"; Description: "Abrir o Primos"; Flags: postinstall shellexec nowait skipifsilent runasoriginaluser; Check: Ready
 
-[UninstallRun]
-Filename: "{app}\versions\{#Version}\PrimosService.exe"; Parameters: "uninstall {#Name}"; Flags: runhidden; RunOnceId: "service"
-
+; The versions installed by an update from inside Primos are not in the setup's own list.
 [UninstallDelete]
+Type: filesandordirs; Name: "{app}\versions"
 Type: files; Name: "{app}\Primos.url"
 Type: files; Name: "{app}\update-result.json"
 Type: files; Name: "{app}\update-steps.txt"
@@ -89,6 +88,8 @@ var
 begin
   Result := '';
   ExtractTemporaryFile('PrimosService.exe');
+  // A new version goes to a folder of its own, so Primos stays open while the files are copied. The install step closes it.
+  if not DirExists(ExpandConstant('{app}\versions\{#Version}')) then Exit;
   if not Exec(ExpandConstant('{tmp}\PrimosService.exe'), 'setup-stop {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     Result := 'Não foi possível parar o Primos. Reinicie o computador e tente de novo.'
   else begin
@@ -125,7 +126,16 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Command: String;
+  Code: Integer;
 begin
+  // By the version in use, which may be newer than the one this setup installed.
+  if (CurUninstallStep = usUninstall) and RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Services\{#Name}', 'ImagePath', Command) then
+  begin
+    Delete(Command, 1, 1);
+    Exec(Copy(Command, 1, Pos('"', Command) - 1), 'uninstall {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
   if CurUninstallStep = usPostUninstall then
     SuppressibleMsgBox('Pedidos, cópias e configurações continuam em ' + ExpandConstant('{commonappdata}\{#Name}') + '.', mbInformation, MB_OK, IDOK);
 end;

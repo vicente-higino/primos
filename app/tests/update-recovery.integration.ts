@@ -4,14 +4,17 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process"
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import test, { after, before, describe } from "node:test"
+import { brotliDecompressSync } from "node:zlib"
 import pg from "pg"
+import { packFiles } from "../scripts/pack.ts"
 import { appDirectory, version } from "../server/paths.ts"
+import { downloadPieces, listName, missingPieces, piecesSize, readList } from "../server/updateFiles.ts"
 
 const folder = join(appDirectory, "data", "package", version)
 const windows = process.env.SystemRoot ?? "C:\\Windows"
@@ -128,10 +131,31 @@ class Computer {
     this.server?.close()
   }
 }
+/** GitHub's part: whole files, and pieces of the large one. */
+async function publish(files: () => Record<string, Buffer | string>, asked: string[] = []) {
+  const site = createServer((request, response) => {
+    const name = request.url!.slice(1), found = files()[name], range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range ?? "")
+    asked.push(name)
+    if (found === undefined) return void response.writeHead(404).end()
+    if (!range) return void response.end(found)
+    response.writeHead(206).end(Buffer.from(found).subarray(Number(range[1]), Number(range[2]) + 1))
+  })
+  await new Promise<void>(done => site.listen(0, "127.0.0.1", done))
+  return { url: `http://127.0.0.1:${(site.address() as AddressInfo).port}/`, close: () => { site.closeAllConnections(); site.close() } }
+}
+/** The release of the good version, for a copy that has the old one. */
+function changedFiles() {
+  const base = join(root, "comum", name + "-Files-" + good)
+  const index = readFileSync(base + ".idx"), pack = readFileSync(base + ".bin"), list = brotliDecompressSync(index)
+  const changes = { index: basename(base) + ".idx", pack: basename(base) + ".bin", indexSha256: createHash("sha256").update(list).digest("hex") }
+  const files = release(good, keys[0], { changes })
+  const pieces = missingPieces(readList(list.toString()), readList(readFileSync(join(root, "comum", old, listName), "utf8")))
+  return { ...files, changes, index, pack, list, pieces }
+}
 /** A published release whose "setup program" is random bytes, so nothing here can be installed. */
-function release(offered: string, key = keys[0]) {
+function release(offered: string, key = keys[0], more = {}) {
   const file = `${name}-Setup-${offered}.exe`, setup = randomBytes(300_000)
-  const manifest = Buffer.from(JSON.stringify({ version: offered, file, size: setup.length, sha256: createHash("sha256").update(setup).digest("hex"), notes: "" }))
+  const manifest = Buffer.from(JSON.stringify({ version: offered, file, size: setup.length, sha256: createHash("sha256").update(setup).digest("hex"), notes: "", ...more }))
   return { file, setup, manifest, signature: sign("sha256", manifest, key.privateKey).toString("base64") }
 }
 let numbers = 0
@@ -160,6 +184,7 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
       }
       if (each === broken) writeFileSync(join(app, "server", "service.ts"), "process.exit(1)")
     }
+    await Promise.all([old, good].map(each => packFiles(join(root, "comum", each), join(root, "comum", name + "-Files-" + each), 1)))
     // The restaurant's data, made by the old version with its own ports so other tests can run at the same time.
     const home = join(root, "modelo")
     mkdirSync(home)
@@ -326,6 +351,103 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
       assert.deepEqual([refused.status, /assinatura/.test(refused.error)], [409, true])
       assert.equal(await pc.health(), old)
     } finally { site.closeAllConnections(); site.close() }
+  })
+
+  test("only the changed files: Primos stays open until the new version is complete, then changes to it", async test => {
+    const pc = await computer(), files = changedFiles(), download = join(pc.home, "updates"), target = pc.version(good)
+    assert.ok(files.pieces.length > 0 && piecesSize(files.pieces) < 1_000_000, `${piecesSize(files.pieces)} bytes to download`)
+    for (const file of [listName, "release-key.xml"]) cpSync(join(root, "comum", old, file), join(pc.version(old), file))
+    // Left by a try that did not start.
+    rmSync(target, { recursive: true })
+    mkdirSync(target)
+    writeFileSync(join(target, "left.txt"), "")
+    pc.start()
+    for (let i = 0; i < 300 && await pc.health() !== old; i++) await wait(100)
+
+    const site = await publish(() => ({ [files.changes.pack]: files.pack }))
+    try { await downloadPieces(site.url + files.changes.pack, files.pieces, join(download, "files"), () => {}) } finally { site.close() }
+    const downloaded = readdirSync(join(download, "files"))
+    assert.ok(downloaded.length < 20, downloaded.length + " files")
+    writeFileSync(join(download, "latest.json"), files.manifest)
+    writeFileSync(join(download, "latest.sig"), files.signature)
+    writeFileSync(join(download, listName), files.list)
+    const work = join(pc.place, "update")
+    const assemble = () => {
+      rmSync(work, { recursive: true, force: true })
+      mkdirSync(work)
+      // The helper copies these two before anything else.
+      for (const file of ["latest.json", "latest.sig"]) cpSync(join(download, file), join(work, file))
+      return spawn(join(pc.version(old), "UpdateRecovery.exe"), ["assemble", download, work], { env: { ...environment(), PRIMOS_TEST_WINDOWS: "http://127.0.0.1:1/" }, windowsHide: true })
+    }
+    const finished = async (child = assemble()) => {
+      let output = ""
+      child.stdout.setEncoding("utf8").on("data", text => { output += text })
+      const code = await new Promise<number | null>(done => child.once("close", done))
+      return { code, output: output.trim() }
+    }
+    const refused = async (reason: RegExp, change: () => void, undo: () => void) => {
+      change()
+      const { code, output } = await finished()
+      undo()
+      assert.equal(code, 1)
+      assert.match(output, reason)
+      assert.deepEqual(readdirSync(target), ["left.txt"], "nothing took the place of a version")
+    }
+    const list = join(download, listName)
+    await refused(/não confere/, () => writeFileSync(list, files.list.toString().replace("app/package.json", "app/package2.json")), () => writeFileSync(list, files.list))
+    await refused(/Assinatura/, () => writeFileSync(join(download, "latest.sig"), release(good, keys[1]).signature), () => writeFileSync(join(download, "latest.sig"), files.signature))
+    // The smallest one is copied early enough for the check to matter, whatever its place in the list.
+    const one = join(download, "files", downloaded[0]), whole = readFileSync(one), other = Buffer.from(whole)
+    other[0] ^= 1
+    await refused(/arquivo não confere/, () => writeFileSync(one, other), () => writeFileSync(one, whole))
+
+    // The power fails while the files are copied. The next try starts over.
+    const cut = assemble()
+    while (!existsSync(join(work, "version", "app"))) await wait(20)
+    cut.kill()
+    await new Promise(done => cut.once("close", done))
+    assert.deepEqual(readdirSync(target), ["left.txt"])
+
+    const began = Date.now()
+    assert.deepEqual(await finished(), { code: 0, output: target })
+    test.diagnostic(`${readList(files.list.toString()).length} files put together in ${Date.now() - began} ms`)
+    assert.equal(await pc.health(), old, "still open")
+    assert.ok(statSync(join(target, "app", "package-lock.json")).nlink > 1, "unchanged files are shared")
+    assert.equal(statSync(join(target, "node", "node.exe")).nlink, 1, "programs in use would keep an older version from being deleted")
+    const listed = readList(files.list.toString())
+    for (const file of listed) assert.equal(statSync(join(target, file.path)).size, file.size)
+    assert.equal(readdirSync(target, { recursive: true, withFileTypes: true }).filter(item => item.isFile()).length, listed.length + 1, "the listed files, the list and nothing else")
+    const { code, output } = await pc.run(good, "install")
+    assert.equal(code, 0, output)
+    await pc.settled(good)
+  })
+
+  test("the server downloads only the changed files, and the whole setup when that fails", async () => {
+    const pc = await computer(), files = changedFiles(), asked: string[] = []
+    let pack = files.pack
+    const site = await publish(() => ({ "latest.json": files.manifest, "latest.sig": files.signature, [files.changes.index]: files.index, [files.changes.pack]: pack, [files.file]: files.setup }), asked)
+    pc.extra = { PRIMOS_SERVICE: "PrimosTesteSemServico", PRIMOS_UPDATE_URL: site.url }
+    try {
+      pc.start()
+      for (let i = 0; i < 300 && await pc.health() !== old; i++) await wait(100)
+      const login = await (await fetch(pc.address + "/api/session", { method: "POST", body: JSON.stringify({ login: "ana", secret: "senha de teste" }) })).json()
+      const headers = { authorization: "Bearer " + login.deviceToken, "x-staff-session": login.token }
+      const call = async (path: string, body?: object) => (await fetch(pc.address + "/api/data/update" + path, { method: path || body ? "POST" : "GET", headers, body: body && JSON.stringify(body) })).json()
+      const attempt = async () => {
+        asked.length = 0
+        await call("", { version: good })
+        for (let i = 0; i < 200 && (await call("")).phase !== "idle"; i++) await wait(100)
+        return (await call("")).problem
+      }
+      // The setup here is smaller than any real one, so the changes must be smaller still.
+      assert.equal((await call("/check")).available.size, piecesSize(files.pieces))
+      assert.match(await attempt(), /iniciar a instalação/)
+      assert.ok(asked.length > 0 && asked.every(item => item === files.changes.pack), asked.join())
+      pack = Buffer.alloc(pack.length)
+      assert.match(await attempt(), /iniciar a instalação/)
+      assert.equal(asked.at(-1), files.file)
+      assert.equal(await pc.health(), old)
+    } finally { site.close() }
   })
 
   test("a database left open by a crash is closed before its files are copied", async () => {

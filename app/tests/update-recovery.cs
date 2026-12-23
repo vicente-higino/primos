@@ -1,6 +1,7 @@
 // Runs the installer's own steps without an administrator, for tests/update-recovery.integration.ts, which plays the part of
 // Windows Services over HTTP. Compiled together with installer/PrimosService.cs.
 // Usage: UpdateRecovery.exe install|recover <service name> <data folder>
+//        UpdateRecovery.exe assemble <download folder> <work folder>
 using System;
 using System.Net;
 
@@ -32,6 +33,7 @@ class UpdateRecovery : PrimosService.Machine
         PrimosService.machine = new UpdateRecovery();
         try
         {
+            if (args[0] == "assemble") { Console.WriteLine(PrimosService.Assemble(args[1], args[2])); return 0; }
             if (args[0] == "install") { PrimosService.Install(args[1], args[2]); return 0; }
             using (var journal = PrimosService.Journal.Resume(PrimosService.Root))
             {

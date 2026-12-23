@@ -74,7 +74,7 @@ export default function UpdatePanel({ locked }: { locked: boolean }) {
     {review && available && <Modal aria-labelledby="update-primos" onCancel={() => setReview(false)}>
       <div className={reviewContent}>
         <Typography variant="h2" id="update-primos">Atualizar para {available.version}?</Typography>
-        <Notice severity="warning">O Primos fecha em todas as telas por alguns minutos.</Notice>
+        <Notice severity="warning">O Primos continua aberto enquanto baixa e prepara os arquivos. Depois fecha em todas as telas por um ou dois minutos.</Notice>
         {open > 0 && <b>{open === 1 ? "1 pedido em andamento" : `${open} pedidos em andamento`}</b>}
         <span>Se a versão nova não iniciar, a atual volta com os dados de agora.</span>
         <div className="flex flex-wrap justify-end gap-3 max-[760px]:[&_button]:flex-1">

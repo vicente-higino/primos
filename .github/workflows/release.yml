@@ -52,6 +52,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = (Get-Item "data/package/Primos-Setup-*.exe", data/package/latest.json, data/package/latest.sig).FullName
+          $files = (Get-Item "data/package/Primos-Setup-*.exe", "data/package/Primos-Files-*", data/package/latest.json, data/package/latest.sig).FullName
           gh release create $env:GITHUB_REF_NAME @files --draft --verify-tag --title "Primos $env:GITHUB_REF_NAME" --notes-file "$env:RUNNER_TEMP\notes.txt"
           gh release edit $env:GITHUB_REF_NAME --draft=false --latest
