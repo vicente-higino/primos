@@ -10,7 +10,7 @@ const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 export const randomCode = (prefix = "", length = 8) => prefix + Array.from({ length }, () => alphabet[randomInt(alphabet.length)]).join("")
 
 type Terms = { offerId: number; customerId?: number | null; segmentId?: number | null; startsOn?: string | null; endsOn?: string | null; maxUses?: number | null; perCustomer?: number | null; perDay?: number | null; minCents?: number | null; maxDiscountCents?: number | null }
-const data = ({ startsOn, endsOn, ...terms }: Terms) => ({ ...terms, startsOn: date(startsOn), endsOn: date(endsOn) })
+const data = (t: Terms) => ({ offerId: t.offerId, customerId: t.customerId, segmentId: t.segmentId, maxUses: t.maxUses, perCustomer: t.perCustomer, perDay: t.perDay, minCents: t.minCents, maxDiscountCents: t.maxDiscountCents, startsOn: date(t.startsOn), endsOn: date(t.endsOn) })
 async function offerFor(tx: Tx, id: number) {
   const offer = await tx.offer.findUnique({ where: { id }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } })
   check(offer?.kind === "promotion" && offer.version > 0, "Publique a promoção antes de criar cupons.")

@@ -51,7 +51,14 @@ export async function statement(from: string, to: string, access: Access, center
   const loss = sums.gross - total(parts)
   if (loss && parts.length) parts.reduce((a, b) => b.cents > a.cents ? b : a).cents += loss
   const revenue = [...parts.filter(p => p.cents), ...of("otherRevenue")]
-  const deductions = [...(sums.refunds ? [row("devolucoes", "Devoluções e cancelamentos", sums.refunds, { view: "sales" })] : []), ...of("deductions")]
+  // Value given away in offers: added to the gross and taken out below, so what customers paid stays the net revenue.
+  const [given] = !whole ? [null] : await tx.$queryRaw<{ offers: number; rewards: number; cashback: number; staff: number; fees: number }[]>`
+    WITH ${bounds(from, to)} SELECT coalesce(sum("itemCents") FILTER (WHERE kind IN ('promotion', 'coupon')), 0)::float8 AS offers, coalesce(sum("itemCents") FILTER (WHERE kind = 'reward'), 0)::float8 AS rewards,
+      coalesce(sum("itemCents") FILTER (WHERE kind = 'cashback'), 0)::float8 AS cashback, coalesce(sum("itemCents") FILTER (WHERE kind = 'manual'), 0)::float8 AS staff, coalesce(sum("feeCents"), 0)::float8 AS fees
+    FROM "BenefitUse", bounds WHERE state = 'used' AND "usedAt" >= lo AND "usedAt" < hi`
+  const benefits = given ? [row("promocoes", "Promoções e cupons", given.offers), row("recompensas", "Recompensas de fidelidade", given.rewards), row("cashback-usado", "Cashback usado", given.cashback), row("descontos-equipe", "Descontos da equipe", given.staff), row("entregas-desconto", "Descontos na entrega", given.fees)].filter(r => r.cents) : []
+  if (benefits.length) revenue.push(row("valor-descontos", "Valor dado em descontos", total(benefits)))
+  const deductions = [...benefits, ...(sums.refunds ? [row("devolucoes", "Devoluções e cancelamentos", sums.refunds, { view: "sales" })] : []), ...of("deductions")]
 
   const [stock] = !whole ? [null] : await tx.$queryRaw<{ adjusted: number; returned: number; consumed: number; waste: number; categorized: { id: string | null; name: string | null; cents: number }[] | null }[]>`
     WITH ${bounds(from, to)}, used AS (

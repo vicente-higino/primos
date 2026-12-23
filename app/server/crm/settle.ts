@@ -2,7 +2,7 @@ import type { Prisma } from "../../generated/prisma/client.ts"
 import { cashbackFor, extras, pointsFor, stampsFor } from "../../src/crm/engine.ts"
 import type { Gift, StampCard } from "../../src/crm/offers.ts"
 import { activeCourtesies, courtesyTotal, settled } from "../receipts.ts"
-import { boundToMethod, read, repriceOrder, type Pricing } from "./pricing.ts"
+import { boundToMethod, read, repriceOrder, termsOf, type Pricing } from "./pricing.ts"
 import { check, clock, date, flag, liveOffers, lockCrm, machine, plusDays, record, rootOf, today, versionOf, type By, type Tx } from "./common.ts"
 import { issueCoupon } from "./coupons.ts"
 import { reviewTier } from "./tiers.ts"
@@ -51,7 +51,7 @@ async function moveUses(tx: Tx, order: Settled, state: "reserved" | "used" | "re
 
 async function earn(tx: Tx, order: Settled, customerId: number, pricing: Pricing, money: (methods: string[]) => { paid: number; total: number }, who: By) {
   const { lines, priced, facts } = pricing
-  const extra = extras(await Promise.all(pricing.offers.map(o => versionOf(tx, "promotion", o.offerId, o.version))))
+  const extra = extras(await termsOf(tx, pricing.offers))
   // The order's own day, not the day it is settled, so a sale paid after midnight follows the rules it was sold under.
   for (const program of pricing.programs) {
     if (program.kind === "referral") continue
@@ -151,7 +151,8 @@ export async function syncReferral(tx: Tx, order: Settled, customerId: number, p
   }
   if (referral.state !== "waiting") return
   const referrerId = (await rootOf(tx, referral.referrerId))!
-  const [a, b] = await Promise.all([referrerId, customerId].map(id => tx.customer.findUniqueOrThrow({ where: { id }, select: { phone: true, addresses: true, phones: { select: { phone: true } } } })))
+  const contact = (id: number) => tx.customer.findUniqueOrThrow({ where: { id }, select: { phone: true, addresses: true, phones: { select: { phone: true } } } })
+  const a = await contact(referrerId), b = await contact(customerId)
   const month = new Date(today().slice(0, 8) + "01T00:00:00-03:00"), rewarded = { referrerId: referral.referrerId, state: "rewarded" as const }
   const reasons = [
     [a.phone, ...a.phones.map(p => p.phone)].some(p => [b.phone, ...b.phones.map(q => q.phone)].includes(p)) && "mesmo telefone",

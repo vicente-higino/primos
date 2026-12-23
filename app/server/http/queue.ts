@@ -8,15 +8,16 @@ import { db } from "../db.ts"
 import { listOrders, stationQueue } from "../orders.ts"
 import { stationList } from "../stations.ts"
 import { summary } from "../ifood/intake.ts"
+import { programsOn } from "../crm/quote.ts"
 import type { Api } from "./context.ts"
 
 export function kitchenView(order: RestaurantOrder) {
-  return { ...order, lines: kitchenLines(order.lines), contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, courtesy: undefined, customer: "", total: 0, paid: undefined, onlinePaid: undefined, delivery: undefined }
+  return { ...order, lines: kitchenLines(order.lines), contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, courtesy: undefined, benefits: undefined, customer: "", total: 0, paid: undefined, onlinePaid: undefined, delivery: undefined }
 }
 
 export function courierView(order: RestaurantOrder): RestaurantOrder {
   const { delivery } = order
-  return { ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined,
+  return { ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, benefits: undefined,
     lines: [], stationTasks: [], delivery: delivery && { ...delivery, events: [], courierPay: undefined } }
 }
 
@@ -62,7 +63,9 @@ export function registerQueue(app: Api) {
     const marketplace = access?.["orders.view"] && !terminal && !assigned ? await summary() : undefined
     // Names for the methods to collect or receive with. Kitchen screens never show money.
     const payments = access?.["orders.view"] || access?.["orders.create"] || access?.["reports.view"] || own || cash ? await paymentConfig() : undefined
+    // Whether orders have anything to ask about offers or balances. While both are off nothing changes in Novo pedido.
+    const programs = !assigned && access?.["orders.create"] ? await programsOn() : undefined
     // The courier screen keeps unsent steps apart by registration. This id opens nothing.
-    return c.json({ device: own ? c.var.device.id : undefined, payments, marketplace, stations: await stationList(), station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load })
+    return c.json({ device: own ? c.var.device.id : undefined, payments, marketplace, stations: await stationList(), station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load, programs })
   })
 }

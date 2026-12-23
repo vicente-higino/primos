@@ -25,6 +25,7 @@ export type SavedSale = {
   delivery?: DeliveryInput
   remember: Sale["remember"]
   notes: string
+  benefits?: Omit<import("./crm/model.ts").BenefitRequest, "expectedCents" | "manual">
   lines: SavedLine[]
   /** Products a restore or repeat left out, until the operator dismisses the notice. */
   unavailable?: string[]

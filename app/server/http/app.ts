@@ -33,6 +33,9 @@ import { simulator } from "../ifood/simulator.ts"
 import { startMarketplace, stopMarketplace } from "../ifood/worker.ts"
 import { startReplies, stopReplies } from "../messaging/replies.ts"
 import { registerData } from "./data.ts"
+import { registerCrm } from "./crm.ts"
+import { CrmError } from "../crm/common.ts"
+import { startCrm } from "../crm/worker.ts"
 import { registerDrafts } from "./drafts.ts"
 import { registerHealth } from "./health.ts"
 import { registerGuide } from "./guide.ts"
@@ -61,6 +64,7 @@ const duplicates = new Map([
   ["/api/orders", "An order with this id or number already exists"],
   ["/api/inventory", "Cadastro já existente."],
   ["/api/financial", "Registro já existente. Atualize a tela."],
+  ["/api/crm", "Registro já existente. Atualize a tela."],
   ["/api/delivery", "Motoboy já cadastrado."],
   ["/api/manager", "Este cadastro já existe. Atualize a tela."],
   ["/api/printers/agents", "Já existe um computador com este nome."],
@@ -91,6 +95,7 @@ export function createApp(options: {
   workers.start()
   if (live && !options.demo) startBackups()
   if (live) startDraftCleanup()
+  if (live) startCrm()
   const app = new Hono<Env>()
   const headers = jsonHeaders(options.tls)
   app.notFound(c => c.json({ error: "Not found" }, 404))
@@ -105,9 +110,9 @@ export function createApp(options: {
       return c.json({ error: "O cardápio mudou. " + message }, 409)
     }
     if (error instanceof DeliveryConflict) return c.json({ error: error.message, code: error.code }, 409)
-    if (error instanceof MenuInvalid || error instanceof DeliveryError)
+    if (error instanceof MenuInvalid || error instanceof DeliveryError || (error instanceof CrmError && path === "/api/orders"))
       return c.json({ error: error.message }, path === "/api/orders" || path === "/api/menu" ? 400 : 409)
-    if (error instanceof CorrectionError || error instanceof CashError || error instanceof PaymentError || error instanceof FinanceError || error instanceof RepeatError || error instanceof InventoryError
+    if (error instanceof CorrectionError || error instanceof CashError || error instanceof PaymentError || error instanceof CrmError || error instanceof FinanceError || error instanceof RepeatError || error instanceof InventoryError
       || error instanceof ManagementError || error instanceof CustomerError || error instanceof MarketplaceError
       || error instanceof BackupError || error instanceof ImportError || error instanceof UpdateError)
       return c.json({ error: error.message }, 409)
@@ -170,6 +175,7 @@ export function createApp(options: {
   registerPrintAgents(app)
   registerManagement(app, options.demo)
   registerFinancial(app)
+  registerCrm(app)
   registerHealth(app, options.demo)
   registerSettings(app, options.demo)
   registerData(app, options.demo, workers)

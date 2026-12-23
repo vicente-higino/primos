@@ -4,6 +4,9 @@ import { printLabels, type Trigger } from "../../src/printing.ts"
 import { menuLabel, typeLabels, money } from "../../src/ticketLabels.ts"
 import { itemBlocks, kitchenLines, pizzaSide } from "../../src/kitchen.ts"
 import { stationNames } from "../stations.ts"
+import { config, rootOf } from "../crm/common.ts"
+import { expected, read } from "../crm/pricing.ts"
+import { balance } from "../crm/wallet.ts"
 import { isDeepStrictEqual } from "node:util"
 
 type Tx = Prisma.TransactionClient
@@ -110,20 +113,29 @@ export function packingTicket(tx: Tx, order: RestaurantOrder) {
 }
 
 /** What was taken off, by name. Points and rewards are named without any note about the customer. */
-export function benefitLines(order: RestaurantOrder) {
+export function benefitLines(order: RestaurantOrder, names = true) {
   const b = order.benefits
   if (!b) return []
   return ["Valor sem descontos " + money((Math.round(order.total * 100) + Math.round((b.discount + b.fee + b.cashback) * 100)) / 100),
-    ...b.items.filter(i => i.amount > 0).map(i => (i.kind === "cashback" ? "Cashback usado" : i.name) + " -" + money(i.amount))]
+    ...b.items.filter(i => i.amount > 0).map(i => (i.kind === "cashback" ? "Cashback usado" : names ? i.name : "Desconto") + " -" + money(i.amount))]
 }
 
-export function receiptTicket(tx: Tx, order: RestaurantOrder, payment: Payment) {
+/** Points of this order and the balance, when the owner turned them on in Promoções → Limites. */
+async function pointLines(tx: Tx, order: RestaurantOrder) {
+  const settings = await config(tx), row = settings.printPoints && order.customerId !== undefined ? await tx.orderPricing.findUnique({ where: { orderId: order.id } }) : null
+  if (!row) return { names: settings.printOffers, lines: [] }
+  const { points } = await expected(tx, read(row.data)), { available } = await balance(tx, (await rootOf(tx, order.customerId!))!, "points")
+  return { names: settings.printOffers, lines: points || available ? [`Pontos deste pedido ${points}`, `Saldo de pontos ${available}`] : [] }
+}
+
+export async function receiptTicket(tx: Tx, order: RestaurantOrder, payment: Payment) {
+  const extra = await pointLines(tx, order)
   const label = payment.methodName + (payment.terminalName ? " · " + payment.terminalName : "")
   return enqueue(tx, [{ kind: "receipt", orderId: order.id, number: order.number, token: payment.id,
     lines: ["Recebimento " + payment.id, timestamp(payment.paidAt), ...itemLines(order.lines),
-      ...benefitLines(order), "Total do pedido " + money(order.total), ...(order.courtesy ? ["Cortesia " + money(order.courtesy)] : []), "Nesta via · " + label + " " + money(payment.amount.toNumber()),
+      ...benefitLines(order, extra.names), "Total do pedido " + money(order.total), ...(order.courtesy ? ["Cortesia " + money(order.courtesy)] : []), "Nesta via · " + label + " " + money(payment.amount.toNumber()),
       ...(payment.method === "cash" ? ["Dinheiro " + money(payment.tendered.toNumber()),
-        "Troco " + money(payment.tendered.minus(payment.amount).toNumber())] : [])] }])
+        "Troco " + money(payment.tendered.minus(payment.amount).toNumber())] : []), ...extra.lines] }])
 }
 
 /** Money for a Fiado debt, with what is left of it. */

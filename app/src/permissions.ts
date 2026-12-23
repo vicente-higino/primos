@@ -5,6 +5,7 @@ export const areas = {
   orders: "Pedidos",
   kitchen: "Cozinha",
   delivery: "Entregas",
+  customers: "Clientes e promoções",
   cash: "Caixa",
   catalog: "Cardápio e estoque",
   finance: "Financeiro",
@@ -33,6 +34,28 @@ export const catalog = {
   "delivery.couriers": { area: "delivery", label: "Gerenciar motoboys", description: "Cadastrar motoboys e alterar a disponibilidade." },
   "delivery.own": { area: "delivery", label: "Registrar as próprias entregas", description: "Tela do motoboy: só as entregas atribuídas ao seu cadastro, para registrar entrega, falha e retorno." },
   "delivery.areas": { area: "delivery", label: "Gerenciar áreas de entrega", description: "Alterar limites, taxas e prazos de entrega." },
+  "orders.discount": { area: "orders", label: "Dar descontos da equipe", description: "Desconto avulso em um pedido, com motivo, até o limite da loja.", sensitive: true },
+  "customers.view": { area: "customers", label: "Ver o cadastro de clientes", description: "Perfis, histórico, etiquetas, saldos de fidelidade e segmentos." },
+  "customers.edit": { area: "customers", label: "Editar clientes", description: "Dados, endereços, preferências, etiquetas e observações de atendimento." },
+  "customers.insights": { area: "customers", label: "Ver gastos dos clientes", description: "Quanto cada cliente gastou, ticket médio, contribuição e indicadores.", sensitive: true },
+  "customers.notes": { area: "customers", label: "Ver observações restritas", description: "Ler e escrever observações reservadas à gerência.", sensitive: true },
+  "customers.consent": { area: "customers", label: "Registrar permissões de contato", description: "Registrar o que o cliente permitiu ou retirou e atender pedidos sobre os dados dele.", sensitive: true },
+  "customers.merge": { area: "customers", label: "Unir cadastros", description: "Revisar cadastros repetidos, unir e desfazer uniões.", sensitive: true },
+  "customers.export": { area: "customers", label: "Importar e exportar clientes", description: "Baixar dados de clientes e importar planilhas.", sensitive: true },
+  "loyalty.manage": { area: "customers", label: "Gerenciar fidelidade", description: "Pontos, cashback, selos, níveis, recompensas e indicações: criar, ativar e pausar.", sensitive: true },
+  "loyalty.adjust": { area: "customers", label: "Ajustar pontos e selos", description: "Somar ou retirar pontos e selos com motivo, definir níveis e lançar saldos iniciais.", sensitive: true },
+  "cashback.adjust": { area: "customers", label: "Ajustar cashback", description: "Somar ou retirar cashback com motivo.", sensitive: true },
+  "rewards.issue": { area: "customers", label: "Dar recompensas", description: "Entregar uma recompensa ou um cupom a um cliente sem cobrar pontos.", sensitive: true },
+  "promotions.view": { area: "customers", label: "Ver promoções", description: "Promoções, campanhas, calendário e simulador." },
+  "promotions.edit": { area: "customers", label: "Criar promoções", description: "Criar e alterar rascunhos de promoções. Não coloca nada no ar." },
+  "promotions.publish": { area: "customers", label: "Publicar promoções", description: "Colocar promoções no ar, publicar alterações e arquivar.", sensitive: true },
+  "promotions.pause": { area: "customers", label: "Pausar promoções", description: "Tirar uma promoção do ar na hora." },
+  "promotions.override": { area: "customers", label: "Passar dos limites de desconto", description: "Autorizar desconto da equipe acima do limite da loja e mudar as proteções.", sensitive: true },
+  "coupons.manage": { area: "customers", label: "Gerenciar cupons", description: "Criar, pausar, cancelar e exportar cupons, também em lote.", sensitive: true },
+  "campaigns.manage": { area: "customers", label: "Gerenciar campanhas", description: "Criar, programar, pausar e encerrar campanhas.", sensitive: true },
+  "promotions.results": { area: "customers", label: "Ver resultados das promoções", description: "Descontos, custos, margem e desempenho de promoções e campanhas.", sensitive: true },
+  "crm.review": { area: "customers", label: "Revisar casos", description: "Conferir indicações e operações fora do comum.", sensitive: true },
+  "crm.audit": { area: "customers", label: "Ver o histórico de clientes e promoções", description: "Quem alterou cadastros, saldos, promoções e permissões.", sensitive: true },
   "cash.operate": { area: "cash", label: "Operar o próprio caixa", description: "Abrir, receber e fechar o próprio turno." },
   "cash.allShifts": { area: "cash", label: "Operar todos os caixas", description: "Receber e fechar turnos de outros e ver todo o histórico." },
   "cash.correct": { area: "cash", label: "Corrigir o caixa", description: "Estornar recebimentos e registrar sangrias e suprimentos.", sensitive: true },
@@ -99,6 +122,10 @@ export function isCourierRole(permissions: readonly Permission[]) {
 export function canOpenManagement(access: Access) {
   return access["printers.manage"] || access["settings.manage"] || access["data.manage"] || access["reports.view"] || access["payments.manage"] || access["payments.reconcile"] || access["credit.view"] || access["credit.manage"] || access["staff.manage"] || access["devices.manage"] || access["stations.manage"] || access["audit.view"]
 }
+
+/** Clientes and Promoções open for anyone who can use at least one of their sections. */
+export const canOpenCustomers = (access: Access) => access["customers.view"]
+export const canOpenPromotions = (access: Access) => access["promotions.view"] || access["promotions.results"] || access["coupons.manage"] || access["campaigns.manage"]
 
 /** Financeiro opens for anyone who can use at least one of its sections. */
 export const canOpenFinance = (access: Access) => permissionList.some(permission => permission.startsWith("finance.") && access[permission])

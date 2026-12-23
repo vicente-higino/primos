@@ -110,7 +110,8 @@ function screenSheet(xml: string) {
   }).join("")
 }
 
-async function readXlsx(bytes: Buffer): Promise<{ line: number; cells: unknown[] }[]> {
+/** Opens an XLSX within a size limit, with every formula replaced by a mark. */
+export async function readXlsx(bytes: Buffer): Promise<{ line: number; cells: unknown[] }[]> {
   let size = 0
   let files: Record<string, Uint8Array>
   try {

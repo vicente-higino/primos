@@ -57,7 +57,7 @@ export type Counted = { name: string; count: number }
 export type CustomerStats = {
   orders: number; canceled: number; firstOn: string | null; lastOn: string | null; daysSince: number | null; daysBetween: number | null
   grossCents: number | null; netCents: number | null; ticketCents: number | null; discountCents: number | null; cashbackCents: number | null; contributionCents: number | null; contributionMissing: number
-  products: Counted[]; combinations: Counted[]; changes: Counted[]; sources: Counted[]; methods: Counted[]; weekdays: Counted[]; hours: Counted[]; delivery: number; pickup: number; dineIn: number; distanceKm: number | null; withBenefit: number
+  products: Counted[]; combinations: Counted[]; changes: Counted[]; sources: Counted[]; methods: Counted[]; weekdays: Counted[]; hours: Counted[]; delivery: number; pickup: number; dineIn: number; withBenefit: number
 }
 
 export type SegmentRow = { id: number; name: string; dynamic: boolean; rules: SegmentRules | null; archived: boolean; version: number; count: number }

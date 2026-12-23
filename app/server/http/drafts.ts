@@ -15,6 +15,8 @@ const delivery = z.object({
     pending: z.enum(["reverse", "number"]).optional(), review: text(200).optional(), label: text(100).optional(), correctionLabel: text(100).optional() }).optional(),
 })
 const sale = z.object({
+  // What was asked for, never a price: the offers are read again when the draft is continued.
+  benefits: z.object({ codes: z.array(text(40)).max(5), rewards: z.array(z.object({ offerId: key, grantId: key.optional() })).max(5), choices: z.array(key).max(5), cashback: z.int().min(0).max(99_999_999) }).optional(),
   source, orderType: z.enum(["Dine in", "Pickup", "Delivery"]), customer: text(160), customerId: key.optional(), chatMessageId: key.optional(),
   delivery: delivery.optional(), remember: z.object({ on: z.boolean(), label: text(40) }), notes: text(200),
   unavailable: z.array(text(200)).max(100).optional(),

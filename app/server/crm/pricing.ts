@@ -139,6 +139,13 @@ async function gather(tx: Tx, request: Request, customerId: number | null, day: 
 }
 const withoutDates = <T extends { startsOn?: string; endsOn?: string }>(def: T): T => ({ ...def, startsOn: undefined, endsOn: undefined })
 
+/** The published terms behind the offers of an order. One query at a time: a transaction has a single connection. */
+export async function termsOf(tx: Tx, offers: Pick<OfferRef, "offerId" | "version">[]) {
+  const found: Promotion[] = []
+  for (const o of offers) found.push(await versionOf(tx, "promotion", o.offerId, o.version))
+  return found
+}
+
 export const liveKinds: OfferKind[] = ["promotion", "reward", "points", "cashback", "card", "referral"]
 export type Sale = Pick<NewRestaurantOrder, "source" | "orderType"> & { method: string | null; areaId: string | null; feeCents: number }
 export type Asked = Request & { cashback: number; manual?: Manual }
@@ -240,7 +247,7 @@ export async function holdBenefits(tx: Tx, orderId: string, customerId: number |
 /** What the order would earn once finished and paid in full. */
 export async function expected(tx: Tx, p: Pricing) {
   const money = { paid: p.priced.totalCents, total: p.priced.totalCents }, earned = { points: 0, cashback: 0, stamps: 0 }
-  const extra = extras(await Promise.all(p.offers.map(o => versionOf(tx, "promotion", o.offerId, o.version))))
+  const extra = extras(await termsOf(tx, p.offers))
   for (const g of p.programs) {
     if (g.kind === "points") earned.points += pointsFor(await versionOf(tx, "points", g.offerId, g.version), p.lines, p.priced, p.facts, money, extra, g.factor)
     if (g.kind === "cashback") earned.cashback += cashbackFor(await versionOf(tx, "cashback", g.offerId, g.version), p.lines, p.priced, p.facts, money, extra, g.factor)

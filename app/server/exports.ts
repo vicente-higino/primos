@@ -4,6 +4,7 @@ import { fullPhone, nextLabel, phoneKey, profileIssue, sameAddress, type Address
 import { normalize } from "../src/search.ts"
 import { categories } from "../src/payments.ts"
 import { sourceLabels, typeLabels } from "../src/ticketLabels.ts"
+import { listed } from "./customers.ts"
 import { db } from "./db.ts"
 import { currentMenu } from "./menu.ts"
 import { stationNames } from "./stations.ts"
@@ -19,10 +20,10 @@ const phoneText = (phone: string) => phone.replace(/^(\d\d)(\d{4,5})(\d{4})$/, "
 async function orders(from: string, to: string) {
   const rows = await db.order.findMany({ where: { createdAt: range(from, to) }, orderBy: { createdAt: "asc" },
     include: { lines: { orderBy: { position: "asc" }, select: { name: true, quantity: true } }, delivery: { select: { phone: true, address: true, fee: true } } } })
-  return [["Pedido", "Data", "Canal", "Tipo", "Situação", "Cliente", "Telefone", "Endereço", "Itens", "Taxa de entrega", "Total"],
+  return [["Pedido", "Data", "Canal", "Tipo", "Situação", "Cliente", "Telefone", "Endereço", "Itens", "Taxa de entrega", "Total", "Descontos", "Cashback usado"],
     ...rows.map(row => [row.number, when(row.createdAt), sourceLabels[row.source], typeLabels[row.orderType as keyof typeof typeLabels] ?? row.orderType,
       row.canceledAt ? "Cancelado" : statuses[row.status], row.customer, phoneText(row.delivery?.phone ?? row.contactPhone ?? ""), row.delivery?.address,
-      row.lines.map(line => line.quantity + "x " + line.name).join(" | "), row.delivery ? Number(row.delivery.fee) : "", Number(row.total)])]
+      row.lines.map(line => line.quantity + "x " + line.name).join(" | "), row.delivery ? Number(row.delivery.fee) : "", Number(row.total), Number(row.discount.plus(row.feeDiscount)), Number(row.cashback)])]
 }
 
 async function payments(from: string, to: string, fees: boolean) {
@@ -41,7 +42,7 @@ async function payments(from: string, to: string, fees: boolean) {
 
 const customerColumns = ["Nome", "Telefone", "Nome do endereço", "Endereço", "Referência", "Latitude", "Longitude"]
 async function customers() {
-  const rows = await db.customer.findMany({ orderBy: [{ searchName: "asc" }, { id: "asc" }] })
+  const rows = await db.customer.findMany({ where: listed, orderBy: [{ searchName: "asc" }, { id: "asc" }] })
   return [customerColumns, ...rows.flatMap(({ name, phone, addresses }) => {
     const list = addresses as Address[]
     const who = [name, phoneText(phone)]

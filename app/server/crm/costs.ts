@@ -1,11 +1,12 @@
 import type { Part } from "../../src/recipes.ts"
 import { requirements } from "../../src/stock.ts"
 import type { Line } from "../../src/crm/engine.ts"
+import type { db } from "../db.ts"
 import type { Tx } from "./common.ts"
 
 type Costed = Line & { parts?: Part[] }
 /** Today's ingredient cost of these lines, per line and in total. `missing` when any ingredient has no cost: then the figure is a floor, not a cost. */
-export async function neededCosts(tx: Tx, lines: Costed[]) {
+export async function neededCosts(tx: Tx | typeof db, lines: Costed[]) {
   const rows = await tx.ingredient.findMany({ select: { id: true, key: true, unitCost: true, mergedIntoId: true } })
   const byId = new Map(rows.map(r => [r.id, r])), byKey = new Map(rows.map(r => [r.key, r]))
   const each = new Map<string, { cents: number; missing: boolean }>()

@@ -14,6 +14,7 @@ import { sendOutside } from "./outside.ts"
 import { appDirectory } from "./paths.ts"
 import { adoptSettings, keepSettings } from "./settings.ts"
 import { activeStations } from "./stations.ts"
+import { keepWithdrawals, withdrawals } from "./crm/privacy.ts"
 
 let working = false
 /** One copy, import or restore at a time. */
@@ -127,7 +128,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
   try {
     await othersFinished()
     const safety = await createBackup(labels.safety)
-    const [devices, agents, settings] = [await db.device.findMany(), await db.printAgent.findMany(), await db.setting.findMany()]
+    const [devices, agents, settings, refusals] = [await db.device.findMany(), await db.printAgent.findMany(), await db.setting.findMany(), await withdrawals()]
     try { await replaceData(file, true) } catch (error) {
       console.error("Restore not applied:", error instanceof Error ? error.message : error)
       throw error instanceof BackupError ? error : new BackupError("Não foi possível restaurar. Nada foi alterado.")
@@ -142,6 +143,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
           await tx.printAgent.updateMany({ where: { id, name }, data: { tokenHash, codeHash, codeExpiresAt } })
         if (existsSync(keyBeside(file))) await adoptSettings(tx, readFileSync(keyBeside(file)))
         await keepSettings(tx, settings)
+        await keepWithdrawals(tx, refusals, by)
         await tx.managementEvent.create({ data: { ...by, action: "Dados restaurados", target: name, detail: "Cópia anterior: " + safety.name } })
       })
       await ensureMenu()

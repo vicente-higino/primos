@@ -2,6 +2,7 @@ import { z } from "zod"
 import { bulkChanges, maxProducts, maxSheetBytes, priceTargets, type PriceTarget } from "../../src/menuChanges.ts"
 import { pinLimit, pinLines } from "../../src/shortcuts.ts"
 import { units } from "../../src/stock.ts"
+import { addressDetails, addressLimit } from "../../src/customers.ts"
 import { publishAreas } from "../areas.ts"
 import { findByPhone, findCustomers, saveCustomer } from "../customers.ts"
 import { ordersChanged } from "../live.ts"
@@ -55,8 +56,9 @@ const customer = z.discriminatedUnion("action", [
   z.object({ action: z.literal("search"), query: z.string(), offset: version.optional() }),
   z.object({ action: z.literal("phone"), phone: z.string().max(24) }),
   z.object({ action: z.literal("save"), profile: z.object({
-    id: key.optional(), version: version.optional(), name: z.string(), phone: z.string(),
-    addresses: z.array(z.object({ label: z.string(), address: z.string(), reference: z.string(), point: point.optional() })).max(12),
+    id: key.optional(), version: version.optional(), name: z.string(), phone: z.string(), shared: z.boolean().optional(),
+    addresses: z.array(z.object({ label: z.string(), address: z.string(), reference: z.string(), point: point.optional(),
+      ...Object.fromEntries(addressDetails.map(name => [name, z.string().max(240).optional()])) as Record<typeof addressDetails[number], z.ZodOptional<z.ZodString>> })).max(addressLimit),
   }) }),
 ])
 const plan = z.object({

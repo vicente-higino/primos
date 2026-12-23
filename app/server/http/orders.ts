@@ -7,6 +7,7 @@ import { changeOrder, correctOrder, customerOrders, ordersOnDay, saveOrder, sear
 import { key, method, money, paidWith, point, source, station, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
+import { authorizeDiscount, benefitRequest, discountApproval } from "./crm.ts"
 import { approve } from "../approval.ts"
 
 const orderId = z.string().min(1).max(100)
@@ -31,6 +32,7 @@ const order = z.object({
   createdAt: timestamp, promisedAt: timestamp, total: z.number().nonnegative(), delivery: delivery.optional(),
   remember: z.object({ label: z.string().max(40) }).optional(),
   payment: z.object({ ...paidWith, tendered: z.union([money, z.literal("")]) }).optional(),
+  benefits: benefitRequest.optional(), approval: discountApproval,
   lines: z.array(z.object({
     id: z.string().min(1), name: z.string().min(1), productId: z.string().optional(),
     quantity: z.int().min(1).max(1000), stations: z.array(station).min(1), notes: z.string().max(140).optional(),
@@ -90,20 +92,21 @@ export function registerOrders(app: Api, demo: boolean) {
     const { device: { terminal }, audit, access } = c.var
     const kiosk = terminal === "Kiosk"
     if (!kiosk && !access?.["orders.create"]) forbidden()
-    const sale = parse(order, await readJson(c), "Confira os itens do pedido.")
+    const { approval: pin, ...sale } = parse(order, await readJson(c), "Confira os itens do pedido.")
     if (sale.chatMessageId !== undefined) {
       if (!demo || sale.source !== "WhatsApp") forbidden()
       inboxAccess(c)
     }
     if (terminal && !acceptsOrder(terminal, sale)) forbidden()
-    if (kiosk && (sale.customerId !== undefined || sale.remember || sale.payment)) forbidden()
+    if (kiosk && (sale.customerId !== undefined || sale.remember || sale.payment || sale.benefits)) forbidden()
     // Pix and card can be recorded by anyone who takes orders. Cash puts money in the drawer, so it needs drawer access.
     if (sale.payment?.method === "cash" && !access?.["cash.operate"] && !access?.["cash.allShifts"]) forbidden()
     if (kiosk) {
       sale.customer = "Totem"
       sale.createdAt = new Date().toISOString()
     }
-    const saved = await saveOrder(sale, audit, kiosk, access ?? undefined, undefined, terminal)
+    const discountApproval = await authorizeDiscount(c, sale.benefits?.manual, Math.round(sale.total * 100), pin)
+    const saved = await saveOrder({ ...sale, discountApproval }, audit, kiosk, access ?? undefined, undefined, terminal)
     ordersChanged()
     return c.json(kiosk ? { number: saved.number, total: saved.total } : saved, 201)
   })
