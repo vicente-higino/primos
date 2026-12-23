@@ -19,6 +19,7 @@
     "whatsapp:relay": "node server/messaging/relayServer.ts",
     "eval:whatsapp": "npm run db:generate && node scripts/whatsapp-eval.mjs",
     "demo:whatsapp": "npm run db:generate && npm run build && node scripts/whatsapp-demo.mjs",
+    "demo:store": "npm run db:generate && npm run build && node scripts/store-demo.mjs",
     "db:demo": "node server/demo.ts",
     "db:generate": "prisma generate",
     "postinstall": "prisma generate",

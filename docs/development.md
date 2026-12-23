@@ -80,6 +80,8 @@ Heartbeats run every 15 seconds and check for revoked devices. Screens confirm e
 
 To open it from source, build, turn on **Loja online** in Gestão → Integrações and open `http://localhost:3080`. `PRIMOS_STORE_PORT` changes the port.
 
+`npm run demo:store` opens a fictional store at `http://localhost:5490` to try by hand, with codes by e-mail shown in the terminal instead of sent. It needs PostgreSQL 17 on PATH, makes a database of its own in the temporary folder and deletes it on Ctrl+C.
+
 `npm run test:store` runs its browser tests against the real server: build first, use a fresh migrated `verify_*` database, `PRIMOS_TEST=1` and `PRIMOS_STORE_UNLIMITED=1`, which lifts the visitor limits in tests only. `PRIMOS_STORE_TEST_PORT` lets runs share the computer, each with its own database: `-- --project=desktop` and `-- --project=phone` can run at the same time, and the photo test needs a product without one (default 5480; the staff app uses that number plus 30000, and the stand-in for the e-mail provider plus 20000). With `PRIMOS_TEST=1` the server never contacts Resend: `PRIMOS_RESEND_URL` names a stand-in.
 
 ## Tests

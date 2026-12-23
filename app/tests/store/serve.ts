@@ -40,8 +40,10 @@ createServer(async (request, response) => {
   let text = ""; for await (const chunk of request) text += chunk
   const mail = JSON.parse(text), refused = mail.to[0].startsWith("recusado")
   if (!refused) mails.push(mail)
+  if (process.env.PRIMOS_STORE_DEMO === "1") console.log(refused ? "\nRecusado de propósito" : `\nPara ${mail.to[0]} · código ${/\b\d{6}\b/.exec(mail.text)?.[0]}`)
   response.writeHead(refused ? 422 : 200, { "content-type": "application/json" }).end(JSON.stringify(refused ? { name: "invalid_parameter" } : { id: "x" }))
 }).listen(ports.mail, "127.0.0.1")
 const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: "inherit", env: { ...process.env, API_PORT: String(ports.api), API_HOST: "127.0.0.1", PRIMOS_STORE_PORT: String(ports.store), PRIMOS_RESEND_URL: `http://127.0.0.1:${ports.mail}/emails` } })
+if (process.env.PRIMOS_STORE_DEMO === "1") console.log(`\nLoja de teste: http://localhost:${ports.store}/conta\nPeça um código com qualquer e-mail inventado. Ele aparece aqui. Ctrl+C encerra e apaga tudo.\n`)
 const stop = () => { api.kill(); process.exit() }
 process.once("SIGINT", stop); process.once("SIGTERM", stop)
