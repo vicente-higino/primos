@@ -177,7 +177,9 @@ function pendingSettlements(unpaid: RestaurantOrder[], couriers: Courier[]): Pen
   }).filter(p => p.batch.length).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"))
 }
 
-function OrderActions({ order, access, open, courtesy, disabled = false }: {
+function OrderActions({ order, access, open, courtesy, benefits, disabled = false }: {
+  /** Coupons, points and discounts on an order nobody paid yet. */
+  benefits?: () => void
   order: RestaurantOrder; access: Access; open: (action: CorrectionAction) => void; disabled?: boolean
   /** Opens Cortesia. Whoever lacks the permission asks someone else to approve there. */
   courtesy?: () => void
@@ -187,9 +189,11 @@ function OrderActions({ order, access, open, courtesy, disabled = false }: {
     && (!order.delivery || ["waiting", "assigned", "returned"].includes(order.delivery.state))
   const edit = canEditOrder(order, access)
   const cancel = mayRequestCancel(access) && canCancelOrder(order)
-  if (!edit && !cancel && !gift) return null
+  const offers = benefits && !order.receipt && !order.courtesy && !order.onlinePaid && !order.marketplace && (!order.delivery || ["waiting", "assigned", "returned"].includes(order.delivery.state))
+  if (!edit && !cancel && !gift && !offers) return null
   return <div className="flex flex-wrap justify-between gap-3 border-0 border-t border-solid border-rule pt-3">
     {edit && <Button disabled={disabled} onClick={() => open("edit")}>Editar pedido</Button>}
+    {offers && <Button disabled={disabled} onClick={benefits}>Benefícios</Button>}
     {gift && <Button disabled={disabled} onClick={courtesy}>{order.courtesy ? "Desfazer cortesia" : "Cortesia"}</Button>}
     {cancel && <Button color="error" className="ml-auto" disabled={disabled} onClick={() => open("cancel")}>Cancelar pedido</Button>}
   </div>
@@ -293,8 +297,10 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
   </Modal>
 }
 
-export default function CashBoard({ dedicated, couriers, orders, finished, drawer, staff, initialOrder, correct, afterPay, paid }: {
+export default function CashBoard({ benefits, dedicated, couriers, orders, finished, drawer, staff, initialOrder, correct, afterPay, paid }: {
   correct: Correct
+  /** Opens the benefits of an unpaid order. Absent while there is no offer or program in force. */
+  benefits?: (order: RestaurantOrder) => void
   /** Order sent from Pedidos: once paid, hand back to Pedidos, completing it first when finish is set (Receber e finalizar). */
   afterPay?: { id: string; finish: boolean }; paid?: (id: string, finish: boolean, summary: string) => Promise<void>
   /** Completed orders, for refunds. */
@@ -438,7 +444,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                         finishing={!!afterPay?.finish && current.id === afterPay.id && finishable(current)} />
                       {error && <p className="text-danger" role="alert">{error}</p>}
                       <ThermalPrint order={current} />
-                      <OrderActions order={current} access={access} disabled={busy} courtesy={() => { setSelected(""); setGift(current) }} open={action => { setSelected(""); correct(current, action) }} />
+                      <OrderActions order={current} access={access} disabled={busy} benefits={benefits && (() => { setSelected(""); benefits(current) })} courtesy={() => { setSelected(""); setGift(current) }} open={action => { setSelected(""); correct(current, action) }} />
                     </div>
                   </Modal>}
                 </>}
@@ -457,7 +463,7 @@ export default function CashBoard({ dedicated, couriers, orders, finished, drawe
                 <p>{typeLabels[other.orderType]} · {money(other.total)} · {other.paid ? "Pago" : "A receber"}</p>
                 <Items order={other} />
                 <ThermalPrint order={other} />
-                <OrderActions order={other} access={access} courtesy={() => { setOtherId(""); setGift(other) }} open={action => { setOtherId(""); correct(other, action) }} />
+                <OrderActions order={other} access={access} benefits={benefits && (() => { setOtherId(""); benefits(other) })} courtesy={() => { setOtherId(""); setGift(other) }} open={action => { setOtherId(""); correct(other, action) }} />
               </div>
             </Modal>}
           </>}

@@ -16,6 +16,7 @@ import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
 import { OrderNote, TicketLine } from "./Ingredients"
 import { elapsedMinutes, money, sourceLabels, timeUntil } from "./ticketLabels"
 import { useStations } from "./useStations"
+import { BenefitLines } from "./crm/OrderBenefits"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { CloseButton, Empty, Field, FilterButton, FilterGroup, Modal, PageHeading } from "./ui"
@@ -171,6 +172,7 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
         <ul className="border-y border-rule pt-3 pb-1">{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
         <OrderNote notes={order.notes} />
         <div>
+          <BenefitLines benefits={order.benefits} />
           <strong>Total · {money(order.total)}</strong>
           {order.receipt && (order.receipt.parts ?? [order.receipt]).map(part =>
             <p key={part.id}>Recebido · {part.name}{part.terminal && " · " + part.terminal} · {money(part.remaining)}</p>)}

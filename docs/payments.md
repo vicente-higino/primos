@@ -89,6 +89,10 @@ A closed shift keeps its own totals and method names, so later changes do not al
 
 Staff without **Operar todos os caixas** never receive the expected cash or cash total of the open shift. Until they close their own shift, Vendas do dia, Financeiro and the sales spreadsheets for its days are also refused to them. They can still see each receipt they handled.
 
+## Discounts and cashback
+
+Promotions, rewards and cashback lower the order's total before payment. They are never a payment method, so they reach neither the drawer nor a provider, and card fees are charged on what is really paid. An order that comes to zero still needs a receipt of R$ 0,00. A price for one method is refused in another. See [promotions](promotions.md).
+
 ## For developers
 
 - `PaymentMethod` replaced the `Method` and `Collection` enums in migration `202612220040_payment_methods`, and `202612220041_split_cards` turns on Crédito and Débito in place of Cartão unless a manager already chose. The IDs `cash`, `pix` and `card` did not change, so orders, drafts and older copies stay valid. Restoring an older copy runs the migration. Partial imports never bring payment settings, debts or accounts.

@@ -2,17 +2,18 @@ import { useLive } from "./live"
 import { useEffect, useRef, useState } from "react"
 import { customerOrders, request } from "./api"
 import { TicketLine } from "./Ingredients"
-import { type Address, type Customer, type ProfileInput, type SearchResult, profileIssue, savedAddress } from "./customers"
+import { type Address, type Customer, type ProfileInput, type SearchResult, addressLimit, profileIssue, savedAddress } from "./customers"
 import type { RestaurantOrder } from "./domain"
 import { CreditDetails } from "./CreditPanel"
 import { permissions } from "./staff"
 import SearchField from "./SearchField"
 import { menuLabel, money, typeLabels } from "./ticketLabels"
 import Button from "@mui/material/Button"
+import Checkbox from "@mui/material/Checkbox"
 import Typography from "@mui/material/Typography"
 import { Field, Modal } from "./ui"
 import { SavedAddresses } from "./CustomerLink"
-import { actionLine, summaryClass } from "./styles"
+import { actionLine, checkLabel, summaryClass } from "./styles"
 
 const bar = "flex items-center justify-between gap-2.5 border-0 border-solid border-rule px-4 py-3"
 const block = "grid grid-cols-[minmax(0,1fr)] content-start gap-3 border-0 border-t border-solid border-rule pt-3"
@@ -110,6 +111,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
           onChange={e => setProfile({ ...profile, name:e.target.value })} />
         <Field label="Telefone com DDD" value={profile.phone} type="tel" input={{ maxLength: 24 }}
           onChange={e => setProfile({ ...profile, phone:e.target.value })} />
+        {(profile.shared || error.includes("já tem cadastro")) && <label className={checkLabel}><Checkbox color="success" checked={!!profile.shared} onChange={e => { setProfile({ ...profile, shared: e.target.checked }); setError("") }} />É outra pessoa neste número</label>}
         {profile.addresses.map((a,i) => <div className={block} key={i}>
           <Field label="Identificação do endereço" placeholder="Casa ou trabalho" input={{ maxLength: 40 }}
             value={a.label} onChange={e => change(i,{label:e.target.value})} />
@@ -121,7 +123,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
               setProfile({...profile,addresses:profile.addresses.filter((_,j) => j !== i)})
           }}>Remover endereço</Button>
         </div>)}
-        {profile.addresses.length < 12 && <Button type="button" onClick={() => setProfile({ ...profile,
+        {profile.addresses.length < addressLimit && <Button type="button" onClick={() => setProfile({ ...profile,
           addresses:[...profile.addresses,blankAddress] })}>Adicionar endereço</Button>}
       </> : current ? <>
         <p>{current.phone}{saved && <strong role="status"> · Cadastro salvo</strong>}</p>

@@ -231,7 +231,7 @@ function LineSummary({ line, parts }: { line: Draft; parts: ReturnType<typeof pr
 
 type Page = "menu" | "cart" | "details" | "checkout"
 
-export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, combinations }: {
+export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, benefits, combinations }: {
   /** Combinations offered above Mais pedidos. add puts one in the order and returns its first line. */
   combinations?: { list: ReadyShortcut[]; add: (shortcut: ReadyShortcut) => string
     /** Menu editors only: pin the items of this order, or order, rename and remove pins. */
@@ -244,6 +244,8 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
   cartNotice?: ReactNode
   /** Shown while the order has no items, such as a customer's last orders. */
   suggestion?: ReactNode
+  /** Offers and balances, under the items. Absent while the restaurant has none in force. */
+  benefits?: ReactNode
   /** Last step before saving, such as Recebimento for deliveries. Its issue keeps the order from being saved. */
   checkout?: { title: string; content: ReactNode; issue: string }
   /** Note for the whole order, edited below the items. */
@@ -506,6 +508,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
           label={<span className="flex items-baseline justify-between gap-2">Observação do pedido
             {note.value && <small className="font-normal tabular-nums text-muted">{note.value.length}/200</small>}</span>}
           input={{ maxLength: 200, enterKeyHint: "done" }} value={note.value} onChange={event => note.change(event.target.value)} />}
+        {lines.length > 0 && benefits}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 empty:hidden">
           <Button className="hidden max-[759px]:inline-flex" type="button" onClick={() => setPage("menu")}>+ Mais itens</Button>
           {combinations?.pin && !missingLine && lines.length <= pinLines && tapsSaved(lines, menuItems) > 0

@@ -8,6 +8,8 @@ import { creditMethod, fits } from "./payments"
 import { MethodDetails, paidWith, payingIssue } from "./PaymentFields"
 import { usePayments } from "./usePayments"
 import type { DeliveryPlan } from "./areas"
+import { PricedChanges, useEditPrice } from "./crm/editPrice"
+import { quoteLines } from "./crm/quoteBody"
 import DeliveryFields from "./DeliveryFields"
 import { detailsIssue, orderDetails } from "./orderDetails"
 import type { RestaurantOrder } from "./domain"
@@ -75,20 +77,23 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
   const postponed = clockTime(promised + delay) !== clockTime(promised)
   const replacesPayment = action === "edit" && !!order.receipt && method !== order.receipt.method
   const additions = itemsChanged ? additionalLines(order.lines, lines) : undefined
+  // An order with offers is priced by the server, under the terms the customer accepted.
+  const priced = useEditPrice(action === "edit" && order.benefits ? { orderId: order.id, ...(itemsChanged ? { lines: quoteLines(lines) } : {}),
+    ...(delivery ? { feeCents: cents(delivery.fee) ?? 0, areaId: delivery.areaId ?? null, ...(!order.receipt && delivery.collection !== "prepaid" && delivery.collection !== order.delivery?.collection ? { method: delivery.collection } : {}) } : {}) } : null, online)
   const originalSubtotal = order.total - (order.delivery?.fee ?? 0)
-  const subtotal = additions ? originalSubtotal + draftTotal(additions, initial.items)
+  const subtotal = priced.value ? priced.value.itemsCents / 100 : additions ? originalSubtotal + draftTotal(additions, initial.items)
     : itemsChanged ? draftTotal(lines, initial.items) : originalSubtotal
-  const fee = delivery ? (cents(delivery.fee) ?? 0) / 100 : 0
+  const fee = priced.value ? priced.value.feeCents / 100 : delivery ? (cents(delivery.fee) ?? 0) / 100 : 0
   const total = action === "cancel" ? 0 : action === "refund" ? order.total
     : Math.round((subtotal + fee) * 100) / 100
-  const invalid = action === "edit" ? detailsIssue(details, order.delivery, subtotal, plan) : ""
+  const invalid = action === "edit" ? detailsIssue(details, order.delivery, delivery ? total - (cents(delivery.fee) ?? 0) / 100 : subtotal, plan) : ""
   const collected = order.receipt?.remaining ?? 0
   const due = amountDue({ total, receipt: order.receipt, courtesy: order.courtesy })
   const refund = action === "refund" ? (cents(amount) ?? 0) / 100
     : Math.max(0, Math.round(collected * 100) - Math.round(total * 100)) / 100
   const totalCents = Math.round((total - (order.courtesy ?? 0)) * 100)
   const cashChange = replacesPayment && method === "cash" ? (cents(cashReceived) ?? -1) - totalCents : null
-  const issue = !online ? "Aguarde a conexão." : invalid ? invalid : itemsChanged && menu.version !== initial.version
+  const issue = !online ? "Aguarde a conexão." : priced.pending ? "Calculando o novo total…" : priced.error ? priced.error : invalid ? invalid : itemsChanged && menu.version !== initial.version
     ? "O cardápio mudou. Feche e abra novamente."
     : order.courtesy && Math.round(total * 100) < Math.round((collected + order.courtesy) * 100) && action === "edit" ? "Desfaça a cortesia no Caixa antes de reduzir o valor."
     : replacesPayment && (total !== order.total || Math.round(total * 100) !== Math.round((collected + (order.courtesy ?? 0)) * 100) || !shiftId) ? "Corrija a forma de pagamento no turno original, sem alterar o total."
@@ -168,6 +173,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         <strong>{money(order.total)} → {money(total)}{itemsChanged && !additions && " · preços atuais"}</strong>
         {order.receipt && due > 0 && <p role="status">Já recebido · {money(collected)}<br />
           <strong className="text-warning">Saldo a receber · {money(due)}</strong></p>}
+        {priced.value && <PricedChanges before={order.benefits!} after={priced.value} />}
         {(details.notes ?? "").trim() !== (order.notes ?? "") && <p>Obs. do pedido · {order.notes || "sem observação"} → {details.notes?.trim() || "sem observação"}</p>}
         <p>{details.customer} {(delivery?.phone || details.phone) && " · " + (delivery?.phone || details.phone)}</p>
         {delivery && order.delivery && <p>{delivery.address}{delivery.reference && " · " + delivery.reference}<br />

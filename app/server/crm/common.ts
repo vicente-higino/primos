@@ -44,7 +44,7 @@ export const record = (tx: Tx, who: By, action: string, target: string, detail =
   tx.crmEvent.create({ data: { ...by(who), action, target: target.slice(0, 200), detail: detail.slice(0, 1000), ...more } })
 
 /** The profile in use, whichever joined profile an order was made with. */
-export async function rootOf(tx: Tx, id: number) {
+export async function rootOf(tx: Tx | typeof db, id: number) {
   const row = await tx.customer.findUnique({ where: { id }, select: { id: true, mergedIntoId: true } })
   return row ? row.mergedIntoId ?? row.id : null
 }

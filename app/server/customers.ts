@@ -59,10 +59,10 @@ export async function saveCustomer(input: ProfileInput, actor: string) {
     if (input.id === undefined) return present(await db.customer.create({ data: { ...data, shared: !!input.shared, addresses }, select: fields }))
     if (!Number.isSafeInteger(input.id) || !Number.isSafeInteger(input.version)) throw new CustomerError("Cliente inválido.")
     return present(await db.customer.update({ where: { id: input.id, version: input.version },
-      data: { ...data, addresses, version: { increment: 1 } }, select: fields }))
+      data: { ...data, addresses, ...(input.shared ? { shared: true } : {}), version: { increment: 1 } }, select: fields }))
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === "P2002") throw new CustomerError("Este telefone já tem cadastro. Busque o cliente pelo número.")
+      if (error.code === "P2002") throw new CustomerError("Este telefone já tem cadastro. Busque o cliente pelo número ou confirme que é outra pessoa.")
       if (error.code === "P2025") throw new CustomerError("Cadastro alterado em outra tela. Busque o cliente novamente.")
     }
     throw error

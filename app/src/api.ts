@@ -130,6 +130,9 @@ export async function request<T>(path: string, init?: RequestInit, authenticated
   return await (await send(path, init, authenticated)).json().catch(() => null) as T
 }
 
+/** A protected file as an address for an image. Release it with URL.revokeObjectURL. */
+export const fileAddress = async (path: string) => URL.createObjectURL(await (await send(path)).blob())
+
 /** Saves a protected file. A plain link cannot carry the device and staff credentials. */
 export async function download(path: string, name: string) {
   const url = URL.createObjectURL(await (await send(path)).blob())
@@ -169,6 +172,8 @@ export type QueueSnapshot = {
   load?: KitchenLoad
   /** Payment methods in force, for every screen that shows or receives money. */
   payments?: PaymentConfig
+  /** Whether there are offers or a loyalty program in force. Both false: Novo pedido asks the server for no price. */
+  programs?: { offers: boolean; loyalty: boolean }
   /** iFood orders waiting for staff; general screens only. */
   marketplace?: MarketSummary
   /** This phone's registration; courier screen only. */
@@ -235,14 +240,14 @@ export function watchOrders(
         pending = frames.pop() ?? ""
         if (frames.some(frame => frame.startsWith(": heartbeat"))) confirmHeartbeat()
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; marketplace?: MarketSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; device?: string; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; device?: string; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version || queue.stockVersion !== menu.stockVersion) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
           if (queue.terminal === "Kiosk") onSnapshot({ orders: [], station: null, menu, staff: null, cash: null, couriers: [], terminal: "Kiosk", notices: [], lowStock: 0 })
           else onSnapshot({ stations: queue.stations, orders: queue.orders, station: queue.station, menu, staff: queue.staff, cash: queue.cash, couriers: queue.couriers,
-            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, payments: queue.payments, marketplace: queue.marketplace, device: queue.device })
+            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, payments: queue.payments, programs: queue.programs, marketplace: queue.marketplace, device: queue.device })
         }
       }
     } catch (error) {

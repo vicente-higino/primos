@@ -77,6 +77,8 @@ function Paper({ order, station, dispatch, width }: Props & { width: Width }) {
       </ul>
       {!station && <section>
         {order.delivery && <p>Taxa inclusa · {money(order.delivery.fee)}</p>}
+        {order.benefits && <p>Valor sem descontos · {money(order.total + order.benefits.discount + order.benefits.fee + order.benefits.cashback)}</p>}
+        {order.benefits?.items.filter(i => i.amount > 0).map((item, i) => <p key={i}>{item.kind === "cashback" ? "Cashback usado" : item.name} · − {money(item.amount)}</p>)}
         <p><b>Total · {money(order.total)}</b></p>
         {order.canceled && <p><b>CANCELADO</b></p>}
         {refund > 0 && <p>Devolvido · {money(refund)}</p>}

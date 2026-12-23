@@ -86,6 +86,8 @@ Nothing is matched without your confirmation. **Feitas** undoes a match.
 - **Margem de contribuição**: what is left after ingredients, fees and couriers.
 - **Fora do resultado**: stock purchases, loan principal, owners, investments and balance adjustments.
 
+Discounts, rewards and used cashback appear twice: as **Valor dado em descontos** in the gross, and by kind in the deductions. Net revenue is what customers paid.
+
 Tap a line to see its records. **Caixa** shows what really entered and left instead.
 
 **Custos e CMV** shows two readings. *Pelas receitas* is what recipes consumed plus losses. *Pelo estoque* is opening plus purchases minus closing. A large gap means missing counts, losses or wrong recipes.

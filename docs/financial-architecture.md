@@ -98,6 +98,10 @@ A bill split copies the category's name and classification. Later changes to a c
 
 **Stock value** is a moving weighted average, as before: each receipt averages its price with the balance. The value on any day is the last movement of each ingredient up to it, `(before + delta) × unitCost`. A supplier return leaves at the average cost, and the credit follows the purchase price. The difference goes to stock adjustments.
 
+## Discounts, rewards and cashback
+
+Revenue comes from payments, so discounts already lower it. The DRE also shows them: `valor-descontos` in the gross, and one line per kind in the deductions, from `BenefitUse` on the day the order was settled. The two are equal, so net revenue does not change. Free products cost their ingredients in the CMV. Cashback counts when used, never when earned. What customers may still use is a promise, shown in Promoções → Resultados and never in the result.
+
 ## Closed months
 
 Closing a month stores its totals and refuses new financial records dated in it. Sales, shifts and provider deposits are never blocked. A later correction uses an open date, or a manager reopens the month. Reversing a record from a closed month is dated today. If a late deposit or refund changes a closed month, the screen shows the closed total beside the current one.

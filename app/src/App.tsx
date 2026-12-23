@@ -26,7 +26,7 @@ import ManagerPanel from "./ManagerPanel"
 import CashBoard, { ReceiveDialog } from "./CashBoard"
 import PendingPayment from "./PendingPayment"
 import { canOperateShift, permissions } from "./staff"
-import { canOpenFinance, canOpenManagement } from "./permissions"
+import { canOpenCustomers, canOpenFinance, canOpenManagement, canOpenPromotions } from "./permissions"
 import PasswordButton from "./PasswordDialog"
 import PinButton from "./PinDialog"
 import MenuManager from "./MenuManager"
@@ -57,6 +57,12 @@ import { Brand, ChoiceGroup, Field, Modal, ScreenCard } from "./ui"
 import { actionLine, entryForm, reviewContent } from "./styles"
 import { Connection, Notice, Operator, Page, PageFooter, Screen, TerminalTitle, TopBar, ViewNav, type NavItem } from "./Shell"
 import KitchenDisplay from "./KitchenDisplay"
+import OrderBenefits from "./crm/OrderBenefits"
+import ApprovalFields from "./crm/ApprovalFields"
+import BenefitsDialog from "./crm/BenefitsDialog"
+import { quoteLines } from "./crm/quoteBody"
+import useQuote from "./crm/useQuote"
+import type { CustomerSection, Focus as CrmFocus, PromotionSection } from "./crm/context"
 import { useHistoryView } from "./navigation"
 
 function createLocalId(): string {
@@ -71,7 +77,9 @@ const channels = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk"] as const
 const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
 // Addresses of the workspace views, as in #/caixa.
 const FinanceBoard = lazy(() => import("./financial/FinanceBoard"))
-const viewPaths = { screens: "telas", messaging: "whatsapp", ifood: "ifood", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", finance: "financeiro", manager: "gestao" } as const
+const CustomersBoard = lazy(() => import("./crm/CustomersBoard"))
+const PromotionsBoard = lazy(() => import("./crm/PromotionsBoard"))
+const viewPaths = { screens: "telas", messaging: "whatsapp", ifood: "ifood", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", finance: "financeiro", customers: "clientes", promotions: "promocoes", manager: "gestao" } as const
 
 function App() {
   const [registered, setRegistered] = useState(hasDeviceToken)
@@ -82,11 +90,11 @@ function App() {
 }
 
 function Workspace() {
-  const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load,
+  const { orders, station: assigned, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load, programs,
     connection, online, error: apiError, setError: setApiError, clock, demo, version, retry } = useLive()
   const { methodsFor, plansFor } = usePayments()
   const [sale, updateSale] = useReducer(saleReducer, blankSale)
-  const { customer, profile, remember, source, orderType, delivery, draft, notes, repeated, cartMenu } = sale
+  const { customer, profile, remember, source, orderType, delivery, draft, notes, repeated, cartMenu, benefits, method: payMethod } = sale
   const [selectedOrder, setSelectedOrder] = useState("")
   const [change, setChange] = useState<{ order: RestaurantOrder; action: CorrectionAction }>()
   const [doneMessage, setDoneMessage] = useState("")
@@ -105,6 +113,10 @@ function Workspace() {
   const [requestedView, setActiveView] = useHistoryView(viewPaths, "orders", !terminal && !assigned)
   const [stockStart, setStockStart] = useState<StockTab>()
   const [financeStart, setFinanceStart] = useState<{ section: Section; focus?: Focus }>()
+  const [crmStart, setCrmStart] = useState<{ section: CustomerSection | PromotionSection; focus?: CrmFocus }>()
+  // Someone else's login and PIN for a discount. Kept only until the order is sent.
+  const [approval, setApproval] = useState<{ login: string; pin: string }>()
+  const [rebate, setRebate] = useState<RestaurantOrder>()
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [book, setBook] = useState(false)
   const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
@@ -174,6 +186,7 @@ function Workspace() {
     setProposal(undefined)
     setUnconfirmed(undefined)
     drafts.next()
+    setApproval(undefined)
     updateSale("clear")
     setSelectedOrder(id)
     const stay = (terminal === "Delivery" || requestedView === "delivery") && orderType === "Delivery"
@@ -191,7 +204,7 @@ function Workspace() {
     else leaveSale("Este pedido já estava salvo como #" + order.number + ". Confira os itens.")
   })
   useEffect(() => confirmed(), [orders])
-  const phoneMatch = usePhoneMatch(delivery.phone, showNewOrder && orderType === "Delivery" && !profile && online)
+  const { match: phoneMatch, others: household } = usePhoneMatch(delivery.phone, showNewOrder && orderType === "Delivery" && !profile && online)
 
   const lastOrders = recentOrders(useCustomerOrders((profile ?? phoneMatch)?.id, showNewOrder && online && !sale.chat), 2)
   // Read ahead of time, so Novo pedido opens with its products already in place, and never while it is open.
@@ -214,6 +227,13 @@ function Workspace() {
     const messages = notices.filter(n => !deliveryOnly || n.delivery).map(n => n.message)
     return messages.length > 0 && <Notice severity="info">Alterações recentes · {messages.join(" · ")}</Notice>
   }
+  // The server prices the order only while something could change it: an offer in force, or a program for a known customer.
+  const asksPrice = showNewOrder && takesOrders && !unconfirmed && draft.length > 0 && !!menu && (!!programs?.offers || (!!programs?.loyalty && !!profile))
+  const pricedItems = (cartMenu ?? menu)?.items ?? []
+  const missingChoice = draft.some(line => { try { return previewLine(line, pricedItems).missing.length > 0 } catch { return true } })
+  const door = orderType === "Delivery"
+  const quoted = useQuote(asksPrice && !missingChoice ? { source, orderType, method: (door ? delivery.paid ?? (delivery.collection === "prepaid" ? null : delivery.collection) : payMethod) || null,
+    areaId: door ? delivery.areaId ?? null : null, feeCents: door ? cents(delivery.fee) ?? 0 : 0, customerId: profile?.id ?? null, newCustomer: door && !profile && remember.on && phoneMatch === null && !!customer.trim(), lines: quoteLines(draft), asked: benefits } : null, online)
   if (assigned) return <KitchenDisplay notices={updates()} station={assigned} orders={orders} stockVersion={menu?.stockVersion} />
 
   async function advanceOrder(id: string) {
@@ -254,6 +274,8 @@ function Workspace() {
     !!menu?.canEdit && access["menu.edit"] && { view: "menu", label: "Cardápio" },
     !!menu && access["stock.manage"] && { view: "stock", label: "Estoque" },
     canOpenFinance(access) && { view: "finance", label: "Financeiro", open: () => setFinanceStart(undefined) },
+    canOpenCustomers(access) && { view: "customers", label: "Clientes", open: () => setCrmStart(undefined) },
+    canOpenPromotions(access) && { view: "promotions", label: "Promoções", open: () => setCrmStart(undefined) },
     canOpenManagement(access) && { view: "manager", label: "Gestão" },
   ] satisfies (NavItem<typeof requestedView> | false)[]).filter(item => item !== false)
   const activeView = views.find(item => item.view === requestedView)?.view ?? views[0]?.view ?? "orders"
@@ -275,6 +297,14 @@ function Workspace() {
     <PasswordButton />
   </Operator>
   const finance = <Suspense fallback={<p role="status">Carregando…</p>}><FinanceBoard access={access} start={financeStart} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
+  const openCrm = (section: CustomerSection | PromotionSection, focus?: CrmFocus) => {
+    setCrmStart({ section, focus })
+    setActiveView(view => view === "customers" ? "promotions" : "customers")
+  }
+  const crmBoard = (view: "customers" | "promotions") => {
+    const Shown = view === "customers" ? CustomersBoard : PromotionsBoard
+    return <Suspense fallback={<p role="status">Carregando…</p>}><Shown key={view} access={access} start={crmStart} leave={openCrm} /></Suspense>
+  }
   // The server scopes these snapshots to the courier or the kitchen.
   if (!access["orders.view"]) return <Screen>
     <TopBar><Brand /><Connection state={connection} />{operator}</TopBar>
@@ -282,6 +312,7 @@ function Workspace() {
       {!online && <Notice severity="error">{apiError}</Notice>}
       {updates()}
       {activeView === "finance" && canOpenFinance(access) ? finance
+        : (activeView === "customers" && canOpenCustomers(access)) || (activeView === "promotions" && canOpenPromotions(access)) ? crmBoard(activeView)
         : activeView === "manager" && canOpenManagement(access) ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} open={setActiveView} />
         : access["delivery.own"] ? <CourierScreen orders={activeOrders} />
         : access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
@@ -363,7 +394,7 @@ function Workspace() {
       chat: undefined, source: channel, orderType: type, notes: draft.length || sale.chat ? "" : notes,
       draft: again.lines, cartMenu: again.lines.length ? menu : null,
       repeated: { id: createLocalId(), number: previous.number, now: again.subtotal,
-        before: Math.round((previous.total - (job?.fee ?? 0)) * 100) / 100, unavailable: again.unavailable, flags: again.flags,
+        before: Math.round((previous.total - (job?.fee ?? 0) + (previous.benefits?.discount ?? 0) + (previous.benefits?.cashback ?? 0)) * 100) / 100, unavailable: again.unavailable, flags: again.flags,
         address: type === "Delivery" ? info.address : undefined, otherAddress: type === "Delivery" && !!job && !!info.address && !sameAddress(job.address, info.address) },
     })
     setProposal(undefined)
@@ -408,7 +439,7 @@ function Workspace() {
   const shipping = orderType === "Delivery"
   // Pagar: counter, pickup and table orders saved outside the Caixa by whoever runs the open drawer.
   const canReceiveNow = !terminal && activeView !== "cash" && !shipping && !!cash && !cash.closedAt && canOperateShift(staff, cash.openedBy)
-  const total = (Math.round(subtotal * 100) + (shipping ? cents(delivery.fee) ?? 0 : 0)) / 100
+  const plainTotal = (Math.round(subtotal * 100) + (shipping ? cents(delivery.fee) ?? 0 : 0)) / 100
   const saveMode = shipping ? rememberMode(profile, delivery, phoneMatch) : null
   const usedLabels = (profile?.addresses ?? []).map(a => a.label.trim().toLowerCase())
   const addressLabel = remember.label.trim() || nextLabel(profile?.addresses ?? [])
@@ -424,13 +455,16 @@ function Workspace() {
     : !delivery.paid ? "Escolha o recebimento." : payingIssue(paidMethod, { terminalId: delivery.paidTerminal, confirmed: delivery.paidConfirmed })
   // Recebimento is the last step, so its problems stay there instead of sending the operator back to the address.
   const issue = shipping ? placeIssue(delivery) || areaIssue(plan,delivery) || rememberIssue : ""
-  const paymentIssue = shipping ? unpaidChoice || collectionIssue(delivery, subtotal) : ""
+  const quote = quoted.quote
+  const total = quote ? quote.priced.totalCents / 100 : plainTotal
+  // What the customer pays besides the fee typed in the form, which may itself be discounted.
+  const paymentIssue = shipping ? unpaidChoice || collectionIssue(delivery, total - (cents(delivery.fee) ?? 0) / 100) : ""
+  const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
   // Preview of the server's rule: Preparo plus the open work at the busiest station on the order's route, capped.
   const busy = kitchenDelay(load, ticketStations(draft.flatMap(line => { try { return [previewLine(line, items)] } catch { return [] } })))
   const prep = prepMinutes(draft, items) + busy
   const arrival = Math.round((arrivalTime(clock + prep * 60000, delivery.minutes, clock).getTime() - clock) / 60000)
   const area = plan.areas.find(a => a.id === delivery.areaId)?.name ?? "Padrão da loja"
-  const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
 
   function reviewCart(latest: Menu) {
     const updated: Draft[] = []
@@ -461,6 +495,7 @@ function Workspace() {
       ...line, stations: previewLine(line, items).stations,
     }))
     if (issue || paymentIssue) { setApiError(issue || paymentIssue); return }
+    if (quoted.pending || quoted.error) return
     if (incomplete || savingOrder || !lines.length) return
 
     const now = new Date()
@@ -477,6 +512,8 @@ function Workspace() {
       createdAt: now.toISOString(),
       promisedAt: new Date(now.getTime() + prep * 60_000).toISOString(),
       total, delivery: shipping ? delivery : undefined,
+      ...(quote ? { benefits: { ...benefits, expectedCents: quote.priced.totalCents }, ...(benefits.manual && approval ? { approval } : {}) } : {}),
+      ...(!shipping && payMethod ? { preferredMethod: payMethod } : {}),
       remember: saveMode && remember.on ? { label: addressLabel } : undefined,
       payment: shipping && paidMethod ? { ...paidWith(paidMethod, { terminalId: delivery.paidTerminal, confirmed: delivery.paidConfirmed }), tendered: delivery.paid === "cash" ? delivery.tendered : "" } : undefined,
     }
@@ -501,6 +538,7 @@ function Workspace() {
         pendingId.current = ""
         setUnconfirmed(undefined)
         setApiError(error.message)
+        if (benefits.manual && error.status === 403) setApproval(old => ({ login: old?.login ?? "", pin: "" }))
         // Learns at once if another tab has the draft or the order exists.
         void drafts.save(true)
       } else setUnconfirmed(order)
@@ -585,8 +623,10 @@ function Workspace() {
           : canOpenManagement(access) && activeView === "manager"
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}
               stockAlert={stockAlert} open={(view, section) => { setStockStart(section); setActiveView(view) }} />
+          : (activeView === "customers" && !terminal && canOpenCustomers(access)) || (activeView === "promotions" && !terminal && canOpenPromotions(access))
+          ? crmBoard(activeView)
           : counter || (cashier && activeView === "cash")
-          ? <CashBoard correct={correct} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}
+          ? <CashBoard correct={correct} benefits={programs?.offers || programs?.loyalty ? setRebate : undefined} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}
               finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder}
               afterPay={!counter && afterPay?.id === selectedOrder ? afterPay : undefined} paid={returnAfterPay} />
           : access["kitchen.view"] && activeView === "kitchen"
@@ -605,6 +645,7 @@ function Workspace() {
         return order && <ReceiveDialog order={order} orders={orders.filter(o => !o.canceled && o.status !== "completed")} couriers={couriers}
           drawer={cash} staff={staff} close={() => setReceiving("")} done={message => { setReceiving(""); setDoneMessage(message) }} />
       })()}
+      {rebate && <BenefitsDialog order={rebate} approver={!access["orders.discount"]} close={done => { if (done) setDoneMessage("Benefícios alterados · #" + rebate.number); setRebate(undefined) }} />}
       {change && <OrderCorrection {...change} plan={plan} menu={menu} newId={createLocalId}
         deliveryOnly={dispatch} shiftId={!dispatch && cash && !cash.closedAt ? cash.id : undefined}
         needsApproval={change.action !== "edit" && !access[change.action === "cancel" ? "orders.cancel" : "orders.refund"]}
@@ -622,8 +663,10 @@ function Workspace() {
           frequent={frequent} flags={repeated?.flags}
           cartNotice={repeated && !repeated.dismissed && <RepeatNotice repeated={repeated} dismiss={() => updateSale({ repeated: { ...repeated, dismissed: true } })} />}
           suggestion={repeatRows}
+          benefits={asksPrice && <OrderBenefits state={quoted} asked={benefits} change={benefits => updateSale({ benefits })} disabled={savingOrder} discount={access["orders.discount"] || access["orders.editOpen"]}
+            method={shipping ? undefined : { value: payMethod, options: plansFor({ source, orderType }).map(m => [m.id, m.name] as const), change: method => updateSale({ method }) }} />}
           combinations={{ list: offered, add: addCombination, ...(combinations.canPin && online ? { pin: () => setPinning("pin"), manage: () => setPinning("manage") } : {}) }}
-          issue={issue} saving={savingOrder} unconfirmed={!!unconfirmed} blocked={!online || (stale && !unconfirmed)} receiveLabel={canReceiveNow ? "Pagar" : undefined}
+          issue={issue} saving={savingOrder} unconfirmed={!!unconfirmed} blocked={!online || (stale && !unconfirmed) || quoted.pending || !!quoted.error} receiveLabel={canReceiveNow ? "Pagar" : undefined}
           close={() => setShowNewOrder(false)}
           checkout={shipping ? { title: "Recebimento", issue: paymentIssue, content: <Collection source={source} value={delivery}
             update={delivery => updateSale({ delivery })} total={total} takesCash={cashier} /> } : undefined}
@@ -632,6 +675,7 @@ function Workspace() {
             {stale && !unconfirmed && <Notice severity="warning" role="alert"
               action={<Button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</Button>}>O cardápio mudou. Confira o total após atualizar.</Notice>}
             {apiError && <p className="mb-2 text-danger" role="alert">{apiError}</p>}
+            {approval && benefits.manual && <ApprovalFields value={approval} change={setApproval} />}
           </>}>
           {sale.chat && <div className="grid gap-2 [overflow-wrap:anywhere]">
             <strong>WhatsApp · Simulação · {sale.chat.phone}</strong>
@@ -653,8 +697,8 @@ function Workspace() {
                 selected={a => sameAddress(a.address, delivery.address)} choose={a => linkCustomer(profile, a)}
                 other={{ pressed: !!delivery.address.trim() && !savedAddress(profile, delivery.address), choose: otherAddress }} />
               : phoneMatch && <>
-                <PhoneMatch customer={phoneMatch} disabled={savingOrder}
-                  use={() => linkCustomer(phoneMatch, delivery.address.trim() ? undefined : phoneMatch.addresses[0])} />
+                <PhoneMatch customer={phoneMatch} others={household} disabled={savingOrder}
+                  use={c => linkCustomer(c, delivery.address.trim() ? undefined : c.addresses[0])} />
                 {repeatRows}
               </>}
             save={saveMode && <RememberCustomer mode={saveMode} name={profile?.name ?? customer.trim()} on={remember.on} label={remember.label}

@@ -20,7 +20,8 @@ export function orderDetails(order: RestaurantOrder): OrderDetails {
     delivery: job && {
       draft: job.draft,
       phone: job.phone, address: job.address, reference: job.reference,
-      fee: job.fee.toFixed(2).replace(".", ","), minutes: job.estimatedMinutes ?? 45,
+      // The full fee: what an offer takes off it is worked out again.
+      fee: (job.fee + (order.benefits?.fee ?? 0)).toFixed(2).replace(".", ","), minutes: job.estimatedMinutes ?? 45,
       collection: job.collection, tendered: job.tendered === null || job.tendered === order.total
         ? "" : job.tendered.toFixed(2).replace(".", ","),
       areaVersion: job.areaVersion ?? 0, areaId: job.areaId ?? "default",

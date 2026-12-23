@@ -145,7 +145,7 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
   const blocked = thread.disconnected || (!!thread.assignee && !owned)
   const origin = blocked && sender === "staff" ? "customer" : sender
   const control = (action: string, login?: string) => submit({ action, login, conversationId: thread.id, version: thread.version })
-  const match = usePhoneMatch(thread.phone, lookup)
+  const { match } = usePhoneMatch(thread.phone, lookup)
   const composer = useRef<HTMLFormElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const event = useRef("")

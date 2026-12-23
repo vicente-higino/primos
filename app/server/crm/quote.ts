@@ -29,11 +29,18 @@ export async function programsOn() {
 /** The price an order would have now, with what the customer could still use. Reads only: nothing is held. */
 export async function quote(input: QuoteInput): Promise<Quote> {
   return db.$transaction(async tx => {
-    const { items } = await currentMenu(tx), lines = pricedLines(input.lines, items, input.source)
+    // A saved order keeps the prices and the hour it was accepted with.
+    const saved = input.orderId ? await tx.order.findUnique({ where: { id: input.orderId }, include: { lines: { orderBy: { position: "asc" } }, delivery: true, pricing: true } }) : null
+    const { items } = await currentMenu(tx), lines = saved ? (saved.pricing ? read(saved.pricing.data).lines : await acceptedLines(tx, saved)) : pricedLines(input.lines, items, input.source)
     const customerId = input.customerId === null ? null : await rootOf(tx, input.customerId), live = await liveOffers(tx, liveKinds)
     const sale = { source: input.source, orderType: input.orderType, method: input.method, areaId: input.areaId, feeCents: input.feeCents }
-    const { pricing } = await priceSale(tx, sale, lines, customerId, input.asked, { newCustomer: input.newCustomer, except: input.orderId, live })
+    const { pricing } = await priceSale(tx, sale, lines, customerId, input.asked, { newCustomer: input.newCustomer, except: input.orderId, live, ...(saved ? { at: +saved.createdAt } : {}) })
     const profile = customerId === null ? null : await tx.customer.findUnique({ where: { id: customerId }, select: { preferences: true, status: true } }), loyalty = customerId === null ? null : await loyaltyOf(tx, customerId)
+    // What this same order holds can be used on it again.
+    if (loyalty && saved) for (const u of await tx.benefitUse.findMany({ where: { orderId: saved.id, state: "reserved" }, select: { kind: true, points: true, itemCents: true } })) {
+      loyalty.points.available += u.points
+      if (u.kind === "cashback") loyalty.cashback.available += u.itemCents
+    }
     const names = await namesFor(tx), day = clock().day, chosen = (id: number, grantId?: number) => input.asked.rewards.some(r => r.offerId === id && r.grantId === grantId)
     const rewards: Quote["rewards"] = []
     if (loyalty) {
@@ -63,6 +70,15 @@ async function unavailable(tx: Tx, def: Reward, items: Awaited<ReturnType<typeof
   const found = items.filter(i => wanted.includes(i.id) && i.availability === "active")
   for (const item of found) if (await tracked(tx, requirements([{ quantity: 1, parts: item.parts.filter(p => !item.removable.includes(p.name)) }]))) return null
   return "Produto indisponível"
+}
+
+/** What an open order holds now, so the screen starts from it. The staff discount comes without its approval. */
+export async function askedOf(orderId: string) {
+  const order = await db.order.findUnique({ where: { id: orderId }, include: { pricing: true, delivery: true } })
+  if (!order) return null
+  const was = order.pricing && read(order.pricing.data), customer = order.customerId === null ? null : await db.customer.findUnique({ where: { id: (await rootOf(db, order.customerId))! }, select: { id: true, name: true } })
+  return { method: was?.facts.method ?? order.preferredMethod ?? (order.delivery && order.delivery.collection !== "prepaid" ? order.delivery.collection : null), feeCents: was?.feeCents ?? order.delivery?.fee.times(100).toNumber() ?? 0, customer,
+    asked: { codes: was?.offers.flatMap(o => o.code ?? []) ?? [], rewards: was?.offers.filter(o => o.kind === "reward").map(o => ({ offerId: o.offerId, ...(o.grantId ? { grantId: o.grantId } : {}) })) ?? [], choices: was?.offers.filter(o => o.kind === "promotion" && o.chosen).map(o => o.offerId) ?? [], cashback: was?.priced.cashbackCents ? was.cashback!.asked : 0, ...(was?.manual ? { manual: was.manual } : {}) } }
 }
 
 export type BenefitChange = { orderId: string; revision: number; method: string | null; asked: Asked; expectedCents: number; customerId?: number | null; approvedBy?: string }

@@ -90,6 +90,22 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 - [ ] With an employee without **Ver despesas com pessoal**, confirm that no salary shows.
 - [ ] Compare the first closed month with the accountant's or the owner's own figures.
 
+## Clientes e promoções
+
+Do these after the owner chooses the first program. Start with one, not all.
+
+- [ ] Before turning anything on, key in five ordinary orders and confirm nothing changed.
+- [ ] Turn on one promotion with a small budget. Compare the total on screen, on the slip and in the Caixa.
+- [ ] Use a coupon from two screens at the same moment.
+- [ ] Pay a Pix-only price, and check that another method is refused.
+- [ ] Refund one order with points and look at the customer's balance.
+- [ ] Deliver an order with free delivery and compare what the courier collects.
+- [ ] Read the names and discounts on the 58 and 80 mm slips.
+- [ ] Find a customer by phone during busy service, with the on-screen keyboard open.
+- [ ] Type a birthday, a consent and a note on a phone.
+- [ ] Close the drawer and compare Financeiro with the discounts of the day.
+- [ ] Have a lawyer read the permission text before recording the first yes.
+
 ## Delivery (Milestones 41, 47)
 
 - [ ] Delivery order for a returning customer: the phone lookup finds them, the saved address and pin are reused, and a new customer is saved.

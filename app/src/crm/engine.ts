@@ -45,7 +45,7 @@ export type Priced = {
   lines: PricedLine[]; itemsCents: number; discountCents: number; manualCents: number
   feeCents: number; feeDiscountCents: number; cashbackCents: number; totalCents: number
   applied: AppliedOffer[]
-  excluded: { offerId: number; name: string; chosen: boolean; reason: string }[]
+  excluded: { offerId: number; name: string; chosen: boolean; reason: string; kind: OfferRef["kind"] | "cashback"; code?: string; grantId?: number }[]
   notes: string[]
 }
 
@@ -305,7 +305,7 @@ export function evaluate({ lines, feeCents, facts, candidates, manual, cashback,
   lines: Line[]; feeCents: number; facts: Facts; candidates: Candidate[]; manual?: Manual; cashback?: CashbackUse; guard?: Guard
 }): Priced {
   const itemsCents = sum(lines.map(l => l.units * l.unitCents)), excluded: Priced["excluded"] = [], notes: string[] = []
-  const drop = (c: Candidate, reason: string) => { excluded.push({ offerId: c.offerId, name: c.name, chosen: c.chosen, reason }) }
+  const drop = (c: Candidate, reason: string) => { excluded.push({ offerId: c.offerId, name: c.name, chosen: c.chosen, reason, kind: c.kind, ...(c.code ? { code: c.code } : {}), ...(c.grantId ? { grantId: c.grantId } : {}) }) }
   const eligible = [...candidates].sort(order).filter(c => {
     if (c.blocked) { drop(c, c.blocked); return false }
     const { startsOn, endsOn } = c.def
@@ -355,7 +355,7 @@ export function evaluate({ lines, feeCents, facts, candidates, manual, cashback,
   let cashbackCents = 0
   if (cashback && cashback.asked > 0) {
     const { rules } = cashback
-    const refuse = (reason: string) => { excluded.push({ offerId: cashback.offerId, name: cashback.name, chosen: true, reason }) }
+    const refuse = (reason: string) => { excluded.push({ offerId: cashback.offerId, name: cashback.name, chosen: true, reason, kind: "cashback" }) }
     if (!rules.withOffers && (applied.some(a => a.itemCents || a.feeCents) || manualCents)) refuse("Cashback não combina com outros descontos")
     else if (itemsCents < rules.minCents) refuse("Pedido abaixo do mínimo para usar cashback")
     else if (rules.methods.length && !(facts.method && rules.methods.includes(facts.method))) refuse("Cashback vale para outra forma de pagamento")

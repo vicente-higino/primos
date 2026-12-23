@@ -103,6 +103,21 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | GET financial/result, margins, breakeven, forecast, cmv, budget | finance.results, finance.costs for cmv, finance.budgets for budget | Managerial reports up to three years, each with what it lacks |
 | GET financial/reconcile, reconciliations; POST financial/statement | finance.reconcile. The file is the body, up to 5 MB. `save=1` imports | Open items with suggestions, history, and a preview of the statement |
 | GET financial/loans, loan-files, owners, couriers | finance.loans, finance.owners, finance.personnel | Contracts, owner totals and courier pay owed |
+| POST crm | General screen. `action` and a UUID `requestId`, plus the action's fields. One entry per change in the `commands` table of `crm.ts`, each with its own permissions | `{ ok, id }`. A repeated request changes nothing. 403 without the permission, 409 with the reason |
+| POST crm/quote | orders.create, any screen but the Totem. Items, customer, channel, method and the benefits asked for | The price with offers, what the customer could still use, and why offers were left out. Writes nothing. Twenty wrong coupons in ten minutes stop the screen |
+| POST crm/orders; GET crm/orders/:id | cash.operate, cash.allShifts, orders.editOpen or orders.editAny. A staff discount needs orders.discount, or promotions.override above the limit, or a PIN approval | Changes the benefits of an unpaid order, checked against the total on screen. The GET says what it holds |
+| POST crm/preview-edit | orders.editOpen or orders.editAny | Total of a correction under the terms already accepted |
+| GET crm/lists, overview | Any permission of Clientes or Promoções | Names for the forms and settings. Counts, with amounts only for promotions.results |
+| POST crm/customers; GET crm/customers/:id, :id/stats; POST :id/timeline | customers.view. Amounts need customers.insights, restricted notes customers.notes, Fiado credit.view | Fifty per page, searched on the server. Names and phones travel in the body |
+| GET crm/customers/:id/anonymize, :id/copy | customers.consent | What prevents it, and a file with one person's data |
+| GET crm/tags, segments, duplicates, merge, referrals; POST segments/preview | customers.view, customers.merge for the profiles to join | Lists and previews. Nothing is joined without `action: merge` |
+| GET crm/insights, rfm | customers.insights | Up to 366 days |
+| GET crm/offers, offers/:id/history, :id/image, coupons, campaigns, calendar; POST offers/check | promotions.view or customers.view. Uses of one coupon need coupons.manage. Costs only with finance.costs or finance.results | Terms, versions, codes and warnings |
+| PUT crm/offers/:id/image | loyalty.manage. PNG, JPG or WebP by content, up to 400 KB | Served sandboxed |
+| POST crm/simulate | promotions.view or loyalty.manage | The same calculation as a sale. Writes nothing |
+| GET crm/results, promise, audience, templates | promotions.results, campaigns.manage | Sales associated with offers, balances outstanding, how many gave permission |
+| GET crm/reviews, events | crm.review, crm.audit | Cases to check, and history |
+| POST crm/sheet; GET crm/export/customers, coupons, results | customers.export, coupons.manage, promotions.results | Preview unless `save=1`. CSV or XLSX, each export recorded |
 | GET financial/closing, events | finance.close or finance.reopen, finance.audit | Month checklist and closings, financial history |
 | GET financial/report | finance.export and the permission of that report. `format` json, csv or xlsx | A table with period, filters, totals and notes. Files are audited |
 | GET financial/storage; POST financial/files; GET / DELETE financial/files/:id | Permission of the bill, purchase or loan it belongs to; finance.edit to delete. Up to 15 MB, less by setting | Documents, checked by content and always sent as a download |

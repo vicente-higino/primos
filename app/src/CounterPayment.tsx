@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import Button from "@mui/material/Button"
 import { request } from "./api"
 import CashInput from "./CashInput"
+import { BenefitLines } from "./crm/OrderBenefits"
 import { amountDue, cashSettles, cents, type CashCommand } from "./cash"
 import type { RestaurantOrder } from "./domain"
 import { MethodDetails, MethodPicker, paidWith, payingIssue } from "./PaymentFields"
@@ -82,6 +83,7 @@ export default function CounterPayment({ order, shiftId, submit, finishing, sett
       `#${order.number} · ${method.name} ${money(amount / 100)}` + (cash ? ` · Troco ${money(((cents(received.value) ?? 0) - amount) / 100)}` : ""))
   }}>
     <div>
+      <BenefitLines benefits={order.benefits} />
       <div className={ledgerLine}><span>Total do pedido</span><b>{money(order.total)}</b></div>
       {!!order.courtesy && <div className={ledgerLine}><span>Cortesia</span><b>− {money(order.courtesy)}</b></div>}
       {parts?.map(p => <div key={p.id} className={ledgerLine}><span>Já recebido<small className="block text-muted">{p.name}{p.terminal && " · " + p.terminal}</small></span><b className="text-ok">{money(p.remaining)}</b></div>)}

@@ -15,7 +15,7 @@ import { duplicates, mergeCustomers, mergePreview, undoMerge } from "../crm/merg
 import * as offers from "../crm/offers.ts"
 import { anonymize, anonymizeCheck, closeReview, customerCopy, reviewRows } from "../crm/privacy.ts"
 import * as profiles from "../crm/profiles.ts"
-import { changeBenefits, previewEdit, quote, simulate } from "../crm/quote.ts"
+import { askedOf, changeBenefits, previewEdit, quote, simulate } from "../crm/quote.ts"
 import { archiveSegment, membersOf, saveSegment, segmentList, segmentMembers, setMembers } from "../crm/segments.ts"
 import { decideReferral } from "../crm/settle.ts"
 import { customerSheet, exportRows } from "../crm/sheets.ts"
@@ -174,6 +174,7 @@ export function registerCrm(app: Api) {
     ordersChanged()
     return c.json({ ok: true })
   })
+  app.get("/api/crm/orders/:id", async c => { operator(c, ["cash.operate", "cash.allShifts", "orders.editOpen", "orders.editAny"]); return found(c, await askedOf(parse(z.object({ id: z.string().min(1).max(100) }), c.req.param()).id)) })
   app.post("/api/crm/preview-edit", async c => {
     operator(c, ["orders.editOpen", "orders.editAny"])
     const { orderId, ...change } = parse(z.object({ orderId: z.string().min(1).max(100), lines: some(quoteLine).optional(), feeCents: z.int().min(0).max(999_999).optional(), areaId: id.nullable().optional(), method: method.nullable().optional() }), await readJson(c))

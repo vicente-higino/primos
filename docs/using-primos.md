@@ -290,6 +290,8 @@ On general boards, use **Pedidos → Clientes** or **Novo pedido → Dados → B
 
 Tap **Repetir** on a previous order to bring its items into Novo pedido at current channel prices. It is offered under the phone as soon as a known number is typed, in Dados once a customer is chosen, in **Clientes → Pedidos anteriores** and in **Histórico**. Unavailable products are left out and named, and lines whose options changed show **Confira**. Check them and the address shown, then submit as a new order. The previous payment, deadlines and courier are never copied. Existing orders keep their original name and address after profile edits. Earlier unlinked sales can be repeated from **Pedidos → Histórico**. Choose a profile in Dados. Names alone never link records.
 
+Profiles, segments, points and offers have their own guides: [customers](crm.md), [loyalty](loyalty.md), [promotions](promotions.md) and [campaigns](campaigns.md). While none is on, Novo pedido looks and works as described here. With one on, **Benefícios** appears under the items, and in the Caixa for orders not paid yet.
+
 ## Inventory
 
 Managers on general boards open **Estoque**. No opening balances or suppliers are created for you.

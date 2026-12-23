@@ -13,12 +13,17 @@ const pressed = "aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-whi
 const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: "nearest" })
 
 /** Offer the saved profile for the phone just typed. */
-export function PhoneMatch({ customer, use, disabled }: { customer: Customer; use: () => void; disabled?: boolean }) {
+export function PhoneMatch({ customer, others = [], use, disabled }: { customer: Customer; others?: Customer[]; use: (customer: Customer) => void; disabled?: boolean }) {
+  // Several people at one number: whoever is calling says who they are.
+  if (others.length) return <div ref={reveal} role="group" aria-label="Quem está pedindo?" className="grid gap-2 rounded-md border border-solid border-ok bg-[#e5f4e9] p-3 [overflow-wrap:anywhere]">
+    <strong>Quem está pedindo?</strong>
+    {[customer, ...others].map(c => <Button type="button" key={c.id} disabled={disabled} className="min-h-12 justify-start text-left" onClick={() => use(c)}>{c.name}</Button>)}
+  </div>
   const count = customer.addresses.length
   return <div ref={reveal} role="status" className="grid gap-2 rounded-md border border-solid border-ok bg-[#e5f4e9] p-3 [overflow-wrap:anywhere]">
     <span>Telefone já cadastrado · <strong>{customer.name}</strong>
       {" · "}{count === 0 ? "sem endereço salvo" : count === 1 ? "1 endereço salvo" : `${count} endereços salvos`}</span>
-    <Button type="button" variant="contained" color="primary" disabled={disabled} onClick={use}>Usar cadastro</Button>
+    <Button type="button" variant="contained" color="primary" disabled={disabled} onClick={() => use(customer)}>Usar cadastro</Button>
   </div>
 }
 

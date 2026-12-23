@@ -1,5 +1,6 @@
 import { locate, type DeliveryPlan } from "./areas.ts"
 import { cents } from "./cash.ts"
+import { forAnother, hasBenefits, noAsk } from "./crm/quoteBody.ts"
 import type { Menu, MenuItem } from "./catalog.ts"
 import { phoneKey, type Customer } from "./customers.ts"
 import type { DeliveryInput } from "./delivery.ts"
@@ -53,11 +54,11 @@ function seen(line: Draft, items: MenuItem[]) {
 
 export function savedSale(sale: Sale, menu: Menu): SavedSale | null {
   if (!saleStarted(sale)) return null
-  const { source, orderType, profile, chat, customer, delivery, remember, notes, draft, repeated, cartMenu } = sale
+  const { source, orderType, profile, chat, customer, delivery, remember, notes, draft, repeated, cartMenu, benefits: { manual: _staff, ...benefits } } = sale
   const items = priced((cartMenu ?? menu).items, source)
   const { entrances, ...address } = delivery.draft ?? {}
   return {
-    source, orderType, customer: profile ? "" : customer, customerId: profile?.id, chatMessageId: chat?.id, remember, notes,
+    source, orderType, customer: profile ? "" : customer, customerId: profile?.id, chatMessageId: chat?.id, remember, notes, ...(hasBenefits(benefits) ? { benefits } : {}),
     ...(orderType === "Delivery" ? { delivery: { ...delivery, phone: profile || chat ? "" : delivery.phone,
       // The list of entrances is looked up again.
       draft: delivery.draft && { ...delivery.draft, ...address, entrances: undefined, ...(entrances ? { pending: "number" as const, review: undefined } : {}) } } } : {}),
@@ -102,7 +103,7 @@ export function restoreSale({ sale, customer, chat }: OpenedDraft, menu: Menu, p
   const before = sale.lines.reduce((sum, line) => sum + Math.round(line.price * 100) * line.quantity, 0) / 100
   const changed = flags.length || unavailable.length || warnings.length
   return {
-    ...blankSale, source, orderType, delivery, notes: sale.notes, remember: sale.remember ?? blankRemember,
+    ...blankSale, source, orderType, delivery, notes: sale.notes, benefits: customer ? { ...noAsk, ...sale.benefits } : forAnother({ ...noAsk, ...sale.benefits }), remember: sale.remember ?? blankRemember,
     customer: customer?.name ?? sale.customer, profile: customer ?? undefined,
     chat: chat ? { ...chat, phone: phoneKey(chat.phone) } : undefined,
     draft: lines, cartMenu: lines.length ? menu : null,
