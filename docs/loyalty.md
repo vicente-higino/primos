@@ -26,7 +26,7 @@ Only when the order is finished **and** paid. Points count what was received:
 - The delivery fee counts only if you allow it.
 - Cashback and points round down unless you choose otherwise.
 
-A partial refund takes back its share. A cancellation takes back everything.
+A partial refund takes back its share. A cancellation takes back everything, and so does reversing the only payment of a finished order. Points that expired unused are not charged.
 
 **Points already spent.** If the order that earned them is refunded, the customer's profile shows **deve N pontos**. The next points pay it. Nothing is charged, and no past record changes.
 

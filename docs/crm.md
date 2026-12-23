@@ -27,7 +27,7 @@ The first address is the preferred one. Archive an old one instead of deleting i
 3. Check the totals: orders, points, cashback, Fiado and permissions.
 4. Confirm. Past orders keep the profile they were made with, and appear together.
 
-If one side refused a kind of contact, the refusal stays. Fiado limits are not added. **Desfazer união** works until the joined balance is spent or the joined debt is paid.
+If one side refused a kind of contact, the refusal stays. Fiado limits are not added. **Desfazer união** returns to each what was theirs. It stops working once the joined balance is spent, the joined debt is paid or an old order of the joined profile changes.
 
 ## Segments and tags
 
@@ -41,7 +41,7 @@ Without a record, the answer is no. An order, a phone number, an import or joini
 2. Record what each customer said, and how, in the profile.
 3. Record a refusal the same way. It holds after imports, joins and restored copies.
 
-**Baixar dados** gives everything kept about one person. **Anonimizar** removes name, contacts and addresses from the profile and past orders, and keeps items, amounts and dates. It is refused with an open order, Fiado balance or bill. It cannot be undone, and older copies still hold the data.
+**Baixar dados** gives everything kept about one person. **Anonimizar** removes name, contacts and addresses from the profile and past orders, and keeps items, amounts and dates. Points and cashback end, and kitchen notes are erased. It is refused with an open order, Fiado balance or unpaid bill. It cannot be undone, and older copies still hold the data.
 
 The rules follow articles 8, 16 and 18 of the [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm): consent that can be proven and withdrawn, records that may have to be kept, and the person's rights. This is not legal advice, and Primos sets no retention period. Ask a lawyer what applies to the restaurant.
 

@@ -84,6 +84,48 @@ Main reports over 36,000 orders took 0.03 to 1.3 s on this PC (`financial-perfor
 
 **Known limits:** iFood orders paid online are outside revenue. History before the opening date is not rebuilt. OFX is read by a small reader written here, tested with fictional files only. Personal CPF and CNPJ checks cover digits, not registration. Marketplace commission is always zero until iFood is connected. Marketplace, tax, bank and fiscal connections stay out.
 
+## Customers, loyalty and promotions, unreleased
+
+Built 2026-12-22 (owner request). Guides: [customers](docs/crm.md), [loyalty](docs/loyalty.md), [promotions](docs/promotions.md), [campaigns](docs/campaigns.md). [Architecture](docs/crm-architecture.md), [on-site checks](ON-SITE-CHECKS.md#clientes-e-promoções). One migration runs on the next update. Only Gerente gets the 22 new permissions. Every program and promotion starts off, and until one is published nothing changes in Novo pedido.
+
+- [x] 1–6 Audit, profiles, identity and joining, addresses, timeline, customer figures
+- [x] 7–8 Segments, tags, preferences, notes
+- [x] 9–14 Points, ledger, tiers, cashback, rewards, stamp cards
+- [x] 15–19 Engine, promotion types, conditions, combination, coupons
+- [x] 20–25 Referrals, birthdays, campaigns, calendar, contact permissions, message drafts
+- [x] 26–30 Indicators, RFM, results, margin protection, simulator
+- [x] 31–37 Order entry, Caixa, corrections, printing, permissions, spreadsheets, navigation
+- [x] 38–41 Performance, tests, simulation, guides
+
+| Taps in Novo pedido | No program | Loyalty on | Offers on |
+| --- | --- | --- | --- |
+| Simple order without a customer | 3 | 3 | 3 |
+
+Counted by `benefits.spec.ts`, with mouse and emulated touch.
+
+**Checked** (fictional data, 2026-12-22): 162 unit tests; 75 integration suites, all but the paid `whatsapp-eval`; 128 fixture browser tests; every live spec with desktop mouse and emulated phone touch; the simulated shift; the 13 browser scripts; and the Windows package and recovery suites (25). `installer.ps1` and `updates.ps1` need an administrator and were not run. Nothing was checked on physical devices, printers or restaurant data. An independent review reproduced 14 defects, among them a way around the staff discount limit and points kept by a dropped offer. All are fixed, each with a test in `crm-review`.
+
+| Simulation, `crm-simulation` | |
+| --- | --- |
+| Volume | 184 days, 457 orders, 23 refunds, 18 cancellations, 2 joins, 6 closed months |
+| Agreed exactly with a separate model | Points, cashback, stamps, tiers, coupon and campaign limits, stock, drawer, DRE and reports |
+
+| 10,000 customers, 100,000 orders, 100 promotions | Best time |
+| --- | --- |
+| Customer by phone | 15 ms |
+| Price with offers, ordinary customer; one with 3,000 orders | 35 ms; 82 ms |
+| Coupon check, points redemption | 32 ms, 66 ms |
+| Ten checkouts at once | 408 ms |
+| Profile, timeline with 3,000 orders | 49 ms, 122 ms |
+| Results over a year | 0.6 s |
+| Indicators over a year, compared; all 18 suggested segments | 2.4 s; 2.4 s |
+
+Measured on this PC by `crm-performance`, with a 136 MB heap. The first tier review that moves 10,000 customers takes 27 s, once.
+
+**Owner decisions waiting:** which program to start with and its numbers; whether the accountant agrees with how cashback enters the reports; the permission text, ideally read by a lawyer; the staff discount limit, now 10%; and who besides Gerente gets access.
+
+**Known limits:** the Totem and guided WhatsApp orders apply no offers. Delivery distance is not shown, because the restaurant's position is not stored. No message is ever sent. The official text of the LGPD could not be opened from here, only search extracts of it, and nothing claims compliance.
+
 ## Next: move the restaurant to the installed version
 
 1. [ ] Set up HTTPS with the owner's Cloudflare domain and token (Milestone 14). [Steps](docs/windows.md#other-screens-over-https).

@@ -32,7 +32,7 @@ Discounts are split among items to the centavo. The split is saved and used in r
 
 A code belongs to a promotion that starts with a coupon. Create one code, or up to 5.000 single-use codes at once. Capitals, spaces and hyphens do not matter. A code can be limited to one customer, a segment, a number of uses, dates and a minimum order.
 
-An open order holds its use, so two screens cannot spend the last one. Canceling the order gives it back. After 20 wrong codes in ten minutes a screen waits.
+An order takes one coupon of each promotion. An open order holds its use, so two screens cannot spend the last one. Canceling the order gives it back. After 20 wrong codes in ten minutes a screen waits.
 
 ## Payment methods
 

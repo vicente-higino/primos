@@ -59,7 +59,8 @@ test("every section fits and keeps touch targets", async ({ page, hasTouch }, in
   test.setTimeout(110_000)
   const errors: string[] = []
   page.on("pageerror", error => errors.push(error.message))
-  await seed(page, await signIn(page), info.project.name)
+  const headers = await signIn(page)
+  await seed(page, headers, info.project.name)
   await page.reload()
   const sizes = info.project.name === "desktop" ? [[1366, 768], [1024, 640]] : [[390, 844], [844, 390], [768, 1024]]
   const tap = (name: string, scope: ReturnType<Page["getByRole"]>) => { const b = scope.getByRole("button", { name, exact: true }); return hasTouch ? b.tap() : b.click() }
@@ -84,6 +85,9 @@ test("every section fits and keeps touch targets", async ({ page, hasTouch }, in
       }
     }
   }
+  // Only one program of each kind runs at a time, and other specs turn on their own.
+  const offers = await (await page.request.get("/api/crm/offers?kinds=promotion,points,cashback,tiers,referral,card", { headers })).json() as { id: number; revision: number; status: string }[]
+  for (const { id, revision, status } of offers) if (status === "active") await page.request.post("/api/crm", { headers, data: { action: "setOffer", requestId: randomUUID(), id, revision, status: "archived" } })
   expect(problems).toEqual([])
   expect(errors).toEqual([])
 })
