@@ -50,16 +50,19 @@ export async function statement(from: string, to: string, access: Access, center
   const revenue = [...parts.filter(p => p.cents), ...of("otherRevenue")]
   const deductions = [...(sums.refunds ? [row("devolucoes", "Devoluções e cancelamentos", sums.refunds, { view: "sales" })] : []), ...of("deductions")]
 
-  const [stock] = !whole ? [null] : await tx.$queryRaw<{ adjusted: number; returned: number; packaging: number; categorized: { id: string | null; name: string | null; cents: number }[] | null }[]>`
+  const [stock] = !whole ? [null] : await tx.$queryRaw<{ adjusted: number; returned: number; consumed: number; waste: number; categorized: { id: string | null; name: string | null; cents: number }[] | null }[]>`
     WITH ${bounds(from, to)}, used AS (
       SELECT i."categoryId" AS id, sum(-m.delta * m."unitCost") AS cost FROM "StockMovement" m JOIN "Ingredient" i ON i.id = m."ingredientId", bounds WHERE m.kind IN ('consume', 'return') AND m."createdAt" >= lo AND m."createdAt" < hi GROUP BY 1)
     SELECT (SELECT round(coalesce(sum(-m.delta * m."unitCost"), 0) * 100)::float8 FROM "StockMovement" m, bounds WHERE m.kind IN ('count', 'add', 'remove') AND m."createdAt" >= lo AND m."createdAt" < hi) AS adjusted,
-      (SELECT round(coalesce(sum(-m.delta * m."unitCost" - r.value), 0) * 100)::float8 FROM "SupplierReturn" r JOIN "StockMovement" m ON m.id = r."movementId" WHERE r."on" BETWEEN ${from}::date AND ${to}::date) AS returned, 0 AS packaging,
+      (SELECT round(coalesce(sum(-m.delta * m."unitCost" - r.value), 0) * 100)::float8 FROM "SupplierReturn" r JOIN "StockMovement" m ON m.id = r."movementId" WHERE r."on" BETWEEN ${from}::date AND ${to}::date) AS returned,
+      (SELECT round(coalesce(sum(cost), 0) * 100)::float8 FROM used) AS consumed,
+      (SELECT round(coalesce(sum(-m.delta * m."unitCost"), 0) * 100)::float8 FROM "StockMovement" m, bounds WHERE m.kind IN ('waste', 'spoilage') AND m."createdAt" >= lo AND m."createdAt" < hi) AS waste,
       (SELECT jsonb_agg(jsonb_build_object('id', u.id, 'name', c.name, 'cents', round(u.cost * 100)) ORDER BY c.position) FROM used u LEFT JOIN "FinanceCategory" c ON c.id = u.id) AS categorized`
   const consumed = (stock?.categorized ?? []).filter(c => c.cents).map(c => row("stock:" + (c.id ?? "none"), c.id ? c.name + " consumidos" : "Ingredientes consumidos", c.cents, { view: "cmv" }))
-  const gap = sums.ingredients - total(consumed)
-  if (gap && consumed.length) consumed[0].cents += gap
-  const cmv = [...consumed, ...(sums.waste ? [row("perdas", "Desperdício e perdas", sums.waste, { view: "cmv" })] : []), ...(stock?.adjusted ? [row("ajustes", "Diferenças de contagem e ajustes", stock.adjusted, { view: "cmv" })] : []),
+  // Rounded once for the whole period. The daily report rounds each day, so over a month it may differ by a few centavos.
+  const gap = (stock?.consumed ?? 0) - total(consumed)
+  if (gap && consumed.length) consumed.reduce((a, b) => b.cents > a.cents ? b : a).cents += gap
+  const cmv = [...consumed, ...(stock?.waste ? [row("perdas", "Desperdício e perdas", stock.waste, { view: "cmv" })] : []), ...(stock?.adjusted ? [row("ajustes", "Diferenças de contagem e ajustes", stock.adjusted, { view: "cmv" })] : []),
     ...(stock?.returned ? [row("devolucao-custo", "Diferença de preço em devoluções", stock.returned, { view: "cmv" })] : []), ...of("directCost")]
 
   const [drawer] = !whole ? [null] : await tx.$queryRaw<{ difference: number; shortfall: number; credits: number }[]>`

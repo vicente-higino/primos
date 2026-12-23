@@ -37,9 +37,9 @@ export const movements = Prisma.sql`
   UNION ALL
   SELECT 'float:' || g.id, 'drawer', ${local(Prisma.sql`g."openedAt"`)}, g."openedAt", 'float', g.amount, 'Turno #' || g.id || ' · fundo diferente da última contagem', g."openedBy", NULL, false
   FROM (
-    SELECT s.id, s."openedAt", s."openedBy", s.opening - coalesce(lag(s.counted) OVER (ORDER BY s.id), 0) - coalesce((
-      SELECT sum(CASE WHEN e."toId" = 'drawer' THEN e.amount ELSE -e.amount END) FROM "FinanceEntry" e WHERE e."afterShiftId" = (SELECT max(b.id) FROM "CashShift" b WHERE b.id < s.id)), 0) AS amount
-    FROM "CashShift" s
+    SELECT s.id, s."openedAt", s."openedBy", s.opening - coalesce(s.counted, 0) - coalesce(moved.amount, 0) AS amount
+    FROM (SELECT id, "openedAt", "openedBy", opening, lag(counted) OVER (ORDER BY id) AS counted, lag(id) OVER (ORDER BY id) AS previous FROM "CashShift") s
+      LEFT JOIN (SELECT "afterShiftId" AS id, sum(CASE WHEN "toId" = 'drawer' THEN amount ELSE -amount END) AS amount FROM "FinanceEntry" WHERE "afterShiftId" IS NOT NULL GROUP BY 1) moved ON moved.id = s.previous
   ) g WHERE g.amount <> 0
   UNION ALL
   SELECT 'entry:' || e.id, side.account, e."on", e."createdAt", CASE WHEN e.kind = 'refund' THEN 'supplier' ELSE e.kind::text END, side.sign * e.amount, e.description, e.actor, e.id, e.restricted
@@ -58,7 +58,7 @@ export type Balance = { id: string; opening: number; balance: number; reconciled
 export async function balances(until: string, tx: Tx | typeof db = db): Promise<Map<string, Balance>> {
   const rows = await tx.$queryRaw<Balance[]>`
     WITH all_rows AS MATERIALIZED (${movements}),
-    first AS (SELECT a.id, a."openingOn", CASE WHEN a.kind = 'drawer' THEN coalesce((SELECT sum(amount) FROM all_rows m WHERE m.account = 'drawer' AND m."on" < a."openingOn"), 0) ELSE a.opening END AS opening
+    first AS MATERIALIZED (SELECT a.id, a."openingOn", CASE WHEN a.kind = 'drawer' THEN coalesce((SELECT sum(amount) FROM all_rows m WHERE m.account = 'drawer' AND m."on" < a."openingOn"), 0) ELSE a.opening END AS opening
       FROM "PaymentAccount" a WHERE a."openingOn" IS NOT NULL),
     matched AS (SELECT "accountId", ref FROM "ReconciliationItem" WHERE active AND ref IS NOT NULL)
     SELECT f.id, round(f.opening * 100)::float8 AS opening,

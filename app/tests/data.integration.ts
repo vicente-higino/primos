@@ -167,6 +167,19 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
 
       // Back to the station enum, as in copies made before stations became rows. Undoes that migration and the later ones.
       await sql(`DELETE FROM "_prisma_migrations" WHERE migration_name >= '202612210023_stations'`)
+      // The financial system out, with what it added to older tables.
+      await sql(`DO $$ BEGIN
+        DROP TABLE "FinanceCategory", "CostCenter", "FinanceEntry", "Bill", "BillSplit", "BillInstallment", "BillPayment", "BillRefund", 
+          "BillSeries", "SupplierItem", "PurchaseOrder", "PurchaseOrderLine", "PurchaseReceipt", "PurchaseReceiptItem", 
+          "SupplierReturn", "SupplierCredit", "Loan", "BankStatement", "StatementLine", "Reconciliation", "ReconciliationItem", 
+          "BudgetTarget", "FinanceClosing", "FinanceSettings", "FinanceEvent", "FinanceFile" CASCADE;
+        ALTER TABLE "Ingredient" DROP COLUMN "categoryId";
+        ALTER TABLE "Purchase" DROP COLUMN billed;
+        ALTER TABLE "PaymentAccount" DROP COLUMN kind;
+        ALTER TABLE "Supplier" DROP COLUMN "address", DROP COLUMN "document", DROP COLUMN "email", DROP COLUMN "leadDays", DROP COLUMN "legalName", 
+          DROP COLUMN "minimumOrder", DROP COLUMN "notes", DROP COLUMN "phone", DROP COLUMN "termDays", DROP COLUMN "whatsapp";
+        DROP TYPE "AccountKind", "ResultLine", "CashClass", "EntryKind", "Frequency", "DayAdjust", "PurchaseStatus", "TargetKind";
+      END $$`)
       // Payment methods back to the two enums, with only the three methods there were.
       await sql(`DO $$ BEGIN
         ALTER TABLE "Payment" DROP CONSTRAINT "valid_payment", DROP CONSTRAINT "payment_target", DROP CONSTRAINT "payment_fee";

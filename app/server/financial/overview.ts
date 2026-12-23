@@ -10,7 +10,7 @@ import { by, check, date, dayOf, lockPeriods, record, settings, text, today, uni
 import { installmentPage, installments } from "./bills.ts"
 import { cashFlow } from "./cashflow.ts"
 import { stockValue } from "./cmv.ts"
-import { courierDebts, loans } from "./loans.ts"
+import { courierDebts } from "./loans.ts"
 import { balances } from "./movements.ts"
 import { budget } from "./planning.ts"
 import { inSnapshot, statement } from "./result.ts"
@@ -75,10 +75,12 @@ async function closingTotals(tx: Tx, month: string, access: Operator["access"]):
   // As it stood on the last day: only payments made by then lower a bill.
   const [open] = await tx.$queryRaw<{ payable: number; receivable: number }[]>`SELECT round(coalesce(sum(left_over) FILTER (WHERE NOT receivable), 0) * 100)::float8 AS payable, round(coalesce(sum(left_over) FILTER (WHERE receivable), 0) * 100)::float8 AS receivable FROM (
     SELECT b.receivable, i.amount - coalesce((SELECT sum(p.settled) FROM "BillPayment" p WHERE p."installmentId" = i.id AND p."on" <= ${end}::date), 0) AS left_over FROM "BillInstallment" i JOIN "Bill" b ON b.id = i."billId" WHERE b."canceledAt" IS NULL AND b."loanId" IS NULL AND b."competenceOn" <= ${end}::date) x`
+  const [owed] = await tx.$queryRaw<{ cents: number }[]>`SELECT round((coalesce((SELECT sum(principal) FROM "Loan" WHERE "startedOn" <= ${end}::date), 0) - coalesce((SELECT sum(p.settled * s.amount / b.total) FROM "BillPayment" p JOIN "BillInstallment" i ON i.id = p."installmentId"
+    JOIN "Bill" b ON b.id = i."billId" JOIN "BillSplit" s ON s."billId" = b.id AND s.line = 'outside' WHERE b."loanId" IS NOT NULL AND p."on" <= ${end}::date), 0)) * 100)::float8 AS cents`
   const [credit] = await tx.$queryRaw<{ cents: number }[]>`SELECT round(coalesce(sum(amount), 0) * 100)::float8 AS cents FROM "CreditEntry" WHERE ("createdAt" AT TIME ZONE 'America/Sao_Paulo')::date <= ${end}::date`
   const [waste] = await tx.$queryRaw<{ cents: number }[]>`SELECT round(coalesce(sum(-delta * "unitCost"), 0) * 100)::float8 AS cents FROM "StockMovement" WHERE kind IN ('waste', 'spoilage') AND ("createdAt" AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN ${month}::date AND ${end}::date`
   return { gaps, totals: { ...totals, funds: accounts.filter(a => a.inFunds).reduce((sum, a) => sum + a.balance, 0), accounts: accounts.map(({ id, name, balance }) => ({ id, name, balance })), payable: open.payable, receivable: open.receivable, credit: credit.cents, waste: waste.cents,
-    stock: await stockValue(tx, end), loans: (await loans()).reduce((sum, l) => sum + (l.startedOn <= end ? l.balance : 0), 0) } }
+    stock: await stockValue(tx, end), loans: owed.cents } }
 }
 
 async function checks(tx: Tx, month: string, gaps: ClosingView["gaps"]): Promise<CheckItem[]> {
