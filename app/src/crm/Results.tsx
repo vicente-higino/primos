@@ -4,6 +4,7 @@ import { download } from "../api"
 import { dateLabel, validPeriod } from "../finance"
 import { DataTable, Dialog, Line, Loaded, Panel, percent, periodOf, previousOf, reais, type Period, type PeriodName } from "../financial/parts"
 import { formRow, metrics, rowActions } from "../styles"
+import { Notice } from "../Shell"
 import { ChoiceGroup, Empty, Field } from "../ui"
 import { query, useCrm, useData } from "./context"
 import type { OfferResult, Results as Report } from "./reports"
@@ -39,13 +40,14 @@ export default function Results() {
     <Loaded data={data} failed={failed} problem={problem}>{r => <>
       <Panel title={`${dateLabel(r.from)} a ${dateLabel(r.to)}`}>
         <div className={metrics}><span>Pedidos com benefício<strong>{r.total.orders}{change(r.total.orders, r.previous?.orders)}</strong></span><span>Vendas associadas<strong>{reais(r.total.netCents)}{change(r.total.netCents, r.previous?.netCents)}</strong></span><span>Descontos<strong>{reais(r.total.discountCents + r.total.deliveryCents)}{change(r.total.discountCents + r.total.deliveryCents, r.previous?.discountCents)}</strong></span><span>Cashback usado<strong>{reais(r.total.cashbackUsed)}</strong></span><span>Contribuição<strong>{r.total.contributionCents === null ? "Sem permissão" : reais(r.total.contributionCents)}</strong></span></div>
+        {r.total.contributionCents !== null && r.total.missingCosts > 0 && <Notice severity="warning">{r.total.missingCosts === 1 ? "1 pedido sem custo completo" : r.total.missingCosts + " pedidos sem custo completo"}. A contribuição real é menor.</Notice>}
         {r.previous && <small>Variação sobre {dateLabel(before.from)} a {dateLabel(before.to)}.</small>}
         <div className="mt-4"><Line label="Ticket médio com benefício" value={r.others.benefitTicketCents === null ? "Poucos dados" : reais(r.others.benefitTicketCents)} /><Line label={`Ticket médio de ${r.others.orders} pedidos parecidos sem benefício`} value={r.others.ticketCents === null ? "Poucos dados" : reais(r.others.ticketCents)} />{r.others.margin !== null && <Line label="Margem dos pedidos parecidos" value={percent(r.others.margin)} />}</div>
         <small>Vendas associadas usaram a oferta. Parte delas aconteceria sem o desconto.</small></Panel>
       <Panel title={views.find(([key]) => key === by)![1]} action={r.rows.length > 0 && <div className={rowActions}><Button onClick={() => void save("csv")}>Baixar CSV</Button><Button onClick={() => void save("xlsx")}>Baixar Excel</Button></div>}>
         {fileIssue && <p role="alert" className="text-danger!">{fileIssue}</p>}
         {r.rows.length ? <DataTable label="Resultados das ofertas" open={key => setChosen(r.rows.find(x => x.key === key))} columns={[{ title: "Oferta" }, { title: "Pedidos", end: true }, { title: "Clientes", end: true }, { title: "Descontos", end: true }, { title: "Vendas associadas", end: true }, { title: "Contribuição", end: true }, { title: "Margem", end: true }]}
-          rows={r.rows.map(x => ({ key: x.key, cells: [x.name, x.orders, x.customers, reais(x.discountCents + x.deliveryCents + x.cashbackUsed), reais(x.netCents), x.contributionCents === null ? "—" : reais(x.contributionCents), percent(x.margin)] }))} /> : <Empty>Nenhum pedido pago com benefício neste período.</Empty>}</Panel>
+          rows={r.rows.map(x => ({ key: x.key, cells: [x.name, x.orders, x.customers, reais(x.discountCents + x.deliveryCents + x.cashbackUsed), reais(x.netCents), x.contributionCents === null ? "—" : <>{x.missingCosts > 0 && "até "}{reais(x.contributionCents)}</>, percent(x.margin)] }))} /> : <Empty>Nenhum pedido pago com benefício neste período.</Empty>}</Panel>
       <Panel title="Saldo em aberto com clientes"><Line label="Cashback disponível" value={reais(r.promise.cashbackCents)} />{r.promise.pendingCents > 0 && <Line label="Cashback a liberar" value={reais(r.promise.pendingCents)} />}<Line label="Pontos" value={r.promise.points.toLocaleString("pt-BR")} /></Panel>
     </>}</Loaded>
     {chosen && <Details row={chosen} close={() => setChosen(undefined)} />}

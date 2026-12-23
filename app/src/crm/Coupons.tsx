@@ -89,7 +89,7 @@ function CouponLine({ coupon: c, cancel, showUses }: { coupon: CouponRow; cancel
       <small>{about.filter(Boolean).join(" · ")}</small>
       <small>{c.maxUses ? `${c.uses} de ${c.maxUses} usos` : `${c.uses} ${c.uses === 1 ? "uso" : "usos"}`}{c.uses > 0 && ` · ${reais(c.discountCents)} em descontos · ${reais(c.revenueCents)} em vendas`}</small>
       {command.error && <span role="alert" className="text-danger">{command.error}</span>}</div>
-    <div className={rowActions}><CopyCode code={c.code} />
+    <div className={rowActions + " max-[760px]:grid-cols-2!"}><CopyCode code={c.code} />
       {manage && c.uses > 0 && <Button onClick={showUses}>Usos</Button>}
       {manage && c.status === "paused" && <Button disabled={command.blocked} onClick={() => set("active", "Cupom ativo.")}>Reativar</Button>}
       {manage && (c.status === "active" || c.status === "scheduled") && <Button disabled={command.blocked} onClick={() => set("paused", "Cupom pausado.")}>Pausar</Button>}

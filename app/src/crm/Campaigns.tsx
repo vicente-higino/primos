@@ -66,7 +66,7 @@ function CampaignCard({ row, offers, edit, copy }: { row: CampaignRow; offers: O
       {access["promotions.edit"] && row.status !== "archived" && <Button onClick={() => open("offers", { campaign: row.id })}>{row.offers.length ? "Incluir outra oferta" : "Incluir oferta"}</Button>}</div>
     {command.error && <p role="alert" className="m-0! text-danger!">{command.error}</p>}
     {ending ? <div className={rowActions}><span className="self-center">Encerrar de vez?</span><Button onClick={() => setEnding(false)}>Voltar</Button><Button color="error" disabled={command.blocked} onClick={() => set("archived", "Campanha encerrada.")}>Encerrar</Button></div>
-      : <div className={rowActions}>
+      : <div className={rowActions + " max-[760px]:grid-cols-2!"}>
         {manage && row.status !== "archived" && <><Button onClick={edit}>Alterar</Button>
           {row.status === "active" ? <Button disabled={command.blocked} onClick={() => set("paused", "Campanha pausada.")}>Pausar</Button> : <Button variant="contained" color="primary" disabled={command.blocked || !row.offers.length} onClick={() => set("active", "Campanha ativa.")}>{row.status === "paused" ? "Retomar" : "Ativar"}</Button>}</>}
         {manage && <Button onClick={copy}>Repetir em outro período</Button>}

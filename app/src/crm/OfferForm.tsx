@@ -150,7 +150,7 @@ export function OfferActions({ row, edit, history, duplicate, canEdit, canPublis
     {command.error && <p role="alert" className="text-danger">{command.error}</p>}
     <div className={rowActions}><Button onClick={() => setArchiving(false)}>Voltar</Button><Button color="error" disabled={command.blocked} onClick={() => set("archived", "Arquivada.")}>Arquivar</Button></div></div>
   return <div className="grid gap-2">{command.error && <p role="alert" className="text-danger">{command.error}</p>}
-    <div className={rowActions}>
+    <div className={rowActions + " max-[760px]:grid-cols-2!"}>
       {row.status === "archived" ? canPublish && <Button disabled={command.blocked} onClick={() => set("paused", "Restaurada. Continua fora do ar.")}>Restaurar</Button> : <>
         {canEdit && <Button onClick={edit}>{row.version && !row.changed ? "Alterar" : "Continuar rascunho"}</Button>}
         {row.status === "active" && canPause && <Button disabled={command.blocked} onClick={() => set("paused", "Pausada.")}>Pausar</Button>}

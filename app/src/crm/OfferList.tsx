@@ -1,6 +1,6 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
-import { dateLabel } from "../finance"
+import { dateLabel, financialDate } from "../finance"
 import { Loaded, Panel, reais } from "../financial/parts"
 import { managementRow } from "../styles"
 import { Empty, FilterButton, FilterGroup } from "../ui"
@@ -25,7 +25,7 @@ export default function OfferList() {
       const rows = all.filter(r => only ? r.id === only : filter === "archived" || (filter === "now" ? r.standing !== "expired" : r.standing === filter))
       return rows.length ? <div>{rows.map(row => <article key={row.id} aria-label={row.name} className={managementRow + " grid! gap-2"}>
         <OfferHead row={row} /><p className="m-0! text-inherit!">{row.summary}</p>
-        <small>{row.uses.toLocaleString("pt-BR")} {row.uses === 1 ? "uso" : "usos"} · {reais(row.discountCents)} em descontos{row.version > 0 && ` · publicada em ${dateLabel(row.at.slice(0, 10))} por ${row.updatedBy}`}</small>
+        <small>{row.uses.toLocaleString("pt-BR")} {row.uses === 1 ? "uso" : "usos"} · {reais(row.discountCents)} em descontos{row.version > 0 && ` · publicada em ${dateLabel(financialDate(Date.parse(row.at)))} por ${row.updatedBy}`}</small>
         <OfferActions row={row} edit={() => edit(row)} history={() => setHistory(row)} duplicate={() => setCopying(row)} canEdit={access["promotions.edit"]} canPublish={access["promotions.publish"]} canPause={access["promotions.publish"] || access["promotions.pause"]} />
         {row.version > 0 && (row.definition as Promotion).trigger === "code" && access["coupons.manage"] && <Button className="justify-self-start" onClick={() => open("coupons", { offer: row.id })}>Cupons desta promoção</Button>}
       </article>)}</div> : <Empty>Nenhuma promoção aqui.</Empty>

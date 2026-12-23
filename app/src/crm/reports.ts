@@ -52,7 +52,7 @@ export type OfferResult = {
 }
 export type Results = {
   from: string; to: string; rows: OfferResult[]
-  total: { orders: number; discountCents: number; deliveryCents: number; cashbackUsed: number; netCents: number; contributionCents: number | null }
+  total: { orders: number; discountCents: number; deliveryCents: number; cashbackUsed: number; netCents: number; contributionCents: number | null; missingCosts: number }
   previous: { orders: number; discountCents: number; netCents: number } | null
   /** Orders of the same channels and types without any benefit, in the same period. A comparison, never proof of what a promotion caused. */
   others: { orders: number; ticketCents: number | null; margin: number | null; benefitTicketCents: number | null }

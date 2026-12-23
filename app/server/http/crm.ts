@@ -111,6 +111,11 @@ const commands: Record<string, Command> = {
     const changed = (Object.keys(values) as (keyof typeof values)[]).filter(k => JSON.stringify(values[k]) !== JSON.stringify(now[k] ?? defaultConfig[k]))
     await record(tx, who, "Limites e preferências alterados", "Promoções", changed.join(", "))
   }, true),
+  policyText: command("customers.consent", z.object({ version, policy: words(500).min(1) }), async (tx, who, b) => {
+    const { version: _, ...now } = await config(tx)
+    check((await tx.crmSettings.updateMany({ where: { id: 1, version: b.version }, data: { version: { increment: 1 }, values: JSON.parse(JSON.stringify({ ...now, policy: b.policy.trim() })) } })).count, "As configurações mudaram em outra tela. Reabra.")
+    await record(tx, who, "Texto de permissão alterado", "Contato", b.policy.trim())
+  }),
   saveTemplate: command("campaigns.manage", template, async (tx, _who, { id, version, archived, ...data }) => {
     if (id === undefined) return (await tx.messageTemplate.create({ data })).id
     check((await tx.messageTemplate.updateMany({ where: { id, version }, data: { ...data, archivedAt: archived ? new Date() : null, version: { increment: 1 } } })).count, "O modelo mudou em outra tela. Reabra.")
