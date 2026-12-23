@@ -288,7 +288,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
   return <>
     <PageHeading title={closed ? "Histórico de pedidos" : "Pedidos"}>
       <div className="flex flex-wrap gap-3">
-        {actions.access["orders.create"] && <Button disabled={!online} onClick={customers}>Clientes</Button>}
+        {actions.access["orders.create"] && <Button disabled={!online} onClick={customers}>Buscar cliente</Button>}
         <Button aria-pressed={closed} onClick={() => { filter({ ...noFilters, closed: !closed }); setQuery("") }}>{closed ? "Voltar à fila" : "Histórico"}</Button>
         {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={!online} onClick={create}>{actions.started ? "Continuar pedido" : "Novo pedido"}</Button>}
       </div>

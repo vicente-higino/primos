@@ -57,11 +57,14 @@ export async function tierOf(tx: Tx, customerId: number, live: Live<"tiers"> | n
   const row = live && await current(tx, customerId)
   return live?.definition.levels.find(l => l.id === row?.tier) ?? null
 }
-/** Customers with a tier or with purchases in the period, for the daily review. */
+/** Whose tier the daily review would change: another level reached, a lapse to start, end or act on. The others are left alone. */
 export async function toReview(program: Live<"tiers">, day = today()) {
+  const { levels } = program.definition, sum = (field: "orders" | "spent") => Prisma.sql`coalesce(got.${Prisma.raw(field)}, 0)`
+  const reached = Prisma.sql`CASE ${Prisma.join(levels.map((l, i) => Prisma.sql`WHEN ${sum("orders")} >= ${l.orders} AND ${sum("spent")} >= ${l.spentCents} THEN ${i + 1}::int`).reverse(), " ")} ELSE 0 END`
+  const held = Prisma.sql`coalesce(array_position(${levels.map(l => l.id)}::text[], h.tier), 0)`
   const rows = await db.$queryRaw<{ id: number }[]>`WITH ${buys(null)}, got AS (SELECT customer, count(*) AS orders, sum(net) AS spent FROM buys WHERE day BETWEEN ${since(program.definition, day)}::date AND ${day}::date GROUP BY 1),
-    held AS (SELECT DISTINCT ON ("customerId") "customerId", tier FROM "TierEntry" ORDER BY "customerId", id DESC)
-    SELECT c.id FROM "Customer" c LEFT JOIN got ON got.customer = c.id LEFT JOIN held h ON h."customerId" = c.id WHERE c."mergedIntoId" IS NULL AND c."anonymizedAt" IS NULL AND (h.tier IS NOT NULL
-      OR ${Prisma.join(program.definition.levels.map(l => Prisma.sql`(coalesce(got.orders, 0) >= ${l.orders} AND coalesce(got.spent, 0) >= ${l.spentCents})`), " OR ")}) ORDER BY c.id`
+    held AS (SELECT DISTINCT ON ("customerId") "customerId", tier, "heldUntil", "lapsedOn" FROM "TierEntry" ORDER BY "customerId", id DESC)
+    SELECT c.id FROM "Customer" c LEFT JOIN got ON got.customer = c.id LEFT JOIN held h ON h."customerId" = c.id WHERE c."mergedIntoId" IS NULL AND c."anonymizedAt" IS NULL AND (h."heldUntil" IS NULL OR h."heldUntil" < ${day}::date)
+      AND (${reached} > ${held} OR (${reached} < ${held} AND (h."lapsedOn" IS NULL OR h."lapsedOn" + ${program.definition.graceDays}::int <= ${day}::date)) OR (${reached} = ${held} AND h."lapsedOn" IS NOT NULL)) ORDER BY c.id`
   return rows.map(r => r.id)
 }

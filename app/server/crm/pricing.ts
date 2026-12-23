@@ -1,12 +1,12 @@
 import { Prisma } from "../../generated/prisma/client.ts"
 import type { MenuItem } from "../../src/catalog.ts"
-import { cashbackFor, evaluate, extras, pointsFor, stampsFor, type Candidate, type CashbackUse, type Facts, type Guard, type Line, type Manual, type OfferRef, type Priced, type Shopper } from "../../src/crm/engine.ts"
+import { cashbackFor, evaluate, extras, part, pointsFor, stampsFor, type Candidate, type CashbackUse, type Facts, type Guard, type Line, type Manual, type OfferRef, type Priced, type Shopper } from "../../src/crm/engine.ts"
 import type { BenefitRequest, OrderBenefits } from "../../src/crm/model.ts"
 import { conditionsOf, type OfferKind, type Promotion, type Reward } from "../../src/crm/offers.ts"
 import type { NewRestaurantOrder, OrderLine } from "../../src/domain.ts"
 import { prepare, type Choices, type Part } from "../../src/recipes.ts"
 import { neededCosts } from "./costs.ts"
-import { buys, check, clock, config, CrmError, dayOf, family, inPeriod, liveOffers, rootOf, versionOf, type By, type Live, type Tx } from "./common.ts"
+import { buys, check, clock, config, CrmError, dayOf, family, inPeriod, LimitError, liveOffers, rootOf, versionOf, type By, type Live, type Tx } from "./common.ts"
 import { segmentsOf } from "./segments.ts"
 import { tierOf, tierProgram } from "./tiers.ts"
 import { balance, restore, take } from "./wallet.ts"
@@ -135,9 +135,19 @@ async function gather(tx: Tx, request: Request, customerId: number | null, day: 
       : code && c.own?.perDay && code.today >= c.own.perDay ? "Limite de hoje do cupom atingido"
       : code && c.own?.perCustomer && code.mine >= c.own.perCustomer ? "Cliente já usou este cupom" : undefined
   }
+  // One coupon of each promotion and one of each reward on an order.
+  const taken = new Set<string>()
+  for (const c of found) if (!c.blocked && c.kind !== "promotion") {
+    const key = c.kind + c.offerId
+    if (taken.has(key)) c.blocked = c.kind === "coupon" ? "Já há um cupom desta promoção no pedido" : "Já há uma recompensa igual no pedido"
+    taken.add(key)
+  }
   return found.map(({ own: _own, ...c }) => c)
 }
 const withoutDates = <T extends { startsOn?: string; endsOn?: string }>(def: T): T => ({ ...def, startsOn: undefined, endsOn: undefined })
+
+/** Offers still on the order. A correction can drop one, which then earns nothing, while its terms stay for a later one. */
+export const inForce = (p: Pricing) => p.offers.filter(o => p.priced.applied.some(a => a.kind === o.kind && a.offerId === o.offerId && a.couponId === o.couponId && a.grantId === o.grantId))
 
 /** The published terms behind the offers of an order. One query at a time: a transaction has a single connection. */
 export async function termsOf(tx: Tx, offers: Pick<OfferRef, "offerId" | "version">[]) {
@@ -149,6 +159,11 @@ export async function termsOf(tx: Tx, offers: Pick<OfferRef, "offerId" | "versio
 export const liveKinds: OfferKind[] = ["promotion", "reward", "points", "cashback", "card", "referral"]
 export type Sale = Pick<NewRestaurantOrder, "source" | "orderType"> & { method: string | null; areaId: string | null; feeCents: number }
 export type Asked = Request & { cashback: number; manual?: Manual }
+
+/** Refuses a staff discount above the store's limit, over the prices the server worked out. */
+export function checkManual(p: Priced, limit: number, unlimited: boolean | undefined) {
+  if (!unlimited && p.manualCents > part(p.itemsCents, limit)) throw new LimitError("Desconto acima do limite da loja. Peça a aprovação de quem pode autorizar.")
+}
 
 /** Works an order out with today's offers. Nothing is written. */
 export async function priceSale(tx: Tx, sale: Sale, costed: CostedLine[], customerId: number | null, asked: Asked, { newCustomer = false, at = Date.now(), except, live, only }: { newCustomer?: boolean; at?: number; except?: string; live?: Live[]; only?: Facts["customer"] } = {}) {
@@ -225,7 +240,7 @@ export async function holdBenefits(tx: Tx, orderId: string, customerId: number |
   await tx.orderPricing.upsert({ where: { orderId }, create: { orderId, data }, update: { data } })
   const held = await tx.benefitUse.findMany({ where: { orderId, state: { not: "released" } } }), next = wanted(pricing)
   const same = (a: { kind: string; offerId: number | null; couponId: number | null; grantId: number | null }, b: typeof a) => a.kind === b.kind && a.offerId === b.offerId && a.couponId === b.couponId && a.grantId === b.grantId
-  for (const use of held) if (!next.some(n => same(n, use))) await tx.benefitUse.update({ where: { id: use.id }, data: { state: "released", releasedAt: new Date() } })
+  for (const use of held) if (!next.some(n => same(n, use))) await tx.benefitUse.update({ where: { id: use.id }, data: { state: "released", releasedAt: new Date(), usedAt: null } })
   for (const n of next) {
     const use = held.find(h => same(h, n))
     if (use) await tx.benefitUse.update({ where: { id: use.id }, data: { itemCents: n.itemCents, feeCents: n.feeCents, reason: n.reason } })
@@ -247,7 +262,7 @@ export async function holdBenefits(tx: Tx, orderId: string, customerId: number |
 /** What the order would earn once finished and paid in full. */
 export async function expected(tx: Tx, p: Pricing) {
   const money = { paid: p.priced.totalCents, total: p.priced.totalCents }, earned = { points: 0, cashback: 0, stamps: 0 }
-  const extra = extras(await termsOf(tx, p.offers))
+  const extra = extras(await termsOf(tx, inForce(p)))
   for (const g of p.programs) {
     if (g.kind === "points") earned.points += pointsFor(await versionOf(tx, "points", g.offerId, g.version), p.lines, p.priced, p.facts, money, extra, g.factor)
     if (g.kind === "cashback") earned.cashback += cashbackFor(await versionOf(tx, "cashback", g.offerId, g.version), p.lines, p.priced, p.facts, money, extra, g.factor)

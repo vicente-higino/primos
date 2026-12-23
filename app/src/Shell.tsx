@@ -58,7 +58,7 @@ export function ViewNav<View extends string>({ items, active, select }: {
       className={`rounded-none px-3 py-[18px] text-muted aria-pressed:text-accent aria-pressed:shadow-[inset_0_-3px_var(--color-accent)] ${rowButton}
         max-[540px]:rounded-[5px] max-[540px]:bg-chip max-[540px]:px-0.5 max-[540px]:text-[.92rem]
         max-[540px]:aria-pressed:bg-pressed max-[540px]:aria-pressed:text-white max-[540px]:aria-pressed:shadow-none
-        ${index === items.length - 1 ? wideLast : ""}`}>
+        ${index === items.length - 1 ? wideLast : ""} ${items.length > 11 ? "min-[541px]:max-[880px]:min-w-0 min-[541px]:max-[880px]:text-[.8rem]!" : ""}`}>
       {item.label}
     </Button>)}
   </nav>

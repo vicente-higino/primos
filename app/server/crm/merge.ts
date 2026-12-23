@@ -3,9 +3,10 @@ import { sameAddress, type Address } from "../../src/customers.ts"
 import { channelList, type DuplicatePair, type MergePreview, type MergeSide, type ProfileFields } from "../../src/crm/model.ts"
 import { normalize } from "../../src/search.ts"
 import { db } from "../db.ts"
-import { buys, by, check, family, lockCrm, record, type Operator, type Tx } from "./common.ts"
+import { buys, by, check, dayOf, family, lockCrm, record, type Operator, type Tx } from "./common.ts"
 import { consentsOf, fieldsIssue, fieldsOf, readFull } from "./profiles.ts"
-import { balance, give, lotsOf, take } from "./wallet.ts"
+import { checkCard } from "./settle.ts"
+import { debtsOf, give, lotsOf, take } from "./wallet.ts"
 import { stored } from "../customers.ts"
 
 const person = { id: true, name: true, phone: true } as const
@@ -51,31 +52,63 @@ export async function mergePreview(targetId: number, sourceId: number, tx: Tx | 
     result: { points: target.points + source.points, cashback: target.cashback + source.cashback, debt: target.debt + source.debt, orders: target.orders + source.orders, consents: strictest(target, source) } }
 }
 
-type Moved = { from: number; to: number; currency: "points" | "cashback" | "stamps"; amount: number }
-type Before = { target: ProfileFields; source: ProfileFields; moved: Moved[]; debt: number; coupons: number[]; grants: number[]; referrals: number[]; segments: number[]; children: number[]; after?: number; credit: { limit: string; dueDays: number; blocked: boolean } | null }
-/** Moves every open lot with its own expiry, so the total and the days left stay the same. */
-async function moveWallet(tx: Tx, from: number, to: number, who: Operator, tag: string, only?: Map<string, number>) {
+type Currency = "points" | "cashback" | "stamps"
+/** What a join moved: each lot with the one it became, and each debt with the entry that took it over. */
+type Moved = { currency: Currency; offerId: number; offerVersion: number; amount: number; lotId?: number; expiresOn?: string | null; debtId?: number }
+type Before = { target: ProfileFields; source: ProfileFields; moved: Moved[]; debt: number; coupons: number[]; grants: number[]; referrals: number[]; segments: number[]; children: number[]; after?: number; opened: boolean; credit: { limit: string; dueDays: number; blocked: boolean } | null }
+const reason = "União de cadastros"
+/** Moves every open lot with its own expiry, then what the profile owes, so totals and days left stay the same. */
+async function moveWallet(tx: Tx, from: number, to: number, who: Operator, tag: string) {
   const moved: Moved[] = []
   for (const currency of ["points", "cashback", "stamps"] as const) {
-    let left = only ? only.get(currency) ?? 0 : Infinity
     for (const lot of await lotsOf(tx, from, currency)) {
-      const amount = Math.min(left, lot.left)
-      if (amount <= 0) break
-      const base = { currency, offerId: lot.offerId, offerVersion: lot.offerVersion, kind: "transfer" as const, amount, reason: "União de cadastros" }
-      await take(tx, { ...base, customerId: from, lotId: lot.id, key: `${tag}:out:${lot.id}` }, who)
-      await give(tx, { ...base, customerId: to, availableAt: lot.availableAt, expiresOn: lot.expiresOn?.toISOString().slice(0, 10) ?? null, key: `${tag}:in:${lot.id}` }, who)
-      moved.push({ from, to, currency, amount }); left -= amount
+      const base = { currency, offerId: lot.offerId, offerVersion: lot.offerVersion, amount: lot.left }, expiresOn = dayOf(lot.expiresOn)
+      await take(tx, { ...base, kind: "transfer", reason, customerId: from, lotId: lot.id, key: `${tag}:out:${lot.id}` }, who)
+      const lotId = await give(tx, { ...base, kind: "transfer", reason, customerId: to, availableAt: lot.availableAt, expiresOn, key: `${tag}:in:${lot.id}` }, who)
+      moved.push({ ...base, lotId: lotId!, expiresOn })
     }
-    // What the profile owes in points goes along too, or joining would erase it.
-    const { debt } = await balance(tx, from, currency)
-    if (debt > 0 && !only) {
-      const [row] = await tx.walletEntry.findMany({ where: { customerId: from, currency, amount: { lt: 0 } }, orderBy: { id: "desc" }, take: 1 })
-      const base = { currency, offerId: row.offerId, offerVersion: row.offerVersion, amount: debt, reason: "União de cadastros" }
-      await give(tx, { ...base, customerId: from, kind: "transfer", key: `${tag}:debt-in:${currency}` }, who)
-      await take(tx, { ...base, customerId: to, kind: "reversal", key: `${tag}:debt-out:${currency}` }, who)
+    for (const debt of await debtsOf(tx, from, currency)) {
+      const base = { currency, offerId: debt.offerId, offerVersion: debt.offerVersion, amount: debt.open }
+      await give(tx, { ...base, kind: "transfer", reason, customerId: from, key: `${tag}:debt-in:${debt.id}` }, who)
+      const debtId = await take(tx, { ...base, kind: "reversal", reason, customerId: to, key: `${tag}:debt-out:${debt.id}` }, who)
+      moved.push({ ...base, debtId: debtId! })
     }
   }
   return moved
+}
+/**
+ * Gives back what was moved. A canceled order returns what it held as a new lot, which stands in for the first one.
+ * Refused when any of it was really used: points earned since then belong to the other profile.
+ */
+async function returnWallet(tx: Tx, from: number, to: number, moved: Moved[], who: Operator, tag: string) {
+  const last = Math.max(0, ...moved.map(m => m.lotId ?? m.debtId ?? 0))
+  const returned = new Set((await tx.walletEntry.findMany({ where: { customerId: from, kind: "restore", id: { gt: last } }, select: { id: true } })).map(r => r.id))
+  const lots: (Awaited<ReturnType<typeof lotsOf>>[number] & { currency: Currency })[] = []
+  for (const currency of ["points", "cashback", "stamps"] as const) for (const lot of await lotsOf(tx, from, currency)) lots.push({ ...lot, currency })
+  const pieces = moved.filter(m => m.lotId !== undefined).flatMap(m => {
+    let missing = m.amount
+    const found = []
+    for (const lot of [...lots.filter(l => l.id === m.lotId), ...lots.filter(l => returned.has(l.id) && l.currency === m.currency && l.offerId === m.offerId)]) {
+      const amount = Math.min(missing, lot.left)
+      if (amount) found.push({ lotId: lot.id, currency: m.currency, offerId: m.offerId, offerVersion: m.offerVersion, amount, availableAt: lot.availableAt, expiresOn: dayOf(lot.expiresOn) })
+      lot.left -= amount; missing -= amount
+    }
+    check(!missing, "Parte do saldo unido já foi usada. A união não pode ser desfeita.")
+    return found
+  })
+  // Debts first: what they had taken goes back to the profile that keeps the points.
+  for (const { lotId, expiresOn: _, debtId, ...base } of moved) if (debtId !== undefined && lotId === undefined) {
+    const covered = await tx.walletSplit.findMany({ where: { outId: debtId }, include: { lot: { select: { expiresOn: true, availableAt: true } } } })
+    const rest = base.amount - covered.reduce((sum, c) => sum + c.amount, 0)
+    if (rest > 0) await give(tx, { ...base, amount: rest, kind: "transfer", reason, customerId: from, key: `${tag}:debt:${debtId}` }, who)
+    for (const c of covered) await give(tx, { ...base, amount: c.amount, kind: "transfer", reason, customerId: from, availableAt: c.lot.availableAt, expiresOn: dayOf(c.lot.expiresOn), key: `${tag}:debt:${debtId}:${c.lotId}` }, who)
+  }
+  for (const [i, { lotId, availableAt, expiresOn, ...base }] of pieces.entries()) {
+    await take(tx, { ...base, kind: "transfer", reason, customerId: from, lotId, key: `${tag}:out:${i}` }, who)
+    await give(tx, { ...base, kind: "transfer", reason, customerId: to, availableAt, expiresOn, key: `${tag}:in:${i}` }, who)
+  }
+  for (const { lotId, expiresOn: _, debtId, ...base } of moved) if (debtId !== undefined && lotId === undefined)
+    await take(tx, { ...base, kind: "reversal", reason, customerId: to, key: `${tag}:owed:${debtId}` }, who)
 }
 async function moveDebt(tx: Tx, from: number, to: number, cents: number, who: Operator, reason: string) {
   if (!cents) return
@@ -87,7 +120,7 @@ export async function mergeCustomers(tx: Tx, who: Operator, body: { targetId: nu
   const { targetId, sourceId } = body
   check(targetId !== sourceId, "Escolha dois cadastros diferentes.")
   // Always in the same order, so two joins of the same pair cannot wait for each other.
-  for (const id of [targetId, sourceId].sort((a, b) => a - b)) await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${id} FOR UPDATE`
+  for (const id of [targetId, sourceId].sort((a, b) => a - b)) await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${id} FOR NO KEY UPDATE`
   for (const id of [targetId, sourceId].sort((a, b) => a - b)) await tx.$queryRaw`SELECT "customerId" FROM "CreditAccount" WHERE "customerId" = ${id} FOR UPDATE`
   await lockCrm(tx)
   const preview = await mergePreview(targetId, sourceId, tx)
@@ -113,7 +146,7 @@ export async function mergeCustomers(tx: Tx, who: Operator, body: { targetId: nu
   // A block on either side stays, and limits are never added together.
   if (account && own && account.blocked && !own.blocked) await tx.creditAccount.update({ where: { customerId: targetId }, data: { blocked: true, version: { increment: 1 } } })
   await moveDebt(tx, sourceId, targetId, source.debt, who, "União de cadastros")
-  const before: Before = { target: target.fields, source: source.fields, moved, debt: source.debt, children: await ids(tx.customer.findMany({ where: { mergedIntoId: sourceId }, select: { id: true } })), credit: own && { limit: own.limit.toFixed(2), dueDays: own.dueDays, blocked: own.blocked },
+  const before: Before = { target: target.fields, source: source.fields, moved, debt: source.debt, opened: !!account && !own, children: await ids(tx.customer.findMany({ where: { mergedIntoId: sourceId }, select: { id: true } })), credit: own && { limit: own.limit.toFixed(2), dueDays: own.dueDays, blocked: own.blocked },
     coupons: await ids(tx.coupon.findMany({ where: { customerId: sourceId }, select: { id: true } })), grants: await ids(tx.rewardGrant.findMany({ where: { customerId: sourceId }, select: { id: true } })), referrals: await ids(tx.referral.findMany({ where: { referrerId: sourceId, referredId: { not: targetId } }, select: { id: true } })),
     segments: (await tx.segmentMember.findMany({ where: { customerId: sourceId } })).map(s => s.segmentId) }
   await tx.coupon.updateMany({ where: { id: { in: before.coupons } }, data: { customerId: targetId } })
@@ -126,6 +159,8 @@ export async function mergeCustomers(tx: Tx, who: Operator, body: { targetId: nu
   await tx.customer.update({ where: { id: sourceId }, data: { mergedIntoId: targetId, shared: true, status: "archived", version: { increment: 1 } } })
   const { version: after } = await write(tx, targetId, fields, who.actor)
   await tx.customerMerge.update({ where: { id: mergeId }, data: { before: JSON.parse(JSON.stringify({ ...before, after })) as Prisma.InputJsonObject } })
+  // Two half cards may make a full one.
+  for (const { offerId } of await tx.walletEntry.findMany({ where: { customerId: targetId, currency: "stamps" }, distinct: ["offerId"], select: { offerId: true } })) await checkCard(tx, targetId, offerId, who)
   await record(tx, who, "Cadastros unidos", "Cliente #" + targetId, `Cliente #${sourceId} · ${result.orders} pedidos · ${result.points} pontos`, { customerId: targetId })
   return targetId
 }
@@ -141,20 +176,18 @@ export async function undoMerge(tx: Tx, who: Operator, body: { id: number }) {
   const row = await tx.customerMerge.findUnique({ where: { id: body.id } })
   check(row && !row.undoneAt, "Esta união já foi desfeita.")
   const { sourceId, targetId } = row, before = row.before as unknown as Before
-  for (const id of [targetId, sourceId].sort((a, b) => a - b)) await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${id} FOR UPDATE`
+  for (const id of [targetId, sourceId].sort((a, b) => a - b)) await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${id} FOR NO KEY UPDATE`
   await lockCrm(tx)
   const target = await tx.customer.findUniqueOrThrow({ where: { id: targetId } })
   check(target.mergedIntoId === null && !target.anonymizedAt, "O cadastro principal foi unido a outro depois. Desfaça a outra união antes.")
   check(!await tx.benefitUse.count({ where: { customerId: { in: [sourceId, targetId] }, state: "reserved" } }), "Há pedido em aberto com benefícios. Finalize ou cancele o pedido antes.")
-  const back = new Map<string, number>()
-  for (const m of before.moved) back.set(m.currency, (back.get(m.currency) ?? 0) + m.amount)
-  for (const [currency, amount] of back) {
-    const held = (await lotsOf(tx, targetId, currency as "points")).reduce((sum, l) => sum + l.left, 0)
-    check(held >= amount, "Parte do saldo unido já foi usada. A união não pode ser desfeita.")
-  }
+  // A refund or sale of the joined profile since then moved points that this could no longer tell apart.
+  check(!await tx.walletEntry.count({ where: { customerId: targetId, createdAt: { gt: row.createdAt }, order: { customerId: { in: [sourceId, ...before.children] } } } }), "Pedidos do cadastro unido mudaram depois da união. Ela não pode ser desfeita.")
   check(!before.debt || await debtOf(tx, targetId) >= before.debt, "Parte da dívida unida já foi paga. A união não pode ser desfeita.")
-  await moveWallet(tx, targetId, sourceId, who, "undo-merge:" + row.id, back)
+  await returnWallet(tx, targetId, sourceId, before.moved, who, "undo-merge:" + row.id)
   await moveDebt(tx, targetId, sourceId, before.debt, who, "União desfeita")
+  // An account the join opened closes with it. Its entries stay as history.
+  if (before.opened) await tx.creditAccount.update({ where: { customerId: targetId }, data: { limit: 0, blocked: true, version: { increment: 1 } } })
   if (before.credit) await tx.creditAccount.update({ where: { customerId: targetId }, data: { blocked: before.credit.blocked, version: { increment: 1 } } })
   await tx.coupon.updateMany({ where: { id: { in: before.coupons } }, data: { customerId: sourceId } })
   await tx.rewardGrant.updateMany({ where: { id: { in: before.grants } }, data: { customerId: sourceId } })

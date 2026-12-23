@@ -143,7 +143,7 @@ test("A repeated order shows what changed and can be edited before sending", asy
   })
   await page.reload()
   const dialog = page.getByRole("dialog")
-  await tap(button(page, "Clientes"))
+  await tap(button(page, "Buscar cliente"))
   await dialog.getByLabel("Buscar por nome ou telefone").fill(number)
   await tap(dialog.getByRole("button", { name: /Beto Fictício/ }))
   await tap(button(dialog, "Repetir pedido #" + before.number))

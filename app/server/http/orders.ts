@@ -7,7 +7,7 @@ import { changeOrder, correctOrder, customerOrders, ordersOnDay, saveOrder, sear
 import { key, method, money, paidWith, point, source, station, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
-import { authorizeDiscount, benefitRequest, discountApproval } from "./crm.ts"
+import { authorizeDiscount, benefitRequest, discountApproval, withCodes } from "./crm.ts"
 import { approve } from "../approval.ts"
 
 const orderId = z.string().min(1).max(100)
@@ -105,8 +105,8 @@ export function registerOrders(app: Api, demo: boolean) {
       sale.customer = "Totem"
       sale.createdAt = new Date().toISOString()
     }
-    const discountApproval = await authorizeDiscount(c, sale.benefits?.manual, Math.round(sale.total * 100), pin)
-    const saved = await saveOrder({ ...sale, discountApproval }, audit, kiosk, access ?? undefined, undefined, terminal)
+    const { approvedBy, unlimited } = await authorizeDiscount(c, sale.benefits?.manual, pin)
+    const saved = await withCodes(c, sale.benefits?.codes, () => saveOrder({ ...sale, discountApproval: approvedBy, discountUnlimited: unlimited }, audit, kiosk, access ?? undefined, undefined, terminal))
     ordersChanged()
     return c.json(kiosk ? { number: saved.number, total: saved.total } : saved, 201)
   })

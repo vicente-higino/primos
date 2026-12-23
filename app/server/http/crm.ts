@@ -5,7 +5,7 @@ import { type Definitions, type OfferKind } from "../../src/crm/offers.ts"
 import { sheetFields } from "../../src/crm/sheets.ts"
 import { toCsv } from "../../src/csv.ts"
 import { validPeriod } from "../../src/finance.ts"
-import type { Permission } from "../../src/permissions.ts"
+import { resolvePermissions, type Permission } from "../../src/permissions.ts"
 import { approve } from "../approval.ts"
 import { check, config, record, today, type Operator, type Tx } from "../crm/common.ts"
 import { changeCoupon, couponPage, couponUses, createCoupons } from "../crm/coupons.ts"
@@ -133,22 +133,39 @@ export const discountApproval = z.object({ login: z.string().max(32), pin: z.str
 const quoteLine = z.object({ id: z.string().min(1).max(100), productId: z.string(), name: words(120), quantity: units, changes: z.record(z.string(), z.string()).optional() })
 const quoteShape = z.object({ source, orderType, method: method.nullable(), areaId: id.nullable(), feeCents: z.int().min(0).max(999_999), customerId: key.nullable(), newCustomer: z.boolean(), lines: some(quoteLine), asked, orderId: z.string().max(100).optional() })
 
-/** A staff discount needs its permission and, above the store's limit, a second one. Someone else can approve either with a PIN. */
-export async function authorizeDiscount(c: RequestContext, manual: { percent?: number; cents?: number } | undefined, itemsCents: number, approval: z.infer<typeof discountApproval>) {
-  if (!manual) return undefined
+/**
+ * Who answers for a staff discount: the actor, or someone else with a PIN. Whether it passes the store's limit is
+ * decided in the order's transaction, over the server's own prices.
+ */
+export async function authorizeDiscount(c: RequestContext, manual: object | undefined, approval: z.infer<typeof discountApproval>): Promise<{ approvedBy?: string; unlimited?: boolean }> {
+  if (!manual) return {}
   const { staff, access, device } = c.var
   if (!staff || !access) forbidden()
-  const { manualPercent } = await config(), over = manual.percent !== undefined ? manual.percent > manualPercent : manual.cents! * 10_000 > itemsCents * manualPercent
-  const needed: Permission = over ? "promotions.override" : "orders.discount"
-  if (access[needed]) return undefined
-  if (!approval) throw new InputError(over ? "Desconto acima do limite da loja. Peça a aprovação de quem pode autorizar." : "Peça a aprovação de quem pode dar descontos.", 403)
-  return approve(approval, needed, staff.login, device.id)
+  if (access["promotions.override"]) return { unlimited: true }
+  if (!approval) {
+    if (access["orders.discount"]) return {}
+    throw new InputError("Peça a aprovação de quem pode dar descontos.", 403)
+  }
+  const approver = await db.staff.findUnique({ where: { login: approval.login }, select: { role: { select: { permissions: true, system: true } } } })
+  const unlimited = !!approver && resolvePermissions(approver.role.permissions, approver.role.system).includes("promotions.override")
+  return { approvedBy: await approve(approval, unlimited ? "promotions.override" : "orders.discount", staff.login, device.id), unlimited }
 }
 
-// Guessing codes: twenty wrong ones in ten minutes stop that screen for a while.
+// Guessing codes: twenty wrong ones in ten minutes stop that screen for a while, wherever they are typed.
 const guesses = new Map<string, { wrong: number; until: number }>()
-const guessing = (device: string) => { const g = guesses.get(device); if (g && g.until < Date.now()) guesses.delete(device); return (guesses.get(device)?.wrong ?? 0) >= 20 }
-const wrongCode = (device: string) => { const g = guesses.get(device); guesses.set(device, { wrong: (g?.wrong ?? 0) + 1, until: g?.until ?? Date.now() + 10 * 60_000 }) }
+export async function withCodes<T>(c: RequestContext, codes: string[] | undefined, work: () => Promise<T>): Promise<T> {
+  if (!codes?.length) return work()
+  const { id } = c.var.device, now = Date.now()
+  if ((guesses.get(id)?.until ?? 0) < now) guesses.delete(id)
+  if ((guesses.get(id)?.wrong ?? 0) >= 20) throw new InputError("Muitos cupons errados nesta tela. Aguarde alguns minutos.", 409)
+  try { return await work() } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Cupom inválido")) {
+      const seen = guesses.get(id)
+      guesses.set(id, { wrong: (seen?.wrong ?? 0) + 1, until: seen?.until ?? now + 10 * 60_000 })
+    }
+    throw error
+  }
+}
 
 export function registerCrm(app: Api) {
   const who = (c: RequestContext, permission: Permission | Permission[]): Operator => { const { access, actor, deviceId } = operator(c, permission, true); return { access, actor, deviceId } }
@@ -169,17 +186,14 @@ export function registerCrm(app: Api) {
   // ---- Taking orders. Any screen that registers orders may ask, the Delivery and Caixa ones too.
   app.post("/api/crm/quote", async c => {
     operator(c, "orders.create")
-    const input = parse(quoteShape, await readJson(c), "Confira os itens do pedido."), device = c.var.device.id
-    if (input.asked.codes.length && guessing(device)) throw new InputError("Muitos cupons errados nesta tela. Aguarde alguns minutos.", 409)
-    try { return c.json(await quote(input)) } catch (error) { if (error instanceof Error && error.message.startsWith("Cupom inválido")) wrongCode(device); throw error }
+    const input = parse(quoteShape, await readJson(c), "Confira os itens do pedido.")
+    return c.json(await withCodes(c, input.asked.codes, () => quote(input)))
   })
   app.post("/api/crm/orders", async c => {
     const { actor, deviceId } = operator(c, ["cash.operate", "cash.allShifts", "orders.editOpen", "orders.editAny"])
     const { approval, requestId, ...body } = parse(z.object({ requestId: z.uuid(), orderId: z.string().min(1).max(100), revision: version, method: method.nullable(), asked, expectedCents: z.int().min(0), customerId: key.nullable().optional(), approval: discountApproval }), await readJson(c), "Confira os benefícios.")
-    if (body.asked.codes.length && guessing(deviceId)) throw new InputError("Muitos cupons errados nesta tela. Aguarde alguns minutos.", 409)
-    const items = (await db.order.findUnique({ where: { id: body.orderId }, select: { total: true, discount: true, cashback: true } })), gross = items ? items.total.plus(items.discount).plus(items.cashback).times(100).toNumber() : 0
-    const approvedBy = await authorizeDiscount(c, body.asked.manual, gross, approval)
-    await db.$transaction(async tx => { if (!await repeated(tx, requestId, { actor, deviceId }, body)) await changeBenefits(tx, { actor, deviceId }, { ...body, approvedBy }) }, { timeout: 15_000 })
+    const authority = await authorizeDiscount(c, body.asked.manual, approval)
+    await withCodes(c, body.asked.codes, () => db.$transaction(async tx => { if (!await repeated(tx, requestId, { actor, deviceId }, body)) await changeBenefits(tx, { actor, deviceId }, { ...body, ...authority }) }, { timeout: 15_000 }))
     ordersChanged()
     return c.json({ ok: true })
   })

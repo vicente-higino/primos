@@ -21,7 +21,7 @@ await browserTest(async ({ screen, button }) => {
     await page.locator("dialog").waitFor({ state: "detached" })
   }
 
-  await click("Clientes")
+  await click("Buscar cliente")
   await dismiss()
   await openDetails(page, saved.number, false)
   await dismiss()

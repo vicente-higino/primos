@@ -43,7 +43,7 @@ test("Clientes keeps the keyboard's place between steps", async ({ page }, info)
     phone: info.project.name === "phone" ? "21977770021" : "21977770022", addresses: [{ label: "Casa", address: "Rua Fictícia, 20", reference: "" }] } } })
   expect(saved.ok()).toBe(true)
   const press = async (target: Locator) => { await target.focus(); await page.keyboard.press("Enter") }
-  await press(button(page, "Clientes"))
+  await press(button(page, "Buscar cliente"))
   const dialog = page.getByRole("dialog")
   await dialog.getByLabel("Buscar por nome ou telefone").fill(name)
   await press(dialog.getByRole("button", { name: new RegExp(name) }))
@@ -55,7 +55,7 @@ test("Clientes keeps the keyboard's place between steps", async ({ page }, info)
   await press(button(dialog, "Voltar"))
   await expect(dialog.getByRole("heading", { name })).toBeFocused()
   await page.keyboard.press("Escape")
-  await expect(button(page, "Clientes")).toBeFocused()
+  await expect(button(page, "Buscar cliente")).toBeFocused()
 })
 
 test("Address results stay in view above the action bar", async ({ page, hasTouch }, info) => {

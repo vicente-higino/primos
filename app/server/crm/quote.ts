@@ -6,7 +6,7 @@ import { requirements, tracked } from "./stockRefs.ts"
 import { db } from "../db.ts"
 import { currentMenu } from "../menu.ts"
 import { activeReceipts } from "../receipts.ts"
-import { amount, changedTotal, columns, expected, holdBenefits, liveKinds, pricedLines, priceSale, read, repriceOrder, type Asked, type CostedLine, type Pricing } from "./pricing.ts"
+import { amount, changedTotal, checkManual, columns, expected, holdBenefits, liveKinds, pricedLines, priceSale, read, repriceOrder, type Asked, type CostedLine, type Pricing } from "./pricing.ts"
 import { check, clock, dayOf, liveOffers, lockCrm, record, rootOf, today, type By, type Live, type Tx } from "./common.ts"
 import { neededCosts } from "./costs.ts"
 import { namesFor } from "./offers.ts"
@@ -81,7 +81,7 @@ export async function askedOf(orderId: string) {
     asked: { codes: was?.offers.flatMap(o => o.code ?? []) ?? [], rewards: was?.offers.filter(o => o.kind === "reward").map(o => ({ offerId: o.offerId, ...(o.grantId ? { grantId: o.grantId } : {}) })) ?? [], choices: was?.offers.filter(o => o.kind === "promotion" && o.chosen).map(o => o.offerId) ?? [], cashback: was?.priced.cashbackCents ? was.cashback!.asked : 0, ...(was?.manual ? { manual: was.manual } : {}) } }
 }
 
-export type BenefitChange = { orderId: string; revision: number; method: string | null; asked: Asked; expectedCents: number; customerId?: number | null; approvedBy?: string }
+export type BenefitChange = { orderId: string; revision: number; method: string | null; asked: Asked; expectedCents: number; customerId?: number | null; approvedBy?: string; unlimited?: boolean }
 /**
  * Changes the benefits of an open order before any payment, with today's offers and the prices already agreed. The kitchen
  * keeps its work: no ticket is touched.
@@ -100,8 +100,13 @@ export async function changeBenefits(tx: Tx, who: By, body: BenefitChange) {
   const feeCents = was ? was.feeCents : order.delivery?.fee.times(100).toNumber() ?? 0
   const lines = was?.lines ?? await acceptedLines(tx, order), at = +order.createdAt
   // The day and hour are the order's: opening the Caixa later does not lose a happy hour, or gain one.
-  const { pricing } = await priceSale(tx, { source: order.source, orderType: order.orderType as RestaurantOrder["orderType"], method: body.method, areaId: order.delivery?.areaId ?? null, feeCents }, lines, customerId, body.asked, { at, except: order.id })
+  // At the door the method is the one agreed for it, whatever the screen sent.
+  const method = order.delivery && order.delivery.collection !== "prepaid" ? order.delivery.collection : body.method
+  const { pricing, settings } = await priceSale(tx, { source: order.source, orderType: order.orderType as RestaurantOrder["orderType"], method, areaId: order.delivery?.areaId ?? null, feeCents }, lines, customerId, body.asked, { at, except: order.id })
   check(pricing.priced.totalCents === body.expectedCents, changedTotal(pricing.priced.totalCents))
+  checkManual(pricing.priced, settings.manualPercent, body.unlimited)
+  const cash = order.delivery?.collection === "cash" ? order.delivery.tendered : null
+  check(!cash || cash.equals(order.total) || cash.gte(amount(pricing.priced.totalCents)), "O novo total passa do valor combinado para troco. Altere o troco em Editar pedido antes.")
   const change = body.customerId !== undefined && body.customerId !== order.customerId
   if (change) {
     // Another person never inherits what was held for the first one.

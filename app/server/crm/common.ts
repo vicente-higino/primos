@@ -6,6 +6,8 @@ import type { Access } from "../../src/permissions.ts"
 import { db } from "../db.ts"
 
 export class CrmError extends Error {}
+/** Someone with more permission has to answer for it. The screens ask for that person's PIN. */
+export class LimitError extends CrmError {}
 export type Tx = Prisma.TransactionClient
 export type By = { actor: string; deviceId: string }
 export type Operator = By & { access: Access }

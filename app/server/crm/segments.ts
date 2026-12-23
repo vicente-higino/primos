@@ -22,7 +22,7 @@ async function condition(tx: Tx | typeof db, t: Test, day: string): Promise<Sql>
   const bought = (where: Sql) => Prisma.sql`c.id IN (SELECT b.customer FROM buys b WHERE ${where} ${since})`
   const lines = (ids: string[]) => Prisma.sql`c.id IN (SELECT b.customer FROM buys b JOIN "OrderLine" l ON l."orderId" = b.id WHERE l."productId" = ANY(${ids}) ${since})`
   const lots = (currency: string, min: number, expiring?: number) => Prisma.sql`c.id IN (SELECT e."customerId" FROM "WalletEntry" e LEFT JOIN (SELECT "lotId", sum(amount) AS taken FROM "WalletSplit" GROUP BY 1) x ON x."lotId" = e.id
-    WHERE e.currency = ${currency}::"Currency" AND e.amount > 0 AND e."availableAt" <= now() AND (e."expiresOn" IS NULL OR e."expiresOn" >= ${day}::date)
+    WHERE e.currency = ${currency}::"Currency" AND e.amount > 0 AND e."availableAt" <= ${new Date()} AND (e."expiresOn" IS NULL OR e."expiresOn" >= ${day}::date)
       ${expiring ? Prisma.sql`AND e."expiresOn" <= ${day}::date + ${expiring}::int` : Prisma.empty} GROUP BY 1 HAVING sum(e.amount - coalesce(x.taken, 0)) >= ${Math.max(1, min)})`
   const build = async (): Promise<Sql> => {
     switch (t.field) {

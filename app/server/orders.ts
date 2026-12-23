@@ -38,7 +38,7 @@ import { tellMarketplace } from "./ifood/outbox.ts"
 import { enqueue, kitchenTickets, packingTicket, receiptTicket } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
 import { lockCrm, rootOf } from "./crm/common.ts"
-import { amount as asMoney, bare, benefitShape, changedTotal, columns, holdBenefits, presentBenefits, pricedLines, priceSale, read, repriceOrder, type Pricing } from "./crm/pricing.ts"
+import { amount as asMoney, bare, benefitShape, changedTotal, checkManual, columns, holdBenefits, presentBenefits, pricedLines, priceSale, read, repriceOrder, type Pricing } from "./crm/pricing.ts"
 import { flagMethod, syncOrder } from "./crm/settle.ts"
 
 type Audit = { actor?: string; deviceId: string }
@@ -296,7 +296,8 @@ async function benefitsFor(tx: Tx, order: NewRestaurantOrder, items: MenuItem[],
     return pricing.programs.length ? repriceOrder(tx, { ...pricing, offers: [] }, {}) : null
   }
   // Ten minutes for an operator who was already sending when an hour turned.
-  const { pricing } = await priceSale(tx, sale, lines, order.customerId ?? null, request, { at: Date.now() - at < 600_000 ? at : Date.now() })
+  const { pricing, settings } = await priceSale(tx, sale, lines, order.customerId ?? null, request, { at: Date.now() - at < 600_000 ? at : Date.now() })
+  checkManual(pricing.priced, settings.manualPercent, order.discountUnlimited)
   if (pricing.priced.totalCents !== request.expectedCents) throw new MenuInvalid(changedTotal(pricing.priced.totalCents))
   return pricing
 }
@@ -353,7 +354,7 @@ export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolea
       if (kiosk || !Number.isSafeInteger(order.customerId) || !Number.isSafeInteger(order.customerVersion))
         throw new MenuInvalid("Confira o cadastro do cliente.")
       // Saving an address to the profile updates it later in this transaction, so take the write lock up front.
-      const lock = order.remember ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`
+      const lock = order.remember ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.sql`FOR SHARE`
       const [profile] = await tx.$queryRaw<{name:string; version:number; phone:string; mergedIntoId:number|null}[]>
         `SELECT name, version, phone, "mergedIntoId" FROM "Customer" WHERE id = ${order.customerId} ${lock}`
       if (!profile || profile.version !== order.customerVersion || profile.name !== order.customer || profile.mergedIntoId !== null)
@@ -720,6 +721,9 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       const total = edit?.total ?? body.total
       if (typeof total !== "number" || !Number.isFinite(total) || !afterTotal.equals(total))
         throw new CorrectionError("Confira o novo valor do pedido.")
+      // A new method can take an offer away and raise the total past the agreed change.
+      if (deliveryChanges && details?.delivery?.collection === "cash" && details.delivery.tendered && afterTotal.times(100).gt(cents(details.delivery.tendered) ?? 0))
+        throw new CorrectionError("O total ultrapassa o valor combinado para troco.")
       if (!deliveryChanges && row.delivery?.tendered && row.delivery.tendered.lt(afterTotal) && !row.delivery.tendered.equals(row.total))
         throw new CorrectionError("O total ultrapassa o valor combinado para troco.")
     }

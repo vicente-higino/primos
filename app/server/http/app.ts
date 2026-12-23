@@ -34,7 +34,7 @@ import { startMarketplace, stopMarketplace } from "../ifood/worker.ts"
 import { startReplies, stopReplies } from "../messaging/replies.ts"
 import { registerData } from "./data.ts"
 import { registerCrm } from "./crm.ts"
-import { CrmError } from "../crm/common.ts"
+import { CrmError, LimitError } from "../crm/common.ts"
 import { startCrm } from "../crm/worker.ts"
 import { registerDrafts } from "./drafts.ts"
 import { registerHealth } from "./health.ts"
@@ -103,6 +103,7 @@ export function createApp(options: {
     const path = c.req.path
     if (error instanceof InputError) return c.json({ error: error.message }, error.status)
     if (error instanceof ApprovalError) return c.json({ error: error.message }, error.status)
+    if (error instanceof LimitError) return c.json({ error: error.message }, 403)
     if (error instanceof MenuConflict) {
       const message = path === "/api/menu" ? "Reabra o produto antes de publicar."
         : path.startsWith("/api/menu/") ? "Confira a prévia de novo."

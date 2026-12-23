@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 
 await browserTest(async ({screen,button,fit}) => {
   const p = await screen(375,720)
-  await button(p,"Clientes").tap()
+  await button(p,"Buscar cliente").tap()
   await button(p,"Novo cliente").tap()
   await p.getByLabel("Nome do cliente").fill("José Exemplo")
   await p.getByLabel("Telefone com DDD").fill("(21) 90000-0000")
@@ -27,7 +27,7 @@ await browserTest(async ({screen,button,fit}) => {
   const product = menu.items.find(i => i.id === line.productId)!
   await publish({version:menu.version,product:{...product,base:product.base+3}}, "test")
   await p.reload()
-  await button(p,"Clientes").tap()
+  await button(p,"Buscar cliente").tap()
   await p.getByLabel("Buscar por nome ou telefone").fill("jose")
   await p.getByRole("button",{name:/^José Exemplo/}).tap()
   await button(p,"Editar cadastro").tap()

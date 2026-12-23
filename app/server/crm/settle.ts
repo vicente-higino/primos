@@ -2,11 +2,11 @@ import type { Prisma } from "../../generated/prisma/client.ts"
 import { cashbackFor, extras, pointsFor, stampsFor } from "../../src/crm/engine.ts"
 import type { Gift, StampCard } from "../../src/crm/offers.ts"
 import { activeCourtesies, courtesyTotal, settled } from "../receipts.ts"
-import { boundToMethod, read, repriceOrder, termsOf, type Pricing } from "./pricing.ts"
+import { boundToMethod, inForce, read, repriceOrder, termsOf, type Pricing } from "./pricing.ts"
 import { check, clock, date, flag, liveOffers, lockCrm, machine, plusDays, record, rootOf, today, versionOf, type By, type Tx } from "./common.ts"
 import { issueCoupon } from "./coupons.ts"
 import { reviewTier } from "./tiers.ts"
-import { balance, give, restore, take } from "./wallet.ts"
+import { balance, expire, expiredOf, give, restore, take } from "./wallet.ts"
 
 type Settled = Prisma.OrderGetPayload<{ include: { pricing: true } }>
 const units = (value: Prisma.Decimal) => value.times(100).toNumber()
@@ -25,8 +25,8 @@ export async function syncOrder(tx: Tx, orderId: string, who: By = machine) {
   const payments = order.payments.map(p => ({ method: p.method, category: p.category, net: p.refunds.reduce((sum, r) => sum.minus(r.refund), p.amount) }))
   const collected = payments.reduce((sum, p) => sum.plus(p.net), order.total.minus(order.total))
   const paid = settled(order.total, collected, courtesyTotal(order.courtesies), payments.length)
-  // Everything given back after handoff undoes the sale like a cancellation.
-  const undone = !!order.canceledAt || (order.status === "completed" && payments.length > 0 && collected.isZero() && order.total.gt(0))
+  // Everything given back after handoff undoes the sale like a cancellation: refunded, or its only payment reversed.
+  const undone = !!order.canceledAt || (order.status === "completed" && !order.onlinePaid && collected.isZero() && order.total.gt(0) && courtesyTotal(order.courtesies).isZero())
   await moveUses(tx, order, undone ? "released" : paid || (order.status === "completed" && payments.length > 0) ? "used" : "reserved", who)
   if (order.customerId === null) return
   const customerId = (await rootOf(tx, order.customerId))!
@@ -51,8 +51,10 @@ async function moveUses(tx: Tx, order: Settled, state: "reserved" | "used" | "re
 
 async function earn(tx: Tx, order: Settled, customerId: number, pricing: Pricing, money: (methods: string[]) => { paid: number; total: number }, who: By) {
   const { lines, priced, facts } = pricing
-  const extra = extras(await termsOf(tx, pricing.offers))
+  const extra = extras(await termsOf(tx, inForce(pricing)))
   // The order's own day, not the day it is settled, so a sale paid after midnight follows the rules it was sold under.
+  // What is past its day leaves first, so a refund can tell expired points from spent ones.
+  await expire(tx, customerId)
   for (const program of pricing.programs) {
     if (program.kind === "referral") continue
     const { offerId, version } = program, currency = program.kind === "card" ? "stamps" as const : program.kind
@@ -78,7 +80,8 @@ async function earn(tx: Tx, order: Settled, customerId: number, pricing: Pricing
       const base = { customerId, currency: term, offerId, offerVersion: version, orderId: order.id, key: `earn:${order.id}:${offerId}:${rows.length}` }
       const from = plusDays(today(), hold)
       if (change > 0) await give(tx, { ...base, kind: "earn", amount: change, ...(hold ? { availableAt: new Date(from + "T00:00:00-03:00") } : {}), expiresOn: valid ? plusDays(from, valid) : null }, who)
-      else await take(tx, { ...base, kind: "reversal", amount: -change, own: order.id, reason: due ? "Reembolso parcial" : order.canceledAt ? "Pedido cancelado" : "Pagamento devolvido" }, who)
+      // Points of this order that expired unused were already lost. Charging them again would invent a debt.
+      else await take(tx, { ...base, kind: "reversal", amount: -change - await expiredOf(tx, order.id, offerId), own: order.id, reason: due ? "Reembolso parcial" : order.canceledAt ? "Pedido cancelado" : "Pagamento devolvido" }, who)
     }
     if (program.kind === "card" && (change || !rows.length)) await checkCard(tx, customerId, offerId, who)
   }
@@ -107,11 +110,12 @@ export async function checkCard(tx: Tx, customerId: number, cardId: number, who:
       if (spent) await give(tx, { customerId, currency: "stamps", offerId: cardId, offerVersion: spent.offerVersion, kind: "restore", amount: -spent.amount, reversesId: spent.id, reason: "Pedido devolvido", key: "restore:stamps:" + grant.id }, who)
       continue
     }
-    const given = await tx.rewardGrant.count({ where: { customerId, cardId } })
     if (available < def.needed || (!def.repeat && await tx.rewardGrant.count({ where: { customerId, cardId, canceledAt: null } }))) return
+    // Entries never leave a customer, unlike rewards, which move when profiles are joined or separated.
+    const last = await tx.walletEntry.aggregate({ where: { customerId, offerId: cardId }, _max: { id: true } })
     const reward = await tx.offer.findUnique({ where: { id: def.rewardId } })
     if (!reward?.version) return
-    const grant = await grantReward(tx, { customerId, offerId: reward.id, version: reward.version, source: "Cartão de selos", key: `card:${cardId}:${customerId}:${given}`, cardId }, who)
+    const grant = await grantReward(tx, { customerId, offerId: reward.id, version: reward.version, source: "Cartão de selos", key: `card:${cardId}:${customerId}:${last._max.id}`, cardId }, who)
     await take(tx, { customerId, currency: "stamps", offerId: cardId, offerVersion: card.version, kind: "redeem", amount: def.needed, key: "stamps:" + grant.id }, who)
     const left = available - def.needed
     if (!def.carry && left > 0) await take(tx, { customerId, currency: "stamps", offerId: cardId, offerVersion: card.version, kind: "expire", amount: left, reason: "Cartão completo", key: "stamps-left:" + grant.id }, who)
@@ -125,12 +129,14 @@ export async function grantReward(tx: Tx, g: { customerId: number; offerId: numb
 
 /** Coupons for another day, from promotions on this order. */
 async function later(tx: Tx, order: Settled, customerId: number, pricing: Pricing, finished: boolean, who: By) {
+  const kept = inForce(pricing)
   for (const o of pricing.offers) for (const b of (await versionOf(tx, "promotion", o.offerId, o.version)).benefits) {
     if (b.kind !== "coupon") continue
+    const due = finished && kept.includes(o)
     const key = `later:${order.id}:${o.offerId}:${b.offerId}`, saved = await tx.coupon.findUnique({ where: { key } })
-    if (finished && !saved) await issueCoupon(tx, { offerId: b.offerId, customerId, endsOn: plusDays(today(), b.days), source: "future", key, orderId: order.id }, who)
+    if (due && !saved) await issueCoupon(tx, { offerId: b.offerId, customerId, endsOn: plusDays(today(), b.days), source: "future", key, orderId: order.id }, who)
     // Taken back with the sale, unless already used. Paying again returns it, but never one a manager canceled.
-    else if (saved && !finished) await tx.coupon.updateMany({ where: { id: saved.id, status: { not: "canceled" }, uses: { none: { state: { not: "released" } } } }, data: { status: "canceled", source: "returned" } })
+    else if (saved && !due) await tx.coupon.updateMany({ where: { id: saved.id, status: { not: "canceled" }, uses: { none: { state: { not: "released" } } } }, data: { status: "canceled", source: "returned" } })
     else if (saved) await tx.coupon.updateMany({ where: { id: saved.id, source: "returned" }, data: { status: "active", source: "future" } })
   }
 }

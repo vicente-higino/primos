@@ -86,6 +86,8 @@ export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks"
   benefits?: import("./crm/model.ts").BenefitRequest
   /** Checked by the route: who approved a staff discount beyond the actor's own permission. */
   discountApproval?: string
+  /** Set by the route when whoever gave or approved the discount may pass the store's limit. */
+  discountUnlimited?: boolean
   /** Someone else's login and PIN, sent once with a staff discount and never stored. */
   approval?: { login: string; pin: string }
   /** Optional originating customer message, validated in the order transaction. */

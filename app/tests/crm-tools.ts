@@ -4,7 +4,7 @@ import { restaurant } from "./payment-tools.ts"
 import { audit } from "./operations.ts"
 import { db } from "../server/db.ts"
 import { currentMenu } from "../server/menu.ts"
-import { changeOrder, listOrders } from "../server/orders.ts"
+import { changeOrder, listOrders, searchOrders } from "../server/orders.ts"
 import type { BenefitRequest, OfferRow, Profile, ProfileFields, Quote } from "../src/crm/model.ts"
 import { noBenefits } from "../src/crm/model.ts"
 import { always, everyItem, type Benefit, type CashbackProgram, type Condition, type Definitions, type OfferKind, type PointsProgram, type Promotion, type Reward, type Rules, type StampCard } from "../src/crm/offers.ts"
@@ -59,7 +59,8 @@ export async function crm() {
   /** Sold, paid, cooked and handed over. */
   const finish = async (input: Input = {}, method = "pix") => { const o = await sold(input); await settle(o, method); await cook(o.id); const { revision } = await db.order.findUniqueOrThrow({ where: { id: o.id } }), done = await changeOrder(o.id, { status: "completed" }, audit, revision); assert.ok("order" in done, JSON.stringify(done)); return o }
   const correct = async (id: string, body: Record<string, unknown>) => {
-    const o = (await listOrders()).find(o => o.id === id)!, receipts = o.receipt ? (o.receipt.parts ?? [o.receipt]).map(p => p.id) : []
+    // Older ones leave the live list and are found by number, as on the screen.
+    const o = (await listOrders()).find(o => o.id === id) ?? (await searchOrders((await db.order.findUniqueOrThrow({ where: { id } })).number)).orders.find(o => o.id === id)!, receipts = o.receipt ? (o.receipt.parts ?? [o.receipt]).map(p => p.id) : []
     return call("POST", "corrections", boss, { orderId: id, status: o.status, revision: o.revision ?? 0, paymentId: receipts[0] ?? null, ...(receipts.length > 1 ? { paymentIds: receipts } : {}), deliveryVersion: o.delivery?.version ?? null, reason: "Teste", shiftId: 1, confirmed: true, requestId: randomUUID(), ...body })
   }
   /** Ledger rules that must hold at any moment, for every customer. */

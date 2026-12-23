@@ -154,7 +154,7 @@ test("offers, coupons, points, cashback and cards through the counter, correctio
       const { expire } = await import("../server/crm/wallet.ts"), { lockCrm } = await import("../server/crm/common.ts")
       await db.walletEntry.updateMany({ where: { customerId: davi, amount: { gt: 0 } }, data: { expiresOn: new Date("2026-01-01") } })
       assert.equal((await wallet(davi)).cashback, 0)
-      const ended = await Promise.all([1, 2].map(() => db.$transaction(async tx => { await lockCrm(tx); return expire(tx, { customerId: davi }) })))
+      const ended = await Promise.all([1, 2].map(() => db.$transaction(async tx => { await lockCrm(tx); return expire(tx, davi) })))
       assert.equal(ended.filter(Boolean).length, 1)
       assert.equal((await db.walletEntry.aggregate({ where: { customerId: davi }, _sum: { amount: true } }))._sum.amount, 0)
       await x.reconcile()

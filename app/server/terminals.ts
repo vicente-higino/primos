@@ -12,6 +12,8 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if (method === "POST" && path === "/api/addresses") return true
   if (method === "POST" && path === "/api/customers") return true
   if (method === "POST" && path === "/api/corrections") return true
+  // Prices with offers and balances, for the order being keyed in or corrected there.
+  if (method === "POST" && (path === "/api/crm/quote" || path === "/api/crm/preview-edit")) return true
   if (method === "GET" && path === "/api/orders") return true
   if (method === "GET" && /^\/api\/cash\/requests\/[^/]+$/.test(path)) return true
   if (method === "GET" && path === "/api/drafts") return true
@@ -22,7 +24,7 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if (terminal === "Delivery") return (method === "POST" && (path === "/api/delivery" || path === "/api/cash"))
     || (method === "GET" && (path === "/api/delivery/logins" || /^\/api\/credit\/\d+\/available$/.test(path)))
   return (method === "GET" && (path === "/api/cash/history" || /^\/api\/credit(\/\d+(\/available)?)?$/.test(path) || /^\/api\/cash\/receipts\/\d+\/items$/.test(path)))
-    || (method === "POST" && (path === "/api/cash" || path === "/api/courtesies"))
+    || (method === "POST" && (path === "/api/cash" || path === "/api/courtesies" || path === "/api/crm/orders")) || (method === "GET" && /^\/api\/crm\/orders\/[^/]+$/.test(path))
 }
 
 // Provide ingredient names for customization without publishing stock quantities,

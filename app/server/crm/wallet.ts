@@ -1,6 +1,5 @@
-import type { Prisma } from "../../generated/prisma/client.ts"
 import type { Balance } from "../../src/crm/model.ts"
-import { check, date, dayOf, machine, plusDays, today, type By, type Tx } from "./common.ts"
+import { check, date, dayOf, machine, plusDays, rootOf, today, type By, type Tx } from "./common.ts"
 import { db } from "../db.ts"
 
 /*
@@ -17,8 +16,8 @@ export const lotsOf = (tx: Tx | typeof db, customerId: number, currency: Currenc
   LEFT JOIN LATERAL (SELECT sum(amount) AS taken FROM "WalletSplit" WHERE "lotId" = e.id) s ON true
   WHERE e."customerId" = ${customerId} AND e.currency = ${currency}::"Currency" AND e.amount > coalesce(s.taken, 0) AND e.amount > 0
   ORDER BY e."expiresOn" NULLS LAST, e.id`
-const debtsOf = (tx: Tx | typeof db, customerId: number, currency: Currency, offerId?: number) => tx.$queryRaw<{ id: number; open: number }[]>`
-  SELECT e.id, (-e.amount - coalesce(s.covered, 0))::int AS open FROM "WalletEntry" e
+export const debtsOf = (tx: Tx | typeof db, customerId: number, currency: Currency, offerId?: number) => tx.$queryRaw<{ id: number; open: number; offerId: number; offerVersion: number }[]>`
+  SELECT e.id, e."offerId", e."offerVersion", (-e.amount - coalesce(s.covered, 0))::int AS open FROM "WalletEntry" e
   LEFT JOIN LATERAL (SELECT sum(amount) AS covered FROM "WalletSplit" WHERE "outId" = e.id) s ON true
   WHERE e."customerId" = ${customerId} AND e.currency = ${currency}::"Currency" AND e.amount < 0 AND -e.amount > coalesce(s.covered, 0) AND (${offerId ?? null}::int IS NULL OR e."offerId" = ${offerId ?? null}) ORDER BY e.id`
 const usable = (lot: Lot, now = new Date(), day = today()) => lot.availableAt <= now && (!lot.expiresOn || dayOf(lot.expiresOn)! >= day)
@@ -91,22 +90,28 @@ export async function restore(tx: Tx, orderId: string, currency: "points" | "cas
       const part = Math.min(free, amount)
       if (!part) continue
       const first = dayOf(split.lot.expiresOn)
-      await give(tx, { customerId: row.customerId, currency, offerId: row.offerId, offerVersion: row.offerVersion, orderId, sourceId: row.sourceId ?? undefined, reversesId: row.id, kind: "restore", amount: part, reason,
+      await give(tx, { customerId: (await rootOf(tx, row.customerId))!, currency, offerId: row.offerId, offerVersion: row.offerVersion, orderId, sourceId: row.sourceId ?? undefined, reversesId: row.id, kind: "restore", amount: part, reason,
         expiresOn: first && first < today() ? plusDays(today(), returnedDays) : first, key: `restore:${row.id}:${n++}` }, who)
       amount -= part
     }
   }
 }
 
+/** How much of what an order earned in one program expired without being used. */
+export async function expiredOf(tx: Tx, orderId: string, offerId: number) {
+  const { _sum } = await tx.walletSplit.aggregate({ where: { out: { kind: "expire" }, lot: { orderId, offerId, kind: "earn" } }, _sum: { amount: true } })
+  return _sum.amount ?? 0
+}
+
 /** Writes off lots past their day. The key names the lot, so running it again, or twice at once, changes nothing. */
-export async function expire(tx: Tx, where: Prisma.WalletEntryWhereInput = {}, limit = 500) {
-  const day = today()
-  const found = await tx.walletEntry.findMany({ where: { ...where, amount: { gt: 0 }, expiresOn: { lt: new Date(day) }, taken: { none: { out: { kind: "expire" } } } }, orderBy: { id: "asc" }, take: limit, include: { taken: { select: { amount: true } } } })
+export async function expire(tx: Tx, customerId: number | null = null, limit = 500) {
+  // Only lots with something left: used up ones would fill every batch for ever.
+  const found = await tx.$queryRaw<{ id: number; customerId: number; currency: Currency; offerId: number; offerVersion: number; left: number }[]>`SELECT e.id, e."customerId", e.currency::text AS currency, e."offerId", e."offerVersion", (e.amount - coalesce(s.taken, 0))::int AS left FROM "WalletEntry" e
+    LEFT JOIN LATERAL (SELECT sum(amount) AS taken FROM "WalletSplit" WHERE "lotId" = e.id) s ON true
+    WHERE e.amount > 0 AND e."expiresOn" < ${today()}::date AND e.amount > coalesce(s.taken, 0) AND (${customerId}::int IS NULL OR e."customerId" = ${customerId}) ORDER BY e.id LIMIT ${limit}`
   let count = 0
   for (const lot of found) {
-    const left = lot.amount - sum(lot.taken.map(t => t.amount))
-    if (left <= 0) continue
-    if (await take(tx, { customerId: lot.customerId, currency: lot.currency, offerId: lot.offerId, offerVersion: lot.offerVersion, kind: "expire", amount: left, lotId: lot.id, key: "expire:" + lot.id })) count++
+    if (await take(tx, { customerId: lot.customerId, currency: lot.currency, offerId: lot.offerId, offerVersion: lot.offerVersion, kind: "expire", amount: lot.left, lotId: lot.id, key: "expire:" + lot.id })) count++
   }
   return count
 }

@@ -121,10 +121,10 @@ export async function saveProfile(tx: Tx, who: Operator, body: { id?: number; ve
   try {
     if (body.id === undefined) {
       const { id } = await tx.customer.create({ data: { ...data, phones: { create: phones }, tags: { create: tags } }, select: { id: true } })
-      await record(tx, who, "Cliente cadastrado", data.name, "", { customerId: id })
+      await record(tx, who, "Cliente cadastrado", "Cliente #" + id, "", { customerId: id })
       return id
     }
-    await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${body.id} FOR UPDATE`
+    await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${body.id} FOR NO KEY UPDATE`
     const old = await readFull(tx, body.id)
     check(old && old.version === body.version && old.mergedIntoId === null && !old.anonymizedAt, "Cadastro alterado em outra tela. Reabra o cliente.")
     const before = fieldsOf(old)
@@ -150,7 +150,7 @@ export async function removeNote(tx: Tx, who: Operator, body: { id: number }) {
   check(count, "Observação não encontrada.")
 }
 export async function setConsent(tx: Tx, who: By, body: { customerId: number; channels: { channel: Channel; granted: boolean }[]; source: ConsentSource; policy?: string }) {
-  await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${body.customerId} FOR UPDATE`
+  await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${body.customerId} FOR NO KEY UPDATE`
   const now = new Map((await consentsOf(tx, body.customerId)).map(c => [c.channel, c.granted])), { policy } = await config(tx)
   const changes = body.channels.filter(c => channelList.includes(c.channel) && (now.get(c.channel) ?? false) !== c.granted || (!now.has(c.channel) && !c.granted))
   if (!changes.length) return
