@@ -89,7 +89,7 @@ On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gest�
 
 For each version, raise `version` in `app/package.json` and its lock file, commit, then push an annotated tag such as `v0.3.0`. Its message becomes the notes shown in Gestão. [The workflow](../.github/workflows/release.yml) builds, tests, signs and publishes. `npm run installer` also makes `Primos-Files-<version>.bin`, every file compressed on its own, and `.idx`, their list. Publish both with the setup: without them, installed copies download the whole setup.
 
-`tests/updates.ps1` rehearses good, damaged, tampered, broken and interrupted updates on a `PrimosTeste` copy. After `npm run package`, `node tests/updates-prepare.ts` builds the test setups with a key of their own and prints the commands for this and `tests/installer.ps1`.
+`tests/updates.ps1` rehearses good, damaged, tampered, broken and interrupted updates on a `PrimosTeste` copy. After `npm run package`, `node tests/updates-prepare.ts` builds the test setups with a key of their own and prints one command that runs this and `tests/installer.ps1`.
 
 ## Data and backups
 

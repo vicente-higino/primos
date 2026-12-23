@@ -48,16 +48,27 @@ try {
   $session = Invoke-RestMethod (Url '/api/session') -Method Post -Body $login
   $script:headers = @{ authorization = "Bearer $($session.deviceToken)"; 'x-staff-session' = $session.token }
 
+  # Without the changed files, the whole setup is downloaded.
   Publish '0.3.1'
+  Remove-Item "$www\*-Files-*"
   $setup = Get-Item "$www\*.exe"
   $stream = [IO.File]::OpenWrite($setup.FullName); $stream.Position = 1000000; $stream.WriteByte(1); $stream.WriteByte(2); $stream.Close()
   Begin '0.3.1'
   Check 'refuses a damaged download' ((Until 120 { (Api '/api/data/update').phase -eq 'idle' }) -and (Api '/api/data/update').problem -and (Health).version -eq '0.3.0')
 
+  # Shortcuts as versions up to 0.9.1 made them.
+  $shortcuts = "$env:PUBLIC\Desktop\$name.lnk", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\$name.lnk"
+  function Target($file) { (New-Object -ComObject WScript.Shell).CreateShortcut($file).TargetPath }
+  foreach ($file in $shortcuts) { $link = (New-Object -ComObject WScript.Shell).CreateShortcut($file); $link.TargetPath = "$programs\Primos.url"; $link.Save() }
+  Remove-Item "$programs\Primos.exe"
+
+  # Without the setup, only an update of the changed files can work.
   Publish '0.3.1'
+  Remove-Item "$www\*.exe"
   Begin '0.3.1'
-  Check 'updates to 0.3.1' (Until 240 { (Health).version -eq '0.3.1' })
+  Check 'updates to 0.3.1 with only the changed files' (Until 240 { (Health).version -eq '0.3.1' })
   Check 'reports success' ((Until 60 { (Last).to -eq '0.3.1' }) -and -not (Last).problem)
+  Check 'the update changes older shortcuts' ((Until 30 { (Target $shortcuts[1]) -eq "$programs\Primos.exe" }) -and (Target $shortcuts[0]) -eq "$programs\Primos.exe" -and (Test-Path "$programs\Primos.exe"))
   Check 'the session still works' ((Api '/api/data/update').version -eq '0.3.1')
   Check 'keeps the previous version for returning' (Test-Path "$programs\versions\0.3.0\PrimosService.exe")
 

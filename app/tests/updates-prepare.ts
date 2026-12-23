@@ -1,6 +1,6 @@
 // Prepares the administrator rehearsals from the built package (npm run package). Needs Inno Setup 6, not an administrator.
 // Usage: node tests/updates-prepare.ts [port]. Makes PrimosTeste setups signed with a key made for this run, serves them, and
-// prints the two commands to run in an administrator window. Keep it open until they finish; Ctrl+C removes the files.
+// prints the command that runs both in an administrator window. Keep it open until they finish; Ctrl+C removes the files.
 import { execFile } from "node:child_process"
 import { generateKeyPairSync } from "node:crypto"
 import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
@@ -65,8 +65,10 @@ createServer((request, response) => {
   createReadStream(join(www, name), range ? { start: Number(range[1]), end: Number(range[2]) } : {}).on("error", () => response.destroy()).pipe(response)
 }).listen(port, "127.0.0.1", () => {
   const tests = join(appDirectory, "tests"), setup = (each: string) => join(target, each, `PrimosTeste-Setup-${each}.exe`)
-  const start = "powershell -ExecutionPolicy Bypass -File "
-  console.log(`\nEm um PowerShell de administrador, um de cada vez:\n\n${start}"${join(tests, "installer.ps1")}" "${setup("0.3.0")}" "${setup("0.3.1")}" "${join(target, "installer.txt")}"\n`
-    + `\n${start}"${join(tests, "updates.ps1")}" "${target}" "${join(target, "package", "0.3.0")}" ${port} "${join(target, "updates.txt")}"\n\nCada resultado termina em PASS. Ctrl+C aqui apaga os arquivos.`)
+  const both = join(target, "testar.ps1")
+  // With a byte order mark, or Windows PowerShell 5.1 misreads accents in a path.
+  writeFileSync(both, `\uFEFF& "${join(tests, "installer.ps1")}" "${setup("0.3.0")}" "${setup("0.3.1")}" "${join(target, "installer.txt")}"\r\n`
+    + `& "${join(tests, "updates.ps1")}" "${target}" "${join(target, "package", "0.3.0")}" ${port} "${join(target, "updates.txt")}"\r\n`)
+  console.log(`\nEm um PowerShell de administrador:\n\npowershell -ExecutionPolicy Bypass -File "${both}"\n\nOs resultados, installer.txt e updates.txt em ${target}, terminam em PASS. Ctrl+C aqui apaga os arquivos.`)
 })
 process.once("SIGINT", () => { rmSync(target, { recursive: true, force: true }); process.exit() })
