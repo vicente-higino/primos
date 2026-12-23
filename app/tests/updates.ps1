@@ -78,7 +78,8 @@ try {
   (Get-Content "$data\updates\latest.json" -Raw).Replace('0.3.2', '0.3.9') | Set-Content "$data\updates\latest.json" -NoNewline
   Rename-Item "$data\updates\$name-Setup-0.3.2.exe" "$name-Setup-0.3.9.exe"
   $at = (Last).at
-  Start-Service "${name}Updater"
+  # Not Start-Service, which fails when the helper refuses and ends before it looks.
+  $null = sc.exe start "${name}Updater"
   Check 'helper refuses a changed release' ((Until 90 { (Last).at -ne $at }) -and (Last).problem -match 'Assinatura' -and (Health).version -eq '0.3.1')
   Remove-Item "$data\updates" -Recurse -Force
 
