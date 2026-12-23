@@ -30,7 +30,7 @@
     "phone": "pwsh -NoProfile -File scripts/phone.ps1",
     "staff": "node server/staff.ts",
     "devices": "node server/devices.ts",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && npm run build:store",
     "package": "npm run build && node scripts/package.ts",
     "installer": "npm run build && node scripts/package.ts --installer",
     "release:key": "node scripts/release-key.ts",
@@ -38,7 +38,9 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test:browser": "playwright test",
-    "test:live": "playwright test --config playwright.live.config.ts"
+    "test:live": "playwright test --config playwright.live.config.ts",
+    "build:store": "vite build --config vite.store.config.ts",
+    "test:store": "playwright test --config playwright.store.config.ts"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",

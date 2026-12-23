@@ -1,3 +1,4 @@
+import AccountCode from "../store/AccountCode"
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
@@ -189,7 +190,7 @@ function Consents({ profile: p }: { profile: ProfileData }) {
   const { access, lists, open } = useCrm(), { busy, blocked, error, send } = useCommand(), may = access["customers.consent"] && !p.anonymized
   const saved = (c: Channel) => p.consents.find(x => x.channel === c), [draft, setDraft] = useState<Partial<Record<Channel, boolean>>>({}), [source, setSource] = useState<ConsentSource>("counter")
   const changes = channelList.filter(c => draft[c] !== undefined && draft[c] !== saved(c)?.granted), allows = changes.some(c => draft[c])
-  return <div className="grid gap-4"><Panel title="Permissões de contato"><form className="grid gap-4" onSubmit={e => { e.preventDefault(); void send("consent", { customerId: p.id, source, channels: changes.map(channel => ({ channel, granted: draft[channel] })) }, () => setDraft({}), "Permissões registradas.") }}>
+  return <div className="grid gap-4">{access["store.customers"] && <AccountCode customerId={p.id} />}<Panel title="Permissões de contato"><form className="grid gap-4" onSubmit={e => { e.preventDefault(); void send("consent", { customerId: p.id, source, channels: changes.map(channel => ({ channel, granted: draft[channel] })) }, () => setDraft({}), "Permissões registradas.") }}>
     {channelList.map(c => {
       const now = saved(c)
       return <div key={c} className="border-0 border-t border-solid border-rule pt-3">

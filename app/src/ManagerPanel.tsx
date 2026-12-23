@@ -1,10 +1,10 @@
 import { useLive } from "./live"
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { getManagement } from "./api"
 import { useHistoryState } from "./navigation"
 import type { Drawer } from "./cash"
 import type { RestaurantOrder } from "./domain"
-import type { Access } from "./permissions"
+import { permissionList, type Access } from "./permissions"
 import { permissions, type Employee } from "./staff"
 import RolesPanel from "./RolesPanel"
 import type { ManagerData } from "./manager"
@@ -33,6 +33,7 @@ import { Notice } from "./Shell"
 import { managementPanel, managementRow, summaryClass } from "./styles"
 import type { StockTab } from "./StockBoard"
 
+const StorePanel = lazy(() => import("./store/StorePanel"))
 const total = "my-2 mb-2.5 block text-[clamp(1.8rem,4vw,2.4rem)] text-ok"
 const card = `${managementPanel} [&>button]:mt-3 max-[760px]:[&>button]:w-full`
 
@@ -47,8 +48,8 @@ export type ManagerProps = {
   open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockTab) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
-const pages = ["Hoje", "Vendas", "Turnos", "Pagamentos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const
-const needs = { Hoje: "reports.view", Vendas: "reports.view", Turnos: "reports.view", Pagamentos: ["payments.manage", "payments.reconcile", "credit.view", "credit.manage"], Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
+const pages = ["Hoje", "Vendas", "Turnos", "Loja online", "Pagamentos", "Tempos", "Equipe", "Funções", "Dispositivos", "Estações", "Impressoras", "Integrações", "Dados", "Saúde do sistema", "Registro"] as const
+const needs = { Hoje: "reports.view", Vendas: "reports.view", Turnos: "reports.view", "Loja online": permissionList.filter(p => p.startsWith("store.")), Pagamentos: ["payments.manage", "payments.reconcile", "credit.view", "credit.manage"], Tempos: "reports.view", Equipe: "staff.manage", Funções: "staff.manage", Dispositivos: "devices.manage", Estações: "stations.manage", Impressoras: "printers.manage", Integrações: "settings.manage", Dados: "data.manage", "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"], Registro: "audit.view" } as const
 
 function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: NonNullable<ManagerData["report"]> }) {
   const access = permissions(staff)
@@ -142,6 +143,7 @@ export default function ManagerPanel(props: ManagerProps) {
       {data?.report && <Overview {...props} data={data.report} />}
       {data?.blind && <Notice severity="info">Vendas do dia aparecem depois que você fechar seu caixa.</Notice>}
     </>}
+    {page === "Loja online" && <Suspense fallback={<p role="status">Carregando…</p>}><StorePanel access={access} refresh={retry} /></Suspense>}
     {page === "Pagamentos" && <Payments access={access} online={online} refresh={retry} />}
     {page === "Estações" && <StationsPanel online={online} refresh={retry} />}
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}

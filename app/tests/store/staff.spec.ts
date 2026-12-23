@@ -1,0 +1,82 @@
+import { randomBytes, randomUUID } from "node:crypto"
+import { mkdirSync } from "node:fs"
+import { expect, test, type Page } from "@playwright/test"
+import type { Check, StoreView } from "../../src/store/model"
+import { boss, press, session, signIn, staff } from "./session"
+
+/** A customer somewhere else sends an order for pickup. */
+async function customer(page: Page, name: string, phone: string) {
+  const origin = test.info().project.use.baseURL!, headers = { origin, "content-type": "application/json" }, view: StoreView = await (await page.request.get(origin + "/api/store/menu")).json(), item = view.items.find(i => i.id === session.burger.id)!
+  const cart = { kind: "pickup", lines: [{ id: randomUUID(), productId: item.id, quantity: 2, changes: { ["-" + item.removable[0]]: "remove" }, notes: "Capricha" }], codes: [], rewards: [], cashback: 0, point: null, method: "pix", slot: null }, check: Check = await (await page.request.post(origin + "/api/store/check", { headers, data: cart })).json(), token = randomBytes(32).toString("base64url")
+  const reply = await page.request.post(origin + "/api/store/orders", { headers, data: { ...cart, id: randomUUID(), token, name, phone, place: null, notes: "", tenderedCents: null, expectedCents: check.totalCents, menuVersion: check.menuVersion, link: "" } })
+  expect(reply.ok(), await reply.text()).toBe(true)
+  return { code: (await reply.json()).code as string, track: async () => (await page.request.get(origin + "/api/store/track", { headers: { "x-order-token": token } })).json() }
+}
+const shots = "data/store-shots", n = (p: Page) => p.viewportSize()!.width < 600 ? "1" : "2"
+
+test("answers requests from any screen", async ({ page }, info) => {
+  mkdirSync(shots, { recursive: true })
+  const tap = press(page); await signIn(page)
+  const first = await customer(page, "Pedido Fictício", "2194440000" + n(page))
+  // The notice reaches whoever is on another screen.
+  await expect(page.getByRole("alert").filter({ hasText: /Loja online · \d+ pedido/ })).toBeVisible()
+  await tap(page.getByRole("button", { name: "Ver pedidos online" }))
+  const card = page.getByRole("article", { name: "Pedido online " + first.code })
+  await expect(card.getByText(/^Sem /)).toBeVisible(); await expect(card.getByText("“Capricha”")).toBeVisible()
+  await page.screenshot({ path: `${shots}/${info.project.name}-inbox.png`, fullPage: true })
+  await tap(card.getByRole("button", { name: "+20 min" })); await tap(card.getByRole("button", { name: "Aceitar pedido" }))
+  await expect(card).toBeHidden(); expect((await first.track()).state).toBe("accepted")
+  const second = await customer(page, "Recusa Fictícia", "2194441000" + n(page)), other = page.getByRole("article", { name: "Pedido online " + second.code })
+  await tap(other.getByRole("button", { name: "Recusar" })); const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("button", { name: "Recusar pedido" })).toBeDisabled()
+  await tap(dialog.getByRole("button", { name: "Capacidade esgotada" })); await dialog.getByLabel("Nota interna").fill("Forno parado"); await tap(dialog.getByRole("button", { name: "Recusar pedido" }))
+  await expect(dialog).toBeHidden(); const told = await second.track(); expect(told.state).toBe("rejected"); expect(JSON.stringify(told)).not.toContain("Forno")
+  await tap(page.getByRole("button", { name: "Pausar" })); await tap(page.getByRole("dialog").getByRole("button", { name: "Só entrega" })); await tap(page.getByRole("dialog").getByRole("button", { name: "Pausar", exact: true }))
+  await expect(page.getByRole("heading", { name: "Pausado: só entrega" })).toBeVisible()
+  await expect.poll(async () => (await (await page.request.get(info.project.use.baseURL + "/api/store/menu")).json()).kinds.delivery.reason).toBe("paused")
+  await tap(page.getByRole("button", { name: "Retomar" })); await expect(page.getByRole("heading", { name: "Loja recebendo pedidos" })).toBeVisible()
+})
+
+test("changes the store by draft, preview and publication", async ({ page }, info) => {
+  const tap = press(page); await signIn(page); await page.goto(staff + "/#/gestao")
+  await tap(page.getByRole("button", { name: "Loja online", exact: true })); await tap(page.getByRole("button", { name: "Identidade" }))
+  const name = "Primos Novo " + n(page), view = async () => (await page.request.get(info.project.use.baseURL + "/api/store/menu")).json()
+  await page.getByLabel("Nome da loja").fill(name); await tap(page.getByRole("button", { name: "Salvar no rascunho" })); await expect(page.getByText(/Salvo no rascunho/)).toBeVisible()
+  expect((await view()).name).not.toBe(name)
+  await tap(page.getByRole("button", { name: "Situação" })); await tap(page.getByRole("button", { name: "Ver prévia" }))
+  await expect(page.frameLocator("iframe").getByRole("heading", { level: 1, name })).toBeVisible(); await page.screenshot({ path: `${shots}/${info.project.name}-preview.png` })
+  await tap(page.getByRole("dialog").getByRole("button", { name: "Fechar" }))
+  await tap(page.getByRole("button", { name: "Publicar", exact: true })); await tap(page.getByRole("dialog").getByRole("button", { name: "Publicar" }))
+  await expect(page.getByText("Rascunho igual à loja")).toBeVisible(); await expect.poll(async () => (await view()).name).toBe(name)
+  await page.screenshot({ path: `${shots}/${info.project.name}-status.png`, fullPage: true })
+  await tap(page.getByRole("button", { name: "Voltar a esta" }).first()); await tap(page.getByRole("dialog").getByRole("button", { name: /Voltar à versão/ })); await expect.poll(async () => (await view()).name).not.toBe(name)
+})
+
+test("sends a photo, crops it and shows it in the store", async ({ page }, info) => {
+  const tap = press(page), url = info.project.use.baseURL!; await signIn(page); await page.goto(staff + "/#/gestao")
+  await tap(page.getByRole("button", { name: "Loja online", exact: true })); await tap(page.getByRole("button", { name: "Produtos" }))
+  await page.getByLabel("Buscar produto").fill(session.burger.name); await tap(page.getByRole("button", { name: "Editar" }).first())
+  // A drawing, plainly not food: colours in bands, so the crop can be told.
+  const drawing = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 1600; c.height = 1200; const g = c.getContext("2d")!; ["#444", "#777", "#aaa", "#ccc"].forEach((f, i) => { g.fillStyle = f; g.fillRect(i * 400, 0, 400, 1200) }); return c.toDataURL("image/jpeg").split(",")[1] })
+  const dialog = page.getByRole("dialog").first()
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "faixas.jpg", mimeType: "image/jpeg", buffer: Buffer.from(drawing, "base64") })
+  await tap(page.getByRole("button", { name: "Usar esta foto" })); await dialog.getByLabel("Descrição da foto, para quem não a vê").fill("Faixas de teste")
+  await tap(dialog.getByRole("button", { name: "Aplicar" })); await tap(page.getByRole("button", { name: "Salvar no rascunho" })); await expect(page.getByText(/Salvo no rascunho/)).toBeVisible()
+  const { draft, draftVersion } = await (await boss(page)).get("online/store"), id = draft.products[session.burger.id].pictures[0].id
+  expect((await page.request.get(`${url}/api/store/images/${id}`)).status(), "a draft photo is private").toBe(404)
+  await (await boss(page)).post("online/store/publish", { draftVersion, note: "Foto" })
+  const file = await page.request.get(`${url}/api/store/images/${id}?w=640`); expect(file.status()).toBe(200); expect(file.headers()["content-type"]).toMatch(/image\/(webp|jpeg)/)
+  await page.goto(url + "/p/" + session.burger.id); await expect(page.getByRole("img", { name: "Faixas de teste" })).toBeVisible()
+  await expect.poll(() => page.getByRole("img", { name: "Faixas de teste" }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+  await page.goto(url + "/"); await page.getByRole("heading", { level: 1 }).waitFor(); await page.screenshot({ path: `${shots}/${info.project.name}-photo.png` })
+})
+
+test("opens every section of Loja online", async ({ page }, info) => {
+  const tap = press(page), problems: string[] = []; page.on("pageerror", e => problems.push(e.message)); await signIn(page); await page.goto(staff + "/#/gestao"); await tap(page.getByRole("button", { name: "Loja online", exact: true }))
+  for (const name of ["Conteúdo", "Horários", "Produtos", "Fotos", "Entrega", "Venda", "Links e QR", "Indicadores", "Avaliações", "Situação"]) {
+    await tap(page.getByRole("group", { name: "Loja online" }).getByRole("button", { name, exact: true })); await page.waitForTimeout(250)
+    await expect(page.getByText(/Falha ao/)).toHaveCount(0); expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0)
+    if (["Horários", "Indicadores", "Produtos"].includes(name)) await page.screenshot({ path: `${shots}/${info.project.name}-${name}.png`, fullPage: true })
+  }
+  expect(problems).toEqual([])
+})

@@ -35,7 +35,7 @@ export function useOrderSound({ tickets, heard, screen, initial }: {
   tickets: string[]
   /** Whether this ticket belongs to the station being shown. */
   heard?: (ticket: string) => boolean
-  screen: "kds" | "kitchen"; initial: boolean
+  screen: "kds" | "kitchen" | "online"; initial: boolean
 }) {
   const key = "primos-sound-" + screen
   const [on, setOn] = useState(() => savedChoice(key, initial))

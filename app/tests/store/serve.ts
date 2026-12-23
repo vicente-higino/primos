@@ -1,0 +1,33 @@
+// Web server for playwright.store.config.ts: a fresh verify_* database with a fictional, open store, then the real server
+// with its two listeners. It serves the builds in dist and dist-store, so run npm run build first.
+import { spawn } from "node:child_process"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { store } from "../store-tools.ts"
+import { folder, ports, sessionFile } from "./ports.ts"
+import { audit } from "../operations.ts"
+import { currentMenu, publish } from "../../server/menu.ts"
+import { saveSettings } from "../../server/settings.ts"
+
+const s = await store({ kinds: { delivery: true, pickup: true, table: true }, acceptance: { automatic: false, minutes: 10 },
+  texts: { about: "Lanches e pizzas desde sempre, em um restaurante de teste.", pickup: "Entre pela porta lateral.", delivery: "", payment: "", cancellation: "Antes do preparo, cancele pelo acompanhamento do pedido.", privacy: "Texto fictício para teste.", terms: "" }, faq: [{ question: "Tem estacionamento?", answer: "Sim, na rua ao lado." }] })
+{ const { version, items } = await currentMenu(), sandwich = items.find(i => i.removable.length > 1 && !i.groups.length && i.availability === "active")!, side = items.find(i => /batata/i.test(i.name) && !i.groups.length)!, pizza = items.find(i => i.groups.some(g => g.halves))!
+  const base = { station: "Packing", availability: "active", minutes: null, prices: {}, parts: [], category: "Combos" }
+  await publish({ version, product: { ...base, name: "Combo da casa", base: 27, components: [{ productId: sandwich.id, quantity: 1 }, { productId: side.id, quantity: 1 }] } }, "test")
+  await publish({ version: version + 1, product: { ...base, name: "Combo pizza", base: 80, components: [{ productId: pizza.id, quantity: 1 }, { productId: side.id, quantity: 1 }] } }, "test") }
+const { items } = await s.menu(), named = (test: (i: typeof items[number]) => boolean) => items.find(i => !i.inside && test(i))!
+const burger = named(i => i.removable.length > 1 && !i.groups.length), pizza = named(i => i.groups.some(g => g.halves)), combo = named(i => i.name === "Combo da casa"), drink = named(i => /refrigerante|coca|suco|água/i.test(i.name + i.category))
+await s.set({ products: { [burger.id]: { featured: true, description: "Pão, carne e o molho da casa.", aliases: "xburger sanduba", suggest: drink ? [drink.id] : [] }, ...(pizza ? { [pizza.id]: { description: "Um sabor ou meio a meio." } } : {}) } })
+await s.ok("POST", "online/tables", { action: "save", id: null, name: "4" })
+const [table] = await s.ok<{ id: number; code: string }[]>("GET", "online/tables")
+await s.ok("POST", "online/tables", { action: "open", id: table.id })
+const [{ visit }] = await s.ok<{ visit: { pin: string } }[]>("GET", "online/tables")
+const customerId = await s.person("Cliente Vinculado"), offer = await s.offer("promotion", "Dez por cento", { text: "10% com cupom", internal: "", trigger: "code", priority: 0, combine: "together", group: "", rules: { all: true, groups: [] }, limits: {}, benefits: [{ kind: "percent", percent: 1_000, of: { products: [], categories: [], options: [], notProducts: [], notCategories: [] } }] } as never)
+await s.run("createCoupons", { offerId: offer, code: "TESTE10", count: 1, prefix: "", batch: "", customerId: null, segmentId: null, startsOn: null, endsOn: null, maxUses: null, perCustomer: null, perDay: null, minCents: null, maxDiscountCents: null })
+await saveSettings({ STORE_LISTENER: "on" }, audit)
+mkdirSync(folder, { recursive: true })
+// Credentials of this disposable database only; the folder is ignored by Git.
+writeFileSync(sessionFile, JSON.stringify({ login: audit.actor, secret: s.secret, burger, pizza, combo, drink, table: { code: table.code, pin: visit.pin }, customerId }))
+await s.close()
+const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: "inherit", env: { ...process.env, API_PORT: String(ports.api), API_HOST: "127.0.0.1", PRIMOS_STORE_PORT: String(ports.store) } })
+const stop = () => { api.kill(); process.exit() }
+process.once("SIGINT", stop); process.once("SIGTERM", stop)

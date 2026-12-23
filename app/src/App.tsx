@@ -1,5 +1,6 @@
 import Messaging from "./Messaging"
 import IfoodBoard, { MarketAlert } from "./IfoodBoard"
+import OnlineAlert from "./store/OnlineAlert"
 import CustomerBook from "./CustomerBook"
 import { OrderCorrection, type CorrectionAction, type Correct } from "./OrderCorrection"
 import { phoneKey, nextLabel, rememberMode, sameAddress, savedAddress, type Customer, type Address } from "./customers"
@@ -79,7 +80,8 @@ const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
 const FinanceBoard = lazy(() => import("./financial/FinanceBoard"))
 const CustomersBoard = lazy(() => import("./crm/CustomersBoard"))
 const PromotionsBoard = lazy(() => import("./crm/PromotionsBoard"))
-const viewPaths = { screens: "telas", messaging: "whatsapp", ifood: "ifood", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", finance: "financeiro", customers: "clientes", promotions: "promocoes", manager: "gestao" } as const
+const OnlineBoard = lazy(() => import("./store/OnlineBoard"))
+const viewPaths = { screens: "telas", messaging: "whatsapp", ifood: "ifood", online: "pedidos-online", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", finance: "financeiro", customers: "clientes", promotions: "promocoes", manager: "gestao" } as const
 
 function App() {
   const [registered, setRegistered] = useState(hasDeviceToken)
@@ -265,6 +267,7 @@ function Workspace() {
   const cashier = access["cash.operate"] || access["cash.allShifts"]
   const views = ([
     access["orders.view"] && { view: "orders", label: "Pedidos" },
+    !terminal && access["online.view"] && { view: "online", label: "Pedidos online" },
     demo && !terminal && access["orders.view"] && { view: "ifood", label: "iFood" },
     demo && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp" },
     !access["orders.view"] && access["delivery.own"] && { view: "courier", label: "Minhas entregas" },
@@ -378,7 +381,8 @@ function Workspace() {
   function applyRepeat({ previous, customer:c, address }: NonNullable<typeof proposal>) {
     if (!menu || pendingId.current) return
     const type = inDelivery ? "Delivery" : previous.orderType
-    const channel = inDelivery ? source : previous.source
+    // Repeated by staff, an online order becomes one of theirs.
+    const channel = inDelivery ? source : previous.source === "Online" ? type === "Delivery" ? "Phone" : "Counter" : previous.source
     const job = previous.delivery
     const typed = inDelivery && !!delivery.address.trim()
     // Clientes without a saved address and orders without a profile use the address of the order itself.
@@ -416,7 +420,7 @@ function Workspace() {
       else startRepeat({ previous })
     } catch (error) { setApiError(error instanceof Error ? error.message : "Não foi possível consultar o cliente.") }
   }
-  const repeating = repeat ? repeatOrder(repeat, inDelivery ? source : repeat.source, menu, createLocalId) : null
+  const repeating = repeat ? repeatOrder(repeat, inDelivery ? source : repeat.source === "Online" ? "Counter" : repeat.source, menu, createLocalId) : null
   const stale = cartMenu !== null && (cartMenu.version !== menu.version ||
     (cartMenu.stockVersion !== menu.stockVersion && draft.some(line =>
       !menu.items.some(item => item.id === line.productId && available(item, menu.items)))))
@@ -581,6 +585,7 @@ function Workspace() {
         {apiError && (activeView !== "kitchen" || connection === "offline") && <Notice severity="error"
           action={<Button onClick={retry}>Tentar novamente</Button>}>{apiError}</Notice>}
         {!terminal && online && access["printers.manage"] && activeView !== "manager" && <PrinterAlert />}
+        {!terminal && access["online.view"] && <OnlineAlert hidden={activeView === "online"} open={() => setActiveView("online")} />}
         {demo && !terminal && activeView !== "ifood" && <MarketAlert open={() => setActiveView("ifood")} />}
         {activeView !== "manager" && stockAlert}
         {(terminal || (activeView === "cash" && cashier) || activeView === "delivery") && access["orders.create"] && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
@@ -597,7 +602,8 @@ function Workspace() {
         {doneMessage && <Notice severity="success">{doneMessage}</Notice>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
-        {activeView === "ifood" && demo && !terminal ? <IfoodBoard access={access} menu={menu} />
+        {activeView === "online" && !terminal ? <OnlineBoard access={access} openOrder={id => { setSelectedOrder(id); setActiveView("orders") }} />
+        : activeView === "ifood" && demo && !terminal ? <IfoodBoard access={access} menu={menu} />
           : activeView === "messaging" && demo && !terminal && access["messaging.view"]
           ? <Messaging reply={access["messaging.reply"]} newId={createLocalId} draftId={sale.chat?.id}
               start={(message, thread, match) => {

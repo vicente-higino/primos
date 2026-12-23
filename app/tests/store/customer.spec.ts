@@ -1,0 +1,143 @@
+import { expect, test } from "@playwright/test"
+import { addBurger, boss, press, session } from "./session"
+
+const real = /R\$ \d/
+test("orders for pickup as a guest and follows it to the end", async ({ page }) => {
+  const tap = press(page), errors: string[] = []
+  page.on("pageerror", e => errors.push(e.message))
+  await page.goto("/")
+  await expect(page.getByRole("heading", { level: 1, name: "Primos Teste" })).toBeVisible()
+  await tap(page.getByRole("radio", { name: /Retirada/ }))
+  await page.getByRole("searchbox", { name: "Buscar no cardápio" }).fill("sanduba")
+  await tap(page.getByRole("link", { name: new RegExp("^" + session.burger.name) }).first())
+  // A removed ingredient stays through a step back and forth.
+  await tap(page.getByText("Retirar ingredientes"))
+  const first = page.getByRole("checkbox", { name: /^Sem / }).first(), name = await first.textContent()
+  await tap(first); await expect(first).toBeChecked()
+  await page.goBack(); await expect(page.getByRole("searchbox", { name: "Buscar no cardápio" })).toBeVisible(); await page.goForward()
+  await expect(page.getByRole("checkbox", { name: name! })).toBeChecked()
+  await page.getByLabel("Observação para este item").fill("Bem passado")
+  await tap(page.getByRole("button", { name: "Mais " + session.burger.name }))
+  await tap(page.getByRole("button", { name: /Adicionar ao carrinho/ }))
+  await tap(page.getByRole("button", { name: /Ver carrinho/ }))
+  await expect(page.getByText(name!)).toBeVisible()
+  // The cart outlives a reload; a removal can be undone.
+  await page.reload()
+  await tap(page.getByRole("button", { name: "Retirar", exact: true })); await expect(page.getByText("Seu carrinho está vazio")).toBeVisible(); await tap(page.getByRole("button", { name: "Desfazer" }))
+  await tap(page.getByRole("button", { name: /Continuar · R\$/ }))
+  // Nothing is sent while something is missing, and the first gap gets the focus.
+  await tap(page.getByRole("button", { name: "Enviar pedido" }))
+  await expect(page.getByLabel("Nome", { exact: true })).toBeFocused()
+  await page.getByLabel("Nome", { exact: true }).fill("Cliente Fictício"); await page.getByLabel("Telefone com DDD").fill("2199990" + (page.viewportSize()!.width < 600 ? "1111" : "2222"))
+  await tap(page.getByRole("radio", { name: "Dinheiro" })); await tap(page.getByRole("radio", { name: "Preciso de troco", exact: true })); await page.getByLabel("Troco para quanto?").fill("1")
+  await tap(page.getByRole("button", { name: "Enviar pedido" })); await expect(page.getByText("Informe um valor maior que o total.")).toBeVisible()
+  await page.getByLabel("Troco para quanto?").fill("200")
+  const send = page.getByRole("button", { name: "Enviar pedido" }); await expect(send).toBeEnabled()
+  await send.dblclick()
+  await expect(page.getByRole("heading", { name: "Aguardando o restaurante" })).toBeVisible()
+  const code = (await page.getByRole("heading", { level: 1 }).textContent())!.replace("Pedido ", ""), staff = await boss(page)
+  const { rows } = await staff.get("online"), mine = rows.filter((r: { code: string }) => r.code === code)
+  expect(rows.filter((r: { details: { phone: string } }) => r.details.phone === mine[0].details.phone)).toHaveLength(1)
+  await staff.post("online/accept", { id: mine[0].id })
+  await expect(page.getByRole("heading", { name: "Pedido confirmado" })).toBeVisible()
+  await page.reload(); await expect(page.getByText(/^Número/)).toBeVisible()
+  // The secret stays out of what is sent as an address.
+  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/pedido")
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toMatch(/Fictício|99990/)
+  expect(errors).toEqual([])
+})
+
+test("a lost answer never becomes a second order", async ({ page, context }) => {
+  const tap = press(page), phone = "2198880" + (page.viewportSize()!.width < 600 ? "1111" : "2222")
+  await addBurger(page); await page.goto("/finalizar")
+  await tap(page.getByRole("radio", { name: /Retirada/ })); await page.getByLabel("Nome", { exact: true }).fill("Sem Resposta"); await page.getByLabel("Telefone com DDD").fill(phone); await tap(page.getByRole("radio", { name: "Pix" }))
+  let sent = 0
+  // The restaurant receives it, but the answer is lost on the way back.
+  await page.route("**/api/store/orders", async route => { sent++; await route.fetch(); await route.abort() })
+  await tap(page.getByRole("button", { name: "Enviar pedido" }))
+  await expect(page.getByRole("heading", { name: "Não sabemos se o pedido chegou" })).toBeVisible()
+  // Closed and opened again: it still asks before anything else, and sends nothing by itself.
+  await page.reload(); await expect(page.getByRole("heading", { name: "Não sabemos se o pedido chegou" })).toBeVisible()
+  expect(sent).toBe(1)
+  await tap(page.getByRole("button", { name: "Verificar agora" }))
+  await expect(page.getByRole("heading", { name: "Aguardando o restaurante" })).toBeVisible()
+  const { rows } = await (await boss(page)).get("online")
+  expect(rows.filter((r: { details: { phone: string } }) => r.details.phone === phone)).toHaveLength(1)
+  await context.clearCookies()
+})
+
+test("a half and half pizza explains its price", async ({ page }) => {
+  const tap = press(page), flavours = session.pizza.groups.find(g => g.halves)!.options
+  await page.goto("/p/" + session.pizza.id)
+  await tap(page.getByRole("button", { name: /Adicionar ao carrinho/ }))
+  await expect(page.getByText("Escolha para continuar").first()).toBeVisible()
+  await tap(page.getByRole("radio", { name: "Meio a meio" }))
+  await tap(page.getByRole("radiogroup", { name: "Sabor da 1ª metade" }).getByRole("radio", { name: new RegExp("^" + flavours[0].label) }).first())
+  const second = page.getByRole("radiogroup", { name: "Sabor da 2ª metade" })
+  await expect(second.getByRole("radio", { name: /Na outra metade/ })).toBeDisabled()
+  await tap(second.getByRole("radio", { name: new RegExp("^" + flavours[2].label) }).first())
+  const total = (flavours[0].price + flavours[2].price).toFixed(2).replace(".", ",")
+  await expect(page.getByText(`= R$ ${total}`)).toBeVisible()
+  for (const mark of await page.locator("[data-missing]").all()) void mark
+  await expect(page.getByRole("button", { name: /Adicionar ao carrinho/ })).toContainText(real)
+})
+
+test("a combo keeps each part apart", async ({ page }) => {
+  const tap = press(page)
+  await page.goto("/p/" + session.combo.id)
+  await tap(page.getByText("Retirar ingredientes").first()); await tap(page.getByRole("checkbox", { name: /^Sem / }).first())
+  await tap(page.getByRole("button", { name: /Adicionar ao carrinho/ })); await page.goto("/carrinho")
+  await expect(page.getByText(/ · Sem /)).toBeVisible()
+  await tap(page.getByRole("link", { name: "Editar" })); await expect(page.getByRole("checkbox", { name: /^Sem / }).first()).toBeChecked()
+  await tap(page.getByRole("button", { name: /^Salvar/ })); await expect(page.getByRole("heading", { level: 1, name: "Carrinho" })).toBeVisible()
+  await tap(page.getByText("Cupom de desconto")); await page.getByLabel("Código").fill("teste10"); await tap(page.getByRole("button", { name: "Aplicar" }))
+  await expect(page.getByText("aplicado")).toBeVisible(); await expect(page.getByText("Dez por cento (TESTE10)")).toBeVisible()
+})
+
+test("delivers only where the restaurant goes", async ({ page }) => {
+  const tap = press(page)
+  await addBurger(page); await page.goto("/finalizar"); await tap(page.getByRole("radio", { name: /Entrega/ }).first())
+  await page.getByLabel("Rua").fill("Rua Fictícia sem cadastro"); await page.getByLabel("Número").fill("10"); await page.getByLabel("Bairro").fill("Centro")
+  await page.getByLabel("Nome", { exact: true }).fill("Entrega Fictícia"); await page.getByLabel("Telefone com DDD").fill("21977770" + (page.viewportSize()!.width < 600 ? "111" : "222")); await tap(page.getByRole("radio", { name: "Pix" }))
+  await tap(page.getByRole("button", { name: "Enviar pedido" }))
+  await expect(page.getByText("Marque no mapa onde fica a entrega.").first()).toBeVisible()
+  const map = page.getByRole("application", { name: /Mapa/ }); await expect(map.locator("canvas")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Marcar o centro" })).toBeVisible()
+  await page.route("**/api/store/streets", route => route.continue({ postData: JSON.stringify({ action: "point", point: { lat: -22.805, lng: -43.315 } }) }))
+  await tap(page.getByRole("button", { name: "Marcar o centro" }))
+  await expect(page.getByText(/Entregamos aí · Perto · taxa R\$ 5,00/)).toBeVisible()
+})
+
+test("without signal the menu stays, and nothing can be sent", async ({ page, context }) => {
+  await addBurger(page); await page.goto("/"); await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await page.waitForTimeout(500)
+  await context.setOffline(true); await page.reload()
+  await expect(page.getByText(/Sem conexão com o restaurante\. Cardápio das/)).toBeVisible()
+  await expect(page.getByRole("link", { name: new RegExp("^" + session.burger.name) }).first()).toBeVisible()
+  await page.goto("/carrinho"); await expect(page.getByText(session.burger.name).first()).toBeVisible()
+  await expect(page.locator("footer").getByRole("button")).toBeDisabled()
+  await context.setOffline(false)
+})
+
+test("creates an account with a passkey, links it at the counter and repeats an order", async ({ page, context }) => {
+  const tap = press(page), devtools = await context.newCDPSession(page)
+  await devtools.send("WebAuthn.enable"); await devtools.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })
+  await page.goto("/conta"); await tap(page.getByRole("button", { name: "Criar conta" })); await page.getByLabel("Nome", { exact: true }).fill("Bia Fictícia"); await tap(page.getByRole("button", { name: "Criar chave de acesso" }))
+  await expect(page.getByRole("heading", { name: "Olá, Bia" })).toBeVisible()
+  expect((await context.cookies()).find(c => c.name === "primos_loja")).toMatchObject({ httpOnly: true, sameSite: "Lax" })
+  await page.getByLabel("Código recebido no balcão").fill("ACDE-FHJK"); await tap(page.getByRole("button", { name: "Vincular" })); await expect(page.getByText(/Código inválido/)).toBeVisible()
+  const { code } = await (await boss(page)).post("online/customers/code", { customerId: session.customerId })
+  await page.getByLabel("Código recebido no balcão").fill(code); await tap(page.getByRole("button", { name: "Vincular" })); await expect(page.getByText("Quero receber ofertas e novidades")).toBeVisible()
+  await expect(page.getByLabel("Quero receber ofertas e novidades")).not.toBeChecked()
+  await tap(page.getByRole("button", { name: "Sair" })); await tap(page.getByRole("button", { name: "Entrar", exact: true })); await expect(page.getByRole("heading", { name: "Olá, Bia" })).toBeVisible()
+  await addBurger(page); await page.goto("/finalizar"); await tap(page.getByRole("radio", { name: /Retirada/ })); await page.getByLabel("Nome", { exact: true }).fill("Bia"); await page.getByLabel("Telefone com DDD").fill("21966660000"); await tap(page.getByRole("radio", { name: "Pix" })); await tap(page.getByRole("button", { name: "Enviar pedido" }))
+  await expect(page.getByRole("heading", { name: "Aguardando o restaurante" })).toBeVisible(); await tap(page.getByRole("button", { name: "Cancelar pedido" })); await tap(page.getByRole("button", { name: "Cancelar pedido" })); await expect(page.getByRole("heading", { name: "Pedido cancelado" })).toBeVisible()
+  await page.goto("/conta"); await tap(page.getByRole("button", { name: "Pedir de novo" }).first()); await expect(page.getByRole("heading", { level: 1, name: "Carrinho" })).toBeVisible(); await expect(page.getByText(session.burger.name).first()).toBeVisible()
+  await page.goto("/conta"); await tap(page.getByRole("button", { name: "Apagar minha conta" })); await tap(page.getByRole("button", { name: "Apagar conta", exact: true })); await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeVisible()
+})
+
+test("a table orders only with the code from staff", async ({ page }) => {
+  const tap = press(page)
+  await page.goto("/mesa/" + session.table.code); await page.getByLabel(/Código de 4 números/).fill(session.table.pin === "1234" ? "4321" : "1234"); await tap(page.getByRole("button", { name: "Entrar" })); await expect(page.getByText(/Código incorreto/)).toBeVisible()
+  await page.getByLabel(/Código de 4 números/).fill(session.table.pin); await tap(page.getByRole("button", { name: "Entrar" })); await expect(page.getByText("Mesa 4", { exact: true })).toBeVisible()
+  await addBurger(page); await page.goto("/finalizar"); await tap(page.getByRole("button", { name: "Enviar pedido" })); await expect(page.getByRole("heading", { name: "Aguardando o restaurante" })).toBeVisible()
+})

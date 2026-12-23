@@ -133,10 +133,11 @@ Being built since 2026-12-23 (owner request) on `codex/online-store`. [Architect
 - [x] 1 Audit, boundaries and data flows
 - [x] 4, 11, 13, 15–20, 22–24 Server: public menu, cart check, guest checkout, areas, hours, slots, limits, payment choice, benefits, submission
 - [x] 25–27 Server: acceptance, refusal, expiry, tracking
-- [ ] 2, 5–12 Store screens
-- [ ] 3, 17, 19, 25, 34, 43 Pedidos online and Gestão → Loja online
-- [ ] 7, 14, 29–33, 35, 36 Photos, accounts, favorites, QR codes, tables, feedback, indicators, links
-- [ ] 28, 38–42 Notices, connectivity, installable page, search engines, privacy, security
+- [x] 2, 5–12 Store screens (`npm run build:store`, `playwright.store.config.ts`)
+- [x] 3, 17, 19, 25, 34, 43 Pedidos online and Gestão → Loja online
+- [x] 7, 14, 29–33, 35, 36 Photos, accounts, favorites, QR codes, tables, feedback, indicators, links
+- [x] 28, 38–40 Notices, connectivity, installable page, search engines
+- [ ] 41, 42 Privacy and security tests
 - [ ] 37, 44, 45 Financeiro, Windows package, copies and restores
 - [ ] 46–49 Performance, full suites, 500-order simulation, guides
 

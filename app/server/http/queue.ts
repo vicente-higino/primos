@@ -63,11 +63,11 @@ export function registerQueue(app: Api) {
     const load = !assigned && access?.["orders.create"] ? await kitchenLoad() : undefined
     const marketplace = access?.["orders.view"] && !terminal && !assigned ? await summary() : undefined
     // Names for the methods to collect or receive with. Kitchen screens never show money.
-    const online = access?.["online.view"] && !terminal && !assigned ? await onlineSummary() : undefined
+    const onlineOrders = access?.["online.view"] && !terminal && !assigned ? await onlineSummary() : undefined
     const payments = access?.["orders.view"] || access?.["orders.create"] || access?.["reports.view"] || own || cash ? await paymentConfig() : undefined
     // Whether orders have anything to ask about offers or balances. While both are off nothing changes in Novo pedido.
     const programs = !assigned && access?.["orders.create"] ? await programsOn() : undefined
     // The courier screen keeps unsent steps apart by registration. This id opens nothing.
-    return c.json({ device: own ? c.var.device.id : undefined, payments, marketplace, online, stations: await stationList(), station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load, programs })
+    return c.json({ device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, stations: await stationList(), station: assigned, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load, programs })
   })
 }
