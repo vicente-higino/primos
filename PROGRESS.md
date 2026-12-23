@@ -55,38 +55,24 @@ Counted by `payment-taps.spec.ts` on 0.8.0 and on this version, with mouse and e
 
 Owner decisions waiting: the real fees, machines and accounts; whether to use Fiado (limits, days, who manages it) and Cortesia (who approves). Provider connections stay deferred.
 
-## Financial management, in progress
+## Financial management, unreleased
 
-Owner request of 2026-12-22, on branch `codex/financeiro`. [Architecture](docs/financial-architecture.md). Checklist, in order. A box is ticked in the commit that finishes it.
+Built 2026-12-22 (owner request). [Guide](docs/financial-management.md), [architecture](docs/financial-architecture.md), [on-site checks](ON-SITE-CHECKS.md#financeiro). One migration runs on the next update. Only Gerente gets the 19 new permissions. The former Gestão → Financeiro is now Gestão → Vendas.
 
-- [x] 1 Audit and architecture
-- [ ] 2 Accounts and transfers
-- [ ] 3 Categories and cost centers
-- [ ] 4 Expenses
-- [ ] 5 Accounts payable
-- [ ] 6 Recurrence and installments
-- [ ] 7 Suppliers
-- [ ] 8 Purchasing and stock
-- [ ] 9 Accounts receivable
-- [ ] 10 Reconciliation
-- [ ] 11 Cash flow
-- [ ] 12 DRE gerencial
-- [ ] 13 CMV
-- [ ] 14 Profitability
-- [ ] 15 Break-even
-- [ ] 16 Budgets
-- [ ] 17 Forecasts
-- [ ] 18 Personnel and couriers
-- [ ] 19 Loans and owners
-- [ ] 20 Overview
-- [ ] 21 Reports and exports
-- [ ] 22 Monthly closing
-- [ ] 23 Attachments
-- [ ] 24 Permissions and audit
-- [ ] 25 Navigation
-- [ ] 26 Tests
-- [ ] 27 Ninety-day simulation
-- [ ] 28 Guide and handoff
+- [x] 1–3 Audit, accounts and transfers, categories and cost centers
+- [x] 4–6 Expenses, payables, recurrence and installments
+- [x] 7–8 Suppliers, purchasing and stock
+- [x] 9–10 Receivables and reconciliation
+- [x] 11–14 Cash flow, DRE, CMV, profitability
+- [x] 15–17 Break-even, goals, projections
+- [x] 18–19 Personnel, couriers, loans, owners
+- [x] 20–25 Overview, reports, closing, documents, permissions, navigation
+- [x] 26–27 Tests, 96-day simulation and performance
+- [x] 28 Guide and handoff
+
+**Owner decisions waiting:** opening balances and dates; which account each payment method uses; who besides Gerente gets access; the 300 MB limit for documents, which makes each of the 30 backups larger; and whether to have an accountant look at the categories.
+
+**Known limits:** iFood orders paid online are outside revenue. History before the opening date is not rebuilt. OFX is read by a small reader written here, tested with fictional files only. Personal CPF and CNPJ checks cover digits, not registration. Marketplace commission is always zero until iFood is connected. Marketplace, tax, bank and fiscal connections stay out.
 
 ## Next: move the restaurant to the installed version
 

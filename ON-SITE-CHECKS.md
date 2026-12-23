@@ -79,6 +79,17 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 - [ ] Print a receipt with a machine name, a Fiado payment and the closing slip on the real printer.
 - [ ] Before using Fiado or Cortesia, decide limits, days to pay and who can approve, and give those permissions in Funções.
 
+## Financeiro
+
+- [ ] Enter the real opening balance of each account and compare with the bank the next day.
+- [ ] Take the closing cash to the Cofre with **Transferir** for three days. **Dinheiro do caixa sem destino** should stay empty.
+- [ ] Import one real CSV or OFX from each bank and confirm that dates, signs and amounts are right before saving.
+- [ ] Receive one real purchase and compare the stock, average cost and bill with the invoice.
+- [ ] Record an expense and attach a photo from a phone, with the on-screen keyboard open.
+- [ ] Print a report and save one as PDF.
+- [ ] With an employee without **Ver despesas com pessoal**, confirm that no salary shows.
+- [ ] Compare the first closed month with the accountant's or the owner's own figures.
+
 ## Delivery (Milestones 41, 47)
 
 - [ ] Delivery order for a returning customer: the phone lookup finds them, the saved address and pin are reused, and a new customer is saved.

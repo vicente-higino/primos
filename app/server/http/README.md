@@ -94,6 +94,18 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | GET credit/:id/available | cash.operate, cash.allShifts or credit.view, including Cashier and Delivery terminals | Limit, debt and what is available, for a sale |
 | POST credit | General screen, credit.manage. Terms, block or adjustment | `{ ok: true }`. 409 if the account or debt changed |
 | POST courtesies | orders.courtesy, or cashier access plus another employee's login and PIN; including Cashier terminals. grant with `expectedDueCents`, or revoke | `{ ok: true }`. Never a payment |
+| POST financial | General screen. `action` and a UUID `requestId`, plus the action's fields. One entry per change in the `commands` table of `financial.ts`, each with its own permissions | `{ ok, id }`. A repeated request changes nothing. `{ ok: false, duplicates }` when a bill looks recorded already and `sure` is missing. 403 without the permission, 409 with the reason |
+| GET financial/lists | Any `finance.*` permission | Names for the forms. No balances. Payroll categories only with finance.personnel |
+| GET financial/overview, bills, bills/:id, series | finance.view | Summary, installments by side and view, one bill, recurring bills. Payroll only with finance.personnel |
+| GET financial/accounts, movements | finance.balances | Balances and movements. Payroll rows keep the amount and lose their words |
+| GET financial/flow | finance.view and finance.balances. from, to and optional account, category, center, forecast | Confirmed days, commitments and projected balance |
+| GET financial/orders, orders/:id, suppliers, suppliers/:id, prices, ingredients | finance.purchases or finance.suppliers | Purchases, suppliers and prices per stock unit |
+| GET financial/result, margins, breakeven, forecast, cmv, budget | finance.results, finance.costs for cmv, finance.budgets for budget | Managerial reports up to three years, each with what it lacks |
+| GET financial/reconcile, reconciliations; POST financial/statement | finance.reconcile. The file is the body, up to 5 MB. `save=1` imports | Open items with suggestions, history, and a preview of the statement |
+| GET financial/loans, loan-files, owners, couriers | finance.loans, finance.owners, finance.personnel | Contracts, owner totals and courier pay owed |
+| GET financial/closing, events | finance.close or finance.reopen, finance.audit | Month checklist and closings, financial history |
+| GET financial/report | finance.export and the permission of that report. `format` json, csv or xlsx | A table with period, filters, totals and notes. Files are audited |
+| GET financial/storage; POST financial/files; GET / DELETE financial/files/:id | Permission of the bill, purchase or loan it belongs to; finance.edit to delete. Up to 15 MB, less by setting | Documents, checked by content and always sent as a download |
 | GET manager/finance | General screen, reports.view. Required ISO dates from and to, inclusive São Paulo calendar days from 2020 through today, maximum 366 days | Daily aggregates in centavos, newest active day first. Non-reversed payments by method, refunds by event date, net ingredient usage, waste, delivered courier charges and missing cost counts, plus deliveries and pay per courier. No customer details |
 | GET manager/products | General screen, reports.view. Same `from` and `to` as manager/finance | Per product, over orders whose payment was completed in the period: units, gross sales, discounts, refunds, recorded and estimated ingredient cost, and counts of units with cost or price gaps. Totals left out of the products. No customer data |
 | GET manager/peaks | General screen, reports.view. Same `from` and `to`, optional `source`, `type`, and `compareFrom` with `compareTo` | Order counts by weekday and hour of creation, and receipts, refunds and paid orders by hour of payment, for one or two periods. No customer data |
@@ -141,6 +153,8 @@ For `POST /api/orders` and corrections, groups with `max > 1` use `#<optionId>` 
 After login, preserve Authorization Bearer device authentication, X-Staff-Session, terminalAllows and station restrictions. Never accept actor identity from a payload. Preserve JSON error envelopes, no-store headers, the 1,000,000-byte streamed body cap, authentication failures (401/403/428), throttling (429), invalid inputs (400), missing resources (404), state conflicts (409) and service failures (500/503). Keep authorization and business checks in the existing services. Each route has a single body reader and emits live changes only after commit.
 
 Order snapshots may carry `lines[].prepared` quantities by station for revised orders. Station devices receive only outstanding units at their station. The server computes carried quantities, ignoring any such fields in order drafts.
+
+Every `financial` read answers 409 while the employee still has a drawer to count. None of these routes is on the couriers' door.
 
 For order viewers, `receipt.remaining` is the sum of active payments less refunds. The receipt ID and method identify the latest payment. Multiple active receipts include `receipt.parts` in descending ID order with each ID, method and net amount. Corrections of these orders must include the same ordered `paymentIds` alongside `paymentId`. Kitchen and courier views omit the receipt.
 

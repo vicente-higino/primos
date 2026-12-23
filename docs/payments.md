@@ -23,7 +23,7 @@ A method accepts an order when both the channel and the kind of order are marked
 
 ## Machines and accounts
 
-**Maquininhas** and **Contas** are labels that say where money came in and where it goes. Mark the methods each machine accepts. A machine's account replaces the method's account.
+**Maquininhas** and **Contas** say where money came in and where it goes. The accounts are the same ones as in Financeiro, which adds opening balances and statements ([guide](financial-management.md)). Mark the methods each machine accepts. A machine's account replaces the method's account.
 
 With one compatible machine, checkout uses it without asking. With several, checkout asks when the choice changes the fee or the account, or when the method requires it. Otherwise the choice is optional.
 
