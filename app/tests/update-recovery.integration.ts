@@ -12,9 +12,9 @@ import { basename, join } from "node:path"
 import test, { after, before, describe } from "node:test"
 import { brotliDecompressSync } from "node:zlib"
 import pg from "pg"
-import { packFiles } from "../scripts/pack.ts"
+import { packageFiles, packFiles } from "../scripts/pack.ts"
 import { appDirectory, version } from "../server/paths.ts"
-import { downloadPieces, listName, missingPieces, piecesSize, readList } from "../server/updateFiles.ts"
+import { downloadPieces, listName, missingPieces, piecesSize, readList, writeList } from "../server/updateFiles.ts"
 
 const folder = join(appDirectory, "data", "package", version)
 const windows = process.env.SystemRoot ?? "C:\\Windows"
@@ -169,7 +169,8 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     for (const each of [old, good, broken]) {
       const place = join(root, "comum", each), app = join(place, "app")
       mkdirSync(app, { recursive: true })
-      for (const item of readdirSync(join(folder, "app"))) if (item !== "node_modules") cpSync(join(folder, "app", item), join(app, item), { recursive: true })
+      // Without the 19,000 map files, which are treated like the other 16,000 and doubled the time of this suite.
+      for (const item of readdirSync(join(folder, "app"))) if (!["node_modules", "data"].includes(item)) cpSync(join(folder, "app", item), join(app, item), { recursive: true })
       link(join(folder, "app", "node_modules"), join(app, "node_modules"))
       for (const part of ["node", "pgsql"]) link(join(folder, part), join(place, part))
       cpSync(join(folder, "PrimosService.exe"), join(place, "PrimosService.exe"))
@@ -184,7 +185,13 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
       }
       if (each === broken) writeFileSync(join(app, "server", "service.ts"), "process.exit(1)")
     }
-    await Promise.all([old, good].map(each => packFiles(join(root, "comum", each), join(root, "comum", name + "-Files-" + each), 1)))
+    await packFiles(join(root, "comum", good), join(root, "comum", name + "-Files-" + good), 1)
+    // Only the sums in the installed version's list are read, so nothing is compressed for it.
+    const installed = join(root, "comum", old)
+    writeFileSync(join(installed, listName), writeList(packageFiles(installed).map(path => {
+      const bytes = readFileSync(join(installed, path))
+      return { path, size: bytes.length, offset: 0, packed: 0, sha256: createHash("sha256").update(bytes).digest("hex") }
+    })))
     // The restaurant's data, made by the old version with its own ports so other tests can run at the same time.
     const home = join(root, "modelo")
     mkdirSync(home)

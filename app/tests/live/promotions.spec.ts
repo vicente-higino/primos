@@ -14,7 +14,7 @@ async function start(page: Page, hasTouch: boolean, view: "clientes" | "promocoe
     expect(reply.ok(), action + " " + await reply.text()).toBe(true)
     return reply.json()
   }
-  const go = async (to: string) => { await page.goto("/#/" + to); await page.reload(); await expect(page.getByRole("heading", { name: to === "clientes" ? "Clientes" : "Promoções", level: 1 })).toBeVisible() }
+  const go = async (to: string) => { const title = page.getByRole("heading", { name: to === "clientes" ? "Clientes" : "Promoções", level: 1 }); await page.goto("/#/" + to); await expect(title).toBeVisible(); await page.reload(); await expect(title).toBeVisible() }
   await go(view)
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
   const area = (name: string) => tap(button(page.getByRole("group", { name: /^Áreas de/ }), name))

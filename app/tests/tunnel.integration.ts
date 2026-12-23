@@ -57,7 +57,7 @@ test("couriers reach only their own deliveries from the internet", { skip: !isol
   const app = createApp({ demo: true, tls: false, checkDatabase: async () => ({}) })
   const by = { actor: "teste", deviceId: "teste" }
   const config = () => JSON.parse(readFileSync(join(home, "https", "tunnel-config.yml"), "utf8"))
-  const settle = async () => { await syncTunnel(); for (let i = 0; i < 60 && tunnelStatus().phase === "working"; i++) { await new Promise(done => setTimeout(done, 100)); await watch() } return tunnelStatus() }
+  const settle = async () => { await syncTunnel(); for (let i = 0; i < 12 && tunnelStatus().phase === "working"; i++) { await new Promise(done => setTimeout(done, Math.min(1000, 100 * 2 ** i))); await watch() } return tunnelStatus() }
 
   function open(path: string, { method = "GET", headers = {}, body = undefined as object | undefined } = {}) {
     const door = Number(new URL(config().ingress[0].service).port)

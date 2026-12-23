@@ -53,7 +53,8 @@ test("the store reaches the internet by a tunnel of its own", { skip: !isolated,
   Object.assign(program, { file: process.execPath, args: [script] })
   type Values = Parameters<typeof saveSettings>[0]
   const put = async (values: Values) => { await saveSettings(values, { actor: "teste", deviceId: "teste" }); await syncStoreDoor(); await Promise.all([couriers.syncTunnel(), mine.syncStoreTunnel()]) }
-  const settle = async (one: { status: () => { phase: string; origin: string | null; problem: string }; watch: () => Promise<void>; sync: () => Promise<void> | undefined }) => { await one.sync(); for (let i = 0; i < 60 && one.status().phase === "working"; i++) { await new Promise(done => setTimeout(done, 100)); await one.watch() } return one.status() }
+  // It gives up after a few looks without an answer. Longer between them, so a busy computer has time to start the program.
+  const settle = async (one: { status: () => { phase: string; origin: string | null; problem: string }; watch: () => Promise<void>; sync: () => Promise<void> | undefined }) => { await one.sync(); for (let i = 0; i < 12 && one.status().phase === "working"; i++) { await new Promise(done => setTimeout(done, Math.min(1000, 100 * 2 ** i))); await one.watch() } return one.status() }
   const shopTunnel = { status: mine.storeTunnelStatus, watch: mine.watchStoreTunnel, sync: mine.syncStoreTunnel }, riderTunnel = { status: couriers.tunnelStatus, watch: couriers.watch, sync: couriers.syncTunnel }
   const file = (name: string) => JSON.parse(readFileSync(join(home, "https", name), "utf8")), pid = (name: string) => Number(readFileSync(join(home, "https", name), "utf8")), alive = (id: number) => { try { process.kill(id, 0); return true } catch { return false } }
   /** As a visitor arrives through the tunnel, at the only address its program knows. */

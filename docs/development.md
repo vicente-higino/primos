@@ -86,6 +86,30 @@ To open it from source, build, turn on **Loja online** in Gestão → Integraç�
 
 ## Tests
 
+From `app`, one command prepares and runs the tests, several at a time:
+
+```powershell
+npm test
+```
+
+```powershell
+npm test -- changed
+```
+
+```powershell
+npm test -- payments live:roles
+```
+
+The first runs everything, as before a release. `changed` runs only what the changes since `master` need, including uncommitted ones. Names choose suites, and `--list` shows the choice without running it. It needs the PostgreSQL 17 tools on PATH and Google Chrome. It type checks, lints and builds, starts a PostgreSQL of its own on a free port, gives each part a fresh database, and erases them at the end. Logs and times stay in `node_modules/.tmp/tests` until the next run.
+
+- `app/scripts/testPlan.ts` lists the areas that `changed` can test apart. A file outside them, such as orders, payments, login, the database or shared components, needs everything. Check what imports a file before adding it to an area.
+- New test files are found by themselves. `whatsapp-eval` (paid), `installer.ps1` and `updates.ps1` (administrator) are never included.
+- A part that fails runs again alone. If it then passes, it is listed as **UNSTEADY**: read the first log and fix the cause.
+- The three `-performance` suites run last with nothing beside them, since they measure time.
+- `PRIMOS_TEST_ROOM` limits how much runs at once, and `PRIMOS_TEST_SPARE_MB` how much memory stays free for other programs (700).
+
+The sections below describe each suite and how to run one by hand.
+
 Unit tests and static checks need no database:
 
 ```powershell

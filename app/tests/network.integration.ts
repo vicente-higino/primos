@@ -73,7 +73,7 @@ async function standIn() {
   return { world, close: () => { server.close(); server.closeAllConnections() } }
 }
 
-test("other screens connect over HTTPS with the owner's domain", { skip: !isolated, timeout: 60_000 }, async t => {
+test("other screens connect over HTTPS with the owner's domain", { skip: !isolated, timeout: 240_000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), "primos-rede-"))
   const { world, close } = await standIn()
   const page = createServer((_, response) => response.writeHead(200, { "content-type": "text/html" }).end("<div id=root>"))

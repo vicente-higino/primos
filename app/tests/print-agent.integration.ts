@@ -17,6 +17,9 @@ import { processOne } from "../server/printing/worker.ts"
 import type { PrintPanel } from "../src/printing.ts"
 import { isolated, manager, setup } from "./operations.ts"
 
+// Windows PowerShell cannot load its own modules with the path that PowerShell 7 leaves to what it starts.
+delete process.env.PSModulePath
+
 test("agents enroll once, print each slip once, report failures and lose access when removed", { skip: !isolated }, async () => {
   const app = createApp({ demo: true, tls: false, checkDatabase: async () => null })
   const server = createServer(getRequestListener(app.fetch, { overrideGlobalObjects: false }))

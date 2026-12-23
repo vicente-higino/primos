@@ -10,7 +10,8 @@ import { listName, writeList, type PackedFile } from "../server/updateFiles.ts"
 
 const compress = promisify(brotliCompress)
 
-export async function packFiles(folder: string, base: string, quality = 9) {
+/** The files of a built package that its list names. */
+export function packageFiles(folder: string) {
   const names: string[] = []
   // By stat, not by directory entry: the test packages link to shared folders.
   const walk = (inside: string) => {
@@ -22,6 +23,11 @@ export async function packFiles(folder: string, base: string, quality = 9) {
     }
   }
   walk("")
+  return names
+}
+
+export async function packFiles(folder: string, base: string, quality = 9) {
+  const names = packageFiles(folder)
   const packed = new Map<string, { offset: number; packed: number }>(), files: PackedFile[] = []
   const output = createWriteStream(base + ".bin")
   let end = 0

@@ -9,7 +9,7 @@ import { db } from "../../server/db.ts"
 import { audit, enroll, manager, sale, setup } from "../operations.ts"
 import { manage, roleByName } from "../../server/manager.ts"
 import { recordCash } from "../../server/cash.ts"
-import { liveFolder, livePorts, sessionFile } from "./ports.ts"
+import { liveFolder, livePorts, served, sessionFile } from "./ports.ts"
 
 
 const secret = await setup()
@@ -61,17 +61,17 @@ writeFileSync(sessionFile, JSON.stringify({ secret, cook: cook.secret, login: au
 
 // A production build served by `vite preview`, as staff would run it. The dev server's dependency optimizer held
 // requests for about a minute on a cold cache. Vite runs in its own processes, apart from the server modules.
-const viteCli = ["node_modules/vite/bin/vite.js"]
-const viteEnv = { ...process.env, API_PORT: String(livePorts.api) }
-// With PRIMOS_LIVE_BUILD the test runner has already built it, once for every part.
-if (!process.env.PRIMOS_LIVE_BUILD) {
+function client() {
+  const viteCli = ["node_modules/vite/bin/vite.js"]
+  const viteEnv = { ...process.env, API_PORT: String(livePorts.api) }
   const built = spawnSync(process.execPath, [...viteCli, "build", "--config", "tests/live/vite.config.ts", "--logLevel", "warn"],
     { windowsHide: true, stdio: "inherit", env: viteEnv })
   assert.equal(built.status, 0, "client build failed")
+  return spawn(process.execPath, [...viteCli, "preview", "--config", "tests/live/vite.config.ts",
+    "--host", "127.0.0.1", "--port", String(livePorts.web), "--strictPort"], { windowsHide: true, stdio: "inherit", env: viteEnv })
 }
-const vite = spawn(process.execPath, [...viteCli, "preview", "--config", "tests/live/vite.config.ts",
-  "--host", "127.0.0.1", "--port", String(livePorts.web), "--strictPort"], { windowsHide: true, stdio: "inherit", env: viteEnv })
+const vite = served ? null : client()
 
-const stop = () => { api.kill(); vite.kill(); process.exit() }
+const stop = () => { api.kill(); vite?.kill(); process.exit() }
 process.once("SIGINT", stop)
 process.once("SIGTERM", stop)

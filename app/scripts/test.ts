@@ -15,8 +15,12 @@ const words = process.argv.slice(2).filter(word => !word.startsWith("--")), list
 const number = (name: string, usual: number) => Number(process.env[name] ?? usual)
 /** Shares of the processor used at once. A browser part counts as two. */
 const room = number("PRIMOS_TEST_ROOM", Math.max(2, Math.floor(availableParallelism() * 0.7)))
-/** Nothing else starts while less memory than this is free. */
-const spare = number("PRIMOS_TEST_SPARE_MB", 1500) * 1e6
+/** Memory left free for the rest of the computer. */
+const spare = number("PRIMOS_TEST_SPARE_MB", 700)
+/** Memory each kind of part grows to, in MB: a browser part has a server, a test process and a browser. */
+const memory = (task: Task) => task.env?.PRIMOS_LIVE_PORT || task.env?.PRIMOS_STORE_TEST_PORT ? 1000 : task.name === "fixtures" ? 1200 : task.after ? 900 : task.name.startsWith("script:") ? 700 : 250
+/** Until a part has had this long to grow, its memory counts as taken even if it is still free. */
+const growing = 25_000
 
 const everything = suites(app), names = everything.map(suite => suite.name)
 let wanted: string[]
@@ -107,14 +111,13 @@ function command(program: string, args: string[], env = base, log = "prepare", l
 
 const playwright = (config: string, project: string | null, files: string[], ...more: string[]) =>
   ["node_modules/@playwright/test/cli.js", "test", "--config", config, "--trace", "off", "--reporter", "list", ...(project ? ["--project=" + project] : []), ...more, ...files]
-const build = join(out, "live-build")
 async function tasks() {
   const list: Task[] = [], prefixed = (prefix: string) => chosen.filter(suite => suite.name.startsWith(prefix))
   const total = (part: Suite[]) => part.reduce((sum, suite) => sum + suite.seconds, 12)
   for (const project of ["desktop", "phone"]) {
     // Each part has a server, a database and a browser, so more parts cost memory.
     for (const [i, part] of share(prefixed("live:"), 4).entries())
-      list.push({ name: `live ${project} ${i + 1}`, seconds: total(part), room: 2, env: { PRIMOS_LIVE_PORT: String(await port(5310, [30353])), PRIMOS_LIVE_BUILD: build },
+      list.push({ name: `live ${project} ${i + 1}`, seconds: total(part), room: 2, env: { PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" },
         args: playwright("playwright.live.config.ts", project, part.map(suite => `tests/live/${suite.name.slice(5)}.spec.ts`)) })
     const store = prefixed("store:")
     if (store.length) list.push({ name: "store " + project, seconds: total(store), room: 2, env: { PRIMOS_STORE_UNLIMITED: "1", PRIMOS_STORE_TEST_PORT: String(await port(5480, [30_000, 20_000])) },
@@ -125,7 +128,7 @@ async function tasks() {
     if (/^(live|store):/.test(name) || alone.includes(name)) continue
     if (name === "unit") list.push({ name, seconds, room: 2, database: false, args: ["--test", ...readdirSync(join(app, "tests")).filter(file => file.endsWith(".test.ts")).map(file => "tests/" + file)] })
     else if (name === "fixtures") list.push({ name, seconds, room: 4, database: false, args: playwright("playwright.config.ts", null, [], "--workers=4") })
-    else if (name === "shift") list.push({ name, seconds, room: 2, env: { PRIMOS_SHIFT: "1", PRIMOS_LIVE_PORT: String(await port(5310, [30353])), PRIMOS_LIVE_BUILD: build }, args: playwright("playwright.live.config.ts", "desktop", []) })
+    else if (name === "shift") list.push({ name, seconds, room: 2, env: { PRIMOS_SHIFT: "1", PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" }, args: playwright("playwright.live.config.ts", "desktop", []) })
     else if (name.startsWith("script:")) list.push({ name, seconds, room: 2, args: [`tests/${name.slice(7)}.browser.ts`] })
     else if (packaged.includes(name)) list.push({ name, seconds, room: 3, database: false, after: "package", args: ["--test", test] })
     else if (separate.includes(name)) {
@@ -147,7 +150,7 @@ function report(result: Result) {
 }
 try {
   const list = await tasks(), last = chosen.filter(suite => alone.includes(suite.name))
-  const needsLive = list.some(task => task.env?.PRIMOS_LIVE_BUILD), needsPackage = list.some(task => task.after)
+  const needsPackage = list.some(task => task.after)
   console.log(`${list.length + last.length} parts, ${room} shares of the processor, ${Math.round(freemem() / 1e9)} GB of memory free`)
   await Promise.all([
     (async () => {
@@ -161,23 +164,31 @@ try {
     command(process.execPath, ["node_modules/oxlint/bin/oxlint"], base, "lint"),
     command(process.execPath, ["node_modules/vite/bin/vite.js", "build"], base, "build"),
     command(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--config", "vite.store.config.ts"], base, "build-store"),
-    needsLive && command(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--config", "tests/live/vite.config.ts", "--logLevel", "warn"], { ...base, PRIMOS_LIVE_BUILD: build }, "build-live"),
   ])
   console.log(`Prepared in ${Math.round((Date.now() - began) / 1000)}s`)
 
-  let used = 0, open = 0, started = 0, packageReady = !needsPackage
+  const young = new Map<Task, number>()
+  let used = 0, light = 0, open = 0, started = 0, packageReady = !needsPackage
   if (needsPackage) list.unshift({ name: "build package", seconds: 60, room: 2, database: false, args: ["scripts/package.ts"] })
   await new Promise<void>((done, fail) => {
     const tick = () => {
       if (!list.length && !open) { clearInterval(timer); return done() }
-      // A moment between starts, so the memory of the last one is counted.
-      if (open && (Date.now() - started < 700 || freemem() < spare)) return
-      const at = list.findIndex(task => (used + task.room <= room || !open) && (!task.after || packageReady))
+      const now = Date.now()
+      if (open && now - started < 500) return
+      let left = freemem() / 1e6 - spare
+      for (const [task, since] of young) if (now - since > growing) young.delete(task); else left -= memory(task) * (1 - (now - since) / growing)
+      // The longest that fits. A few light parts fill in while there is no memory for another browser. More of them would
+      // take the memory it waits for, and leave the browsers for the end.
+      const heavy = (task: Task) => memory(task) > 250, crowded = list.some(heavy) && light >= 4
+      const at = list.findIndex(task => (!open || (used + task.room <= room && memory(task) <= left && (heavy(task) || !crowded))) && (!task.after || packageReady))
       if (at < 0) return
       const [task] = list.splice(at, 1)
-      used += task.room; open++; started = Date.now()
+      used += task.room; open++; started = now
+      if (!heavy(task)) light++
+      young.set(task, now)
       run(task).then(result => {
-        used -= task.room; open--
+        used -= task.room; open--; young.delete(task)
+        if (!heavy(task)) light--
         report(result)
         if (task.name === "build package") {
           if (result.ok) packageReady = true
