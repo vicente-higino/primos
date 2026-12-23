@@ -72,7 +72,7 @@
 - Preserve user data and avoid destructive database migrations. Add a versioned migration before changing persisted schema.
 - Keep `README.md` run instructions accurate. `cd app; npm run dev` starts the local API and Vite frontend.
 - Do not run the full test set for every change (owner request, 2026-12-23). For everyday work and merges, run `npm test -- changed` from `app`, on your branch before merging. Run the full set, `npm test`, only once per release, on the final version before publishing, or when the owner asks. Changes to money, orders, login, the database and updates follow the same rule. See [Tests](docs/development.md#tests).
-- `changed` still picks everything for shared files. Check with `npm test -- changed --list`. If it says `everything`, run the suites of the changed area and of what uses it by name, such as `npm test -- payments live:payments`, and report which you ran.
+- `changed` gives each file its own suites, and shared files also a short check of orders, payments and login (owner decision, 2026-12-23). When you add a file, add it to a row of `app/scripts/testPlan.ts` after checking what imports it: without one, `changed` picks everything and the unit tests fail.
 - After a failure, rerun only the suites that failed, by name. Do not repeat a run that already passed on the same code.
 - Test by risk (owner decision, 2026-12-22). Add or update regression tests where useful. For UI changes, exercise the affected flow once in a browser with desktop mouse input and mobile touch input.
 - Do what was asked. For open requests such as "improve Entregas", build the small, clear improvements and ask first about changes to how staff work, prices or stored data. List other work worth doing at the end and leave it alone.

@@ -50,9 +50,35 @@ export function share(list: Suite[], parts: number): Suite[][] {
   return bins.map(bin => bin.list)
 }
 
+/** Suites by subject, for the files below. A star stands for any ending. */
+export const subjects = {
+  // The short check of orders, payments and login that every shared file gets.
+  core: "http hono access payments corrections inventory store-orders live:access live:order-entry live:payments",
+  orders: "additions approval catalog corrections crm-loyalty crm-orders customers details drafts extras financial-purchases frequent guide halves history ifood links messaging notices order-notes pins prepaid print-events profit remember returns shift shortcuts store-pix live:combinations live:drafts live:entregas live:handoff live:history live:payment-taps script:corrections script:details script:editing",
+  money: "approval crm-orders delivery-payments financial-access financial-ledger manager payment-* prepaid profit receipts shift store-pix live:benefits live:delivery-payments live:finance live:payment-methods live:payment-taps",
+  login: "approval courier-actions crm-access financial-access password print-agent roles setup store-security tunnel live:password live:roles live:setup",
+  kitchen: "fixtures order-notes packing pizza-drinks print-events stations times live:handoff live:interface live:packing live:stations live:times script:ingredients script:quantities",
+  delivery: "fixtures areas courier-actions couriers delivery-payments ifood notices pins prepaid remember tunnel live:courier-offline live:couriers live:delivery-payments live:entregas script:areas",
+  menu: "additions catalog extras frequent guide halves links menu-sheet pizza-drinks shortcuts stations live:combinations live:menu-sheet script:editing script:group-board script:ingredients script:quantities",
+  stock: "catalog extras financial-purchases forecast profit returns shortcuts live:forecast script:ingredients script:inventory",
+  customers: "crm-access crm-people customers remember live:customers-crm script:customers",
+  crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
+  finance: "financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
+  store: "store-email store-orders store-pix store-security store-tunnel store:*",
+  messaging: "ai guide messaging notices relay live:messaging",
+  management: "fixtures live:data live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
+  // Most screens of the staff's app once, without the longest suites.
+  screens: "fixtures live:benefits live:combinations live:couriers live:customers-crm live:delivery-payments live:entregas live:finance live:forecast live:handoff live:history live:ifood live:interface live:keyboard live:loading live:packing live:password live:payment-methods live:promotions live:settings live:stations script:dialogs store:staff",
+}
+type Subject = keyof typeof subjects
+const pattern = (names: string) => new RegExp("^(?:" + names.trim().split(/ +/).join("|").replaceAll("*", ".*") + ")$")
+const need = (chosen: Subject[], more = "") => pattern(chosen.map(subject => subjects[subject]).join(" ") + " " + more)
+
 /**
- * Areas that stand on their own. A file outside them, or in the shared core (orders, money, login, the database), needs
- * everything: a wrong guess here would hide a defect, so add an area only when nothing else depends on it.
+ * What each file needs; one in several rows needs them all. Shared files get the core check and the subjects that use
+ * them, and only their own area runs the long simulations, the speed tests and the Windows package (owner decision,
+ * 2026-12-23): the full set before each release covers the rest. A file in no row needs everything, and tests/test-plan.test.ts
+ * fails until it has one. Check what imports a file before choosing its row.
  */
 const areas: { files: RegExp; suites: RegExp }[] = [
   { files: /^(docs\/|[^/]*\.md$|app\/(README|server\/http\/README)\.md$|\.claude\/|\.github\/|\.gitignore$)/, suites: /^$/ },
@@ -77,15 +103,72 @@ const areas: { files: RegExp; suites: RegExp }[] = [
   { files: /^app\/(server\/forecast\.ts|src\/(forecast\.ts|BuySoon\.tsx))$/, suites: /^(fixtures|forecast|inventory|financial-purchases|script:inventory|live:(forecast|finance|financeiro|loading))$/ },
 ]
 
+/** The rows for the parts that others share. */
+const shared: typeof areas = [
+  // How everything starts, is built and is reached.
+  { files: /^app\/(package(-lock)?\.json|prisma\.config\.ts|tsconfig[\w.]*\.json|vite\.config\.ts|index\.html|\.oxlintrc\.json|\.gitignore)$/, suites: need(["core"], "fixtures package live:loading") },
+  { files: /^app\/(vite\.store\.config\.ts|playwright\.store\.config\.ts|tests\/store\/[\w-]+\.ts)$/, suites: /^store:/ },
+  { files: /^app\/playwright\.config\.ts$/, suites: /^fixtures$/ },
+  { files: /^app\/(playwright\.live\.config\.ts|tests\/live\/(ports|reach|serve|session|vite\.config)\.ts|tests\/management\.ts)$/, suites: need(["core", "screens"], "live:data live:roles") },
+  { files: /^app\/tests\/browser\.ts$/, suites: need([], "script:dialogs script:corrections script:maps") },
+  { files: /^app\/tests\/operations\.ts$/, suites: need(["core"], "additions approval packing prepaid receipts") },
+  { files: /^app\/tests\/payment-tools\.ts$/, suites: /^payment-/ },
+  { files: /^app\/tests\/financial-tools\.ts$/, suites: /^financial-(?!performance)/ },
+  { files: /^app\/tests\/crm-tools\.ts$/, suites: /^crm-(?!performance)/ },
+  { files: /^app\/tests\/store-tools\.ts$/, suites: /^store-(?!performance)/ },
+  { files: /^app\/(scripts\/(test|testPlan|store-demo|whatsapp-demo|whatsapp-eval|build-addresses|build-tiles|extract-map|maps|phone|local-db)\.\w+|tests\/(whatsapp-cases\.ts|whatsapp-eval\.integration\.ts)|src\/assets\/.*)$/, suites: /^unit$/ },
+  { files: /^app\/scripts\/db-(backup|restore)\.ts$/, suites: /^(data|partial|package-recovery)$/ },
+  { files: /^app\/shared\//, suites: need(["core"], "fixtures") },
+  { files: /^app\/public\//, suites: /^(live:(courier-offline|access|loading))$/ },
+  { files: /^app\/prisma\//, suites: need(["core", "money"], "couriers data drafts financial-backup financial-migration partial setup stations crm-people live:data") },
+  { files: /^app\/server\/(index|service|dev|db|initialize|paths|httpTestNetwork|lan)\.ts$/, suites: need(["core"], "data health network package setup tunnel store-tunnel live:data") },
+  { files: /^app\/server\/(import-sqlite|demo|seed-menu|devices|staff)\.ts$/, suites: need(["core"], "setup catalog") },
+  // Requests, login and what each person may do.
+  { files: /^app\/server\/http\/(app|context|common)\.ts$/, suites: need(["core", "login"], "health receipts settings") },
+  { files: /^app\/(server\/(access|approval|manager|terminals)\.ts|server\/http\/(access|auth|management)\.ts|src\/(permissions|staff|terminals|manager)\.ts)$/, suites: need(["core", "login"], "couriers delivery-payments health manager payment-credit prepaid receipts stations live:health live:interface") },
+  { files: /^app\/src\/(AccessPanel|DedicatedButton|PasswordDialog|PinDialog|RolesPanel|StaffLogin|ReasonField)\.tsx$/, suites: need(["core", "login"], "fixtures live:health live:couriers") },
+  { files: /^app\/server\/(once|live|presence)\.ts$/, suites: need(["core"], "additions approval courier-actions health payment-credit payment-split prepaid receipts live:health") },
+  { files: /^app\/(server\/http\/health\.ts|src\/(HealthPanel\.tsx|health\.ts))$/, suites: need(["management"], "health data hono") },
+  { files: /^app\/(server\/(settings\.ts|http\/settings\.ts)|src\/(settings\.ts|SettingsPanel\.tsx))$/, suites: need(["messaging"], "data hono network partial settings store-email store-tunnel tunnel live:settings live:loading") },
+  // The staff's app around its screens.
+  { files: /^app\/src\/(App\.tsx|LiveProvider\.tsx|Shell\.tsx|api\.ts|live\.ts|main\.tsx|navigation\.ts|savedView\.ts|ui\.tsx|dialog\.ts|styles\.ts|theme\.ts|index\.css|usePolling\.ts|useReport\.ts|search\.ts|FullscreenButton\.tsx|SearchField\.tsx|FileButton\.tsx)$/, suites: need(["core", "screens"], "live:roles") },
+  { files: /^app\/src\/(ManagementHome|ManagerPanel|Operations)\.tsx$|^app\/src\/management\.ts$/, suites: need(["core", "management"], "live:financeiro live:payment-methods live:roles live:times store:staff") },
+  // Orders and what they are made of.
+  { files: /^app\/(server\/(orders|receipts|drafts)\.ts|server\/http\/(orders|queue|drafts)\.ts|src\/(domain|drafts|orderDetails|orderQueue|review|sale|ticketLabels|recipes|useDrafts)\.ts)$/, suites: need(["core", "orders"], "areas courier-actions couriers crm-review forecast menu-sheet packing partial payment-credit payment-split pizza-drinks stations times fixtures live:interface live:packing") },
+  { files: /^app\/src\/(DraftNotice|OrderCorrection|OrdersBoard|MenuPicker|Kiosk|ShortcutCards|Ingredients)\.tsx$|^app\/src\/(cart|productSearch|shortcuts|useCustomerOrders)\.ts$/, suites: need(["core"], "fixtures drafts frequent shortcuts live:benefits live:combinations live:drafts live:handoff live:history live:interface live:packing live:payment-taps script:corrections script:customers script:details script:editing script:ingredients script:quantities") },
+  { files: /^app\/(server\/(stations|times|load)\.ts|server\/http\/stations\.ts|src\/(KitchenBoard|KitchenDisplay|KitchenIngredients|MeasuredHint|StationsPanel|orderSound)\.tsx|src\/(kitchen|measuredTimes|queuePicks|stations|times|useStations)\.ts)$/, suites: need(["core", "kitchen"], "menu-sheet store-pix live:health") },
+  { files: /^app\/(server\/(menu|menuSheet|shortcuts|copyIds)\.ts|server\/http\/catalog\.ts|src\/(ExtrasEditor|GroupBoard|GroupEditor|IngredientBoard|MenuBulk|MenuComposition|MenuManager|MenuReviewDialog|MenuSheets|SourcePicker)\.tsx|src\/(catalog|csv|groupRules|menuChanges|menuGroups)\.ts)$/, suites: need(["core", "menu"], "fixtures financial-purchases ifood partial profit setup times live:interface live:order-entry store:customer") },
+  { files: /^app\/(server\/(inventory|stock)\.ts|src\/(StockBoard|StockCosts|StockDialog)\.tsx|src\/stock\.ts)$/, suites: need(["core", "stock"], "ai details live:interface live:loading") },
+  // Money.
+  { files: /^app\/(server\/(cash|balance|finance|profit|peaks)\.ts|server\/payments\/|server\/http\/(payments|settlement)\.ts|src\/(cash|credit|finance|payments|pendingCash|receivables|usePayments|analysis)\.ts)/, suites: need(["core", "money", "finance"], "additions courier-actions couriers crm-loyalty crm-people details financial-simulation ifood notices print-events times live:entregas script:editing") },
+  { files: /^app\/src\/(CashBoard|CashInput|CounterPayment|CourtesyDialog|CreditPanel|FinancePanel|PaymentFields|PaymentIcon|PaymentsPanel|PeakPanel|PendingPayment|ProductPanel|ReceivablesPanel|ShiftStatement)\.tsx$/, suites: need(["core"], "fixtures payment-credit payment-split receipts shift live:benefits live:delivery-payments live:finance live:financeiro live:payment-methods live:payment-taps live:settings script:editing") },
+  { files: /^app\/(server\/financial\/|server\/http\/financial\.ts$|src\/financial\/)/, suites: need(["core", "finance"], "live:crm-forms live:interface") },
+  { files: /^app\/(server\/financial\/|src\/financial\/\w+\.ts$)/, suites: /^financial-/ },
+  // Deliveries and customers.
+  { files: /^app\/(server\/(delivery|areas|entrances)\.ts|src\/(CourierScreen|DeliveryBoard|DeliveryFields)\.tsx|src\/(addresses|areas|delivery|outbox|useOutbox)\.ts)$/, suites: need(["core", "delivery"], "crm-loyalty packing payment-split shift store-pix live:drafts live:interface script:area-points script:details script:entrances script:maps") },
+  { files: /^app\/(server\/(customers|exports)\.ts|src\/(CustomerBook|CustomerLink)\.tsx|src\/(customers|usePhoneMatch)\.ts)$/, suites: need(["core", "customers"], "data drafts guide menu-sheet notices live:data live:interface live:messaging script:details") },
+  // Clientes and Promoções.
+  { files: /^app\/(server\/crm\/|server\/http\/crm\.ts$|src\/crm\/)/, suites: need(["core", "crm"], "store-security script:customers") },
+  { files: /^app\/(server\/crm\/|src\/crm\/(engine|model|offers|reports|segments)\.ts$)/, suites: /^(crm-.*|financial-ledger|print-events|profit|store-simulation)$/ },
+  // The online store in the restaurant's system.
+  { files: /^app\/(server\/store\/|server\/http\/store\.ts$|src\/store\/)/, suites: need(["core", "store"], "crm-orders live:loading live:settings") },
+  { files: /^app\/(server\/store\/|src\/store\/(config|hours|model|pix)\.ts$)/, suites: /^store-/ },
+  // Slips, iFood and WhatsApp, where they take part in orders.
+  { files: /^app\/(server\/printing\/|src\/(ThermalPrint\.tsx|printing\.ts)$)/, suites: need(["core"], "fixtures health packing pizza-drinks print-* receipts shift stations live:health live:history live:printers") },
+  { files: /^app\/(server\/ifood\/|src\/marketplace\.ts$)/, suites: need(["core"], "couriers ifood profit store-pix live:ifood") },
+  { files: /^app\/(server\/messaging\/|server\/http\/(guide|actionConnect)\.ts$|src\/(GuidedOrder|Messaging|OrderNotices)\.tsx$|src\/(guide|messageSuggestions)\.ts$)/, suites: need(["core", "messaging"], "live:loading live:settings") },
+]
+areas.push(...shared)
+
 /** The names of the suites a change needs, or "all". Paths start at the repository's root. */
 export function affected(files: string[], all: string[]): "all" | string[] {
   const chosen = new Set<string>()
   for (const file of files) {
-    // A suite's own file, unless it is also a helper of others.
+    // A suite's own file.
     const own = /^app\/tests\/(?:(live|store)\/)?([\w-]+)\.(integration|browser|spec)\.ts$/.exec(file)
     const name = own && (own[1] ? own[1] + ":" : own[3] === "browser" ? "script:" : "") + own[2]
     if (name === "live:shift") { chosen.add("shift"); continue }
-    if (name && all.includes(name) && !(name === "couriers")) { chosen.add(name); continue }
+    if (name && all.includes(name)) { chosen.add(name); continue }
     const found = areas.filter(area => area.files.test(file))
     if (!found.length) return "all"
     for (const area of found) for (const suite of all) if (area.suites.test(suite)) chosen.add(suite)
