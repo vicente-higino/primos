@@ -70,6 +70,16 @@ Built 2026-12-22 (owner request). [Guide](docs/financial-management.md), [archit
 - [x] 26–27 Tests, 96-day simulation and performance
 - [x] 28 Guide and handoff
 
+**Checked** (fictional data, 2026-12-22): 152 unit tests; every integration suite except the paid `whatsapp-eval`; 128 fixture browser tests; all live specs with desktop mouse and emulated phone touch, those first failing rerun after their fixes; the simulated shift; the 13 browser scripts; and the Windows package and recovery suites. An independent review found 13 problems, all fixed, most with tests. `installer.ps1` and `updates.ps1` need an administrator and were not run. Nothing was checked on physical devices, printers, real bank files or restaurant data.
+
+| Simulation, 1 Dec 2027 to 5 Mar 2028 | |
+| --- | --- |
+| Volume | 96 days, 391 orders, 3 closed months, year end and 29 February |
+| Agreed to the centavo | Drawer every day, accounts, revenue, refunds, fees, couriers, expenses, payables, receivables, Fiado, loans, cash flow |
+| Agreed within R$ 0,05 | CMV and stock value, whose average cost has six places |
+
+Main reports over 36,000 orders took 0.03 to 1.3 s on this PC (`financial-performance`).
+
 **Owner decisions waiting:** opening balances and dates; which account each payment method uses; who besides Gerente gets access; the 300 MB limit for documents, which makes each of the 30 backups larger; and whether to have an accountant look at the categories.
 
 **Known limits:** iFood orders paid online are outside revenue. History before the opening date is not rebuilt. OFX is read by a small reader written here, tested with fictional files only. Personal CPF and CNPJ checks cover digits, not registration. Marketplace commission is always zero until iFood is connected. Marketplace, tax, bank and fiscal connections stay out.
