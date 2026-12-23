@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type Dispatch, type RefObject, type SetStateAction } from "react"
+import { useEffect, useEffectEvent, useLayoutEffect, useState, type Dispatch, type RefObject, type SetStateAction } from "react"
 
 /*
  * Browser history for the workspace, so Back and Forward (Alt+←, the mouse back button, the touch back gesture) work:
@@ -147,7 +147,8 @@ export function useHistoryView<View extends string>(paths: Record<View, string>,
     setView(next)
     restoreScroll(scrolls.get(entry.id) ?? 0)
   })
-  useEffect(() => {
+  // Before the screen is painted, so a step taken as soon as it shows is not missed.
+  useLayoutEffect(() => {
     if (!enabled) return
     window.addEventListener("popstate", popped)
     return () => window.removeEventListener("popstate", popped)
