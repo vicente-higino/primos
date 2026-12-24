@@ -172,6 +172,8 @@ Sign in on a general board as a manager and select **Gestão**. It opens on a pa
 
 6. On a dedicated **Delivery** screen, **Receber** on a prepaid delivery and **Acertar** under **Para acerto** or **Motoboys** open the same payment and settlement forms in place, without the Caixa. Any employee whose role has **Operar o próprio caixa** can record there into the drawer opened at the front, and each receipt keeps who recorded it. Opening, closing, sangria, suprimento, reversals and refunds stay in the Caixa. Counter sales cannot be received there. There is still one drawer and one count at closing, so cash taken at the Delivery desk must reach that drawer before it closes.
 
+**Abrir rota no mapa** in **Minhas entregas** opens Google Maps with the way from the phone to the delivery, for a motorcycle. It uses the point marked in the order, or the address when there is none. Google gets that place, never the customer's name, phone or order. It needs internet, and is not shown after a failed attempt.
+
 ### Recording without signal
 
 In **Minhas entregas** a courier records **Registrar entrega**, **Tentativa falhou** and **Registrar retorno** with or without signal. **Registros neste telefone** shows each one:

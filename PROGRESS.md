@@ -14,6 +14,10 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Route button for couriers, not released
+
+Built 2026-12-24 (owner request). Each delivery in **Minhas entregas** has **Abrir rota no mapa**, a link to Google Maps with the way to the marked point, or to the address when there is none. It needs no key. Checked at emulated phone and desktop sizes. Not checked: a courier's own phone.
+
 ## Map of the online store, not released
 
 Built 2026-12-23 (owner request). The address map opened on Jardim Primavera, in Duque de Caxias, the middle of the local map, instead of the restaurant's neighbourhood. It also stayed there when a street was chosen while it was open. It now opens on Jardim América and follows the chosen street, and its zoom buttons are 48 px.

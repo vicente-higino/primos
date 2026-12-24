@@ -19,7 +19,7 @@ const stop = (number, state, collection, extra = {}) => ({
   delivery: { phone: "(21) 98888-00" + number, address: "Rua Fictícia, " + number, reference: "Portão azul", collection, fee: 5, arrival: at(15),
     state, version: 2, courierId: 1, tendered: null, events: [], ...extra },
 })
-const orders = [stop(31, "assigned", "pix"), { ...stop(32, "dispatched", "cash", { tendered: 50, changeFloat: 10 }), source: "WhatsApp" }, stop(33, "failed", "card", { arrival: at(-4) }),
+const orders = [stop(31, "assigned", "pix", { address: "Rua Fictícia, 31, apto 2, Centro · Nova Iguaçu, CEP 26000-000", draft: { text: "Rua Fictícia", number: "31", extra: "apto 2", match: { street: "Rua Fictícia", district: "Centro", city: "Nova Iguaçu" } } }), { ...stop(32, "dispatched", "cash", { tendered: 50, changeFloat: 10, latitude: -22.805, longitude: -43.315 }), source: "WhatsApp" }, stop(33, "failed", "card", { arrival: at(-4) }),
   { ...stop(34, "dispatched", "prepaid", { arrival: at(-6), reference: "" }), source: "WhatsApp", simulatedChat: true }]
 
 createRoot(document.getElementById("root")).render(

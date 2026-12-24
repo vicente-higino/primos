@@ -8,6 +8,7 @@ import type { RestaurantOrder } from "./domain"
 import { useLive } from "./live"
 import { afterSteps, dismissStep, type NewStep } from "./outbox"
 import { card } from "./styles"
+import { withoutCep } from "./addresses"
 import { money, timeUntil } from "./ticketLabels"
 import { Notice } from "./Shell"
 import { Empty, Field, PageHeading } from "./ui"
@@ -21,6 +22,16 @@ const labels: Partial<Record<Delivery["state"], string>> = { assigned: "Aguardan
 export function whatsappLink(phone: string) {
   const digits = phone.replace(/\D/g, "")
   return "https://wa.me/" + (digits.length <= 11 ? "55" + digits : digits)
+}
+/**
+ * Google Maps with the way from where the phone is to the delivery. The marked point when there is one, or else the
+ * address. It is a plain link: nothing leaves this screen until the courier taps, and never the name, phone or order.
+ */
+export function routeLink({ address, draft, latitude, longitude }: Pick<Delivery, "address" | "draft" | "latitude" | "longitude">) {
+  // The complement, such as the flat, only confuses the search.
+  const street = draft?.match && [draft.match.street, draft.number, draft.match.district, draft.match.city].filter(Boolean).join(", ")
+  const destination = latitude != null && longitude != null ? latitude + "," + longitude : street || withoutCep(address)
+  return "https://www.google.com/maps/dir/?" + new URLSearchParams({ api: "1", destination, travelmode: "two-wheeler" })
 }
 
 const tones: Partial<Record<Delivery["state"], string>> = { dispatched: "bg-info text-white", failed: "bg-danger text-white" }
@@ -112,6 +123,7 @@ function Stop({ order, steps, seenAt, record, clock }: { order: Job; steps: Show
       <p className="m-0 text-[1.3rem] font-bold leading-snug">{job.address}</p>
       {job.reference && <p className="m-0 mt-1 text-[1.05rem] text-muted">{job.reference}</p>}
     </div> : <p className="m-0 font-bold">Endereço e telefone indisponíveis sem conexão.</p>}
+    {job.address && next.state !== "failed" && <Button href={routeLink(job)} target="_blank" rel="noreferrer" className="text-[1.05rem]">Abrir rota no mapa</Button>}
     {!job.phone ? null : order.simulatedChat ? <p>Conversa simulada · {job.phone}</p> : <div className="flex flex-wrap gap-3 [&>a]:flex-auto">
       <Button href={"tel:" + job.phone.replace(/[^\d+]/g, "")} className="justify-start text-[1.05rem]">Ligar · {job.phone}</Button>
       {order.source === "WhatsApp" && <Button href={whatsappLink(job.phone)} target="_blank" rel="noreferrer" className="text-[1.05rem]">WhatsApp</Button>}

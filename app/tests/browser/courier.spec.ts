@@ -34,7 +34,17 @@ test("courier screen records delivery and failure for the courier's own stops", 
   expect((await box(chat)).height).toBeGreaterThanOrEqual(48)
   expect((await box(chat)).width).toBeGreaterThanOrEqual(48)
   await expect(stops.filter({ hasText: "#33" }).getByRole("link", { name: "WhatsApp" })).toHaveCount(0)
-  await expect(stops.filter({ hasText: "#34" }).getByRole("link")).toHaveCount(0)
+  await expect(stops.filter({ hasText: "#34" }).getByRole("link", { name: /Ligar|WhatsApp/ })).toHaveCount(0)
+  // The marked point when there is one, or else the address without the flat. Never the customer.
+  const route = (number: string) => stops.filter({ hasText: number }).getByRole("link", { name: "Abrir rota no mapa" })
+  const goesTo = async (number: string) => { const url = new URL((await route(number).getAttribute("href"))!); expect(url.origin + url.pathname).toBe("https://www.google.com/maps/dir/"); return Object.fromEntries(url.searchParams) }
+  expect(await goesTo("#32")).toEqual({ api: "1", destination: "-22.805,-43.315", travelmode: "two-wheeler" })
+  expect((await goesTo("#31")).destination).toBe("Rua Fictícia, 31, Centro, Nova Iguaçu"); expect((await goesTo("#34")).destination).toBe("Rua Fictícia, 34")
+  await expect(route("#32")).toHaveAttribute("target", "_blank"); await expect(route("#32")).toHaveAttribute("rel", "noreferrer")
+  expect((await box(route("#32"))).height).toBeGreaterThanOrEqual(48)
+  // After a failed attempt the way is back to the restaurant.
+  await expect(route("#33")).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath("route.png"), fullPage: true })
   const deliver = road.getByRole("button", { name: "Registrar entrega" })
   const fail = road.getByRole("button", { name: "Tentativa falhou" })
   expect((await box(deliver)).height).toBeGreaterThanOrEqual(48)
