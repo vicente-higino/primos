@@ -6,7 +6,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 LAN testing can opt into HTTP with `API_ALLOW_HTTP=1` on one private interface. See [development setup](docs/development.md#shared-http-phone-testing-without-certificates-windows). Use fictional data only. Physical LAN testing remains open.
 
-The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. [0.8.0](https://github.com/vicente-higino/primos/releases/tag/v0.8.0) added order recovery, payment retries, offline courier steps, bulk menu edits, stock forecasts and financial reports. 0.9.0 adds configurable payments, Financeiro, Clientes and Promoções, and the online store, which stays off until the owner turns it on. 0.9.1 makes later updates download only what changed. 0.9.2 starts a stopped Primos from its shortcut and finishes the Portuguese messages. 0.9.3 adds loading screens and sign-in codes by e-mail for the online store, hidden until the owner sets them up. 0.9.4 opens Gestão on a home page. 0.9.5 adds production batches, several stations on one kitchen screen, the couriers' route button and Google's map for the online store, off until the owner saves a key. 0.9.6 keeps that map working behind Cloudflare's Rocket Loader and fills the address from a tap on the map. Verify the signed download after publication. An earlier release, [0.7.6](https://github.com/vicente-higino/primos/releases/tag/v0.7.6), was published on 2026-12-22, and its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
+The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. [0.8.0](https://github.com/vicente-higino/primos/releases/tag/v0.8.0) added order recovery, payment retries, offline courier steps, bulk menu edits, stock forecasts and financial reports. 0.9.0 adds configurable payments, Financeiro, Clientes and Promoções, and the online store, which stays off until the owner turns it on. 0.9.1 makes later updates download only what changed. 0.9.2 starts a stopped Primos from its shortcut and finishes the Portuguese messages. 0.9.3 adds loading screens and sign-in codes by e-mail for the online store, hidden until the owner sets them up. 0.9.4 opens Gestão on a home page. 0.9.5 adds production batches, several stations on one kitchen screen, the couriers' route button and Google's map for the online store, off until the owner saves a key. 0.9.6 keeps that map working behind Cloudflare's Rocket Loader and fills the address from a tap on the map. 0.9.7 adds a search that opens any screen, full stock counts, a shopping list by supplier, kitchen losses and optional expiry dates, a QR code of the store on slips, scheduled publication, promotions on the Totem, batches on the kitchen screen and help by WhatsApp. Verify the signed download after publication. An earlier release, [0.7.6](https://github.com/vicente-higino/primos/releases/tag/v0.7.6), was published on 2026-12-22, and its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
 
 A taken database port is the likely cause, not yet confirmed in that PC's database log. Port 55440 is in the range Windows lends to any program. 0.7.1 has the fix: the launcher starts PostgreSQL on another free port for that run, and new installs choose one from 15440. Checked with the built package, a taken port, and 0.5.0 before and after it on the same data. Not checked: the real installer, service and updater (`tests/updates.ps1` needs an administrator). The service crash at 19:06 on 2026-12-21 is unexplained.
 
@@ -14,9 +14,9 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
-## Estoque improvements
+## Estoque improvements, in 0.9.7
 
-Built 2026-12-24 (owner request), not released yet.
+Built 2026-12-24 (owner request).
 
 - **Forms no longer lock when an order arrives.** Every order that reserved a controlled ingredient moved the version of the whole stock, and any open form could not be saved. Each action now checks only what it depends on: the counted balance, the cost shown, the recipe, or the version of that purchase or supplier. A count whose balance moved asks to be checked and keeps what was typed. A form sent twice is recorded once.
 - **Movimentar** has buttons for the usual reasons of a loss, and a count no longer needs a reason. Forms take kg and L besides g and ml. **Saldos** starts with what is low and says how long each ingredient lasts. **Custos** lists every product, lowest margin first.
@@ -28,31 +28,31 @@ Built 2026-12-24 (owner request), not released yet.
 
 Checked in emulated phone and desktop browsers with fictional data. Not checked: physical phones, and a count with several people at once. Open: a dedicated KDS cannot record losses, since nobody is signed in there. Expiry dates do not reach Gestão → Hoje.
 
-## Production on the kitchen screen, unreleased
+## Production on the kitchen screen, in 0.9.7
 
 Built 2026-12-24 (owner request). A dedicated KDS has **Produção**. Nobody is signed in there, so each batch asks for the cook's user and PIN and is recorded in their name. The user stays filled in for the next batch, the PIN never. Cooks need to set a PIN once, on a general screen. No migration. Checked with `screen-production` and `live:screen-production`, with mouse and emulated touch. Not tried on a physical tablet.
 
-## Scheduled publication of the store, unreleased
+## Scheduled publication of the store, in 0.9.7
 
 Built 2026-12-24 (owner request). **Loja online → Situação → Publicar** can publish at a set time. Only one publication waits at a time, and publishing anything else cancels it. Migration `202612240021_store_due` only adds columns. Checked with `store-schedule` and `store:staff`, with mouse and emulated touch.
 
-## Promotions on the Totem, unreleased
+## Promotions on the Totem, in 0.9.7
 
 Built 2026-12-24 (owner request). The Totem shows and applies automatic promotions, and refuses to charge a total it did not show. An active promotion without a channel condition now reaches it too. No migration, and nothing changes while every promotion is off. Checked with `crm-totem` and `live:totem`, with mouse and emulated touch.
 
-## QR code of the store on slips, unreleased
+## QR code of the store on slips, in 0.9.7
 
 Built 2026-12-24 (owner request). **Loja online → Links e QR** can end payment receipts, packing slips or both with a QR code of the store, opening the home page or a named link that counts visits. Off by default, and never on iFood orders. Migration `202612240020_slip_qr` adds one empty column. The images for network and Windows printers were read back by a decoder, and `store-slips` covers when a slip gets one. Not checked: any physical printer. Computers with the print agent need its installer run again to print the code.
 
-## Steady controls and fresh editors, unreleased
+## Steady controls and fresh editors, in 0.9.7
 
 Built 2026-12-24 (owner request). Three known issues are fixed. In Novo pedido, the first or last choice no longer makes the end of the list jump, and on phones − and + stay in place when a quantity falls below its minimum. In Cardápio, a product, group or add-ons opened just after publishing follow the new menu instead of asking to be reopened, until something is changed. Checked with the `ingredients`, `quantities`, `group-board` and `editing` scripts, with mouse and emulated touch.
 
-## Help by WhatsApp in the online store
+## Help by WhatsApp in the online store, in 0.9.7
 
-Built 2026-12-24 (owner request), not released yet. The order page has **Falar no WhatsApp** with buttons for the usual problems at each point of the order. Each opens WhatsApp with the problem and the order already written, and the customer sends it. The topics and texts are in `app/store/whatsapp.ts`. Checked at emulated phone and desktop sizes. Not checked: a real phone with WhatsApp.
+Built 2026-12-24 (owner request). The order page has **Falar no WhatsApp** with buttons for the usual problems at each point of the order. Each opens WhatsApp with the problem and the order already written, and the customer sends it. The topics and texts are in `app/store/whatsapp.ts`. Checked at emulated phone and desktop sizes. Not checked: a real phone with WhatsApp.
 
-## Search that opens any screen, not released
+## Search that opens any screen, in 0.9.7
 
 Built 2026-12-24 (owner request). **Buscar** in the top bar, or Ctrl+K, opens any screen or section by name: every part of Gestão, Loja online, Financeiro, Clientes and Promoções, and the tabs of Estoque, Cardápio and Entregas. It ignores accents and knows other names, such as "backup" for **Dados** and "salário" for **Pessoal**. It shows to whoever can open Gestão, and lists only what their role opens. Back returns to the screen before. On phones, those people see only the dot of **Conectado**; connection problems are still written out.
 
@@ -235,8 +235,8 @@ Built 2026-12-23 (owner request). Guides: [use](docs/online-ordering.md), [brand
 - [ ] 15 Addresses, areas and map work. CEP finds no street: the local data has none
 - [ ] 19 Limits and extra minutes work. Capacity per station waits for reliable preparation times
 - [ ] 21 **Pix agora** (owner request, 2026-12-23): Pix to the restaurant's key, confirmed by the Caixa, and the kitchen waits for it. Off until a key is published. One more migration. No provider, so nothing is confirmed automatically
-- [x] 31 QR codes on thermal receipts (2026-12-24, unreleased)
-- [x] 34 Notices and banners have dates, and a publication can be scheduled (2026-12-24, unreleased)
+- [x] 31 QR codes on thermal receipts (2026-12-24, 0.9.7)
+- [x] 34 Notices and banners have dates, and a publication can be scheduled (2026-12-24, 0.9.7)
 - [ ] 35, 36 Preparation time stays in Tempos, and links show sales and discounts but not contribution
 
 **Checked** (fictional data, 2026-12-23): 162 unit tests; every integration suite except the paid `whatsapp-eval`; 128 fixture browser tests; every live spec with desktop mouse and emulated touch; the store's own browser tests at seven sizes, by keyboard, offline and on a slow connection; the simulated shift; the 13 browser scripts; and the Windows package and recovery suites. An independent review reported 15 defects by reading the code, among them one visitor able to use up everyone's limit, slips for past bookings after a restore, and an order sent with a total not seen. All are fixed; most have a test. `installer.ps1` and `updates.ps1` need an administrator and were not run. Nothing was checked on physical phones, printers, a real domain or restaurant data.
@@ -272,6 +272,8 @@ The simulation also found that many simultaneous carts could block the database 
 **Checked for 0.9.5** (fictional data, 2026-12-24): every suite except the paid `whatsapp-eval`, on the release version. Two parts failed in the full run, both from the tests. `crm-people` joins two profiles in both directions at once and expected the first to win; with the second winning, forced on purpose, it failed the same way, and it now holds for either. In `live:data`, reading a copy took more than 15 seconds on the busy PC, which also left a raised price for `handoff.spec.ts`; the wait is now 45 seconds. Those suites then passed. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4.
 
 **Checked for 0.9.6** (fictional data, 2026-12-24): every suite except the paid `whatsapp-eval`, on the release version. All passed the first time. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4.
+
+**Checked for 0.9.7** (fictional data, 2026-12-24): every suite except the paid `whatsapp-eval`, on the release version. All passed. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4.
 
 **Owner decisions waiting:** whether to open a Resend account for the codes; the internet address and its cost; whether to accept automatically; who besides Gerente gets access; limits and minimums; how long to keep personal data in finished requests, now 90 days; the legal texts, with a professional; real photos; and whether to have online payment and with which provider.
 
