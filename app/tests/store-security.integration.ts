@@ -13,6 +13,8 @@ import * as accounts from "../server/store/accounts.ts"
 import { doorPort, setStoreDomain } from "../server/store/door.ts"
 import { forgetOld } from "../server/store/personal.ts"
 import { allow, resetLimits } from "../server/store/limits.ts"
+import { resetMapCount } from "../server/store/map.ts"
+import { saveSettings } from "../server/settings.ts"
 import { promotion } from "./crm-tools.ts"
 import { everyItem as everyone } from "../src/crm/offers.ts"
 
@@ -56,6 +58,19 @@ test("the online store's boundary", { skip: !isolated, timeout: 110_000 }, async
     delete process.env.PRIMOS_STORE_UNLIMITED; resetLimits()
     try { const now = Date.now(), tries = Array.from({ length: 12 }, () => allow("a", "table", 8, now)); assert.equal(tries.filter(Boolean).length, 8); assert.ok(allow("b", "table", 8, now)); assert.ok(allow("a", "table", 8, now + 10_000))
       for (let i = 0; i < 9_000; i++) allow("noisy", "all", 240, now); assert.ok(allow("quiet", "all", 240, now), "one visitor never spends what is everyone's") } finally { process.env.PRIMOS_STORE_UNLIMITED = "1"; resetLimits() }
+  })
+  await t.test("Google's map stays in its frame, with its own key and a limit", async () => {
+    const on = async () => (await s.guest.send<{ google: boolean }>("GET", "map")).data.google, own = "chave-do-mapa-ficticia-1", hidden = "chave-da-busca-ficticia-1", frame = () => raw("/api/store/map/google")
+    await saveSettings({ GOOGLE_MAPS_API_KEY: hidden }, audit); resetMapCount()
+    assert.equal(await on(), false, "the address search's key never turns it on"); assert.doesNotMatch((await frame()).body, /googleapis|ficticia/)
+    await saveSettings({ STORE_MAPS_KEY: own, STORE_MAPS_DAILY_LIMIT: "2" }, audit); assert.equal(await on(), true)
+    const { body, headers } = await frame(), rules = String(headers["content-security-policy"]), nonce = /'nonce-([^']+)'/.exec(rules)![1]
+    assert.ok(body.includes(own) && !body.includes(hidden)); assert.ok(body.includes(`<script nonce="${nonce}">`)); assert.match(rules, /default-src 'none'.*frame-ancestors 'self'/); assert.doesNotMatch(rules, /unsafe-inline/)
+    assert.equal(headers["referrer-policy"], "strict-origin"); assert.equal(headers["x-frame-options"], "SAMEORIGIN"); assert.equal(headers["cache-control"], "no-store")
+    assert.ok(!(await frame()).body.includes(nonce), "a nonce serves once"); assert.equal(await on(), false, "the day's limit"); assert.ok(!(await frame()).body.includes(own))
+    // The rest of the store keeps its policy: nothing from Google, no generated code.
+    assert.doesNotMatch(String((await raw("/finalizar")).headers["content-security-policy"]), /google|unsafe-eval/)
+    await saveSettings({ STORE_MAPS_KEY: null, STORE_MAPS_DAILY_LIMIT: null, GOOGLE_MAPS_API_KEY: null }, audit); resetMapCount()
   })
   await t.test("an order opens only with its own secret", async () => {
     const a = await s.sent({ name: "Ana Secreta", phone: "21911112222" }), row = await db.onlineOrder.findUniqueOrThrow({ where: { id: a.input.id } })

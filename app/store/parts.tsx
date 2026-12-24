@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type AnchorHTMLAttributes, type InputHTMLAttr
 import type { Picture } from "../src/store/config.ts"
 import { pictureUrl, preview } from "./api.ts"
 import { back, go } from "./route.ts"
+import { round, type Spot } from "./spot.ts"
 
 /** A real address, so it opens in a new tab and can be shared, handled without reloading the page. */
 export function Link({ to, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
@@ -36,5 +37,10 @@ export function Entry({ label, error, ...props }: InputHTMLAttributes<HTMLInputE
 export const Notice = ({ tone = "info", children, action }: { tone?: "info" | "warn" | "bad"; children: ReactNode; action?: ReactNode }) => <div className={"notice " + tone} role={tone === "bad" ? "alert" : "status"}><div>{children}</div>{action}</div>
 /** A turning wheel, centred, with a short line that says what is being fetched. */
 export const Loading = ({ children }: { children: ReactNode }) => <div className="loading" role="status"><span className="spin" aria-hidden="true" /><p>{children}</p></div>
+/** Marks and nudges the point of the map, for whoever cannot tap with precision. */
+export function Nudge({ point, center, pick }: { point: Spot | null; center: () => Spot | undefined; pick: (p: Spot) => void }) {
+  const move = (dLat: number, dLng: number) => { const c = point ?? center(); if (c) pick(round({ lat: c.lat + dLat, lng: c.lng + dLng })) }
+  return <div className="pills" role="group" aria-label="Ajustar o ponto">{!point && <button type="button" onClick={() => move(0, 0)}>Marcar o centro</button>}{point && ([["↑", "Norte", .0001, 0], ["↓", "Sul", -.0001, 0], ["←", "Oeste", 0, -.0001], ["→", "Leste", 0, .0001]] as const).map(([sign, name, a, b]) => <button key={name} type="button" aria-label={"Mover para " + name} onClick={() => move(a, b)}>{sign}</button>)}</div>
+}
 /** Paragraphs of plain text. What a manager typed is never read as markup. */
 export const Prose = ({ text }: { text: string }) => <>{text.split(/\n{2,}/).map((p, i) => <p key={i} className="prose">{p}</p>)}</>

@@ -5,6 +5,9 @@ import type { Hours, Period } from "./hours.ts"
 
 // Shapes the store's public API sends and receives. Nothing here may carry costs, recipes, stock or staff.
 
+/** The restaurant's neighbourhood, where the store's map opens without an address. */
+export const home = { lat: -22.81, lng: -43.323 }
+
 /** A product as customers see it. The price rules of recipes.ts work on it unchanged. */
 export type StoreItem = MenuItem & {
   description?: string; aliases?: string; labels?: string[]; pictures?: Picture[]; featured?: boolean

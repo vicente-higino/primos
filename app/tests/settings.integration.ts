@@ -43,6 +43,7 @@ test("integration settings are encrypted, audited, local and never returned", { 
     for (const values of [{}, { GOOGLE_GEOCODER_DAILY_LIMIT: "0" }, { GOOGLE_MAPS_API_KEY: "" }, { DATABASE_URL: "x" }, { WA_RELAY_URL: "http://relay.test" }, { PRIMOS_AI_MODE: "live" }, { PRIMOS_AI_BUDGET_USD: "0,00" }])
       assert.equal((await send("settings", staff, { values })).status, 400, JSON.stringify(values))
     assert.equal((await send("settings", staff, { values: { GOOGLE_MAPS_API_KEY: null } }, "192.168.1.20")).status, 403)
+    assert.equal((await send("settings", staff, { values: { STORE_MAPS_KEY: key } })).status, 400, "the private key never becomes the public one")
     assert.equal((await (await send("settings", staff, undefined, "192.168.1.20")).json()).local, false)
     assert.equal((await settingValues()).GOOGLE_MAPS_API_KEY, key)
 

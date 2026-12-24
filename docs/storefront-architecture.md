@@ -15,7 +15,8 @@ How the customer-facing store is put together and why. For daily use see [online
 | Discounts, points, cashback | `src/crm/engine.ts` through `server/crm/quote.ts` | Asked, never recalculated |
 | Payment methods | `PaymentMethod`, planned for later through `checkPlan` | The store chooses which of them to offer |
 | Delivery areas and fees | `DeliveryPlan`, versioned | Read. The store only adds whether an area sells online and its minimum |
-| Streets | Local index in `server/maps.ts` | Read through a narrower route. No Google, no learned customer positions |
+| Streets | Local index in `server/maps.ts` | Read through a narrower route. No Google lookup, no learned customer positions |
+| Map | Local tiles, `store/PinMap.tsx` | The same. Google's map in a frame (`server/store/map.ts`, `store/MapPicker.tsx`) once the owner saves a key, with the local one as fallback |
 | Internet access | Courier tunnel, its own door and allowlist | Not touched |
 | Files in the database | `FinanceFile` | Same approach for photos |
 | Kiosk | `kioskMenu` hides stock and routes | Same idea, stricter |

@@ -30,6 +30,10 @@ export const settingFields = {
   STORE_EMAIL_FROM: { label: "E-mail que envia os códigos", pattern: /^(?=.{6,200}$)[\w.+-]{1,64}@([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um e-mail do domínio confirmado na Resend, como loja@seudominio.com.br." },
   // Below the 100 a day of Resend's free plan. The store counts any 24 hours, so no way of counting days passes it.
   STORE_EMAIL_DAILY_LIMIT: { label: "Limite de códigos em 24 horas", pattern: /^[1-9]\d{0,4}$/, invalid: "Use um número de 1 a 99999.", initial: "90", inputMode: "numeric" },
+  // Shown to every visitor's browser by design, so it is not a secret here. Google limits it to the store's address.
+  STORE_MAPS_KEY: { label: "Chave do mapa", pattern: /^[\w-]{20,200}$/, invalid: "Confira a chave: só letras, números, _ e -." },
+  // About 9.300 a month, below the 10.000 loads Google gave each month when this was written.
+  STORE_MAPS_DAILY_LIMIT: { label: "Limite de mapas por dia", pattern: /^[1-9]\d{0,4}$/, invalid: "Use um número de 1 a 99999.", initial: "300", inputMode: "numeric" },
   PRIMOS_AI_MODE: { label: "Assistência", pattern: /^(simulated|off)$/, invalid: "Escolha uma opção.", initial: "simulated", choices: [["simulated", "Simulada"], ["off", "Desligada"]] },
   PRIMOS_AI_BUDGET_USD: { label: "Limite mensal estimado (US$)", pattern: /^(?!0+([.,]0+)?$)\d{1,3}([.,]\d{1,2})?$/, invalid: "Use um valor de 0,01 a 999,99.", initial: "10", inputMode: "decimal" },
   ACTION_CONNECT_KEY: { label: "Chave de leitura", secret: true, pattern: /^rk_(test|live)_\S{1,400}$/, invalid: "A chave começa com rk_test_ ou rk_live_." },
@@ -54,6 +58,7 @@ export const settingGroups: { id: string; title: string; demo?: boolean; install
   { id: "couriers", title: "Motoboys fora do restaurante", installed: true, fields: ["COURIER_DOMAIN"] },
   { id: "store", title: "Loja online", fields: ["STORE_LISTENER", "STORE_DOMAIN"] },
   { id: "email", title: "Códigos por e-mail da loja (Resend)", fields: ["RESEND_API_KEY", "STORE_EMAIL_FROM", "STORE_EMAIL_DAILY_LIMIT"] },
+  { id: "store-map", title: "Mapa da loja (Google)", fields: ["STORE_MAPS_KEY", "STORE_MAPS_DAILY_LIMIT"] },
   { id: "google", title: "Google Maps (demonstração)", fields: ["GOOGLE_MAPS_API_KEY", "GOOGLE_GEOCODER_DAILY_LIMIT"] },
   // Simulated assistance and the receive-only trial work only on demo databases.
   { id: "ai", title: "OpenAI (simulação)", demo: true, fields: ["PRIMOS_AI_MODE", "PRIMOS_AI_BUDGET_USD"] },

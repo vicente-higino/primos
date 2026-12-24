@@ -47,6 +47,9 @@ export function registerSettings(app: Api, demo: boolean) {
     const names = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "STORE_DOMAIN"] as const, now = await settingValues()
     const used = names.map(name => values[name] === undefined ? now[name] : values[name]).filter(Boolean)
     if (names.some(name => values[name]) && new Set(used).size < used.length) throw new InputError("Este nome já é usado por outro endereço do Primos. Escolha outro.")
+    // The store's map key is sent to every visitor. The one of the address search must never be.
+    const [open, own] = (["STORE_MAPS_KEY", "GOOGLE_MAPS_API_KEY"] as const).map(name => values[name] === undefined ? now[name] : values[name])
+    if (open && open === own) throw new InputError("O mapa da loja precisa de uma chave só dele. A da busca de endereços não pode aparecer na internet.")
     await saveSettings(values, by)
     if ("NETWORK_DOMAIN" in values || "NETWORK_ADAPTER" in values || "CLOUDFLARE_TOKEN" in values) void syncNetwork()
     if ("COURIER_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncTunnel()

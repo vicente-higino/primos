@@ -42,6 +42,19 @@ Optional. Lets customers sign in with a code, besides passkeys. Nothing was sign
 5. Within a few seconds **Minha conta** offers the e-mail. Create an account with an address of your own, also on another provider, and look in the spam folder.
 6. Mention Resend in the privacy notice.
 
+### Google's map
+
+Optional. Without it, customers see the local map.
+
+1. In [Google Cloud](https://console.cloud.google.com), choose a project with billing on and enable **Maps JavaScript API**.
+2. Create a key only for this. Under application restrictions choose **Websites** and add the store's address, such as `https://pedidos.exemplo.com.br/*`. Under API restrictions choose only **Maps JavaScript API**. Never use the key of the address search: this one is visible to every visitor.
+3. Set a daily quota for map loads there. It is the only limit that also covers use outside the store.
+4. On the server computer, in **Gestão → Integrações → Mapa da loja (Google)**, save the key. **Limite de mapas por dia** starts at 300, about 9,300 a month. When this was written Google's [free monthly amount](https://developers.google.com/maps/documentation/javascript/usage-and-billing) was 10,000 loads.
+5. Open the store, choose **Entrega** and **Marcar no mapa**. If the local map appears, with © OpenStreetMap under it, Google refused the key or did not answer.
+6. Mention Google in the privacy notice.
+
+To go back to the local map, clear the key and save.
+
 Removing the key or the sender hides the option at once. Accounts keep their address, but those without a passkey cannot sign in again until it returns.
 
 ### Running from source

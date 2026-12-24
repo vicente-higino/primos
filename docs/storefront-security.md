@@ -12,7 +12,7 @@ What protects the restaurant and its customers, for whoever maintains it. This d
 | Requests that change something need the store's own origin and JSON | first middleware |
 | Every body is a strict Zod shape. Unknown fields are refused | `public.ts` |
 | Limits per visitor and in total; few database transactions at once | `limits.ts` |
-| No script, style or frame from elsewhere | `policy` in `door.ts` |
+| No script, style or frame from elsewhere. Google's map, when on, runs in a frame with a policy of its own | `policy` in `door.ts`, `server/store/map.ts` |
 
 `cf-connecting-ip` only separates visitors for the limits. It never identifies or authorizes.
 
@@ -66,6 +66,7 @@ A restored copy has no codes. It never brings back an address removed or changed
 | `StoreAccount` | Name, optional phone and e-mail, addresses, favorites | Until the customer erases it |
 | `StoreEmailCode` | Address, and digests of it and of the visitor | The address until the code is used or, within about an hour, expires. The rest a day |
 | Resend, when set up | Address and message with the code | As its own terms say. Mention it in the privacy notice |
+| Google, when its map is on | The visitor's internet address, the store's address and the part of the map they see, which shows about where they live. Never name, phone or order | As its own terms say. Mention it in the privacy notice |
 | `StoreCount` | Counters per hour | No person in them |
 | Logs | The kind of error | Never a body, name, address, e-mail or code |
 
@@ -80,6 +81,7 @@ Points found in public sources on 2026-12-23, to be confirmed by a professional:
 
 ## Known risks
 
+- The key of Google's map is public. Its limits in Google Cloud, by address, API and daily quota, are what stop others from using it. The limit in Integrações counts only maps opened through the store, and starts over when the server restarts.
 - The store runs in the same process as the restaurant's server. Limits protect it, but a large attack is Cloudflare's job.
 - Whoever has the tracking address can see that order and ask to cancel it.
 - The PIN of a table can be passed on by the party itself. Staff see every order before accepting it, unless automatic acceptance is on.

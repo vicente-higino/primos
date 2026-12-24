@@ -16,7 +16,9 @@ The restaurant still runs the source copy over plain HTTP.
 
 ## Map of the online store, not released
 
-Built 2026-12-23 (owner request). The address map opened on Jardim Primavera, in Duque de Caxias, the middle of the local map, instead of the restaurant's neighbourhood. It also stayed there when a street was chosen while it was open. It now opens on Jardim América and follows the chosen street, and its zoom buttons are 48 px. The map still uses the local tiles.
+Built 2026-12-23 (owner request). The address map opened on Jardim Primavera, in Duque de Caxias, the middle of the local map, instead of the restaurant's neighbourhood. It also stayed there when a street was chosen while it was open. It now opens on Jardim América and follows the chosen street, and its zoom buttons are 48 px.
+
+Customers can also see Google's map (owner decision, 2026-12-23). It is off until a key of its own is saved in **Integrações → Mapa da loja (Google)**. The local map takes over without a key, past 300 maps a day, or when Google fails. Google's script runs in a frame, apart from the checkout. See [setup](docs/storefront-deployment.md#googles-map). Checked with a fake Google in the tests, and once with Google's real script on fictional data: its map draws, a tap marks the place and an invalid key brings the local map back. Not checked: a valid key limited to the store's address.
 
 ## Ingredients made in the restaurant, not released
 

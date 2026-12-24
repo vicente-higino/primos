@@ -28,6 +28,7 @@ import { imageFile, picturesOf } from "./images.ts"
 import { allow, visitorOf } from "./limits.ts"
 import { acceptAutomatically, areaAt, cancelByCustomer, checkCart, stranger, submit, type Visitor } from "./orders.ts"
 import { count, rate } from "./reports.ts"
+import { googleMapOn, googleMapPage } from "./map.ts"
 import { liveConfig, StoreError } from "./state.ts"
 import { callStaff, enterTable, visitState } from "./tables.ts"
 import { saidPaid } from "./pix.ts"
@@ -131,6 +132,12 @@ export function createStore() {
     return file ? c.body(new Uint8Array(file.data), 200, { "content-type": file.type, "cache-control": "public, max-age=31536000, immutable", "content-security-policy": "default-src 'none'" }) : c.notFound()
   })
   registerBaseMap(app as unknown as Api)
+  app.get("/api/store/map", async c => c.json({ google: await googleMapOn() }))
+  // The page inside the map's frame. Thirty at once for each visitor, then one every ten minutes, so nobody spends everyone's.
+  app.get("/api/store/map/google", async c => {
+    const { html, headers } = await googleMapPage(allow(visitorOf(c.env.incoming, c.env.site), "google", .1, Date.now(), 30))
+    return c.html(html, 200, headers)
+  })
 
   app.post("/api/store/check", async c => {
     limited(c, "check", 90)
