@@ -131,6 +131,25 @@ test("delivers only where the restaurant goes", async ({ page }) => {
   await expect(page.getByText(/Entregamos aí · Perto · taxa R\$ 5,00/)).toBeVisible()
 })
 
+test("the map opens near the restaurant and follows the chosen street", async ({ page }) => {
+  const tap = press(page), seen: { lat: number; lng: number }[] = []
+  // The map files are not in Git, so the test brings its own coverage and only watches which squares are asked for.
+  await page.route("**/api/map/info", route => route.fulfill({ json: { bounds: [-44.1, -23.2, -42.45, -22.15], revision: 1 } }))
+  await page.route("**/api/map/tiles/**", route => {
+    const [z, x, y] = new URL(route.request().url()).pathname.split("/").slice(-3).map(Number), n = 2 ** z
+    seen.push({ lng: (x + .5) / n * 360 - 180, lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / n))) * 180 / Math.PI }); return route.fulfill({ status: 204 })
+  })
+  await page.route("**/api/store/streets", route => route.fulfill({ json: { available: true, rows: [{ street: "Rua Longe", district: "Bairro Teste", city: "Cidade Teste", number: "", point: { lat: -22.6, lng: -43.6 }, exact: false }] } }))
+  const near = (lat: number, lng: number) => seen.length > 0 && seen.every(s => Math.hypot(s.lat - lat, s.lng - lng) < .08)
+  await addBurger(page); await page.goto("/finalizar"); await tap(page.getByRole("radio", { name: /Entrega/ }).first())
+  await tap(page.getByRole("button", { name: "Marcar no mapa" })); await expect(page.getByRole("application", { name: /Mapa/ }).locator("canvas")).toBeVisible()
+  await expect.poll(() => near(-22.81, -43.323)).toBe(true)
+  for (const name of ["Ampliar", "Reduzir"]) expect((await page.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  seen.length = 0
+  await page.getByLabel("Rua").fill("Rua Longe"); await tap(page.getByRole("button", { name: /Rua Longe/ }))
+  await expect.poll(() => near(-22.6, -43.6)).toBe(true)
+})
+
 test("shows what is missing for free delivery", async ({ page }) => {
   const tap = press(page), footer = page.locator("footer").getByRole("button")
   await addBurger(page); await page.goto("/carrinho"); await tap(page.getByRole("radio", { name: /Entrega/ }))

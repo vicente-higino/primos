@@ -14,6 +14,10 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Map of the online store, not released
+
+Built 2026-12-23 (owner request). The address map opened on Jardim Primavera, in Duque de Caxias, the middle of the local map, instead of the restaurant's neighbourhood. It also stayed there when a street was chosen while it was open. It now opens on Jardim América and follows the chosen street, and its zoom buttons are 48 px. The map still uses the local tiles.
+
 ## Ingredients made in the restaurant, not released
 
 Built 2026-12-23 (owner request). **Estoque → Produção** holds recipes for what the kitchen makes ahead, such as pizza dough, and records each batch: flour and the rest leave the stock, and the dough enters it with their cost. Owner decision: ingredients leave when a batch is made, not when a pizza sells. Orders, reservations and Cardápio are unchanged, since pizzas already use a disc per size. Forecast and CMV follow. Migration `202612240010_house_recipes` only adds tables and empty columns. No recipe is created for the restaurant.
