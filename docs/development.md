@@ -100,6 +100,10 @@ npm test -- changed
 npm test -- payments live:roles
 ```
 
+```powershell
+npm test -- changed --low
+```
+
 The first runs everything: only once per release, on the final version before publishing, or when the owner asks. For everyday work and merges use `changed`, which runs what the changes since `master` need, including uncommitted ones. Run it on the branch, before merging: on `master` it sees only uncommitted changes. After a failure, rerun only the suites that failed, by name, and do not repeat a run that passed on the same code. Names choose suites, and `--list` shows the choice without running it. It needs the PostgreSQL 17 tools on PATH and Google Chrome. It type checks, lints and builds, starts a PostgreSQL of its own on a free port, gives each part a fresh database, and erases them at the end. Logs and times stay in `node_modules/.tmp/tests` until the next run.
 
 - `app/scripts/testPlan.ts` says which suites each file needs. Shared files, such as orders, payments, login, the database or shared components, get the suites of what uses them and a short check of orders, payments and login. The long simulations, the speed tests and the Windows package run only when their own area changes, so a defect elsewhere can show up first in the full set before a release. A new file needs a row there: check what imports it. Until then `changed` picks everything and a unit test fails.
@@ -107,6 +111,7 @@ The first runs everything: only once per release, on the final version before pu
 - A part that fails runs again alone. If it then passes, it is listed as **UNSTEADY**: read the first log and fix the cause.
 - The three `-performance` suites run last with nothing beside them, since they measure time.
 - Three browser parts, two programs and up to five light suites run at once, which suits 16 GB of memory. `PRIMOS_TEST_BROWSERS`, `PRIMOS_TEST_PROGRAMS` and `PRIMOS_TEST_LIGHT` change that. Nothing starts with less than `PRIMOS_TEST_SPARE_MB` (500) free.
+- `--low` works with any choice and keeps the computer usable meanwhile: one part at a time, preparation included, below normal priority. It takes much longer. The `-performance` suites measure time, so leave them for a run without it.
 
 The sections below describe each suite and how to run one by hand.
 
