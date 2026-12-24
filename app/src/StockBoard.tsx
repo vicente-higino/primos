@@ -5,6 +5,7 @@ import type { Menu } from "./catalog"
 import { availableQuantity, movementLabels, recipeIngredients, unitPrice, type Inventory } from "./stock"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
+import { stockTabs, type StockTab } from "./features"
 import { money } from "./ticketLabels"
 import StockDialog, { type Operation } from "./StockDialog"
 import StockProduction, { ProductionDialog } from "./StockProduction"
@@ -21,8 +22,6 @@ const title = "text-[1.12rem]"
 const actions = "flex flex-wrap items-center justify-end gap-2.5 max-[920px]:col-span-full max-[920px]:justify-start max-[650px]:gap-2 max-[650px]:[&_button]:px-2.5"
 const more = "font-semibold text-ok min-h-12 cursor-pointer px-1.5 py-3"
 
-const tabs = ["Saldos","Produção","Comprar em breve","Compras","Fornecedores","Movimentos","Custos"] as const
-export type StockTab = typeof tabs[number]
 const qty = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:3})
 const date = (value:string) => new Date(value).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})
 const signed = (n:number) => (n > 0 ? "+" : "") + qty(n)
@@ -94,7 +93,7 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
       {tab==="Fornecedores" && <Button variant="contained" color="primary" disabled={stale} onClick={()=>open({action:"supplier"})}>Novo fornecedor</Button>}
     </PageHeading>
     <FilterGroup label="Estoque">
-      {tabs.map(t=><FilterButton key={t} pressed={tab===t} onClick={()=>go(t)}>{t}</FilterButton>)}
+      {stockTabs.map(t=><FilterButton key={t} pressed={tab===t} onClick={()=>go(t)}>{t}</FilterButton>)}
     </FilterGroup>
     {notice && <p role="status" className="text-ok">{notice}</p>}
     {tab==="Saldos" && <>

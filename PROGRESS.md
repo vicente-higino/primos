@@ -34,6 +34,16 @@ Built 2026-12-24 (owner request). **Loja online → Links e QR** can end payment
 
 Built 2026-12-24 (owner request). Three known issues are fixed. In Novo pedido, the first or last choice no longer makes the end of the list jump, and on phones − and + stay in place when a quantity falls below its minimum. In Cardápio, a product, group or add-ons opened just after publishing follow the new menu instead of asking to be reopened, until something is changed. Checked with the `ingredients`, `quantities`, `group-board` and `editing` scripts, with mouse and emulated touch.
 
+## Help by WhatsApp in the online store
+
+Built 2026-12-24 (owner request), not released yet. The order page has **Falar no WhatsApp** with buttons for the usual problems at each point of the order. Each opens WhatsApp with the problem and the order already written, and the customer sends it. The topics and texts are in `app/store/whatsapp.ts`. Checked at emulated phone and desktop sizes. Not checked: a real phone with WhatsApp.
+
+## Search that opens any screen, not released
+
+Built 2026-12-24 (owner request). **Buscar** in the top bar, or Ctrl+K, opens any screen or section by name: every part of Gestão, Loja online, Financeiro, Clientes and Promoções, and the tabs of Estoque, Cardápio and Entregas. It ignores accents and knows other names, such as "backup" for **Dados** and "salário" for **Pessoal**. It shows to whoever can open Gestão, and lists only what their role opens. Back returns to the screen before. On phones, those people see only the dot of **Conectado**; connection problems are still written out.
+
+The list is in `app/src/features.ts`, which reads the sections from the lists the screens use. It finds screens, not orders, customers or products. Tabs inside a section, such as **Maquininhas**, are found by name but open the section at its first tab. Checked in a browser at emulated desktop, tablet and phone sizes, not on a physical device.
+
 ## Google's map behind Rocket Loader, in 0.9.6
 
 Found 2026-12-24 on the owner's store. With Cloudflare's Rocket Loader on, the script of Google's map never started in 0.9.5, and customers got the local map after about ten seconds. The script now comes from a file with the mark Cloudflare documents for leaving it alone. With the rewrite undone in a test browser, Google's map opened at the store's real address with the owner's key. Not checked: the fixed version behind Cloudflare.

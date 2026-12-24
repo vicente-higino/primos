@@ -32,7 +32,7 @@ import Typography from "@mui/material/Typography"
 import { PageHeading, Loading } from "./ui"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, summaryClass } from "./styles"
-import type { StockTab } from "./StockBoard"
+import type { StockTab } from "./features"
 
 const StorePanel = lazy(() => import("./store/StorePanel"))
 const total = "my-2 mb-2.5 block text-[clamp(1.8rem,4vw,2.4rem)] text-ok"

@@ -10,11 +10,12 @@ const connectionTone: Record<ConnectionState, string> = {
   offline: "text-danger",
 }
 
-export function Connection({ state }: { state: ConnectionState }) {
+/** `compact` leaves only the dot on phones while connected. Any problem is still written out. */
+export function Connection({ state, compact = false }: { state: ConnectionState; compact?: boolean }) {
   // "connection" stays for the KDS header layout until that screen is migrated.
   return <span role="status" className={`connection inline-flex items-center gap-[7px] text-sm before:size-2 before:shrink-0 before:rounded-full before:bg-current before:content-[''] ${connectionTone[state]}`}>
     <span className="max-[540px]:hidden">{state === "online" ? "Servidor conectado" : state === "connecting" ? "Conectando…" : "Servidor indisponível"}</span>
-    <span className="hidden max-[540px]:inline">{state === "online" ? "Conectado" : state === "connecting" ? "Conectando…" : "Sem servidor"}</span>
+    <span className={`hidden max-[540px]:inline ${compact && state === "online" ? "max-[540px]:sr-only" : ""}`}>{state === "online" ? "Conectado" : state === "connecting" ? "Conectando…" : "Sem servidor"}</span>
   </span>
 }
 
@@ -95,7 +96,7 @@ export function Operator({ name, role, logout, children }: { name: string, role:
       toggle.current?.focus()
     }}>
     <Button ref={toggle} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
-      className="max-w-[16rem] gap-2 text-ink max-[540px]:max-w-[9.5rem]">
+      className="max-w-[16rem] gap-2 text-ink max-[540px]:max-w-[9.5rem] max-[340px]:max-w-[7.5rem]">
       <span className="truncate">{name}<span className="text-muted max-[1360px]:hidden"> · {role}</span></span>
       <span aria-hidden="true" className={`text-[.7rem] transition-transform ${open ? "rotate-180" : ""}`}>▼</span>
     </Button>

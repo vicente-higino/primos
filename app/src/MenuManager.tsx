@@ -1,5 +1,6 @@
 import { useLive } from "./live"
 import SearchField from "./SearchField"
+import { menuTabs, type MenuTab } from "./features"
 import IngredientBoard from "./IngredientBoard"
 import GroupBoard from "./GroupBoard"
 import { searchTerms } from "./search"
@@ -27,7 +28,6 @@ import { availabilityChoices, editorSummary, formRow, helper, modalHeading } fro
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 // Archiving retires a product and lives in the editor, away from the everyday choice.
 const availabilityOptions = availabilityChoices
-const tabs = ["Produtos", "Grupos", "Ingredientes"] as const
 const channels: Record<OrderSource, string> = {
   Counter: "Balcão", Kiosk: "Totem", iFood: "iFood", WhatsApp: "WhatsApp", Phone: "Telefone", Online: "Loja online",
 }
@@ -162,14 +162,14 @@ const plainTap = "-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md 
 
 type Pending = { id: string; availability: MenuItem["availability"]; version?: number }
 
-export default function MenuManager({ menu }: { menu: Menu }) {
+export default function MenuManager({ menu, start = "Produtos" }: { menu: Menu; start?: MenuTab }) {
   const { stations, stationName } = useStations()
   const { online } = useLive()
   const [opened, setEdit] = useState<Edit | null>(null)
   // An untouched product follows the published menu, so one opened just after publishing never asks to be reopened.
   const edit = opened && !opened.held && opened.item.id
     ? { ...opened, item: menu.items.find(item => item.id === opened.item.id) ?? opened.item, version: menu.version } : opened
-  const [tab, setTab] = useState<typeof tabs[number]>("Produtos")
+  const [tab, setTab] = useState<MenuTab>(start)
   const [pending, setPending] = useState<Pending | null>(null)
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null)
   // Wait for the published revision to arrive before the next change, so taps never race a stale version.
@@ -214,7 +214,7 @@ export default function MenuManager({ menu }: { menu: Menu }) {
       </>}
     </PageHeading>
     <FilterGroup label="Cardápio" className="mb-4">
-      {tabs.map(name => <FilterButton key={name} pressed={tab === name} onClick={() => setTab(name)}>{name}</FilterButton>)}
+      {menuTabs.map(name => <FilterButton key={name} pressed={tab === name} onClick={() => setTab(name)}>{name}</FilterButton>)}
     </FilterGroup>
     {tab === "Grupos" && <GroupBoard menu={menu} online={online} open={(item, group) => setEdit({ item, version: menu.version, group })} />}
     {tab === "Ingredientes" && <IngredientBoard online={online} stockVersion={menu.stockVersion} menuVersion={menu.version} />}

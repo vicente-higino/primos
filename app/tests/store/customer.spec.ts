@@ -51,6 +51,32 @@ test("orders for pickup as a guest and follows it to the end", async ({ page }) 
   expect(errors).toEqual([])
 })
 
+// The store's service worker would answer before the stand-ins below.
+test.describe(() => { test.use({ serviceWorkers: "block" })
+test("asks for help on WhatsApp about this order, with the usual problems at each point", async ({ page }) => {
+  const tap = press(page), token = "t".repeat(43), step = (key: string, done: boolean) => ({ key, label: key, at: null, done }), line = { productId: session.burger.id, quantity: 2, name: "X-Teste & Cia", changes: {}, notes: "Recado particular", cents: 4000, about: ["Sem cebola"] }
+  const base = { code: "ACDE-FHJK", kind: "delivery", state: "accepted", steps: [step("sent", true), step("ready", false), step("dispatched", false), step("done", false)], title: "Em preparo", detail: "", number: "77", createdAt: "2026-12-24T22:32:00.000Z", updatedAt: "2026-12-24T22:40:00.000Z", deadline: null, expectedAt: null, slot: null, lines: [line], itemsCents: 4000, discountCents: 0, cashbackCents: 0, feeCents: 500, feeDiscountCents: 0, totalCents: 4500, offers: [], payment: "Pix na entrega", paid: false, pix: null, address: "Rua Particular, 10", table: "", canCancel: false, cancelAsked: false, canRate: false, canRepeat: false }
+  let track: object = base, whatsapp = "21999990000"
+  await page.route("**/api/store/menu*", async route => { const reply = await route.fetch(); return route.fulfill({ response: reply, json: { ...await reply.json(), whatsapp } }) })
+  await page.route("**/api/store/track/live", route => route.fulfill({ status: 503, body: "" })); await page.route("**/api/store/track", route => route.fulfill({ json: track }))
+  const ask = page.getByRole("button", { name: "Falar no WhatsApp" }), topics = page.locator(".topics").getByRole("link")
+  await page.goto("/pedido#" + token); await expect(topics).toHaveCount(0); await tap(ask); await expect(ask).toHaveAttribute("aria-expanded", "true")
+  await expect(topics).toHaveText(["Está demorando", "Mudar o pedido", "Mudar o endereço", "Cobrança errada", "Outro assunto"])
+  for (const box of await topics.all()) expect((await box.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  const message = async (name: string) => { const url = new URL((await topics.filter({ hasText: name }).getAttribute("href"))!); expect(url.origin + url.pathname).toBe("https://wa.me/5521999990000"); return url.searchParams.get("text")! }
+  expect(await message("Está demorando")).toBe("Olá! Meu pedido está demorando.\n\n*Pedido ACDE-FHJK* · número 77\nFeito em 24/12 às 19:32\nEntrega · Em preparo\n\n2× X-Teste & Cia (Sem cebola)\n\nTotal: R$ 45,00 · Pix na entrega")
+  await page.screenshot({ path: test.info().outputPath("help.png"), fullPage: true })
+  // Delivered: other problems, a gap to complete, and nothing private in the address of the link.
+  track = { ...base, title: "Pedido entregue", steps: base.steps.map(s => ({ ...s, done: true })), lines: Array.from({ length: 17 }, () => line) }
+  await page.reload(); await tap(ask); await expect(topics).toHaveText(["Faltou um item", "Veio item errado", "Veio frio", "Problema na qualidade", "Não recebi o pedido", "Cobrança errada", "Outro assunto"])
+  const missing = await message("Faltou um item"); expect(missing).toMatch(/e mais 2 itens[\s\S]*\n\nO que faltou: $/); expect(missing).not.toMatch(/Particular|particular|tttt/)
+  await page.screenshot({ path: test.info().outputPath("done.png"), fullPage: true })
+  track = { ...base, state: "canceled", title: "Pedido cancelado" }; await page.reload(); await tap(ask); await expect(topics).toHaveText(["Já paguei", "Saber o motivo", "Outro assunto"])
+  // Without a WhatsApp number only the phone stays.
+  whatsapp = ""; await page.reload(); await expect(page.getByRole("link", { name: /^Ligar/ })).toBeVisible(); await expect(ask).toHaveCount(0)
+})
+})
+
 test("a lost answer never becomes a second order", async ({ page, context }) => {
   const tap = press(page), phone = "2198880" + (page.viewportSize()!.width < 600 ? "1111" : "2222")
   await addBurger(page); await page.goto("/finalizar")

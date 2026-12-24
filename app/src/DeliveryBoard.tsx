@@ -8,6 +8,7 @@ import AreaManager from "./AreaManager"
 import { LocalMap } from "./LocalMap"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
+import type { DeliveryTab } from "./features"
 import { useEffect, useState } from "react"
 import { amountDue, cents, unusualChange } from "./cash"
 import { usePayments } from "./usePayments"
@@ -37,6 +38,8 @@ type Props = {
   receive?: (id: string) => void
   /** receive takes the payment on this screen rather than in the Caixa (Delivery terminal). */
   here?: boolean
+  /** The tab another screen asked for. */
+  start?: DeliveryTab
 }
 
 function dateTime(value: string) {
@@ -332,10 +335,10 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
   </article>
 }
 
-export default function DeliveryBoard({ plan, newId, orders, couriers, access, areas, receive, here, correct }: Props) {
+export default function DeliveryBoard({ plan, newId, orders, couriers, access, areas, receive, here, correct, start = "Em aberto" }: Props) {
   const { online, clock } = useLive()
   const [search, setSearch] = useState("")
-  const [tab, setTab] = useState("Em aberto")
+  const [tab, setTab] = useState<DeliveryTab>(start)
   const [filter, setFilter] = useState("")
   const jobs = orders.filter((order): order is Job => Boolean(order.delivery))
   const active = jobs.filter(o => o.status !== "completed")
@@ -365,7 +368,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
     </PageHeading>
     {tab !== "Motoboys" && tab !== "Áreas" && tab !== "Mapa" && <SearchField className={searchClass} label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
     <FilterGroup className="clear-both mb-5 max-[560px]:grid max-[560px]:grid-cols-2">
-      {["Em aberto", "Para acerto", "Concluídas", "Motoboys"].map(label =>
+      {(["Em aberto", "Para acerto", "Concluídas", "Motoboys"] as const).map(label =>
         <FilterButton key={label} className="min-h-[52px]" pressed={tab === label} count={counts[label]} onClick={() => setTab(label)}>{label}</FilterButton>)}
       <FilterButton className="min-h-[52px]" pressed={tab === "Mapa"} onClick={() => setTab("Mapa")}>Mapa</FilterButton>
       {areas && <FilterButton className="min-h-[52px]" pressed={tab === "Áreas"} onClick={() => setTab("Áreas")}>Áreas</FilterButton>}

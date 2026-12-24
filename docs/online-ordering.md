@@ -41,6 +41,10 @@ Automatic acceptance is off. Turned on in **Venda**, it accepts what has no prob
 
 After acceptance everything is as with any order: Cozinha, Entregas, Caixa, corrections and refunds. If a customer asks to cancel, a notice appears; cancel it in Pedidos.
 
+## Help by WhatsApp
+
+With a WhatsApp number in **Identidade**, the customer's order page shows **Falar no WhatsApp** under **Precisa de ajuda?**. It offers the usual problems at that point of the order, such as **Está demorando** before delivery and **Faltou um item** after it. Each one opens WhatsApp with a message already written: the problem, order code and number, time, items, total and payment. The customer completes and sends it; Primos sends nothing. The address, name and phone are left out, so look the order up by its code or number.
+
 ## Busy nights
 
 At the top of Pedidos online: **Pausar** everything, only delivery or only pickup, for a time or until you resume; and extra minutes for new orders. Orders already accepted keep their time.

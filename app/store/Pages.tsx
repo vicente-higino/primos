@@ -6,6 +6,7 @@ import { saveTable, type Table } from "./keep.ts"
 import { Link, Notice, Prose, Top } from "./parts.tsx"
 import { go } from "./route.ts"
 import { phoneText, useStore } from "./store.ts"
+import { whatsLink } from "./whatsapp.ts"
 
 function Week({ hours, now }: { hours: Hours; now: number }) {
   const today = weekday(dayOf(now)), text = (spans: { from: string; to: string }[]) => spans.map(s => hourText(s.from) + " às " + hourText(s.to)).join(", ") || "Fechado"
@@ -15,7 +16,7 @@ function Week({ hours, now }: { hours: Hours; now: number }) {
 export function About({ section }: { section?: string }) {
   const { view, now } = useStore(), same = JSON.stringify(view.hours.delivery) === JSON.stringify(view.hours.pickup), order: TextField[] = ["about", "delivery", "pickup", "payment", "cancellation", "terms", "privacy"]
   useEffect(() => { if (section) document.getElementById("t-" + section)?.scrollIntoView() }, [section])
-  return <><Top title="Sobre" /><main className="about-page"><section><h2>{view.name}</h2>{view.address && <p>{view.address}</p>}<div className="buttons">{view.phone && <a className="button" href={"tel:" + view.phone.replace(/[^\d+]/g, "")}>Ligar {view.phone}</a>}{view.whatsapp && <a className="button" href={"https://wa.me/" + (view.whatsapp.length <= 11 ? "55" : "") + view.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp {phoneText(view.whatsapp)}</a>}{view.instagram && <a className="button" href={view.instagram} target="_blank" rel="noopener noreferrer">Instagram</a>}{view.facebook && <a className="button" href={view.facebook} target="_blank" rel="noopener noreferrer">Facebook</a>}{view.email && <a className="button" href={"mailto:" + view.email}>{view.email}</a>}</div></section>
+  return <><Top title="Sobre" /><main className="about-page"><section><h2>{view.name}</h2>{view.address && <p>{view.address}</p>}<div className="buttons">{view.phone && <a className="button" href={"tel:" + view.phone.replace(/[^\d+]/g, "")}>Ligar {view.phone}</a>}{view.whatsapp && <a className="button" href={whatsLink(view.whatsapp)} target="_blank" rel="noopener noreferrer">WhatsApp {phoneText(view.whatsapp)}</a>}{view.instagram && <a className="button" href={view.instagram} target="_blank" rel="noopener noreferrer">Instagram</a>}{view.facebook && <a className="button" href={view.facebook} target="_blank" rel="noopener noreferrer">Facebook</a>}{view.email && <a className="button" href={"mailto:" + view.email}>{view.email}</a>}</div></section>
     <section><h2>{same ? "Horários" : "Horários de entrega"}</h2><Week hours={view.hours.delivery} now={now} />{!same && <><h2>Horários de retirada</h2><Week hours={view.hours.pickup} now={now} /></>}</section>
     {order.map(key => view.texts[key] && <section key={key} id={"t-" + key}><h2>{textFields[key]}</h2><Prose text={view.texts[key]} /></section>)}
     {view.faq.length > 0 && <section><h2>Perguntas frequentes</h2>{view.faq.map(f => <details key={f.question}><summary>{f.question}</summary><Prose text={f.answer} /></details>)}</section>}
