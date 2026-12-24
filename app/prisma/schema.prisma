@@ -1028,6 +1028,7 @@ model Ingredient {
   recipe RecipePart[] @relation("RecipeOf")
   usedIn RecipePart[] @relation("RecipePart")
   productions Production[]
+  countLines StockCountLine[]
   merged Ingredient[] @relation("IngredientMerge")
   version Int @default(1)
   reservations StockReservation[]
@@ -1074,6 +1075,35 @@ model Production {
   undoReason String @default("")
   movements StockMovement[]
 
+  @@index([ingredientId])
+}
+
+/// A count of the whole stock. Lines are saved one by one and applied together after the review.
+model StockCount {
+  id Int @id @default(autoincrement())
+  actor String
+  deviceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  version Int @default(1)
+  /// Applied or discarded. Null while open; one at a time, kept by the stock lock.
+  closedAt DateTime? @db.Timestamptz(3)
+  closedBy String?
+  applied Boolean @default(false)
+  lines StockCountLine[]
+}
+
+model StockCountLine {
+  countId Int
+  count StockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+  ingredientId Int
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  quantity Decimal @db.Decimal(18,3)
+  /// Balance when it was counted, so later orders do not change the difference.
+  expected Decimal @db.Decimal(18,3)
+  actor String
+  countedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([countId,ingredientId])
   @@index([ingredientId])
 }
 

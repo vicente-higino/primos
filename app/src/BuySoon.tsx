@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { request, requestId } from "./api"
-import { addDays, buySoon, coverageChoices, estimateText, horizonDays, minimumDays, quantityText, withoutForecast, type Doubt, type Forecast, type ForecastView } from "./forecast"
+import { addDays, buySoon, coverageChoices, daysText, estimateText, horizonDays, lastsText, minimumDays, quantityText, withoutForecast, type Doubt, type Forecast, type ForecastView } from "./forecast"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
 import type { StockItem } from "./stock"
@@ -15,16 +15,10 @@ const weekdays = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "s
 const short = (day: string) => dayMonth.format(new Date(day + "T00:00:00Z"))
 const dated = (day: string, today: string) => (day === today ? "hoje" : day === addDays(today, 1) ? "amanhã"
   : weekdays.format(new Date(day + "T00:00:00Z")).replace(".", "")) + ", " + short(day)
-const daysText = (n: number) => n + (n === 1 ? " dia" : " dias")
+
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
 
-function lastsText([least, most]: [number | null, number | null]) {
-  if (least === null) return "Mais de " + horizonDays + " dias"
-  if (most === null) return daysText(least) + " ou mais"
-  if (most === 0) return "Menos de 1 dia"
-  if (least === most) return "Cerca de " + daysText(most)
-  return least === 0 ? "Até " + daysText(most) : least + " a " + daysText(most)
-}
+
 function shortageText([early, late]: [string | null, string | null], today: string) {
   if (!early) return "Depois de " + short(addDays(today, horizonDays))
   if (!late) return "A partir de " + short(early)

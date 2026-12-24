@@ -1,4 +1,4 @@
-import { availableQuantity, type Unit } from "./stock.ts"
+import { availableQuantity, larger, type Unit } from "./stock.ts"
 
 /*
  * Estimates when each ingredient runs out, from the stock ledger. Read only: nothing here buys or moves stock.
@@ -243,7 +243,15 @@ export const withoutForecast = (items: Forecast[]) => items.filter(item => !item
 /** Expected or possible shortage by the end of the next service. */
 export const atNextService = (items: Forecast[]) => buySoon(items).filter(item => ["out", "next", "maybe"].includes(item.risk!))
 
-const larger: Partial<Record<Unit, string>> = { g: "kg", ml: "L" }
+export const daysText = (n: number) => n + (n === 1 ? " dia" : " dias")
+/** How long the balance lasts, from busy days to ordinary ones. */
+export function lastsText([least, most]: Projection["lasts"]) {
+  if (least === null) return "Mais de " + horizonDays + " dias"
+  if (most === null) return daysText(least) + " ou mais"
+  if (most === 0) return "Menos de 1 dia"
+  if (least === most) return "Cerca de " + daysText(most)
+  return least === 0 ? "Até " + daysText(most) : least + " a " + daysText(most)
+}
 /** A recorded quantity, exact. Thousands of g and ml read as kg and L; un and porção never convert. */
 export function quantityText(quantity: number, unit: Unit) {
   const big = Math.abs(quantity) >= 1000 ? larger[unit] : undefined

@@ -2,14 +2,17 @@ import { useLive } from "./live"
 import { useEffect, useEffectEvent, useState } from "react"
 import { request } from "./api"
 import type { Menu } from "./catalog"
-import { availableQuantity, movementLabels, recipeIngredients, unitPrice, type Inventory } from "./stock"
+import { availableQuantity, movementLabels, perUnit, recipeIngredients, unitPrice, type Inventory } from "./stock"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { money } from "./ticketLabels"
 import StockDialog, { type Operation } from "./StockDialog"
 import StockProduction, { ProductionDialog } from "./StockProduction"
 import StockCosts from "./StockCosts"
+import StockCounting from "./StockCounting"
 import BuySoon from "./BuySoon"
+import { lastsText, quantityText, type ForecastView } from "./forecast"
+import { usePolling } from "./usePolling"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Empty, FilterButton, FilterGroup, PageHeading, SelectField, Loading } from "./ui"
@@ -21,7 +24,7 @@ const title = "text-[1.12rem]"
 const actions = "flex flex-wrap items-center justify-end gap-2.5 max-[920px]:col-span-full max-[920px]:justify-start max-[650px]:gap-2 max-[650px]:[&_button]:px-2.5"
 const more = "font-semibold text-ok min-h-12 cursor-pointer px-1.5 py-3"
 
-const tabs = ["Saldos","Produção","Comprar em breve","Compras","Fornecedores","Movimentos","Custos"] as const
+const tabs = ["Saldos","Contagem","Produção","Comprar em breve","Compras","Fornecedores","Movimentos","Custos"] as const
 export type StockTab = typeof tabs[number]
 const qty = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:3})
 const date = (value:string) => new Date(value).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})
@@ -60,9 +63,11 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
     }).catch(e=>{ if (!controller.signal.aborted) setError(e.message) })
     return ()=>controller.abort()
   },[online,menu.stockVersion,url,retry])
+  const {data:forecast} = usePolling<ForecastView>("/api/inventory/forecast",online && tab==="Saldos",300_000)
   const failure = error && <Notice severity="error" action={<Button onClick={()=>setRetry(retry+1)}>Tentar novamente</Button>}>{error}</Notice>
   if (!data) return failure ? failure : online ? <Loading page>Carregando estoque…</Loading> : <Empty>Aguarde a conexão.</Empty>
   const {items,suppliers,purchases,movements} = data
+  const lasts = (id:number) => forecast?.items.find(i=>i.id===id)?.projection?.lasts
   const offline = !online
   function open(operation:Operation) {
     if (online) {setOperation(operation); setNotice("")}
@@ -72,7 +77,8 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
   }
   const search = normalize(query)
   const below = items.filter(i=>availableQuantity(i)<=i.minimum)
-  const list = (low ? below : items).filter(i=>normalize(i.name).includes(search))
+  // What needs attention first; each part stays in alphabetical order.
+  const list = (low ? below : [...below,...items.filter(i=>!below.includes(i))]).filter(i=>normalize(i.name).includes(search))
   const vendors = suppliers.filter(s=>normalize(s.name+" "+s.contact).includes(search))
   const purchasing = purchases.filter(p=>p.closed===closed)
   // Untracked catalog rows that the current menu uses. Old names no recipe uses stay out of the way.
@@ -109,12 +115,13 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
         const free = availableQuantity(item)
         return <article key={item.id} className={row}>
           <div><Typography variant="h2" className={title}>{item.name}</Typography>
-            <p>{unitPrice(item.unitCost)}/{item.unit} · Mín. {qty(item.minimum)}{item.recipe && " · Feito na casa"}</p>
+            <p>{perUnit(item.unitCost,item.unit)} · Mín. {quantityText(item.minimum,item.unit)}{item.recipe && " · Feito na casa"}</p>
           </div>
           <div className={metrics}>
-            <span>Físico<strong>{qty(item.onHand)}</strong></span>
-            <span>Reservado<strong>{qty(item.reserved)}</strong></span>
-            <span className={free<=item.minimum?"text-danger":"text-ok"}>Livre<strong>{qty(free)} {item.unit}</strong></span>
+            <span>Físico<strong>{quantityText(item.onHand,item.unit)}</strong></span>
+            <span>Reservado<strong>{quantityText(item.reserved,item.unit)}</strong></span>
+            <span className={free<=item.minimum?"text-danger":"text-ok"}>Livre<strong>{quantityText(free,item.unit)}</strong></span>
+            {lasts(item.id) && <span>Dura<strong>{lastsText(lasts(item.id)!)}</strong></span>}
           </div>
           <div className={actions}>
             <Button disabled={offline} onClick={()=>open({action:"movement",item})}>Movimentar</Button>
@@ -129,6 +136,7 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
         </article>
       })}
     </>}
+    {tab==="Contagem" && <StockCounting items={items}/>}
     {tab==="Produção" && <StockProduction data={data} offline={offline} open={open}/>}
     {tab==="Comprar em breve" && <BuySoon version={data.version} canBuy={canBuy} items={items}
       buy={(item,quantity)=>open({action:"purchase",item,quantity})} count={item=>open({action:"count",item})} produce={(item,batches)=>open({action:"produce",item,batches})}/>}

@@ -6,6 +6,7 @@ import { changeInventory, inventory } from "../inventory.ts"
 import { stockForecast } from "../forecast.ts"
 import { productionBoard, recordProduction } from "../production.ts"
 import { coverageChoices } from "../../src/forecast.ts"
+import { changeStockCount, stockCount } from "../stockCount.ts"
 import { ordersChanged } from "../live.ts"
 import { manage, managerData } from "../manager.ts"
 import { setPin } from "../approval.ts"
@@ -85,6 +86,12 @@ const stock = z.discriminatedUnion("action", [
   z.object({ action: z.literal("count"), requestId, id: key, quantity, expected: z.number(), reason: z.string() }),
   z.object({ action: z.enum(["waste", "spoilage", "add", "remove"]), requestId, id: key, quantity, reason: z.string() }),
 ])
+const count = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("start"), requestId }),
+  // A null quantity takes the ingredient off the list.
+  z.object({ action: z.literal("line"), requestId, countId: key, id: key, quantity: quantity.nullable() }),
+  z.object({ action: z.enum(["apply", "discard"]), requestId, countId: key, seen: version }),
+])
 const batch = z.object({ requestId, id: key, batches: quantity, quantity, recipe })
 
 const sections = ["payments.manage", "payments.reconcile", "credit.view", "credit.manage", "printers.manage", "settings.manage", "data.manage", "reports.view", "staff.manage", "devices.manage", "stations.manage", "audit.view"] as const
@@ -149,6 +156,18 @@ export function registerManagement(app: Api, demo: boolean) {
   app.get("/api/inventory/forecast", async c => {
     operator(c, "stock.manage", true)
     return c.json(await stockForecast())
+  })
+  // A count of the whole stock, saved as it goes. Balances change only when it is applied.
+  app.get("/api/inventory/count", async c => {
+    operator(c, "stock.manage", true)
+    return c.json(await stockCount())
+  })
+  app.post("/api/inventory/count", async c => {
+    const { actor, deviceId } = operator(c, "stock.manage", true)
+    const body = parse(count, await readJson(c), "Confira a quantidade.", 409)
+    await changeStockCount(body, { actor, deviceId })
+    if (body.action === "apply") ordersChanged()
+    return c.json({ ok: true })
   })
   // Cooks record what they make. Quantities only: costs and every other change stay with stock.manage.
   app.get("/api/production", async c => {

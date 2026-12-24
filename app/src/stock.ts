@@ -7,10 +7,17 @@ import { money } from "./ticketLabels.ts"
 export const units = ["un", "g", "ml", "porção"] as const
 export type Unit = typeof units[number]
 
+/** Usual reasons for a loss, one tap each. */
+export const lossReasons = { waste: ["Queimou", "Caiu", "Pedido errado", "Sobrou"], spoilage: ["Venceu", "Estragou", "Embalagem danificada"] } as const
+/** The larger unit people weigh and buy in. Balances always stay in g and ml. */
+export const larger: Partial<Record<Unit, string>> = { g: "kg", ml: "L" }
+
 /** Cost per unit: always cents, with up to six decimals for grams and millilitres. */
 export const unitPrice = (value: number) => "R$ " + value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 6 })
 /** Units and portions in cents; a gram or millilitre costs too little for that. */
 export const priceOf = (value: number, unit: string) => unit === "g" || unit === "ml" ? unitPrice(Math.round(value * 1e6) / 1e6) : money(value)
+/** Cost by kg or L where there is one, which is how prices are known. */
+export const perUnit = (cost: number, unit: Unit) => larger[unit] ? unitPrice(Math.round(cost * 1e6) / 1000) + "/" + larger[unit] : unitPrice(cost) + "/" + unit
 export type StockItem = {
   id: number; name: string; key: string; unit: Unit; version: number
   onHand: number; reserved: number; minimum: number; unitCost: number
@@ -32,6 +39,14 @@ export type Purchase = {
   id: number; ingredientId: number; supplierId: number; total: number; reference: string
   quantity: number; received: number; closed: boolean; version: number; actor: string; createdAt: string
 }
+/** The open count of the whole stock and the latest ones applied. */
+export type StockCountLine = { id: number; name: string; unit: Unit; quantity: number; expected: number; cost: number; actor: string
+  /** Counted again in Saldos since, so its difference no longer applies. */
+  again: boolean }
+export type StockCountView = {
+  open: { id: number; version: number; actor: string; createdAt: string; lines: StockCountLine[] } | null
+  latest: { id: number; actor: string; closedAt: string; lines: number }[]
+}
 export const movementLabels = {
   opening:"Cadastro", configure:"Custo e mínimo", reserve:"Reserva", release:"Liberação",
   consume:"Consumo", receipt:"Recebimento", waste:"Desperdício", spoilage:"Validade / perda",
@@ -48,6 +63,14 @@ export type Inventory = {
   /** The latest batches, newest first. */
   productions: Production[]
   movements: StockMovement[]; more: boolean
+}
+
+export const amountText = (n: number) => n.toFixed(6).replace(/\.?0+$/, "").replace(".", ",")
+export const parseAmount = (s: string) => Number(s.replace(",", "."))
+/** The same amount typed in another unit. What is not a number yet stays as it is. */
+export function scaled(value: string, by: number, digits: number) {
+  const n = parseAmount(value)
+  return by === 1 || !value.trim() || !Number.isFinite(n) ? value : amountText(Number((n * by).toFixed(digits)))
 }
 
 export const ingredientKey = (name: string, unit: string) => unit + ":" + normalize(name).replace(/\s+/g," ")

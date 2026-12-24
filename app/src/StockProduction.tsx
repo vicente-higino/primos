@@ -3,9 +3,9 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 
 import { quantityText } from "./forecast"
-import { costToday, priceOf, type Inventory, type Production, type StockItem } from "./stock"
+import { amountText, costToday, parseAmount, priceOf, type Inventory, type Production, type StockItem } from "./stock"
 import ProduceForm from "./ProduceForm"
-import { amountText, Field, parseAmount, StockForm, type Operation } from "./StockDialog"
+import { Field, StockForm, type Operation } from "./StockDialog"
 import { card, metrics, summaryClass } from "./styles"
 import { money } from "./ticketLabels"
 import { Empty, PlainInput, PlainSelect, SelectField } from "./ui"
@@ -59,7 +59,7 @@ function RecipeForm({ item: start, data, online, close }: FormProps & { item?: S
               {choices.filter(i => i.id === row.id || !rows.some(r => r.id === i.id)).map(i => <option key={i.id} value={i.id}>{i.name} · {i.unit}</option>)}
             </PlainSelect>
             <PlainInput required label={"Quantidade de " + name} value={row.quantity} onChange={e => change(row.key, { quantity: e.target.value })}
-              input={{ inputMode: "decimal", maxLength: 13 }} endAdornment={<span className="pl-1 text-muted">{used?.unit}</span>} />
+              input={{ inputMode: "decimal", maxLength: 13 }} endAdornment={<span className="pl-1 whitespace-nowrap text-muted">{used?.unit}</span>} />
             <Button type="button" className="w-12 min-w-12 p-0 text-[1.3rem]" disabled={rows.length === 1} aria-label={"Retirar " + name} onClick={() => setRows(rows.filter(r => r.key !== row.key))}>×</Button>
           </div>
         })}

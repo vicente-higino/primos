@@ -19,6 +19,8 @@ The restaurant still runs the source copy over plain HTTP.
 Built 2026-12-24 (owner request), not released yet.
 
 - **Forms no longer lock when an order arrives.** Every order that reserved a controlled ingredient moved the version of the whole stock, and any open form could not be saved. Each action now checks only what it depends on: the counted balance, the cost shown, the recipe, or the version of that purchase or supplier. A count whose balance moved asks to be checked and keeps what was typed. A form sent twice is recorded once.
+- **Movimentar** has buttons for the usual reasons of a loss, and a count no longer needs a reason. Forms take kg and L besides g and ml. **Saldos** starts with what is low and says how long each ingredient lasts. **Custos** lists every product, lowest margin first.
+- **Contagem** counts the whole stock on one or more phones, saved line by line. It hides the expected balance until **Conferir diferenças**, and nothing moves before **Aplicar contagem**. Each line keeps the balance of its moment, so orders finished meanwhile are not taken for losses. Ingredients nobody counted stay as they are. Migration `202612240030_stock_counts` only adds tables.
 
 ## Help by WhatsApp in the online store
 

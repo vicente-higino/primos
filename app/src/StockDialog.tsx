@@ -8,7 +8,8 @@ import { checkLabel, formRow } from "./styles"
 import { money } from "./ticketLabels"
 import type { CatalogIngredient } from "./catalog"
 import { useStockSave } from "./useStockSave"
-import { units, availableQuantity, unitPrice, type Inventory, type StockItem, type Production, type Purchase, type Supplier } from "./stock"
+import { quantityText } from "./forecast"
+import { units, amountText, availableQuantity, larger, lossReasons, parseAmount, perUnit, scaled, type Inventory, type StockItem, type Production, type Purchase, type Supplier } from "./stock"
 
 export type Operation =
   | { action:"opening" }
@@ -20,6 +21,7 @@ export type Operation =
   | { action:"produce"; item:StockItem; batches?:number }
   | { action:"undoProduction"; production:Production }
 
+
 const operations = [["waste","Desperdício"],["spoilage","Validade / perda"],["add","Ajuste de entrada"],["remove","Ajuste de saída"]] as const
 
 const titles = {
@@ -27,9 +29,7 @@ const titles = {
   movement:"Registrar movimentação", supplier:"Fornecedor", purchase:"Registrar compra",
   receipt:"Receber mercadoria", closePurchase:"Cancelar saldo da compra",
 }
-export const amountText = (n:number) => n.toFixed(6).replace(/\.?0+$/,"").replace(".",",")
-export const parseAmount = (s:string) => Number(s.replace(",","."))
-const qty = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:3})
+
 
 export function Field({label,value,update,numeric,optional=false,limit=160}:{
   label:string; value:string; update:(s:string)=>void; numeric?:boolean; optional?:boolean; limit?:number
@@ -81,6 +81,8 @@ export default function StockDialog({data,operation,options,online,close}:{
   const [kind,setKind] = useState<typeof operations[number][0]>("waste")
   const [minimum,setMinimum] = useState(amountText(base?.minimum ?? 0))
   const [cost,setCost] = useState(base ? amountText(base.unitCost) : "")
+  // Typing in kg or L. Amounts are sent in g and ml.
+  const [big,setBig] = useState(false)
   const [quantity,setQuantity] = useState(purchase ? amountText(purchase.quantity-purchase.received)
     : operation.action === "purchase" && operation.quantity ? amountText(operation.quantity) : "")
   const [total,setTotal] = useState("")
@@ -89,16 +91,29 @@ export default function StockDialog({data,operation,options,online,close}:{
   const {busy,error,send} = useStockSave(()=>close(true))
   const item = data.items.find(i=>i.id === id)
   const moved = action === "count" && !!item && item.onHand !== seen
-  const amount = parseAmount(quantity)
+  const own = item?.unit ?? (units.find(u=>u === unit) ?? "un"), bigger = larger[own]
+  const typing = big && bigger ? bigger : own, factor = big && bigger ? 1000 : 1
+  const amountSent = scaled(quantity,factor,3), costSent = scaled(cost,1/factor,6), minimumSent = scaled(minimum,factor,3)
+  const amount = parseAmount(amountSent)
+  const reasons:readonly string[] = kind === "waste" || kind === "spoilage" ? lossReasons[kind] : []
+  const [other,setOther] = useState(false)
+  const [asked,setAsked] = useState(false)
+  function measure(next:boolean) {
+    if (next === big) return
+    const by = next ? 1/1000 : 1000
+    setQuantity(scaled(quantity,by,6)); setMinimum(scaled(minimum,by,6)); setCost(scaled(cost,1/by,6)); setBig(next)
+  }
+  const unitChoice = bigger && ["opening","configure","purchase","receipt","movement","count"].includes(action)
+    && <ChoiceGroup compact className="max-w-[260px]" label="Digitar em" value={typing} options={[[own,own],[bigger,bigger]]} change={u=>measure(u === bigger)}/>
   const addressable = action === "opening" || action === "configure"
   const costFields = <div className={formRow}>
-    <Field numeric label={"Custo por "+(item?.unit ?? unit)+" (R$)"} value={cost} update={setCost}/>
-    <Field numeric label="Estoque mínimo" value={minimum} update={setMinimum}/>
+    <Field numeric label={"Custo por "+typing+" (R$)"} value={cost} update={setCost}/>
+    <Field numeric label={"Estoque mínimo ("+typing+")"} value={minimum} update={setMinimum}/>
   </div>
   const referenceField = <Field optional label="Nota, lote ou referência (opcional)" value={reference} update={setReference} />
-  const reasonField = <Field label="Motivo ou observação" value={reason} update={setReason}/>
+  const reasonField = <Field optional={action === "count"} label={"Motivo ou observação"+(action === "count" ? " (opcional)" : "")} value={reason} update={setReason}/>
   const amountField = <Field numeric label={(action === "count" ? "Contagem" : action === "opening" ? "Saldo inicial" :
-    action === "receipt" ? "Quantidade recebida" : "Quantidade")+" ("+(item?.unit ?? unit)+")"} value={quantity} update={setQuantity}/>
+    action === "receipt" ? "Quantidade recebida" : "Quantidade")+" ("+typing+")"} value={quantity} update={setQuantity}/>
   let body: ReactNode
   if (action === "opening") body = <>
     <SelectField label="Ingrediente da receita" value={source} onChange={e=>{
@@ -114,6 +129,7 @@ export default function StockDialog({data,operation,options,online,close}:{
         {units.map(u=><option key={u}>{u}</option>)}
       </SelectField>
     </>}
+    {unitChoice}
     <p>Saldo físico, com as reservas.</p>
     {amountField}
   </>
@@ -134,48 +150,55 @@ export default function StockDialog({data,operation,options,online,close}:{
     {amountField}
     <Field numeric label="Total da compra (R$)" value={total} update={setTotal}/>
     {referenceField}
-    {amount > 0 && parseAmount(total) > 0 && <strong>{unitPrice(parseAmount(total)/amount)}/{item?.unit}</strong>}
+    {amount > 0 && parseAmount(total) > 0 && <strong>{perUnit(parseAmount(total)/amount,own)}</strong>}
   </>
   else if (purchase) body = <>
     <p>Compra #{purchase.id} · {data.suppliers.find(s=>s.id===purchase.supplierId)?.name} · {money(purchase.total)}</p>
-    <strong>Faltam {qty(purchase.quantity-purchase.received)} {item?.unit}</strong>
+    <strong>Faltam {quantityText(purchase.quantity-purchase.received,own)}</strong>
     {action === "receipt" ? <>{amountField}{referenceField}</>
       : <><p>O saldo pendente será encerrado.</p>{reasonField}</>}
   </>
   else if (action === "movement") body = <>
-    <ChoiceGroup label="Operação" value={kind} options={operations} change={setKind}/>
-    {amountField}{reasonField}
+    <ChoiceGroup label="Operação" value={kind} options={operations} change={next=>{ setKind(next); setReason(""); setOther(false) }}/>
+    {amountField}
+    {reasons.length > 0 && <ChoiceGroup label="Motivo" error={asked && !reason && !other ? "Escolha o motivo." : undefined} value={other ? "other" : reason} options={[...reasons.map(r=>[r,r] as const),["other","Outro"]]}
+      change={next=>{ setOther(next === "other"); setReason(next === "other" ? "" : next) }}/>}
+    {(!reasons.length || other) && reasonField}
   </>
   else if (action === "count") body = <>
     <p>Inclua as unidades reservadas.</p>
     {amountField}
-    {item && quantity && Number.isFinite(amount) && <strong>Diferença {qty(amount-item.onHand)} {item.unit}</strong>}
+    {item && quantity && Number.isFinite(amount) && <strong>Diferença {quantityText(amount-item.onHand,item.unit)}</strong>}
     {moved && <div role="alert" className="grid justify-items-start gap-2">
-      <strong className="text-warning">O saldo mudou de {qty(seen)} para {qty(item.onHand)} {item.unit} depois que você abriu. Confira a contagem.</strong>
+      <strong className="text-warning">O saldo mudou de {quantityText(seen,item.unit)} para {quantityText(item.onHand,item.unit)} depois que você abriu. Confira a contagem.</strong>
       <Button type="button" onClick={()=>setSeen(item.onHand)}>Já conferi</Button>
     </div>}
     {reasonField}
   </>
   const next = item && Number.isFinite(amount) && quantity && ["movement","count","receipt"].includes(action)
     ? (action === "count" ? amount : item.onHand+(action === "receipt" || kind === "add" ? amount : -amount)) : null
-  const save = () => send({
+  async function save() {
+    if (action === "movement" && !reason.trim()) return setAsked(true)
+    await send({
         action:action === "movement" ? kind : action, seen:supplier?.version ?? purchase?.version,
         expected:action === "count" ? seen : action === "configure" && base ? {cost:base.unitCost,minimum:base.minimum} : undefined,
         id:action === "opening" ? (source ? Number(source) : undefined) : action === "supplier" ? supplier?.id : purchase?.id ?? id,
         name,contact,active,supplierId,
-        unit,minimum,cost,quantity,reference,reason,total,
-      })
+        unit,minimum:minimumSent,cost:costSent,quantity:amountSent,reference,reason,total,
+    })
+  }
   return <StockForm title={titles[action]} online={online} disabled={moved} busy={busy} error={error} danger={action==="closePurchase"} close={()=>close()} save={save}
     submit={action==="receipt" ? "Confirmar recebimento" : action==="count" ? "Ajustar à contagem" : action==="closePurchase" ? "Cancelar saldo" : "Salvar"}>
     {item && action !== "purchase" && <div>
-      <strong>{item.name} · {qty(item.onHand)} {item.unit}</strong>
-      <p>Reservado {qty(item.reserved)} · Livre {qty(availableQuantity(item))}</p>
+      <strong>{item.name} · {quantityText(item.onHand,item.unit)}</strong>
+      <p>Reservado {quantityText(item.reserved,item.unit)} · Livre {quantityText(availableQuantity(item),item.unit)}</p>
     </div>}
+    {item && unitChoice}
     {body}
     {addressable && costFields}
     {action === "configure" && reasonField}
     {next !== null && item && <div role="status">
-      <strong>Após confirmar · {qty(next)} {item.unit}</strong>
+      <strong>Após confirmar · {quantityText(next,item.unit)}</strong>
       {next < item.reserved && <p className="text-danger!">O saldo não cobre as reservas. Confira os pedidos.</p>}
     </div>}
   </StockForm>
