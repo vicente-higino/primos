@@ -5,7 +5,7 @@ import type { Access } from "../permissions"
 import SearchField from "../SearchField"
 import { CloseButton, Modal } from "../ui"
 import { HelpContext, useHelp } from "./context"
-import { findGuides, guidesAt, openGuides, type Guide, type GuideId, type Place } from "./guides"
+import { findGuides, guidesAt, guidesByView, openGuides, type Guide, type GuideId, type Place } from "./guides"
 
 type Opened = { place: string; guide?: Guide }
 
@@ -27,7 +27,7 @@ function GuideList({ label, guides, pick }: { label: string; guides: Guide[]; pi
   </section>
 }
 
-function HelpPanel({ all, start, close }: { all: Guide[]; start: Opened; close: () => void }) {
+function HelpPanel({ all, views, start, close }: { all: Guide[]; views: readonly Place[]; start: Opened; close: () => void }) {
   const [guide, setGuide] = useState(start.guide)
   const [query, setQuery] = useState("")
   const title = useRef<HTMLHeadingElement>(null)
@@ -54,7 +54,7 @@ function HelpPanel({ all, start, close }: { all: Guide[]; start: Opened; close: 
             : <p role="status" className="py-12 text-center">Nenhum guia encontrado.</p>
           : <>
             {here.length > 0 && <GuideList label="Nesta tela" guides={here} pick={setGuide} />}
-            {others.length > 0 && <GuideList label={here.length ? "Outros guias" : "Guias"} guides={others} pick={setGuide} />}
+            {guidesByView(others, views).map(group => <GuideList key={group.label} label={group.label} guides={group.guides} pick={setGuide} />)}
           </>}
       </div>
     </div>
@@ -71,7 +71,7 @@ export function HelpProvider({ views, access, account = true, children }: { view
   const value = useMemo(() => ({ all, open }), [key, open])
   return <HelpContext value={value}>
     {children}
-    {opened && <HelpPanel all={all} start={opened} close={() => setOpened(undefined)} />}
+    {opened && <HelpPanel all={all} views={views} start={opened} close={() => setOpened(undefined)} />}
   </HelpContext>
 }
 

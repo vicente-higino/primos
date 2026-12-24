@@ -35,14 +35,20 @@ test("the ? opens the guides of the screen and keeps what was typed", async ({ p
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Caixa")
   if (closed) await expect(opening).toHaveValue("123,45")
 
-  // A section with a single guide opens it at once, and one without a guide has no "?".
+  // A section with a single guide opens it at once.
   await openView(page, "Gestão", press)
   await openSection(page, "Dados", press)
   await press(page.getByRole("button", { name: "Ajuda: Salvar uma cópia dos dados" }))
   await expect(guide(page, "Salvar uma cópia dos dados")).toBeVisible()
   await page.keyboard.press("Escape")
-  await openSection(page, "Tempos", press)
-  await expect(page.getByRole("button", { name: /^Ajuda/ })).toHaveCount(0)
+  // Fixed screens and the demonstration aside, no section is left without one: here, one of Financeiro and one of Clientes.
+  for (const [view, place, title] of [["Financeiro", "A receber", "Registrar uma receita fora do caixa"], ["Clientes", "Segmentos", "Separar clientes em grupos"]]) {
+    await openView(page, view, press)
+    await press(page.getByRole("group", { name: /^Áreas d/ }).getByRole("button", { name: place, exact: true }))
+    await press(page.getByRole("button", { name: "Ajuda: " + title }))
+    await expect(guide(page, title).getByRole("listitem")).toHaveCount(4)
+    await page.keyboard.press("Escape")
+  }
 
   // Every guide from the account menu.
   await press(page.getByRole("banner").locator("[aria-controls]"))

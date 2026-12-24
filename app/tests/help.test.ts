@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 import { listFeatures, viewPaths, type View } from "../src/features.ts"
-import { findGuides, guides, guidesAt, openGuides } from "../src/help/guides.ts"
+import { findGuides, guides, guidesAt, guidesByView, openGuides } from "../src/help/guides.ts"
 import { accessFrom, permissionList, type Permission } from "../src/permissions.ts"
 
 const views = (...names: View[]) => names.map(view => ({ view, label: view }))
@@ -21,13 +21,22 @@ test("every guide belongs to a place that exists", () => {
   assert.equal(openGuides(everywhere, all, true).length, guides.length)
 })
 
+test("every section has a guide", () => {
+  const list = openGuides(everywhere, all, true)
+  // Only in the demonstration, or only the choice of a screen.
+  const without = ["screens", "ifood", "messaging"]
+  const missing = listFeatures(everywhere, all).map(f => f.id).filter(id => !without.includes(id) && !guidesAt(list, id).length)
+  assert.deepEqual(missing, [], "Write the guide of the new section in src/help/")
+})
+
 test("every button and field a guide names is on some screen", () => {
   for (const guide of guides) for (const text of [...guide.steps, guide.wrong ?? ""]) {
     const parts = text.split("**")
     assert.equal(parts.length % 2, 1, `${guide.id}: unbalanced ** in "${text}"`)
     for (const name of parts.filter((_, i) => i % 2)) for (const label of name.split(" → ")) {
       const literal = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-      assert.match(source, new RegExp(`["'\`>\\s]${literal}\\s*["'\`<{:]`), `${guide.id}: "${label}"`)
+      // Not assert.match, which would print the whole source.
+      assert.ok(new RegExp(`["'\`>\\s]${literal}\\s*["'\`<{:·]`).test(source), `${guide.id}: "${label}" is on no screen`)
     }
   }
 })
@@ -55,13 +64,20 @@ test("puts the guides of the place first", () => {
   const list = openGuides(everywhere, all, true), at = (place: string) => guidesAt(list, place).map(g => g.id)
   assert.equal(at("stock/Contagem")[0], "stock-count")
   assert.deepEqual(at("manager/Dados"), ["backup"])
-  assert.deepEqual(at("manager/Tempos"), [])
+  assert.deepEqual(at("manager/Tempos"), ["times"])
   assert.ok(at("manager").includes("add-staff") && at("manager").includes("backup"))
   assert.equal(at("stock/Compras")[0], "stock-receive")
   assert.ok(at("delivery/Para acerto").includes("settle") && at("delivery/Para acerto").includes("dispatch"))
   // What begins in the Caixa comes before what it shares with Pedidos.
   assert.equal(at("cash")[0], "open-shift")
   assert.ok(at("cash").indexOf("new-order") > at("cash").indexOf("close-shift"))
+})
+
+test("groups the other guides by screen and leaves none out", () => {
+  const list = openGuides(everywhere, all, true), groups = guidesByView(list, everywhere)
+  assert.equal(groups.flatMap(g => g.guides).length, list.length)
+  assert.equal(groups.at(-1)!.label, "Sua conta")
+  assert.ok(groups.find(g => g.label === "cash")!.guides.some(g => g.id === "close-shift"))
 })
 
 test("finds by title, other names and steps, ignoring accents", () => {

@@ -1,5 +1,6 @@
 import { listFeatures, type View } from "../features.ts"
 import type { Access, Permission } from "../permissions.ts"
+import { officeGuides } from "./office.ts"
 import { matchesAll, normalize, searchTerms } from "../search.ts"
 
 /**
@@ -239,7 +240,7 @@ const list = [
   ], wrong: "Para tirar do ar na hora, toque em **Pausar** na promoção. Sem **Publicar agora**, peça a quem publica promoções." },
 
   // Gestão
-  { id: "store-publish", title: "Mudar algo na loja online", at: ["manager/Loja online", "manager/store/status", "manager/store/identity", "manager/store/content", "manager/store/products", "manager/store/hours", "manager/store/delivery", "manager/store/sales", "manager/store/pix"],
+  { id: "store-publish", title: "Mudar algo na loja online", at: ["manager/Loja online", "manager/store/status", "manager/store/identity", "manager/store/content", "manager/store/products", "manager/store/hours", "manager/store/delivery", "manager/store/sales"],
     words: "publicar horário foto banner site", steps: [
       "Abra a parte que vai mudar, como **Horários** ou **Produtos**.",
       "Mude e toque em **Salvar no rascunho**. O cliente ainda não vê.",
@@ -291,8 +292,8 @@ const list = [
   ], wrong: "O botão não aparece nas telas fixas. Entre em uma tela geral." },
 ] as const satisfies readonly Guide[]
 
-export type GuideId = typeof list[number]["id"]
-export const guides: readonly Guide[] = list
+export type GuideId = typeof list[number]["id"] | typeof officeGuides[number]["id"]
+export const guides: readonly Guide[] = [...list, ...officeGuides]
 
 export type Place = { view: View; label: string }
 
@@ -308,6 +309,16 @@ export function guidesAt(open: readonly Guide[], place: string): Guide[] {
   const begins = (g: Guide) => Number(g.at[0].split("/")[0] === view)
   const own = open.filter(g => g.at.includes(place)).sort((a, b) => begins(b) - begins(a))
   return [...own, ...open.filter(g => !own.includes(g) && (place === view ? g.at.some(id => id.startsWith(view + "/")) : g.at.includes(view)))]
+}
+
+/** Guides by the screen where each begins, in the order of the menu. Those of the account menu come last. */
+export function guidesByView(open: readonly Guide[], views: readonly Place[]): { label: string; guides: Guide[] }[] {
+  const places = [...views, { view: "account", label: "Sua conta" }], groups = places.map(({ label }) => ({ label, guides: [] as Guide[] }))
+  for (const guide of open) {
+    const at = guide.at.map(id => places.findIndex(p => p.view === id.split("/")[0])).find(i => i >= 0)
+    if (at !== undefined) groups[at].guides.push(guide)
+  }
+  return groups.filter(g => g.guides.length)
 }
 
 /** Matches in title, other names or steps, titles first. */
