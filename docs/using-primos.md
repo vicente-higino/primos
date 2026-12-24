@@ -70,7 +70,7 @@ Use one browser profile per assignment. A manager with **Gerenciar dispositivos*
 
 | Screen | Access | Workflow |
 | --- | --- | --- |
-| **Caixa** | Cashier or manager | Use **Novo pedido → Dados → Tipo** to choose **Agora** (eaten in, the default), **Levar** or **Entrega**. Delivery orders enter the Entregas queue. Orders payable at the counter are selected for payment. The drawer owner or any manager can take payment. A dedicated Caixa also has **Pedidos**, with the queue, past days and the search. The Delivery screen has the same for delivery orders. Orders are completed on a general screen. |
+| **Caixa** | Cashier or manager | Use **Novo pedido → Dados → Tipo** to choose **Agora** (eaten in, the default), **Levar** or **Entrega**. Delivery orders enter the Entregas queue. Orders payable at the counter are selected for payment. The drawer owner or any manager can take payment. A dedicated Caixa also has **Pedidos**, with the queue, past days and the search. The Delivery screen has the same for delivery orders. The Caixa also completes counter orders there, with **Receber e finalizar** or **Finalizar pedido**. |
 | **Delivery** | Attendant, cashier or manager | Use **Nova entrega** to enter contact details, address, fee, timing and payment arrangement. Choose products and submit. Track preparation and dispatch through the courier queue. Settle payments at Caixa. |
 | **Totem de autoatendimento** | Dedicated device only | Choose **Comer aqui** or **Para levar**, customize items and tap **Confirmar pedido**. The order goes to the kitchen unpaid. Give the displayed number to Caixa for manual payment. |
 

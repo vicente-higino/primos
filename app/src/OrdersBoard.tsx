@@ -49,7 +49,7 @@ function identification(order: RestaurantOrder) {
 
 type Actions = {
   reorder: (order: RestaurantOrder) => void; access: Access; correct: Correct
-  /** Left out where orders are not completed, as on dedicated screens. */
+  /** Left out where counter orders are not completed, as on the dedicated Delivery screen. */
   finish?: (id: string) => Promise<unknown>
   /** Opens the Caixa on this order; with finish, a ready counter order is completed once paid. */
   receive?: (id: string, finish?: boolean) => void

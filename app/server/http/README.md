@@ -197,7 +197,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | PUT drafts/:id | Same access. holder (one per browser tab), increasing seq and the unfinished sale, half-typed values included | `{ state }`: saved, moved (another tab, employee or device has it), sent (an order with this id exists) or full (30 drafts). Creates no order, stock, print or station rows |
 | POST drafts/:id/open | Same access, own drafts only. holder | The sale with the linked customer and WhatsApp message as they are now; that tab takes over. 409 once sent, discarded or expired |
 | DELETE drafts/:id | Same access, own drafts only | Acknowledgment |
-| PATCH orders/:id/status | orders.create, status and revision | Updated order |
+| PATCH orders/:id/status | orders.create, including Cashier terminals (not Delivery or Kiosk), status and revision | Updated order |
 | PATCH orders/:id/stations/:station | kitchen.advance or assigned KDS, status and revision | Scoped order |
 
 ### Quantity groups

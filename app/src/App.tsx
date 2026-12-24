@@ -266,6 +266,7 @@ function Workspace() {
     setDoneMessage((finish ? "Pagamento registrado e pedido finalizado · " : "Pagamento registrado · ") + summary)
     setSelectedOrder("")
     setActiveView("orders")
+    setListing(true)
     // Back at the top of the queue, where the confirmation shows.
     window.scrollTo({ top: 0 })
   }
@@ -662,15 +663,15 @@ function Workspace() {
           : (counter || cashier) && activeView === "cash"
           ? <CashBoard correct={correct} benefits={programs?.offers || programs?.loyalty ? setRebate : undefined} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}
               finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder}
-              afterPay={!counter && afterPay?.id === selectedOrder ? afterPay : undefined} paid={returnAfterPay} />
+              afterPay={afterPay?.id === selectedOrder ? afterPay : undefined} paid={returnAfterPay} />
           : access["kitchen.view"] && activeView === "kitchen"
           ? <KitchenBoard canWaste={!terminal && (access["stock.waste"] || access["stock.manage"])} orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} canProduce={!terminal && (access["stock.produce"] || access["stock.manage"])} stockVersion={menu?.stockVersion} />
           : <OrdersBoard correct={correct} reorder={previous => void reorder(previous)} started={started}
               customers={() => { if (dispatch && !started) updateSale({ source: "Phone", orderType: "Delivery" }); setBook(true) }} key={lastCreated} access={access}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
-              receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : counter ? id => { setSelectedOrder(id); setListing(false) } : (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setActiveView("cash") }}
+              receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setListing(false); setActiveView("cash") }}
               openDelivery={counter ? undefined : () => { setListing(false); setActiveView("delivery") }}
-              create={startSale} finish={terminal ? undefined : advanceOrder} />}</Fragment>
+              create={startSale} finish={dispatch ? undefined : advanceOrder} />}</Fragment>
       </Page>}
       <PageFooter version={version}>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
         && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>

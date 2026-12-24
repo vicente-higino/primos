@@ -363,3 +363,48 @@ test("A dedicated Delivery screen shows only delivery orders in Pedidos", async 
   await expect(desk.getByText(refusal)).toHaveCount(0)
   await desk.context().close()
 })
+
+test("A dedicated Caixa completes ready counter orders from Pedidos", async ({ page, browser, hasTouch }, info) => {
+  const headers = await signIn(page), burger = await product(page, headers, "X-duplo")
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const read = async (id: string) => (await (await page.request.get("/api/orders", { headers })).json() as RestaurantOrder[]).find(o => o.id === id)!
+  async function ready(name: string) {
+    const answer = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), menuVersion: await menuVersion(page, headers),
+      customer: name + " " + info.project.name, source: "Counter", orderType: "Pickup", total: burger.base,
+      lines: [{ id: randomUUID(), productId: burger.id, name: burger.name, quantity: 1, stations: ["Grill"], changes: {}, notes: "" }] } })
+    expect(answer.status()).toBe(201)
+    const order = await answer.json() as RestaurantOrder
+    for (const { station } of [...order.stationTasks].sort((a, b) => Number(a.station === "Packing") - Number(b.station === "Packing"))) for (const status of ["preparing", "ready"])
+      expect((await page.request.patch(`/api/orders/${order.id}/stations/${station}`, { headers, data: { status, revision: 0 } })).status()).toBe(200)
+    return order
+  }
+  const first = await ready("Receber"), second = await ready("Pago")
+  const desk = await dedicated(page, browser, info, tap, "Cashier"), dialog = desk.getByRole("dialog")
+  const row = (order: RestaurantOrder) => desk.getByRole("article").filter({ has: desk.getByRole("heading", { name: new RegExp("^#" + order.number + "\\b") }) })
+
+  await tap(button(desk, "Pedidos"))
+  await tap(button(row(first), "Receber e finalizar"))
+  await tap(button(dialog, "Pix"))
+  await tap(button(dialog, /^Registrar Pix e finalizar · R\$/))
+  await expect(desk.getByText("Pagamento registrado e pedido finalizado · #" + first.number)).toBeVisible()
+  await expect(desk.getByRole("heading", { name: "Pedidos", exact: true })).toBeVisible()
+  await expect(row(first)).toHaveCount(0)
+  expect(await read(first.id)).toMatchObject({ status: "completed", paid: true })
+
+  // Paid in the Caixa itself, the order stays in Pedidos until it is handed over.
+  await tap(button(desk, "Caixa"))
+  await desk.getByLabel("Buscar por número ou nome").fill(second.number)
+  await tap(desk.getByRole("button", { name: new RegExp("#" + second.number) }))
+  await tap(button(dialog, "Pix"))
+  await tap(button(dialog, /^Registrar Pix · R\$/))
+  await expect.poll(async () => (await read(second.id)).paid).toBe(true)
+  await tap(button(desk, "Pedidos"))
+  const finish = button(row(second), "Finalizar pedido")
+  expect((await finish.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await desk.screenshot({ path: info.outputPath("finish.png"), animations: "disabled" })
+  await tap(finish)
+  await expect(row(second)).toHaveCount(0)
+  expect((await read(second.id)).status).toBe("completed")
+  await expect(desk.getByText(refusal)).toHaveCount(0)
+  await desk.context().close()
+})

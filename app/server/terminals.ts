@@ -30,6 +30,8 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   // Delivery also receives payments; the /api/cash route refuses opening, closing and corrections there.
   if (terminal === "Delivery") return (method === "POST" && (path === "/api/delivery" || path === "/api/cash"))
     || (method === "GET" && (path === "/api/delivery/logins" || /^\/api\/credit\/\d+\/available$/.test(path)))
+  // Handing over a paid counter order. changeOrder refuses any other step here, and deliveries.
+  if (method === "PATCH" && /^\/api\/orders\/[^/]+\/status$/.test(path)) return true
   return (method === "GET" && (path === "/api/cash/history" || /^\/api\/credit(\/\d+(\/available)?)?$/.test(path) || /^\/api\/cash\/receipts\/\d+\/items$/.test(path)))
     || (method === "POST" && (path === "/api/cash" || path === "/api/courtesies" || path === "/api/crm/orders")) || (method === "GET" && /^\/api\/crm\/orders\/[^/]+$/.test(path))
 }
