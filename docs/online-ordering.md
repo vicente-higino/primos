@@ -15,6 +15,8 @@ Other guides: [branding](storefront-branding.md), [security and privacy](storefr
 
 Each part saves to a draft. Customers see a change only after **Publicar**. **Voltar a esta** publishes an earlier version again.
 
+**Publicar → Programar** keeps the draft as it is and publishes it at the chosen time. Later changes stay in the draft. If the computer is off at that time, it publishes when Primos starts. Publishing something else first, or going back to a version, cancels it, and so does restoring a copy. If the store is open and could not open with what was scheduled, nothing changes and **Situação** says why.
+
 Prices are the menu's. For a price only for the store, edit **Loja online** in the product's channel prices in Cardápio.
 
 ## Answering orders

@@ -2493,6 +2493,13 @@ model StoreState {
   /// Automatic acceptance waits until this time.
   manualUntil  DateTime? @db.Timestamptz(3)
   revision     Int       @default(0)
+  /// Configuration to publish at `dueAt`, as it was when scheduled.
+  due          Json?
+  dueAt        DateTime? @db.Timestamptz(3)
+  dueNote      String    @default("")
+  dueActor     String    @default("")
+  /// Why the last scheduled publication did not happen.
+  dueProblem   String    @default("")
 }
 
 /// A published configuration. Never changed.

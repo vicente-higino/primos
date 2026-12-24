@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
-import type { Prisma, StoreState } from "../../generated/prisma/client.ts"
+import { isDeepStrictEqual } from "node:util"
+import { Prisma, type StoreState } from "../../generated/prisma/client.ts"
 import type { Permission } from "../../src/permissions.ts"
 import { defaultConfig, missingToOpen, type Pause, type Published, type StoreConfig, type Switches } from "../../src/store/config.ts"
 import { deliveryPlan } from "../areas.ts"
@@ -95,11 +96,53 @@ export async function publish(who: By, draftVersion: number, note: string) {
   })
   live = undefined
 }
-async function put(tx: Tx, who: By, config: StoreConfig, note: string) {
+const nothingDue = { due: Prisma.DbNull, dueAt: null, dueNote: "", dueActor: "", dueProblem: "" }
+/** Whatever was scheduled is given up: it was made from an older store, and would bring it back. */
+async function put(tx: Tx, who: By, config: StoreConfig, note: string, draft: StoreConfig = config) {
   const last = (await tx.storeVersion.aggregate({ _max: { version: true } }))._max.version ?? 0, version = last + 1
   await tx.storeVersion.create({ data: { version, config: config as unknown as Prisma.InputJsonValue, note: note.trim(), actor: who.actor } })
-  await tx.storeState.update({ where: { id: 1 }, data: { published: version, draft: config as unknown as Prisma.InputJsonValue, draftVersion: { increment: 1 } } })
+  await tx.storeState.update({ where: { id: 1 }, data: { ...nothingDue, published: version, draft: draft as unknown as Prisma.InputJsonValue, draftVersion: { increment: 1 } } })
   await record(tx, who, "Loja online publicada", "Versão " + version, note)
+}
+/** Keeps the draft as it is now, to publish at that time. Changes made afterwards stay in the draft. */
+export async function schedule(who: By, draftVersion: number, note: string, at: Date) {
+  return db.$transaction(async tx => {
+    const state = await lockStore(tx)
+    check(state.draftVersion === draftVersion, "Outra tela alterou o rascunho. Confira a prévia de novo.")
+    check(+at > Date.now() && +at < Date.now() + 366 * 86_400_000, "Escolha um horário futuro, em até um ano.")
+    const config = await draftOf(state, tx)
+    if (state.accepting) { const [problem] = await openProblems(config, tx); check(!problem, problem ?? "") }
+    await tx.storeState.update({ where: { id: 1 }, data: { due: config as unknown as Prisma.InputJsonValue, dueAt: at, dueNote: note.trim(), dueActor: who.actor, dueProblem: "" } })
+    await record(tx, who, "Loja online · publicação programada", at.toISOString(), note)
+  })
+}
+export async function unschedule(who: By) {
+  return db.$transaction(async tx => {
+    const state = await lockStore(tx)
+    check(state.dueAt || state.dueProblem, "Não há publicação programada. Atualize a tela.")
+    await tx.storeState.update({ where: { id: 1 }, data: nothingDue })
+    if (state.dueAt) await record(tx, who, "Loja online · programação cancelada", state.dueAt.toISOString())
+  })
+}
+/** Publishes what was scheduled, also when the computer was off at that time. What it can no longer open with is given up, with the reason. */
+export async function publishDue(now = new Date()) {
+  if (!await db.storeState.count({ where: { dueAt: { lte: now } } })) return false
+  await db.$transaction(async tx => {
+    const state = await lockStore(tx)
+    if (!state.dueAt || state.dueAt > now) return
+    const who = { actor: state.dueActor, deviceId: "loja-online" }, config = complete(state.due)
+    const [problem] = state.accepting ? await openProblems(config, tx) : []
+    if (problem) {
+      await tx.storeState.update({ where: { id: 1 }, data: { ...nothingDue, dueProblem: problem } })
+      await record(tx, who, "Loja online · programação não publicada", state.dueAt.toISOString(), problem)
+      return
+    }
+    // A draft someone kept working on is not lost. One without changes of its own follows the store.
+    const draft = await draftOf(state, tx), before = await publishedConfig(state, tx)
+    await put(tx, who, config, state.dueNote, before && isDeepStrictEqual(draft, before.config) ? config : draft)
+  })
+  live = undefined
+  return true
 }
 /** Publishes an earlier version again. The draft in progress is replaced by it. */
 export async function rollback(who: By, version: number, draftVersion: number) {

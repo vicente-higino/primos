@@ -86,6 +86,9 @@ DO $$ BEGIN
   IF to_regclass('public."StoreEmailCode"') IS NOT NULL THEN DELETE FROM public."StoreEmailCode"; END IF;
   IF to_regclass('public."TableVisit"') IS NOT NULL THEN UPDATE public."TableVisit" SET "closedAt" = now() WHERE "closedAt" IS NULL; END IF;
   IF to_regclass('public."StoreState"') IS NOT NULL THEN UPDATE public."StoreState" SET accepting = false, pause = NULL, "pausedUntil" = NULL, revision = revision + 1; END IF;
+  -- Publications scheduled in the copy belong to another day. Older copies have no such column.
+  IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'StoreState' AND column_name = 'dueAt') THEN
+    UPDATE public."StoreState" SET due = NULL, "dueAt" = NULL, "dueProblem" = ''; END IF;
   -- Requests waiting in the copy were answered, or given up, long ago.
   IF to_regclass('public."OnlineOrder"') IS NOT NULL THEN
     UPDATE public."OnlineOrder" SET state = 'expired', issue = NULL, message = 'O restaurante não respondeu a tempo.', "decidedAt" = now() WHERE state = 'submitted'; END IF;

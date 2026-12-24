@@ -4,7 +4,7 @@ import { ordersChanged } from "../live.ts"
 import { defaultConfig } from "../../src/store/config.ts"
 import { clearCodes } from "./emailCodes.ts"
 import { forgetOld } from "./personal.ts"
-import { liveConfig } from "./state.ts"
+import { liveConfig, publishDue } from "./state.ts"
 import { startStoreDoor } from "./door.ts"
 import { expireDue, machine } from "./orders.ts"
 
@@ -29,7 +29,7 @@ async function forget(now: Date) {
 }
 export async function storeStep(now = new Date()) {
   await forget(now)
-  const results = [await expireDue(now), await releaseBooked(now), await resume(now)]
+  const results = [await publishDue(now), await expireDue(now), await releaseBooked(now), await resume(now)]
   return results.some(Boolean)
 }
 let timer: NodeJS.Timeout | undefined, busy = false

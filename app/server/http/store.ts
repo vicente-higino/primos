@@ -13,7 +13,7 @@ import { archiveLink, linkList, saveLink, storePath } from "../store/links.ts"
 import { accept, annotate, extend, reject } from "../store/orders.ts"
 import { chargeLater } from "../store/pix.ts"
 import { feedback, indicators, reviewFeedback } from "../store/reports.ts"
-import { discardDraft, publish, rollback, saveDraft, sections, setExtra, setManual, setOpen, setPause } from "../store/state.ts"
+import { discardDraft, publish, rollback, saveDraft, schedule, sections, setExtra, setManual, setOpen, setPause, unschedule } from "../store/state.ts"
 import { answerCall, archiveTable, closeTable, openTable, saveTable, tableList } from "../store/tables.ts"
 import { counting, refuseWhileCounting } from "../cash.ts"
 import { key, method } from "./common.ts"
@@ -88,6 +88,8 @@ export function registerStore(app: Api) {
     return c.json(await admin())
   })
   app.post("/api/online/store/publish", async c => { const by = who(c, "store.publish"), input = await body(c, z.strictObject({ draftVersion: version, note: text(120) })); await publish(by, input.draftVersion, input.note); return changed(c, await admin()) })
+  app.post("/api/online/store/schedule", async c => { const by = who(c, "store.publish"), input = await body(c, z.strictObject({ draftVersion: version, note: text(120), at: z.iso.datetime() })); await schedule(by, input.draftVersion, input.note, new Date(input.at)); return changed(c, await admin()) })
+  app.post("/api/online/store/unschedule", async c => { const by = who(c, "store.publish"); await body(c, z.strictObject({})); await unschedule(by); return changed(c, await admin()) })
   app.post("/api/online/store/rollback", async c => { const by = who(c, "store.publish"), input = await body(c, z.strictObject({ version: key, draftVersion: version })); await rollback(by, input.version, input.draftVersion); return changed(c, await admin()) })
   app.post("/api/online/store/discard", async c => { const by = who(c, "store.publish"), input = await body(c, z.strictObject({ draftVersion: version })); await discardDraft(by, input.draftVersion); return c.json(await admin()) })
   app.post("/api/online/store/open", async c => { const by = who(c, "store.publish"), { accepting } = await body(c, z.strictObject({ accepting: z.boolean() })); await setOpen(by, accepting); return changed(c, await admin()) })

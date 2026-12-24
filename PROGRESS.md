@@ -18,6 +18,10 @@ The restaurant still runs the source copy over plain HTTP.
 
 Built 2026-12-24 (owner request). A dedicated KDS has **Produção**. Nobody is signed in there, so each batch asks for the cook's user and PIN and is recorded in their name. The user stays filled in for the next batch, the PIN never. Cooks need to set a PIN once, on a general screen. No migration. Checked with `screen-production` and `live:screen-production`, with mouse and emulated touch. Not tried on a physical tablet.
 
+## Scheduled publication of the store, unreleased
+
+Built 2026-12-24 (owner request). **Loja online → Situação → Publicar** can publish at a set time. Only one publication waits at a time, and publishing anything else cancels it. Migration `202612240021_store_due` only adds columns. Checked with `store-schedule` and `store:staff`, with mouse and emulated touch.
+
 ## QR code of the store on slips, unreleased
 
 Built 2026-12-24 (owner request). **Loja online → Links e QR** can end payment receipts, packing slips or both with a QR code of the store, opening the home page or a named link that counts visits. Off by default, and never on iFood orders. Migration `202612240020_slip_qr` adds one empty column. The images for network and Windows printers were read back by a decoder, and `store-slips` covers when a slip gets one. Not checked: any physical printer. Computers with the print agent need its installer run again to print the code.
@@ -204,7 +208,7 @@ Built 2026-12-23 (owner request). Guides: [use](docs/online-ordering.md), [brand
 - [ ] 19 Limits and extra minutes work. Capacity per station waits for reliable preparation times
 - [ ] 21 **Pix agora** (owner request, 2026-12-23): Pix to the restaurant's key, confirmed by the Caixa, and the kitchen waits for it. Off until a key is published. One more migration. No provider, so nothing is confirmed automatically
 - [x] 31 QR codes on thermal receipts (2026-12-24, unreleased)
-- [ ] 34 Notices and banners have dates. The rest is published by hand, not at a set time
+- [x] 34 Notices and banners have dates, and a publication can be scheduled (2026-12-24, unreleased)
 - [ ] 35, 36 Preparation time stays in Tempos, and links show sales and discounts but not contribution
 
 **Checked** (fictional data, 2026-12-23): 162 unit tests; every integration suite except the paid `whatsapp-eval`; 128 fixture browser tests; every live spec with desktop mouse and emulated touch; the store's own browser tests at seven sizes, by keyboard, offline and on a slow connection; the simulated shift; the 13 browser scripts; and the Windows package and recovery suites. An independent review reported 15 defects by reading the code, among them one visitor able to use up everyone's limit, slips for past bookings after a restore, and an order sent with a total not seen. All are fixed; most have a test. `installer.ps1` and `updates.ps1` need an administrator and were not run. Nothing was checked on physical phones, printers, a real domain or restaurant data.
