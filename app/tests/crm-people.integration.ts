@@ -84,7 +84,7 @@ test("customers: identity, addresses, joining, history, segments, consent and re
       await run("settings", { version: 0 + (await db.crmSettings.findUniqueOrThrow({ where: { id: 1 } })).version, ...config })
       const a = await person("Dora Principal", { preferences: [{ kind: "favorite", text: "X-Tudo" }], phones: [{ phone: "21955550001", label: "" }] }), b = await person("Dora Repetida", { addresses: [home(7)], email: "dora@exemplo.com" })
       const oldOrder = await finish({ customerId: b, items: [[0, 2]] })
-      await finish({ customerId: a })
+      const ownOrder = await finish({ customerId: a, items: [[0, 2]] })
       for (const id of [a, b]) assert.equal((await call("POST", "credit", boss, { customerId: id, action: "terms", limit: "500", dueDays: 30 })).status, 200)
       const owed = await sold({ customerId: b })
       await settle(owed, "fiado")
@@ -110,8 +110,9 @@ test("customers: identity, addresses, joining, history, segments, consent and re
       assert.equal((await search({ search: "dora" })).total, 1)
       assert.equal((await call("GET", `crm/merge?target=${kept}&source=${gone}`, boss)).status, 404)
       // Old records of the joined profile still settle on the one that stayed.
-      const half = (oldOrder.total / 2).toFixed(2), beforeRefund = now.loyalty.points.available
-      assert.equal((await correct(oldOrder.id, { action: "refund", amount: half })).status, 200)
+      // Either profile may win the race above, so the order refunded is the one of whoever lost it.
+      const lost = gone === b ? oldOrder : ownOrder, half = (lost.total / 2).toFixed(2), beforeRefund = now.loyalty.points.available
+      assert.equal((await correct(lost.id, { action: "refund", amount: half })).status, 200)
       const refunded = await profile(kept)
       assert.ok(refunded.loyalty.points.available < beforeRefund)
       const receipt = await db.payment.findFirstOrThrow({ where: { orderId: owed.id } }), shift = await x.shift()

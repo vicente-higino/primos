@@ -77,6 +77,7 @@ test("save, download, import and restore a copy, then sign in again", async ({ p
 })
 
 test("import only the menu of a copy and stay signed in", async ({ page, hasTouch }, info) => {
+  test.setTimeout(90_000)
   const headers = await signIn(page)
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
   const button = (name: string | RegExp, scope: Locator = page.locator("body")) =>
@@ -104,7 +105,8 @@ test("import only the menu of a copy and stay signed in", async ({ page, hasTouc
   const dialog = page.getByRole("dialog")
   await tap(button("Escolher partes", dialog))
   const parts = dialog.getByRole("group", { name: "Partes da cópia" })
-  await expect(button(/^Cardápio/, parts)).toBeEnabled({ timeout: 15_000 })
+  // Reading the copy starts PostgreSQL's own programs, which are slow while other tests use the computer.
+  await expect(button(/^Cardápio/, parts)).toBeEnabled({ timeout: 45_000 })
   await expect(button(/^Cardápio\s*\d+ agora · \d+ na cópia$/, parts)).toBeVisible()
   await expect(button(/^Clientes/, parts)).toBeDisabled()
   await expect(button("Importar", dialog)).toBeDisabled()
