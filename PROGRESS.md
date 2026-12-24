@@ -14,6 +14,10 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Search, descriptions and select-all in the role editor, unreleased
+
+Built 2026-12-24 (owner request). **Gestão → Funções → Editar** has **Buscar permissão**, which matches names, descriptions and groups without accents. Each group and each permission shows a short description, and each group has **Marcar tudo** and **Desmarcar tudo**. During a search those buttons change only the permissions found. Sensitive permissions still need the confirmation before saving.
+
 ## Pedidos and customer history on dedicated screens, unreleased
 
 Fixed 2026-12-24 (owner report). On a dedicated Caixa or Delivery screen, **Buscar cliente** showed "Esta tela ou função não permite esta operação." and never loaded **Pedidos anteriores**, and the shortcuts to repeat an order never appeared. The list of routes for dedicated screens was missing this one. A phone order repeated on the Caixa now becomes a counter order, the only kind that screen takes. Both screens also have **Pedidos** (owner request), with the queue, **Histórico** and the search; the Delivery screen sees only delivery orders, and the Totem none. The Caixa completes ready counter orders from there with **Receber e finalizar** and **Finalizar pedido** (owner decision, 2026-12-24); the Delivery screen does not. Staff screens and slips now call the order types **Agora** and **Levar** (owner request). The online store, messages to customers and Financeiro account names keep **Retirada** and **Consumo no local**.

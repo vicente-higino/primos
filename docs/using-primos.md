@@ -28,7 +28,7 @@ Managers define roles in **Gestão → Funções** ([details below](#manager-def
 
 ### Manager-defined roles
 
-**Funções** lists every role with its permission and account counts. Accounts with **Gerenciar equipe e funções** can create, duplicate, edit, archive and delete roles. Permissions come from a fixed catalog grouped as Pedidos, Cozinha, Entregas, Caixa, Cardápio e estoque and Gestão. Each permission has a server-side check. Changes apply to every account with that role on its next action, without signing it out.
+**Funções** lists every role with its permission and account counts. Accounts with **Gerenciar equipe e funções** can create, duplicate, edit, archive and delete roles. Permissions come from a fixed catalog grouped as Pedidos, Cozinha, Entregas, Clientes e promoções, Loja online, Caixa, Cardápio e estoque, Financeiro and Gestão. Each group and permission has a short description, and **Buscar permissão** finds them by name, description or group. **Marcar tudo** marks a whole group, or only what a search found. Each permission has a server-side check. Changes apply to every account with that role on its next action, without signing it out.
 
 - **Gerente** is fixed. It always holds every permission and is the recovery role, together with `npm run staff`.
 - At least one active account must be able to manage the team. Nobody can edit their own account or the role they use.
