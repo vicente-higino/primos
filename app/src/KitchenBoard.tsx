@@ -2,6 +2,7 @@ import { useLive } from "./live"
 import { useState } from "react"
 import type { RestaurantOrder, Station } from "./domain"
 import KitchenIngredients from "./KitchenIngredients"
+import { ProductionButton } from "./ProduceForm"
 import { pinnedFor, useIngredientList } from "./queuePicks"
 import { kitchenQueue } from "./kitchen"
 import { Ticket } from "./KitchenDisplay"
@@ -10,13 +11,15 @@ import { deadlineCounts } from "./ticketLabels"
 import { useStations } from "./useStations"
 import { Empty, FilterButton, FilterGroup, PageHeading, Summary } from "./ui"
 
-export default function KitchenBoard({ orders, canAdvance, canMark = false, stockVersion }: {
+export default function KitchenBoard({ orders, canAdvance, canMark = false, canProduce = false, stockVersion }: {
   orders: RestaurantOrder[]  /** Reloads the ingredient list when availability or summary picks change on any screen. */
   stockVersion?: number
   /** Without kitchen.advance the board is read-only. */
   canAdvance: boolean
   /** ingredients.availability: mark ingredients Esgotado from the kitchen. */
   canMark?: boolean
+  /** stock.produce: record batches of what is made here. */
+  canProduce?: boolean
 }) {
   const { stations, stationName } = useStations()
   const { online, clock } = useLive()
@@ -42,6 +45,7 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, stoc
   return <>
     <PageHeading title="Cozinha">
       {peak > 1 && busiest.length < stations.length && <strong>Maior carga disponível · {busiest.map(item => stationName(item.name)).join(", ")} ({peak})</strong>}
+      {canProduce && <ProductionButton online={online} />}
       <SoundButton sound={sound} />
     </PageHeading>
     <FilterGroup label="Filtrar por estação" className="max-[540px]:grid max-[540px]:grid-cols-2">

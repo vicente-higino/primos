@@ -3,7 +3,7 @@ import { ingredientKey, units, type Inventory, type MovementKind, type Unit } fr
 import { db } from "./db.ts"
 import { systemOperator, today } from "./financial/common.ts"
 import { closeLine, receiveGoods } from "./financial/purchasing.ts"
-import { produce, setRecipe, undoProduction } from "./production.ts"
+import { setRecipe, undoProduction } from "./production.ts"
 import { bumpStock, InventoryError, lockStock, move, openingReservations } from "./stock.ts"
 
 export { InventoryError }
@@ -155,7 +155,6 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
       await setRecipe(tx,audit,id(body.id),body.yield === null ? null : decimal(body.yield),parts.map(p => ({id:id(p.id),quantity:decimal(p.quantity)})))
       return
     }
-    if (action === "produce") return produce(tx,audit,id(body.id),decimal(body.batches),decimal(body.quantity))
     if (action === "undoProduction") return undoProduction(tx,audit,id(body.id),text(body.reason))
     const item = await tx.ingredient.findUnique({where:{id:id(body.id)}})
     check(item?.tracked,"Ingrediente não encontrado.")

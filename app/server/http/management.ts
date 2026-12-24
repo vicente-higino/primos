@@ -4,6 +4,7 @@ import { permissionList } from "../../src/permissions.ts"
 import { db } from "../db.ts"
 import { changeInventory, inventory } from "../inventory.ts"
 import { stockForecast } from "../forecast.ts"
+import { productionBoard, recordProduction } from "../production.ts"
 import { coverageChoices } from "../../src/forecast.ts"
 import { ordersChanged } from "../live.ts"
 import { manage, managerData } from "../manager.ts"
@@ -77,10 +78,11 @@ const stock = z.discriminatedUnion("action", [
   z.object({ action: z.literal("closePurchase"), version, id: key, reason: z.string() }),
   // What one batch of an ingredient made here takes and yields. A null yield removes the recipe.
   z.object({ action: z.literal("recipe"), version, id: key, yield: quantity.nullable(), parts: z.array(z.object({ id: key, quantity })).max(40) }),
-  z.object({ action: z.literal("produce"), version, id: key, batches: quantity, quantity }),
   z.object({ action: z.literal("undoProduction"), version, id: key, reason: z.string() }),
   z.object({ action: z.enum(["count", "waste", "spoilage", "add", "remove"]), version, id: key, quantity, reason: z.string() }),
 ])
+const batch = z.object({ requestId: z.uuid(), id: key, batches: quantity, quantity,
+  recipe: z.object({ yield: z.number(), parts: z.array(z.object({ id: key, quantity: z.number() })).max(40) }) })
 
 const sections = ["payments.manage", "payments.reconcile", "credit.view", "credit.manage", "printers.manage", "settings.manage", "data.manage", "reports.view", "staff.manage", "devices.manage", "stations.manage", "audit.view"] as const
 
@@ -144,6 +146,17 @@ export function registerManagement(app: Api, demo: boolean) {
   app.get("/api/inventory/forecast", async c => {
     operator(c, "stock.manage", true)
     return c.json(await stockForecast())
+  })
+  // Cooks record what they make. Quantities only: costs and every other change stay with stock.manage.
+  app.get("/api/production", async c => {
+    operator(c, ["stock.produce", "stock.manage"], true)
+    return c.json(await productionBoard())
+  })
+  app.post("/api/production", async c => {
+    const { actor, deviceId } = operator(c, ["stock.produce", "stock.manage"], true)
+    await recordProduction(parse(batch, await readJson(c), "Confira as quantidades.", 409), { actor, deviceId })
+    ordersChanged()
+    return c.json({ ok: true })
   })
   app.post("/api/inventory", async c => {
     const { actor, deviceId } = operator(c, "stock.manage", true)

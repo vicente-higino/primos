@@ -2,12 +2,15 @@ import type { CatalogIngredient, MenuItem, Portion, Option } from "./catalog.ts"
 import type { OrderLine } from "./domain.ts"
 import { cheapestOption, halfKeys, prepare, type Choices } from "./recipes.ts"
 import { normalize } from "./search.ts"
+import { money } from "./ticketLabels.ts"
 
 export const units = ["un", "g", "ml", "porção"] as const
 export type Unit = typeof units[number]
 
 /** Cost per unit: always cents, with up to six decimals for grams and millilitres. */
 export const unitPrice = (value: number) => "R$ " + value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 6 })
+/** Units and portions in cents; a gram or millilitre costs too little for that. */
+export const priceOf = (value: number, unit: string) => unit === "g" || unit === "ml" ? unitPrice(Math.round(value * 1e6) / 1e6) : money(value)
 export type StockItem = {
   id: number; name: string; key: string; unit: Unit; version: number
   onHand: number; reserved: number; minimum: number; unitCost: number
@@ -17,6 +20,9 @@ export type StockItem = {
   recipe?: Recipe | null
 }
 export type Recipe = { yield: number; parts: { id: number; quantity: number }[] }
+/** What whoever records batches sees: quantities, never costs. */
+export type ProductionItem = Pick<StockItem, "id" | "name" | "unit" | "onHand"> & { yield: number; parts: (Pick<StockItem, "id" | "name" | "unit" | "onHand"> & { quantity: number })[] }
+export type ProductionBoard = { items: ProductionItem[]; latest: { id: number; name: string; unit: Unit; quantity: number; actor: string; createdAt: string; undone: boolean }[] }
 export type Production = {
   id: number; ingredientId: number; batches: number; expected: number; quantity: number; cost: number; actor: string; createdAt: string
   undone: { at: string; actor: string; reason: string } | null

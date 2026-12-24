@@ -1,17 +1,21 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { audit, isolated } from "./operations.ts"
 import { finance, today } from "./financial-tools.ts"
 import { db } from "../server/db.ts"
 import { stockForecast } from "../server/forecast.ts"
 import { changeInventory, inventory } from "../server/inventory.ts"
+import { recordProduction } from "../server/production.ts"
 import { currentMenu, mergeIngredient, setIngredientHidden } from "../server/menu.ts"
 import type { CmvReport } from "../src/financial/reports.ts"
 import { costToday } from "../src/stock.ts"
 
 test("ingredients made in the restaurant: recipes, batches, costs, reports and undoing", { skip: !isolated }, async t => {
-  const f = await finance(), { get, result, call, boss } = f
+  const f = await finance(), { get, result, call } = f
   const stock = async (body: Record<string, unknown>) => changeInventory({ version: (await inventory()).version, ...body }, audit)
+  const recipeOf = async (id: number) => (await inventory()).items.find(i => i.id === id)?.recipe ?? { yield: 1, parts: [] }
+  const produce = async (id: number, batches: string, quantity: string) => recordProduction({ requestId: randomUUID(), id, batches, quantity, recipe: await recipeOf(id) }, audit)
   const row = (name: string) => db.ingredient.findFirstOrThrow({ where: { name } })
   const state = async (name: string) => { const r = await row(name); return [r.onHand.toNumber(), r.unitCost.toNumber()] }
   const open = async (name: string, unit: string, quantity: string, cost: string) => { await stock({ action: "opening", name, unit, quantity, minimum: "0", cost }); return (await row(name)).id }
@@ -38,14 +42,28 @@ test("ingredients made in the restaurant: recipes, batches, costs, reports and u
       assert.ok(Math.abs(costToday(items.find(i => i.id === discId)!, items).cost - 2.7) < 1e-9)
     })
 
+    const cook = await f.employee("cozinheiro", ["kitchen.view", "kitchen.advance", "stock.produce"])
+    await t.test("cooks record batches and see no costs or other stock actions", async () => {
+      const board = await call("GET", "production", cook)
+      assert.equal(board.status, 200)
+      assert.ok(JSON.stringify(board.data).includes("Farinha") && !/cost|custo|value/i.test(JSON.stringify(board.data)))
+      assert.equal((await call("GET", "inventory", cook)).status, 403)
+      assert.equal((await call("POST", "inventory", cook, { action: "undoProduction", version: 1, id: 1, reason: "x" })).status, 403)
+      const helper = await f.employee("ajudante", ["kitchen.view", "kitchen.advance"])
+      assert.equal((await call("GET", "production", helper)).status, 403)
+      assert.equal((await call("POST", "production", helper, {})).status, 403)
+      const granted = await db.role.findMany({ where: { permissions: { has: "stock.produce" } }, orderBy: { id: "asc" } })
+      assert.deepEqual(granted.map(r => r.name).slice(0, 2), ["Gerente", "Cozinha"])
+    })
+
     const before = await cmv(), expenses = (await result()).totals
     await t.test("a batch takes its ingredients and gives its whole cost to what came out", async () => {
-      await stock({ action: "produce", id: dough, batches: "1", quantity: "16000" })
+      await produce(dough, "1", "16000")
       assert.deepEqual(await state("Farinha"), [20000, 0.005])
       assert.deepEqual(await state("Fermento"), [400, 0.04])
       assert.deepEqual(await state("Massa"), [16000, 0.003375])
       // Two discs lost: 18 share R$ 54,00, averaged with 10 at R$ 2,00.
-      await stock({ action: "produce", id: discId, batches: "1", quantity: "18" })
+      await produce(discId, "1", "18")
       assert.deepEqual(await state("Massa"), [0, 0.003375])
       assert.deepEqual(await state(disc), [28, 2.642857])
       const [last] = (await inventory()).productions
@@ -54,12 +72,17 @@ test("ingredients made in the restaurant: recipes, batches, costs, reports and u
 
     await t.test("a short balance, a repeated request and missing recipes record nothing", async () => {
       const count = await db.stockMovement.count()
-      await assert.rejects(stock({ action: "produce", id: dough, batches: "3", quantity: "48000" }), /Farinha \(precisa de 30\.000 g, há 20\.000\)/)
-      await assert.rejects(stock({ action: "produce", id: flour, batches: "1", quantity: "1" }), /Cadastre a receita/)
+      await assert.rejects(produce(dough, "3", "48000"), /Farinha \(precisa de 30\.000 g, há 20\.000\)/)
+      await assert.rejects(produce(flour, "1", "1"), /receita mudou/)
       assert.equal(await db.stockMovement.count(), count)
-      const body = { action: "produce", version: (await inventory()).version, id: dough, batches: "0,5", quantity: "8000" }
-      const twice = await Promise.all([1, 2].map(() => call("POST", "inventory", boss, body)))
-      assert.deepEqual(twice.map(r => r.status).sort(), [200, 409])
+      const recipe = await recipeOf(dough)
+      await assert.rejects(recordProduction({ requestId: randomUUID(), id: dough, batches: "1", quantity: "1", recipe: { ...recipe, yield: 15999 } }, audit), /receita mudou/)
+      // Sent by a cook, twice at once, after an order moved the stock: one batch.
+      const body = { requestId: randomUUID(), id: dough, batches: "0,5", quantity: "8000", recipe }
+      const twice = await Promise.all([1, 2].map(() => call("POST", "production", cook, body)))
+      assert.deepEqual(twice.map(r => r.status), [200, 200])
+      assert.equal((await call("POST", "production", cook, { ...body, quantity: "1" })).status, 409)
+      assert.equal((await inventory()).productions[0].actor, "cozinheiro")
       assert.deepEqual(await state("Farinha"), [15000, 0.005])
     })
 

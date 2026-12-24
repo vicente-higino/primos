@@ -3,15 +3,14 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { request } from "./api"
 import { quantityText } from "./forecast"
-import { costToday, unitPrice, type Inventory, type Production, type StockItem } from "./stock"
+import { costToday, priceOf, type Inventory, type Production, type StockItem } from "./stock"
+import ProduceForm from "./ProduceForm"
 import { amountText, Field, parseAmount, StockForm, type Operation } from "./StockDialog"
-import { card, formRow, ledgerLine, metrics, summaryClass } from "./styles"
+import { card, metrics, summaryClass } from "./styles"
 import { money } from "./ticketLabels"
 import { Empty, PlainInput, PlainSelect, SelectField } from "./ui"
 
 const date = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
-/** Units and portions in cents; a gram or millilitre costs too little for that. */
-const priceOf = (value: number, unit: string) => unit === "g" || unit === "ml" ? unitPrice(Math.round(value * 1e6) / 1e6) : money(value)
 const batchesText = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) + (n === 1 ? " receita" : " receitas")
 const valid = (n: number) => Number.isFinite(n) && n > 0
 
@@ -85,47 +84,6 @@ function RecipeForm({ item: start, data, online, stale, close }: FormProps & { i
   </StockForm>
 }
 
-function ProduceForm({ item, suggested = 1, data, online, stale, close }: FormProps & { item: StockItem; suggested?: number }) {
-  const recipe = item.recipe!
-  const [batches, setBatches] = useState(amountText(suggested))
-  // Follows the recipe until someone types what really came out.
-  const [typed, setTyped] = useState<string>()
-  const { busy, error, send } = useSave(data, close)
-  const count = parseAmount(batches)
-  const expected = valid(count) ? Math.round(recipe.yield * count * 1000) / 1000 : 0
-  const made = typed ?? (expected ? amountText(expected) : "")
-  const quantity = parseAmount(made)
-  const takes = recipe.parts.flatMap(part => {
-    const used = data.items.find(i => i.id === part.id)
-    return used ? [{ item: used, amount: valid(count) ? Math.round(part.quantity * count * 1000) / 1000 : 0 }] : []
-  })
-  const short = takes.some(t => t.amount > t.item.onHand)
-  const uncosted = takes.filter(t => !t.item.unitCost).map(t => t.item.name)
-  const cost = takes.reduce((sum, t) => sum + t.amount * t.item.unitCost, 0)
-  return <StockForm title={"Produzir " + item.name} online={online} stale={stale} busy={busy} error={error} submit="Registrar produção" disabled={short}
-    close={() => close()} save={() => send({ action: "produce", id: item.id, batches, quantity: made })}>
-    <div className={formRow}>
-      <Field numeric label="Receitas feitas" value={batches} update={setBatches} />
-      <Field numeric label={"Rendeu (" + item.unit + ")"} value={made} update={setTyped} />
-    </div>
-    {expected > 0 && valid(quantity) && quantity !== expected && <p>Previsto {quantityText(expected, item.unit)}</p>}
-    <div>
-      <strong>Sai do estoque</strong>
-      {takes.map(t => <div key={t.item.id} className={ledgerLine}>
-        <span>{t.item.name}</span><b>{quantityText(t.amount, t.item.unit)}</b>
-        <span className={"w-full " + (t.amount > t.item.onHand ? "text-danger" : "text-muted")}>{t.amount > t.item.onHand ? "Só há " + quantityText(t.item.onHand, t.item.unit)
-          : "Fica " + quantityText(Math.round((t.item.onHand - t.amount) * 1000) / 1000, t.item.unit)}</span>
-      </div>)}
-    </div>
-    {short && <p role="alert" className="text-danger!">Saldo insuficiente. Confira as quantidades ou conte o estoque.</p>}
-    {valid(quantity) && <div role="status">
-      <strong>Custo{uncosted.length ? " parcial" : ""} · {money(cost)} · {priceOf(cost / quantity, item.unit)}/{item.unit}</strong>
-      <p>Saldo após registrar · {quantityText(Math.round((item.onHand + quantity) * 1000) / 1000, item.unit)}</p>
-      {uncosted.length > 0 && <p className="text-warning!">Sem custo: {uncosted.join(", ")}</p>}
-    </div>}
-  </StockForm>
-}
-
 function UndoForm({ production, data, online, stale, close }: FormProps & { production: Production }) {
   const [reason, setReason] = useState("")
   const { busy, error, send } = useSave(data, close)
@@ -141,7 +99,12 @@ function UndoForm({ production, data, online, stale, close }: FormProps & { prod
 export type ProductionOperation = Extract<Operation, { action: "recipe" | "produce" | "undoProduction" }>
 export function ProductionDialog({ operation, ...props }: FormProps & { operation: ProductionOperation }) {
   if (operation.action === "recipe") return <RecipeForm {...props} item={operation.item} />
-  if (operation.action === "produce") return <ProduceForm {...props} item={operation.item} suggested={operation.batches} />
+  if (operation.action === "produce") {
+    const { item, batches } = operation, { items } = props.data
+    const parts = item.recipe!.parts.flatMap(p => items.filter(i => i.id === p.id).map(({ id, name, unit, onHand }) => ({ id, name, unit, onHand, quantity: p.quantity })))
+    return <ProduceForm item={{ id: item.id, name: item.name, unit: item.unit, onHand: item.onHand, yield: item.recipe!.yield, parts }} suggested={batches}
+      costs={new Map(items.map(i => [i.id, i.unitCost]))} online={props.online} close={props.close} />
+  }
   return <UndoForm {...props} production={operation.production} />
 }
 

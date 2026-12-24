@@ -319,7 +319,7 @@ function Workspace() {
         : (activeView === "customers" && canOpenCustomers(access)) || (activeView === "promotions" && canOpenPromotions(access)) ? crmBoard(activeView)
         : activeView === "manager" && canOpenManagement(access) ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} open={setActiveView} />
         : access["delivery.own"] ? <CourierScreen orders={activeOrders} />
-        : access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
+        : access["kitchen.view"] ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} canProduce={!terminal && (access["stock.produce"] || access["stock.manage"])} stockVersion={menu?.stockVersion} />
         : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}
     </Page>
     <PageFooter version={version} />
@@ -638,7 +638,7 @@ function Workspace() {
               finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder}
               afterPay={!counter && afterPay?.id === selectedOrder ? afterPay : undefined} paid={returnAfterPay} />
           : access["kitchen.view"] && activeView === "kitchen"
-          ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} stockVersion={menu?.stockVersion} />
+          ? <KitchenBoard orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} canProduce={!terminal && (access["stock.produce"] || access["stock.manage"])} stockVersion={menu?.stockVersion} />
           : <OrdersBoard correct={correct} reorder={previous => void reorder(previous)} started={started} customers={() => setBook(true)} key={lastCreated} access={access}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
               receive={cashier ? (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setActiveView("cash") } : undefined}

@@ -31,6 +31,7 @@ export const catalog = {
   "kitchen.view": { area: "kitchen", label: "Ver a cozinha", description: "Painel de todas as estações, sem dados de clientes." },
   "kitchen.advance": { area: "kitchen", label: "Avançar tarefas da cozinha", description: "Iniciar e concluir tarefas pelo painel geral." },
   "ingredients.availability": { area: "kitchen", label: "Marcar ingredientes em falta", description: "Marcar ingredientes como esgotados ou disponíveis, o que bloqueia os produtos que dependem deles." },
+  "stock.produce": { area: "kitchen", label: "Registrar produção", description: "Registrar massas, molhos e outros preparos feitos na casa pela Cozinha. Mostra quantidades, sem custos. Requer Ver a cozinha." },
   "delivery.dispatch": { area: "delivery", label: "Despachar entregas", description: "Atribuir motoboy e registrar saída, entrega, falha e retorno." },
   "delivery.couriers": { area: "delivery", label: "Gerenciar motoboys", description: "Cadastrar motoboys e alterar a disponibilidade." },
   "delivery.own": { area: "delivery", label: "Registrar as próprias entregas", description: "Tela do motoboy: só as entregas atribuídas ao seu cadastro, para registrar entrega, falha e retorno." },

@@ -18,7 +18,9 @@ The restaurant still runs the source copy over plain HTTP.
 
 Built 2026-12-23 (owner request). **Estoque → Produção** holds recipes for what the kitchen makes ahead, such as pizza dough, and records each batch: flour and the rest leave the stock, and the dough enters it with their cost. Owner decision: ingredients leave when a batch is made, not when a pizza sells. Orders, reservations and Cardápio are unchanged, since pizzas already use a disc per size. Forecast and CMV follow. Migration `202612240010_house_recipes` only adds tables and empty columns. No recipe is created for the restaurant.
 
-Open: recording a batch needs the **stock.manage** permission, which cooks may not have. A batch cannot be recorded above the registered balance. Shelf life of dough is not tracked.
+Cooks record batches in **Cozinha → Produção** with the new permission **Registrar produção**, without seeing costs (owner decision). Migration `202612240011_cooks_produce` gives it to kitchen-only roles and to those that manage the stock.
+
+Open: a dedicated KDS cannot record batches, since nobody is signed in there. A batch cannot be recorded above the registered balance. Shelf life of dough is not tracked.
 
 ## Gestão home page, in 0.9.4
 

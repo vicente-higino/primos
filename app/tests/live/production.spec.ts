@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import type { Inventory } from "../../src/stock"
 import { openView } from "../management"
-import { signIn } from "./session"
+import { session, signIn } from "./session"
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 
@@ -69,4 +69,45 @@ test("dough gets a recipe, a batch gives it its cost, and a mistake is undone", 
   await tap(dialog.getByRole("button", { name: "Retirar receita", exact: true }))
   await expect(dialog).toBeHidden()
   await expect(card).toBeHidden()
+})
+
+test("a cook records a batch from Cozinha without seeing costs, even after a lost answer", async ({ page, hasTouch }, info) => {
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const reply = await page.request.post("/api/session", { data: { login: session.login, secret: session.secret } }), boss = await reply.json()
+  const headers = { authorization: "Bearer " + boss.deviceToken, "x-staff-session": boss.token }
+  const read = async (): Promise<Inventory> => (await page.request.get("/api/inventory", { headers })).json()
+  const send = async (body: object) => { const r = await page.request.post("/api/inventory", { headers, data: { version: (await read()).version, ...body } }); expect(r.ok(), await r.text()).toBe(true) }
+  const tomato = "Tomate cozinha " + info.project.name, sauce = "Molho cozinha " + info.project.name
+  await send({ action: "opening", name: tomato, unit: "g", quantity: "5000", minimum: "0", cost: "0,01" })
+  await send({ action: "opening", name: sauce, unit: "ml", quantity: "0", minimum: "0", cost: "0" })
+  const of = async (name: string) => (await read()).items.find(i => i.name === name)!
+  const id = (await of(sauce)).id
+  await send({ action: "recipe", id, yield: "1500", parts: [{ id: (await of(tomato)).id, quantity: "2000" }] })
+
+  await page.goto("/")
+  await page.getByLabel("Usuário").fill("cook")
+  await page.getByLabel("Senha", { exact: true }).fill(session.cook)
+  await tap(page.getByRole("button", { name: "Entrar", exact: true }))
+  await expect(page.getByRole("heading", { name: "Cozinha", exact: true })).toBeVisible()
+  await tap(page.getByRole("button", { name: "Produção", exact: true }))
+  const dialog = page.getByRole("dialog")
+  await tap(dialog.getByRole("button", { name: sauce }))
+  await expect(dialog.getByRole("textbox", { name: "Rendeu (ml)" })).toHaveValue("1500")
+  await expect(dialog).not.toContainText(/R\$|Custo/)
+  // The first answer is lost after the server saved it.
+  let lost = 0
+  await page.route("**/api/production", async route => {
+    if (route.request().method() === "POST" && !lost++) { await route.fetch(); return route.abort() }
+    return route.fallback()
+  })
+  await page.screenshot({ path: info.outputPath("cozinheiro.png") })
+  await tap(dialog.getByRole("button", { name: "Registrar produção" }))
+  const done = dialog.getByText(sauce + " registrado."), again = dialog.getByText("a produção não será duplicada")
+  await expect(done.or(again)).toBeVisible()
+  if (await again.isVisible()) await tap(dialog.getByRole("button", { name: "Registrar produção" }))
+  await expect(done).toBeVisible()
+  await expect(dialog.getByRole("button", { name: sauce })).toContainText("1,5 L")
+  await page.screenshot({ path: info.outputPath("lista.png") })
+  expect([(await of(tomato)).onHand, (await of(sauce)).onHand]).toEqual([3000, 1500])
+  expect(await fits(page)).toBe(true)
 })

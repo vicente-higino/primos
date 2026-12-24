@@ -1,5 +1,8 @@
 import { Prisma, type Ingredient } from "../generated/prisma/client.ts"
-import { InventoryError, move, type Audit, type Tx } from "./stock.ts"
+import type { ProductionBoard, Recipe, Unit } from "../src/stock.ts"
+import { db } from "./db.ts"
+import { repeated } from "./once.ts"
+import { bumpStock, InventoryError, lockStock, move, type Audit, type Tx } from "./stock.ts"
 
 /*
  * Ingredients made in the restaurant, such as pizza dough. A recipe says what one batch takes and yields.
@@ -54,8 +57,40 @@ export async function setRecipe(tx: Tx, who: Who, id: number, made: Prisma.Decim
     detail: made ? "Rende " + text(made) + " " + item.unit + " · " + parts.length + (parts.length === 1 ? " ingrediente" : " ingredientes") : "" } })
 }
 
+/** What is made here and its balances, for whoever records batches. Never costs. */
+export async function productionBoard(): Promise<ProductionBoard> {
+  const [items, latest] = await db.$transaction([
+    db.ingredient.findMany({ where: { recipeYield: { not: null }, archivedAt: null }, orderBy: { name: "asc" }, include: { recipe: { orderBy: { position: "asc" }, include: { ingredient: true } } } }),
+    db.production.findMany({ orderBy: { id: "desc" }, take: 5, include: { ingredient: true } }),
+  ])
+  const shown = (i: Ingredient) => ({ id: i.id, name: i.name, unit: i.unit as Unit, onHand: i.onHand.toNumber() })
+  return {
+    items: items.map(i => ({ ...shown(i), yield: i.recipeYield!.toNumber(), parts: i.recipe.map(p => ({ ...shown(p.ingredient), quantity: p.quantity.toNumber() })) })),
+    latest: latest.map(p => ({ id: p.id, name: p.ingredient.name, unit: p.ingredient.unit as Unit, quantity: p.quantity.toNumber(), actor: p.actor, createdAt: p.createdAt.toISOString(), undone: !!p.undoneAt })),
+  }
+}
+
+type Batch = { requestId: string; id: number; batches: string; quantity: string; recipe: Recipe }
+/**
+ * Record a batch once, however often the request arrives. Orders move the stock all the time, so this checks the recipe
+ * the person saw instead of the stock version; balances are checked again under the lock.
+ */
+export function recordProduction({ requestId, ...batch }: Batch, who: Who) {
+  return db.$transaction(async tx => {
+    if (await repeated(tx, requestId, who, batch)) return
+    await lockStock(tx)
+    const item = await tx.ingredient.findUnique({ where: { id: batch.id }, include: { recipe: true } })
+    const same = item?.recipeYield?.eq(batch.recipe.yield) && item.recipe.length === batch.recipe.parts.length
+      && item.recipe.every(p => batch.recipe.parts.some(q => q.id === p.ingredientId && p.quantity.eq(q.quantity)))
+    check(same, "A receita mudou. Volte e confira as quantidades.")
+    const amount = (value: string) => new Prisma.Decimal(value.replace(",", "."))
+    await produce(tx, who, batch.id, amount(batch.batches), amount(batch.quantity))
+    await bumpStock(tx)
+  }, { timeout: 15000 })
+}
+
 /** Record a batch: takes its ingredients at their average cost and adds what really came out, worth the same total. */
-export async function produce(tx: Tx, who: Who, id: number, batches: Prisma.Decimal, quantity: Prisma.Decimal) {
+async function produce(tx: Tx, who: Who, id: number, batches: Prisma.Decimal, quantity: Prisma.Decimal) {
   const item = await tx.ingredient.findUnique({ where: { id }, include: { recipe: { orderBy: { position: "asc" }, include: { ingredient: true } } } })
   check(item?.tracked && item.recipeYield && item.recipe.length, "Cadastre a receita antes de produzir.")
   check(batches.gt(0) && quantity.gt(0), "Informe uma quantidade maior que zero.")
