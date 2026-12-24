@@ -28,6 +28,10 @@ export type DayUse = {
   /** Size of the corrections by physical count and manual exits, without direction. */
   adjusted: number
 }
+/** Who usually sells an ingredient: the last purchase says, or the supplier's list. */
+export type Seller = { id: number; name: string; leadDays: number | null
+  /** How this supplier sells it, in stock units: a box of 24. */
+  pack: { unit: string; size: number } | null }
 export type ForecastItem = {
   id: number; name: string; unit: Unit
   onHand: number; reserved: number; minimum: number
@@ -42,6 +46,7 @@ export type ForecastItem = {
   inRecipes: boolean
   /** Made in the restaurant: what one batch yields. The suggestion is then to produce, not to buy. */
   recipeYield?: number | null
+  supplier?: Seller | null
   /** Units in which recipes use the same name without stock control. */
   otherUnits: Unit[]
 }
@@ -73,15 +78,20 @@ export type Projection = {
   shortage: [string | null, string | null]
 }
 export type Purchase = {
-  /** Rounded up to two significant digits. */
+  /** Whole packs when the supplier sells in packs, otherwise rounded up to two significant digits. */
   quantity: number
+  packs?: number
   /** Expected use until the coverage ends. Null when only the minimum is known. */
   use: number | null
   until: string | null
 }
 export type Forecast = Omit<ForecastItem, "days" | "inRecipes"> & {
   available: number
+  /** Without the days the delivery takes, which `lead` holds. */
   coverage: number
+  lead: number
+  /** Last day to order before the first shortage, on busy days. Only when the delivery time is known. */
+  orderBy: string | null
   state: ForecastState
   doubts: Doubt[]
   /** The complete service days the estimate reads. */
@@ -163,6 +173,8 @@ function daily(item: ForecastItem, { served, today }: ServiceCalendar) {
 export function forecast(item: ForecastItem, calendar: ServiceCalendar, generalCoverage: number): Forecast {
   const { days: recorded, inRecipes, ...base } = item
   const coverage = item.coverageDays ?? generalCoverage
+  // What is bought today arrives `lead` days from now and must last from then on.
+  const lead = item.recipeYield ? 0 : item.supplier?.leadDays ?? 0
   const available = availableQuantity(item)
   const days = daily(item, calendar)
   const active = days.filter(day => day.quantity > 0)
@@ -212,11 +224,12 @@ export function forecast(item: ForecastItem, calendar: ServiceCalendar, generalC
       lasts: [early[0], late[0]], shortage: [early[1], late[1]] }
   }
 
-  const until = addDays(calendar.today, coverage)
+  const until = addDays(calendar.today, coverage + lead)
   const use = projection && sum(services.filter(day => day <= until).map(day => need(day, projection.rate.typical)))
   const missing = round((use ?? 0) + item.minimum - available - item.incoming)
   // Count first: buying against a balance that cannot exist only hides the mistake.
-  const purchase = missing > 0 && !doubts.includes("negative") ? { quantity: roundUp(missing), use, until: projection && until } : null
+  const pack = item.recipeYield ? null : item.supplier?.pack, packs = pack && Math.ceil(missing / pack.size - 1e-9)
+  const purchase = missing > 0 && !doubts.includes("negative") ? { quantity: pack && packs ? round(packs * pack.size) : roundUp(missing), ...(packs && { packs }), use, until: projection && until } : null
 
   const next = services[0]
   const [early, late] = projection?.shortage ?? [null, null]
@@ -226,7 +239,8 @@ export function forecast(item: ForecastItem, calendar: ServiceCalendar, generalC
     : early && early <= until ? "coverage"
     : available <= item.minimum ? "minimum" : null
 
-  return { ...base, available, coverage, state, doubts, projection, purchase, risk,
+  const last = early && lead ? addDays(early, -lead) : null
+  return { ...base, available, coverage, lead, orderBy: last && last < calendar.today ? calendar.today : last, state, doubts, projection, purchase, risk,
     history: { from: days[0]?.day ?? null, to: days.at(-1)?.day ?? null, days: days.length, uses: active.length, adjusted, spikes,
       used: round(sum(days.map(day => day.used))), lost: round(sum(days.map(day => day.lost))) } }
 }
@@ -237,6 +251,17 @@ export function buySoon(items: Forecast[]) {
   const date = (item: Forecast) => item.projection?.shortage[0] ?? "9999"
   return items.filter(item => item.risk).sort((a, b) => order.indexOf(a.risk!) - order.indexOf(b.risk!)
     || date(a).localeCompare(date(b)) || a.name.localeCompare(b.name, "pt-BR"))
+}
+/** What to buy from each supplier, most urgent supplier first. Without a known one comes last. */
+export function shoppingList(items: Forecast[]) {
+  const groups = new Map<number | null, { supplier: Seller | null; items: Forecast[] }>()
+  for (const item of buySoon(items)) {
+    if (!item.purchase || item.recipeYield) continue
+    const id = item.supplier?.id ?? null, group = groups.get(id)
+    if (group) group.items.push(item)
+    else groups.set(id, { supplier: item.supplier ?? null, items: [item] })
+  }
+  return [...groups.values()].sort((a, b) => Number(!a.supplier) - Number(!b.supplier))
 }
 /** Tracked ingredients whose use cannot be projected. An idle one is known not to be used. */
 export const withoutForecast = (items: Forecast[]) => items.filter(item => !item.projection && item.state !== "idle")

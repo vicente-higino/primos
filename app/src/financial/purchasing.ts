@@ -7,6 +7,19 @@ export const packUnits = ["Caixa", "Pacote", "Fardo", "Quilograma", "Grama", "Li
 export const knownPack = (unit: string, stock: string) => unit === "Quilograma" && stock === "g" ? 1000 : unit === "Litro" && stock === "ml" ? 1000
   : (unit === "Grama" && stock === "g") || (unit === "Mililitro" && stock === "ml") || (unit === "Unidade" && stock === "un") ? 1 : null
 
+/** A purchase another screen asks for. It travels as the focus `buy`, in JSON. */
+export type PurchaseStart = { supplierId: number | null; lines: { ingredientId: number; unit: string; packs: string; perPack: string }[] }
+const typedNumber = (n: number) => String(n).replace(".", ",")
+/** A quantity in stock units, as people buy it: in the supplier's packs, or in kg and L. */
+export function purchaseLine(ingredientId: number, quantity: number, stock: string, pack?: { unit: string; size: number } | null): PurchaseStart["lines"][number] {
+  if (pack) return { ingredientId, unit: pack.unit, packs: typedNumber(Math.ceil(quantity / pack.size - 1e-9)), perPack: typedNumber(pack.size) }
+  const unit = stock === "g" ? "Quilograma" : stock === "ml" ? "Litro" : "Unidade", size = knownPack(unit, stock) ?? 1
+  return { ingredientId, unit, packs: typedNumber(Math.ceil(quantity / size * 1000 - 1e-9) / 1000), perPack: typedNumber(size) }
+}
+/** "2 caixas de 24", or nothing when the pack is only a weight. */
+export const packsText = (packs: number, pack: { unit: string; size: number }, stock: string) => knownPack(pack.unit, stock) ? ""
+  : `${packs.toLocaleString("pt-BR")} ${pack.unit.toLowerCase()}${packs === 1 ? "" : "s"} de ${pack.size.toLocaleString("pt-BR", { maximumFractionDigits: 3 })}`
+
 export type OrderLineInput = { ingredientId: number | null; categoryId: string | null; description: string; unit: string; packs: string; perPack: string; priceCents: number }
 export type OrderInput = { supplierId: number | null; expectedOn: string | null; freightCents: number; otherCents: number; discountCents: number; invoice: string; notes: string; termDays: number[]; lines: OrderLineInput[] }
 export type OrderLineView = OrderLineInput & { id: number; name: string; stockUnit: string; landed: number | null; quantity: number; received: number; refused: number; returned: number; closed: boolean; purchaseId: number | null }

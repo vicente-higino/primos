@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { addDays, atNextService, buySoon, estimateText, forecast, nextService, openWeekdays, quantityText, roundUp, withoutForecast,
+import { packsText, purchaseLine } from "../src/financial/purchasing.ts"
+import { addDays, atNextService, buySoon, estimateText, forecast, nextService, openWeekdays, quantityText, roundUp, shoppingList, withoutForecast,
   type DayUse, type ForecastItem, type ServiceCalendar } from "../src/forecast.ts"
 
 // Tuesday. Service every day, before tonight's last order.
@@ -25,6 +26,27 @@ test("steady use projects days, a date and a purchase for the coverage", () => {
   assert.equal(result.risk, "coverage")
   assert.equal(forecast(item(), calendar, 3).risk, null)
   assert.equal(forecast(item({ coverageDays: 3 }), calendar, 14).coverage, 3)
+})
+
+test("a supplier's delivery time and packs shape what to buy and by when", () => {
+  const supplier = { id: 3, name: "Laticínios", leadDays: 2, pack: { unit: "Caixa", size: 2500 } }
+  const result = forecast(item({ supplier }), calendar, 7)
+  // Today, two days of delivery and seven more use 10.000 g; the missing 5.000 g are two boxes.
+  assert.deepEqual(result.purchase, { quantity: 5000, packs: 2, use: 10000, until: addDays(today, 9) })
+  assert.equal(result.orderBy, addDays(today, 3))
+  assert.equal(forecast(item({ supplier, onHand: 1000 }), calendar, 7).orderBy, today, "already late")
+  assert.equal(forecast(item({ supplier: { ...supplier, leadDays: null } }), calendar, 7).orderBy, null)
+  // What is made here is not bought.
+  assert.deepEqual([forecast(item({ supplier, recipeYield: 100 }), calendar, 7)].map(f => [f.lead, f.purchase!.quantity, f.purchase!.packs]), [[0, 3000, undefined]])
+
+  const list = shoppingList([forecast(item({ id: 1, name: "Sal", supplier: null }), calendar, 7), forecast(item({ id: 2, supplier }), calendar, 7),
+    forecast(item({ id: 4, name: "Massa", supplier, recipeYield: 10 }), calendar, 7), forecast(item({ id: 5, name: "Cheio", supplier, onHand: 90000 }), calendar, 7)])
+  assert.deepEqual(list.map(g => [g.supplier?.id ?? null, g.items.map(i => i.id)]), [[3, [2]], [null, [1]]])
+  assert.deepEqual(purchaseLine(2, 5000, "g", supplier.pack), { ingredientId: 2, unit: "Caixa", packs: "2", perPack: "2500" })
+  assert.deepEqual(purchaseLine(2, 1250, "g"), { ingredientId: 2, unit: "Quilograma", packs: "1,25", perPack: "1000" })
+  assert.deepEqual(purchaseLine(2, 7, "un"), { ingredientId: 2, unit: "Unidade", packs: "7", perPack: "1" })
+  assert.equal(packsText(2, { unit: "Caixa", size: 24 }, "un"), "2 caixas de 24")
+  assert.equal(packsText(2, { unit: "Quilograma", size: 1000 }, "g"), "")
 })
 
 test("busy days make a range instead of one exact answer", () => {

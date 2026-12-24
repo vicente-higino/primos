@@ -1,5 +1,5 @@
 import { Prisma } from "../generated/prisma/client.ts"
-import { addDays, forecast, historyDays, nextService, type DayUse, type ForecastView, type ServiceCalendar } from "../src/forecast.ts"
+import { addDays, forecast, historyDays, nextService, type DayUse, type ForecastView, type Seller, type ServiceCalendar } from "../src/forecast.ts"
 import { serviceDate, serviceDayHour } from "../src/orderQueue.ts"
 import { ingredientKey, recipeIngredients, type Unit } from "../src/stock.ts"
 import { db } from "./db.ts"
@@ -20,6 +20,14 @@ export async function stockForecast(now = new Date()): Promise<ForecastView> {
     const { items: products } = await currentMenu(tx)
     const rows = await tx.ingredient.findMany({ orderBy: { name: "asc" }, include: { recipe: { select: { ingredientId: true } } } })
     const purchases = await tx.purchase.findMany({ where: { closed: false }, select: { ingredientId: true, quantity: true, received: true } })
+    // Who sold it last, among suppliers in use, and otherwise who lists it.
+    const sold = await tx.purchase.findMany({ where: { supplier: { active: true } }, distinct: ["ingredientId"], orderBy: { id: "desc" }, select: { ingredientId: true, supplier: true } })
+    const offers = await tx.supplierItem.findMany({ where: { supplier: { active: true } }, orderBy: { supplierId: "asc" }, include: { supplier: true } })
+    const sellerOf = (id: number): Seller | null => {
+      const supplier = sold.find(p => p.ingredientId === id)?.supplier ?? offers.find(o => o.ingredientId === id)?.supplier
+      const offer = supplier && offers.find(o => o.ingredientId === id && o.supplierId === supplier.id)
+      return supplier ? { id: supplier.id, name: supplier.name, leadDays: supplier.leadDays, pack: offer && offer.perPack.gt(1) ? { unit: offer.unit, size: offer.perPack.toNumber() } : null } : null
+    }
     const opened = await tx.$queryRaw<{ id: number; day: string }[]>`
       SELECT i.id, ${dayOf(Prisma.sql`m."createdAt"`)} AS day FROM "Ingredient" i
       CROSS JOIN LATERAL (SELECT "createdAt" FROM "StockMovement" WHERE "ingredientId" = i.id ORDER BY id LIMIT 1) m
@@ -78,7 +86,7 @@ export async function stockForecast(now = new Date()): Promise<ForecastView> {
         id: row.id, name: row.name, unit: row.unit as Unit, onHand: row.onHand.toNumber(), reserved: row.reserved.toNumber(), minimum: row.minimum.toNumber(),
         incoming: purchases.filter(p => p.ingredientId === row.id).reduce((total, p) => total.plus(p.quantity).minus(p.received), new Prisma.Decimal(0)).toNumber(),
         coverageDays: row.coverageDays, opened: opened.find(o => o.id === row.id)?.day ?? today, days: days.get(row.id) ?? {},
-        inRecipes: inRecipes.has(row.id), recipeYield: row.recipeYield?.toNumber() ?? null,
+        inRecipes: inRecipes.has(row.id), recipeYield: row.recipeYield?.toNumber() ?? null, supplier: sellerOf(row.id),
         otherUnits: untracked.filter(other => ingredientKey(other.name, "") === ingredientKey(row.name, "")).map(other => other.unit as Unit),
       }, calendar, stockCoverage)),
       gaps: { untracked: untracked.map(row => row.name + " (" + row.unit + ")"),

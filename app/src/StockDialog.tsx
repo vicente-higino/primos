@@ -15,7 +15,7 @@ export type Operation =
   | { action:"opening" }
   | { action:"configure" | "count" | "movement"; item:StockItem }
   | { action:"supplier"; supplier?:Supplier }
-  | { action:"purchase"; item?:StockItem; quantity?:number }
+  | { action:"purchase"; item?:StockItem; quantity?:number; supplierId?:number }
   | { action:"receipt" | "closePurchase"; purchase:Purchase }
   | { action:"recipe"; item?:StockItem }
   | { action:"produce"; item:StockItem; batches?:number }
@@ -70,7 +70,7 @@ export default function StockDialog({data,operation,options,online,close}:{
   const purchase = "purchase" in operation ? operation.purchase : undefined
   const base = "item" in operation ? operation.item : undefined
   const [id,setId] = useState(base?.id ?? purchase?.ingredientId ?? 0)
-  const [supplierId,setSupplierId] = useState(0)
+  const [supplierId,setSupplierId] = useState(operation.action === "purchase" ? operation.supplierId ?? 0 : 0)
   const [reference,setReference] = useState("")
   const [name,setName] = useState(supplier?.name ?? "")
   const [unit,setUnit] = useState<string>("un")

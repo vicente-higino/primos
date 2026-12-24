@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { request, requestId } from "./api"
-import { addDays, buySoon, coverageChoices, daysText, estimateText, horizonDays, lastsText, minimumDays, quantityText, withoutForecast, type Doubt, type Forecast, type ForecastView } from "./forecast"
+import { addDays, buySoon, coverageChoices, daysText, estimateText, horizonDays, lastsText, minimumDays, quantityText, shoppingList, withoutForecast, type Doubt, type Forecast, type ForecastView } from "./forecast"
+import { packsText, purchaseLine, type PurchaseStart } from "./financial/purchasing"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
 import type { StockItem } from "./stock"
@@ -23,6 +24,11 @@ function shortageText([early, late]: [string | null, string | null], today: stri
   if (!early) return "Depois de " + short(addDays(today, horizonDays))
   if (!late) return "A partir de " + short(early)
   return early === late ? capital(dated(early, today)) : short(early) + " a " + short(late)
+}
+/** The suggestion in the supplier's packs, with the total they hold. */
+function purchaseText({ purchase, supplier, unit }: Forecast) {
+  const packs = purchase!.packs && supplier?.pack ? packsText(purchase!.packs, supplier.pack, unit) : ""
+  return (packs && packs + " · ") + quantityText(purchase!.quantity, unit)
 }
 function riskText(item: Forecast, today: string) {
   if (item.risk === "out") return item.onHand < 0 ? "Saldo negativo" : item.available < 0 ? "Faltam " + quantityText(-item.available, item.unit) + " para pedidos aceitos" : "Acabou"
@@ -62,10 +68,10 @@ function Explanation({ item }: { item: Forecast }) {
       <Line label="Dia comum · dia forte">{about(projection.rate.typical)} · {about(projection.rate.strong)}</Line>
       <Line label="Ainda hoje, além do usado e reservado">{about(projection.restOfToday)}</Line>
     </>}
-    {purchase?.use != null && purchase.until && <Line label={"Consumo previsto até " + short(purchase.until) + " (" + daysText(item.coverage) + ")"}>{about(purchase.use)}</Line>}
+    {purchase?.use != null && purchase.until && <Line label={"Consumo previsto até " + short(purchase.until) + " (" + daysText(item.coverage) + (item.lead ? " + " + daysText(item.lead) + " de entrega" : "") + ")"}>{about(purchase.use)}</Line>}
     <Line label="Estoque mínimo">{exact(item.minimum)}</Line>
     {item.incoming > 0 && <Line label="A receber">{exact(item.incoming)}</Line>}
-    {purchase && <Line label={(purchase.use === null ? "" : "Previsto + ") + "mínimo − livre" + (item.incoming > 0 ? " − a receber" : "") + ", arredondado para cima"}>{exact(purchase.quantity)}</Line>}
+    {purchase && <Line label={(purchase.use === null ? "" : "Previsto + ") + "mínimo − livre" + (item.incoming > 0 ? " − a receber" : "") + purchase.packs ? ", em embalagens inteiras" : ", arredondado para cima"}>{exact(purchase.quantity)}</Line>}
   </div>
 }
 
@@ -73,23 +79,26 @@ type Props = {
   version: number
   canBuy: boolean
   items: StockItem[]
-  buy: (item: StockItem, quantity?: number) => void
+  buy: (item: StockItem, forecast: Forecast) => void
+  /** Fills one purchase with a supplier's whole list. Missing for whoever buys one ingredient at a time. */
+  order?: (start: PurchaseStart) => void
   count: (item: StockItem) => void
   produce: (item: StockItem, batches?: number) => void
 }
 
 /** Estimates from the stock ledger, most urgent first. Buttons open the usual forms; nothing is bought or moved here. */
-export default function BuySoon({ version, canBuy, items, buy, count, produce }: Props) {
+export default function BuySoon({ version, canBuy, items, buy, order, count, produce }: Props) {
   const { online } = useLive()
   const [retry, setRetry] = useState(0)
   const { data, failed } = usePolling<ForecastView>("/api/inventory/forecast", online, 60_000, version + retry)
-  const [filter, setFilter] = useState<"soon" | "unknown" | "all">("soon")
+  const [filter, setFilter] = useState<"soon" | "suppliers" | "unknown" | "all">("soon")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   if (!data) return failed ? <Notice severity="error" action={<Button onClick={() => setRetry(n => n + 1)}>Tentar novamente</Button>}>Não foi possível calcular a previsão.</Notice>
     : online ? <Loading page>Calculando previsão…</Loading> : <Empty>Aguarde a conexão.</Empty>
   const { today } = data
-  const lists = { soon: buySoon(data.items), unknown: withoutForecast(data.items), all: data.items }
+  const groups = shoppingList(data.items)
+  const lists = { soon: buySoon(data.items), suppliers: [], unknown: withoutForecast(data.items), all: data.items }
   const list = lists[filter]
   const locked = !online || saving
   async function cover(days: number | null, id?: number) {
@@ -108,12 +117,26 @@ export default function BuySoon({ version, canBuy, items, buy, count, produce }:
       options={coverageChoices.map(days => [String(days), daysText(days)] as const)} change={value => void cover(Number(value))} />
     <FilterGroup label="Previsão">
       <FilterButton pressed={filter === "soon"} count={lists.soon.length} onClick={() => setFilter("soon")}>Comprar</FilterButton>
+      <FilterButton pressed={filter === "suppliers"} count={groups.length} onClick={() => setFilter("suppliers")}>Por fornecedor</FilterButton>
       <FilterButton pressed={filter === "unknown"} count={lists.unknown.length} onClick={() => setFilter("unknown")}>Sem previsão</FilterButton>
       <FilterButton pressed={filter === "all"} count={lists.all.length} onClick={() => setFilter("all")}>Todos</FilterButton>
     </FilterGroup>
     {data.next && <p className="m-0 text-muted">Próximo atendimento: {dated(data.next, today)}</p>}
-    {!list.length && <Empty>{!data.items.length ? "Cadastre o saldo físico do primeiro ingrediente."
-      : filter === "soon" ? "Nada para comprar agora." : "Nenhum ingrediente neste filtro."}</Empty>}
+    {filter === "suppliers" && groups.map(({ supplier, items: wanted }) => {
+      const last = wanted.flatMap(i => i.orderBy ?? []).sort()[0], name = supplier?.name ?? "Sem fornecedor"
+      return <article key={supplier?.id ?? 0} aria-label={name} className={card + " gap-3"}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <Typography variant="h2" className="text-[1.12rem]">{name}{!!supplier?.leadDays && <small className="block font-normal text-muted">Entrega em {daysText(supplier.leadDays)}</small>}</Typography>
+          {last && <strong className={last === today ? "text-danger" : "text-warning"}>Pedir até {dated(last, today)}</strong>}
+        </div>
+        <div>{wanted.map(i => <div key={i.id} className={ledgerLine}><span>{i.name}<small className="block text-muted">{riskText(i, today)}</small></span>
+          <b className="text-right">{purchaseText(i)}</b></div>)}</div>
+        {order && <Button className="self-start" variant="contained" color="primary" disabled={locked} onClick={() => order({ supplierId: supplier?.id ?? null,
+          lines: wanted.map(i => purchaseLine(i.id, i.purchase!.quantity, i.unit, i.supplier?.pack)) })}>Montar compra</Button>}
+      </article>
+    })}
+    {!(filter === "suppliers" ? groups : list).length && <Empty>{!data.items.length ? "Cadastre o saldo físico do primeiro ingrediente."
+      : filter === "soon" || filter === "suppliers" ? "Nada para comprar agora." : "Nenhum ingrediente neste filtro."}</Empty>}
     {list.map(item => {
       const { projection, purchase, unit } = item
       const stock = items.find(i => i.id === item.id)
@@ -123,6 +146,7 @@ export default function BuySoon({ version, canBuy, items, buy, count, produce }:
           <Typography variant="h2" id={"forecast-" + item.id} className="text-[1.12rem]">{item.name}</Typography>
           {item.risk && <strong className={urgent ? "text-danger" : "text-warning"}>{riskText(item, today)}</strong>}
         </div>
+        {item.supplier && !item.recipeYield && <div className="text-muted">{item.supplier.name}{item.lead > 0 && " · entrega em " + daysText(item.lead)}{item.risk && item.orderBy && <b> · pedir até {dated(item.orderBy, today)}</b>}</div>}
         {(item.state !== "estimated" || item.doubts.length > 0) && <div className={item.state === "idle" ? "text-muted" : "text-warning"}>
           {stateText(item) && <b>{stateText(item)}</b>}
           {item.doubts.map(doubt => <div key={doubt}>{doubtText(doubt, item)}</div>)}
@@ -141,14 +165,14 @@ export default function BuySoon({ version, canBuy, items, buy, count, produce }:
                 <span>Dura<strong>{lastsText(projection.lasts)}</strong></span>
                 <span>Falta prevista<strong>{shortageText(projection.shortage, today)}</strong></span>
               </>}
-              {purchase && <span>{purchase.use === null ? "Até o mínimo" : (item.recipeYield ? "Produzir para " : "Sugestão para ") + daysText(item.coverage)}<strong>{quantityText(purchase.quantity, unit)}</strong></span>}
+              {purchase && <span>{purchase.use === null ? "Até o mínimo" : (item.recipeYield ? "Produzir para " : "Sugestão para ") + daysText(item.coverage)}<strong>{purchaseText(item)}</strong></span>}
             </div>
           </div>}
         </div>
         <div className="flex flex-wrap items-start gap-3">
           {item.doubts.includes("negative") ? <Button disabled={locked || !stock} onClick={() => stock && count(stock)}>Contar</Button>
             : item.recipeYield ? <Button disabled={locked || !stock?.recipe} onClick={() => stock && produce(stock, purchase ? Math.ceil(purchase.quantity / item.recipeYield!) : undefined)}>Produzir</Button>
-            : <Button disabled={locked || !stock || !canBuy} onClick={() => stock && buy(stock, purchase?.quantity)}>Registrar compra</Button>}
+            : <Button disabled={locked || !stock || !canBuy} onClick={() => stock && buy(stock, item)}>Registrar compra</Button>}
           <details className="min-w-0 open:w-full">
             <summary className={summaryClass}>Como foi calculado</summary>
             <Explanation item={item} />

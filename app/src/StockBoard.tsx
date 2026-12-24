@@ -12,6 +12,9 @@ import StockCosts from "./StockCosts"
 import StockCounting from "./StockCounting"
 import BuySoon from "./BuySoon"
 import { lastsText, quantityText, type ForecastView } from "./forecast"
+import type { Focus, Section } from "./financial/context"
+import { purchaseLine, type PurchaseStart } from "./financial/purchasing"
+import type { Access } from "./permissions"
 import { usePolling } from "./usePolling"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -31,7 +34,7 @@ const date = (value:string) => new Date(value).toLocaleString("pt-BR",{dateStyle
 const signed = (n:number) => (n > 0 ? "+" : "") + qty(n)
 
 /** `start` opens a section asked for by another screen; `leave` runs on the way out, so the next visit starts at Saldos. */
-export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start?:StockTab; leave?:()=>void}) {
+export default function StockBoard({menu,start="Saldos",leave,access,finance}:{menu:Menu; start?:StockTab; leave?:()=>void; access:Access; finance:(section:Section,focus?:Focus)=>void}) {
   const { online } = useLive()
   const [tab,setTab] = useState<StockTab>(start)
   const [data,setData] = useState<Inventory>()
@@ -84,7 +87,10 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
   // Untracked catalog rows that the current menu uses. Old names no recipe uses stay out of the way.
   const used = recipeIngredients(menu.items)
   const options = data.catalog.filter(c=>used.has(c.id))
-  const canBuy = !!items.length && suppliers.some(s=>s.active)
+  // Each person has one place to buy: Financeiro for whoever manages purchases there, the short form here for the others.
+  const order = access["finance.purchases"] ? (start:PurchaseStart)=>finance("orders",{buy:JSON.stringify(start)}) : undefined
+  const canBuy = !!items.length && (!!order || suppliers.some(s=>s.active))
+  const shownTabs = tabs.filter(t=>t !== "Fornecedores" || !access["finance.suppliers"])
   // An open form keeps what was typed while orders move the balances behind it.
   const shared = {data,online,close:(done?:boolean)=>{
     setOperation(undefined)
@@ -96,11 +102,12 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
     <PageHeading title="Estoque" className="mb-0!">
       {tab==="Saldos" && <Button variant="contained" color="primary" disabled={offline} onClick={()=>open({action:"opening"})}>Novo ingrediente</Button>}
       {tab==="Produção" && <Button variant="contained" color="primary" disabled={offline || !items.some(i=>!i.recipe && !i.hidden)} onClick={()=>open({action:"recipe"})}>Nova receita</Button>}
-      {tab==="Compras" && <Button variant="contained" color="primary" disabled={offline || !canBuy} onClick={()=>open({action:"purchase"})}>Nova compra</Button>}
+      {tab==="Compras" && <Button variant="contained" color="primary" disabled={offline || !canBuy} onClick={()=>order ? order({supplierId:null,lines:[]}) : open({action:"purchase"})}>Nova compra</Button>}
+      {tab==="Compras" && access["finance.suppliers"] && <Button onClick={()=>finance("suppliers")}>Fornecedores</Button>}
       {tab==="Fornecedores" && <Button variant="contained" color="primary" disabled={offline} onClick={()=>open({action:"supplier"})}>Novo fornecedor</Button>}
     </PageHeading>
     <FilterGroup label="Estoque">
-      {tabs.map(t=><FilterButton key={t} pressed={tab===t} onClick={()=>go(t)}>{t}</FilterButton>)}
+      {shownTabs.map(t=><FilterButton key={t} pressed={tab===t} onClick={()=>go(t)}>{t}</FilterButton>)}
     </FilterGroup>
     {failure}
     {notice && <p role="status" className="text-ok">{notice}</p>}
@@ -129,7 +136,7 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
             <details className="open:w-full [&_button]:mb-2 [&_button]:w-full"><summary className={more}>Mais</summary>
               <Button disabled={offline} onClick={()=>open({action:"configure",item})}>Custo e mínimo</Button>
               {item.recipe && <Button disabled={offline} onClick={()=>open({action:"produce",item})}>Produzir</Button>}
-              <Button disabled={offline || !canBuy} onClick={()=>open({action:"purchase",item})}>Comprar</Button>
+              <Button disabled={offline || !canBuy} onClick={()=>order ? order({supplierId:null,lines:[{...purchaseLine(item.id,0,item.unit),packs:""}]}) : open({action:"purchase",item})}>Comprar</Button>
               <Button onClick={()=>{go("Movimentos");setFilter(String(item.id))}}>Ver histórico</Button>
             </details>
           </div>
@@ -139,7 +146,8 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
     {tab==="Contagem" && <StockCounting items={items}/>}
     {tab==="Produção" && <StockProduction data={data} offline={offline} open={open}/>}
     {tab==="Comprar em breve" && <BuySoon version={data.version} canBuy={canBuy} items={items}
-      buy={(item,quantity)=>open({action:"purchase",item,quantity})} count={item=>open({action:"count",item})} produce={(item,batches)=>open({action:"produce",item,batches})}/>}
+      order={order} buy={(item,{purchase,supplier})=>order ? order({supplierId:supplier?.id ?? null,lines:[purchase ? purchaseLine(item.id,purchase.quantity,item.unit,supplier?.pack) : {...purchaseLine(item.id,0,item.unit,supplier?.pack),packs:""}]})
+        : open({action:"purchase",item,quantity:purchase?.quantity,supplierId:supplier?.id})} count={item=>open({action:"count",item})} produce={(item,batches)=>open({action:"produce",item,batches})}/>}
     {tab==="Fornecedores" && <>
       <SearchField className="max-w-[480px]" label="Buscar fornecedor" value={query} update={setQuery}/>
       {!vendors.length && <p>Nenhum fornecedor encontrado.</p>}

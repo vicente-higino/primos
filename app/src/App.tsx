@@ -625,7 +625,8 @@ function Workspace() {
               receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : id => { setSelectedOrder(id); setActiveView("cash") }}
               here={dispatch} />
           : !terminal && access["stock.manage"] && activeView === "stock"
-          ? <StockBoard menu={menu} start={stockStart} leave={() => setStockStart(undefined)}/>
+          ? <StockBoard menu={menu} start={stockStart} leave={() => setStockStart(undefined)}
+              access={access} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}/>
           : canOpenFinance(access) && activeView === "finance"
           ? finance
           : canOpenManagement(access) && activeView === "manager"
