@@ -14,6 +14,10 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Help by WhatsApp in the online store
+
+Built 2026-12-24 (owner request), not released yet. The order page has **Falar no WhatsApp** with buttons for the usual problems at each point of the order. Each opens WhatsApp with the problem and the order already written, and the customer sends it. The topics and texts are in `app/store/whatsapp.ts`. Checked at emulated phone and desktop sizes. Not checked: a real phone with WhatsApp.
+
 ## Google's map behind Rocket Loader, in 0.9.6
 
 Found 2026-12-24 on the owner's store. With Cloudflare's Rocket Loader on, the script of Google's map never started in 0.9.5, and customers got the local map after about ten seconds. The script now comes from a file with the mark Cloudflare documents for leaving it alone. With the rewrite undone in a test browser, Google's map opened at the store's real address with the owner's key. Not checked: the fixed version behind Cloudflare.
