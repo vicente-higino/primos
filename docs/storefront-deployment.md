@@ -55,6 +55,8 @@ Optional. Without it, customers see the local map.
 
 To go back to the local map, clear the key and save.
 
+In 0.9.5 the map does not open while Cloudflare's **Rocket Loader** is on, and customers get the local one after about ten seconds. Later versions mark the script the way Cloudflare documents for leaving it alone. If the local map still appears, turn Rocket Loader off for the store's address.
+
 Removing the key or the sender hides the option at once. Accounts keep their address, but those without a passkey cannot sign in again until it returns.
 
 ### Running from source

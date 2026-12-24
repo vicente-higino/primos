@@ -25,6 +25,7 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | GET track, track/live; POST track/cancel, track/paid, track/rate | X-Order-Token | The customer's view of one order, with the Pix code while it is awaited. track/paid only notes what the customer says; the same as SSE when it changes |
 | POST streets | Text, number or position | Streets of the local index and whether the place is served. Never Google or learned positions |
 | GET map | Public | `{ google }`: whether Google's map is on and within the day's limit |
+| GET map/google.js | Public | The script of that page, without the key |
 | GET map/google | Public, 30 at once per visitor | The page inside the map's frame, with the public map key and its own policy. Without a key or past a limit, a page that only reports failure |
 | POST count | Event, product or search, link | 204. Hourly counters without a visitor |
 | POST table, table/state, table/call | Table code and PIN; then the visit id | Access for a party, staff call |

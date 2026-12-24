@@ -65,7 +65,9 @@ test("the online store's boundary", { skip: !isolated, timeout: 110_000 }, async
     assert.equal(await on(), false, "the address search's key never turns it on"); assert.doesNotMatch((await frame()).body, /googleapis|ficticia/)
     await saveSettings({ STORE_MAPS_KEY: own, STORE_MAPS_DAILY_LIMIT: "2" }, audit); assert.equal(await on(), true)
     const { body, headers } = await frame(), rules = String(headers["content-security-policy"]), nonce = /'nonce-([^']+)'/.exec(rules)![1]
-    assert.ok(body.includes(own) && !body.includes(hidden)); assert.ok(body.includes(`<script nonce="${nonce}">`)); assert.match(rules, /default-src 'none'.*frame-ancestors 'self'/); assert.doesNotMatch(rules, /unsafe-inline/)
+    assert.ok(body.includes(own) && !body.includes(hidden)); assert.deepEqual(body.match(/<script[^>]*>/g), [`<script data-cfasync="false" nonce="${nonce}" src="/api/store/map/google.js">`], "the form Rocket Loader leaves alone");
+    const script = await raw("/api/store/map/google.js"); assert.match(String(script.headers["content-type"]), /^text\/javascript/); assert.doesNotMatch(script.body, /ficticia/)
+    assert.match(rules, /default-src 'none'.*frame-ancestors 'self'/); assert.doesNotMatch(rules, /unsafe-inline/)
     assert.equal(headers["referrer-policy"], "strict-origin"); assert.equal(headers["x-frame-options"], "SAMEORIGIN"); assert.equal(headers["cache-control"], "no-store")
     assert.ok(!(await frame()).body.includes(nonce), "a nonce serves once"); assert.equal(await on(), false, "the day's limit"); assert.ok(!(await frame()).body.includes(own))
     // The rest of the store keeps its policy: nothing from Google, no generated code.

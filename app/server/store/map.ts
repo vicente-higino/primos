@@ -30,7 +30,12 @@ export async function googleMapPage(allowed: boolean) {
 }
 export const resetMapCount = () => { day = ""; used = 0 }
 
-const page = (key: string | null, nonce: string) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mapa</title><style nonce="${nonce}">html,body,#map{height:100%;margin:0}</style></head><body><div id="map"></div><script nonce="${nonce}">
+// Cloudflare's Rocket Loader rewrites scripts so that only its own, which this page refuses, can start them. It leaves alone
+// a script from a file with this mark before its address. The key has only safe characters: settings.ts checks them.
+const page = (key: string | null, nonce: string) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mapa</title><style nonce="${nonce}">html,body,#map{height:100%;margin:0}</style></head><body><div id="map" data-key="${key ?? ""}"></div><script data-cfasync="false" nonce="${nonce}" src="/api/store/map/google.js"></script></body></html>`
+
+/** The frame's script. The same for everyone, so the key and the nonce stay in the page. */
+export const googleMapScript = `const { key } = document.getElementById("map").dataset, { nonce } = document.currentScript
 const send = (type, at) => parent.postMessage({ primos: type, ...at }, location.origin)
 const plain = at => ({ lat: at.lat(), lng: at.lng() })
 let map, pin, wanted
@@ -55,8 +60,12 @@ window.primosMap = () => {
   } catch { send("failed") }
 }
 send("hello")
-${key ? `const script = document.createElement("script")
-script.src = "https://maps.googleapis.com/maps/api/js?" + new URLSearchParams({ key: ${JSON.stringify(key)}, v: "quarterly", loading: "async", callback: "primosMap", language: "pt-BR", region: "BR" })
-script.onerror = () => send("failed")
-document.head.append(script)` : `send("failed")`}
-</script></body></html>`
+if (!key) send("failed")
+else {
+  const script = document.createElement("script")
+  script.nonce = nonce
+  script.src = "https://maps.googleapis.com/maps/api/js?" + new URLSearchParams({ key, v: "quarterly", loading: "async", callback: "primosMap", language: "pt-BR", region: "BR" })
+  script.onerror = () => send("failed")
+  document.head.append(script)
+}
+`
