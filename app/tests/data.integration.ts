@@ -285,7 +285,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await db.customer.deleteMany({ where: { phone: "1133334444" } })
       await post("data/customers?save=1", staff, exported)
       assert.deepEqual((await db.customer.findFirstOrThrow({ where: { phone: "1133334444" } })).addresses, beto.addresses)
-      assert.match((await csv("orders")).toString(), new RegExp(`${sold.number};.*Balcão;Retirada;Concluído;Teste`))
+      assert.match((await csv("orders")).toString(), new RegExp(`${sold.number};.*Balcão;Levar;Concluído;Teste`))
       assert.match((await csv("payments")).toString(), new RegExp(`;${sold.number};Pix;`))
       assert.match((await csv("menu")).toString(), /Categoria;Produto/)
       assert.match((await csv("stock")).toString(), /Ingrediente;Unidade/)

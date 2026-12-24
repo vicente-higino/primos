@@ -119,6 +119,8 @@ function Workspace() {
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
   const [requestedView, setActiveView, openAt] = useHistoryView(viewPaths, "orders", !terminal && !assigned)
+  // A dedicated Caixa or Delivery screen has its own work and Pedidos, outside the browser history.
+  const [listing, setListing] = useState(false)
   // What the search opened last. The visit makes a screen that is already open start again there.
   const [visit, setVisit] = useState(0)
   const [found, setFound] = useState<Feature>()
@@ -201,6 +203,7 @@ function Workspace() {
     setApproval(undefined)
     updateSale("clear")
     setSelectedOrder(id)
+    setListing(false)
     const stay = (terminal === "Delivery" || requestedView === "delivery") && orderType === "Delivery"
     if (stay) setDoneMessage("Entrega adicionada à fila.")
     setActiveView(view => view === "cash" || receive ? "cash" : view === "messaging" || stay ? view : "orders")
@@ -270,6 +273,7 @@ function Workspace() {
     setDoneMessage((finish ? "Pagamento registrado e pedido finalizado · " : "Pagamento registrado · ") + summary)
     setSelectedOrder("")
     setActiveView("orders")
+    setListing(true)
     // Back at the top of the queue, where the confirmation shows.
     window.scrollTo({ top: 0 })
   }
@@ -294,11 +298,11 @@ function Workspace() {
     canOpenPromotions(access) && { view: "promotions", label: "Promoções", open: () => setCrmStart(undefined) },
     canOpenManagement(access) && { view: "manager", label: "Gestão" },
   ] satisfies (NavItem<typeof requestedView> | false)[]).filter(item => item !== false)
-  const activeView = views.find(item => item.view === requestedView)?.view ?? views[0]?.view ?? "orders"
+  const home = terminal === "Cashier" ? "cash" : terminal === "Delivery" ? "delivery" : undefined
+  const activeView = home ? listing ? "orders" : home : views.find(item => item.view === requestedView)?.view ?? views[0]?.view ?? "orders"
   const choose = !terminal && views.length > 1
-  const counterView = terminal === "Cashier" ? "cash" : terminal === "Delivery" ? "delivery" : undefined
-  // A fixed screen has only its own view, whatever else the person may open elsewhere.
-  const helped = views.filter(item => counterView ? item.view === counterView : access["orders.view"] || (item.view !== "menu" && item.view !== "stock"))
+  // A fixed screen has only its own view and Pedidos, whatever else the person may open elsewhere.
+  const helped = views.filter(item => home ? item.view === home || item.view === "orders" : access["orders.view"] || (item.view !== "menu" && item.view !== "stock"))
   const help = (content: ReactNode) => <HelpProvider views={helped} access={access}>{content}</HelpProvider>
   if (choose && requestedView === "screens") return help(<ScreenCard header={<><Brand /><Button onClick={() => void leave()}>Sair</Button></>}>
     <Typography variant="h1">Escolha uma tela</Typography>
@@ -315,7 +319,7 @@ function Workspace() {
     {choose && <Button onClick={() => setActiveView("screens")}>Trocar tela</Button>}
     {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"] || access["stock.produce"]) && <PinButton />}
     <PasswordButton />
-    <HelpMenuButton place={counterView ?? activeView} />
+    <HelpMenuButton place={activeView} />
   </Operator>
   const finance = <Suspense fallback={<Loading page>Abrindo o Financeiro…</Loading>}><FinanceBoard access={access} start={financeStart} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
   const openCrm = (section: CustomerSection | PromotionSection, focus?: CrmFocus) => {
@@ -402,6 +406,10 @@ function Workspace() {
   }
   // Inside a delivery being keyed in, the channel, type and any address already typed stay.
   const inDelivery = showNewOrder && orderType === "Delivery"
+  /** Repeated by staff, an online order becomes one of theirs. The dedicated Caixa only takes counter orders. */
+  function repeatChannel(previous: RestaurantOrder, type: RestaurantOrder["orderType"]) {
+    return inDelivery ? source : counter ? "Counter" : previous.source === "Online" ? type === "Delivery" ? "Phone" : "Counter" : previous.source
+  }
   /** Repeats at once; only an unfinished order that would be replaced needs a confirmation. */
   function startRepeat(next: NonNullable<typeof proposal>) {
     if (draft.length || sale.chat) setProposal(next)
@@ -410,8 +418,7 @@ function Workspace() {
   function applyRepeat({ previous, customer:c, address }: NonNullable<typeof proposal>) {
     if (!menu || pendingId.current) return
     const type = inDelivery ? "Delivery" : previous.orderType
-    // Repeated by staff, an online order becomes one of theirs.
-    const channel = inDelivery ? source : previous.source === "Online" ? type === "Delivery" ? "Phone" : "Counter" : previous.source
+    const channel = repeatChannel(previous, type)
     const job = previous.delivery
     const typed = inDelivery && !!delivery.address.trim()
     // Clientes without a saved address and orders without a profile use the address of the order itself.
@@ -449,7 +456,7 @@ function Workspace() {
       else startRepeat({ previous })
     } catch (error) { setApiError(error instanceof Error ? error.message : "Não foi possível consultar o cliente.") }
   }
-  const repeating = repeat ? repeatOrder(repeat, inDelivery ? source : repeat.source === "Online" ? "Counter" : repeat.source, menu, createLocalId) : null
+  const repeating = repeat ? repeatOrder(repeat, repeatChannel(repeat, repeat.orderType), menu, createLocalId) : null
   const stale = cartMenu !== null && (cartMenu.version !== menu.version ||
     (cartMenu.stockVersion !== menu.stockVersion && draft.some(line =>
       !menu.items.some(item => item.id === line.productId && available(item, menu.items)))))
@@ -606,6 +613,7 @@ function Workspace() {
         <Brand />
         {terminal ? <TerminalTitle>{terminalLabels[terminal]}</TerminalTitle>
           : <ViewNav items={views} active={activeView} select={setActiveView} />}
+        {home && <ViewNav items={[home, "orders"].flatMap(view => views.filter(item => item.view === view))} active={activeView} select={view => setListing(view === "orders")} />}
         {terminal && <FullscreenButton />}
         <Connection state={connection} compact={searches} />
         {search(views)}
@@ -619,7 +627,7 @@ function Workspace() {
         {!terminal && access["online.view"] && <OnlineAlert hidden={activeView === "online"} open={() => setActiveView("online")} />}
         {demo && !terminal && activeView !== "ifood" && <MarketAlert open={() => setActiveView("ifood")} />}
         {activeView !== "manager" && stockAlert}
-        {(terminal || (activeView === "cash" && cashier) || activeView === "delivery") && access["orders.create"] && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
+        {((activeView === "cash" && cashier) || activeView === "delivery") && access["orders.create"] && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
           <Button variant="contained" color="primary" className="min-w-[170px] max-[760px]:w-full" onClick={startSale}>
             {started ? "Continuar pedido" : forDelivery ? "Nova entrega" : "Novo pedido"}
           </Button>
@@ -649,7 +657,7 @@ function Workspace() {
                   delivery: plan.version ? locate(plan, input) : input, remember: { ...blankRemember, on: false } })
                 setShowNewOrder(true)
               }} />
-          : dispatch || activeView === "delivery"
+          : activeView === "delivery"
           ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} access={access} areas={!terminal && access["delivery.areas"]}
               receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : id => { setSelectedOrder(id); setActiveView("cash") }}
               here={dispatch} start={deliveryTabs.find(tab => found?.view === "delivery" && tab === found.tab)} />
@@ -663,17 +671,18 @@ function Workspace() {
               stockAlert={stockAlert} open={(view, section) => { setStockStart(section); setActiveView(view) }} />
           : (activeView === "customers" && !terminal && canOpenCustomers(access)) || (activeView === "promotions" && !terminal && canOpenPromotions(access))
           ? crmBoard(activeView)
-          : counter || (cashier && activeView === "cash")
+          : (counter || cashier) && activeView === "cash"
           ? <CashBoard correct={correct} benefits={programs?.offers || programs?.loyalty ? setRebate : undefined} key={selectedOrder} dedicated={counter} couriers={couriers} orders={activeOrders}
               finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder}
-              afterPay={!counter && afterPay?.id === selectedOrder ? afterPay : undefined} paid={returnAfterPay} />
+              afterPay={afterPay?.id === selectedOrder ? afterPay : undefined} paid={returnAfterPay} />
           : access["kitchen.view"] && activeView === "kitchen"
           ? <KitchenBoard canWaste={!terminal && (access["stock.waste"] || access["stock.manage"])} orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} canProduce={!terminal && (access["stock.produce"] || access["stock.manage"])} stockVersion={menu?.stockVersion} />
-          : <OrdersBoard correct={correct} reorder={previous => void reorder(previous)} started={started} customers={() => setBook(true)} key={lastCreated} access={access}
+          : <OrdersBoard correct={correct} reorder={previous => void reorder(previous)} started={started}
+              customers={() => { if (dispatch && !started) updateSale({ source: "Phone", orderType: "Delivery" }); setBook(true) }} key={lastCreated} access={access}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
-              receive={cashier ? (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setActiveView("cash") } : undefined}
-              openDelivery={() => setActiveView("delivery")}
-              create={startSale} finish={advanceOrder} />}</Fragment>
+              receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setListing(false); setActiveView("cash") }}
+              openDelivery={counter ? undefined : () => { setListing(false); setActiveView("delivery") }}
+              create={startSale} finish={dispatch ? undefined : advanceOrder} />}</Fragment>
       </Page>}
       <PageFooter version={version}>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
         && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>

@@ -21,9 +21,10 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | --- | --- | --- |
 | GET health, menu, images/:id | Public | State; the published menu with ETag, or 404 while unpublished; a published photo |
 | POST check | Cart: kind, lines, codes, rewards, position, method, prepay, slot | Prices, offers, fee, times, slots and problems. Changes nothing |
+| POST orders, paid while ordering | The same, with a method marked `first` | 201 in state `paying`, with the Pix code in `pix.code` or the card page in `pix.card.url`. Staff see it only once paid |
 | POST orders | Cart, contact, browser-made id and secret, total shown | 201 with the tracking view, 200 for a repeat, 409 with `code` `changed`, `duplicate`, `waiting`, `busy`, `slow`, `many`, `closed` or `used` |
 | GET track, track/live; POST track/cancel, track/paid, track/rate | X-Order-Token | The customer's view of one order, with the Pix code while it is awaited. track/paid only notes what the customer says; the same as SSE when it changes |
-| POST track/back, track/again | X-Order-Token, empty body, six a minute | The order's view, after asking the provider about the card payment, or after opening another card page. 409 while the last one is still open |
+| POST track/back, track/again | X-Order-Token, empty body, six a minute | The order's view, after asking the provider about the payment, or after opening another card page. 409 while the last one is still open |
 | POST notices/mercado-pago?data.id= | x-signature and x-request-id of the provider, no origin needed | 200 and a lookup of that charge, 404 for a wrong signature or without a secret. The body is never read |
 | POST streets | Text, number or position | Streets of the local index and whether the place is served. Never Google or learned positions |
 | GET map | Public | `{ google }`: whether Google's map is on and within the day's limit |
@@ -44,7 +45,7 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | GET / | online.view |
 | POST accept, issue, extend, manual | online.accept. A delay also needs online.times |
 | POST charge-later | online.accept or cash.operate, also on a Caixa screen. Body orderId, revision. Ends the wait for a Pix: charges at the door or counter and starts the kitchen |
-| POST pix-check | online.accept or cash.operate. Body orderId. Asks Mercado Pago now about the order's code. 409 when it is not set up |
+| POST reject (paid) | online.reject. A request already paid is also refunded whole, without orders.refund |
 | POST pix-return | orders.refund. Body kind `charge` or `refund`, id, send. Approves sending a Pix back, or marks it as settled outside. 409 when someone decided first |
 | POST reject; pause; extra | online.reject; online.pause; online.times |
 | GET / POST tables | online.view or store.links; online.accept to open, close and answer, store.links to edit |
@@ -86,8 +87,8 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | GET events | Authorized device, staff session where required | SSE heartbeat and invalidations |
 | POST presence | Any registered device, before staff and terminal rules. No body. Not offered on the couriers' internet address | 204. Records in memory that the screen received the stream's heartbeat. Saved in batches every ten minutes |
 | GET queue / orders | Authorized device, scope by terminal and station | Snapshot / order list with kitchen privacy filtering. General and terminal lists hold open orders of any day, orders placed, canceled or completed since the current service day began (05:00 America/Sao_Paulo), and orders paid in a drawer still open. Kiosk receives only menu versions on queue. Queue carries the drawer (`cash`) for cash.operate or cash.allShifts, including on Delivery terminals. Queue gives couriers their own `device` id, which keeps unsent steps apart. Queue includes every station's id, name and archived state, in kitchen order, and adds `load` (open work minutes per trusted station) for orders.create screens without an assigned station |
-| GET orders/history | orders.view staff session; Delivery terminals see delivery orders only. Query `day` (YYYY-MM-DD, 2020 or later, not in the future), optional `offset` | `{ orders, more }`: closed orders placed in that service day, newest first, 100 per page |
-| POST orders/search | orders.view staff session on general screens. Body `query` (1 to 120 characters: exact number, or part of the name or phone) and optional `offset`; a POST keeps names and phones out of URLs | `{ orders, more }`: closed orders of any day, newest first, 50 per page |
+| GET orders/history | orders.view staff session, including Cashier and Delivery terminals (delivery orders only there). Query `day` (YYYY-MM-DD, 2020 or later, not in the future), optional `offset` | `{ orders, more }`: closed orders placed in that service day, newest first, 100 per page |
+| POST orders/search | orders.view staff session, including Cashier and Delivery terminals (delivery orders only there). Body `query` (1 to 120 characters: exact number, or part of the name or phone) and optional `offset`; a POST keeps names and phones out of URLs | `{ orders, more }`: closed orders of any day, newest first, 50 per page |
 | GET / POST inventory | General screen, stock.manage, before, kind, item / stock action. Opening takes an untracked catalog `id` or a new name and unit. Every action takes a `requestId`. `count`, `configure` and `recipe` take the `expected` values shown, `receipt`, `closePurchase` and a changed `supplier` the version `seen`; only a difference there is refused | Inventory page with tracked `items` and untracked `catalog` names / mutation result |
 | POST inventory (`recipe`, `undoProduction`) | Same access as POST inventory. `recipe`: `id`, `yield` (null removes it) and up to 40 `parts` of `id` and `quantity`, all tracked.  `undoProduction`: the production's `id` and a `reason` | Recipes are audited. The GET returns each item's `recipe` and the latest 30 `productions` |
 | GET / POST inventory/count | General screen, stock.manage. POST: `requestId` and `start`, `line` (`countId`, ingredient `id`, `quantity`, or null to take it off), `apply` or `discard` (`countId` and the version `seen`) | The open count with what was counted and expected, and the latest 5 applied / saves one line without moving the stock, applies every difference once, or discards. A count changed since the review is refused |
@@ -196,7 +197,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | PUT drafts/:id | Same access. holder (one per browser tab), increasing seq and the unfinished sale, half-typed values included | `{ state }`: saved, moved (another tab, employee or device has it), sent (an order with this id exists) or full (30 drafts). Creates no order, stock, print or station rows |
 | POST drafts/:id/open | Same access, own drafts only. holder | The sale with the linked customer and WhatsApp message as they are now; that tab takes over. 409 once sent, discarded or expired |
 | DELETE drafts/:id | Same access, own drafts only | Acknowledgment |
-| PATCH orders/:id/status | orders.create, status and revision | Updated order |
+| PATCH orders/:id/status | orders.create, including Cashier terminals (not Delivery or Kiosk), status and revision | Updated order |
 | PATCH orders/:id/stations/:station | kitchen.advance or assigned KDS, status and revision | Scoped order |
 
 ### Quantity groups

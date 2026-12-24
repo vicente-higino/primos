@@ -89,6 +89,10 @@ DO $$ BEGIN
   -- Publications scheduled in the copy belong to another day. Older copies have no such column.
   IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'StoreState' AND column_name = 'dueAt') THEN
     UPDATE public."StoreState" SET due = NULL, "dueAt" = NULL, "dueProblem" = ''; END IF;
+  -- Money paid for a request still waiting in the copy may have been accepted or given back since. Someone looks first.
+  IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'PixCharge' AND column_name = 'onlineId') THEN
+    UPDATE public."PixCharge" c SET problem = 'Pago antes de restaurar uma cópia' FROM public."OnlineOrder" o WHERE o.id = c."onlineId" AND o.state::text = 'submitted' AND c.state = 'confirmed' AND c.problem IS NULL;
+    UPDATE public."OnlineOrder" SET state = 'expired', message = 'O pagamento não foi concluído a tempo.', "decidedAt" = now(), "decidedBy" = 'restauração' WHERE state::text = 'paying'; END IF;
   -- Requests waiting in the copy were answered, or given up, long ago.
   IF to_regclass('public."OnlineOrder"') IS NOT NULL THEN
     UPDATE public."OnlineOrder" SET state = 'expired', issue = NULL, message = 'O restaurante não respondeu a tempo.', "decidedAt" = now() WHERE state = 'submitted'; END IF;

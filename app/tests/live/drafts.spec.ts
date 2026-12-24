@@ -42,7 +42,7 @@ test("A refresh keeps the whole order, half-made choices included", async ({ pag
   const headers = await signIn(page)
   const name = "Rui " + info.project.name
   const dialog = await begin(page, headers, name)
-  await tap(button(dialog, "Retirada"))
+  await tap(button(dialog, "Levar"))
   await tap(button(dialog, "Pedido (1)"))
   await tap(dialog.getByRole("button", { name: /^X-duplo/ }).first())
   if (!await button(dialog, "Cebola crua").isVisible()) await tap(dialog.getByRole("button", { name: /^X-duplo/ }).first())
@@ -59,7 +59,7 @@ test("A refresh keeps the whole order, half-made choices included", async ({ pag
   await page.reload()
   await connected(page)
   await expect(resume(page)).toBeVisible()
-  await expect(page.getByText(`${name} · 2 itens · Retirada`)).toBeVisible()
+  await expect(page.getByText(`${name} · 2 itens · Levar`)).toBeVisible()
   expect((await resume(page).boundingBox())!.height).toBeGreaterThanOrEqual(48)
   expect((await discard(page).boundingBox())!.height).toBeGreaterThanOrEqual(48)
   await page.screenshot({ path: info.outputPath("banner.png") })

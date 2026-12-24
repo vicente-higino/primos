@@ -27,7 +27,7 @@ export async function onlineCopy(tx: Tx, customerIds: number[]) {
 /** Personal details of finished requests go after the days the owner chose. An order keeps its own, as every order does. */
 export async function forgetOld(days: number, now = new Date()) {
   const before = new Date(+now - days * 86_400_000)
-  return erase(db, Prisma.sql`o.state <> 'submitted' AND o."createdAt" < ${before} AND o.details->>'phone' || (o.details->>'name') <> '' AND (o."orderId" IS NULL OR EXISTS (SELECT FROM "Order" l WHERE l.id = o."orderId" AND (l."canceledAt" IS NOT NULL OR l.status = 'completed')))`)
+  return erase(db, Prisma.sql`o.state NOT IN ('submitted', 'paying') AND o."createdAt" < ${before} AND o.details->>'phone' || (o.details->>'name') <> '' AND (o."orderId" IS NULL OR EXISTS (SELECT FROM "Order" l WHERE l.id = o."orderId" AND (l."canceledAt" IS NOT NULL OR l.status = 'completed')))`)
 }
 
 export type Doors = { passkeys: Map<string, number>; accounts: Map<number, { customerId: number | null; email: string | null; createdAt: Date }>; last: number }

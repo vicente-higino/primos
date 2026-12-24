@@ -41,6 +41,6 @@ const step = () => {
 }
 // Apart from the rest, since a slow provider must not hold a booked order.
 let pix: NodeJS.Timeout | undefined
-export function startStoreWorker() { timer ??= setInterval(step, 5_000).unref(); pix ??= setInterval(pixSoon, 5_000).unref(); step() }
+export function startStoreWorker() { timer ??= setInterval(step, 5_000).unref(); pix ??= setInterval(pixSoon, 5_000).unref(); step(); pixSoon() }
 export function stopStoreWorker() { clearInterval(timer); clearInterval(pix); timer = pix = undefined }
 export const startStore = () => { startStoreWorker(); startStoreDoor() }

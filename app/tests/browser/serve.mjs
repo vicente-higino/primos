@@ -5,4 +5,4 @@ const buildOptions = {
   rolldownOptions: { input: ["tests/browser/orders.html", "tests/browser/deliveries.html", "tests/browser/cash.html", "tests/browser/courier.html", "tests/browser/shell.html", "tests/browser/picker.html", "tests/browser/delivery.html", "tests/browser/sound.html"] },
 }
 await build({ build: buildOptions })
-await preview({ build: buildOptions, preview: { host: "127.0.0.1", port: 5297, strictPort: true } })
+await preview({ build: buildOptions, preview: { host: "127.0.0.1", port: 5397, strictPort: true } })

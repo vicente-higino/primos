@@ -5,6 +5,8 @@ import Typography from "@mui/material/Typography"
 import { changeAccess } from "./api"
 import type { ManagementCommand, ManagerData, RoleSummary } from "./manager"
 import { areas, catalog, permissionList, type Permission } from "./permissions"
+import { matchesAll, searchTerms } from "./search"
+import SearchField from "./SearchField"
 import { Notice } from "./Shell"
 import { Field, Modal } from "./ui"
 import { checkLabel, managementPanel, managementRow, rowActions } from "./styles"
@@ -21,6 +23,7 @@ function Editor({ draft, original, online, close, saved }: {
   const [name, setName] = useState(draft.name)
   const [granted, setGranted] = useState<Permission[]>(draft.permissions)
   const [reviewed, setReviewed] = useState(false)
+  const [search, setSearch] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const before = original?.permissions ?? []
@@ -28,11 +31,16 @@ function Editor({ draft, original, online, close, saved }: {
   const removed = before.filter(p => !granted.includes(p))
   const risky = added.filter(p => sensitive.includes(p))
   const queueless = !granted.includes("orders.view") && granted.some(p => outsideQueue.includes(p))
+  const terms = searchTerms(search)
+  const groups = (Object.keys(areas) as (keyof typeof areas)[]).map(area => ({ area, permissions: permissionList.filter(p => {
+    const entry = catalog[p]
+    return entry.area === area && matchesAll([entry.label, entry.description, areas[area].label, sensitive.includes(p) && "Sensível"], terms)
+  }) })).filter(group => group.permissions.length > 0)
   const changed = !original || name.trim() !== original.name || added.length > 0 || removed.length > 0
 
-  function toggle(permission: Permission, on: boolean) {
+  function toggle(permissions: Permission[], on: boolean) {
     setReviewed(false)
-    setGranted(on ? permissionList.filter(p => p === permission || granted.includes(p)) : granted.filter(p => p !== permission))
+    setGranted(permissionList.filter(p => permissions.includes(p) ? on : granted.includes(p)))
   }
   async function save() {
     if (busy || !online) return
@@ -59,33 +67,51 @@ function Editor({ draft, original, online, close, saved }: {
         <Typography variant="h2" id="role-title">{draft.id !== undefined ? "Editar função" : "Nova função"}</Typography>
         <Button className="text-[1.4rem] leading-none" type="button" aria-label="Fechar" disabled={busy} onClick={close}>×</Button>
       </div>
-      <div className="grid min-h-0 content-start gap-4 overflow-y-auto overscroll-contain px-[18px] py-3.5 scroll-p-3 max-[660px]:p-3 short:overflow-visible">
+      <div className="grid min-h-0 content-start gap-4 overflow-y-auto overscroll-contain px-[18px] py-3.5 scroll-p-3 scroll-pt-24 max-[660px]:p-3 max-[660px]:scroll-pt-24 short:overflow-visible">
         <Field label="Nome da função" required value={name} placeholder="Ex.: Caixa noturno" input={{ maxLength: 40 }}
           onChange={e => setName(e.target.value)} />
-        {(Object.keys(areas) as (keyof typeof areas)[]).map(area => <fieldset key={area} className="m-0 grid min-w-0 gap-1 border-0 border-t border-solid border-rule p-0 pt-3">
-          <legend className="float-left mb-1 w-full font-bold">{areas[area]}</legend>
-          {permissionList.filter(p => catalog[p].area === area).map(permission => {
+        <SearchField className="sticky -top-3.5 z-10 bg-white py-2 max-[660px]:-top-3 short:static short:py-0" label="Buscar permissão" value={search} update={setSearch}
+          onKey={e => { if (e.key === "Escape" && search) { e.preventDefault(); setSearch("") } }} />
+        {groups.length === 0 && <p role="status" className="text-muted">Nenhuma permissão encontrada.</p>}
+        {groups.map(({ area, permissions }) => {
+          const all = permissions.every(p => granted.includes(p))
+          const action = (all ? "Desmarcar " : "Marcar ") + (terms.length > 0 ? "encontradas" : "tudo")
+          return <fieldset key={area} aria-labelledby={area + "-area"} aria-describedby={area + "-area-description"} className="m-0 grid min-w-0 gap-1 border-0 border-t border-solid border-rule p-0 pt-3">
+          <div className="mb-1 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <b id={area + "-area"}>{areas[area].label}</b>
+              <span id={area + "-area-description"} className="block text-[.94rem] text-muted">{areas[area].description}</span>
+            </div>
+            <Button className="shrink-0" type="button" aria-label={action + " em " + areas[area].label} onClick={() => toggle(permissions, !all)}>{action}</Button>
+          </div>
+          {permissions.map(permission => {
             const entry = catalog[permission]
             return <label key={permission} className={`${checkLabel} items-start py-1`}>
-              <Checkbox color="success" checked={granted.includes(permission)} onChange={e => toggle(permission, e.target.checked)} />
-              <span className="pt-2.5">
-                <b>{entry.label}</b>{"sensitive" in entry && entry.sensitive && <span className="ml-2 text-[.85rem] font-semibold text-danger">Sensível</span>}
+              <Checkbox color="success" checked={granted.includes(permission)} onChange={e => toggle([permission], e.target.checked)}
+                slotProps={{ input: { "aria-labelledby": permission + "-label", "aria-describedby": permission + "-description" } }} />
+              <span className="min-w-0 pt-2.5 pb-1">
+                <span id={permission + "-label"}><b>{entry.label}</b>{"sensitive" in entry && entry.sensitive && <span className="ml-2 text-[.85rem] font-semibold text-danger">Sensível</span>}</span>
+                <span id={permission + "-description"} className="block text-[.94rem] text-muted max-[660px]:short:line-clamp-1">{entry.description}</span>
               </span>
             </label>
           })}
-        </fieldset>)}
+        </fieldset>
+        })}
       </div>
-      <div className="grid max-h-[40dvh] gap-2 overflow-auto short:sticky short:bottom-0 short:z-10 short:bg-white border-0 border-t border-solid border-rule px-[18px] py-2.5 max-[660px]:px-3">
+      <div className="grid gap-2 short:sticky short:bottom-0 short:z-10 short:bg-white border-0 border-t border-solid border-rule px-[18px] py-2.5 max-[660px]:px-3">
+        {/* Long lists scroll here, so the save button stays in view. */}
+        {(queueless || risky.length > 0 || added.length > 0 || removed.length > 0 || error) && <div className="grid max-h-[25dvh] gap-2 overflow-auto [overflow-anchor:none]">
         {queueless && <p className="text-[.94rem] text-warning">Caixa, Entregas, Cardápio e Estoque também exigem “Ver pedidos e clientes”.</p>}
-        {risky.length > 0 && <label className={checkLabel}>
+        {risky.length > 0 && <label className={`${checkLabel} items-start`}>
           <Checkbox color="error" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />
-          <span>Confirmo que esta função pode: <b>{risky.map(p => catalog[p].label).join(", ")}</b>.</span>
+          <span className="py-2.5">Confirmo que esta função pode: <b>{risky.map(p => catalog[p].label).join(", ")}</b>.</span>
         </label>}
         {original && (added.length > 0 || removed.length > 0) && <p className="text-[.94rem]">
           {added.length > 0 && <>Adicionar: <b>{added.map(p => catalog[p].label).join(", ")}</b>. </>}
           {removed.length > 0 && <>Remover: <b>{removed.map(p => catalog[p].label).join(", ")}</b>.</>}
         </p>}
         {error && <p role="alert" className="text-danger">{error}</p>}
+        </div>}
         <div className="flex items-center justify-between gap-3">
           <span className="text-muted">{granted.length} de {permissionList.length} permissões</span>
           <Button type="submit" variant="contained" color="primary"

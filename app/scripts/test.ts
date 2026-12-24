@@ -2,24 +2,31 @@
 //   npm test                    everything, as before a release
 //   npm test -- changed         only what the changes since master need, including work not committed yet
 //   npm test -- payments roles  suites whose name matches
+// Add --low to keep the computer usable meanwhile: one part at a time, at low priority. It takes much longer.
 // Add --list to see the choice without running it. Logs and times stay in node_modules/.tmp/tests.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process"
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type AddressInfo } from "node:net"
-import { availableParallelism, freemem, tmpdir } from "node:os"
+import { availableParallelism, constants, freemem, setPriority, tmpdir } from "node:os"
 import { join } from "node:path"
 import { appDirectory as app } from "../server/paths.ts"
 import { affected, alone, packaged, separate, share, suites, type Suite } from "./testPlan.ts"
 
-const words = process.argv.slice(2).filter(word => !word.startsWith("--")), listOnly = process.argv.includes("--list")
+const words = process.argv.slice(2).filter(word => !word.startsWith("--")), listOnly = process.argv.includes("--list"), low = process.argv.includes("--low")
+const unknown = process.argv.slice(2).filter(word => word.startsWith("--") && !["--list", "--low"].includes(word))
+if (unknown.length) throw new Error("Unknown option: " + unknown.join(", "))
+// Windows passes this on to the programs started from here, the database and browsers included.
+if (low) setPriority(constants.priority.PRIORITY_BELOW_NORMAL)
 const number = (name: string, usual: number) => Number(process.env[name] ?? usual)
 /**
  * What runs at once. Browser parts, with a server and a browser each, need about 1 GB; programs are browser scripts and
  * the tests of the Windows package. Each kind has its own lanes, so the heavy ones are not left for the end.
  */
-const lanes = { browser: number("PRIMOS_TEST_BROWSERS", 3), program: number("PRIMOS_TEST_PROGRAMS", 2), light: number("PRIMOS_TEST_LIGHT", Math.max(1, Math.min(5, Math.floor(availableParallelism() / 4)))) }
+const lanes = low ? { browser: 1, program: 1, light: 1 } : { browser: number("PRIMOS_TEST_BROWSERS", 3), program: number("PRIMOS_TEST_PROGRAMS", 2), light: number("PRIMOS_TEST_LIGHT", Math.max(1, Math.min(5, Math.floor(availableParallelism() / 4)))) }
 /** With less memory than this free, in MB, a lane waits before it starts another part. */
 const spare = number("PRIMOS_TEST_SPARE_MB", 500)
+/** With --low a single part runs at once, whatever its lane. */
+const most = low ? 1 : Infinity
 
 const everything = suites(app), names = everything.map(suite => suite.name)
 let wanted: string[]
@@ -126,7 +133,7 @@ async function tasks() {
     const test = `tests/${name}.integration.ts`
     if (/^(live|store):/.test(name) || alone.includes(name)) continue
     if (name === "unit") list.push({ name, seconds, lane: "light", database: false, args: ["--test", ...readdirSync(join(app, "tests")).filter(file => file.endsWith(".test.ts")).map(file => "tests/" + file)] })
-    else if (name === "fixtures") list.push({ name, seconds, lane: "browser", database: false, args: playwright("playwright.config.ts", null, [], "--workers=4") })
+    else if (name === "fixtures") list.push({ name, seconds, lane: "browser", database: false, args: playwright("playwright.config.ts", null, [], low ? "--workers=1" : "--workers=4") })
     else if (name === "shift") list.push({ name, seconds, lane: "browser", env: { PRIMOS_SHIFT: "1", PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" }, args: playwright("playwright.live.config.ts", "desktop", []) })
     else if (name.startsWith("script:")) list.push({ name, seconds, lane: "program", args: [`tests/${name.slice(7)}.browser.ts`] })
     else if (packaged.includes(name)) list.push({ name, seconds, lane: "program", database: false, after: "package", args: ["--test", test] })
@@ -150,20 +157,22 @@ function report(result: Result) {
 try {
   const list = await tasks(), last = chosen.filter(suite => alone.includes(suite.name))
   const needsPackage = list.some(task => task.after)
-  console.log(`${list.length + last.length} parts, ${Object.values(lanes).reduce((sum, count) => sum + count)} at a time, ${Math.round(freemem() / 1e9)} GB of memory free`)
-  await Promise.all([
-    (async () => {
+  console.log(`${list.length + last.length} parts, ${Math.min(most, Object.values(lanes).reduce((sum, count) => sum + count))} at a time, ${Math.round(freemem() / 1e9)} GB of memory free`)
+  const steps: (() => Promise<void>)[] = [
+    async () => {
       await command("initdb", ["-D", cluster, "-U", "postgres", "--auth=trust", "--encoding=UTF8", "--locale=C"])
       // Not piped: PostgreSQL would keep the pipe open.
       execFileSync("pg_ctl", ["-D", cluster, "-o", `-p ${databasePort} -c listen_addresses=127.0.0.1 -c max_connections=400 -c fsync=off -c full_page_writes=off -c synchronous_commit=off`, "-l", join(out, "postgres.log"), "-w", "start"], quiet)
       await command("psql", ["-X", "-q", "-d", url("postgres"), "-c", "CREATE DATABASE verify_template"])
       await command(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], { ...base, DATABASE_URL: url("verify_template") })
-    })(),
-    ...(["tsconfig.app.json", "tsconfig.server.json", "tsconfig.node.json"].map(config => command(process.execPath, ["node_modules/typescript/bin/tsc", "-p", config], base, config))),
-    command(process.execPath, ["node_modules/oxlint/bin/oxlint"], base, "lint"),
-    command(process.execPath, ["node_modules/vite/bin/vite.js", "build"], base, "build"),
-    command(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--config", "vite.store.config.ts"], base, "build-store"),
-  ])
+    },
+    ...(["tsconfig.app.json", "tsconfig.server.json", "tsconfig.node.json"].map(config => () => command(process.execPath, ["node_modules/typescript/bin/tsc", "-p", config], base, config))),
+    () => command(process.execPath, ["node_modules/oxlint/bin/oxlint"], base, "lint"),
+    () => command(process.execPath, ["node_modules/vite/bin/vite.js", "build"], base, "build"),
+    () => command(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--config", "vite.store.config.ts"], base, "build-store"),
+  ]
+  if (low) for (const step of steps) await step()
+  else await Promise.all(steps.map(step => step()))
   console.log(`Prepared in ${Math.round((Date.now() - began) / 1000)}s`)
 
   const used = { browser: 0, program: 0, light: 0 }
@@ -172,7 +181,7 @@ try {
   await new Promise<void>((done, fail) => {
     const tick = () => {
       if (!list.length && !open) { clearInterval(timer); return done() }
-      if (open && (Date.now() - started < 500 || freemem() / 1e6 < spare)) return
+      if (open >= most || open && (Date.now() - started < 500 || freemem() / 1e6 < spare)) return
       const at = list.findIndex(task => used[task.lane] < lanes[task.lane] && (!task.after || packageReady))
       if (at < 0) return
       const [task] = list.splice(at, 1)

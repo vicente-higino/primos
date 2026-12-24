@@ -68,15 +68,22 @@ const list = [
     "Confira o valor e informe o motivo.",
     "Devolva o dinheiro ao cliente na forma em que ele pagou.",
     "Marque que já devolveu e toque em **Registrar reembolso**.",
-  ], wrong: "O Primos só registra: Pix e cartão são devolvidos no banco ou na maquininha. A exceção é o Pix da loja online confirmado pelo Mercado Pago, que tem **Devolver pelo Mercado Pago**." },
+  ], wrong: "O Primos só registra: Pix e cartão são devolvidos no banco ou na maquininha. A exceção são os pagamentos da loja online pelo Mercado Pago, que têm **Devolver pelo Mercado Pago**." },
 
   // Pedidos online
   { id: "online-order", title: "Aceitar pedidos da loja online", at: ["online"], any: ["online.accept", "online.reject"], words: "recusar site", steps: [
     "Os pedidos novos ficam em **Esperam resposta**.",
     "Confira os itens, o endereço e o pagamento.",
     "Toque em **Aceitar pedido**. Só então ele vai para a cozinha.",
+    "Se aparecer **Já pago**, o cliente pagou pela internet: não cobre de novo.",
     "Para não aceitar, toque em **Recusar** e escreva o motivo. O cliente vai ler.",
-  ], wrong: "Responda antes do prazo: um pedido sem resposta vence sozinho." },
+  ], wrong: "Responda antes do prazo: um pedido sem resposta vence sozinho. Se ele já estava pago, recusar ou deixar vencer devolve o valor ao cliente." },
+  { id: "online-return", title: "Devolver um pagamento da loja online", at: ["online"], any: ["orders.refund"], words: "reembolso pix cartão mercado pago pago duas vezes contestação", steps: [
+    "Em Pedidos online, veja a lista **Pagamentos para devolver**. Ela só aparece quando há algum.",
+    "Leia o motivo e confira o pedido.",
+    "Toque em **Devolver** e confirme. O Mercado Pago devolve o valor a quem pagou.",
+    "Se já resolveu de outro jeito, toque em **Já resolvi fora do Primos**.",
+  ], wrong: "**Já resolvi fora do Primos** não envia dinheiro: só tira o aviso da lista." },
   { id: "online-pause", title: "Pausar a loja online", at: ["online"], any: ["online.pause"], words: "parar fechar movimento cozinha cheia", steps: [
     "Em Pedidos online, toque em **Pausar**.",
     "Escolha o que pausar e **Por quanto tempo**.",

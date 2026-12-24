@@ -28,7 +28,7 @@ Managers define roles in **Gestão → Funções** ([details below](#manager-def
 
 ### Manager-defined roles
 
-**Funções** lists every role with its permission and account counts. Accounts with **Gerenciar equipe e funções** can create, duplicate, edit, archive and delete roles. Permissions come from a fixed catalog grouped as Pedidos, Cozinha, Entregas, Caixa, Cardápio e estoque and Gestão. Each permission has a server-side check. Changes apply to every account with that role on its next action, without signing it out.
+**Funções** lists every role with its permission and account counts. Accounts with **Gerenciar equipe e funções** can create, duplicate, edit, archive and delete roles. Permissions come from a fixed catalog grouped as Pedidos, Cozinha, Entregas, Clientes e promoções, Loja online, Caixa, Cardápio e estoque, Financeiro and Gestão. Each group and permission has a short description, and **Buscar permissão** finds them by name, description or group. **Marcar tudo** marks a whole group, or only what a search found. Each permission has a server-side check. Changes apply to every account with that role on its next action, without signing it out.
 
 - **Gerente** is fixed. It always holds every permission and is the recovery role, together with `npm run staff`.
 - At least one active account must be able to manage the team. Nobody can edit their own account or the role they use.
@@ -74,7 +74,7 @@ Use one browser profile per assignment. A manager with **Gerenciar dispositivos*
 
 | Screen | Access | Workflow |
 | --- | --- | --- |
-| **Caixa** | Cashier or manager | Use **Novo pedido → Dados → Tipo** to choose **Consumo no local** (default), **Retirada** or **Entrega**. Delivery orders enter the Entregas queue. Orders payable at the counter are selected for payment. The drawer owner or any manager can take payment. |
+| **Caixa** | Cashier or manager | Use **Novo pedido → Dados → Tipo** to choose **Agora** (eaten in, the default), **Levar** or **Entrega**. Delivery orders enter the Entregas queue. Orders payable at the counter are selected for payment. The drawer owner or any manager can take payment. A dedicated Caixa also has **Pedidos**, with the queue, past days and the search. The Delivery screen has the same for delivery orders. The Caixa also completes counter orders there, with **Receber e finalizar** or **Finalizar pedido**. |
 | **Delivery** | Attendant, cashier or manager | Use **Nova entrega** to enter contact details, address, fee, timing and payment arrangement. Choose products and submit. Track preparation and dispatch through the courier queue. Settle payments at Caixa. |
 | **Totem de autoatendimento** | Dedicated device only | Choose **Comer aqui** or **Para levar**, customize items and tap **Confirmar pedido**. The order goes to the kitchen unpaid. Give the displayed number to Caixa for manual payment. |
 

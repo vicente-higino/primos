@@ -8,7 +8,7 @@ import { api, ApiError, campaign, tally } from "./api.ts"
 import { agree, changesIn, FreeDelivery, stripped, Totals } from "./Cart.tsx"
 import { choiceLines } from "./describe.ts"
 import { KindSwitch } from "./Home.tsx"
-import { addKnown, emptyCart, loadContent, loadPerson, loadSending, saveContent, savePerson, saveSending } from "./keep.ts"
+import { addKnown, emptyCart, loadContent, loadPerson, loadSending, saveContent, saveLeft, savePerson, saveSending } from "./keep.ts"
 import { Choice, Entry, Link, Loading, Notice, Top } from "./parts.tsx"
 import { go } from "./route.ts"
 import { minutesText, money, newId, newToken, phoneText, useStore } from "./store.ts"
@@ -34,7 +34,9 @@ export default function Checkout() {
     ...(kind !== "table" && !chosen ? { method: "Escolha a forma de pagamento." } : {}), ...(chosen?.cash && needChange === null ? { change: "Precisa de troco?" } : chosen?.cash && needChange && (tenderedCents === null || (check && tenderedCents < check.totalCents)) ? { change: "Informe um valor maior que o total." } : {}), ...(later && !slot ? { slot: "Escolha o horário." } : {}) }
   const issues = (tried ? Object.keys(wrong).length : 0), stops = check?.problems.filter(p => !(p.code === "area" && !place.point)) ?? []
 
-  const done = (track: Track, sent: { id: string; token: string }) => { addKnown({ token: sent.token, code: track.code, at: Date.now() }); saveSending(null); saveContent(null); change({ ...emptyCart, kind: cart.kind }); go("/pedido#" + sent.token, true) }
+  const done = (track: Track, sent: { id: string; token: string }) => { addKnown({ token: sent.token, code: track.code, at: Date.now() }); saveSending(null); saveContent(null); change({ ...emptyCart, kind: cart.kind }); go("/pedido#" + sent.token, true)
+    // Straight to the card. Coming back by any way finds the order's page.
+    const url = track.pix?.card?.url; if (url) { saveLeft(sent.token); location.assign(url) } }
   /** Sends exactly what was agreed. The id and secret were saved before, so sending again is always the same order. */
   async function deliver(content: SubmitInput) {
     if (busy.current) return
@@ -98,7 +100,7 @@ export default function Checkout() {
       <section><h2>Quem recebe</h2><div className="pair"><Entry label="Nome" error={wrong.name} value={person.name} maxLength={60} autoComplete="name" onChange={e => setPerson({ ...person, name: e.target.value })} />
         <Entry label="Telefone com DDD" error={wrong.phone} type="tel" inputMode="tel" autoComplete="tel-national" value={person.phone} onChange={e => setPerson({ ...person, phone: phoneText(e.target.value) })} /></div>
         <label className="tick"><input type="checkbox" checked={person.remember} onChange={e => setPerson({ ...person, remember: e.target.checked })} /> Lembrar meus dados neste aparelho</label></section>
-      <section data-wrong={!!(wrong.method || wrong.change) || undefined}><h2>Pagamento{ahead ? "" : kind === "delivery" ? " na entrega" : " na retirada"}</h2><div role="radiogroup" aria-label="Forma de pagamento">{methods.map(m => <Choice key={keyOf(m)} on={method === keyOf(m)} label={m.prepay ? <>{m.name} <small>{m.card && "Você paga na página do Mercado Pago. "}O preparo começa depois do pagamento.</small></> : m.name + (ahead ? kind === "delivery" ? " na entrega" : " na retirada" : "")} pick={() => { setMethod(keyOf(m)); setNeedChange(null) }} />)}</div>{wrong.method && <p role="alert" className="bad">{wrong.method}</p>}
+      <section data-wrong={!!(wrong.method || wrong.change) || undefined}><h2>Pagamento{ahead ? "" : kind === "delivery" ? " na entrega" : " na retirada"}</h2><div role="radiogroup" aria-label="Forma de pagamento">{methods.map(m => <Choice key={keyOf(m)} on={method === keyOf(m)} label={m.prepay ? <>{m.name} <small>{m.card ? "Você paga agora, na página do Mercado Pago." : m.first ? "Você paga agora, com o código Pix." : "O preparo começa depois do pagamento."}</small></> : m.name + (ahead ? kind === "delivery" ? " na entrega" : " na retirada" : "")} pick={() => { setMethod(keyOf(m)); setNeedChange(null) }} />)}</div>{wrong.method && <p role="alert" className="bad">{wrong.method}</p>}
         {chosen?.cash && <div role="radiogroup" aria-label="Troco"><Choice on={needChange === false} label="Não preciso de troco" pick={() => setNeedChange(false)} /><Choice on={needChange === true} label="Preciso de troco" pick={() => setNeedChange(true)} />{needChange && <label className="field"><span>Troco para quanto?</span><input inputMode="decimal" placeholder="100,00" value={tendered} aria-invalid={!!wrong.change} onChange={e => setTendered(e.target.value)} /></label>}{wrong.change && <p role="alert" className="bad">{wrong.change}</p>}</div>}
         {view.texts.payment && <p>{view.texts.payment}</p>}</section></>}
     <section><h2>Resumo</h2><ul className="review">{cart.lines.map(l => <li key={l.id}><div className="line"><b>{l.quantity}× {l.name}</b><span className="dots" aria-hidden="true" /><span className="price">{money((check?.lines.find(c => c.id === l.id)?.unitCents || l.cents) * l.quantity)}</span></div>{choiceLines(l.changes, view.items, l.productId).map(t => <small key={t}>{t}</small>)}{l.notes && <small>“{l.notes}”</small>}</li>)}</ul>
@@ -109,5 +111,5 @@ export default function Checkout() {
     {error && <Notice tone="bad" action={<button type="button" className="plain" onClick={() => setRefresh(refresh + 1)}>Tentar de novo</button>}>{error.message}</Notice>}
     {message && <Notice tone="bad" action={twin ? <button type="button" className="button" onClick={() => submit(true)}>Enviar mesmo assim</button> : undefined}>{message}</Notice>}
   </main>
-  <footer className="action"><div className="sum-line"><span>{table ? "Mesa " + table.table : unknown && check?.freeDeliveryCents !== 0 ? "Sem a taxa de entrega" : kindLabels[kind]}{minutes && !later ? " · " + minutesText(minutes) : ""}</span><b>{check ? money(check.totalCents) : "…"}</b></div><button type="button" className="button primary" disabled={!check || kept || wish !== undefined || (tried && !issues && !ready && current)} onClick={() => submit()}>{wish !== undefined ? "Conferindo…" : "Enviar pedido"}</button></footer></>
+  <footer className="action"><div className="sum-line"><span>{table ? "Mesa " + table.table : unknown && check?.freeDeliveryCents !== 0 ? "Sem a taxa de entrega" : kindLabels[kind]}{minutes && !later ? " · " + minutesText(minutes) : ""}</span><b>{check ? money(check.totalCents) : "…"}</b></div><button type="button" className="button primary" disabled={!check || kept || wish !== undefined || (tried && !issues && !ready && current)} onClick={() => submit()}>{wish !== undefined ? "Conferindo…" : chosen?.card ? "Pagar com cartão" : chosen?.first ? "Pagar com Pix" : "Enviar pedido"}</button></footer></>
 }

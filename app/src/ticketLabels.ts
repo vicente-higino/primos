@@ -50,5 +50,5 @@ export const sourceLabels: Record<OrderSource, string> = {
 }
 
 export const typeLabels: Record<RestaurantOrder["orderType"], string> = {
-  "Dine in": "Consumo no local", Pickup: "Retirada", Delivery: "Entrega",
+  "Dine in": "Agora", Pickup: "Levar", Delivery: "Entrega",
 }

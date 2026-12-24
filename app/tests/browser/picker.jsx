@@ -29,7 +29,7 @@ function Order() {
   const [notes, setNotes] = useState("")
   return <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto]">
     <MenuPicker note={{ value: notes, change: setNotes }} menuItems={orderItems} lines={lines} update={setLines} newId={() => "o" + Date.now()} close={() => {}}
-      summary="Balcão · Consumo no local" total={0} issue="" fee={null} saving={false} blocked={false} notice={null}>Dados</MenuPicker>
+      summary="Balcão · Agora" total={0} issue="" fee={null} saving={false} blocked={false} notice={null}>Dados</MenuPicker>
   </div>
 }
 

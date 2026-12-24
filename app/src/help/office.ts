@@ -343,11 +343,11 @@ export const officeGuides = [
   ], wrong: "Para tirar uma forma do caixa, use **Desativar**. Os recebimentos antigos continuam nos relatórios." },
   { id: "role", title: "Definir o que cada função pode fazer", at: ["manager/Funções"], words: "permissão cargo acesso", steps: [
     "Em **Funções**, toque em **Nova função**. Para partir de uma pronta, use **Duplicar**.",
-    "Dê um nome e marque só as permissões necessárias.",
+    "Dê um nome e marque só o necessário. **Buscar permissão** acha pelo nome ou pelo que ela faz.",
     "Confira as marcadas como **Sensível**, como cancelar e reembolsar.",
     "Toque em **Salvar função**.",
     "Em **Equipe**, use **Alterar função** para colocar as pessoas nela.",
-  ], wrong: "Você não pode mudar a própria função. Peça a outro gerente." },
+  ], wrong: "Marcar um grupo inteiro libera tudo o que há nele: confira antes de salvar. Você não pode mudar a própria função; peça a outro gerente." },
   { id: "station", title: "Criar ou arquivar uma estação", at: ["manager/Estações"], words: "cozinha chapa forno kds", steps: [
     "Em **Estações**, toque em **Nova estação** e dê um nome.",
     "Em **Cardápio**, escolha a estação de cada produto.",
@@ -366,7 +366,7 @@ export const officeGuides = [
     "Escolha como registrar o pagamento e o prazo.",
     "Toque em **Salvar no rascunho** e publique em **Situação**.",
     "Faça um pagamento pequeno de teste e confira se o dinheiro chegou.",
-  ], wrong: "Sem o Mercado Pago, o Pix é conferido por uma pessoa: a cozinha só começa quando o Caixa registra o pagamento." },
+  ], wrong: "Com o Mercado Pago, o pedido chega já pago, e o valor volta sozinho se for recusado. Sem ele, o Pix é conferido por uma pessoa: a cozinha só começa quando o Caixa registra." },
   { id: "store-photo", title: "Colocar fotos na loja online", at: ["manager/store/photos"], words: "imagem produto capa", steps: [
     "Em **Fotos**, toque em **Enviar foto** e escolha a imagem.",
     "Escolha o formato e ajuste o enquadramento.",

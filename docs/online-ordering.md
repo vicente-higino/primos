@@ -63,7 +63,7 @@ The customer chooses how to pay at the door or counter, and how much change is n
 
 ### Pix agora
 
-Lets customers pay by Pix before preparation, straight to the restaurant's key. It is off until someone with **Gerenciar formas de pagamento** fills in **Gestão → Loja online → Pix agora** and the store is published. The screen shows how the key was understood; a phone needs +55 or the DDD in parentheses. After publishing or changing the key, make a small test Pix and check that it reaches the right account.
+Lets customers pay by Pix before preparation, straight to the restaurant's key, after the order is accepted. It is off until someone with **Gerenciar formas de pagamento** fills in **Gestão → Loja online → Pix agora** and the store is published. The screen shows how the key was understood; a phone needs +55 or the DDD in parentheses. After publishing or changing the key, make a small test Pix and check that it reaches the right account.
 
 1. Accept the order as usual. The customer's page then shows the QR code and the code to copy, with the exact amount.
 2. The kitchen does not receive the order yet. In Pedidos it says **Aguardando Pix**.
@@ -75,37 +75,40 @@ The Caixa must be open to record it. If the money does not come, tap **Não pago
 
 ### Pix confirmed by Mercado Pago
 
-Optional and off by default. Mercado Pago makes the code and confirms it, and the kitchen starts without anyone at the Caixa. It was tested only against a stand-in of its API, so make a small real payment and refund before relying on it.
+Optional and off by default. The customer pays the Pix while ordering, Mercado Pago confirms it, and the restaurant receives the order already paid. An order it does not accept is refunded by itself. It was tested only against a stand-in of its API, so make a small real payment and refund before relying on it.
 
 1. In Mercado Pago's developer panel, create an application for online payments with the Orders API and copy its production access token. The account needs a Pix key registered.
 2. On the server computer, open **Gestão → Integrações → Mercado Pago**. Save the access token and an e-mail of the restaurant, then tap **Conferir conta**. Mercado Pago requires a payer's e-mail for each charge; it gets this one, never the customer's. If it refuses the account's own e-mail, use another one of the restaurant.
 3. Choose **Confirmado pelo Mercado Pago** and save. **Pix agora** must also be on and published, with the restaurant's own key as the reserve.
-4. For faster confirmation, add the address shown there under Webhooks, event **Order**, and save the secret signature it gives. It needs the store on the internet. Without it, Primos asks every 20 seconds while a customer has a code to pay.
+4. For faster confirmation, add the address shown there under Webhooks, event **Order**, and save the secret signature it gives. It needs the store on the internet. Without it, Primos asks every 20 seconds while a customer has something to pay, and at once when the customer comes back to the page.
 
-- The customer sees the code a few seconds after the order is accepted. The page changes by itself when the payment is confirmed.
-- If Mercado Pago refuses or does not answer within about a minute, the customer gets the restaurant's own key and the Caixa confirms, as above. Only one of the two codes is ever shown.
-- **Conferir agora**, in the Caixa and in Pedidos online, asks at once. Recording the Pix by hand still works, and the same money is not counted twice when Mercado Pago confirms it later.
-- When the order is canceled, changed, charged later or out of time, the code is canceled at Mercado Pago.
-- Money that still arrives for such an order appears in **Pedidos online → Pagamentos para devolver**. Nothing goes back until someone with **Registrar reembolsos** taps **Devolver**. **Já resolvi fora do Primos** only closes the notice.
-- Canceling or refunding a paid order returns the Pix through Mercado Pago, after approval by someone with **Registrar reembolsos**. No open Caixa is needed. A refused refund goes back to **Pagamentos para devolver**. The Mercado Pago account needs enough balance.
-- Restoring a copy never brings the token to another computer, and a refund that was on its way in the copy waits for someone to check it.
+These rules are the same for the Pix and for cards:
+
+- Until the payment is confirmed, nobody in the restaurant sees the order. What the customer says or brings back proves nothing; only Mercado Pago's answer counts.
+- Paid, it appears in **Pedidos online** as **Já pago**, and the time to answer starts then. Automatic acceptance also waits for it. Accepting starts the kitchen. No open Caixa is needed.
+- **Refused by the restaurant, not answered in time, or canceled by the customer before the answer: the whole amount goes back by itself.** Nobody approves it again, so whoever has **Recusar pedidos online** can cause it. Mercado Pago may keep its fee.
+- After acceptance, canceling or refunding needs someone with **Registrar reembolsos**, as with any order, and the money goes back through Mercado Pago.
+- **Pedidos online → Pagamentos para devolver** shows what needs a person: an order paid twice, a refund Mercado Pago refused, a dispute, or money from before a restored copy. Someone with **Registrar reembolsos** taps **Devolver**, or **Já resolvi fora do Primos**, which only closes the notice. The Mercado Pago account needs enough balance.
+- Restoring a copy never brings the token to another computer, and never sends a refund by itself.
+
+Only for the Pix: if Mercado Pago refuses or does not answer within about a minute, the order goes on as in [Pix agora](#pix-agora). The restaurant accepts, the customer pays to its own key and the Caixa confirms. Only one of the two codes is ever shown.
 
 ### Cartão agora
 
-Optional and off by default. The customer pays by credit or debit card on Mercado Pago's own page, before preparation. Primos never sees the card. Like the Pix, it was tested only against a stand-in, so make a small real purchase and refund first.
+Optional and off by default. The customer pays by credit or debit card on Mercado Pago's own page while ordering. The restaurant receives the order already paid, and an order it does not accept is refunded by itself. Primos never sees the card. Like the Pix, it was tested only against a stand-in, so make a small real purchase and refund first.
 
 1. Save the access token and the restaurant's e-mail as in steps 1 and 2 above. The switch there is only for the Pix.
-2. In Gestão → Pagamentos, create a method such as "Cartão online" in a card category, with its fee and account, for **Entrega** and **Retirada**.
+2. In Gestão → Pagamentos, create a method such as "Cartão online" in a card category, with its fee and account, for **Entrega** and **Levar**.
 3. In **Gestão → Loja online → Cartão agora**, turn it on, choose that method, the installments and the time to pay, then publish. It needs **Gerenciar formas de pagamento**.
 
-- After the order is accepted the customer taps **Pagar no Mercado Pago** and comes back to the order. The kitchen starts when Mercado Pago confirms, never because the customer came back.
-- A refused card charges nothing. The customer can tap **Tentar de novo** while there is time. The Caixa can also receive another way, which closes the card page.
-- Mercado Pago may examine a payment before deciding. The order waits. An approval more than an hour after the time to pay does not start the kitchen: it goes to **Pagamentos para devolver**, where someone decides.
+- The rules above apply. The customer taps **Pagar com cartão** at checkout and goes straight to Mercado Pago's page. When a refund reaches the customer depends on their bank.
+- A refused card charges nothing. The customer can tap **Tentar de novo** while there is time. If two pages end up paid, one counts and the other goes to **Pagamentos para devolver**.
+- Mercado Pago may examine a payment before deciding. The order waits up to an hour more and then ends. An approval after that goes back by itself.
 - Without Mercado Pago there is no card. The restaurant's own Pix key cannot take its place.
 - A cardholder can dispute a purchase with the bank after the food was delivered, and the restaurant may lose the money. With notices set up, a dispute appears in **Pagamentos para devolver**; answer it in Mercado Pago. Without them, watch the Mercado Pago panel.
 - Who pays the interest of installments is set in the Mercado Pago account.
 
-A booked order waits for both the money and its time. Going back to an earlier version of the store keeps the current key.
+A booked order waits for its time, and for the Pix to the restaurant's own key. Going back to an earlier version of the store keeps the current key.
 
 ## Accounts and loyalty
 

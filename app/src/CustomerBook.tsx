@@ -135,7 +135,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
         {!current.addresses.length && <p>Nenhum endereço salvo.</p>}
         {credit && <details><summary className={summaryClass}>Fiado</summary><CreditDetails key={current.id} customerId={current.id!} name={current.name} /></details>}
         <h3 className="m-0">Pedidos anteriores{loaded?.id === current.id && ` (${history.length === 30 ? "últimos 30" : history.length})`}</h3>
-        {loaded?.id !== current.id ? <Loading row>Carregando pedidos…</Loading> : !history.length && <p>Nenhum pedido vinculado.</p>}
+        {loaded?.id !== current.id ? !error && <Loading row>Carregando pedidos…</Loading> : !history.length && <p>Nenhum pedido vinculado.</p>}
         {history.map(o => <div key={o.id} className="flex flex-wrap items-start justify-between gap-x-3 border-0 border-t border-solid border-rule pt-3">
           <details className="min-w-0 flex-[1_1_220px]">
           <summary className={summaryClass}>#{o.number} · {new Date(o.createdAt).toLocaleDateString("pt-BR")} · {money(o.total)} · {o.canceled ? "Cancelado" : o.status === "completed" ? "Concluído" : "Em aberto"}

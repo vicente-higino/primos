@@ -12,12 +12,16 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if (method === "POST" && path === "/api/password") return true
   if (method === "POST" && path === "/api/addresses") return true
   if (method === "POST" && path === "/api/customers") return true
+  // Earlier orders of the customer being served, to repeat one.
+  if (method === "GET" && /^\/api\/customers\/\d+\/orders$/.test(path)) return true
   if (method === "POST" && path === "/api/corrections") return true
   // Where the Pix is looked for: what to do when it did not come.
   if (method === "POST" && path === "/api/online/charge-later") return true
   // Prices with offers and balances, for the order being keyed in or corrected there.
   if (method === "POST" && (path === "/api/crm/quote" || path === "/api/crm/preview-edit")) return true
-  if (method === "GET" && path === "/api/orders") return true
+  // Pedidos: the queue, past days and the search. The routes keep the Delivery screen to delivery orders.
+  if (method === "GET" && (path === "/api/orders" || path === "/api/orders/history")) return true
+  if (method === "POST" && path === "/api/orders/search") return true
   if (method === "GET" && /^\/api\/cash\/requests\/[^/]+$/.test(path)) return true
   if (method === "GET" && path === "/api/drafts") return true
   if (method === "GET" && path === "/api/menu/frequent") return true
@@ -26,6 +30,8 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   // Delivery also receives payments; the /api/cash route refuses opening, closing and corrections there.
   if (terminal === "Delivery") return (method === "POST" && (path === "/api/delivery" || path === "/api/cash"))
     || (method === "GET" && (path === "/api/delivery/logins" || /^\/api\/credit\/\d+\/available$/.test(path)))
+  // Handing over a paid counter order. changeOrder refuses any other step here, and deliveries.
+  if (method === "PATCH" && /^\/api\/orders\/[^/]+\/status$/.test(path)) return true
   return (method === "GET" && (path === "/api/cash/history" || /^\/api\/credit(\/\d+(\/available)?)?$/.test(path) || /^\/api\/cash\/receipts\/\d+\/items$/.test(path)))
     || (method === "POST" && (path === "/api/cash" || path === "/api/courtesies" || path === "/api/crm/orders")) || (method === "GET" && /^\/api\/crm\/orders\/[^/]+$/.test(path))
 }

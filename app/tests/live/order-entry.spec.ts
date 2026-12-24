@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import { expect, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test"
 import { randomUUID } from "node:crypto"
 import type { MenuItem } from "../../src/catalog"
 import type { RestaurantOrder } from "../../src/domain"
@@ -276,4 +276,135 @@ test("A linked customer's order can be repeated from Histórico with today's pro
   await tap(button(dialog, "Dados"))
   await expect(button(dialog, "Trocar cliente")).toBeVisible()
   await expect(dialog.getByLabel("Nome ou identificação")).toHaveValue(before.customer)
+})
+
+/** Dedicates a new browser to the Caixa or Delivery and signs the manager in there. */
+async function dedicated(page: Page, browser: Browser, info: TestInfo, tap: (target: Locator) => Promise<void>, assignment: "Cashier" | "Delivery") {
+  const headers = await (async () => {
+    const { deviceToken, token } = await (await page.request.post("/api/session", { data: { login: session.login, secret: session.secret } })).json()
+    return { authorization: "Bearer " + deviceToken, "x-staff-session": token }
+  })()
+  const answer = await page.request.post("/api/device/dedicate", { headers, data: { deviceName: assignment + " " + info.project.name, assignment } })
+  expect(answer.ok()).toBe(true)
+  const { viewport, isMobile, hasTouch, baseURL } = info.project.use
+  const context = await browser.newContext({ viewport, isMobile, hasTouch, baseURL }), desk = await context.newPage()
+  await desk.addInitScript(token => localStorage.setItem("primos-device-token-v1", token), (await answer.json()).token)
+  await desk.goto("/")
+  await desk.getByLabel("Usuário").fill(session.login)
+  await desk.getByLabel("Senha", { exact: true }).fill(session.secret)
+  await tap(button(desk, "Entrar"))
+  return desk
+}
+const refusal = "Esta tela ou função não permite esta operação."
+
+test("A dedicated Caixa repeats an earlier order and shows Pedidos", async ({ page, browser, hasTouch }, info) => {
+  const number = info.project.name === "phone" ? "21977772006" : "21977772005", name = "Caio Fictício " + info.project.name
+  const headers = await signIn(page), before = await returning(page, headers, number, name)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const desk = await dedicated(page, browser, info, tap, "Cashier"), dialog = desk.getByRole("dialog").last()
+  await tap(button(desk, "Novo pedido"))
+  await tap(button(dialog, "Dados"))
+  await expect(dialog.getByRole("group", { name: "Tipo" }).getByRole("button")).toHaveText(["Agora", "Levar", "Entrega"])
+  await desk.screenshot({ path: info.outputPath("types.png") })
+  await tap(button(dialog, "Buscar cliente"))
+  await dialog.getByLabel("Buscar por nome ou telefone").fill(number)
+  await tap(dialog.getByRole("button", { name: new RegExp(name) }))
+  const repeat = button(dialog, "Repetir pedido #" + before.number)
+  await expect(repeat).toBeVisible()
+  await expect(dialog.getByText("Carregando pedidos…")).toHaveCount(0)
+  await expect(dialog.getByText(refusal)).toHaveCount(0)
+  await desk.screenshot({ path: info.outputPath("history.png") })
+  // The order came by phone; here it becomes a counter order, the only kind this screen may send.
+  await tap(repeat)
+  await expect(dialog.getByText("Repetido do #" + before.number)).toBeVisible()
+  await expect(dialog.getByText(/Balcão · Entrega/)).toBeVisible()
+  await tap(button(dialog, "Fechar"))
+
+  await tap(button(desk, "Pedidos"))
+  await expect(desk.getByRole("heading", { name: "Pedidos", exact: true })).toBeVisible()
+  await desk.getByLabel("Buscar pedido").fill(before.number)
+  await expect(button(desk, "Detalhes do pedido " + before.number)).toBeVisible()
+  await expect(button(desk, "Pedidos")).toHaveAttribute("aria-pressed", "true")
+  await expect(button(desk, "Caixa")).toHaveAttribute("aria-pressed", "false")
+  await desk.screenshot({ path: info.outputPath("orders.png"), animations: "disabled" })
+  await tap(button(desk, "Histórico"))
+  await tap(button(desk, "Ontem"))
+  await expect(desk.getByText("Nenhum pedido concluído.")).toBeVisible()
+  await tap(button(desk, "Todos os dias"))
+  await desk.getByLabel("Buscar pedido").fill("ninguém com este nome")
+  await expect(desk.getByText("Nenhum pedido encontrado.")).toBeVisible()
+  await tap(button(desk, "Caixa"))
+  await expect(desk.getByRole("heading", { name: "Pedidos", exact: true })).toHaveCount(0)
+  await expect(desk.getByText(refusal)).toHaveCount(0)
+  await desk.context().close()
+})
+
+test("A dedicated Delivery screen shows only delivery orders in Pedidos", async ({ page, browser, hasTouch }, info) => {
+  const number = info.project.name === "phone" ? "21977772008" : "21977772007"
+  const headers = await signIn(page), mine = await returning(page, headers, number, "Duda Fictícia " + info.project.name)
+  const burger = await product(page, headers, "X-duplo")
+  const answer = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), menuVersion: await menuVersion(page, headers),
+    customer: "Balcão " + info.project.name, source: "Counter", orderType: "Pickup", total: burger.base,
+    lines: [{ id: randomUUID(), productId: burger.id, name: burger.name, quantity: 1, stations: ["Grill"], changes: {}, notes: "" }] } })
+  expect(answer.status()).toBe(201)
+  const other = await answer.json() as RestaurantOrder
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const desk = await dedicated(page, browser, info, tap, "Delivery")
+  await tap(button(desk, "Pedidos"))
+  await expect(button(desk, "Detalhes do pedido " + mine.number)).toBeAttached()
+  await expect(button(desk, "Detalhes do pedido " + other.number)).toHaveCount(0)
+  await desk.screenshot({ path: info.outputPath("delivery-orders.png"), animations: "disabled" })
+  await tap(button(desk, "Histórico"))
+  await tap(button(desk, "Ontem"))
+  await expect(desk.getByText("Nenhum pedido concluído.")).toBeVisible()
+  await tap(button(desk, "Voltar à fila"))
+  await tap(button(desk, "Entregas"))
+  await expect(button(desk, "Nova entrega")).toBeVisible()
+  await expect(desk.getByText(refusal)).toHaveCount(0)
+  await desk.context().close()
+})
+
+test("A dedicated Caixa completes ready counter orders from Pedidos", async ({ page, browser, hasTouch }, info) => {
+  const headers = await signIn(page), burger = await product(page, headers, "X-duplo")
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const read = async (id: string) => (await (await page.request.get("/api/orders", { headers })).json() as RestaurantOrder[]).find(o => o.id === id)!
+  async function ready(name: string) {
+    const answer = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), menuVersion: await menuVersion(page, headers),
+      customer: name + " " + info.project.name, source: "Counter", orderType: "Pickup", total: burger.base,
+      lines: [{ id: randomUUID(), productId: burger.id, name: burger.name, quantity: 1, stations: ["Grill"], changes: {}, notes: "" }] } })
+    expect(answer.status()).toBe(201)
+    const order = await answer.json() as RestaurantOrder
+    for (const { station } of [...order.stationTasks].sort((a, b) => Number(a.station === "Packing") - Number(b.station === "Packing"))) for (const status of ["preparing", "ready"])
+      expect((await page.request.patch(`/api/orders/${order.id}/stations/${station}`, { headers, data: { status, revision: 0 } })).status()).toBe(200)
+    return order
+  }
+  const first = await ready("Receber"), second = await ready("Pago")
+  const desk = await dedicated(page, browser, info, tap, "Cashier"), dialog = desk.getByRole("dialog")
+  const row = (order: RestaurantOrder) => desk.getByRole("article").filter({ has: desk.getByRole("heading", { name: new RegExp("^#" + order.number + "\\b") }) })
+
+  await tap(button(desk, "Pedidos"))
+  await tap(button(row(first), "Receber e finalizar"))
+  await tap(button(dialog, "Pix"))
+  await tap(button(dialog, /^Registrar Pix e finalizar · R\$/))
+  await expect(desk.getByText("Pagamento registrado e pedido finalizado · #" + first.number)).toBeVisible()
+  await expect(desk.getByRole("heading", { name: "Pedidos", exact: true })).toBeVisible()
+  await expect(row(first)).toHaveCount(0)
+  expect(await read(first.id)).toMatchObject({ status: "completed", paid: true })
+
+  // Paid in the Caixa itself, the order stays in Pedidos until it is handed over.
+  await tap(button(desk, "Caixa"))
+  await desk.getByLabel("Buscar por número ou nome").fill(second.number)
+  await tap(desk.getByRole("button", { name: new RegExp("#" + second.number) }))
+  await tap(button(dialog, "Pix"))
+  await tap(button(dialog, /^Registrar Pix · R\$/))
+  await expect.poll(async () => (await read(second.id)).paid).toBe(true)
+  await tap(button(desk, "Pedidos"))
+  const finish = button(row(second), "Finalizar pedido")
+  expect((await finish.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await desk.screenshot({ path: info.outputPath("finish.png"), animations: "disabled" })
+  await tap(finish)
+  await expect(row(second)).toHaveCount(0)
+  expect((await read(second.id)).status).toBe("completed")
+  await expect(desk.getByText(refusal)).toHaveCount(0)
+  await desk.context().close()
 })

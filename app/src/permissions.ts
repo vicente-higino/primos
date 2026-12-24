@@ -2,15 +2,15 @@
 // Add a permission only together with the code that enforces it.
 
 export const areas = {
-  orders: "Pedidos",
-  kitchen: "Cozinha",
-  delivery: "Entregas",
-  customers: "Clientes e promoções",
-  store: "Loja online",
-  cash: "Caixa",
-  catalog: "Cardápio e estoque",
-  finance: "Financeiro",
-  management: "Gestão",
+  orders: { label: "Pedidos", description: "Fila, novos pedidos, conversas, alterações e cancelamentos." },
+  kitchen: { label: "Cozinha", description: "Preparo nas estações, ingredientes em falta, produção e perdas." },
+  delivery: { label: "Entregas", description: "Despacho, motoboys e áreas de entrega." },
+  customers: { label: "Clientes e promoções", description: "Cadastros, fidelidade, cashback, cupons e campanhas." },
+  store: { label: "Loja online", description: "Pedidos feitos pela internet e tudo o que a loja mostra." },
+  cash: { label: "Caixa", description: "Turnos, recebimentos, correções e fiado." },
+  catalog: { label: "Cardápio e estoque", description: "Produtos, preços, saldos e compras." },
+  finance: { label: "Financeiro", description: "Contas, despesas, custos, resultados e fechamento do mês." },
+  management: { label: "Gestão", description: "Equipe, formas de pagamento, impressoras, telas, integrações e cópias." },
 } as const
 
 type Entry = { area: keyof typeof areas; label: string; description: string; sensitive?: boolean }

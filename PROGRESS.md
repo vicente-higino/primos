@@ -18,31 +18,31 @@ The restaurant still runs the source copy over plain HTTP.
 
 Built 2026-12-24 (owner request). A **?** beside each screen's title opens short guides for that screen, and **Ajuda** in the account menu lists and searches all of them. Six dialogs where a mistake is costly have their own **?**. [Guide](docs/using-primos.md#help-inside-the-app).
 
-- 101 guides in Portuguese: the daily ones in `app/src/help/guides.ts`, those of the office in `office.ts`. Each is one task in 3 to 6 steps, shown only to whoever can open the screen and do it. No server, database or internet.
+- 102 guides in Portuguese: the daily ones in `app/src/help/guides.ts`, those of the office in `office.ts`. Each is one task in 3 to 6 steps, shown only to whoever can open the screen and do it. No server, database or internet.
 - `tests/help.test.ts` fails when a guide names a button that no screen has, or a place that does not exist.
 - Every section has at least one, and `tests/help.test.ts` fails when a new section has none. The simulated iFood and WhatsApp have none.
 
 Checked with `live:help` and `live:screen-stations`, with mouse and emulated touch. Not checked: physical devices, and the wording with the staff who will read it.
 
-## Online cards through Mercado Pago, unreleased
+## Search, descriptions and select-all in the role editor, in 0.9.8
 
-Built 2026-12-24 (owner request). **Loja online → Cartão agora**, off by default. The card is typed on Mercado Pago's own page, and its confirmation starts the kitchen by the same rules as the Pix below. [Guide](docs/online-ordering.md#cartão-agora). Migration `202612240041_online_cards` only adds columns.
+Built 2026-12-24 (owner request). **Gestão → Funções → Editar** has **Buscar permissão**, which matches names, descriptions and groups without accents. Each group and each permission shows a short description, and each group has **Marcar tudo** and **Desmarcar tudo**. During a search those buttons change only the permissions found. Sensitive permissions still need the confirmation before saving.
 
-- A refused card can be tried again. If two pages end up paid, one counts and the other waits for someone to give it back.
-- Mine, not the owner's: a single payment unless changed, 30 minutes to pay, and an approval more than an hour late does not start the kitchen.
+## Pedidos and customer history on dedicated screens, in 0.9.8
 
-Checked with `store-cards` and `store:cards` against a stand-in, with mouse and emulated touch. **Not checked:** the real Mercado Pago. Before use: whether its page offers only cards, returns to the order, lets a refused card be replaced there, and how often the restaurant's e-mail as payer leads to refusals.
+Fixed 2026-12-24 (owner report). On a dedicated Caixa or Delivery screen, **Buscar cliente** showed "Esta tela ou função não permite esta operação." and never loaded **Pedidos anteriores**, and the shortcuts to repeat an order never appeared. The list of routes for dedicated screens was missing this one. A phone order repeated on the Caixa now becomes a counter order, the only kind that screen takes. Both screens also have **Pedidos** (owner request), with the queue, **Histórico** and the search; the Delivery screen sees only delivery orders, and the Totem none. The Caixa completes ready counter orders from there with **Receber e finalizar** and **Finalizar pedido** (owner decision, 2026-12-24); the Delivery screen does not. Staff screens and slips now call the order types **Agora** and **Levar** (owner request). The online store, messages to customers and Financeiro account names keep **Retirada** and **Consumo no local**.
 
-## Online Pix confirmed by Mercado Pago, unreleased
+## Online Pix and cards through Mercado Pago, in 0.9.8
 
-Built 2026-12-24 (owner request). Off by default, set up in **Gestão → Integrações → Mercado Pago**. [Guide](docs/online-ordering.md#pix-confirmed-by-mercado-pago).
+Built 2026-12-24 (owner request). Off by default, set up in **Gestão → Integrações → Mercado Pago**, **Loja online → Pix agora** and **Cartão agora**. [Guide](docs/online-ordering.md#pix-confirmed-by-mercado-pago).
 
-- Owner decisions: a confirmed Pix releases the kitchen by itself and an unconfirmed one waits for a person; online payments stay out of the drawer, so `Payment.shiftId` can be empty; every refund is approved by someone with **Registrar reembolsos**.
-- Every code and refund is a row (`PixCharge`, `PixRefund`) written before Mercado Pago is contacted. Migration `202612240040_online_pix` adds both tables.
-- Without an answer in about a minute, the customer gets the restaurant's own key and the Caixa confirms, as before.
-- Mine, not the owner's: 20 seconds between lookups (60 with notices), code canceled two minutes after its term, and the restaurant's e-mail as the payer in every charge.
+- Owner decisions: the customer pays while ordering, staff receive the order already paid, and one that is not accepted is refunded by itself. After acceptance, a refund needs someone with **Registrar reembolsos**. Online payments stay out of the drawer, so `Payment.shiftId` can be empty.
+- Cards are typed only on Mercado Pago's own page. A refused one can be tried again. If two pages end up paid, one counts and the other waits for a person.
+- Every charge and refund is a row (`PixCharge`, `PixRefund`) written before Mercado Pago is contacted. Migrations `202612240040_online_pix`, `202612240041_online_cards` and `202612240042_card_first`.
+- A Pix whose code cannot be made in about a minute goes on as before: the restaurant accepts, the customer pays to its own key and the Caixa confirms.
+- Mine, not the owner's: 20 seconds between lookups (60 with notices), a single card payment unless changed, 30 minutes to pay by card, an hour more while Mercado Pago examines it, the restaurant's e-mail as the payer, and the same automatic refund when nobody answers in time or the customer gives up before the answer.
 
-Checked with `store-charges` and `store:charges` against a stand-in written from the public documentation, with mouse and emulated touch. **Not checked:** the real Mercado Pago. Before use: a charge, a payment, a notice and a refund with the owner's account, whether the payer's e-mail is accepted, and the smallest term for a code. The cancel address and the signature's text come from related pages, since the page for online orders could not be read.
+Checked with `store-charges`, `store-cards`, `store:charges` and `store:cards` against a stand-in written from the public documentation, with mouse and emulated touch. **Not checked:** the real Mercado Pago. Before use: a charge, a payment, a notice and a refund of each kind with the owner's account, whether the payer's e-mail is accepted, the smallest term for a code, and whether the card page offers only cards, returns to the order and accepts another card after a refusal. The cancel address and the signature's text come from related pages, since the page for online orders could not be read.
 
 Next: the check with the real account. Charging on the Point machines from the Caixa is left for the future (owner decision, 2026-12-24). Before that, confirm the machine models, and with Mercado Pago whether an amount can still be typed by hand in integrated mode.
 
@@ -135,6 +135,8 @@ Built 2026-12-23 (owner request). The shortcuts opened only the web address, so 
 ## Faster tests
 
 Built 2026-12-23 (owner request). `npm test` runs every suite, `npm test -- changed` only what the changes since `master` need, and names choose suites. See [Tests](docs/development.md#tests). No test was removed. The full set took 15 min 25 s for 0.9.3, after about a minute of building and before repeating three failed parts by hand. On the same PC it now takes 11 min 43 s with the build and one automatic repeat of about two minutes, and 12 min 16 s in an earlier run with no failure. Memory is the limit there, not the processor: 2 to 4 GB of 16 are free.
+
+`--low` (owner request, 2026-12-24) runs one part at a time below normal priority, so the PC stays usable. In a sample of unit, `live:roles` and `payments`, the processor peaked at 56% instead of 97% and the least free memory was 1.3 GB instead of 0.6 GB, in about twice the time. The full set was not timed with it.
 
 Fixed causes of tests that failed now and then: a reload during the step back that closes **Novo pedido** (`combinations`), leftovers of that failure (`drafts`, `order-entry`), requests still open when a test ended, both sizes of the store sharing a photo, limits too short for a busy computer (`network`, `tunnel`, `store-tunnel`), PowerShell 7's module path (`print-agent`), and `couriers`, which needs a database for each scenario. One was a small defect in the server: a new try of an update could start just before the last one's folder was removed, and lose its download. `update-recovery` leaves out the 19,000 map files and closes each imitation PC when its test ends.
 
@@ -306,6 +308,8 @@ The simulation also found that many simultaneous carts could block the database 
 **Checked for 0.9.6** (fictional data, 2026-12-24): every suite except the paid `whatsapp-eval`, on the release version. All passed the first time. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4.
 
 **Checked for 0.9.7** (fictional data, 2026-12-24): every suite except the paid `whatsapp-eval`, on the release version. All passed. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4.
+
+**Checked for 0.9.8** (fictional data, 2026-12-24): every suite except the paid `whatsapp-eval`, on the release version, with `--low` and the three `-performance` suites apart. All passed the first time. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4.
 
 **Owner decisions waiting:** whether to open a Resend account for the codes; the internet address and its cost; whether to accept automatically; who besides Gerente gets access; limits and minimums; how long to keep personal data in finished requests, now 90 days; the legal texts, with a professional; real photos; and whether to have online payment and with which provider.
 

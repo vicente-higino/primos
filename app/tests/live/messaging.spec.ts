@@ -42,7 +42,7 @@ test("WhatsApp demo matches a customer and mirrors staff and phone replies", asy
   await tap(button("Entrega"))
   await expect(form.getByLabel("Telefone", { exact: true })).toHaveValue(phone)
   await expect(form.getByText(profile.addresses[0].address)).toBeVisible()
-  await tap(button("Retirada"))
+  await tap(button("Levar"))
   await tap(button("Fechar"))
   await tap(button("Continuar pedido"))
   await tap(button("Escolher itens"))
