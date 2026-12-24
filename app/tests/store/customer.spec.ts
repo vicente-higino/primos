@@ -150,6 +150,20 @@ test("the map opens near the restaurant and follows the chosen street", async ({
   await expect.poll(() => near(-22.6, -43.6)).toBe(true)
 })
 
+test("a tap on the map fills the address, but never replaces a house the customer typed", async ({ page }) => {
+  const tap = press(page), street = page.getByLabel("Rua"), number = page.getByLabel("Número"), canvas = page.getByRole("application", { name: /Mapa/ }).locator("canvas"), cover = { name: "Perto", feeCents: 500, minimumCents: 0 }
+  let near = { street: "Rua do Toque", district: "Bairro Teste", city: "Cidade Teste", number: "45" }
+  await page.route("**/api/map/**", route => route.fulfill({ json: null }))
+  await page.route("**/api/store/streets", route => { const { action, point } = route.request().postDataJSON(); return route.fulfill({ json: action === "point" ? { rows: [{ ...near, point, exact: false }], cover } : { available: true, rows: [] } }) })
+  await addBurger(page); await page.goto("/finalizar"); await tap(page.getByRole("radio", { name: /Entrega/ }).first()); await tap(page.getByRole("button", { name: "Marcar no mapa" })); await expect(page.getByRole("button", { name: "Marcar o centro" })).toBeVisible()
+  await tap(canvas); await expect(street).toHaveValue("Rua do Toque"); await expect(number).toHaveValue("45"); await expect(page.getByLabel("Bairro")).toHaveValue("Bairro Teste"); await expect(page.getByLabel("Cidade")).toHaveValue("Cidade Teste")
+  // Another street without a known number: the old number goes, and the one typed next keeps the marked place.
+  near = { ...near, street: "Rua Vizinha", number: "" }; await tap(page.getByRole("button", { name: "Mover para Norte" })); await expect(street).toHaveValue("Rua Vizinha"); await expect(number).toHaveValue("")
+  await number.fill("12"); await number.blur(); await expect(page.getByText(/Entregamos aí · Perto/)).toBeVisible(); await expect(page.getByRole("button", { name: "Mover para Norte" })).toBeVisible()
+  near = { ...near, street: "Rua Errada", number: "99" }; const answer = page.waitForResponse("**/api/store/streets"); await tap(page.getByRole("button", { name: "Mover para Sul" })); await answer
+  await expect(street).toHaveValue("Rua Vizinha"); await expect(number).toHaveValue("12")
+})
+
 test("shows what is missing for free delivery", async ({ page }) => {
   const tap = press(page), footer = page.locator("footer").getByRole("button")
   await addBurger(page); await page.goto("/carrinho"); await tap(page.getByRole("radio", { name: /Entrega/ }))

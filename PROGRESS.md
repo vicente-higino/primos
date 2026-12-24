@@ -14,6 +14,12 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Google's map behind Rocket Loader, not released
+
+Found 2026-12-24 on the owner's store. With Cloudflare's Rocket Loader on, the script of Google's map never started in 0.9.5, and customers got the local map after about ten seconds. The script now comes from a file with the mark Cloudflare documents for leaving it alone. With the rewrite undone in a test browser, Google's map opened at the store's real address with the owner's key. Not checked: the fixed version behind Cloudflare.
+
+A tap on either map now also fills street, district and city, and the number when the local map has a house there (owner request, 2026-12-24). A street and number the customer typed stay, and only the pin moves. Typing the number after marking the place no longer erases the mark.
+
 ## Route button for couriers, in 0.9.5
 
 Built 2026-12-24 (owner request). Each delivery in **Minhas entregas** has **Abrir rota no mapa**, a link to Google Maps with the way to the marked point, or to the address when there is none. It needs no key. Checked at emulated phone and desktop sizes. Not checked: a courier's own phone.
