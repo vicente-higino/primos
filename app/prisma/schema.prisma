@@ -1023,6 +1023,11 @@ model Ingredient {
   highlightStations String[] @default([])
   /// Days a suggested purchase should last. Null follows ServiceState.stockCoverage.
   coverageDays Int?
+  /// Made in the restaurant: how much one recipe yields. Null for what is only bought.
+  recipeYield Decimal? @db.Decimal(18,3)
+  recipe RecipePart[] @relation("RecipeOf")
+  usedIn RecipePart[] @relation("RecipePart")
+  productions Production[]
   merged Ingredient[] @relation("IngredientMerge")
   version Int @default(1)
   reservations StockReservation[]
@@ -1035,6 +1040,41 @@ model Ingredient {
   supplied SupplierItem[]
 
   @@index([categoryId])
+}
+
+/// What one recipe of an ingredient made in the restaurant takes.
+model RecipePart {
+  madeId Int
+  made Ingredient @relation("RecipeOf", fields: [madeId], references: [id], onDelete: Restrict)
+  ingredientId Int
+  ingredient Ingredient @relation("RecipePart", fields: [ingredientId], references: [id], onDelete: Restrict)
+  quantity Decimal @db.Decimal(18,3)
+  position Int
+
+  @@id([madeId,ingredientId])
+  @@index([ingredientId])
+}
+
+/// One batch made. Its movements say what it took; undoing it adds opposite ones.
+model Production {
+  id Int @id @default(autoincrement())
+  ingredientId Int
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  /// How many recipes were made.
+  batches Decimal @db.Decimal(18,3)
+  /// What the recipe promised, and what came out.
+  expected Decimal @db.Decimal(18,3)
+  quantity Decimal @db.Decimal(18,3)
+  /// Everything it took, at the average cost of that moment.
+  cost Decimal @db.Decimal(18,6)
+  actor String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  undoneAt DateTime? @db.Timestamptz(3)
+  undoneBy String?
+  undoReason String @default("")
+  movements StockMovement[]
+
+  @@index([ingredientId])
 }
 
 model StockReservation {
@@ -1106,6 +1146,10 @@ model StockMovement {
   order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
   purchaseId Int?
   purchase Purchase? @relation(fields: [purchaseId], references: [id])
+  productionId Int?
+  production Production? @relation(fields: [productionId], references: [id], onDelete: Restrict)
+  /// Value moved between ingredients by a production, signed like delta. Null for every other kind.
+  value Decimal? @db.Decimal(18,6)
   kind String
   delta Decimal @db.Decimal(18,3)
   reservedDelta Decimal @db.Decimal(18,3)
@@ -1122,6 +1166,7 @@ model StockMovement {
   @@index([ingredientId,id])
   @@index([createdAt])
   @@index([purchaseId])
+  @@index([productionId])
 }
 
 model Printer {

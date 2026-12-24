@@ -18,23 +18,24 @@ export async function stockForecast(now = new Date()): Promise<ForecastView> {
   return db.$transaction(async tx => {
     const { stockVersion, stockCoverage } = await tx.serviceState.findUniqueOrThrow({ where: { id: 1 } })
     const { items: products } = await currentMenu(tx)
-    const rows = await tx.ingredient.findMany({ orderBy: { name: "asc" } })
+    const rows = await tx.ingredient.findMany({ orderBy: { name: "asc" }, include: { recipe: { select: { ingredientId: true } } } })
     const purchases = await tx.purchase.findMany({ where: { closed: false }, select: { ingredientId: true, quantity: true, received: true } })
     const opened = await tx.$queryRaw<{ id: number; day: string }[]>`
       SELECT i.id, ${dayOf(Prisma.sql`m."createdAt"`)} AS day FROM "Ingredient" i
       CROSS JOIN LATERAL (SELECT "createdAt" FROM "StockMovement" WHERE "ingredientId" = i.id ORDER BY id LIMIT 1) m
       WHERE i.tracked`
-    // A return belongs to the day the order consumed it, even when the cancellation came later.
+    // A return belongs to the day the order consumed it, even when the cancellation came later, and an undone batch to the day it was recorded.
     const moved = await tx.$queryRaw<{ id: number; day: string; used: Prisma.Decimal; lost: Prisma.Decimal; adjusted: Prisma.Decimal }[]>`
       WITH ledger AS (
-        SELECT m."ingredientId" AS id, m.kind, m.delta, CASE WHEN m.kind = 'return' THEN coalesce((
+        SELECT m."ingredientId" AS id, m.kind, m.delta, CASE WHEN m.kind = 'use' THEN coalesce((
+          SELECT p."createdAt" FROM "Production" p WHERE p.id = m."productionId"), m."createdAt") WHEN m.kind = 'return' THEN coalesce((
           SELECT max(c."createdAt") FROM "StockMovement" c WHERE c."orderId" = m."orderId" AND c."ingredientId" = m."ingredientId"
             AND c.kind = 'consume' AND c.id < m.id), m."createdAt") ELSE m."createdAt" END AS at
         FROM "StockMovement" m
-        WHERE m."createdAt" >= ${from} AND m."createdAt" <= ${now} AND m.kind IN ('consume', 'return', 'waste', 'spoilage', 'count', 'remove')
+        WHERE m."createdAt" >= ${from} AND m."createdAt" <= ${now} AND m.kind IN ('consume', 'return', 'use', 'waste', 'spoilage', 'count', 'remove')
       )
       SELECT id, ${dayOf(Prisma.sql`at`)} AS day,
-        coalesce(-sum(delta) FILTER (WHERE kind IN ('consume', 'return')), 0) AS used,
+        coalesce(-sum(delta) FILTER (WHERE kind IN ('consume', 'return', 'use')), 0) AS used,
         coalesce(-sum(delta) FILTER (WHERE kind IN ('waste', 'spoilage')), 0) AS lost,
         coalesce(sum(abs(delta)) FILTER (WHERE kind IN ('count', 'remove')), 0) AS adjusted
       FROM ledger WHERE at >= ${from} GROUP BY 1, 2`
@@ -67,6 +68,8 @@ export async function stockForecast(now = new Date()): Promise<ForecastView> {
 
     const selling = products.filter(item => item.availability !== "archived")
     const inRecipes = recipeIngredients(selling)
+    // What a dough takes is in use while a product uses the dough, through every recipe on the way. The set grows as it is read.
+    for (const id of inRecipes) for (const part of byId.get(id)?.recipe ?? []) inRecipes.add(part.ingredientId)
     const untracked = rows.filter(row => !row.tracked && inRecipes.has(row.id))
     const tracked = rows.filter(row => row.tracked && row.mergedIntoId === null)
     return {
@@ -75,7 +78,7 @@ export async function stockForecast(now = new Date()): Promise<ForecastView> {
         id: row.id, name: row.name, unit: row.unit as Unit, onHand: row.onHand.toNumber(), reserved: row.reserved.toNumber(), minimum: row.minimum.toNumber(),
         incoming: purchases.filter(p => p.ingredientId === row.id).reduce((total, p) => total.plus(p.quantity).minus(p.received), new Prisma.Decimal(0)).toNumber(),
         coverageDays: row.coverageDays, opened: opened.find(o => o.id === row.id)?.day ?? today, days: days.get(row.id) ?? {},
-        inRecipes: inRecipes.has(row.id),
+        inRecipes: inRecipes.has(row.id), recipeYield: row.recipeYield?.toNumber() ?? null,
         otherUnits: untracked.filter(other => ingredientKey(other.name, "") === ingredientKey(row.name, "")).map(other => other.unit as Unit),
       }, calendar, stockCoverage)),
       gaps: { untracked: untracked.map(row => row.name + " (" + row.unit + ")"),

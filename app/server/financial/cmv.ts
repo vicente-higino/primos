@@ -16,6 +16,7 @@ export async function stockValue(tx: Tx, day: string) {
 
 /**
  * Two readings of the same month. Theoretical: what recipes consumed. Actual: opening + purchases - returns - closing.
+ * Batches made in the restaurant only move value between ingredients (`produced`), so they add nothing to either.
  * They differ by losses, count differences and cost corrections, and each has its own column.
  */
 export async function cmvReport(from: string, to: string, access: Access, tx: Tx): Promise<CmvReport> {
@@ -25,10 +26,10 @@ export async function cmvReport(from: string, to: string, access: Access, tx: Tx
     last AS (SELECT DISTINCT ON (m."ingredientId") m."ingredientId" AS id, (m.before + m.delta) * m."unitCost" AS value, m."unitCost" AS cost FROM "StockMovement" m, bounds WHERE m."createdAt" < hi ORDER BY m."ingredientId", m.id DESC),
     used AS (SELECT m."ingredientId" AS id, sum(CASE WHEN m.kind = 'receipt' THEN m.delta * p.total / p.quantity WHEN m.kind = 'opening' THEN m.delta * m."unitCost" END) AS bought,
         sum(-m.delta * m."unitCost") FILTER (WHERE m.kind IN ('consume', 'return')) AS consumed, sum(-m.delta * m."unitCost") FILTER (WHERE m.kind IN ('waste', 'spoilage')) AS waste, sum(-m.delta * m."unitCost") FILTER (WHERE m.kind IN ('count', 'add', 'remove')) AS adjusted,
-        sum(r.value) AS returned, sum(-m.delta) FILTER (WHERE m.kind IN ('consume', 'return')) AS quantity, sum(-m.delta) FILTER (WHERE m.kind IN ('waste', 'spoilage', 'count', 'add', 'remove')) AS lost, count(*) FILTER (WHERE m."unitCost" = 0 AND m.delta <> 0) AS uncosted
+        sum(m.value) FILTER (WHERE m.kind IN ('produce', 'use')) AS produced, sum(r.value) AS returned, sum(-m.delta) FILTER (WHERE m.kind IN ('consume', 'return')) AS quantity, sum(-m.delta) FILTER (WHERE m.kind IN ('waste', 'spoilage', 'count', 'add', 'remove')) AS lost, count(*) FILTER (WHERE m."unitCost" = 0 AND m.delta <> 0) AS uncosted
       FROM "StockMovement" m LEFT JOIN "Purchase" p ON p.id = m."purchaseId" LEFT JOIN "SupplierReturn" r ON r."movementId" = m.id, bounds WHERE m."createdAt" >= lo AND m."createdAt" < hi GROUP BY 1)
     SELECT i.id, i.name, i.unit, i."categoryId", c.name AS category, round(coalesce(f.value, 0) * 100)::float8 AS opening, round(coalesce(u.bought, 0) * 100)::float8 AS purchases, round(coalesce(l.value, 0) * 100)::float8 AS closing, round(coalesce(u.consumed, 0) * 100)::float8 AS consumed,
-      round(coalesce(u.waste, 0) * 100)::float8 AS waste, round(coalesce(u.adjusted, 0) * 100)::float8 AS adjustments, round(coalesce(u.returned, 0) * 100)::float8 AS returned, coalesce(u.quantity, 0)::float8 AS quantity, coalesce(u.lost, 0)::float8 AS "lostQuantity",
+      round(coalesce(u.waste, 0) * 100)::float8 AS waste, round(coalesce(u.adjusted, 0) * 100)::float8 AS adjustments, round(coalesce(u.returned, 0) * 100)::float8 AS returned, round(coalesce(u.produced, 0) * 100)::float8 AS produced, coalesce(u.quantity, 0)::float8 AS quantity, coalesce(u.lost, 0)::float8 AS "lostQuantity",
       (l.cost * 100)::float8 AS price, (f.cost * 100)::float8 AS before, coalesce(u.uncosted, 0)::int AS uncosted
     FROM "Ingredient" i LEFT JOIN first f ON f.id = i.id LEFT JOIN last l ON l.id = i.id LEFT JOIN used u ON u.id = i.id LEFT JOIN "FinanceCategory" c ON c.id = i."categoryId" WHERE l.id IS NOT NULL ORDER BY u.consumed DESC NULLS LAST, i.name`
   const add = (key: "opening" | "purchases" | "closing" | "consumed" | "waste" | "adjustments" | "returned") => rows.reduce((sum, r) => sum + r[key], 0)

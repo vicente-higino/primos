@@ -21,7 +21,7 @@ export const coverageChoices = [3, 7, 14, 30] as const
 
 /** One service day of one ingredient. Quantities in its own unit, never converted between units. */
 export type DayUse = {
-  /** Consumed by orders, less what cancelled orders gave back. */
+  /** Consumed by orders and by batches made in the restaurant, less what came back. */
   used: number
   /** Waste and spoilage. */
   lost: number
@@ -40,6 +40,8 @@ export type ForecastItem = {
   days: Record<string, DayUse>
   /** Whether a product on the menu uses it. */
   inRecipes: boolean
+  /** Made in the restaurant: what one batch yields. The suggestion is then to produce, not to buy. */
+  recipeYield?: number | null
   /** Units in which recipes use the same name without stock control. */
   otherUnits: Unit[]
 }

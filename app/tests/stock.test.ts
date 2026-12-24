@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { estimateCost, ingredientKey, requirements, withAvailability, type StockItem } from "../src/stock.ts"
+import { costToday, estimateCost, ingredientKey, requirements, withAvailability, type StockItem } from "../src/stock.ts"
 import { menuItems, type MenuItem } from "../src/catalog.ts"
 
 const menu:MenuItem[] = menuItems.map((i,n)=>({...i,id:String(n),prices:{},availability:"active",minutes:null}))
@@ -23,4 +23,12 @@ test("all seeded recipes can be costed and unavailable components affect combos 
   assert.equal(result[0].stockOut,false)
   assert.equal(result[1].stockOut,true)
   assert.equal(combo.stockOut,undefined)
+})
+test("the cost of what is made here follows its ingredients through every recipe", () => {
+  const row = (id:number,name:string,unitCost:number,recipe:StockItem["recipe"]=null):StockItem => ({id,name,key:name,unit:"g",version:1,onHand:0,reserved:0,minimum:0,unitCost,recipe})
+  const flour = row(1,"Farinha",0.005), salt = row(2,"Sal",0)
+  const dough = row(3,"Massa",9,{yield:16000,parts:[{id:1,quantity:10000}]}), disc = row(4,"Disco",9,{yield:20,parts:[{id:3,quantity:16000}]})
+  assert.equal(costToday(disc,[flour,dough,disc]).cost,2.5)
+  assert.deepEqual(costToday({...dough,recipe:{yield:10,parts:[{id:1,quantity:10},{id:2,quantity:5}]}},[flour,salt]),{cost:0.005,missing:["Sal"]})
+  assert.deepEqual(costToday(flour,[]),{cost:0.005,missing:[]})
 })

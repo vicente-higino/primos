@@ -5,10 +5,11 @@ import { currentMenu, MenuInvalid } from "./menu.ts"
 import type { IngredientEntry } from "../src/catalog.ts"
 import { db } from "./db.ts"
 
+export class InventoryError extends Error {}
 export type Tx = Prisma.TransactionClient
 export type Audit = { actor?: string; deviceId: string }
 type Delta = {
-  kind: MovementKind; orderId?: string; purchaseId?: number; reason?: string
+  kind: MovementKind; orderId?: string; purchaseId?: number; productionId?: number; value?: Prisma.Decimal; reason?: string
   delta?: Prisma.Decimal; reservedDelta?: Prisma.Decimal; cost?: Prisma.Decimal; minimum?: Prisma.Decimal
 }
 
@@ -99,12 +100,12 @@ function tracked(need: Map<string,number>): Prisma.IngredientWhereInput {
 }
 
 export async function move(tx: Tx, audit: Audit, item: Ingredient, change: Delta) {
-  const {kind,orderId,purchaseId,reason="",delta=new Prisma.Decimal(0),reservedDelta=new Prisma.Decimal(0),
+  const {kind,orderId,purchaseId,productionId,value,reason="",delta=new Prisma.Decimal(0),reservedDelta=new Prisma.Decimal(0),
     cost=item.unitCost, minimum=item.minimum} = change
   const updated = await tx.ingredient.update({ where:{id:item.id}, data:{
     onHand:{increment:delta}, reserved:{increment:reservedDelta}, unitCost:cost, minimum, version:{increment:1},
   } })
-  await tx.stockMovement.create({data:{ ...audit, ingredientId:item.id, kind, orderId, purchaseId, reason,
+  await tx.stockMovement.create({data:{ ...audit, ingredientId:item.id, kind, orderId, purchaseId, productionId, value, reason,
     before:item.onHand, delta, reservedDelta, unitCost:cost }})
   return updated
 }

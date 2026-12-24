@@ -10,6 +10,7 @@ import { applyChanges, describe, type MenuReview, type ProductChange, type Revie
 import type { StationInfo } from "../src/stations.ts"
 import { adoptIds } from "./copyIds.ts"
 import { db } from "./db.ts"
+import { madeWith } from "./production.ts"
 
 export class MenuConflict extends Error {}
 export class MenuInvalid extends Error {}
@@ -135,6 +136,7 @@ export async function setIngredientHidden(id: number, hidden: boolean, audit: Au
     check(row && row.mergedIntoId === null, "Ingrediente não encontrado.")
     if (!!row.archivedAt === hidden) return
     check(!hidden || !usesIngredient((await currentMenu(tx)).items, id), "Retire o ingrediente das receitas antes de ocultar.")
+    check(!hidden || !await tx.recipePart.count({ where: { ingredientId: id } }), "Retire o ingrediente das receitas de produção antes de ocultar.")
     await tx.ingredient.update({ where: { id }, data: { archivedAt: hidden ? new Date() : null, version: { increment: 1 } } })
     await audited(tx, audit, hidden ? "Ingrediente oculto" : "Ingrediente reexibido", row.name)
     await bump(tx)
@@ -155,6 +157,16 @@ export async function mergeIngredient(input: { id: number; into: number; menuVer
     check(source.unit === target.unit, "Só é possível juntar ingredientes com a mesma unidade.")
     check(source.onHand.isZero() && source.reserved.isZero() && !await tx.stockReservation.count({ where: { ingredientId: source.id } }),
       "Zere o saldo e as reservas de " + source.name + " no Estoque antes de juntar.")
+    check(!source.recipeYield, "Retire a receita de produção de " + source.name + " antes de juntar.")
+    const usedIn = await tx.recipePart.findMany({ where: { ingredientId: source.id } })
+    check(!usedIn.length || target.tracked, "Cadastre " + target.name + " no Estoque antes de juntar.")
+    for (const part of usedIn)
+      check(!await madeWith(tx, [target.id], part.madeId), target.name + " é feito com uma receita que usa " + source.name + ". Ajuste a receita antes de juntar.")
+    for (const { madeId, quantity, position } of usedIn) {
+      await tx.recipePart.delete({ where: { madeId_ingredientId: { madeId, ingredientId: source.id } } })
+      await tx.recipePart.upsert({ where: { madeId_ingredientId: { madeId, ingredientId: target.id } },
+        create: { madeId, ingredientId: target.id, quantity, position }, update: { quantity: { increment: quantity } } })
+    }
     const move = (parts: Portion[]) => parts.reduce<Portion[]>((list, part) => {
       const p = part.ingredientId === source.id ? { ...part, ingredientId: target.id } : part
       const same = p.ingredientId === target.id ? list.find(q => q.ingredientId === target.id) : undefined

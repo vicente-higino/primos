@@ -59,7 +59,7 @@ export const lineNames: Partial<Record<ResultLine, string>> = { variable: "Despe
 
 // ---- CMV
 export type CmvTotals = { opening: number; purchases: number; returns: number; closing: number; consumed: number; waste: number; adjustments: number; revaluation: number; actual: number }
-export type CmvIngredient = { id: number; name: string; unit: string; categoryId: string | null; category: string; opening: number; purchases: number; closing: number; consumed: number; waste: number; adjustments: number; quantity: number; lostQuantity: number; price: number | null; before: number | null; uncosted: number }
+export type CmvIngredient = { id: number; name: string; unit: string; categoryId: string | null; category: string; opening: number; purchases: number; closing: number; consumed: number; waste: number; adjustments: number; /** Value gained from (or given to) production. */ produced: number; quantity: number; lostQuantity: number; price: number | null; before: number | null; uncosted: number }
 export type Slice = { key: string; name: string; cents: number }
 export type RecipeCost = { id: string; name: string; before: number; now: number; price: number; missing: boolean }
 export type CmvReport = { from: string; to: string; totals: CmvTotals; revenue: number; directCost: number; ingredients: CmvIngredient[]; suppliers: Slice[]; stations: Slice[]; changes: Slice[]; recipes: RecipeCost[]; prices: { ingredientId: number; on: string; price: number; supplier: string }[]; gaps: Pick<ResultGaps, "withoutStock" | "uncosted" | "untracked"> }

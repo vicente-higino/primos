@@ -7,6 +7,7 @@ import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { money } from "./ticketLabels"
 import StockDialog, { type Operation } from "./StockDialog"
+import StockProduction, { ProductionDialog } from "./StockProduction"
 import StockCosts from "./StockCosts"
 import BuySoon from "./BuySoon"
 import Button from "@mui/material/Button"
@@ -20,7 +21,7 @@ const title = "text-[1.12rem]"
 const actions = "flex flex-wrap items-center justify-end gap-2.5 max-[920px]:col-span-full max-[920px]:justify-start max-[650px]:gap-2 max-[650px]:[&_button]:px-2.5"
 const more = "font-semibold text-ok min-h-12 cursor-pointer px-1.5 py-3"
 
-const tabs = ["Saldos","Comprar em breve","Compras","Fornecedores","Movimentos","Custos"] as const
+const tabs = ["Saldos","Produção","Comprar em breve","Compras","Fornecedores","Movimentos","Custos"] as const
 export type StockTab = typeof tabs[number]
 const qty = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:3})
 const date = (value:string) => new Date(value).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})
@@ -78,9 +79,17 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
   const used = recipeIngredients(menu.items)
   const options = data.catalog.filter(c=>used.has(c.id))
   const canBuy = !!items.length && suppliers.some(s=>s.active)
+  const operation = active?.operation
+  const shared = active && {data:active.snapshot,online,stale:stale || active.snapshot.version!==data.version,close:(done?:boolean)=>{
+    setActive(undefined)
+    if(done) { setNotice("Registro salvo."); setRetry(retry+1); setBefore([]); setQuery(""); setLow(false); setClosed(false) }
+  }}
+  const dialog = shared && operation && (operation.action==="recipe" || operation.action==="produce" || operation.action==="undoProduction"
+    ? <ProductionDialog {...shared} operation={operation}/> : <StockDialog {...shared} options={options} operation={operation}/>)
   return <section className="grid grid-cols-[minmax(0,1fr)] gap-4 [&>article+article]:-mt-4">
     <PageHeading title="Estoque" className="mb-0!">
       {tab==="Saldos" && <Button variant="contained" color="primary" disabled={stale} onClick={()=>open({action:"opening"})}>Novo ingrediente</Button>}
+      {tab==="Produção" && <Button variant="contained" color="primary" disabled={stale || !items.some(i=>!i.recipe && !i.hidden)} onClick={()=>open({action:"recipe"})}>Nova receita</Button>}
       {tab==="Compras" && <Button variant="contained" color="primary" disabled={stale || !canBuy} onClick={()=>open({action:"purchase"})}>Nova compra</Button>}
       {tab==="Fornecedores" && <Button variant="contained" color="primary" disabled={stale} onClick={()=>open({action:"supplier"})}>Novo fornecedor</Button>}
     </PageHeading>
@@ -99,7 +108,7 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
         const free = availableQuantity(item)
         return <article key={item.id} className={row}>
           <div><Typography variant="h2" className={title}>{item.name}</Typography>
-            <p>{unitPrice(item.unitCost)}/{item.unit} · Mín. {qty(item.minimum)}</p>
+            <p>{unitPrice(item.unitCost)}/{item.unit} · Mín. {qty(item.minimum)}{item.recipe && " · Feito na casa"}</p>
           </div>
           <div className={metrics}>
             <span>Físico<strong>{qty(item.onHand)}</strong></span>
@@ -111,6 +120,7 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
             <Button disabled={stale} onClick={()=>open({action:"count",item})}>Contar</Button>
             <details className="open:w-full [&_button]:mb-2 [&_button]:w-full"><summary className={more}>Mais</summary>
               <Button disabled={stale} onClick={()=>open({action:"configure",item})}>Custo e mínimo</Button>
+              {item.recipe && <Button disabled={stale} onClick={()=>open({action:"produce",item})}>Produzir</Button>}
               <Button disabled={stale || !canBuy} onClick={()=>open({action:"purchase",item})}>Comprar</Button>
               <Button onClick={()=>{go("Movimentos");setFilter(String(item.id))}}>Ver histórico</Button>
             </details>
@@ -118,8 +128,9 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
         </article>
       })}
     </>}
+    {tab==="Produção" && <StockProduction data={data} stale={stale} open={open}/>}
     {tab==="Comprar em breve" && <BuySoon version={data.version} stale={stale} canBuy={canBuy} items={items}
-      buy={(item,quantity)=>open({action:"purchase",item,quantity})} count={item=>open({action:"count",item})}/>}
+      buy={(item,quantity)=>open({action:"purchase",item,quantity})} count={item=>open({action:"count",item})} produce={(item,batches)=>open({action:"produce",item,batches})}/>}
     {tab==="Fornecedores" && <>
       <SearchField className="max-w-[480px]" label="Buscar fornecedor" value={query} update={setQuery}/>
       {!vendors.length && <p>Nenhum fornecedor encontrado.</p>}
@@ -168,7 +179,7 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
         return <article key={m.id} className={row}>
           <div><Typography variant="h2" className={title}>{item?.name} · {movementLabels[m.kind]}</Typography>
             <p>{date(m.createdAt)} · {m.actor ?? "Tela registrada"}</p>
-            {m.orderNumber && <p>Pedido #{m.orderNumber}</p>}{m.purchaseId && <p>Compra #{m.purchaseId}</p>}
+            {m.orderNumber && <p>Pedido #{m.orderNumber}</p>}{m.purchaseId && <p>Compra #{m.purchaseId}</p>}{m.productionId && <p>Produção #{m.productionId}</p>}
           </div>
           <div>
             <strong>{m.kind==="count"?"Diferença":"Movimento"} {signed(m.delta)} {item?.unit}</strong>
@@ -184,10 +195,6 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
       </div>
     </>}
     {tab==="Custos" && <StockCosts menu={menu} stock={items}/>}
-    {active && <StockDialog data={active.snapshot} options={options} operation={active.operation} online={online}
-      stale={stale || active.snapshot.version!==data.version} close={done=>{
-        setActive(undefined)
-        if(done) { setNotice("Registro salvo."); setRetry(retry+1); setBefore([]); setQuery(""); setLow(false); setClosed(false) }
-      }}/>}
+    {dialog}
   </section>
 }

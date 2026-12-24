@@ -59,7 +59,7 @@ const build: Record<ReportName, (from: string, to: string, who: Operator, by: Di
   },
   async cmv(from, to, who) {
     const r = await inSnapshot(tx => cmvReport(from, to, who.access, tx)), t = r.totals
-    return { columns: [col("Ingrediente"), col("Categoria"), col("Estoque inicial", "money"), col("Compras", "money"), col("Consumo", "money"), col("Perdas", "money"), col("Ajustes", "money"), col("Estoque final", "money")], rows: r.ingredients.map(i => [i.name, i.category, i.opening, i.purchases, i.consumed, i.waste, i.adjustments, i.closing]), sum: [2, 3, 4, 5, 6, 7],
+    return { columns: [col("Ingrediente"), col("Categoria"), col("Estoque inicial", "money"), col("Compras", "money"), col("Produção", "money"), col("Consumo", "money"), col("Perdas", "money"), col("Ajustes", "money"), col("Estoque final", "money")], rows: r.ingredients.map(i => [i.name, i.category, i.opening, i.purchases, i.produced, i.consumed, i.waste, i.adjustments, i.closing]), sum: [2, 3, 4, 5, 6, 7, 8],
       notes: [`CMV pelas receitas ${br(t.consumed)}. CMV pelo estoque ${br(t.actual)}.`, `Devoluções a fornecedores ${br(t.returns)}. Reavaliação de custos ${br(t.revaluation)}.`, "Estoque pelo custo médio ponderado.", ...gapNotes(r.gaps)] }
   },
   async purchases(from, to) {

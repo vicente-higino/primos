@@ -59,7 +59,7 @@ function Explanation({ item }: { item: Forecast }) {
     <Line label="Livre = físico − reservado">{exact(item.onHand)} − {exact(item.reserved)} = {exact(item.available)}</Line>
     {history.from && history.to && <>
       <Line label="Dias de atendimento lidos">{history.days} · {short(history.from)} a {short(history.to)}</Line>
-      <Line label="Usado em pedidos, menos devoluções">{exact(history.used)}</Line>
+      <Line label="Usado em pedidos e produções, menos devoluções">{exact(history.used)}</Line>
       <Line label="Desperdício e perdas">{exact(history.lost)}</Line>
     </>}
     {history.adjusted > 0 && <Line label="Contagens e saídas manuais, fora do consumo">{exact(history.adjusted)}</Line>}
@@ -82,10 +82,11 @@ type Props = {
   items: StockItem[]
   buy: (item: StockItem, quantity?: number) => void
   count: (item: StockItem) => void
+  produce: (item: StockItem, batches?: number) => void
 }
 
 /** Estimates from the stock ledger, most urgent first. Buttons open the usual forms; nothing is bought or moved here. */
-export default function BuySoon({ version, stale, canBuy, items, buy, count }: Props) {
+export default function BuySoon({ version, stale, canBuy, items, buy, count, produce }: Props) {
   const { online } = useLive()
   const [retry, setRetry] = useState(0)
   const { data, failed } = usePolling<ForecastView>("/api/inventory/forecast", online, 60_000, version + retry)
@@ -147,12 +148,13 @@ export default function BuySoon({ version, stale, canBuy, items, buy, count }: P
                 <span>Dura<strong>{lastsText(projection.lasts)}</strong></span>
                 <span>Falta prevista<strong>{shortageText(projection.shortage, today)}</strong></span>
               </>}
-              {purchase && <span>{purchase.use === null ? "Até o mínimo" : "Sugestão para " + daysText(item.coverage)}<strong>{quantityText(purchase.quantity, unit)}</strong></span>}
+              {purchase && <span>{purchase.use === null ? "Até o mínimo" : (item.recipeYield ? "Produzir para " : "Sugestão para ") + daysText(item.coverage)}<strong>{quantityText(purchase.quantity, unit)}</strong></span>}
             </div>
           </div>}
         </div>
         <div className="flex flex-wrap items-start gap-3">
           {item.doubts.includes("negative") ? <Button disabled={locked || !stock} onClick={() => stock && count(stock)}>Contar</Button>
+            : item.recipeYield ? <Button disabled={locked || !stock?.recipe} onClick={() => stock && produce(stock, purchase ? Math.ceil(purchase.quantity / item.recipeYield!) : undefined)}>Produzir</Button>
             : <Button disabled={locked || !stock || !canBuy} onClick={() => stock && buy(stock, purchase?.quantity)}>Registrar compra</Button>}
           <details className="min-w-0 open:w-full">
             <summary className={summaryClass}>Como foi calculado</summary>

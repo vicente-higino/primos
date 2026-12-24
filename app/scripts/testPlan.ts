@@ -60,10 +60,10 @@ export const subjects = {
   kitchen: "fixtures order-notes packing pizza-drinks print-events screen-stations stations times live:handoff live:interface live:packing live:screen-stations live:stations live:times script:ingredients script:quantities",
   delivery: "fixtures areas courier-actions couriers delivery-payments ifood notices pins prepaid remember tunnel live:courier-offline live:couriers live:delivery-payments live:entregas script:areas",
   menu: "additions catalog extras frequent guide halves links menu-sheet pizza-drinks shortcuts stations live:combinations live:menu-sheet script:editing script:group-board script:ingredients script:quantities",
-  stock: "catalog extras financial-purchases forecast profit returns shortcuts live:forecast script:ingredients script:inventory",
+  stock: "catalog extras financial-purchases forecast production profit returns shortcuts live:forecast live:production script:ingredients script:inventory",
   customers: "crm-access crm-people customers remember live:customers-crm script:customers",
   crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
-  finance: "financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
+  finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
   store: "store-email store-orders store-pix store-security store-tunnel store:*",
   messaging: "ai guide messaging notices relay live:messaging",
   management: "fixtures live:data live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
@@ -100,7 +100,7 @@ const areas: { files: RegExp; suites: RegExp }[] = [
   { files: /^app\/(server\/(backups|restore|partial|outside|copyData)\.ts|server\/http\/data\.ts|src\/(DataPanel\.tsx|backups\.ts))$/,
     suites: /^(data|partial|health|hono|financial-backup|crm-(access|people)|store-(email|pix|security)|package|package-recovery|update-recovery|live:(data|health|loading|settings))$/ },
   { files: /^app\/src\/TimesPanel\.tsx$/, suites: /^(times|live:(times|loading))$/ },
-  { files: /^app\/(server\/forecast\.ts|src\/(forecast\.ts|BuySoon\.tsx))$/, suites: /^(fixtures|forecast|inventory|financial-purchases|script:inventory|live:(forecast|finance|financeiro|loading))$/ },
+  { files: /^app\/(server\/forecast\.ts|src\/(forecast\.ts|BuySoon\.tsx))$/, suites: /^(fixtures|forecast|inventory|production|financial-purchases|script:inventory|live:(forecast|production|finance|financeiro|loading))$/ },
 ]
 
 /** The rows for the parts that others share. */
@@ -138,7 +138,7 @@ const shared: typeof areas = [
   { files: /^app\/src\/(DraftNotice|OrderCorrection|OrdersBoard|MenuPicker|Kiosk|ShortcutCards|Ingredients)\.tsx$|^app\/src\/(cart|productSearch|shortcuts|useCustomerOrders)\.ts$/, suites: need(["core"], "fixtures drafts frequent shortcuts live:benefits live:combinations live:drafts live:handoff live:history live:interface live:packing live:payment-taps script:corrections script:customers script:details script:editing script:ingredients script:quantities") },
   { files: /^app\/(server\/(stations|times|load)\.ts|server\/http\/stations\.ts|src\/(KitchenBoard|KitchenDisplay|KitchenIngredients|MeasuredHint|StationsPanel|orderSound)\.tsx|src\/(kitchen|measuredTimes|queuePicks|stations|times|useStations)\.ts)$/, suites: need(["core", "kitchen"], "menu-sheet store-pix live:health") },
   { files: /^app\/(server\/(menu|menuSheet|shortcuts|copyIds)\.ts|server\/http\/catalog\.ts|src\/(ExtrasEditor|GroupBoard|GroupEditor|IngredientBoard|MenuBulk|MenuComposition|MenuManager|MenuReviewDialog|MenuSheets|SourcePicker)\.tsx|src\/(catalog|csv|groupRules|menuChanges|menuGroups)\.ts)$/, suites: need(["core", "menu"], "fixtures financial-purchases ifood partial profit setup times live:interface live:order-entry store:customer") },
-  { files: /^app\/(server\/(inventory|stock)\.ts|src\/(StockBoard|StockCosts|StockDialog)\.tsx|src\/stock\.ts)$/, suites: need(["core", "stock"], "ai details live:interface live:loading") },
+  { files: /^app\/(server\/(inventory|production|stock)\.ts|src\/(StockBoard|StockCosts|StockDialog|StockProduction)\.tsx|src\/stock\.ts)$/, suites: need(["core", "stock"], "ai details live:interface live:loading") },
   // Money.
   { files: /^app\/(server\/(cash|balance|finance|profit|peaks)\.ts|server\/payments\/|server\/http\/(payments|settlement)\.ts|src\/(cash|credit|finance|payments|pendingCash|receivables|usePayments|analysis)\.ts)/, suites: need(["core", "money", "finance"], "additions courier-actions couriers crm-loyalty crm-people details financial-simulation ifood notices print-events times live:entregas script:editing") },
   { files: /^app\/src\/(CashBoard|CashInput|CounterPayment|CourtesyDialog|CreditPanel|FinancePanel|PaymentFields|PaymentIcon|PaymentsPanel|PeakPanel|PendingPayment|ProductPanel|ReceivablesPanel|ShiftStatement)\.tsx$/, suites: need(["core"], "fixtures payment-credit payment-split receipts shift live:benefits live:delivery-payments live:finance live:financeiro live:payment-methods live:payment-taps live:settings script:editing") },

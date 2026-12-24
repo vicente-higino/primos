@@ -14,6 +14,12 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Ingredients made in the restaurant, not released
+
+Built 2026-12-23 (owner request). **Estoque → Produção** holds recipes for what the kitchen makes ahead, such as pizza dough, and records each batch: flour and the rest leave the stock, and the dough enters it with their cost. Owner decision: ingredients leave when a batch is made, not when a pizza sells. Orders, reservations and Cardápio are unchanged, since pizzas already use a disc per size. Forecast and CMV follow. Migration `202612240010_house_recipes` only adds tables and empty columns. No recipe is created for the restaurant.
+
+Open: recording a batch needs the **stock.manage** permission, which cooks may not have. A batch cannot be recorded above the registered balance. Shelf life of dough is not tracked.
+
 ## Gestão home page, in 0.9.4
 
 Built 2026-12-23, and merged after the owner approved the screens. The owner found too many buttons in Gestão and chose a home page among three options. Gestão now opens on the day's numbers and six subjects (Relatórios, Loja online, Pagamentos, Equipe e acesso, Cozinha e impressão, Sistema) instead of 15 buttons, and a section shows only itself with a way back. Loja online has the same kind of first page instead of 12 more buttons. The rows of the subjects are in `app/src/management.ts`. A role with one section goes straight to it. Moving between two sections now takes going back first. On phones, a main menu of more than eight views folds to one row, and the last button opens the others. Tests open screens and sections with `openView` and `openSection` from `app/tests/management.ts`.

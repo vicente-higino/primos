@@ -1,0 +1,93 @@
+import { Prisma, type Ingredient } from "../generated/prisma/client.ts"
+import { InventoryError, move, type Audit, type Tx } from "./stock.ts"
+
+/*
+ * Ingredients made in the restaurant, such as pizza dough. A recipe says what one batch takes and yields.
+ * Recording a batch moves value inside the stock, from what it took to what came out, so it is never an expense:
+ * orders consume the finished ingredient as before, at its average cost. The caller holds the stock lock.
+ */
+
+type Who = Audit & { actor: string }
+const zero = new Prisma.Decimal(0)
+const text = (n: Prisma.Decimal) => n.toNumber().toLocaleString("pt-BR", { maximumFractionDigits: 3 })
+
+function check(ok: unknown, message: string): asserts ok {
+  if (!ok) throw new InventoryError(message)
+}
+
+/** Average cost after a quantity worth `value` enters. An empty or negative balance takes the new price whole. */
+function mixed(item: Ingredient, delta: Prisma.Decimal, value: Prisma.Decimal) {
+  const cost = item.onHand.lte(0) ? value.div(delta) : item.onHand.mul(item.unitCost).plus(value).div(item.onHand.plus(delta))
+  check(cost.lt(1e9), "Custo unitário acima do limite.")
+  return cost.toDecimalPlaces(6)
+}
+
+/** Whether making `from` takes `target`, directly or through other recipes. */
+export async function madeWith(tx: Tx, from: number[], target: number) {
+  const parts = await tx.recipePart.findMany({ select: { madeId: true, ingredientId: true } })
+  const seen = new Set<number>(), next = [...from]
+  while (next.length) {
+    const id = next.pop()!
+    if (id === target) return true
+    if (seen.has(id)) continue
+    seen.add(id)
+    next.push(...parts.filter(p => p.madeId === id).map(p => p.ingredientId))
+  }
+  return false
+}
+
+/** Save what one batch takes and yields, or remove the recipe. Batches already made keep what they took. */
+export async function setRecipe(tx: Tx, who: Who, id: number, made: Prisma.Decimal | null, parts: { id: number; quantity: Prisma.Decimal }[]) {
+  const item = await tx.ingredient.findUnique({ where: { id } })
+  check(item?.tracked && !item.mergedIntoId, "Ingrediente não encontrado.")
+  if (made) {
+    check(made.gt(0) && parts.length && parts.every(p => p.quantity.gt(0)), "Informe o rendimento e a quantidade de cada ingrediente.")
+    check(new Set(parts.map(p => p.id)).size === parts.length, "Ingrediente repetido.")
+    const known = await tx.ingredient.count({ where: { id: { in: parts.map(p => p.id) }, tracked: true, archivedAt: null } })
+    check(known === parts.length, "Cadastre no estoque todos os ingredientes da receita.")
+    check(!await madeWith(tx, parts.map(p => p.id), id), item.name + " não pode entrar na própria receita, nem por outra receita.")
+  }
+  await tx.recipePart.deleteMany({ where: { madeId: id } })
+  if (made) await tx.recipePart.createMany({ data: parts.map((p, position) => ({ madeId: id, ingredientId: p.id, quantity: p.quantity, position })) })
+  await tx.ingredient.update({ where: { id }, data: { recipeYield: made, version: { increment: 1 } } })
+  await tx.managementEvent.create({ data: { ...who, action: made ? "Receita de produção" : "Receita de produção retirada", target: item.name,
+    detail: made ? "Rende " + text(made) + " " + item.unit + " · " + parts.length + (parts.length === 1 ? " ingrediente" : " ingredientes") : "" } })
+}
+
+/** Record a batch: takes its ingredients at their average cost and adds what really came out, worth the same total. */
+export async function produce(tx: Tx, who: Who, id: number, batches: Prisma.Decimal, quantity: Prisma.Decimal) {
+  const item = await tx.ingredient.findUnique({ where: { id }, include: { recipe: { orderBy: { position: "asc" }, include: { ingredient: true } } } })
+  check(item?.tracked && item.recipeYield && item.recipe.length, "Cadastre a receita antes de produzir.")
+  check(batches.gt(0) && quantity.gt(0), "Informe uma quantidade maior que zero.")
+  const takes = item.recipe.map(p => {
+    const amount = p.quantity.mul(batches).toDecimalPlaces(3)
+    return { item: p.ingredient, amount, value: amount.mul(p.ingredient.unitCost).toDecimalPlaces(6) }
+  })
+  check(takes.every(t => t.amount.gt(0)), "Quantidade pequena demais para a receita.")
+  const short = takes.filter(t => t.amount.gt(t.item.onHand))
+  check(!short.length, "Saldo insuficiente: " + short.map(t => `${t.item.name} (precisa de ${text(t.amount)} ${t.item.unit}, há ${text(t.item.onHand)})`).join("; ") + ". Confira as quantidades ou conte o estoque.")
+  const cost = takes.reduce((sum, t) => sum.plus(t.value), zero)
+  const expected = item.recipeYield.mul(batches).toDecimalPlaces(3)
+  check(expected.gt(0), "Quantidade pequena demais para a receita.")
+  const { id: productionId } = await tx.production.create({ data: { ingredientId: id, batches, expected, quantity, cost, actor: who.actor } })
+  for (const t of takes) await move(tx, who, t.item, { kind: "use", productionId, delta: t.amount.negated(), value: t.value.negated(), reason: item.name })
+  await move(tx, who, item, { kind: "produce", productionId, delta: quantity, value: cost, cost: mixed(item, quantity, cost) })
+}
+
+/** Undo a batch recorded by mistake, while all of it is still there. Opposite movements return each ingredient at the cost it left with. */
+export async function undoProduction(tx: Tx, who: Who, id: number, reason: string) {
+  const row = await tx.production.findUnique({ where: { id }, include: { ingredient: true, movements: { where: { kind: "use" }, orderBy: { id: "asc" }, include: { ingredient: true } } } })
+  check(row && !row.undoneAt, "Produção já desfeita ou inexistente.")
+  const item = row.ingredient
+  check(item.onHand.minus(item.reserved).gte(row.quantity), "Parte de " + item.name + " já foi usada ou está reservada para pedidos. Corrija pela contagem.")
+  check([item, ...row.movements.map(m => m.ingredient)].every(i => i.mergedIntoId === null), "Um dos ingredientes foi juntado com outro. Corrija pela contagem.")
+  const left = item.onHand.minus(row.quantity), worth = item.onHand.mul(item.unitCost).minus(row.cost)
+  // Counts or a typed cost since then can leave no value for the rest, which then keeps its current cost.
+  const cost = left.gt(0) && worth.gt(0) ? worth.div(left).toDecimalPlaces(6) : item.unitCost
+  await tx.production.update({ where: { id }, data: { undoneAt: new Date(), undoneBy: who.actor, undoReason: reason } })
+  await move(tx, who, item, { kind: "produce", productionId: id, delta: row.quantity.negated(), value: row.cost.negated(), cost, reason })
+  for (const m of row.movements) {
+    const delta = m.delta.negated(), value = (m.value ?? zero).negated()
+    await move(tx, who, m.ingredient, { kind: "use", productionId: id, delta, value, cost: mixed(m.ingredient, delta, value), reason })
+  }
+}

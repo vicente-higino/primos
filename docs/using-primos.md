@@ -309,6 +309,20 @@ Managers on general boards open **Estoque**. No opening balances or suppliers ar
 - Use **Movimentar** for waste, spoilage and manual adjustments. **Contar** shows the discrepancy before confirmation. **Movimentos** filters the ledger by ingredient and event, including expected and actual counts, reasons and order or purchase references. Low stock means free quantity at or below the configured minimum.
 - **Custos** estimates cost and margin at menu base prices using the chosen options. Missing ingredient costs are listed and suppress margin. Labor, taxes, fees and overhead are excluded.
 
+### Ingredients made in the restaurant
+
+**Estoque → Produção** is for what the kitchen makes ahead, such as pizza dough, sauce or shredded chicken.
+
+1. In **Saldos → Novo ingrediente**, register the finished ingredient, such as **Disco Gigante 45cm**, and each one it takes. A dough not made yet can start with balance and cost 0.
+2. In **Produção → Nova receita**, enter how much one recipe yields and the quantity of each ingredient. A recipe can take another ingredient made here: flour makes dough, and dough makes each size of disc.
+3. After each batch, tap **Produzir**, enter how many recipes were made and correct **Rendeu** to what really came out. The ingredients leave the stock and the result enters it, worth the same total. A lower yield makes each unit cost more.
+
+- Products keep using the finished ingredient, so their cost and margin follow the dough without changing Cardápio. **Custo no estoque** is the average of the batches in stock. **Custo hoje** is what a new batch would cost at the current average cost of its ingredients.
+- A batch needs enough physical balance of every ingredient. Count the stock if the balance is wrong. Ingredients without a cost are named, and the cost is then partial. Labor and gas are not included.
+- **Mais → Desfazer produção** corrects a batch recorded by mistake, while all of it is still free in stock. Otherwise use **Contar**. The latest 30 batches are listed, and **Movimentos** keeps them all.
+- Editing a recipe changes only later batches. An ingredient used in a recipe cannot be hidden.
+- In **Comprar em breve**, batches count as use of their ingredients, and what is made here gets **Produzir** instead of **Registrar compra**. In **Custos e CMV**, the **Produção** column shows value moving from ingredients to what they became. It is never an expense, and orders count the dough when they consume it.
+
 ### Shortage forecast
 
 **Estoque → Comprar em breve** estimates when each controlled ingredient runs out and how much to buy. Gestão → Hoje shows how many may run out during the next service, for accounts with `stock.manage` and `orders.view`. The minimum-stock alert is separate and works as before. Primos never places a purchase or changes a balance from an estimate. **Registrar compra** opens the usual form with the suggested quantity, for you to check and save.

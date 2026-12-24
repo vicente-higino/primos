@@ -3,9 +3,10 @@ import { ingredientKey, units, type Inventory, type MovementKind, type Unit } fr
 import { db } from "./db.ts"
 import { systemOperator, today } from "./financial/common.ts"
 import { closeLine, receiveGoods } from "./financial/purchasing.ts"
-import { bumpStock, lockStock, move, openingReservations } from "./stock.ts"
+import { produce, setRecipe, undoProduction } from "./production.ts"
+import { bumpStock, InventoryError, lockStock, move, openingReservations } from "./stock.ts"
 
-export class InventoryError extends Error {}
+export { InventoryError }
 
 function check(ok: unknown, message: string): asserts ok {
   if (!ok) throw new InventoryError(message)
@@ -28,10 +29,11 @@ function id(input: unknown) {
 export function inventory(before?: number, kind?: string, ingredientId?: number): Promise<Inventory> {
   return db.$transaction(async tx => {
     const {stockVersion} = await tx.serviceState.findUniqueOrThrow({where:{id:1}})
-    const all = await tx.ingredient.findMany({orderBy:{name:"asc"}})
+    const all = await tx.ingredient.findMany({orderBy:{name:"asc"},include:{recipe:{orderBy:{position:"asc"}}}})
     const ingredients = all.filter(i => i.tracked)
     const suppliers = await tx.supplier.findMany({orderBy:{name:"asc"}})
     const purchases = await tx.purchase.findMany({orderBy:{id:"desc"}})
+    const productions = await tx.production.findMany({orderBy:{id:"desc"},take:30})
     const movements = await tx.stockMovement.findMany({
       where:{
         id:before === undefined ? undefined : {lt:id(before)},
@@ -43,7 +45,11 @@ export function inventory(before?: number, kind?: string, ingredientId?: number)
       version:stockVersion, suppliers,
       catalog:all.filter(i => !i.tracked).map(i => ({id:i.id,name:i.name,unit:i.unit as Unit})),
       items:ingredients.map(i => ({id:i.id,name:i.name,key:i.key,version:i.version,unit:i.unit as Unit, minimum:i.minimum.toNumber(), unitCost:i.unitCost.toNumber(),
-        onHand:i.onHand.toNumber(), reserved:i.reserved.toNumber()})),
+        onHand:i.onHand.toNumber(), reserved:i.reserved.toNumber(), hidden:!!i.archivedAt,
+        recipe:i.recipeYield && {yield:i.recipeYield.toNumber(),parts:i.recipe.map(p => ({id:p.ingredientId,quantity:p.quantity.toNumber()}))}})),
+      productions:productions.map(p => ({id:p.id,ingredientId:p.ingredientId,batches:p.batches.toNumber(),expected:p.expected.toNumber(),
+        quantity:p.quantity.toNumber(),cost:p.cost.toNumber(),actor:p.actor,createdAt:p.createdAt.toISOString(),
+        undone:p.undoneAt && {at:p.undoneAt.toISOString(),actor:p.undoneBy ?? "",reason:p.undoReason}})),
       purchases:purchases.map(p => ({...p,total:p.total.toNumber(),quantity:p.quantity.toNumber(),
         received:p.received.toNumber(),createdAt:p.createdAt.toISOString()})),
       more:movements.length > 50,
@@ -51,7 +57,7 @@ export function inventory(before?: number, kind?: string, ingredientId?: number)
         id:m.id, ingredientId:m.ingredientId, kind:m.kind as MovementKind,
         before:m.before.toNumber(), delta:m.delta.toNumber(), reservedDelta:m.reservedDelta.toNumber(),
         unitCost:m.unitCost.toNumber(), reason:m.reason, actor:m.actor, orderNumber:m.order?.number,
-        purchaseId:m.purchaseId, createdAt:m.createdAt.toISOString(),
+        purchaseId:m.purchaseId, productionId:m.productionId, createdAt:m.createdAt.toISOString(),
       })),
     }
   }, {isolationLevel:"RepeatableRead"})
@@ -144,6 +150,13 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
       else await stockReceipt(tx,audit,purchase.id,delta,reference)
       return
     }
+    if (action === "recipe") {
+      const parts = body.parts as {id:number; quantity:string}[]
+      await setRecipe(tx,audit,id(body.id),body.yield === null ? null : decimal(body.yield),parts.map(p => ({id:id(p.id),quantity:decimal(p.quantity)})))
+      return
+    }
+    if (action === "produce") return produce(tx,audit,id(body.id),decimal(body.batches),decimal(body.quantity))
+    if (action === "undoProduction") return undoProduction(tx,audit,id(body.id),text(body.reason))
     const item = await tx.ingredient.findUnique({where:{id:id(body.id)}})
     check(item?.tracked,"Ingrediente não encontrado.")
     if (action === "configure") {

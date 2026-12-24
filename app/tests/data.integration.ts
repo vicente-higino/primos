@@ -230,6 +230,9 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await sql('ALTER TABLE "PrintAgent" DROP COLUMN "lastSeenAt"')
       await sql('ALTER TABLE "ServiceState" DROP COLUMN "stockCoverage"')
       await sql('ALTER TABLE "Ingredient" DROP COLUMN "coverageDays"')
+      await sql('ALTER TABLE "Ingredient" DROP COLUMN "recipeYield"')
+      await sql('ALTER TABLE "StockMovement" DROP COLUMN "productionId", DROP COLUMN value')
+      await sql('DROP TABLE "RecipePart", "Production"')
       await sql('DROP INDEX "StockMovement_createdAt_idx"')
       await sql(`DO $$ BEGIN
         ALTER TABLE "StationTaskEvent" DROP CONSTRAINT "StationTaskEvent_orderId_station_fkey";

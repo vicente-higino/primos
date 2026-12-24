@@ -75,6 +75,10 @@ const stock = z.discriminatedUnion("action", [
   z.object({ action: z.literal("receipt"), version, id: key, quantity, reference: z.string() }),
   z.object({ action: z.literal("purchase"), version, id: key, quantity, supplierId: key, total, reference: z.string() }),
   z.object({ action: z.literal("closePurchase"), version, id: key, reason: z.string() }),
+  // What one batch of an ingredient made here takes and yields. A null yield removes the recipe.
+  z.object({ action: z.literal("recipe"), version, id: key, yield: quantity.nullable(), parts: z.array(z.object({ id: key, quantity })).max(40) }),
+  z.object({ action: z.literal("produce"), version, id: key, batches: quantity, quantity }),
+  z.object({ action: z.literal("undoProduction"), version, id: key, reason: z.string() }),
   z.object({ action: z.enum(["count", "waste", "spoilage", "add", "remove"]), version, id: key, quantity, reason: z.string() }),
 ])
 

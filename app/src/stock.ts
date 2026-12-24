@@ -11,6 +11,15 @@ export const unitPrice = (value: number) => "R$ " + value.toLocaleString("pt-BR"
 export type StockItem = {
   id: number; name: string; key: string; unit: Unit; version: number
   onHand: number; reserved: number; minimum: number; unitCost: number
+  /** Out of the Ingredientes list. */
+  hidden?: boolean
+  /** Made in the restaurant: what one batch takes and yields. */
+  recipe?: Recipe | null
+}
+export type Recipe = { yield: number; parts: { id: number; quantity: number }[] }
+export type Production = {
+  id: number; ingredientId: number; batches: number; expected: number; quantity: number; cost: number; actor: string; createdAt: string
+  undone: { at: string; actor: string; reason: string } | null
 }
 export type Supplier = { id: number; version: number; name: string; contact: string; active: boolean }
 export type Purchase = {
@@ -21,15 +30,17 @@ export const movementLabels = {
   opening:"Cadastro", configure:"Custo e mínimo", reserve:"Reserva", release:"Liberação",
   consume:"Consumo", receipt:"Recebimento", waste:"Desperdício", spoilage:"Validade / perda",
   add:"Ajuste de entrada", remove:"Ajuste de saída", count:"Contagem física", return:"Devolução de pedido",
-  supplierReturn:"Devolução ao fornecedor",
+  supplierReturn:"Devolução ao fornecedor", produce:"Produção", use:"Uso na produção",
 }
 export type MovementKind = keyof typeof movementLabels
 export type StockMovement = {
   id: number; ingredientId: number; kind: MovementKind; before: number; delta: number; reservedDelta: number
-  unitCost: number; actor: string | null; createdAt: string; reason: string; orderNumber?: string; purchaseId: number | null
+  unitCost: number; actor: string | null; createdAt: string; reason: string; orderNumber?: string; purchaseId: number | null; productionId: number | null
 }
 export type Inventory = {
   version: number; items: StockItem[]; catalog: CatalogIngredient[]; suppliers: Supplier[]; purchases: Purchase[]
+  /** The latest batches, newest first. */
+  productions: Production[]
   movements: StockMovement[]; more: boolean
 }
 
@@ -58,6 +69,24 @@ export function requirements(lines: Pick<OrderLine,"quantity"|"parts">[]) {
     result.set(key,amount)
   }
   return result
+}
+
+/**
+ * Cost of a unit at the current cost of what it takes, through every recipe on the way.
+ * `missing` names what has no cost, which makes the figure partial.
+ */
+export function costToday(item: StockItem, items: StockItem[], recipe = item.recipe, depth = 0): { cost: number; missing: string[] } {
+  if (!recipe || depth > 10) return { cost:item.unitCost, missing:item.unitCost ? [] : [item.name] }
+  const missing = new Set<string>()
+  let cost = 0
+  for (const part of recipe.parts) {
+    const used = items.find(i => i.id === part.id)
+    if (!used) continue
+    const unit = costToday(used,items,used.recipe,depth+1)
+    unit.missing.forEach(name => missing.add(name))
+    cost += unit.cost*part.quantity
+  }
+  return { cost:recipe.yield > 0 ? cost/recipe.yield : 0, missing:[...missing] }
 }
 
 /** Catalog IDs the menu's recipes use. */

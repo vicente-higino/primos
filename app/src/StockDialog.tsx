@@ -7,7 +7,7 @@ import { checkLabel, formRow } from "./styles"
 import { request } from "./api"
 import { money } from "./ticketLabels"
 import type { CatalogIngredient } from "./catalog"
-import { units, availableQuantity, unitPrice, type Inventory, type StockItem, type Purchase, type Supplier } from "./stock"
+import { units, availableQuantity, unitPrice, type Inventory, type StockItem, type Production, type Purchase, type Supplier } from "./stock"
 
 export type Operation =
   | { action:"opening" }
@@ -15,6 +15,9 @@ export type Operation =
   | { action:"supplier"; supplier?:Supplier }
   | { action:"purchase"; item?:StockItem; quantity?:number }
   | { action:"receipt" | "closePurchase"; purchase:Purchase }
+  | { action:"recipe"; item?:StockItem }
+  | { action:"produce"; item:StockItem; batches?:number }
+  | { action:"undoProduction"; production:Production }
 
 const operations = [["waste","Desperdício"],["spoilage","Validade / perda"],["add","Ajuste de entrada"],["remove","Ajuste de saída"]] as const
 
@@ -23,19 +26,44 @@ const titles = {
   movement:"Registrar movimentação", supplier:"Fornecedor", purchase:"Registrar compra",
   receipt:"Receber mercadoria", closePurchase:"Cancelar saldo da compra",
 }
-const format = (n:number) => n.toFixed(6).replace(/\.?0+$/,"").replace(".",",")
-const number = (s:string) => Number(s.replace(",","."))
+export const amountText = (n:number) => n.toFixed(6).replace(/\.?0+$/,"").replace(".",",")
+export const parseAmount = (s:string) => Number(s.replace(",","."))
 const qty = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:3})
 
-function Field({label,value,update,numeric,optional=false,limit=160}:{
+export function Field({label,value,update,numeric,optional=false,limit=160}:{
   label:string; value:string; update:(s:string)=>void; numeric?:boolean; optional?:boolean; limit?:number
 }) {
   return <TextField label={label} required={!optional} value={value} onChange={e=>update(e.target.value)}
     input={{ inputMode: numeric ? "decimal" : "text", maxLength: limit }} />
 }
 
+/** Heading, scrolling content and actions of every Estoque dialog. */
+export function StockForm({title,submit,danger,disabled,online,stale,busy,error,close,save,children}:{
+  title:string; submit:string; danger?:boolean; disabled?:boolean; online:boolean; stale:boolean; busy:boolean; error:string
+  close:()=>void; save:()=>Promise<void>; children:ReactNode
+}) {
+  const edge = "border-0 border-solid border-rule px-[18px] short:px-3 short:py-1.5"
+  return <Modal variant="panel" className="max-h-[min(var(--visible-height,100dvh),94dvh)] w-[min(540px,100vw)] overflow-hidden" aria-labelledby="stock-title" onCancel={e=>busy ? e.preventDefault() : close()}>
+    <form className="grid max-h-[min(var(--visible-height,100dvh),94dvh)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] wrap-anywhere"
+      onSubmit={e=>{ e.preventDefault(); if (!busy && !disabled && !stale && online) void save() }} onKeyDown={e=>{
+      if (e.key==="Enter" && e.target instanceof HTMLInputElement) e.preventDefault()
+    }}>
+      <header className={`${edge} border-b py-3.5`}><Typography variant="h2" id="stock-title" className="short:text-[1.1rem]">{title}</Typography></header>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 overflow-auto p-4.5 scroll-p-4 [&_p]:text-muted">{children}</div>
+      <div className={`${edge} flex max-h-[35dvh] flex-wrap items-center justify-between gap-2.5 overflow-y-auto border-t py-3`}>
+        {(!online || stale || error) && <p className="w-full text-danger" role="alert">{!online ? "Aguarde a conexão." : stale ?
+          "O estoque mudou. Volte e confira os saldos." : error}</p>}
+        <Button type="button" disabled={busy} onClick={()=>close()}>Voltar</Button>
+        <Button type="submit" variant={danger ? "outlined" : "contained"} color={danger ? "error" : "primary"} disabled={busy || disabled || !online || stale}>
+          {busy ? "Salvando…" : submit}
+        </Button>
+      </div>
+    </form>
+  </Modal>
+}
+
 export default function StockDialog({data,operation,options,online,close,stale}:{
-  data:Inventory; operation:Operation; options:CatalogIngredient[]; online:boolean; close:(saved?:boolean)=>void; stale:boolean
+  data:Inventory; operation:Exclude<Operation,{action:"recipe"|"produce"|"undoProduction"}>; options:CatalogIngredient[]; online:boolean; close:(saved?:boolean)=>void; stale:boolean
 }) {
   const {action} = operation
   const supplier = operation.action === "supplier" ? operation.supplier : undefined
@@ -51,15 +79,15 @@ export default function StockDialog({data,operation,options,online,close,stale}:
   const [source,setSource] = useState("")
   const [reason,setReason] = useState("")
   const [kind,setKind] = useState<typeof operations[number][0]>("waste")
-  const [minimum,setMinimum] = useState(format(base?.minimum ?? 0))
-  const [cost,setCost] = useState(base ? format(base.unitCost) : "")
-  const [quantity,setQuantity] = useState(purchase ? format(purchase.quantity-purchase.received)
-    : operation.action === "purchase" && operation.quantity ? format(operation.quantity) : "")
+  const [minimum,setMinimum] = useState(amountText(base?.minimum ?? 0))
+  const [cost,setCost] = useState(base ? amountText(base.unitCost) : "")
+  const [quantity,setQuantity] = useState(purchase ? amountText(purchase.quantity-purchase.received)
+    : operation.action === "purchase" && operation.quantity ? amountText(operation.quantity) : "")
   const [total,setTotal] = useState("")
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState("")
   const item = data.items.find(i=>i.id === id)
-  const amount = number(quantity)
+  const amount = parseAmount(quantity)
   const addressable = action === "opening" || action === "configure"
   const costFields = <div className={formRow}>
     <Field numeric label={"Custo por "+(item?.unit ?? unit)+" (R$)"} value={cost} update={setCost}/>
@@ -104,7 +132,7 @@ export default function StockDialog({data,operation,options,online,close,stale}:
     {amountField}
     <Field numeric label="Total da compra (R$)" value={total} update={setTotal}/>
     {referenceField}
-    {amount > 0 && number(total) > 0 && <strong>{unitPrice(number(total)/amount)}/{item?.unit}</strong>}
+    {amount > 0 && parseAmount(total) > 0 && <strong>{unitPrice(parseAmount(total)/amount)}/{item?.unit}</strong>}
   </>
   else if (purchase) body = <>
     <p>Compra #{purchase.id} · {data.suppliers.find(s=>s.id===purchase.supplierId)?.name} · {money(purchase.total)}</p>
@@ -138,35 +166,18 @@ export default function StockDialog({data,operation,options,online,close,stale}:
     } catch(e) { setError(e instanceof Error ? e.message : "Falha ao registrar.") }
     finally { setBusy(false) }
   }
-  const edge = "border-0 border-solid border-rule px-[18px] short:px-3 short:py-1.5"
-  return <Modal variant="panel" className="max-h-[min(var(--visible-height,100dvh),94dvh)] w-[min(540px,100vw)] overflow-hidden" aria-labelledby="stock-title" onCancel={e=>busy ? e.preventDefault() : close()}>
-    <form className="grid max-h-[min(var(--visible-height,100dvh),94dvh)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] wrap-anywhere"
-      onSubmit={e=>{ e.preventDefault(); void save() }} onKeyDown={e=>{
-      if (e.key==="Enter" && e.target instanceof HTMLInputElement) e.preventDefault()
-    }}>
-      <header className={`${edge} border-b py-3.5`}><Typography variant="h2" id="stock-title" className="short:text-[1.1rem]">{titles[action]}</Typography></header>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 overflow-auto p-4.5 scroll-p-4 [&_p]:text-muted">
-        {item && action !== "purchase" && <div>
-          <strong>{item.name} · {qty(item.onHand)} {item.unit}</strong>
-          <p>Reservado {qty(item.reserved)} · Livre {qty(availableQuantity(item))}</p>
-        </div>}
-        {body}
-        {addressable && costFields}
-        {action === "configure" && reasonField}
-        {next !== null && item && <div role="status">
-          <strong>Após confirmar · {qty(next)} {item.unit}</strong>
-          {next < item.reserved && <p className="text-danger!">O saldo não cobre as reservas. Confira os pedidos.</p>}
-        </div>}
-      </div>
-      <div className={`${edge} flex max-h-[35dvh] flex-wrap items-center justify-between gap-2.5 overflow-y-auto border-t py-3`}>
-        {(!online || stale || error) && <p className="w-full text-danger" role="alert">{!online ? "Aguarde a conexão." : stale ?
-          "O estoque mudou. Volte e confira os saldos." : error}</p>}
-        <Button type="button" disabled={busy} onClick={()=>close()}>Voltar</Button>
-        <Button type="submit" variant={action==="closePurchase" ? "outlined" : "contained"} color={action==="closePurchase" ? "error" : "primary"} disabled={busy || !online || stale}>
-          {busy ? "Salvando…" : action==="receipt" ? "Confirmar recebimento" : action==="count" ? "Ajustar à contagem" :
-            action==="closePurchase" ? "Cancelar saldo" : "Salvar"}
-        </Button>
-      </div>
-    </form>
-  </Modal>
+  return <StockForm title={titles[action]} online={online} stale={stale} busy={busy} error={error} danger={action==="closePurchase"} close={()=>close()} save={save}
+    submit={action==="receipt" ? "Confirmar recebimento" : action==="count" ? "Ajustar à contagem" : action==="closePurchase" ? "Cancelar saldo" : "Salvar"}>
+    {item && action !== "purchase" && <div>
+      <strong>{item.name} · {qty(item.onHand)} {item.unit}</strong>
+      <p>Reservado {qty(item.reserved)} · Livre {qty(availableQuantity(item))}</p>
+    </div>}
+    {body}
+    {addressable && costFields}
+    {action === "configure" && reasonField}
+    {next !== null && item && <div role="status">
+      <strong>Após confirmar · {qty(next)} {item.unit}</strong>
+      {next < item.reserved && <p className="text-danger!">O saldo não cobre as reservas. Confira os pedidos.</p>}
+    </div>}
+  </StockForm>
 }

@@ -133,6 +133,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `frequent` | the most ordered products offered first in Novo pedido, and who may read them |
 | `shortcuts` | combinations in Novo pedido: who pins, limits, suggestions, tickets and slips compared with items entered by hand, combos, price changes and missing ingredients |
 | `remember` | saving delivery customers with orders |
+| `production` | ingredients made in the restaurant: recipes, batches, costs, CMV, forecast, undoing and merging |
 | `couriers` | courier accounts created with their roster entry, rename, archive, settlement, batch dispatch, pay and the courier screen |
 | `courier-actions` | courier steps sent twice, at once, late, out of order, after reassignment or cancellation, or with an ended session |
 | `links` | linked option groups |
