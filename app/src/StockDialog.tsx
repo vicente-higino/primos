@@ -13,6 +13,7 @@ import { units, amountText, availableQuantity, larger, lossReasons, parseAmount,
 
 export type Operation =
   | { action:"opening" }
+  | { action:"expiry"; item:StockItem }
   | { action:"configure" | "count" | "movement"; item:StockItem }
   | { action:"supplier"; supplier?:Supplier }
   | { action:"purchase"; item?:StockItem; quantity?:number; supplierId?:number }
@@ -63,7 +64,7 @@ export function StockForm({title,submit,danger,disabled,online,busy,error,close,
 }
 
 export default function StockDialog({data,operation,options,online,close}:{
-  data:Inventory; operation:Exclude<Operation,{action:"recipe"|"produce"|"undoProduction"}>; options:CatalogIngredient[]; online:boolean; close:(saved?:boolean)=>void
+  data:Inventory; operation:Exclude<Operation,{action:"recipe"|"produce"|"undoProduction"|"expiry"}>; options:CatalogIngredient[]; online:boolean; close:(saved?:boolean)=>void
 }) {
   const {action} = operation
   const supplier = operation.action === "supplier" ? operation.supplier : undefined
@@ -86,6 +87,7 @@ export default function StockDialog({data,operation,options,online,close}:{
   const [quantity,setQuantity] = useState(purchase ? amountText(purchase.quantity-purchase.received)
     : operation.action === "purchase" && operation.quantity ? amountText(operation.quantity) : "")
   const [total,setTotal] = useState("")
+  const [expiresOn,setExpiresOn] = useState("")
   // The balance the difference is measured from. Orders may move it while someone counts.
   const [seen,setSeen] = useState(base?.onHand ?? 0)
   const {busy,error,send} = useStockSave(()=>close(true))
@@ -110,6 +112,7 @@ export default function StockDialog({data,operation,options,online,close}:{
     <Field numeric label={"Custo por "+typing+" (R$)"} value={cost} update={setCost}/>
     <Field numeric label={"Estoque mínimo ("+typing+")"} value={minimum} update={setMinimum}/>
   </div>
+  const expiryField = <TextField type="date" label="Validade (opcional)" value={expiresOn} onChange={e=>setExpiresOn(e.target.value)}/>
   const referenceField = <Field optional label="Nota, lote ou referência (opcional)" value={reference} update={setReference} />
   const reasonField = <Field optional={action === "count"} label={"Motivo ou observação"+(action === "count" ? " (opcional)" : "")} value={reason} update={setReason}/>
   const amountField = <Field numeric label={(action === "count" ? "Contagem" : action === "opening" ? "Saldo inicial" :
@@ -132,6 +135,7 @@ export default function StockDialog({data,operation,options,online,close}:{
     {unitChoice}
     <p>Saldo físico, com as reservas.</p>
     {amountField}
+    {expiryField}
   </>
   else if (action === "supplier") body = <>
     <Field label="Nome do fornecedor" limit={100} value={name} update={setName}/>
@@ -155,7 +159,7 @@ export default function StockDialog({data,operation,options,online,close}:{
   else if (purchase) body = <>
     <p>Compra #{purchase.id} · {data.suppliers.find(s=>s.id===purchase.supplierId)?.name} · {money(purchase.total)}</p>
     <strong>Faltam {quantityText(purchase.quantity-purchase.received,own)}</strong>
-    {action === "receipt" ? <>{amountField}{referenceField}</>
+    {action === "receipt" ? <>{amountField}{expiryField}{referenceField}</>
       : <><p>O saldo pendente será encerrado.</p>{reasonField}</>}
   </>
   else if (action === "movement") body = <>
@@ -184,7 +188,7 @@ export default function StockDialog({data,operation,options,online,close}:{
         expected:action === "count" ? seen : action === "configure" && base ? {cost:base.unitCost,minimum:base.minimum} : undefined,
         id:action === "opening" ? (source ? Number(source) : undefined) : action === "supplier" ? supplier?.id : purchase?.id ?? id,
         name,contact,active,supplierId,
-        unit,minimum:minimumSent,cost:costSent,quantity:amountSent,reference,reason,total,
+        unit,minimum:minimumSent,cost:costSent,quantity:amountSent,reference,reason,total,expiresOn:expiresOn || undefined,
     })
   }
   return <StockForm title={titles[action]} online={online} disabled={moved} busy={busy} error={error} danger={action==="closePurchase"} close={()=>close()} save={save}

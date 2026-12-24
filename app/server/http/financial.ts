@@ -105,7 +105,7 @@ const commands: Record<string, Command> = {
   supplier: command("finance.suppliers", supplier, suppliers.saveSupplier, true),
   order: command("finance.purchases", order, purchasing.saveOrder),
   placeOrder: command("finance.purchases", z.object({ id: key, version, on: day }), (tx, who, b) => purchasing.placeOrder(tx, who, b.id, b.version, b.on), true),
-  receive: command("finance.purchases", z.object({ orderId: key, receivedOn: day, invoice: words(60), note: words(), lines: list(z.object({ lineId: key, quantity, refused: quantity, reason: words() }), 100),
+  receive: command("finance.purchases", z.object({ orderId: key, receivedOn: day, invoice: words(60), note: words(), lines: list(z.object({ lineId: key, quantity, refused: quantity, reason: words(), expiresOn: day.optional() }), 100),
     bill: z.discriminatedUnion("mode", [z.object({ mode: z.literal("create"), installments: list(due, 60).optional() }), z.object({ mode: z.literal("link"), billId: key }), z.object({ mode: z.literal("none") })]) }), purchasing.receiveGoods, true),
   closeOrder: command("finance.purchases", z.object({ id: key, version, reason: words() }), (tx, who, b) => purchasing.closeOrder(tx, who, b.id, b.version, b.reason), true),
   returnGoods: command("finance.purchases", z.object({ purchaseId: key, quantity, on: day, reason: words() }), purchasing.returnGoods, true),

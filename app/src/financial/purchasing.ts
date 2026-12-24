@@ -29,7 +29,7 @@ export type OrderView = Omit<OrderInput, "lines"> & { id: number; version: numbe
 export type OrderRow = Pick<OrderView, "id" | "state" | "supplier" | "orderedOn" | "expectedOn" | "total" | "received" | "late" | "invoice"> & { items: string }
 export type LoosePurchase = { id: number; ingredient: string; unit: string; supplier: string; supplierId: number; received: number; value: number; reference: string; at: string }
 export type PurchasesView = { rows: OrderRow[]; more: boolean; counts: Record<PurchaseState, number>; loose: LoosePurchase[] }
-export type ReceiveInput = { orderId: number; receivedOn: string; invoice: string; note: string; lines: { lineId: number; quantity: string; refused: string; reason: string }[]
+export type ReceiveInput = { orderId: number; receivedOn: string; invoice: string; note: string; lines: { lineId: number; quantity: string; refused: string; reason: string; expiresOn?: string }[]
   bill: { mode: "create"; installments?: { dueOn: string; cents: number }[] } | { mode: "link"; billId: number } | { mode: "none" } }
 
 export type SupplierFields = { name: string; legalName: string; document: string; contact: string; phone: string; whatsapp: string; email: string; address: string; termDays: number[]; leadDays: number | null; minimumCents: number | null; notes: string; active: boolean }

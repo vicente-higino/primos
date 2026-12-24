@@ -2,7 +2,7 @@ import { useLive } from "./live"
 import { useEffect, useEffectEvent, useState } from "react"
 import { request } from "./api"
 import type { Menu } from "./catalog"
-import { availableQuantity, movementLabels, perUnit, recipeIngredients, unitPrice, type Inventory } from "./stock"
+import { availableQuantity, daysUntil, expirySoonDays, expiryText, movementLabels, perUnit, recipeIngredients, unitPrice, type Inventory } from "./stock"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { money } from "./ticketLabels"
@@ -11,6 +11,8 @@ import StockProduction, { ProductionDialog } from "./StockProduction"
 import StockCosts from "./StockCosts"
 import StockCounting from "./StockCounting"
 import BuySoon from "./BuySoon"
+import ExpiryDialog from "./ExpiryDialog"
+import { financialDate } from "./finance"
 import { lastsText, quantityText, type ForecastView } from "./forecast"
 import type { Focus, Section } from "./financial/context"
 import { purchaseLine, type PurchaseStart } from "./financial/purchasing"
@@ -35,7 +37,7 @@ const signed = (n:number) => (n > 0 ? "+" : "") + qty(n)
 
 /** `start` opens a section asked for by another screen; `leave` runs on the way out, so the next visit starts at Saldos. */
 export default function StockBoard({menu,start="Saldos",leave,access,finance}:{menu:Menu; start?:StockTab; leave?:()=>void; access:Access; finance:(section:Section,focus?:Focus)=>void}) {
-  const { online } = useLive()
+  const { online, clock } = useLive()
   const [tab,setTab] = useState<StockTab>(start)
   const [data,setData] = useState<Inventory>()
   const [loadedUrl,setLoadedUrl] = useState("")
@@ -45,6 +47,7 @@ export default function StockBoard({menu,start="Saldos",leave,access,finance}:{m
   const [filter,setFilter] = useState("")
   const [before,setBefore] = useState<number[]>([])
   const [low,setLow] = useState(false)
+  const [expiring,setExpiring] = useState(false)
   const [closed,setClosed] = useState(false)
   const [retry,setRetry] = useState(0)
   const [error,setError] = useState("")
@@ -81,7 +84,10 @@ export default function StockBoard({menu,start="Saldos",leave,access,finance}:{m
   const search = normalize(query)
   const below = items.filter(i=>availableQuantity(i)<=i.minimum)
   // What needs attention first; each part stays in alphabetical order.
-  const list = (low ? below : [...below,...items.filter(i=>!below.includes(i))]).filter(i=>normalize(i.name).includes(search))
+  const today = financialDate(clock)
+  const dated = (id:number) => data.expiries.filter(e=>e.ingredientId===id)
+  const urgent = (id:number) => dated(id).some(e=>daysUntil(e.on,today)<=expirySoonDays)
+  const list = (low ? below : expiring ? items.filter(i=>urgent(i.id)) : [...below,...items.filter(i=>!below.includes(i))]).filter(i=>normalize(i.name).includes(search))
   const vendors = suppliers.filter(s=>normalize(s.name+" "+s.contact).includes(search))
   const purchasing = purchases.filter(p=>p.closed===closed)
   // Untracked catalog rows that the current menu uses. Old names no recipe uses stay out of the way.
@@ -96,7 +102,7 @@ export default function StockBoard({menu,start="Saldos",leave,access,finance}:{m
     setOperation(undefined)
     if(done) { setNotice("Registro salvo."); setRetry(retry+1); setBefore([]); setQuery(""); setLow(false); setClosed(false) }
   }}
-  const dialog = operation && (operation.action==="recipe" || operation.action==="produce" || operation.action==="undoProduction"
+  const dialog = operation && (operation.action==="expiry" ? <ExpiryDialog item={operation.item} entries={dated(operation.item.id)} online={online} close={shared.close}/> :operation.action==="recipe" || operation.action==="produce" || operation.action==="undoProduction"
     ? <ProductionDialog {...shared} operation={operation}/> : <StockDialog {...shared} options={options} operation={operation}/>)
   return <section className="grid grid-cols-[minmax(0,1fr)] gap-4 [&>article+article]:-mt-4">
     <PageHeading title="Estoque" className="mb-0!">
@@ -114,15 +120,18 @@ export default function StockBoard({menu,start="Saldos",leave,access,finance}:{m
     {tab==="Saldos" && <>
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <SearchField className="max-w-[480px] flex-[1_1_270px]" label="Buscar ingrediente" value={query} update={setQuery}/>
-        <FilterButton className="max-[650px]:flex-[1_1_160px]" pressed={low} onClick={()=>setLow(!low)}>Estoque baixo ({below.length})</FilterButton>
+        <FilterButton className="max-[650px]:flex-[1_1_160px]" pressed={low} onClick={()=>{setLow(!low);setExpiring(false)}}>Estoque baixo ({below.length})</FilterButton>
+        {data.expiries.length>0 && <FilterButton className="max-[650px]:flex-[1_1_160px]" pressed={expiring} onClick={()=>{setExpiring(!expiring);setLow(false)}}>Vencendo ({items.filter(i=>urgent(i.id)).length})</FilterButton>}
       </div>
       <p>{options.length ? options.length+" ingredientes de receitas sem controle." : "Todos os ingredientes das receitas estão cadastrados."}</p>
       {!list.length && <Empty>{items.length?"Nenhum ingrediente neste filtro.":"Cadastre o saldo físico do primeiro ingrediente."}</Empty>}
       {list.map(item=>{
-        const free = availableQuantity(item)
+        const free = availableQuantity(item), [first] = dated(item.id)
+        const near = first ? daysUntil(first.on,today) : 0
         return <article key={item.id} className={row}>
           <div><Typography variant="h2" className={title}>{item.name}</Typography>
             <p>{perUnit(item.unitCost,item.unit)} · Mín. {quantityText(item.minimum,item.unit)}{item.recipe && " · Feito na casa"}</p>
+            {first && <p className={near<=0?"text-danger!":near<=expirySoonDays?"text-warning!":""}>{expiryText(first.on,today)} · cerca de {quantityText(first.left,item.unit)}</p>}
           </div>
           <div className={metrics}>
             <span>Físico<strong>{quantityText(item.onHand,item.unit)}</strong></span>
@@ -136,6 +145,7 @@ export default function StockBoard({menu,start="Saldos",leave,access,finance}:{m
             <details className="open:w-full [&_button]:mb-2 [&_button]:w-full"><summary className={more}>Mais</summary>
               <Button disabled={offline} onClick={()=>open({action:"configure",item})}>Custo e mínimo</Button>
               {item.recipe && <Button disabled={offline} onClick={()=>open({action:"produce",item})}>Produzir</Button>}
+              {first && <Button disabled={offline} onClick={()=>open({action:"expiry",item})}>Validades</Button>}
               <Button disabled={offline || !canBuy} onClick={()=>order ? order({supplierId:null,lines:[{...purchaseLine(item.id,0,item.unit),packs:""}]}) : open({action:"purchase",item})}>Comprar</Button>
               <Button onClick={()=>{go("Movimentos");setFilter(String(item.id))}}>Ver histórico</Button>
             </details>

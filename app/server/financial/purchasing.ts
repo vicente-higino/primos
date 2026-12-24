@@ -6,7 +6,7 @@ import { financialDate } from "../../src/finance.ts"
 import { money } from "../../src/ticketLabels.ts"
 import { db } from "../db.ts"
 import { stockReceipt } from "../inventory.ts"
-import { bumpStock, lockStock, move } from "../stock.ts"
+import { bumpStock, expiryDate, lockStock, move } from "../stock.ts"
 import { assertOpen, br, by, check, date, dayOf, reais, record, text, today, units, type Operator, type Tx } from "./common.ts"
 import { createBill, creditBalance } from "./bills.ts"
 import { postEntry } from "./entries.ts"
@@ -118,7 +118,7 @@ export async function receiveGoods(tx: Tx, who: Operator, input: ReceiveInput) {
     const worth = (q: Prisma.Decimal) => Math.round(line.landed!.times(100).times(q).div(whole).toNumber())
     const part = worth(received) - worth(line.received)
     let movementId: number | undefined
-    if (amount.gt(0) && line.purchaseId) { movementId = (await stockReceipt(tx, by(who), line.purchaseId, amount, invoice ? "NF " + invoice : "Compra #" + order.id)).id }
+    if (amount.gt(0) && line.purchaseId) { movementId = (await stockReceipt(tx, by(who), line.purchaseId, amount, invoice ? "NF " + invoice : "Compra #" + order.id, expiryDate(entry.expiresOn))).id }
     await tx.purchaseReceiptItem.create({ data: { receiptId: receipt.id, lineId: line.id, quantity: amount, refused, reason: text(entry.reason).slice(0, 240), value: reais(part), movementId } })
     await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { received, closed: received.eq(whole) } })
     const category = line.ingredientId ? stockCategory : line.categoryId!

@@ -8,7 +8,7 @@ import { amountText, parseAmount, priceOf, type ProductionBoard, type Production
 import { Field, StockForm } from "./StockDialog"
 import { formRow, ledgerLine, modalHeading } from "./styles"
 import { money } from "./ticketLabels"
-import { CloseButton, Empty, Loading, Modal } from "./ui"
+import { CloseButton, Empty, Field as DateField, Loading, Modal } from "./ui"
 
 const valid = (n: number) => Number.isFinite(n) && n > 0
 const round = (n: number) => Math.round(n * 1000) / 1000
@@ -23,6 +23,7 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close 
   const [typed, setTyped] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [expiresOn, setExpiresOn] = useState("")
   const attempt = useRef<{ id: string; body: string }>(undefined)
   const count = parseAmount(batches)
   const expected = valid(count) ? round(item.yield * count) : 0
@@ -35,7 +36,7 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close 
   async function save() {
     setBusy(true); setError("")
     // The server refuses a recipe changed since this form opened.
-    const body = { id: item.id, batches, quantity: made, recipe: { yield: item.yield, parts: item.parts.map(({ id, quantity }) => ({ id, quantity })) } }
+    const body = { id: item.id, batches, quantity: made, expiresOn: expiresOn || undefined, recipe: { yield: item.yield, parts: item.parts.map(({ id, quantity }) => ({ id, quantity })) } }
     const text = JSON.stringify(body)
     // The same batch sent again after a lost answer keeps its id.
     if (attempt.current?.body !== text) attempt.current = { id: requestId(), body: text }
@@ -51,6 +52,7 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close 
       <Field numeric label="Receitas feitas" value={batches} update={setBatches} />
       <Field numeric label={"Rendeu (" + item.unit + ")"} value={made} update={setTyped} />
     </div>
+    <DateField type="date" label="Validade (opcional)" value={expiresOn} onChange={e => setExpiresOn(e.target.value)} />
     {expected > 0 && valid(quantity) && quantity !== expected && <p>Previsto {quantityText(expected, item.unit)}</p>}
     <div>
       <strong>Sai do estoque</strong>

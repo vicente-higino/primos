@@ -5,7 +5,7 @@ import { repeated } from "./once.ts"
 import { systemOperator, today } from "./financial/common.ts"
 import { closeLine, receiveGoods } from "./financial/purchasing.ts"
 import { sameRecipe, setRecipe, undoProduction } from "./production.ts"
-import { bumpStock, InventoryError, lockStock, move, openingReservations } from "./stock.ts"
+import { bumpStock, expiries, expiryDate, InventoryError, lockStock, move, openingReservations } from "./stock.ts"
 
 export { InventoryError }
 
@@ -43,7 +43,7 @@ export function inventory(before?: number, kind?: string, ingredientId?: number)
       }, include:{order:{select:{number:true}}}, orderBy:{id:"desc"},take:51,
     })
     return {
-      version:stockVersion, suppliers,
+      version:stockVersion, suppliers, expiries:await expiries(tx),
       catalog:all.filter(i => !i.tracked).map(i => ({id:i.id,name:i.name,unit:i.unit as Unit})),
       items:ingredients.map(i => ({id:i.id,name:i.name,key:i.key,version:i.version,unit:i.unit as Unit, minimum:i.minimum.toNumber(), unitCost:i.unitCost.toNumber(),
         onHand:i.onHand.toNumber(), reserved:i.reserved.toNumber(), hidden:!!i.archivedAt,
@@ -65,7 +65,7 @@ export function inventory(before?: number, kind?: string, ingredientId?: number)
 }
 
 /** Goods entering the stock at the purchase's price, averaged with the balance. The caller holds the stock lock. */
-export async function stockReceipt(tx: Prisma.TransactionClient, audit: {actor:string; deviceId:string}, purchaseId: number, delta: Prisma.Decimal, reason: string) {
+export async function stockReceipt(tx: Prisma.TransactionClient, audit: {actor:string; deviceId:string}, purchaseId: number, delta: Prisma.Decimal, reason: string, expiresOn: Date | null = null) {
   const purchase = await tx.purchase.findUnique({where:{id:purchaseId},include:{ingredient:true}})
   check(purchase && !purchase.closed,"Compra encerrada ou inexistente.")
   const item = purchase.ingredient
@@ -75,7 +75,7 @@ export async function stockReceipt(tx: Prisma.TransactionClient, audit: {actor:s
   const price = purchase.total.div(purchase.quantity)
   const cost = item.onHand.lte(0) ? price : item.onHand.mul(item.unitCost).plus(delta.mul(price)).div(item.onHand.plus(delta))
   check(cost.lt(1e9),"Custo unitário acima do limite.")
-  await move(tx,audit,item,{kind:"receipt",purchaseId:purchase.id,delta,cost:cost.toDecimalPlaces(6),reason})
+  await move(tx,audit,item,{kind:"receipt",purchaseId:purchase.id,delta,cost:cost.toDecimalPlaces(6),reason,expiresOn})
   return tx.stockMovement.findFirstOrThrow({where:{purchaseId:purchase.id,kind:"receipt"},orderBy:{id:"desc"},select:{id:true}})
 }
 
@@ -139,7 +139,7 @@ export function changeInventory({requestId,...body}: Record<string,unknown>, aud
       } else {
         item = await tx.ingredient.create({data:{...costs,name,unit,key:ingredientKey(name,unit),onHand:0}})
       }
-      const opened = await move(tx,audit,item,{kind:"opening",delta:decimal(body.quantity)})
+      const opened = await move(tx,audit,item,{kind:"opening",delta:decimal(body.quantity),expiresOn:expiryDate(body.expiresOn)})
       await openingReservations(tx,audit,opened)
       return
     }
@@ -157,8 +157,8 @@ export function changeInventory({requestId,...body}: Record<string,unknown>, aud
       const reference = text(body.reference,160,true)
       // Part of an order from Financeiro: the same delivery also becomes payable, with the order's terms.
       if (purchase.orderLine) await receiveGoods(tx,systemOperator(audit),{orderId:purchase.orderLine.orderId,receivedOn:today(),invoice:reference,note:"",
-        lines:[{lineId:purchase.orderLine.id,quantity:delta.toString(),refused:"0",reason:""}],bill:{mode:"create"}})
-      else await stockReceipt(tx,audit,purchase.id,delta,reference)
+        lines:[{lineId:purchase.orderLine.id,quantity:delta.toString(),refused:"0",reason:"",expiresOn:body.expiresOn as string | undefined}],bill:{mode:"create"}})
+      else await stockReceipt(tx,audit,purchase.id,delta,reference,expiryDate(body.expiresOn))
       return
     }
     if (action === "recipe") {
@@ -168,6 +168,18 @@ export function changeInventory({requestId,...body}: Record<string,unknown>, aud
         check(row && sameRecipe(row,expected),"A receita mudou. Volte e confira as quantidades.")
       }
       await setRecipe(tx,audit,id(body.id),body.yield === null ? null : decimal(body.yield),parts.map(p => ({id:id(p.id),quantity:decimal(p.quantity)})))
+      return
+    }
+    if (action === "expiry") {
+      // Corrects or removes dates typed wrong. The movement itself, its quantity and its cost stay as recorded.
+      for (const entry of body.entries as {id:number; expiresOn:string|null}[]) {
+        const row = await tx.stockMovement.findUnique({where:{id:id(entry.id)},include:{ingredient:true}})
+        check(row?.expiresOn,"Validade não encontrada.")
+        const next = entry.expiresOn === null ? null : new Date(entry.expiresOn+"T00:00:00Z")
+        await tx.stockMovement.update({where:{id:row.id},data:{expiresOn:next}})
+        const day = (value: Date | null) => value ? value.toISOString().slice(0,10).split("-").reverse().join("/") : "sem data"
+        await tx.managementEvent.create({data:{...audit,action:"Validade corrigida",target:row.ingredient.name,detail:day(row.expiresOn)+" → "+day(next)}})
+      }
       return
     }
     if (action === "undoProduction") return undoProduction(tx,audit,id(body.id),text(body.reason))

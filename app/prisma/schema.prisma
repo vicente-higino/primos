@@ -1178,6 +1178,8 @@ model StockMovement {
   purchase Purchase? @relation(fields: [purchaseId], references: [id])
   productionId Int?
   production Production? @relation(fields: [productionId], references: [id], onDelete: Restrict)
+  /// Optional: until when what entered here is good. Null when nobody said.
+  expiresOn DateTime? @db.Date
   /// Value moved between ingredients by a production, signed like delta. Null for every other kind.
   value Decimal? @db.Decimal(18,6)
   kind String
@@ -1193,6 +1195,7 @@ model StockMovement {
   supplierReturn SupplierReturn?
 
   @@index([orderId])
+  @@index([expiresOn])
   @@index([ingredientId,id])
   @@index([createdAt])
   @@index([purchaseId])

@@ -2,7 +2,7 @@ import { Prisma, type Ingredient } from "../generated/prisma/client.ts"
 import type { ProductionBoard, Recipe, Unit } from "../src/stock.ts"
 import { db } from "./db.ts"
 import { repeated } from "./once.ts"
-import { bumpStock, InventoryError, lockStock, move, type Audit, type Tx } from "./stock.ts"
+import { bumpStock, expiryDate, InventoryError, lockStock, move, type Audit, type Tx } from "./stock.ts"
 
 /*
  * Ingredients made in the restaurant, such as pizza dough. A recipe says what one batch takes and yields.
@@ -74,7 +74,7 @@ export async function productionBoard(): Promise<ProductionBoard> {
 export const sameRecipe = (item: Ingredient & { recipe: { ingredientId: number; quantity: Prisma.Decimal }[] }, seen: Recipe | null) => seen === null ? item.recipeYield === null
   : !!item.recipeYield?.eq(seen.yield) && item.recipe.length === seen.parts.length && item.recipe.every(p => seen.parts.some(q => q.id === p.ingredientId && p.quantity.eq(q.quantity)))
 
-type Batch = { requestId: string; id: number; batches: string; quantity: string; recipe: Recipe }
+type Batch = { requestId: string; id: number; batches: string; quantity: string; recipe: Recipe; expiresOn?: string }
 /**
  * Record a batch once, however often the request arrives. Orders move the stock all the time, so this checks the recipe
  * the person saw instead of the stock version; balances are checked again under the lock.
@@ -86,13 +86,13 @@ export function recordProduction({ requestId, ...batch }: Batch, who: Who) {
     const item = await tx.ingredient.findUnique({ where: { id: batch.id }, include: { recipe: true } })
     check(item && sameRecipe(item, batch.recipe), "A receita mudou. Volte e confira as quantidades.")
     const amount = (value: string) => new Prisma.Decimal(value.replace(",", "."))
-    await produce(tx, who, batch.id, amount(batch.batches), amount(batch.quantity))
+    await produce(tx, who, batch.id, amount(batch.batches), amount(batch.quantity), expiryDate(batch.expiresOn))
     await bumpStock(tx)
   }, { timeout: 15000 })
 }
 
 /** Record a batch: takes its ingredients at their average cost and adds what really came out, worth the same total. */
-async function produce(tx: Tx, who: Who, id: number, batches: Prisma.Decimal, quantity: Prisma.Decimal) {
+async function produce(tx: Tx, who: Who, id: number, batches: Prisma.Decimal, quantity: Prisma.Decimal, expiresOn: Date | null) {
   const item = await tx.ingredient.findUnique({ where: { id }, include: { recipe: { orderBy: { position: "asc" }, include: { ingredient: true } } } })
   check(item?.tracked && item.recipeYield && item.recipe.length, "Cadastre a receita antes de produzir.")
   check(batches.gt(0) && quantity.gt(0), "Informe uma quantidade maior que zero.")
@@ -108,7 +108,7 @@ async function produce(tx: Tx, who: Who, id: number, batches: Prisma.Decimal, qu
   check(expected.gt(0), "Quantidade pequena demais para a receita.")
   const { id: productionId } = await tx.production.create({ data: { ingredientId: id, batches, expected, quantity, cost, actor: who.actor } })
   for (const t of takes) await move(tx, who, t.item, { kind: "use", productionId, delta: t.amount.negated(), value: t.value.negated(), reason: item.name })
-  await move(tx, who, item, { kind: "produce", productionId, delta: quantity, value: cost, cost: mixed(item, quantity, cost) })
+  await move(tx, who, item, { kind: "produce", productionId, delta: quantity, expiresOn, value: cost, cost: mixed(item, quantity, cost) })
 }
 
 /** Undo a batch recorded by mistake, while all of it is still there. Opposite movements return each ingredient at the cost it left with. */

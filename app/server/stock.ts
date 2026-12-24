@@ -1,6 +1,7 @@
 import { Prisma, type Ingredient } from "../generated/prisma/client.ts"
 import type { OrderLine, Station } from "../src/domain.ts"
-import { neededOf, refTargets, requirements, stockRefs, withAvailability, type MovementKind, type Unit } from "../src/stock.ts"
+import { financialDate } from "../src/finance.ts"
+import { neededOf, refTargets, requirements, stockRefs, withAvailability, type Expiry, type MovementKind, type Unit } from "../src/stock.ts"
 import { currentMenu, MenuInvalid } from "./menu.ts"
 import type { IngredientEntry } from "../src/catalog.ts"
 import { db } from "./db.ts"
@@ -10,7 +11,29 @@ export type Tx = Prisma.TransactionClient
 export type Audit = { actor?: string; deviceId: string }
 type Delta = {
   kind: MovementKind; orderId?: string; purchaseId?: number; productionId?: number; value?: Prisma.Decimal; reason?: string
-  delta?: Prisma.Decimal; reservedDelta?: Prisma.Decimal; cost?: Prisma.Decimal; minimum?: Prisma.Decimal
+  delta?: Prisma.Decimal; reservedDelta?: Prisma.Decimal; cost?: Prisma.Decimal; minimum?: Prisma.Decimal; expiresOn?: Date | null
+}
+
+/** An optional YYYY-MM-DD typed with what enters the stock. */
+export function expiryDate(day: unknown) {
+  if (typeof day !== "string" || !day) return null
+  if (day < financialDate(Date.now())) throw new InventoryError("Essa validade já passou. Confira a data.")
+  return new Date(day + "T00:00:00Z")
+}
+
+/**
+ * Dated goods still in stock. Nobody says which box was opened, so this takes the oldest as used first: what is left of an
+ * entry is the balance beyond everything that entered after it. A loss or a count therefore clears the oldest date.
+ */
+export async function expiries(tx: Tx): Promise<Expiry[]> {
+  const rows = await tx.$queryRaw<(Omit<Expiry, "left"> & { left: Prisma.Decimal })[]>`
+    SELECT m.id, m."ingredientId", to_char(m."expiresOn", 'YYYY-MM-DD') AS "on", least(m.delta, i."onHand" - later.total) AS "left"
+    FROM "StockMovement" m JOIN "Ingredient" i ON i.id = m."ingredientId" LEFT JOIN "Production" made ON made.id = m."productionId"
+    CROSS JOIN LATERAL (SELECT coalesce(sum(l.delta), 0) AS total FROM "StockMovement" l LEFT JOIN "Production" p ON p.id = l."productionId"
+      WHERE l."ingredientId" = m."ingredientId" AND l.id > m.id AND l.kind IN ('receipt', 'produce') AND l.delta > 0 AND p."undoneAt" IS NULL) later
+    WHERE m."expiresOn" IS NOT NULL AND m.delta > 0 AND made."undoneAt" IS NULL AND i."onHand" > later.total
+    ORDER BY m."expiresOn", m.id`
+  return rows.map(r => ({ ...r, left: r.left.toNumber() }))
 }
 
 /** The menu with what is out of stock. Inside a transaction, pass it: asking for a second connection there could block. */
@@ -101,12 +124,12 @@ function tracked(need: Map<string,number>): Prisma.IngredientWhereInput {
 
 export async function move(tx: Tx, audit: Audit, item: Ingredient, change: Delta) {
   const {kind,orderId,purchaseId,productionId,value,reason="",delta=new Prisma.Decimal(0),reservedDelta=new Prisma.Decimal(0),
-    cost=item.unitCost, minimum=item.minimum} = change
+    cost=item.unitCost, minimum=item.minimum, expiresOn} = change
   const updated = await tx.ingredient.update({ where:{id:item.id}, data:{
     onHand:{increment:delta}, reserved:{increment:reservedDelta}, unitCost:cost, minimum, version:{increment:1},
   } })
   await tx.stockMovement.create({data:{ ...audit, ingredientId:item.id, kind, orderId, purchaseId, productionId, value, reason,
-    before:item.onHand, delta, reservedDelta, unitCost:cost }})
+    before:item.onHand, delta, reservedDelta, unitCost:cost, expiresOn }})
   return updated
 }
 

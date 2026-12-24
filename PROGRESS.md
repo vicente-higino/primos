@@ -23,6 +23,10 @@ Built 2026-12-24 (owner request), not released yet.
 - **Contagem** counts the whole stock on one or more phones, saved line by line. It hides the expected balance until **Conferir diferenças**, and nothing moves before **Aplicar contagem**. Each line keeps the balance of its moment, so orders finished meanwhile are not taken for losses. Ingredients nobody counted stay as they are. Migration `202612240030_stock_counts` only adds tables.
 - **Comprar em breve → Por fornecedor** is a shopping list in the supplier's packs, such as "2 caixas de 24", with the last day to order. Pack sizes and delivery days come from the supplier in Financeiro, and the suggestion now covers the delivery days too. The supplier is the last one bought from. **Montar compra** fills the purchase; nothing is ordered before **Confirmar pedido**.
 - **One place to buy.** Whoever has **Gerenciar compras** always creates purchases in Financeiro → Compras, also from Estoque, and with **Gerenciar fornecedores** edits suppliers there. Receiving stays in both. Roles with only **Gerenciar o estoque** keep the short forms in Estoque and gain no access to money.
+- **Cozinha → Perdas** records what burned, fell or spoiled, with quantities and no costs, through the new permission **Registrar perdas**. Migration `202612240031_kitchen_losses` gives it to the roles that already record batches or manage the stock.
+- **Validade** is optional (owner decision) when registering an ingredient, receiving goods or recording a batch. With a date, Saldos warns three days before and has a **Vencendo** filter. Primos takes the oldest goods as used first, so the quantity is an estimate. Without dates nothing changes on screen. Migration `202612240032_expiry` adds one empty column.
+
+Checked in emulated phone and desktop browsers with fictional data. Not checked: physical phones, and a count with several people at once. Open: a dedicated KDS cannot record losses, since nobody is signed in there. Expiry dates do not reach Gestão → Hoje.
 
 ## Help by WhatsApp in the online store
 

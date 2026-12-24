@@ -20,7 +20,7 @@ Test double taps and lost acknowledgements with fictional receipts. Review the e
 
 ## Ingredient shortage prediction
 
-Built on 2026-12-22 as **Estoque → Comprar em breve**. See [shortage forecast](using-primos.md#shortage-forecast). Supplier lead times are not recorded, so coverage has to allow for them. Compare the first weeks of estimates with physical counts.
+Built on 2026-12-22 as **Estoque → Comprar em breve**. See [shortage forecast](using-primos.md#shortage-forecast). Since 2026-12-24 it adds the supplier's delivery days when they are filled in. Compare the first weeks of estimates with physical counts.
 
 ## Profitability and peak hours
 

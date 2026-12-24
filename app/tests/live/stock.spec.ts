@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto"
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { addDays } from "../../src/forecast"
+import { financialDate } from "../../src/finance"
 import type { Inventory } from "../../src/stock"
 import { openView } from "../management"
-import { signIn } from "./session"
+import { session, signIn } from "./session"
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 async function prepare(page: Page) {
@@ -71,7 +73,7 @@ test("the shopping list fills one purchase in the supplier's packs", async ({ pa
   // Both are below the minimum, so they are listed by name: flour first.
   await expect(dialog.getByRole("textbox", { name: "Quantidade" }).nth(0)).toHaveValue("5")
   await expect(dialog.getByRole("textbox", { name: "Quantidade" }).nth(1)).toHaveValue("2")
-  await expect(dialog.getByRole("textbox", { name: "un em cada" })).toHaveValue("24")
+  await expect(dialog.getByRole("group", { name: "Item 2" }).getByRole("textbox", { name: "un em cada" })).toHaveValue("24")
   await dialog.getByRole("textbox", { name: "Total (R$)" }).nth(0).fill("30")
   await dialog.getByRole("textbox", { name: "Total (R$)" }).nth(1).fill("150")
   await tap(dialog.getByRole("button", { name: "Salvar compra" }))
@@ -107,4 +109,64 @@ test("who only manages the stock keeps suppliers and the short purchase form", a
   await tap(dialog.getByRole("button", { name: "Salvar" }))
   await expect(dialog).toBeHidden()
   await expect(page.getByRole("article").filter({ hasText: "Lata" + tag })).toContainText("Faltam 12")
+})
+
+test("an optional date warns before goods expire, and can be corrected", async ({ page, hasTouch }, info) => {
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  await prepare(page)
+  const name = "Presunto validade " + info.project.name, today = financialDate(Date.now())
+  await openView(page, "Estoque", tap)
+  await tap(page.getByRole("button", { name: "Novo ingrediente" }))
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("textbox", { name: "Nome do ingrediente" }).fill(name)
+  await dialog.getByRole("combobox", { name: "Unidade" }).selectOption("g")
+  await tap(dialog.getByRole("button", { name: "kg", exact: true }))
+  await expect(dialog.getByRole("button", { name: "kg", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(dialog.getByRole("button", { name: "g", exact: true })).toHaveAttribute("aria-pressed", "false")
+  await dialog.getByRole("textbox", { name: "Saldo inicial (kg)" }).fill("2,5")
+  await dialog.getByRole("textbox", { name: "Custo por kg (R$)" }).fill("32")
+  await dialog.getByLabel("Validade (opcional)").fill(addDays(today, 2))
+  await page.screenshot({ path: info.outputPath("novo.png") })
+  await tap(dialog.getByRole("button", { name: "Salvar" }))
+  await expect(dialog).toBeHidden()
+  await tap(page.getByRole("button", { name: /^Vencendo/ }))
+  const row = page.getByRole("article").filter({ hasText: name })
+  await expect(row).toContainText("R$ 32,00/kg")
+  await expect(row).toContainText("Vence em 2 dias · cerca de 2,5 kg")
+  expect(await fits(page)).toBe(true)
+  await page.screenshot({ path: info.outputPath("vencendo.png") })
+  await tap(row.getByText("Mais", { exact: true }))
+  await tap(row.getByRole("button", { name: "Validades" }))
+  await dialog.getByLabel(/^Cerca de 2,5 kg/).fill(addDays(today, 30))
+  await tap(dialog.getByRole("button", { name: "Salvar" }))
+  await expect(dialog).toBeHidden()
+  await expect(row).toBeHidden()
+})
+
+test("a cook records a loss from Cozinha without seeing costs", async ({ page, hasTouch }, info) => {
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const reply = await page.request.post("/api/session", { data: { login: session.login, secret: session.secret } }), boss = await reply.json()
+  const headers = { authorization: "Bearer " + boss.deviceToken, "x-staff-session": boss.token }, name = "Bacon perda " + info.project.name
+  const added = await page.request.post("/api/inventory", { headers, data: { action: "opening", requestId: randomUUID(), name, unit: "g", quantity: "2000", minimum: "0", cost: "0,05" } })
+  expect(added.ok(), await added.text()).toBe(true)
+  await page.goto("/")
+  await page.getByLabel("Usuário").fill("cook")
+  await page.getByLabel("Senha", { exact: true }).fill(session.cook)
+  await tap(page.getByRole("button", { name: "Entrar", exact: true }))
+  await tap(page.getByRole("button", { name: "Perdas", exact: true }))
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Buscar ingrediente").fill("bacon perda")
+  await tap(dialog.getByRole("button", { name: new RegExp("^" + name) }))
+  await dialog.getByRole("textbox", { name: "Quantidade (g)" }).fill("300")
+  await tap(dialog.getByRole("button", { name: "Registrar perda" }))
+  await expect(dialog).toContainText("Escolha o motivo.")
+  await tap(dialog.getByRole("button", { name: "Queimou" }))
+  await expect(dialog.getByRole("status")).toHaveText("Fica 1,7 kg")
+  await expect(dialog).not.toContainText("R$")
+  for (const button of await dialog.getByRole("button").all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThanOrEqual(48)
+  await page.screenshot({ path: info.outputPath("perda.png") })
+  await tap(dialog.getByRole("button", { name: "Registrar perda" }))
+  await expect(dialog).toContainText("Perda de " + name + " registrada.")
+  const { items }: Inventory = await (await page.request.get("/api/inventory", { headers })).json()
+  expect(items.find(i => i.name === name)!.onHand).toBe(1700)
 })

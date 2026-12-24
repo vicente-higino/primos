@@ -39,6 +39,18 @@ export type Purchase = {
   id: number; ingredientId: number; supplierId: number; total: number; reference: string
   quantity: number; received: number; closed: boolean; version: number; actor: string; createdAt: string
 }
+/** What the kitchen sees to record a loss: quantities, never costs. */
+export type LossBoard = { items: Pick<StockItem, "id" | "name" | "unit" | "onHand">[]; latest: { id: number; name: string; unit: Unit; quantity: number; reason: string; actor: string; createdAt: string }[] }
+/** What entered with a date and should still be there, if the oldest is always used first. */
+export type Expiry = { id: number; ingredientId: number; on: string; left: number }
+/** Dates this close ask for attention. */
+export const expirySoonDays = 3
+/** Whole days from today to a date, both YYYY-MM-DD. Negative once it passed. */
+export const daysUntil = (day: string, today: string) => Math.round((Date.parse(day) - Date.parse(today)) / 86_400_000)
+export function expiryText(day: string, today: string) {
+  const days = daysUntil(day, today)
+  return days < -1 ? "Venceu há " + -days + " dias" : days === -1 ? "Venceu ontem" : days === 0 ? "Vence hoje" : days === 1 ? "Vence amanhã" : "Vence em " + days + " dias"
+}
 /** The open count of the whole stock and the latest ones applied. */
 export type StockCountLine = { id: number; name: string; unit: Unit; quantity: number; expected: number; cost: number; actor: string
   /** Counted again in Saldos since, so its difference no longer applies. */
@@ -59,6 +71,7 @@ export type StockMovement = {
   unitCost: number; actor: string | null; createdAt: string; reason: string; orderNumber?: string; purchaseId: number | null; productionId: number | null
 }
 export type Inventory = {
+  expiries: Expiry[]
   version: number; items: StockItem[]; catalog: CatalogIngredient[]; suppliers: Supplier[]; purchases: Purchase[]
   /** The latest batches, newest first. */
   productions: Production[]

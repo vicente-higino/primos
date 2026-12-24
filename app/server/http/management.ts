@@ -7,6 +7,7 @@ import { stockForecast } from "../forecast.ts"
 import { productionBoard, recordProduction } from "../production.ts"
 import { coverageChoices } from "../../src/forecast.ts"
 import { changeStockCount, stockCount } from "../stockCount.ts"
+import { lossBoard, recordLoss } from "../losses.ts"
 import { ordersChanged } from "../live.ts"
 import { manage, managerData } from "../manager.ts"
 import { setPin } from "../approval.ts"
@@ -66,18 +67,19 @@ const timesQuery = z.object({
 const quantity = z.string().regex(/^\d{1,9}([.,]\d{1,3})?$/)
 const cost = z.string().regex(/^\d{1,9}([.,]\d{1,6})?$/)
 const total = z.string().regex(/^\d{1,9}([.,]\d{1,2})?$/)
-const requestId = z.uuid()
+const requestId = z.uuid(), expiresOn = z.iso.date().optional()
 const recipe = z.object({ yield: z.number(), parts: z.array(z.object({ id: key, quantity: z.number() })).max(40) })
 /** What the person saw when deciding goes in `expected` or `seen`. Orders in between never refuse the rest. */
 const stock = z.discriminatedUnion("action", [
   z.object({ action: z.literal("supplier"), requestId, id: key.optional(), seen: version.optional(), name: z.string(), contact: z.string(), active: z.boolean() }),
   // Open a catalog ingredient by id, or register a new one by name and unit.
-  z.object({ action: z.literal("opening"), requestId, id: key.optional(), name: z.string().optional(), unit: z.enum(units).optional(), minimum: quantity, cost, quantity }),
+  z.object({ action: z.literal("opening"), requestId, id: key.optional(), name: z.string().optional(), unit: z.enum(units).optional(), minimum: quantity, cost, quantity, expiresOn }),
   z.object({ action: z.literal("configure"), requestId, id: key, minimum: quantity, cost, reason: z.string(), expected: z.object({ cost: z.number(), minimum: z.number() }) }),
   // Without an id, the general coverage. With one, null returns the ingredient to it.
   z.object({ action: z.literal("coverage"), requestId, id: key.optional(), days: z.literal(coverageChoices).nullable() })
     .refine(body => body.id !== undefined || body.days !== null),
-  z.object({ action: z.literal("receipt"), requestId, id: key, seen: version, quantity, reference: z.string() }),
+  z.object({ action: z.literal("receipt"), requestId, id: key, seen: version, quantity, reference: z.string(), expiresOn }),
+  z.object({ action: z.literal("expiry"), requestId, entries: z.array(z.object({ id: key, expiresOn: z.iso.date().nullable() })).min(1).max(100) }),
   z.object({ action: z.literal("purchase"), requestId, id: key, quantity, supplierId: key, total, reference: z.string() }),
   z.object({ action: z.literal("closePurchase"), requestId, id: key, seen: version, reason: z.string() }),
   // What one batch of an ingredient made here takes and yields. A null yield removes the recipe.
@@ -92,7 +94,8 @@ const count = z.discriminatedUnion("action", [
   z.object({ action: z.literal("line"), requestId, countId: key, id: key, quantity: quantity.nullable() }),
   z.object({ action: z.enum(["apply", "discard"]), requestId, countId: key, seen: version }),
 ])
-const batch = z.object({ requestId, id: key, batches: quantity, quantity, recipe })
+const batch = z.object({ requestId, id: key, batches: quantity, quantity, recipe, expiresOn })
+const loss = z.object({ requestId, id: key, kind: z.enum(["waste", "spoilage"]), quantity, reason: z.string().max(160) })
 
 const sections = ["payments.manage", "payments.reconcile", "credit.view", "credit.manage", "printers.manage", "settings.manage", "data.manage", "reports.view", "staff.manage", "devices.manage", "stations.manage", "audit.view"] as const
 
@@ -177,6 +180,17 @@ export function registerManagement(app: Api, demo: boolean) {
   app.post("/api/production", async c => {
     const { actor, deviceId } = operator(c, ["stock.produce", "stock.manage"], true)
     await recordProduction(parse(batch, await readJson(c), "Confira as quantidades.", 409), { actor, deviceId })
+    ordersChanged()
+    return c.json({ ok: true })
+  })
+  // What the kitchen lost. Quantities only, like the batches it makes.
+  app.get("/api/losses", async c => {
+    operator(c, ["stock.waste", "stock.manage"], true)
+    return c.json(await lossBoard())
+  })
+  app.post("/api/losses", async c => {
+    const { actor, deviceId } = operator(c, ["stock.waste", "stock.manage"], true)
+    await recordLoss(parse(loss, await readJson(c), "Confira a quantidade.", 409), { actor, deviceId })
     ordersChanged()
     return c.json({ ok: true })
   })

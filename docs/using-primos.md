@@ -304,12 +304,29 @@ Profiles, segments, points and offers have their own guides: [customers](crm.md)
 
 Managers on general boards open **Estoque**. No opening balances or suppliers are created for you.
 
-- **Saldos → Novo ingrediente** starts tracking an ingredient. Choose a recipe entry or match its name and unit exactly. Accents, case and repeated spaces are normalized. Grams, milliliters, units and portions are distinct. Enter the physical amount including any committed units, minimum and cost in reais per unit (up to six decimal places). Unregistered ingredients do not block sales. Check the restaurant's portions before enabling control.
+- **Saldos → Novo ingrediente** starts tracking an ingredient. Choose a recipe entry or match its name and unit exactly. Accents, case and repeated spaces are normalized. Grams, milliliters, units and portions are distinct. Enter the physical amount including any committed units, minimum and cost in reais per unit (up to six decimal places). **Digitar em** switches between g and kg, or ml and L, in every form. Balances always stay in g and ml. Unregistered ingredients do not block sales. Check the restaurant's portions before enabling control.
 - Existing new and preparing orders with saved recipe quantities are reserved on registration. Orders without recipe snapshots are not estimated for stock. Acceptance reserves the actual selected recipe, including extras, removals and combo quantities. Corrections apply only the difference. Cancellation before packing releases reservations. Confirm any ingredients already discarded under **Movimentar → Desperdício**.
 - Completing the last kitchen ticket converts reservations to consumption once. Refunds leave that consumption intact. When cancelling an order that is already **Pronto**, **Devolver ao estoque** lists each item with a counter. Mark only units that went back unused, such as closed drinks, and their recipe ingredients return as **Devolução de pedido** movements. Prepared food that was discarded stays consumed. Returns never exceed what the order consumed. For anything else, record a separate adjustment. Count shortfalls can leave negative availability. Replenish or resolve outstanding orders. The server blocks reservations that exceed free stock. Selling screens update automatically without changing published menu availability.
-- **Fornecedores → Novo fornecedor**, then **Compras → Nova compra** records a purchase by ingredient. Use **Receber compra** for partial or complete deliveries. The received quantity increases physical stock and updates weighted average unit cost. Canceling an open balance preserves earlier receipts. This does not post payments in Caixa.
-- Use **Movimentar** for waste, spoilage and manual adjustments. **Contar** shows the discrepancy before confirmation. **Movimentos** filters the ledger by ingredient and event, including expected and actual counts, reasons and order or purchase references. Low stock means free quantity at or below the configured minimum.
-- **Custos** estimates cost and margin at menu base prices using the chosen options. Missing ingredient costs are listed and suppress margin. Labor, taxes, fees and overhead are excluded.
+- With **Gerenciar compras**, **Nova compra** and **Comprar** open Financeiro → Compras, the only place where you create purchases. With **Gerenciar fornecedores**, suppliers are edited in Financeiro too. Roles with only **Gerenciar o estoque** use the short forms here: **Fornecedores → Novo fornecedor**, then **Compras → Nova compra** records a purchase by ingredient. Use **Receber compra** for partial or complete deliveries. The received quantity increases physical stock and updates weighted average unit cost. Canceling an open balance preserves earlier receipts. This does not post payments in Caixa.
+- Use **Movimentar** for waste, spoilage and manual adjustments. Losses have buttons for the usual reasons. **Contar** shows the discrepancy before confirmation and needs no reason. If an order changes the balance while you count, it asks you to check and keeps what you typed. **Movimentos** filters the ledger by ingredient and event, including expected and actual counts, reasons and order or purchase references. Low stock means free quantity at or below the configured minimum.
+- **Custos** lists products from the lowest margin up, and those without a complete cost under **Sem custo**. Tap one to see its ingredients and try other options. It estimates cost and margin at menu base prices using the chosen options. Missing ingredient costs are listed and suppress margin. Labor, taxes, fees and overhead are excluded.
+
+### Counting the whole stock
+
+1. **Estoque → Contagem → Começar contagem**. Several phones can fill the same count, and you can stop and return later.
+2. Type each quantity, including reserved units. It is saved when you leave the field; the keyboard's next key goes to the next ingredient. **Falta contar** lists what is missing.
+3. **Conferir diferenças** shows what was expected, the difference and its value. The expected balance is hidden until then.
+4. **Aplicar contagem** corrects the balances at once. Until then nothing moves. Ingredients nobody counted stay as they are.
+
+Service can go on. Each line remembers the balance of the moment it was counted, so an order finished later is not taken for a loss. If someone also uses **Contar** in Saldos for the same ingredient, the review asks you to take it off the list or count it again.
+
+### Losses recorded by the kitchen
+
+**Cozinha → Perdas**: choose the ingredient, type the quantity and tap the reason. It shows balances but no costs, and needs **Registrar perdas**, which roles that record batches already have. Correct a mistake in **Estoque → Movimentar → Ajuste de entrada**.
+
+### Expiry dates
+
+**Validade** is optional when you register an ingredient, receive goods or record a batch. Leave it empty and nothing changes. With a date, Saldos shows when it expires, in amber from three days before, and **Vencendo** filters those ingredients. Primos does not know which package was opened, so it takes the oldest as used first and the quantity is an estimate. Throw expired goods away in **Movimentar → Validade / perda**, which clears the oldest date. Correct a date in **Mais → Validades**.
 
 ### Ingredients made in the restaurant
 
@@ -337,7 +354,8 @@ Managers on general boards open **Estoque**. No opening balances or suppliers ar
 - **Unusual days:** a day above three times the ordinary day counts only up to that amount, and is listed.
 - **Dia comum** is the average. **Dia forte** is a busy day: about one in ten is busier. They give the two ends of **Dura** and **Falta prevista**.
 - **Closed weekdays**, those without orders more than half the time, are skipped. Today counts only what is still expected beyond what was used and reserved. After the hour when the last order usually arrives, the next service is the next open day. Projections stop at 30 days.
-- **Suggested purchase** is the expected use until the coverage ends, plus the minimum, less free stock and purchases still to receive, rounded up. Choose 3, 7, 14 or 30 days under **Comprar para**, or for one ingredient inside **Como foi calculado**. Allow for the supplier's delivery time, which Primos does not know.
+- **Suggested purchase** is the expected use until the coverage ends, plus the minimum, less free stock and purchases still to receive, rounded up. Choose 3, 7, 14 or 30 days under **Comprar para**, or for one ingredient inside **Como foi calculado**. When the supplier has **Entrega costuma levar** in Financeiro, those days are added and **Pedir até** shows the last day to order. With **Ingredientes fornecidos**, the suggestion comes in whole packs, such as 2 boxes of 24. The supplier is the last one you bought the ingredient from.
+- **Por fornecedor** groups the suggestions into one list per supplier. **Montar compra** fills a purchase with all of it, for you to add prices and confirm.
 
 | State | Meaning |
 | --- | --- |
