@@ -246,7 +246,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
         ALTER TABLE "Ingredient" ALTER COLUMN "highlightStations" TYPE "Station"[] USING "highlightStations"::"Station"[];
         ALTER TABLE "Ingredient" ALTER COLUMN "highlightStations" SET DEFAULT ARRAY[]::"Station"[];
         ALTER TABLE "Printer" ALTER COLUMN stations TYPE "Station"[] USING stations::"Station"[];
-        ALTER TABLE "PrintJob" ALTER COLUMN station TYPE "Station" USING station::"Station";
+        ALTER TABLE "PrintJob" ALTER COLUMN station TYPE "Station" USING station::"Station", DROP COLUMN qr;
         ALTER TABLE "StationTaskEvent" ADD CONSTRAINT "StationTaskEvent_orderId_station_fkey" FOREIGN KEY ("orderId", station)
           REFERENCES "StationTask"("orderId", station) ON DELETE CASCADE ON UPDATE CASCADE;
       END $$`)
