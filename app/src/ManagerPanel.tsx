@@ -1,3 +1,4 @@
+import { HelpButton } from "./help/Help"
 import { useLive } from "./live"
 import { lazy, Suspense, useEffect, useState } from "react"
 import { getManagement } from "./api"
@@ -125,7 +126,8 @@ export default function ManagerPanel(props: ManagerProps) {
   return <div className="mx-auto max-w-[1180px] [overflow-wrap:anywhere] max-[760px]:[&_h2]:text-[1.23rem]">
     {page !== "Hoje" && props.stockAlert}
     <PageHeading title={tab ? storeLabel(tab) : page ?? area?.name ?? "Painel do gerente"}
-      className={place !== "home" && !only ? "max-[760px]:[&_h1]:order-last max-[760px]:[&_h1]:basis-full" : ""}>
+      className={place !== "home" && !only ? "max-[760px]:[&>[data-title]]:order-last max-[760px]:[&>[data-title]]:basis-full" : ""}
+      help={<HelpButton key={place} place={place === "home" ? "manager" : "manager/" + place} />}>
       {tab && storeTabs.length > 1 ? <Back to="Loja online" open={() => go("Loja online")} />
         : place !== "home" && !only && <>
           {viaArea && <Back to={area.name} className="min-[761px]:hidden" open={() => go(`area/${area.name}`)} />}

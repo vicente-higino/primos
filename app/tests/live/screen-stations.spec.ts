@@ -35,6 +35,12 @@ test("one kitchen screen shows several stations and follows a change made in Ges
   expect(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await screen.screenshot({ path: info.outputPath("kds.png"), fullPage: true })
 
+  // Nobody is signed in here, so the help has only what this screen does.
+  await press(screen.getByRole("button", { name: "Ajuda", exact: true }))
+  await expect(screen.getByRole("dialog").getByRole("listitem")).toHaveText([/^Preparar os pedidos/, /^Avisar que um ingrediente acabou/, /^Registrar massa/])
+  await screen.screenshot({ path: info.outputPath("kds-help.png") })
+  await press(screen.getByRole("dialog").getByRole("button", { name: "Fechar", exact: true }))
+
   // Summary picks belong to one station at a time.
   await press(screen.getByRole("button", { name: /Ingredientes ›/ }))
   const dialog = screen.getByRole("dialog")

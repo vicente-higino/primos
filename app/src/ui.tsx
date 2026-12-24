@@ -124,9 +124,9 @@ export function ScreenCard({ children, header }: { children: ReactNode, header?:
 }
 
 /** Page title with its actions. Actions sit to the right and wrap below on narrow screens. */
-export function PageHeading({ title, children, className = "" }: { title: ReactNode, children?: ReactNode, className?: string }) {
+export function PageHeading({ title, help, children, className = "" }: { title: ReactNode, /** The screen's HelpButton, beside the title. */ help?: ReactNode, children?: ReactNode, className?: string }) {
   return <div className={`mb-[22px] flex min-h-12 flex-wrap items-center justify-between gap-3 max-[660px]:mb-3.5 ${className}`}>
-    <Typography variant="h1" className="mr-auto">{title}</Typography>
+    <div data-title className="mr-auto flex min-w-0 items-center gap-1"><Typography variant="h1" className="min-w-0">{title}</Typography>{help}</div>
     {children}
   </div>
 }

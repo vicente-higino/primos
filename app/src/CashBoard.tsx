@@ -1,3 +1,4 @@
+import { HelpButton } from "./help/Help"
 import { awaitsCounterHandoff as finishable } from "./orderQueue"
 import { useLive } from "./live"
 import ThermalPrint from "./ThermalPrint"
@@ -144,7 +145,7 @@ function CloseShift({ drawer, submit, orders, pending }: { drawer: Drawer; submi
     void submit({ action: "close", counted, shiftId: drawer.id, paymentCount: drawer.receipts.length, correctionCount: drawer.correctionCount },
       "Dinheiro contado " + money((value ?? 0) / 100))
   }}>
-    <Typography variant="h2">Fechar caixa #{drawer.id}</Typography>
+    <div className="flex items-center gap-1"><Typography variant="h2">Fechar caixa #{drawer.id}</Typography><HelpButton guide="close-shift" /></div>
     <OpenPayments orders={orders} pending={pending} />
     {checking && value !== null ? <>
       <div role="status" className={`${ledgerLine} text-[1.25rem]`}><b>Dinheiro contado</b><strong>{money(value / 100)}</strong></div>
@@ -235,6 +236,9 @@ function PixCheck({ order, changed }: { order: RestaurantOrder; changed: (messag
   </section>
 }
 
+/** Only a settlement gets its guide: the everyday payment has the one of the screen. */
+const SettleHelp = ({ order }: { order: RestaurantOrder }) => order.delivery?.courierId && order.delivery.collection !== "prepaid" ? <HelpButton guide="settle" className="ml-auto" /> : null
+
 /** The order open for payment was paid, changed or canceled on another screen meanwhile. */
 function Overtaken({ order }: { order?: RestaurantOrder }) {
   if (!order?.paid) return <p role="alert">Pedido cancelado ou alterado em outra tela. Confira antes de receber.</p>
@@ -292,6 +296,7 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
     <div className="grid gap-4">
       <div className={modalHeading}>
         <Typography variant="h2" id="receive-title">Receber #{order.number} · {order.customer}</Typography>
+        <SettleHelp order={order} />
         <CloseButton disabled={busy} onClick={close} />
       </div>
       {pending && pending.state !== "sending" ? <PendingPayment login={staff.login} /> : busy && !current ? <Loading>Registrando o pagamento…</Loading>
@@ -403,7 +408,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
     <History manager={access["cash.allShifts"]} online={online} />
   </>
   return <>
-    <PageHeading title="Caixa"><strong>{active ? "Aberto · " + active.openedBy : "Fechado"}</strong>
+    <PageHeading title="Caixa" help={<HelpButton place="cash" />}><strong>{active ? "Aberto · " + active.openedBy : "Fechado"}</strong>
       <Button disabled={busy || !online} onClick={() => { setHistory(true); setClosing(undefined) }}>Histórico de turnos</Button>
     </PageHeading>
     <PendingPayment login={staff.login} />
@@ -455,6 +460,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
                     <div className="grid gap-4">
                       <div className={modalHeading}>
                         <Typography variant="h2" id="receive-title">Receber #{current.number} · {current.customer}</Typography>
+                        <SettleHelp order={current} />
                         <CloseButton disabled={busy} onClick={() => setSelected("")} />
                       </div>
                       <Items order={current} />

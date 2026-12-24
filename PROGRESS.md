@@ -14,6 +14,16 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Help for the staff, unreleased
+
+Built 2026-12-24 (owner request). A **?** beside each screen's title opens short guides for that screen, and **Ajuda** in the account menu lists and searches all of them. Six dialogs where a mistake is costly have their own **?**. [Guide](docs/using-primos.md#help-inside-the-app).
+
+- 102 guides in Portuguese: the daily ones in `app/src/help/guides.ts`, those of the office in `office.ts`. Each is one task in 3 to 6 steps, shown only to whoever can open the screen and do it. No server, database or internet.
+- `tests/help.test.ts` fails when a guide names a button that no screen has, or a place that does not exist.
+- Every section has at least one, and `tests/help.test.ts` fails when a new section has none. The simulated iFood and WhatsApp have none.
+
+Checked with `live:help` and `live:screen-stations`, with mouse and emulated touch. Not checked: physical devices, and the wording with the staff who will read it.
+
 ## Search, descriptions and select-all in the role editor, in 0.9.8
 
 Built 2026-12-24 (owner request). **Gestão → Funções → Editar** has **Buscar permissão**, which matches names, descriptions and groups without accents. Each group and each permission shows a short description, and each group has **Marcar tudo** and **Desmarcar tudo**. During a search those buttons change only the permissions found. Sensitive permissions still need the confirmation before saving.

@@ -1,3 +1,4 @@
+import { HelpButton } from "./help/Help"
 import { useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -38,7 +39,7 @@ export default function DedicatedButton({ online }: { online: boolean }) {
       if (!busy) setOpen(false)
     }}>
       <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <Typography variant="h2" id="dedicate-title">Dedicar este dispositivo</Typography>
+        <div className="flex items-center justify-between gap-3"><Typography variant="h2" id="dedicate-title">Dedicar este dispositivo</Typography><HelpButton guide="dedicate" /></div>
         <Field name="name" label="Nome do dispositivo" placeholder="Ex.: Balcão 2" required input={{ maxLength: 60 }} />
         <ChoiceGroup label="Função desta tela" value={assignment} change={select} disabled={busy}
           options={[["Kitchen", "Cozinha (KDS)"], ...terminals.map(value => [value, value === "Kiosk" ? "Totem" : terminalLabels[value]] as const)]} />

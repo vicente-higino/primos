@@ -1,3 +1,4 @@
+import { HelpButton } from "./help/Help"
 import { useLive } from "./live"
 import type { DeliveryPlan } from "./areas"
 import type { Correct } from "./OrderCorrection"
@@ -363,7 +364,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
   const late = active.filter(isLate)
   const pinned = active.filter(o => o.delivery.state !== "delivered" && typeof o.delivery.latitude === "number" && typeof o.delivery.longitude === "number")
   return <>
-    <PageHeading title="Entregas">
+    <PageHeading title="Entregas" help={<HelpButton place={"delivery/" + tab} />}>
       <b className={late.length ? "text-danger" : ""}>{active.length} em aberto · {late.length} fora do prazo</b>
     </PageHeading>
     {tab !== "Motoboys" && tab !== "Áreas" && tab !== "Mapa" && <SearchField className={searchClass} label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}

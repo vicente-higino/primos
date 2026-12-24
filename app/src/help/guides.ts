@@ -1,0 +1,337 @@
+import { listFeatures, type View } from "../features.ts"
+import type { Access, Permission } from "../permissions.ts"
+import { officeGuides } from "./office.ts"
+import { matchesAll, normalize, searchTerms } from "../search.ts"
+
+/**
+ * The staff's guides. A guide is one task in a few steps, with the names of buttons and fields between ** exactly as
+ * the screen shows them: tests/help.test.ts fails when one no longer exists. Change the guide with the screen.
+ */
+export type Guide = {
+  id: string
+  title: string
+  /** Where it helps, as in the ids of features.ts. A view alone covers all its tabs. "account" is the account menu. */
+  at: readonly string[]
+  /** Any one of these permissions. Without it, whoever opens the place. */
+  any?: readonly Permission[]
+  steps: readonly string[]
+  /** What to do when it does not work. */
+  wrong?: string
+  /** Other names people may type. Never shown. */
+  words?: string
+}
+
+const list = [
+  // Pedidos
+  { id: "new-order", title: "Fazer um pedido", at: ["orders", "cash"], any: ["orders.create"], words: "novo venda mesa balcão retirada comanda", steps: [
+    "Toque em **Novo pedido**.",
+    "Toque nos produtos e escolha as opções.",
+    "Em **Dados**, escolha o **Tipo** e informe o nome ou a mesa.",
+    "Confira os itens e o total em **Pedido**.",
+    "Toque em **Adicionar à fila** para cobrar depois. Se aparecer **Pagar**, ele salva o pedido e já abre o recebimento.",
+  ], wrong: "Se aparecer **Completar item**, falta uma escolha. Se a conexão cair no envio, tente de novo: o pedido não será duplicado." },
+  { id: "new-delivery", title: "Fazer um pedido de entrega", at: ["orders", "delivery"], any: ["orders.create"], words: "telefone endereço taxa", steps: [
+    "Em Entregas, toque em **Nova entrega**. Em Pedidos, use **Novo pedido** e, em **Dados**, o tipo **Entrega**.",
+    "Em **Dados**, digite o telefone com DDD. Se o cliente já tiver cadastro, toque em **Usar cadastro**.",
+    "Confira o endereço e a taxa de entrega.",
+    "Escolha os produtos e toque em **Continuar**.",
+    "Escolha o **Recebimento** e toque em **Adicionar à fila**.",
+  ], wrong: "Se aparecer **Revisar entrega**, falta algo no endereço, na taxa ou no prazo." },
+  { id: "find-order", title: "Achar um pedido antigo", at: ["orders"], words: "histórico buscar ontem", steps: [
+    "Toque em **Histórico**.",
+    "Escolha o dia ou toque em **Todos os dias**.",
+    "Busque pelo número, nome ou telefone.",
+    "Toque no pedido para ver os detalhes ou usar **Repetir pedido**.",
+  ] },
+  { id: "hand-over", title: "Entregar um pedido pronto no balcão", at: ["orders"], any: ["orders.create"], words: "finalizar concluir retirada", steps: [
+    "Os pedidos prontos ficam no topo de Pedidos.",
+    "Confira o número e os itens com o cliente.",
+    "Se ainda falta pagar, toque em **Receber e finalizar**.",
+    "Se já está pago, toque em **Finalizar pedido**.",
+  ], wrong: "Se nenhum dos dois aparecer em um pedido a receber, peça a quem opera o caixa." },
+  { id: "edit-order", title: "Corrigir um pedido", at: ["orders", "cash", "delivery"], any: ["orders.editOpen", "orders.editAny"], words: "alterar mudar item acrescentar editar", steps: [
+    "Abra o pedido e toque em **Editar pedido**.",
+    "Mude os itens. Nome, endereço e pagamento ficam em **Dados**.",
+    "Toque em **Revisar correção** e confira o novo total.",
+    "Informe o motivo e toque em **Salvar correção**.",
+  ], wrong: "Sem o botão, o pedido já começou, foi pago ou saiu para entrega. Peça a um gerente." },
+  { id: "cancel-order", title: "Cancelar um pedido", at: ["orders", "cash", "delivery"], any: ["orders.cancel", "orders.editOpen"], words: "desistiu", steps: [
+    "Abra o pedido e toque em **Cancelar pedido**.",
+    "Informe o motivo.",
+    "Se o pedido já foi pago, confira o valor a devolver.",
+    "Em **Devolver ao estoque**, marque só o que voltou intacto.",
+    "Toque em **Confirmar cancelamento**.",
+  ], wrong: "Se a tela pedir aprovação, chame alguém com permissão para digitar o próprio usuário e PIN." },
+  { id: "refund", title: "Reembolsar um pedido", at: ["orders", "cash"], any: ["orders.refund", "orders.editOpen"], words: "devolver dinheiro estorno reembolso", steps: [
+    "O caixa precisa estar aberto.",
+    "Em Pedidos, toque em **Histórico**, abra o pedido e toque em **Reembolsar**. No Caixa, use **Reembolsar pedido concluído**.",
+    "Confira o valor e informe o motivo.",
+    "Devolva o dinheiro ao cliente na forma em que ele pagou.",
+    "Marque que já devolveu e toque em **Registrar reembolso**.",
+  ], wrong: "O Primos só registra: Pix e cartão são devolvidos no banco ou na maquininha. A exceção são os pagamentos da loja online pelo Mercado Pago, que têm **Devolver pelo Mercado Pago**." },
+
+  // Pedidos online
+  { id: "online-order", title: "Aceitar pedidos da loja online", at: ["online"], any: ["online.accept", "online.reject"], words: "recusar site", steps: [
+    "Os pedidos novos ficam em **Esperam resposta**.",
+    "Confira os itens, o endereço e o pagamento.",
+    "Toque em **Aceitar pedido**. Só então ele vai para a cozinha.",
+    "Se aparecer **Já pago**, o cliente pagou pela internet: não cobre de novo.",
+    "Para não aceitar, toque em **Recusar** e escreva o motivo. O cliente vai ler.",
+  ], wrong: "Responda antes do prazo: um pedido sem resposta vence sozinho. Se ele já estava pago, recusar ou deixar vencer devolve o valor ao cliente." },
+  { id: "online-return", title: "Devolver um pagamento da loja online", at: ["online"], any: ["orders.refund"], words: "reembolso pix cartão mercado pago pago duas vezes contestação", steps: [
+    "Em Pedidos online, veja a lista **Pagamentos para devolver**. Ela só aparece quando há algum.",
+    "Leia o motivo e confira o pedido.",
+    "Toque em **Devolver** e confirme. O Mercado Pago devolve o valor a quem pagou.",
+    "Se já resolveu de outro jeito, toque em **Já resolvi fora do Primos**.",
+  ], wrong: "**Já resolvi fora do Primos** não envia dinheiro: só tira o aviso da lista." },
+  { id: "online-pause", title: "Pausar a loja online", at: ["online"], any: ["online.pause"], words: "parar fechar movimento cozinha cheia", steps: [
+    "Em Pedidos online, toque em **Pausar**.",
+    "Escolha o que pausar e **Por quanto tempo**.",
+    "Para voltar antes, toque em **Retomar**.",
+  ] },
+
+  // Cozinha
+  { id: "prepare", title: "Preparar os pedidos", at: ["kitchen"], any: ["kitchen.advance"], words: "iniciar pronto fila comanda som", steps: [
+    "Comece pelo primeiro da fila: é o de prazo mais próximo.",
+    "Toque em **Iniciar preparo**.",
+    "Quando terminar, toque em **Marcar como pronto**.",
+    "Na embalagem, o pedido só libera quando as outras estações terminam.",
+  ], wrong: "Se a tela ficar sem conexão, a fila pausa e volta sozinha. Se não houver aviso sonoro, toque em **Tocar para ativar o som** ou **Som desligado**." },
+  { id: "out-of-ingredient", title: "Avisar que um ingrediente acabou", at: ["kitchen"], any: ["ingredients.availability"], words: "falta esgotado sem", steps: [
+    "Toque na faixa **Ingredientes**, acima da fila.",
+    "Em **Todos**, busque o ingrediente.",
+    "Toque em **Esgotado**. Os produtos que dependem dele param de ser vendidos.",
+    "Quando chegar mais, volte e toque em **Disponível**.",
+  ] },
+  { id: "loss", title: "Registrar uma perda", at: ["kitchen"], any: ["stock.waste", "stock.manage"], words: "queimou caiu venceu desperdício lixo", steps: [
+    "Toque em **Perdas**.",
+    "Escolha o ingrediente.",
+    "Digite a quantidade e toque no motivo.",
+    "Toque em **Registrar perda**.",
+  ], wrong: "Para corrigir uma perda errada, peça a quem cuida do estoque." },
+  { id: "batch", title: "Registrar massa, molho ou outro preparo", at: ["kitchen", "stock/Produção"], any: ["stock.produce", "stock.manage"], words: "produção receita lote", steps: [
+    "Toque em **Produção** e escolha o que foi feito.",
+    "Informe quantas receitas foram feitas.",
+    "Corrija o rendimento para o que saiu de verdade.",
+    "Toque em **Registrar produção**. Na tela fixa da cozinha, digite antes o seu usuário e PIN.",
+  ], wrong: "Se faltar saldo de um ingrediente, peça para contar o estoque dele." },
+
+  // Caixa
+  { id: "open-shift", title: "Abrir o caixa", at: ["cash"], any: ["cash.operate", "cash.allShifts"], words: "começar turno troco", steps: [
+    "Conte o dinheiro que está na gaveta.",
+    "Digite o valor em **Fundo inicial (R$)**.",
+    "Toque em **Abrir caixa**.",
+  ] },
+  { id: "receive", title: "Receber um pagamento", at: ["cash", "delivery"], any: ["cash.operate", "cash.allShifts"], words: "cobrar pagar pix cartão dinheiro troco dividir conta", steps: [
+    "Toque no pedido a receber.",
+    "Escolha a forma de pagamento.",
+    "Em dinheiro, digite o valor recebido e confira o troco. Em Pix ou cartão, confira primeiro se o pagamento entrou.",
+    "Para mais de uma forma, toque em **Dividir pagamento** e registre uma parte de cada vez.",
+    "Toque em registrar.",
+  ], wrong: "Se aparecer que o pagamento não foi confirmado, não cobre de novo. Toque em **Verificar agora**." },
+  { id: "settle", title: "Acertar com o motoboy", at: ["cash", "delivery/Para acerto", "delivery/Motoboys"], any: ["cash.operate", "cash.allShifts"], words: "entregador prestação contas dinheiro troco", steps: [
+    "No Caixa, toque no motoboy em **Acertos pendentes**. Em Entregas, use **Para acerto**.",
+    "Confira as entregas da lista.",
+    "Conte o dinheiro com o motoboy, com o troco que ele levou.",
+    "Confira também os comprovantes de Pix e cartão.",
+    "Toque em **Confirmar acerto**.",
+  ], wrong: "Se o cliente pagou de outro jeito, mude a forma antes de confirmar." },
+  { id: "cash-movement", title: "Registrar sangria ou suprimento", at: ["cash"], any: ["cash.correct"], words: "retirar colocar dinheiro gaveta", steps: [
+    "Com o caixa aberto, toque em **Sangria ou suprimento**.",
+    "Escolha **Sangria** para retirar ou **Suprimento** para colocar dinheiro.",
+    "Digite o valor e o motivo.",
+    "Confirme.",
+  ] },
+  { id: "wrong-method", title: "Corrigir a forma de pagamento", at: ["cash"], any: ["cash.correct"], words: "errado estornar pix cartão trocar", steps: [
+    "No turno aberto, toque no recebimento.",
+    "Toque em **Corrigir forma de pagamento**.",
+    "Escolha a forma certa e informe o motivo.",
+    "Toque em **Confirmar correção**.",
+  ], wrong: "Se o pagamento não existiu, use **Estornar recebimento**. Turnos fechados não podem ser corrigidos." },
+  { id: "close-shift", title: "Fechar o caixa", at: ["cash"], any: ["cash.operate", "cash.allShifts"], words: "encerrar turno contar gaveta diferença", steps: [
+    "Resolva antes os **Acertos pendentes**, se puder.",
+    "Toque em **Fechar caixa**.",
+    "Conte só o dinheiro da gaveta, sem Pix nem cartão.",
+    "Digite em **Dinheiro contado (R$)** e toque em **Conferir valor**.",
+    "Se estiver certo, toque em **Confirmar fechamento**. A diferença aparece depois.",
+  ], wrong: "O fechamento não pode ser desfeito. Errou ao digitar? Toque em **Corrigir valor** antes de confirmar. Pedidos a receber ficam para o próximo turno." },
+
+  // Entregas
+  { id: "dispatch", title: "Mandar um pedido com o motoboy", at: ["delivery"], any: ["delivery.dispatch"], words: "saída despachar atribuir entregador", steps: [
+    "Em **Em aberto**, escolha o motoboy e toque em **Atribuir**.",
+    "Espere o pedido ficar pronto.",
+    "Se for em dinheiro, informe o **Troco levado (R$)**.",
+    "Toque em **Registrar saída**. Com dois ou mais prontos, use **Registrar saída de todos**.",
+  ], wrong: "Em **Aguarda pagamento**, receba o pedido no caixa antes da saída." },
+  { id: "delivery-result", title: "Registrar entrega, falha ou retorno", at: ["delivery"], any: ["delivery.dispatch"], words: "voltou cliente ausente entregue", steps: [
+    "Depois da saída, toque em **Registrar entrega** quando o motoboy confirmar.",
+    "Se não deu certo, toque em **Tentativa falhou** e escolha o motivo.",
+    "Quando o pedido voltar à loja, toque em **Registrar retorno**.",
+    "Um pedido que voltou pode sair de novo ou ser cancelado.",
+  ] },
+  { id: "courier-setup", title: "Cadastrar um motoboy", at: ["delivery/Motoboys", "manager/Equipe"], any: ["delivery.couriers"], words: "entregador novo login celular", steps: [
+    "Se ele vai usar o celular, crie a conta em **Gestão → Equipe**, com uma função de motoboy. O cadastro é feito junto.",
+    "Sem celular, abra **Entregas**, depois **Motoboys**.",
+    "Digite o nome e toque em **Cadastrar motoboy**.",
+    "Use **Marcar indisponível** quando ele não estiver trabalhando.",
+  ] },
+  { id: "courier-deliver", title: "Fazer uma entrega", at: ["courier"], words: "rota mapa cobrar", steps: [
+    "Confira o endereço e quanto cobrar.",
+    "Toque em **Abrir rota no mapa** para ver o caminho.",
+    "Ao entregar, toque em **Registrar entrega**. Em dinheiro, digite quanto recebeu.",
+    "Toque em **Confirmar entrega**.",
+    "Se não conseguir entregar, toque em **Tentativa falhou**, escolha o motivo e volte à loja.",
+    "De volta com o pedido, toque em **Registrar retorno**.",
+  ] },
+  { id: "courier-offline", title: "Trabalhar sem sinal", at: ["courier"], words: "internet conexão offline conflito", steps: [
+    "Registre a entrega normalmente, mesmo sem sinal.",
+    "Ela fica em **Registros neste telefone** como **Aguardando envio**.",
+    "Quando o sinal voltar, ela é enviada sozinha. Se demorar, toque em **Tentar enviar agora**.",
+    "**Confirmado** quer dizer que o restaurante recebeu.",
+  ], wrong: "Em **Conflito**, avise o restaurante e depois toque em **Já avisei**. Não limpe os dados do navegador antes do envio." },
+
+  // Cardápio
+  { id: "change-price", title: "Mudar o preço de um produto", at: ["menu/Produtos"], words: "valor aumentar reajuste", steps: [
+    "Busque o produto e toque em **Editar**.",
+    "Mude o **Preço base (R$)**. Preços diferentes por canal ficam em **Preços por canal**.",
+    "Confira a prévia do preço.",
+    "Toque em **Publicar alterações**.",
+  ], wrong: "Para vários produtos de uma vez, use **Selecionar** e depois **Alterar**." },
+  { id: "sold-out", title: "Tirar um produto de venda", at: ["menu/Produtos"], words: "esgotado acabou arquivar pausar", steps: [
+    "Busque o produto na lista.",
+    "Se for só por um tempo, toque em **Esgotado**.",
+    "Quando voltar, toque em **Disponível**.",
+    "Para tirar de vez, toque em **Editar** e em **Arquivar produto**.",
+  ] },
+
+  // Estoque
+  { id: "stock-count", title: "Contar o estoque", at: ["stock/Contagem", "stock/Saldos"], words: "inventário conferir saldo", steps: [
+    "Em **Contagem**, toque em **Começar contagem**.",
+    "Digite as quantidades, com o que já está reservado. Cada uma é salva ao sair do campo.",
+    "Use **Falta contar** para ver o que resta. Outros celulares podem ajudar.",
+    "Toque em **Conferir diferenças**.",
+    "Se estiver certo, toque em **Aplicar contagem**. Só então os saldos mudam.",
+  ], wrong: "Achou um valor estranho? Toque em **Voltar a contar**. O que ninguém contou fica como está." },
+  { id: "stock-receive", title: "Receber mercadoria", at: ["stock/Compras", "finance/orders"], any: ["stock.manage", "finance.purchases"], words: "compra chegou fornecedor nota entrada", steps: [
+    "Em **Compras**, ache a compra. Se ela não existir, crie em **Nova compra**.",
+    "No Estoque, toque em **Receber compra**. No Financeiro, em **Receber mercadoria**.",
+    "Digite o que chegou de verdade, mesmo que seja só uma parte.",
+    "Toque em **Confirmar recebimento**. O saldo aumenta na hora.",
+  ] },
+  { id: "stock-adjust", title: "Dar baixa ou corrigir um saldo", at: ["stock/Saldos"], words: "perda desperdício ajuste vencido movimentar", steps: [
+    "Ache o ingrediente em **Saldos**.",
+    "Para perda ou ajuste, toque em **Movimentar** e escolha a operação.",
+    "Para corrigir pelo que está na prateleira, toque em **Contar**.",
+    "Digite a quantidade e salve.",
+  ], wrong: "Digitou em kg o que era g? Confira **Digitar em** antes de salvar." },
+
+  // Financeiro, Clientes, Promoções
+  { id: "expense", title: "Registrar uma despesa", at: ["finance/overview", "finance/pay"], any: ["finance.record"], words: "conta boleto pagar aluguel luz", steps: [
+    "Toque em **Nova despesa**.",
+    "Informe a descrição e o valor.",
+    "Se aparecer **Pagamento**, escolha **Já paguei** ou **Pagar depois**.",
+    "Escolha a conta ou o vencimento e toque em **Registrar**.",
+    "No dia de pagar, abra a conta em **A pagar** e toque em **Pagar**.",
+  ], wrong: "Para uma conta que se repete, escolha em **Repete** de quanto em quanto tempo." },
+  { id: "new-customer", title: "Cadastrar um cliente", at: ["customers/people"], any: ["customers.edit"], words: "telefone endereço", steps: [
+    "Busque antes pelo telefone, para não repetir o cadastro.",
+    "Toque em **Novo cliente**.",
+    "Informe o nome e o **Telefone com DDD**.",
+    "Toque em **Cadastrar**. O endereço é incluído depois, em **Endereços**.",
+  ] },
+  { id: "new-promotion", title: "Criar uma promoção", at: ["promotions"], any: ["promotions.edit"], words: "desconto oferta cupom", steps: [
+    "Toque em **Nova promoção** e escolha um modelo.",
+    "Diga o que o cliente recebe, quando vale e os limites.",
+    "Toque em **Conferir** e veja a margem de cada produto.",
+    "Toque em **Publicar agora** para colocar no ar ou em **Salvar rascunho** para continuar depois.",
+  ], wrong: "Para tirar do ar na hora, toque em **Pausar** na promoção. Sem **Publicar agora**, peça a quem publica promoções." },
+
+  // Gestão
+  { id: "store-publish", title: "Mudar algo na loja online", at: ["manager/Loja online", "manager/store/status", "manager/store/identity", "manager/store/content", "manager/store/products", "manager/store/hours", "manager/store/delivery", "manager/store/sales"],
+    words: "publicar horário foto banner site", steps: [
+      "Abra a parte que vai mudar, como **Horários** ou **Produtos**.",
+      "Mude e toque em **Salvar no rascunho**. O cliente ainda não vê.",
+      "Em **Situação**, toque em **Ver prévia** para conferir.",
+      "Toque em **Publicar**.",
+    ], wrong: "Se saiu errado, em **Situação** use **Voltar a esta** na versão anterior." },
+  { id: "add-staff", title: "Criar a conta de um funcionário", at: ["manager/Equipe"], words: "login usuário novo contratar", steps: [
+    "Abra **Gestão → Equipe** e toque em **Adicionar funcionário**.",
+    "Informe o usuário e escolha a função. Ela define o que a pessoa pode fazer.",
+    "Toque em **Gerar senha aleatória** ou digite uma.",
+    "Confirme e entregue a senha em particular. Ela só aparece uma vez.",
+  ] },
+  { id: "reset-password", title: "Alguém esqueceu a senha ou saiu da equipe", at: ["manager/Equipe"], words: "redefinir bloquear desativar pin demitir", steps: [
+    "Abra **Gestão → Equipe** e ache a pessoa.",
+    "Esqueceu a senha: toque em **Redefinir senha** e entregue a nova em particular.",
+    "Esqueceu ou bloqueou o PIN: toque em **Limpar PIN**. A pessoa cria outro.",
+    "Saiu da equipe: toque em **Desativar**. O histórico é mantido.",
+  ] },
+  { id: "dedicate", title: "Configurar uma tela fixa", at: ["manager/Dispositivos"], words: "kds totem tablet cozinha terminal dedicada", steps: [
+    "Entre com a sua conta no aparelho que vai ficar fixo.",
+    "Em **Gestão → Dispositivos**, toque em **Configurar tela dedicada**.",
+    "Dê um nome e escolha a função. Na cozinha, escolha também as estações.",
+    "Toque em ativar. O aparelho passa a abrir só essa tela.",
+  ], wrong: "Para mudar a função, use outro aparelho: em **Gestão → Dispositivos**, toque em **Revogar tela** e configure de novo." },
+  { id: "printer", title: "A impressora não imprime", at: ["manager/Impressoras", "manager/Saúde do sistema"], any: ["printers.manage"], words: "papel cupom via comanda falha", steps: [
+    "Confira se ela está ligada, com papel e na rede.",
+    "Abra **Gestão → Impressoras** e toque em **Testar**.",
+    "Se o teste sair, ache a via em **Fila de impressão**.",
+    "Toque em **Tentar novamente** ou em **Redirecionar** para outra impressora.",
+  ], wrong: "Se a via pedir conferência, veja antes se o papel saiu. Se não saiu, toque em **Imprimir 2ª via**." },
+  { id: "backup", title: "Salvar uma cópia dos dados", at: ["manager/Dados"], words: "backup segurança restaurar pendrive", steps: [
+    "No computador do servidor, abra **Gestão → Dados**.",
+    "Toque em **Salvar cópia agora**.",
+    "Toque em **Baixar** para guardar a cópia em outro lugar.",
+    "Para enviar cópias a um pendrive ou pasta de rede, configure **Cópia fora deste computador**.",
+  ], wrong: "**Restaurar** troca os dados atuais pelos da cópia. Só use se tiver certeza." },
+
+  // Conta
+  { id: "password", title: "Trocar a sua senha", at: ["account"], words: "alterar login", steps: [
+    "Toque no seu nome, no alto da tela, e depois em **Senha**.",
+    "Digite a senha atual e a nova duas vezes.",
+    "Toque em **Salvar senha**. Suas outras telas serão desconectadas.",
+  ], wrong: "Se esqueceu a senha atual, peça uma nova a quem gerencia a equipe." },
+  { id: "pin", title: "Criar o seu PIN", at: ["account"], any: ["orders.cancel", "orders.refund", "orders.courtesy", "stock.produce"], words: "aprovação aprovar produção", steps: [
+    "Toque no seu nome, no alto da tela, e depois em **PIN**.",
+    "Digite a sua senha e um PIN de 4 a 8 números.",
+    "Toque em **Salvar PIN**.",
+    "Use o PIN para aprovar um pedido no balcão ou registrar produção na tela da cozinha.",
+  ], wrong: "O botão não aparece nas telas fixas. Entre em uma tela geral." },
+] as const satisfies readonly Guide[]
+
+export type GuideId = typeof list[number]["id"] | typeof officeGuides[number]["id"]
+export const guides: readonly Guide[] = [...list, ...officeGuides]
+
+export type Place = { view: View; label: string }
+
+/** The guides for the screens this person opens. `account` adds those of the account menu. */
+export function openGuides(views: readonly Place[], access: Access, account: boolean): Guide[] {
+  const places = new Set([...listFeatures(views, access).map(f => f.id), ...(account ? ["account"] : [])])
+  return guides.filter(g => g.at.some(id => places.has(id)) && (!g.any || g.any.some(p => access[p])))
+}
+
+/** The guides of a place, its own first, and among those the ones that begin there. A view has those of all its tabs; a tab also has those of the whole view. */
+export function guidesAt(open: readonly Guide[], place: string): Guide[] {
+  const view = place.split("/")[0]
+  const begins = (g: Guide) => Number(g.at[0].split("/")[0] === view)
+  const own = open.filter(g => g.at.includes(place)).sort((a, b) => begins(b) - begins(a))
+  return [...own, ...open.filter(g => !own.includes(g) && (place === view ? g.at.some(id => id.startsWith(view + "/")) : g.at.includes(view)))]
+}
+
+/** Guides by the screen where each begins, in the order of the menu. Those of the account menu come last. */
+export function guidesByView(open: readonly Guide[], views: readonly Place[]): { label: string; guides: Guide[] }[] {
+  const places = [...views, { view: "account", label: "Sua conta" }], groups = places.map(({ label }) => ({ label, guides: [] as Guide[] }))
+  for (const guide of open) {
+    const at = guide.at.map(id => places.findIndex(p => p.view === id.split("/")[0])).find(i => i >= 0)
+    if (at !== undefined) groups[at].guides.push(guide)
+  }
+  return groups.filter(g => g.guides.length)
+}
+
+/** Matches in title, other names or steps, titles first. */
+export function findGuides(open: readonly Guide[], query: string): Guide[] {
+  const terms = searchTerms(query)
+  const rank = (g: Guide) => matchesAll([g.title], terms) ? 0 : matchesAll([g.title, g.words], terms) ? 1 : 2
+  return open.filter(g => matchesAll([g.title, g.words, ...g.steps, g.wrong].map(text => text?.replaceAll("**", "")), terms))
+    .map(g => ({ g, at: rank(g) })).sort((a, b) => a.at - b.at || normalize(a.g.title).localeCompare(normalize(b.g.title))).map(({ g }) => g)
+}

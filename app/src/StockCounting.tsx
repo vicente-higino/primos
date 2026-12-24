@@ -1,3 +1,4 @@
+import { HelpButton } from "./help/Help"
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -53,7 +54,7 @@ function Review({ open, items, online, back, done }: { open: Open; items: StockI
   const value = changed.reduce((sum, l) => sum + difference(l) * l.cost, 0), left = items.length - open.lines.length
   const blocked = busy || single.busy || !online
   return <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-    <Typography variant="h2">Conferir diferenças</Typography>
+    <div className="flex items-center gap-1"><Typography variant="h2">Conferir diferenças</Typography><HelpButton guide="stock-count" /></div>
     <div className={card}>
       {changed.map(l => { const n = difference(l); return <div key={l.id} className={ledgerLine}>
         <span>{l.name}<small className="block text-muted">Contado {quantityText(l.quantity, l.unit)} · previsto {quantityText(l.expected, l.unit)}</small></span>

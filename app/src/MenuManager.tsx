@@ -1,3 +1,4 @@
+import { HelpButton } from "./help/Help"
 import { useLive } from "./live"
 import SearchField from "./SearchField"
 import { menuTabs, type MenuTab } from "./features"
@@ -202,7 +203,7 @@ export default function MenuManager({ menu, start = "Produtos" }: { menu: Menu; 
   const chosen = selected ? menu.items.filter(item => selected.has(item.id)) : []
   const allShown = results.length > 0 && results.every(item => selected?.has(item.id))
   return <main className="mx-auto my-7 w-[min(92%,1100px)] max-[660px]:mt-[18px]">
-    <PageHeading title="Cardápio" className="max-[660px]:[&_h1]:basis-full">
+    <PageHeading title="Cardápio" className="max-[660px]:[&>[data-title]]:basis-full" help={<HelpButton place={"menu/" + tab} />}>
       {tab === "Produtos" && <>
         <Button type="button" onClick={() => setSheets(true)}>Planilha</Button>
         <Button type="button" aria-pressed={!!selected} className="aria-pressed:border-pressed aria-pressed:bg-pressed aria-pressed:text-white"

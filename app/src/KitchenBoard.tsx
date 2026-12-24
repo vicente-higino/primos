@@ -1,3 +1,4 @@
+import { HelpButton } from "./help/Help"
 import { useLive } from "./live"
 import { useState } from "react"
 import type { RestaurantOrder, Station } from "./domain"
@@ -46,7 +47,7 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, canP
   const ingredients = useIngredientList(online, stockVersion)
   const pinned = new Map(stations.map(name => [name, pinnedFor(ingredients.list, name)]))
   return <>
-    <PageHeading title="Cozinha">
+    <PageHeading title="Cozinha" help={<HelpButton place="kitchen" />}>
       {peak > 1 && busiest.length < stations.length && <strong>Maior carga disponível · {busiest.map(item => stationName(item.name)).join(", ")} ({peak})</strong>}
       {canProduce && <ProductionButton online={online} />}
       {canWaste && <LossButton online={online} />}
