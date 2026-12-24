@@ -8,7 +8,7 @@ import { productionBoard, recordProduction } from "../production.ts"
 import { coverageChoices } from "../../src/forecast.ts"
 import { ordersChanged } from "../live.ts"
 import { manage, managerData } from "../manager.ts"
-import { setPin } from "../approval.ts"
+import { approve, setPin } from "../approval.ts"
 import { fullReport } from "../finance.ts"
 import { counting, refuseWhileCounting } from "../cash.ts"
 import { financialDate, validPeriod } from "../../src/finance.ts"
@@ -19,7 +19,7 @@ import { timesReport } from "../times.ts"
 import { dayParts, periods, weekParts } from "../../src/times.ts"
 import { restoreDemoOrders } from "../orders.ts"
 import { cursor, key, station, version } from "./common.ts"
-import { operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
+import { forbidden, operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
 
 const login = z.string()
 const password = z.string().optional()
@@ -82,7 +82,8 @@ const stock = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["count", "waste", "spoilage", "add", "remove"]), version, id: key, quantity, reason: z.string() }),
 ])
 const batch = z.object({ requestId: z.uuid(), id: key, batches: quantity, quantity,
-  recipe: z.object({ yield: z.number(), parts: z.array(z.object({ id: key, quantity: z.number() })).max(40) }) })
+  recipe: z.object({ yield: z.number(), parts: z.array(z.object({ id: key, quantity: z.number() })).max(40) }),
+  approval: z.object({ login: z.string().max(32), pin: z.string().regex(/^\d{4,8}$/) }).optional() })
 
 const sections = ["payments.manage", "payments.reconcile", "credit.view", "credit.manage", "printers.manage", "settings.manage", "data.manage", "reports.view", "staff.manage", "devices.manage", "stations.manage", "audit.view"] as const
 
@@ -129,9 +130,9 @@ export function registerManagement(app: Api, demo: boolean) {
     operator(c, ["reports.view", "menu.edit", "delivery.areas"], true)
     return c.json(await timesReport(parse(timesQuery, c.req.query(), "Escolha um período válido.")))
   })
-  // Employees who can cancel or refund set their own counter-approval PIN after re-entering their password.
+  // Employees who can cancel or refund, or record batches on a kitchen screen, set their own PIN after re-entering their password.
   app.post("/api/pin", async c => {
-    const { actor, deviceId } = operator(c, ["orders.cancel", "orders.refund", "orders.courtesy"], true)
+    const { actor, deviceId } = operator(c, ["orders.cancel", "orders.refund", "orders.courtesy", "stock.produce"], true)
     const body = parse(pinInput, await readJson(c), "Use um PIN de 4 a 8 números.")
     await setPin(actor, body.secret, body.pin, deviceId)
     ordersChanged()
@@ -149,12 +150,17 @@ export function registerManagement(app: Api, demo: boolean) {
   })
   // Cooks record what they make. Quantities only: costs and every other change stay with stock.manage.
   app.get("/api/production", async c => {
-    operator(c, ["stock.produce", "stock.manage"], true)
+    if (!c.var.device.station) operator(c, ["stock.produce", "stock.manage"], true)
     return c.json(await productionBoard())
   })
   app.post("/api/production", async c => {
-    const { actor, deviceId } = operator(c, ["stock.produce", "stock.manage"], true)
-    await recordProduction(parse(batch, await readJson(c), "Confira as quantidades.", 409), { actor, deviceId })
+    const { station, id: screen } = c.var.device
+    const who = station ? null : operator(c, ["stock.produce", "stock.manage"], true)
+    const { approval, ...made } = parse(batch, await readJson(c), "Confira as quantidades.", 409)
+    // Nobody is signed in on a kitchen screen, so the cook answers for the batch with their own PIN.
+    if (!who && !approval) forbidden()
+    const { actor, deviceId } = who ?? { actor: await approve(approval!, "stock.produce", "", screen, "Confira o usuário e o PIN."), deviceId: screen }
+    await recordProduction(made, { actor, deviceId })
     ordersChanged()
     return c.json({ ok: true })
   })

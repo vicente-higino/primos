@@ -7,7 +7,7 @@ import { Field, Modal } from "./ui"
 const digits = (value: string) => value.replace(/\D/g, "").slice(0, 8)
 const pinInput = { inputMode: "numeric" as const, pattern: "[0-9]*", maxLength: 8, autoComplete: "off" }
 
-/** Lets an employee who can cancel or refund set the personal PIN they use to approve others at the counter. */
+/** Sets the personal PIN an employee uses to approve others at the counter, or to record a batch on a kitchen screen. */
 export default function PinButton() {
   const [open, setOpen] = useState(false)
   const [secret, setSecret] = useState("")

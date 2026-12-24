@@ -46,7 +46,7 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | GET / POST tables | online.view or store.links; online.accept to open, close and answer, store.links to edit |
 | GET store, preview | Any store.* permission of the configuration |
 | POST store/draft | The permission of the section |
-| POST store/publish, rollback, discard, open | store.publish |
+| POST store/publish, schedule, unschedule, rollback, discard, open | store.publish |
 | images…, links, indicators, feedback | store.images, store.links, store.analytics, store.feedback. Money waits for whoever counts a drawer |
 | POST customers/code, customers/unlink | store.customers |
 
@@ -86,7 +86,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | POST orders/search | orders.view staff session on general screens. Body `query` (1 to 120 characters: exact number, or part of the name or phone) and optional `offset`; a POST keeps names and phones out of URLs | `{ orders, more }`: closed orders of any day, newest first, 50 per page |
 | GET / POST inventory | General screen, stock.manage, before, kind, item / stock action. Opening takes an untracked catalog `id` or a new name and unit | Inventory page with tracked `items` and untracked `catalog` names / mutation result |
 | POST inventory (`recipe`, `undoProduction`) | Same access as POST inventory. `recipe`: `id`, `yield` (null removes it) and up to 40 `parts` of `id` and `quantity`, all tracked.  `undoProduction`: the production's `id` and a `reason` | Recipes are audited. The GET returns each item's `recipe` and the latest 30 `productions` |
-| GET / POST production | General screen, stock.produce or stock.manage. POST: `requestId`, `id`, `batches`, the `quantity` that came out and the `recipe` shown | What is made here with its recipe and balances, and the latest 5 batches, without costs / takes the ingredients and adds the result at the same total cost, once per `requestId`. A recipe changed meanwhile is refused |
+| GET / POST production | General screen, stock.produce or stock.manage. A kitchen screen reads it without anyone signed in, and sends `approval` with the `login` and `pin` of someone with stock.produce. POST: `requestId`, `id`, `batches`, the `quantity` that came out and the `recipe` shown | What is made here with its recipe and balances, and the latest 5 batches, without costs / takes the ingredients and adds the result at the same total cost, once per `requestId`. A recipe changed meanwhile is refused |
 | GET inventory/forecast | General screen, stock.manage. No query | Read-only estimates per tracked ingredient: available stock, daily use, shortage range, suggested purchase, risk, doubts and the figures behind them, plus recipe ingredients without control and products without a recipe. No order or customer data |
 | POST inventory (`coverage`) | Same access as POST inventory. `days` 3, 7, 14 or 30 for every ingredient, or for one with `id`, where null returns it to the general value | Audited. Changes suggestions only, never a balance, minimum or purchase |
 | GET addresses/online | delivery.areas on a general screen | `{ configured, enabled }`: whether a Google key is saved and whether the lookup is switched on. Never returns the key |

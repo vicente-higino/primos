@@ -15,6 +15,7 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Connection, Notice } from "./Shell"
 import { useLive } from "./live"
+import { ProductionButton } from "./ProduceForm"
 import { Empty, Summary } from "./ui"
 import { card } from "./styles"
 
@@ -128,6 +129,7 @@ export default function KitchenDisplay({ notices, screen, orders, stockVersion }
         <Typography variant="h1" className="leading-[1.1] [overflow-wrap:anywhere]">{title}</Typography>
       </div>
       <div className="max-[540px]:order-3 max-[540px]:w-full"><Connection state={connection} /></div>
+      <ProductionButton online={online} sign />
       <SoundButton sound={sound} />
       <FullscreenButton />
     </header>

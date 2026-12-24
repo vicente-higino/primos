@@ -14,6 +14,10 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Production on the kitchen screen, unreleased
+
+Built 2026-12-24 (owner request). A dedicated KDS has **Produção**. Nobody is signed in there, so each batch asks for the cook's user and PIN and is recorded in their name. The user stays filled in for the next batch, the PIN never. Cooks need to set a PIN once, on a general screen. No migration. Checked with `screen-production` and `live:screen-production`, with mouse and emulated touch. Not tried on a physical tablet.
+
 ## QR code of the store on slips, unreleased
 
 Built 2026-12-24 (owner request). **Loja online → Links e QR** can end payment receipts, packing slips or both with a QR code of the store, opening the home page or a named link that counts visits. Off by default, and never on iFood orders. Migration `202612240020_slip_qr` adds one empty column. The images for network and Windows printers were read back by a decoder, and `store-slips` covers when a slip gets one. Not checked: any physical printer. Computers with the print agent need its installer run again to print the code.
@@ -44,7 +48,7 @@ Built 2026-12-23 (owner request). **Estoque → Produção** holds recipes for w
 
 Cooks record batches in **Cozinha → Produção** with the new permission **Registrar produção**, without seeing costs (owner decision). Migration `202612240011_cooks_produce` gives it to kitchen-only roles and to those that manage the stock.
 
-Open: a dedicated KDS cannot record batches, since nobody is signed in there. A batch cannot be recorded above the registered balance. Shelf life of dough is not tracked.
+Open: a batch cannot be recorded above the registered balance. Shelf life of dough is not tracked.
 
 ## Gestão home page, in 0.9.4
 

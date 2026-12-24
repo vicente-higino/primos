@@ -297,7 +297,7 @@ function Workspace() {
   </ScreenCard>
   const operator = <Operator name={staff.login} role={staff.role.name} logout={() => void leave()}>
     {choose && <Button onClick={() => setActiveView("screens")}>Trocar tela</Button>}
-    {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"]) && <PinButton />}
+    {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"] || access["stock.produce"]) && <PinButton />}
     <PasswordButton />
   </Operator>
   const finance = <Suspense fallback={<Loading page>Abrindo o Financeiro…</Loading>}><FinanceBoard access={access} start={financeStart} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
