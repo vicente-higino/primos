@@ -77,7 +77,7 @@ The Caixa must be open to record it. If the money does not come, tap **Não pago
 
 Optional and off by default. The customer pays the Pix while ordering, Mercado Pago confirms it, and the restaurant receives the order already paid. An order it does not accept is refunded by itself. It was tested only against a stand-in of its API, so make a small real payment and refund before relying on it.
 
-1. In Mercado Pago's developer panel, create an application for online payments with the Orders API and copy its production access token. The account needs a Pix key registered.
+1. In Mercado Pago's developer panel, create an application for online payments with the Orders API and copy its production access token. The account needs a Pix key registered. The test token also starts with `APP_USR-`: copy the one shown under **Produção**.
 2. On the server computer, open **Gestão → Integrações → Mercado Pago**. Save the access token and an e-mail of the restaurant, then tap **Conferir conta**. Mercado Pago requires a payer's e-mail for each charge; it gets this one, never the customer's. If it refuses the account's own e-mail, use another one of the restaurant.
 3. Choose **Confirmado pelo Mercado Pago** and save. **Pix agora** must also be on and published, with the restaurant's own key as the reserve.
 4. For faster confirmation, add the address shown there under Webhooks, event **Order**, and save the secret signature it gives. It needs the store on the internet. Without it, Primos asks every 20 seconds while a customer has something to pay, and at once when the customer comes back to the page.

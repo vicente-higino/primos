@@ -5,8 +5,11 @@ import type { AddressInfo } from "node:net"
 
 export const fakeSettings = { MERCADO_PAGO_PIX: "on", MERCADO_PAGO_TOKEN: "APP_USR-ficticio-0000000000000000", MERCADO_PAGO_EMAIL: "pix@exemplo.test", MERCADO_PAGO_SECRET: "segredo-ficticio-123456" }
 type Row = { id: string; key: string; amount: string; status: string; detail: string; minutes: string; card: boolean; refunds: { key: string; amount: number }[]; body: Record<string, unknown> }
-/** lost: it goes through and the answer never arrives. down: nothing goes through. */
-export type Mode = "ok" | "lost" | "down" | "refuse" | "forbidden"
+/** lost: it goes through and the answer never arrives. down: nothing goes through. failed: it is made and fails at once. */
+export type Mode = "ok" | "lost" | "down" | "refuse" | "forbidden" | "failed"
+
+/** What the real service answered that it accepts, on 2026-12-24. */
+const blockable = ["credit_card", "debit_card", "ticket", "atm", "bank_transfer", "account_money", "digital_currency", "prepaid_card"]
 
 export async function fakeMercadoPago(port = 0) {
   const rows = new Map<string, Row>(), calls: string[] = []
@@ -37,9 +40,11 @@ export async function fakeMercadoPago(port = 0) {
       if (mode === "refuse") return answer(400, {})
       const body = JSON.parse(text), known = [...rows.values()].find(r => r.key === key)
       if (known) return answer(201, shown(known))
-      const card = body.processing_mode === "manual"
+      const card = body.processing_mode === "manual", wrong = (body.config?.payment_method?.not_allowed_types ?? []).findIndex((type: string) => !blockable.includes(type))
+      if (wrong >= 0) return answer(400, { errors: [{ code: "property_value", message: "Invalid value for property", details: [`'$.config.payment_method.not_allowed_types[${wrong}]' - value must be one of ${blockable.map(t => `'${t}'`).join(", ")}`] }] })
       const row: Row = { id: "ORD" + randomUUID().replaceAll("-", "").toUpperCase(), key, card, amount: body.total_amount, ...(card ? { status: "created", detail: "created" } : { status: "action_required", detail: "waiting_transfer" }), minutes: card ? body.expiration_time : body.transactions.payments[0].expiration_time, refunds: [], body }
       rows.set(row.id, row)
+      if (mode === "failed") { row.status = row.detail = "failed"; return answer(402, { errors: [{ code: "failed", message: "The following transactions failed", details: [`PAY${row.id.slice(3)}: processing_error`, body.payer.email] }], data: shown(row) }) }
       return answer(201, shown(row))
     }
     const [, id, action] = /^\/v1\/orders\/(\w+)(?:\/(\w+))?$/.exec(path) ?? [], row = rows.get(id ?? "")

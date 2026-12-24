@@ -80,13 +80,16 @@ test("a Pix paid before the restaurant sees the order", { skip: !isolated, timeo
   })
 
   await t.test("without a code, the order goes on by the restaurant's own key and the Caixa", async () => {
-    for (const mode of ["down", "refuse", "forbidden"] as const) {
+    for (const mode of ["down", "refuse", "failed", "forbidden"] as const) {
       bank.will(mode); const { input, track } = await s.sent(now)
-      if (mode !== "refuse") { assert.ok(track.pix?.preparing, mode); assert.equal(track.pix?.code, null); assert.equal(await seen(input.id), undefined); await soon() }
+      if (mode === "down" || mode === "forbidden") { assert.ok(track.pix?.preparing, mode); assert.equal(track.pix?.code, null); assert.equal(await seen(input.id), undefined); await soon() }
       const row = await seen(input.id); assert.equal(row?.state, "submitted", mode); assert.equal(row?.ahead, null); assert.match((await s.track(input.token)).detail, /código do Pix aparece depois/)
       bank.will("ok"); await soon(); assert.equal((await s.accept(input.id)).status, 200); const own = await s.track(input.token); assert.ok(own.pix?.code?.includes("52998224725")); assert.equal(own.pix?.automatic, false); assert.equal(await cooking(input.id), false)
       const { order, charges } = await online(input.id); assert.equal(charges.length, 1); assert.equal((await pay({ id: order!.id, total: +order!.total }, "pix", { revision: order!.revision })).status, 200); assert.ok(await cooking(input.id))
     }
+    // Why it was refused is written down for whoever sets it up, without the address of e-mail.
+    const log = t.mock.method(console, "error", () => {}); bank.will("failed"); await s.guest.send("POST", "track/cancel", {}, { "x-order-token": (await s.sent(now)).input.token }); bank.will("ok"); log.mock.restore()
+    const said = log.mock.calls.map(c => c.arguments.join(" ")).join(); assert.match(said, /402: failed .*processing_error/); assert.ok(!said.includes(fakeSettings.MERCADO_PAGO_EMAIL)); assert.ok(!said.includes(fakeSettings.MERCADO_PAGO_TOKEN))
     // The answer was lost for so long that the order moved on. What the provider made is canceled, and money there waits for a person.
     bank.will("down"); const { input } = await s.sent(now), [{ id }] = (await online(input.id)).charges; await soon(); bank.will("ok")
     await fetch(bank.url + "/v1/orders", { method: "POST", headers: { authorization: "Bearer APP_USR-x", "x-idempotency-key": id }, body: JSON.stringify({ total_amount: (input.expectedCents / 100).toFixed(2), transactions: { payments: [{ expiration_time: "PT30M" }] } }) })

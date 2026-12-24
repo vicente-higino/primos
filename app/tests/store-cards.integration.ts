@@ -44,7 +44,7 @@ test("cards paid before the restaurant sees the order", { skip: !isolated, timeo
   await t.test("sending the order answers with the card page, and staff see nothing yet", async () => {
     const { input, track, charge } = await sent({ kind: "delivery" }), { body, amount } = bank.of(charge.id), text = JSON.stringify(body)
     assert.equal(track.state, "paying"); assert.equal(track.pix?.card?.state, "open"); assert.equal(track.pix?.card?.url, charge.url); assert.equal(track.paid, false)
-    assert.equal(Number(amount) * 100, input.expectedCents); assert.match(text, /"max_installments":3/)
+    assert.equal(Number(amount) * 100, input.expectedCents); assert.match(text, /"max_installments":3/); assert.match(text, /"not_allowed_types":\["ticket","atm","bank_transfer","account_money","digital_currency"\]/)
     for (const secret of [input.name, input.phone, input.place!.street, input.token]) assert.ok(!text.includes(secret))
     assert.equal(await seen(input.id), undefined); assert.equal((await s.accept(input.id)).status, 409, "nobody accepts what is not paid")
     const back = () => s.guest.send<Track>("POST", "track/back", {}, token(input)); assert.equal((await back()).data.state, "paying", "coming back is not paying")

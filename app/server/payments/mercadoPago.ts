@@ -42,6 +42,13 @@ function read(row: Order): Charge {
     ...(paid && whole ? { confirmedAt: row.last_updated_date ?? new Date().toISOString() } : {}) }
 }
 
+/** Its explanation of a refusal: the codes and the fields it names. An address of e-mail in it is left out, and nothing else of the answer is kept. */
+const refusal = z.object({ errors: z.array(z.object({ code: z.string(), details: z.array(z.string()).nullish().catch(null) })) })
+function why(body: unknown) {
+  const { data } = refusal.safeParse(body)
+  return data ? (": " + data.errors.map(e => [e.code, ...(e.details ?? [])].join(" ")).join("; ")).replace(/[^\s"'<>]+@[^\s"'<>]+/g, "[e-mail]").replace(/[\r\n]+/g, " ").slice(0, 500) : ""
+}
+
 export function mercadoPago({ token, email, secret }: { token: string; email: string; secret?: string }): PaymentProvider {
   /** A clear refusal is ProviderDeclined. Anything else, such as no internet, a wrong key or a busy provider, leaves the result unknown. */
   async function call(method: "GET" | "POST", path: string, key?: string, body?: object): Promise<unknown> {
@@ -50,11 +57,12 @@ export function mercadoPago({ token, email, secret }: { token: string; email: st
     // A connection left open since the last question may be gone. Asking again changes nothing, sending again might.
     const response = await (method === "GET" ? ask().catch(ask) : ask())
     if (!response.ok) {
-      await response.body?.cancel()
-      // The status only. The answer could repeat what was sent.
-      const text = "Mercado Pago answered " + response.status
-      if (response.status === 400 || response.status === 404 || response.status === 422) throw new ProviderDeclined(text)
-      throw new Error(text)
+      const text = "Mercado Pago answered " + response.status + why(await response.json().catch(() => null))
+      // 402: the operation was made and failed, so nobody can pay it.
+      if (![400, 402, 404, 422].includes(response.status)) throw new Error(text)
+      // Written here, since whoever asked only learns that it was refused.
+      console.error(`${text} (${method} ${path.split("?")[0]})`)
+      throw new ProviderDeclined(text)
     }
     return response.json()
   }
@@ -79,7 +87,8 @@ export function mercadoPago({ token, email, secret }: { token: string; email: st
       if (card) return read(order.parse(await call("POST", "/v1/orders", key, { type: "online", processing_mode: "manual", external_reference: key, total_amount: amount, expiration_time, payer: { email },
         items: [{ title: "Pedido " + orderNumber, quantity: 1, unit_price: amount }],
         config: { ...(card.back ? { online: { success_url: card.back, failure_url: card.back, pending_url: card.back, auto_return: "all" } } : {}),
-          payment_method: { not_allowed_types: ["ticket", "bank_transfer", "account_money", "wallet"], max_installments: card.installments } } })))
+          // Its guide also names "wallet", which the real service refuses (2026-12-24).
+          payment_method: { not_allowed_types: ["ticket", "atm", "bank_transfer", "account_money", "digital_currency"], max_installments: card.installments } } })))
       return read(order.parse(await call("POST", "/v1/orders", key, { type: "online", processing_mode: "automatic", external_reference: key, description: "Pedido " + orderNumber, total_amount: amount, payer: { email },
         transactions: { payments: [{ amount, payment_method: { id: "pix", type: "bank_transfer" }, expiration_time }] } })))
     },
