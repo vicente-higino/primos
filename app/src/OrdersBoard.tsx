@@ -101,7 +101,7 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
   const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
   const status = <>
     <strong className={order.status === "new" && !closed ? "text-new" : stateTone[order.status]}>
-      {order.canceled ? "Cancelado" : held ? order.pix ? "Aguardando Pix" : "Agendado" : minutes ? `${statusLabels[order.status]} (${minutes}\u00a0min)` : dispatch ?? statusLabels[order.status]}
+      {order.canceled ? "Cancelado" : held ? order.pix ? order.pix.card ? "Aguardando cartão" : "Aguardando Pix" : "Agendado" : minutes ? `${statusLabels[order.status]} (${minutes}\u00a0min)` : dispatch ?? statusLabels[order.status]}
     </strong>
     {held && order.pix && <small className={detail}>{order.pix.saidAt ? "Cliente avisou às " + clockTime(order.pix.saidAt) : (Date.parse(order.pix.payBy) > clock ? "Prazo até " : "Prazo vencido às ") + clockTime(order.pix.payBy)}</small>}
     {held && !order.pix && <small className={detail}>Cozinha às {new Date(held).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small>}

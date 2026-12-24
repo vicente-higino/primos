@@ -63,7 +63,7 @@ export const settingGroups: { id: string; title: string; demo?: boolean; install
   { id: "network", title: "Telas na rede (HTTPS)", installed: true, fields: ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN"] },
   { id: "couriers", title: "Motoboys fora do restaurante", installed: true, fields: ["COURIER_DOMAIN"] },
   { id: "store", title: "Loja online", fields: ["STORE_LISTENER", "STORE_DOMAIN"] },
-  { id: "mercado-pago", title: "Pix online (Mercado Pago)", fields: ["MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET"] },
+  { id: "mercado-pago", title: "Mercado Pago", fields: ["MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET"] },
   { id: "email", title: "Códigos por e-mail da loja (Resend)", fields: ["RESEND_API_KEY", "STORE_EMAIL_FROM", "STORE_EMAIL_DAILY_LIMIT"] },
   { id: "store-map", title: "Mapa da loja (Google)", fields: ["STORE_MAPS_KEY", "STORE_MAPS_DAILY_LIMIT"] },
   { id: "google", title: "Google Maps (demonstração)", fields: ["GOOGLE_MAPS_API_KEY", "GOOGLE_GEOCODER_DAILY_LIMIT"] },

@@ -27,7 +27,7 @@ import { follow } from "./follow.ts"
 import { imageFile, picturesOf } from "./images.ts"
 import { allow, visitorOf } from "./limits.ts"
 import { acceptAutomatically, areaAt, cancelByCustomer, checkCart, stranger, submit, type Visitor } from "./orders.ts"
-import { noticed, pixSoon } from "./charges.ts"
+import { cameBack, noticed, pixSoon, tryAgain } from "./charges.ts"
 import { count, rate } from "./reports.ts"
 import { googleMapOn, googleMapPage, googleMapScript } from "./map.ts"
 import { liveConfig, StoreError } from "./state.ts"
@@ -190,6 +190,20 @@ export function createStore() {
   app.post("/api/store/track/paid", async c => {
     limited(c, "paid", 6)
     await saidPaid((await mine(c)).id)
+    ordersChanged()
+    return c.json(await project(await mine(c)))
+  })
+  app.post("/api/store/track/back", async c => {
+    limited(c, "back", 6)
+    const row = await mine(c)
+    if (row.orderId && await cameBack(row.orderId)) ordersChanged()
+    return c.json(await project(await mine(c)))
+  })
+  app.post("/api/store/track/again", async c => {
+    limited(c, "again", 6)
+    const row = await mine(c)
+    if (!row.orderId) throw new StoreError("Este pedido não espera um pagamento.")
+    await tryAgain(row.orderId)
     ordersChanged()
     return c.json(await project(await mine(c)))
   })

@@ -4,7 +4,9 @@ import { available, prepMinutes } from "../../src/recipes.ts"
 import { kitchenDelay } from "../../src/times.ts"
 import { hoursOf, inDates, orderKinds, type OrderKind, type StoreConfig } from "../../src/store/config.ts"
 import { dayOf, nextOpening, openWindow } from "../../src/store/hours.ts"
+import { cardProblem } from "../../src/store/card.ts"
 import { pixProblem } from "../../src/store/pix.ts"
+import { cardsReady } from "./cards.ts"
 import type { KindState, StoreItem, StoreMethod, StoreView } from "../../src/store/model.ts"
 import type { StoreState } from "../../generated/prisma/client.ts"
 import { deliveryPlan } from "../areas.ts"
@@ -86,11 +88,11 @@ export async function preparation(tx: Tx | typeof db, config: StoreConfig, state
   return (config.prepMinutes ?? prepMinutes(lines, items)) + load + state.extraPrep
 }
 
-let kept: { key: string; at: number; view: StoreView } | undefined
+let kept: { cards: boolean; key: string; at: number; view: StoreView } | undefined
 /** What the store shows now. Kept a few seconds, so a busy evening does not rebuild it for every visitor. */
 export async function storeView(preview = false): Promise<StoreView | null> {
   const state = await readState(), key = [state.published, state.revision, preview].join()
-  if (!preview && kept && kept.key === key && Date.now() - kept.at < 3_000) return kept.view
+  if (!preview && kept && kept.cards === cardsReady() && kept.key === key && Date.now() - kept.at < 3_000) return kept.view
   const source = preview ? { version: state.published ?? 0, config: await draftOf(state) } : await publishedConfig(state)
   if (!source) return null
   const { config, version } = source, now = Date.now(), day = dayOf(now), menu = await stockMenu(), plan = await deliveryPlan(), methods = await offered(), ranks = await rankings()
@@ -112,12 +114,14 @@ export async function storeView(preview = false): Promise<StoreView | null> {
     offers: await announced(day), categories, popular: ranks.popular.filter(id => visible.has(id)),
     items: items.map(i => config.recommend.on && !i.inside ? { ...i, suggest: [...new Set([...i.suggest ?? [], ...config.recommend.history ? ranks.pairs.get(i.id) ?? [] : []])].filter(id => visible.has(id) && id !== i.id).slice(0, 4) } : { ...i, suggest: undefined }),
     feedback: config.feedback, accounts: true, emailCodes: await mailReady(), at: new Date(now).toISOString() }
-  if (!preview) kept = { key, at: Date.now(), view }
+  if (!preview) kept = { cards: cardsReady(), key, at: Date.now(), view }
   return view
 }
 
 export function methodsFor(config: StoreConfig, kind: OrderKind, methods: Awaited<ReturnType<typeof offered>>): StoreMethod[] {
   const place = { delivery: "delivery", pickup: "pickup", table: "dineIn" } as const
   const now = kind !== "table" && config.pix.on && !pixProblem(config.pix, methods) ? methods.filter(m => m.id === config.pix.method && m[place[kind]]).map(m => ({ id: m.id, name: "Pix agora", cash: false, prepay: true })) : []
-  return [...now, ...methods.filter(m => config.payments[kind].includes(m.id) && m[place[kind]]).map(m => ({ id: m.id, name: m.name, cash: m.category === "cash" }))]
+  // Without a provider there is no page to type a card on, and nothing else to fall back to.
+  const card = kind !== "table" && config.card.on && cardsReady() && !cardProblem(config.card, methods) ? methods.filter(m => m.id === config.card.method && m[place[kind]]).map(m => ({ id: m.id, name: "Cartão agora", cash: false, prepay: true, card: true })) : []
+  return [...now, ...card, ...methods.filter(m => config.payments[kind].includes(m.id) && m[place[kind]]).map(m => ({ id: m.id, name: m.name, cash: m.category === "cash" }))]
 }

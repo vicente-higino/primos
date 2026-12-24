@@ -23,6 +23,7 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | POST check | Cart: kind, lines, codes, rewards, position, method, prepay, slot | Prices, offers, fee, times, slots and problems. Changes nothing |
 | POST orders | Cart, contact, browser-made id and secret, total shown | 201 with the tracking view, 200 for a repeat, 409 with `code` `changed`, `duplicate`, `waiting`, `busy`, `slow`, `many`, `closed` or `used` |
 | GET track, track/live; POST track/cancel, track/paid, track/rate | X-Order-Token | The customer's view of one order, with the Pix code while it is awaited. track/paid only notes what the customer says; the same as SSE when it changes |
+| POST track/back, track/again | X-Order-Token, empty body, six a minute | The order's view, after asking the provider about the card payment, or after opening another card page. 409 while the last one is still open |
 | POST notices/mercado-pago?data.id= | x-signature and x-request-id of the provider, no origin needed | 200 and a lookup of that charge, 404 for a wrong signature or without a secret. The body is never read |
 | POST streets | Text, number or position | Streets of the local index and whether the place is served. Never Google or learned positions |
 | GET map | Public | `{ google }`: whether Google's map is on and within the day's limit |

@@ -1,4 +1,5 @@
 import type { Hours, Period, SpecialDay } from "./hours.ts"
+import { cardProblem } from "./card.ts"
 import { pixProblem } from "./pix.ts"
 
 /** What a manager publishes in Gestão → Loja online. It names products and methods by their own ids and never holds a price. */
@@ -57,6 +58,8 @@ export type StoreConfig = {
   payments: Record<OrderKind, string[]>
   /** Pix by the restaurant's own key, paid before preparation. `method` is the one of Pagamentos it is recorded with. */
   pix: { on: boolean; key: string; name: string; city: string; method: string; minutes: number }
+  /** Card typed on Mercado Pago's page, paid before preparation. */
+  card: { on: boolean; method: string; /** The most the customer may choose. 1 is a single payment. */ installments: number; minutes: number }
   acceptance: { automatic: boolean; /** Minutes to answer before a request expires. */ minutes: number }
   categories: CategoryShow[]
   products: Record<string, ProductShow>
@@ -77,7 +80,7 @@ export const defaultConfig: StoreConfig = {
   kinds: { delivery: false, pickup: true, table: false }, hours: [], pickupHours: null, special: [], cutoffMinutes: 15,
   schedule: { on: false, leadMinutes: 60, days: 3, slotMinutes: 30, perSlot: 6 }, prepMinutes: null,
   limits: { active: 0, interval: 15, perInterval: 0, deliveryPerInterval: 0, pickupPerInterval: 0, units: 50, totalCents: 100_000 },
-  minimumCents: 0, areas: {}, payments: { delivery: [], pickup: [], table: [] }, pix: { on: false, key: "", name: "", city: "", method: "", minutes: 15 }, acceptance: { automatic: false, minutes: 10 },
+  minimumCents: 0, areas: {}, payments: { delivery: [], pickup: [], table: [] }, pix: { on: false, key: "", name: "", city: "", method: "", minutes: 15 }, card: { on: false, method: "", installments: 1, minutes: 30 }, acceptance: { automatic: false, minutes: 10 },
   categories: [], products: {}, recommend: { on: true, history: true }, slips: { receipt: false, packing: false, link: "" }, feedback: true, keepDays: 90, indexed: false,
 }
 
@@ -98,8 +101,9 @@ export function missingToOpen(config: StoreConfig, facts: { methods: { id: strin
     !config.name.trim() && "Informe o nome da loja.",
     !kinds.length && "Ative entrega ou retirada.",
     kinds.some(k => !hoursOf(config, k).periods.length) && "Defina os horários de funcionamento.",
-    ...(["delivery", "pickup"] as const).filter(k => config.kinds[k]).map(k => !facts.methods.some(m => m[k] && (config.payments[k].includes(m.id) || (config.pix.on && config.pix.method === m.id))) && `Escolha uma forma de pagamento para ${kindLabels[k].toLowerCase()}.`),
+    ...(["delivery", "pickup"] as const).filter(k => config.kinds[k]).map(k => !facts.methods.some(m => m[k] && (config.payments[k].includes(m.id) || (config.pix.on && config.pix.method === m.id) || (config.card.on && config.card.method === m.id))) && `Escolha uma forma de pagamento para ${kindLabels[k].toLowerCase()}.`),
     config.pix.on && pixProblem(config.pix, facts.methods),
+    config.card.on && cardProblem(config.card, facts.methods),
     config.kinds.delivery && !facts.areas && "Publique as áreas e a taxa em Entregas → Áreas.",
     (config.kinds.pickup && !config.address.trim()) && "Informe o endereço para retirada.",
     !config.phone.trim() && !config.whatsapp.trim() && "Informe um telefone de contato.",

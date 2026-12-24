@@ -28,8 +28,8 @@ export async function lockStore(tx: Tx): Promise<StoreState> {
 
 /** Older versions may lack fields added since. */
 export function complete(saved: unknown): StoreConfig {
-  const value = (saved ?? {}) as Partial<StoreConfig>, merge = <K extends "texts" | "kinds" | "schedule" | "limits" | "payments" | "pix" | "acceptance" | "recommend" | "slips">(key: K) => ({ ...defaultConfig[key], ...value[key] })
-  return { ...defaultConfig, ...value, texts: merge("texts"), kinds: merge("kinds"), schedule: merge("schedule"), limits: merge("limits"), payments: merge("payments"), pix: merge("pix"), acceptance: merge("acceptance"), recommend: merge("recommend"), slips: merge("slips") }
+  const value = (saved ?? {}) as Partial<StoreConfig>, merge = <K extends "texts" | "kinds" | "schedule" | "limits" | "payments" | "pix" | "card" | "acceptance" | "recommend" | "slips">(key: K) => ({ ...defaultConfig[key], ...value[key] })
+  return { ...defaultConfig, ...value, texts: merge("texts"), kinds: merge("kinds"), schedule: merge("schedule"), limits: merge("limits"), payments: merge("payments"), pix: merge("pix"), card: merge("card"), acceptance: merge("acceptance"), recommend: merge("recommend"), slips: merge("slips") }
 }
 
 /** Starting point: the categories on sale and the everyday methods. Whatever only the owner knows stays empty. */
@@ -73,6 +73,7 @@ export const sections: Record<string, { needs: Permission; keys: (keyof StoreCon
   slips: { needs: "store.links", label: "QR code nas vias", keys: ["slips"] },
   // Whoever changes the key decides where customers send their money.
   pix: { needs: "payments.manage", label: "Pix agora", keys: ["pix"] },
+  card: { needs: "payments.manage", label: "Cartão agora", keys: ["card"] },
 }
 
 export async function saveDraft(who: By, section: string, values: Partial<StoreConfig>, draftVersion: number) {
@@ -152,7 +153,7 @@ export async function rollback(who: By, version: number, draftVersion: number) {
     const row = await tx.storeVersion.findUnique({ where: { version } })
     check(row && version !== state.published, "Escolha uma versão anterior.")
     // The money keeps going to the key in force. An older page never brings back an older account.
-    const config = { ...complete(row.config), pix: (await publishedConfig(state, tx))!.config.pix }
+    const now = (await publishedConfig(state, tx))!.config, config = { ...complete(row.config), pix: now.pix, card: now.card }
     if (state.accepting) { const [problem] = await openProblems(config, tx); check(!problem, problem ?? "") }
     await put(tx, who, config, "Volta à versão " + version)
   })

@@ -16,18 +16,18 @@ export type OnlineRow = {
   without: boolean
   /** The phone matches a customer profile. Not proof of who is ordering. */
   known: { id: number; name: string } | null; linked: boolean
-  order: { id: string; number: string; status: string; canceled: boolean; heldUntil: string | null; revision: number; pix: { payBy: string; saidAt: string | null; /** The provider confirms it by itself. */ automatic: boolean } | null } | null
+  order: { id: string; number: string; status: string; canceled: boolean; heldUntil: string | null; revision: number; pix: { payBy: string; saidAt: string | null; /** The provider confirms it by itself. */ automatic: boolean; card: boolean } | null } | null
   events: { action: string; detail: string; actor: string; at: string }[]
 }
-/** Pix money to give back, or a refund that did not go through. `send`: it can go through the provider from here. */
+/** Online money to give back, or a refund that did not go through. `send`: it can go through the provider from here. */
 export type PixReturn = { kind: "charge" | "refund"; id: string; number: string; customer: string; cents: number; reason: string; at: string; reference: string | null; send: boolean }
 export type OnlineInbox = { /** Only for whoever may refund. */ returns: PixReturn[]; rows: OnlineRow[]; switches: Switches; automatic: boolean; published: boolean; busy: boolean }
 /** Sent with every live update, for the notice on general screens. */
 /** `on`: the store was published at least once, so its screen has something to show. */
-export type OnlineSummary = { on: boolean; waiting: number; deadline: string | null; issues: number; calls: number; /** Pix refunds that need someone. */ returns: number }
+export type OnlineSummary = { on: boolean; waiting: number; deadline: string | null; issues: number; calls: number; /** Online refunds that need someone. */ returns: number }
 export type StoreAdmin = {
   draft: StoreConfig; draftVersion: number; published: { version: number; config: StoreConfig } | null
-  versions: { version: number; note: string; actor: string; at: string }[]; switches: Switches; problems: string[]; door: StoreDoor; /** New codes come from the provider, which also confirms them. */ pixOnline: boolean
+  versions: { version: number; note: string; actor: string; at: string }[]; switches: Switches; problems: string[]; door: StoreDoor; /** New codes come from the provider, which also confirms them. */ pixOnline: boolean; /** Cards can be paid on the provider's page. */ cardsReady: boolean
   /** A publication waiting for its time, and why the last one did not happen. */
   due: { at: string; note: string; actor: string } | null; dueProblem: string
   products: { id: string; name: string; category: string; availability: string }[]; categories: string[]

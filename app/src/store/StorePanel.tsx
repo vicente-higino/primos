@@ -15,6 +15,7 @@ import type { StoreAdmin } from "./admin"
 import { contrast, kindLabels, orderKinds, textFields, type OrderKind, type StoreConfig, type TextField } from "./config"
 import { dayOf, dayText, weekNames, type Period, type Span } from "./hours"
 import type { StoreView } from "./model"
+import { cardCategories, cardProblem } from "./card"
 import { pixKey, pixProblem } from "./pix"
 import { Feedback, Indicators } from "./Reports"
 import { LinksPanel } from "./Links"
@@ -70,6 +71,17 @@ function DeliveryForm({ data, save, busy, error }: SectionProps) {
   return <Panel title="Entrega">{!data.areasPublished && <Notice severity="warning">Publique as áreas em Entregas → Áreas para vender com entrega.</Notice>}<Money label="Pedido mínimo da loja" value={minimum} required={false} change={t => { setMinimum(t); const n = cents(t); if (n !== null) set({ minimumCents: Math.abs(n) }) }} />
     {data.areas.map(a => { const rule = v.areas[a.id] ?? {}, put = (next: object) => set({ areas: { ...v.areas, [a.id]: { ...rule, ...next } } }); return <div key={a.id} className={managementRow}><div><b>{a.name}</b><small className="block">{money(a.feeCents / 100)} · {a.minutes} min</small></div><div className="flex flex-wrap items-end gap-3"><Money label="Mínimo nesta área" required={false} value={texts[a.id] ?? (rule.minimumCents ? typed(rule.minimumCents) : "")} change={t => { setTexts({ ...texts, [a.id]: t }); const n = cents(t); if (n !== null) put({ minimumCents: Math.abs(n) }) }} /><Tick label="Vende pela loja" on={!rule.off} change={on => put({ off: !on })} /></div></div> })}
     <SaveBar changed={changed} busy={busy} error={error} save={() => save("delivery", v)} invalid={wrong ? "Confira os valores." : undefined} /></Panel>
+}
+function CardForm({ data, save, busy, error }: SectionProps) {
+  const own = data.methods.filter(m => cardCategories.includes(m.category) && (m.delivery || m.pickup)), start = data.draft.card.method || !own.length ? data.draft.card : { ...data.draft.card, method: own[0].id }
+  const { value: { card }, set, changed } = useEdit({ card: start }), put = (next: Partial<StoreConfig["card"]>) => set({ card: { ...card, ...next } })
+  return <Panel title="Cartão agora"><div className="grid gap-5">{!data.cardsReady && <Notice severity="warning">Salve o access token e o e-mail em Integrações → Mercado Pago. Sem eles a loja não oferece cartão.</Notice>}
+    <Tick label="Receber cartão antes do preparo" on={card.on} change={on => put({ on })} />
+    {own.length > 0 && <ChoiceGroup label="Registrar como" maxButtons={6} value={card.method} change={method => put({ method })} options={own.map(m => [m.id, m.name] as const)} />}
+    <ChoiceGroup label="Parcelas" compact value={String(card.installments)} change={v => put({ installments: Number(v) })} options={["1", "2", "3", "6", "12"].map(v => [v, v === "1" ? "À vista" : "Até " + v + "×"] as const)} />
+    <ChoiceGroup label="Prazo para pagar" compact value={String(card.minutes)} change={v => put({ minutes: Number(v) })} options={["15", "30", "60"].map(v => [v, v + " min"] as const)} />
+    {card.on && <p className="font-semibold">Depois de publicar, faça uma compra pequena com um cartão seu e devolva.</p>}</div>
+    <SaveBar changed={changed} busy={busy} error={error} save={() => save("card", { card })} invalid={card.on && cardProblem(card, data.methods) || undefined} /></Panel>
 }
 function PixForm({ data, save, busy, error }: SectionProps) {
   const own = data.methods.filter(m => m.category === "pix" && (m.delivery || m.pickup)), start = data.draft.pix.method || !own.length ? data.draft.pix : { ...data.draft.pix, method: own[0].id }
@@ -133,5 +145,5 @@ export default function StorePanel({ tab, access, refresh, status }: { tab: Stor
   const save = (section: string, values: Partial<StoreConfig>) => void call.send<StoreAdmin>("store/draft", { section, values, draftVersion: data!.draftVersion }, next => { setFresh({ from: refresh, data: next }); setSaved(true) })
   const form = (show: (props: SectionProps) => ReactNode) => <Loaded what="loja online" data={data} failed={report.failed} problem={report.problem}>{d => <div key={d.draftVersion}>{show({ data: d, access, save, busy: call.busy, error: call.error })}</div>}</Loaded>
   return <><div role="status">{saved && tab !== "status" && <Notice severity="success" action={<Button onClick={status}>Ir para Situação</Button>}>Salvo no rascunho. A loja muda quando você publicar em Situação.</Notice>}</div>
-    {tab === "status" ? form(p => <Status data={p.data} access={access} reload={next => setFresh({ from: refresh, data: next })} />) : tab === "identity" ? form(p => <Identity {...p} />) : tab === "content" ? form(p => <Content {...p} />) : tab === "hours" ? form(p => <HoursForm {...p} />) : tab === "products" ? form(p => <ProductsPanel {...p} />) : tab === "photos" ? <PhotoLibrary /> : tab === "delivery" ? form(p => <DeliveryForm {...p} />) : tab === "sales" ? form(p => <SalesForm {...p} />) : tab === "pix" ? form(p => <PixForm {...p} />) : tab === "links" ? form(p => <LinksPanel {...p} />) : tab === "indicators" ? <Indicators refresh={refresh} /> : <Feedback refresh={refresh} />}</>
+    {tab === "status" ? form(p => <Status data={p.data} access={access} reload={next => setFresh({ from: refresh, data: next })} />) : tab === "identity" ? form(p => <Identity {...p} />) : tab === "content" ? form(p => <Content {...p} />) : tab === "hours" ? form(p => <HoursForm {...p} />) : tab === "products" ? form(p => <ProductsPanel {...p} />) : tab === "photos" ? <PhotoLibrary /> : tab === "delivery" ? form(p => <DeliveryForm {...p} />) : tab === "sales" ? form(p => <SalesForm {...p} />) : tab === "pix" ? form(p => <PixForm {...p} />) : tab === "card" ? form(p => <CardForm {...p} />) : tab === "links" ? form(p => <LinksPanel {...p} />) : tab === "indicators" ? <Indicators refresh={refresh} /> : <Feedback refresh={refresh} />}</>
 }

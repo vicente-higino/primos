@@ -2824,7 +2824,7 @@ enum PixChargeState {
   failed
 }
 
-/// One code made by a payment provider for an online order. Only its confirmation, read from the provider, is money.
+/// One Pix code or card payment made by a payment provider for an online order. Only its confirmation, read from the provider, is money.
 model PixCharge {
   /// Made here and sent as the provider's idempotency key and reference, so a repeat never makes another.
   id              String         @id
@@ -2837,6 +2837,11 @@ model PixCharge {
   state           PixChargeState @default(creating)
   /// Text of the Pix code.
   payload         String?
+  /// Paid by card on the provider's own page, at `url`. Nothing about the card is kept.
+  card            Boolean        @default(false)
+  url             String?
+  /// The provider is still examining the payment, which may take days.
+  review          Boolean        @default(false)
   /// When the provider stops accepting it.
   expiresAt       DateTime       @db.Timestamptz(3)
   confirmedAt     DateTime?      @db.Timestamptz(3)

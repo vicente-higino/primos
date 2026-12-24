@@ -3,8 +3,8 @@ import { z } from "zod"
 import { ProviderDeclined, type Charge, type PaymentProvider } from "./provider.ts"
 
 /*
- * Pix through Mercado Pago's Orders API, for the online store (owner decision, 2026-12-24). It sends the amount, the order's
- * code and the restaurant's own e-mail, never the customer's name, phone or address. The answer of a lookup is the only
+ * Pix and cards through Mercado Pago's Orders API, for the online store (owner decisions, 2026-12-24). Cards are typed only on
+ * Mercado Pago's own page and never pass through here. It sends the amount, the order's code and the restaurant's own e-mail, never the customer's name, phone or address. The answer of a lookup is the only
  * thing that says money arrived: a notice only says which operation to look up.
  */
 const home = "https://api.mercadopago.com"
@@ -15,26 +15,29 @@ const cents = z.union([z.string().regex(/^\d{1,9}(\.\d{1,2})?$/), z.number().non
 const date = z.iso.datetime({ offset: true })
 const order = z.object({
   id: z.string().min(1).max(100), external_reference: z.string(), status: z.string(), status_detail: z.string().nullish(), total_amount: cents,
-  last_updated_date: date.nullish().catch(null),
+  last_updated_date: date.nullish().catch(null), checkout_url: z.string().max(2_000).nullish(),
   transactions: z.object({
     payments: z.array(z.object({ id: z.string().min(1).max(100), status: z.string().nullish(), paid_amount: cents.nullish(), date_of_expiration: date.nullish().catch(null),
-      payment_method: z.object({ qr_code: z.string().max(2_000).nullish() }).nullish() })).min(1),
+      payment_method: z.object({ qr_code: z.string().max(2_000).nullish() }).nullish() })).nullish(),
     refunds: z.array(z.object({ amount: cents, status: z.string().nullish() })).nullish(),
-  }),
+  }).nullish(),
 })
+/** Only a page of the provider. A customer is never sent anywhere else. */
+const page = (text?: string | null) => { try { const url = new URL(text ?? ""); return (url.protocol === "https:" && /(^|\.)mercadopago\.com(\.br)?$/.test(url.hostname)) || (process.env.PRIMOS_TEST === "1" && url.hostname === "127.0.0.1") ? url.href : undefined } catch { return undefined } }
 type Order = z.infer<typeof order>
 
 /** Everything not known for certain stays "unknown", which is asked again and never taken for a payment. */
 function read(row: Order): Charge {
-  const [payment] = row.transactions.payments, detail = row.status_detail ?? "", paid = row.status === "processed" || row.status === "refunded" || row.status === "charged_back"
+  // A page waiting for its card has no payment yet, and one tried twice has two.
+  const payments = row.transactions?.payments ?? [], payment = payments.find(p => p.status === "processed" || p.status === "refunded") ?? payments.at(-1), detail = row.status_detail ?? "", paid = row.status === "processed" || row.status === "refunded" || row.status === "charged_back"
   const state: Charge["state"] = paid ? "confirmed" : row.status === "action_required" || row.status === "created" || row.status === "processing" ? "waiting"
     : detail === "expired" ? "expired" : row.status === "canceled" ? "canceled" : row.status === "failed" ? "refused" : "unknown"
   // Less than what was asked is not this charge paid.
-  const whole = !paid || payment.paid_amount == null || payment.paid_amount >= row.total_amount
-  const refunds = (row.transactions.refunds ?? []).filter(r => !["failed", "canceled", "rejected"].includes(r.status ?? "")).reduce((sum, r) => sum + r.amount, 0)
+  const whole = !paid || payment?.paid_amount == null || payment.paid_amount >= row.total_amount
+  const refunds = (row.transactions?.refunds ?? []).filter(r => !["failed", "canceled", "rejected"].includes(r.status ?? "")).reduce((sum, r) => sum + r.amount, 0)
   const refunded = row.status === "refunded" || detail === "refunded" ? row.total_amount : refunds
-  return { id: row.id, key: row.external_reference, amountCents: row.total_amount, state: whole ? state : "unknown", reference: payment.id,
-    ...(payment.payment_method?.qr_code ? { payload: payment.payment_method.qr_code } : {}), ...(payment.date_of_expiration ? { expiresAt: payment.date_of_expiration } : {}),
+  return { id: row.id, key: row.external_reference, amountCents: row.total_amount, state: whole ? state : "unknown", ...(payment ? { reference: payment.id } : {}),
+    ...(payment?.payment_method?.qr_code ? { payload: payment.payment_method.qr_code } : {}), ...(page(row.checkout_url) ? { url: page(row.checkout_url) } : {}), ...(row.status === "processing" ? { review: true } : {}), ...(payment?.date_of_expiration ? { expiresAt: payment.date_of_expiration } : {}),
     ...(refunded ? { refundedCents: refunded } : {}), ...(row.status === "charged_back" ? { disputed: true } : {}),
     ...(paid && whole ? { confirmedAt: row.last_updated_date ?? new Date().toISOString() } : {}) }
 }
@@ -42,8 +45,10 @@ function read(row: Order): Charge {
 export function mercadoPago({ token, email, secret }: { token: string; email: string; secret?: string }): PaymentProvider {
   /** A clear refusal is ProviderDeclined. Anything else, such as no internet, a wrong key or a busy provider, leaves the result unknown. */
   async function call(method: "GET" | "POST", path: string, key?: string, body?: object): Promise<unknown> {
-    const response = await fetch(base() + path, { method, redirect: "error", signal: AbortSignal.timeout(8_000),
+    const ask = () => fetch(base() + path, { method, redirect: "error", signal: AbortSignal.timeout(8_000),
       headers: { authorization: "Bearer " + token, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}), ...(key ? { "x-idempotency-key": key } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    // A connection left open since the last question may be gone. Asking again changes nothing, sending again might.
+    const response = await (method === "GET" ? ask().catch(ask) : ask())
     if (!response.ok) {
       await response.body?.cancel()
       // The status only. The answer could repeat what was sent.
@@ -69,10 +74,14 @@ export function mercadoPago({ token, email, secret }: { token: string; email: st
   }
   return {
     kind: "pix", simulated: false, find,
-    async charge({ key, orderNumber, amountCents, minutes = 30 }) {
-      const amount = (amountCents / 100).toFixed(2)
+    async charge({ key, orderNumber, amountCents, minutes = 30, card }) {
+      const amount = (amountCents / 100).toFixed(2), expiration_time = `PT${Math.max(30, Math.ceil(minutes))}M`
+      if (card) return read(order.parse(await call("POST", "/v1/orders", key, { type: "online", processing_mode: "manual", external_reference: key, total_amount: amount, expiration_time, payer: { email },
+        items: [{ title: "Pedido " + orderNumber, quantity: 1, unit_price: amount }],
+        config: { ...(card.back ? { online: { success_url: card.back, failure_url: card.back, pending_url: card.back, auto_return: "all" } } : {}),
+          payment_method: { not_allowed_types: ["ticket", "bank_transfer", "account_money", "wallet"], max_installments: card.installments } } })))
       return read(order.parse(await call("POST", "/v1/orders", key, { type: "online", processing_mode: "automatic", external_reference: key, description: "Pedido " + orderNumber, total_amount: amount, payer: { email },
-        transactions: { payments: [{ amount, payment_method: { id: "pix", type: "bank_transfer" }, expiration_time: `PT${Math.max(30, Math.ceil(minutes))}M` }] } })))
+        transactions: { payments: [{ amount, payment_method: { id: "pix", type: "bank_transfer" }, expiration_time }] } })))
     },
     async cancel(key, id) {
       const row = await known(key, id)

@@ -26,7 +26,7 @@ async function rowsOf(from: string, to: string, by: Dimension, tx: Tx, limit = 5
       count(*) FILTER (WHERE (k.cost IS NULL OR k.uncosted) AND o."canceledAt" IS NULL)::int AS missing, count(*) FILTER (WHERE d.state = 'delivered' AND d."courierPay" IS NULL)::int AS unrated, count(*) FILTER (WHERE s.unknown)::int AS "unknownFees"
     FROM s JOIN "Order" o ON o.id = s."orderId" LEFT JOIN "Delivery" d ON d."orderId" = o.id LEFT JOIN stock k ON k."orderId" = o.id WHERE s.paid + s.gift >= o.total OR o."canceledAt" IS NOT NULL
     GROUP BY 1 ORDER BY sum(s.paid - s.refund) - sum(coalesce(k.cost, 0)) DESC LIMIT ${limit}`
-  const name = (key: string) => by === "source" ? sourceLabels[key as keyof typeof sourceLabels] : by === "type" ? typeLabels[key as keyof typeof typeLabels] ?? key : by === "weekday" ? weekdays[Number(key)] : by === "hour" ? key.padStart(2, "0") + "h" : by === "shift" ? key === "online" ? "Pix online, sem turno" : "Turno #" + key : by === "order" ? "#" + key : key
+  const name = (key: string) => by === "source" ? sourceLabels[key as keyof typeof sourceLabels] : by === "type" ? typeLabels[key as keyof typeof typeLabels] ?? key : by === "weekday" ? weekdays[Number(key)] : by === "hour" ? key.padStart(2, "0") + "h" : by === "shift" ? key === "online" ? "Pago pela internet, sem turno" : "Turno #" + key : by === "order" ? "#" + key : key
   return rows.filter(r => r.key !== "-").map(r => ({ ...r, name: name(r.key), contribution: r.gross - r.refunds - r.ingredients - r.fees - r.couriers - r.commission }))
 }
 

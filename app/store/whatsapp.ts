@@ -18,7 +18,7 @@ export function topicsOf(track: Track): Topic[] {
   if (track.state !== "accepted") return [{ label: "Já paguei", says: "Já paguei este pedido e quero saber sobre a devolução." }, { label: "Saber o motivo", says: "Quero saber por que meu pedido não foi aceito ou foi cancelado." }, other]
   if (done("done")) return [{ label: "Faltou um item", says: "Faltou um item no meu pedido.", asks: "O que faltou" }, { label: "Veio item errado", says: "Veio um item errado no meu pedido.", asks: "O que veio errado" }, { label: "Veio frio", says: "Meu pedido veio frio.", asks: "Quais itens" }, { label: "Problema na qualidade", says: "Tive um problema com a qualidade do pedido.", asks: "O que aconteceu" },
     ...(delivery ? [{ label: "Não recebi o pedido", says: "Meu pedido aparece como entregue, mas não recebi." }] : []), charge, other]
-  if (track.pix) return [{ label: "Problema com o Pix", says: "Tive um problema com o Pix do meu pedido.", asks: "O que aconteceu" }, change, ...(delivery ? [address] : []), other]
+  if (track.pix) return [{ label: track.pix.card ? "Problema com o cartão" : "Problema com o Pix", says: `Tive um problema com o ${track.pix.card ? "cartão" : "Pix"} do meu pedido.`, asks: "O que aconteceu" }, change, ...(delivery ? [address] : []), other]
   return [late, ...(done("ready") ? [] : [change]), ...(delivery ? done("dispatched") ? [{ label: "Entregador não me achou", says: "O entregador não está encontrando meu endereço.", asks: "Ponto de referência" }] : [address] : []), charge, other]
 }
 
