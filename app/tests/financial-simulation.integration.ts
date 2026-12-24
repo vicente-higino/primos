@@ -50,7 +50,7 @@ test("ninety days of a fictional restaurant agree with independent totals", { sk
     await manageCourier({ action: "pay", courierId: courier.id, amount: "6,00" }, audit)
 
     // One ingredient is bought every week at a changing price. The others keep one cost.
-    const stock = async (body: Record<string, unknown>) => changeInventory({ version: (await inventory()).version, ...body }, audit)
+    const stock = async (body: Record<string, unknown>) => changeInventory(body, audit)
     const burger = (await currentMenu()).items.find(i => i.station === "Grill" && !i.groups.length)!, price = Math.round((burger.prices.Counter ?? burger.base) * 100)
     const amounts = new Map<number, number>()
     for (const p of burger.parts) if (p.amount) amounts.set(p.ingredientId!, (amounts.get(p.ingredientId!) ?? 0) + Math.round(p.amount * 1000))

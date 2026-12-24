@@ -14,7 +14,7 @@ test("Estoque records a movement on a landscape phone", async ({ page, hasTouch 
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
   const name = "Ingrediente Fictício " + info.project.name
   const stock = async (): Promise<Inventory> => (await page.request.get("/api/inventory", { headers })).json()
-  const added = await page.request.post("/api/inventory", { headers, data: { action: "opening", version: (await stock()).version,
+  const added = await page.request.post("/api/inventory", { headers, data: { action: "opening", requestId: randomUUID(),
     name, unit: "un", quantity: "10", cost: "1,5", minimum: "1" } })
   expect(added.ok()).toBe(true)
   await page.setViewportSize(landscape)

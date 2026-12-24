@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { request } from "./api"
+import { request, requestId } from "./api"
 import { addDays, buySoon, coverageChoices, estimateText, horizonDays, minimumDays, quantityText, withoutForecast, type Doubt, type Forecast, type ForecastView } from "./forecast"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
@@ -77,7 +77,6 @@ function Explanation({ item }: { item: Forecast }) {
 
 type Props = {
   version: number
-  stale: boolean
   canBuy: boolean
   items: StockItem[]
   buy: (item: StockItem, quantity?: number) => void
@@ -86,7 +85,7 @@ type Props = {
 }
 
 /** Estimates from the stock ledger, most urgent first. Buttons open the usual forms; nothing is bought or moved here. */
-export default function BuySoon({ version, stale, canBuy, items, buy, count, produce }: Props) {
+export default function BuySoon({ version, canBuy, items, buy, count, produce }: Props) {
   const { online } = useLive()
   const [retry, setRetry] = useState(0)
   const { data, failed } = usePolling<ForecastView>("/api/inventory/forecast", online, 60_000, version + retry)
@@ -98,11 +97,11 @@ export default function BuySoon({ version, stale, canBuy, items, buy, count, pro
   const { today } = data
   const lists = { soon: buySoon(data.items), unknown: withoutForecast(data.items), all: data.items }
   const list = lists[filter]
-  const locked = stale || saving || data.version !== version
+  const locked = !online || saving
   async function cover(days: number | null, id?: number) {
     setSaving(true); setError("")
     try {
-      await request("/api/inventory", { method: "POST", body: JSON.stringify({ action: "coverage", version, days, id }) })
+      await request("/api/inventory", { method: "POST", body: JSON.stringify({ action: "coverage", requestId: requestId(), days, id }) })
       setRetry(n => n + 1)
     } catch (e) { setError(e instanceof Error ? e.message : "Falha ao salvar.") }
     finally { setSaving(false) }

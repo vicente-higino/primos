@@ -65,24 +65,27 @@ const timesQuery = z.object({
 const quantity = z.string().regex(/^\d{1,9}([.,]\d{1,3})?$/)
 const cost = z.string().regex(/^\d{1,9}([.,]\d{1,6})?$/)
 const total = z.string().regex(/^\d{1,9}([.,]\d{1,2})?$/)
+const requestId = z.uuid()
+const recipe = z.object({ yield: z.number(), parts: z.array(z.object({ id: key, quantity: z.number() })).max(40) })
+/** What the person saw when deciding goes in `expected` or `seen`. Orders in between never refuse the rest. */
 const stock = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("supplier"), version, id: key.optional(), name: z.string(), contact: z.string(), active: z.boolean() }),
+  z.object({ action: z.literal("supplier"), requestId, id: key.optional(), seen: version.optional(), name: z.string(), contact: z.string(), active: z.boolean() }),
   // Open a catalog ingredient by id, or register a new one by name and unit.
-  z.object({ action: z.literal("opening"), version, id: key.optional(), name: z.string().optional(), unit: z.enum(units).optional(), minimum: quantity, cost, quantity }),
-  z.object({ action: z.literal("configure"), version, id: key, minimum: quantity, cost, reason: z.string() }),
+  z.object({ action: z.literal("opening"), requestId, id: key.optional(), name: z.string().optional(), unit: z.enum(units).optional(), minimum: quantity, cost, quantity }),
+  z.object({ action: z.literal("configure"), requestId, id: key, minimum: quantity, cost, reason: z.string(), expected: z.object({ cost: z.number(), minimum: z.number() }) }),
   // Without an id, the general coverage. With one, null returns the ingredient to it.
-  z.object({ action: z.literal("coverage"), version, id: key.optional(), days: z.literal(coverageChoices).nullable() })
+  z.object({ action: z.literal("coverage"), requestId, id: key.optional(), days: z.literal(coverageChoices).nullable() })
     .refine(body => body.id !== undefined || body.days !== null),
-  z.object({ action: z.literal("receipt"), version, id: key, quantity, reference: z.string() }),
-  z.object({ action: z.literal("purchase"), version, id: key, quantity, supplierId: key, total, reference: z.string() }),
-  z.object({ action: z.literal("closePurchase"), version, id: key, reason: z.string() }),
+  z.object({ action: z.literal("receipt"), requestId, id: key, seen: version, quantity, reference: z.string() }),
+  z.object({ action: z.literal("purchase"), requestId, id: key, quantity, supplierId: key, total, reference: z.string() }),
+  z.object({ action: z.literal("closePurchase"), requestId, id: key, seen: version, reason: z.string() }),
   // What one batch of an ingredient made here takes and yields. A null yield removes the recipe.
-  z.object({ action: z.literal("recipe"), version, id: key, yield: quantity.nullable(), parts: z.array(z.object({ id: key, quantity })).max(40) }),
-  z.object({ action: z.literal("undoProduction"), version, id: key, reason: z.string() }),
-  z.object({ action: z.enum(["count", "waste", "spoilage", "add", "remove"]), version, id: key, quantity, reason: z.string() }),
+  z.object({ action: z.literal("recipe"), requestId, id: key, yield: quantity.nullable(), parts: z.array(z.object({ id: key, quantity })).max(40), expected: recipe.nullable() }),
+  z.object({ action: z.literal("undoProduction"), requestId, id: key, reason: z.string() }),
+  z.object({ action: z.literal("count"), requestId, id: key, quantity, expected: z.number(), reason: z.string() }),
+  z.object({ action: z.enum(["waste", "spoilage", "add", "remove"]), requestId, id: key, quantity, reason: z.string() }),
 ])
-const batch = z.object({ requestId: z.uuid(), id: key, batches: quantity, quantity,
-  recipe: z.object({ yield: z.number(), parts: z.array(z.object({ id: key, quantity: z.number() })).max(40) }) })
+const batch = z.object({ requestId, id: key, batches: quantity, quantity, recipe })
 
 const sections = ["payments.manage", "payments.reconcile", "credit.view", "credit.manage", "printers.manage", "settings.manage", "data.manage", "reports.view", "staff.manage", "devices.manage", "stations.manage", "audit.view"] as const
 

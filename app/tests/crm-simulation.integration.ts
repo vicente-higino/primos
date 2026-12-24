@@ -71,7 +71,7 @@ test("a hundred and eighty days of offers and loyalty agree with independent acc
     await manageCourier({ action: "add", name: "Motoboy Fictício" }, audit)
     const courier = await db.courier.findFirstOrThrow(), need = new Map<number, number>()
     const recipe = (i: number) => plain[i].parts.filter(p => p.amount && p.ingredientId).map(p => [p.ingredientId!, Math.round(p.amount * 1000)] as const)
-    for (const id of new Set([...recipe(0), ...recipe(1)].map(([id]) => id))) await changeInventory({ version: (await inventory()).version, action: "opening", id, quantity: "900000", minimum: "0", cost: "0.01" }, audit)
+    for (const id of new Set([...recipe(0), ...recipe(1)].map(([id]) => id))) await changeInventory({ action: "opening", id, quantity: "900000", minimum: "0", cost: "0.01" }, audit)
 
     // ---- People
     const make = async (name: string, more = {}): Promise<Person> => { const id = await x.person(name, more), { phone } = await db.customer.findUniqueOrThrow({ where: { id } }); return { id, phone, name, points: new Purse(), cash: new Purse(), stamps: 0, grants: 0, gold: false, lapsed: null, buys: [], welcome: 0, birthday: false, spent: 0 } }

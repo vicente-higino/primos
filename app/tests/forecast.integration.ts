@@ -13,7 +13,7 @@ test("the forecast reads the real ledger and changes nothing", { skip: !isolated
     await setup()
     // Fixture orders would count as service days of their own.
     await db.order.updateMany({ data: { createdAt: new Date("2025-01-01T15:00:00Z") } })
-    const command = async (body: Record<string, unknown>) => changeInventory({ version: (await inventory()).version, ...body }, audit)
+    const command = async (body: Record<string, unknown>) => changeInventory(body, audit)
     await command({ action: "opening", name: "Hambúrguer", unit: "un", quantity: "500", minimum: "2", cost: "3" })
     const id = (await inventory()).items[0].id
     const today = serviceDate(Date.now())

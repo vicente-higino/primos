@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import type { Inventory } from "../../src/stock"
 import { openView } from "../management"
@@ -11,7 +12,7 @@ test("dough gets a recipe, a batch gives it its cost, and a mistake is undone", 
   const read = async (): Promise<Inventory> => (await page.request.get("/api/inventory", { headers })).json()
   const flour = "Farinha produção" + tag, yeast = "Fermento produção" + tag, disc = "Disco produção" + tag
   for (const [name, unit, quantity, cost] of [[flour, "g", "15000", "0,005"], [yeast, "g", "500", "0,1"], [disc, "un", "0", "0"]]) {
-    const reply = await page.request.post("/api/inventory", { headers, data: { action: "opening", version: (await read()).version, name, unit, quantity, minimum: "0", cost } })
+    const reply = await page.request.post("/api/inventory", { headers, data: { action: "opening", requestId: randomUUID(), name, unit, quantity, minimum: "0", cost } })
     expect(reply.ok(), await reply.text()).toBe(true)
   }
   const balance = async (name: string) => (await read()).items.find(i => i.name === name)!.onHand
@@ -76,13 +77,13 @@ test("a cook records a batch from Cozinha without seeing costs, even after a los
   const reply = await page.request.post("/api/session", { data: { login: session.login, secret: session.secret } }), boss = await reply.json()
   const headers = { authorization: "Bearer " + boss.deviceToken, "x-staff-session": boss.token }
   const read = async (): Promise<Inventory> => (await page.request.get("/api/inventory", { headers })).json()
-  const send = async (body: object) => { const r = await page.request.post("/api/inventory", { headers, data: { version: (await read()).version, ...body } }); expect(r.ok(), await r.text()).toBe(true) }
+  const send = async (body: object) => { const r = await page.request.post("/api/inventory", { headers, data: { requestId: randomUUID(), ...body } }); expect(r.ok(), await r.text()).toBe(true) }
   const tomato = "Tomate cozinha " + info.project.name, sauce = "Molho cozinha " + info.project.name
   await send({ action: "opening", name: tomato, unit: "g", quantity: "5000", minimum: "0", cost: "0,01" })
   await send({ action: "opening", name: sauce, unit: "ml", quantity: "0", minimum: "0", cost: "0" })
   const of = async (name: string) => (await read()).items.find(i => i.name === name)!
   const id = (await of(sauce)).id
-  await send({ action: "recipe", id, yield: "1500", parts: [{ id: (await of(tomato)).id, quantity: "2000" }] })
+  await send({ action: "recipe", id, expected: null, yield: "1500", parts: [{ id: (await of(tomato)).id, quantity: "2000" }] })
 
   await page.goto("/")
   await page.getByLabel("Usuário").fill("cook")

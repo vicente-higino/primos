@@ -18,7 +18,7 @@ test("product contribution keeps sale prices and costs, and flags what it cannot
     const menu = await currentMenu()
     const burger = menu.items.find(i => i.station === "Grill" && !i.groups.length)!
     const drink = menu.items.find(i => i.station === "Drinks" && !i.groups.length && !i.components?.length)!
-    const command = async (body: Record<string, unknown>) => changeInventory({ version: (await inventory()).version, ...body }, audit)
+    const command = async (body: Record<string, unknown>) => changeInventory(body, audit)
     // Every burger ingredient costs R$ 0,01 per unit of measure. The drink is never opened in Estoque.
     const burgerIds = [...new Set(burger.parts.filter(p => p.amount).map(p => p.ingredientId!))]
     for (const id of burgerIds) await command({ action: "opening", id, quantity: "100000", minimum: "0", cost: "0.01" })

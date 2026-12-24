@@ -10,7 +10,7 @@ import { changeInventory, inventory } from "../server/inventory.ts"
 test("per-item stock returns on cancelling a prepared order", { skip: !isolated }, async () => {
   try {
     await setup()
-    await changeInventory({ version: (await inventory()).version, action: "opening", name: "Hambúrguer", unit: "un", quantity: "25", minimum: "0", cost: "3" }, audit)
+    await changeInventory({ action: "opening", name: "Hambúrguer", unit: "un", quantity: "25", minimum: "0", cost: "3" }, audit)
     const item = async () => (await inventory()).items.find(i => i.name === "Hambúrguer")!
     const cancel = (order: { id: string }, status: string, revision: number, returns?: { lineId: string; quantity: number }[]) =>
       correctOrder({ orderId: order.id, action: "cancel", status, reason: "Cliente desistiu", paymentId: null, deliveryVersion: null, revision, returns }, audit, true)

@@ -10,7 +10,7 @@ import { changeInventory, inventory } from "../server/inventory.ts"
 test("editing contact and payment preserves reservations, privacy and original receipts", {skip:!isolated}, async () => {
   try {
     await setup()
-    await changeInventory({version:(await inventory()).version,action:"opening",name:"Hambúrguer",unit:"un",
+    await changeInventory({ action:"opening",name:"Hambúrguer",unit:"un",
       quantity:"25",minimum:"2",cost:"3"},audit)
     const order = await saveOrder(await sale(),audit,false)
     const reserved = (await inventory()).items[0].reserved

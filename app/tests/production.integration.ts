@@ -13,7 +13,7 @@ import { costToday } from "../src/stock.ts"
 
 test("ingredients made in the restaurant: recipes, batches, costs, reports and undoing", { skip: !isolated }, async t => {
   const f = await finance(), { get, result, call } = f
-  const stock = async (body: Record<string, unknown>) => changeInventory({ version: (await inventory()).version, ...body }, audit)
+  const stock = async (body: Record<string, unknown>) => changeInventory(body, audit)
   const recipeOf = async (id: number) => (await inventory()).items.find(i => i.id === id)?.recipe ?? { yield: 1, parts: [] }
   const produce = async (id: number, batches: string, quantity: string) => recordProduction({ requestId: randomUUID(), id, batches, quantity, recipe: await recipeOf(id) }, audit)
   const row = (name: string) => db.ingredient.findFirstOrThrow({ where: { name } })

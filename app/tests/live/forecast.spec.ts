@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { addDays, forecast, type ForecastItem, type ForecastView, type ServiceCalendar } from "../../src/forecast"
 import type { Inventory } from "../../src/stock"
@@ -14,7 +15,7 @@ const base = { reserved: 0, minimum: 0, incoming: 0, coverageDays: null, opened:
 async function prepare(page: Page, headers: Record<string, string>, name: string) {
   const read = async (): Promise<Inventory> => (await page.request.get("/api/inventory", { headers })).json()
   const send = async (body: object) => {
-    const response = await page.request.post("/api/inventory", { headers, data: { version: (await read()).version, ...body } })
+    const response = await page.request.post("/api/inventory", { headers, data: { requestId: randomUUID(), ...body } })
     expect(response.ok(), await response.text()).toBe(true)
   }
   await send({ action: "opening", name, unit: "g", quantity: "5000", minimum: "0", cost: "0,01" })
@@ -122,8 +123,7 @@ test("the forecast needs stock.manage and shows a new ingredient without an esti
   const cook = await (await page.request.post("/api/session", { data: { login: "cook", secret: session.cook } })).json()
   const denied = await page.request.get("/api/inventory/forecast", { headers: { authorization: "Bearer " + cook.deviceToken, "x-staff-session": cook.token } })
   expect(denied.status()).toBe(403)
-  const version = view.version
-  for (const body of [{ action: "coverage", version, days: 5 }, { action: "coverage", version, days: null }])
+  for (const body of [{ action: "coverage", requestId: randomUUID(), days: 5 }, { action: "coverage", requestId: randomUUID(), days: null }])
     expect((await page.request.post("/api/inventory", { headers, data: body })).ok()).toBe(false)
 
   await openView(page, "Estoque", tap)

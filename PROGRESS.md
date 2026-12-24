@@ -14,6 +14,12 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Estoque improvements
+
+Built 2026-12-24 (owner request), not released yet.
+
+- **Forms no longer lock when an order arrives.** Every order that reserved a controlled ingredient moved the version of the whole stock, and any open form could not be saved. Each action now checks only what it depends on: the counted balance, the cost shown, the recipe, or the version of that purchase or supplier. A count whose balance moved asks to be checked and keeps what was typed. A form sent twice is recorded once.
+
 ## Help by WhatsApp in the online store
 
 Built 2026-12-24 (owner request), not released yet. The order page has **Falar no WhatsApp** with buttons for the usual problems at each point of the order. Each opens WhatsApp with the problem and the order already written, and the customer sends it. The topics and texts are in `app/store/whatsapp.ts`. Checked at emulated phone and desktop sizes. Not checked: a real phone with WhatsApp.

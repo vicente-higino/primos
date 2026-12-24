@@ -1,7 +1,7 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { request } from "./api"
+
 import { quantityText } from "./forecast"
 import { costToday, priceOf, type Inventory, type Production, type StockItem } from "./stock"
 import ProduceForm from "./ProduceForm"
@@ -9,28 +9,14 @@ import { amountText, Field, parseAmount, StockForm, type Operation } from "./Sto
 import { card, metrics, summaryClass } from "./styles"
 import { money } from "./ticketLabels"
 import { Empty, PlainInput, PlainSelect, SelectField } from "./ui"
+import { useStockSave } from "./useStockSave"
 
 const date = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 const batchesText = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) + (n === 1 ? " receita" : " receitas")
 const valid = (n: number) => Number.isFinite(n) && n > 0
 
 type Row = { key: number; id: number; quantity: string }
-type FormProps = { data: Inventory; online: boolean; stale: boolean; close: (saved?: boolean) => void }
-
-function useSave(data: Inventory, close: (saved?: boolean) => void) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  async function send(body: object) {
-    if (busy) return
-    setBusy(true); setError("")
-    try {
-      await request("/api/inventory", { method: "POST", body: JSON.stringify({ version: data.version, ...body }) })
-      close(true)
-    } catch (e) { setError(e instanceof Error ? e.message : "Falha ao registrar.") }
-    finally { setBusy(false) }
-  }
-  return { busy, error, send }
-}
+type FormProps = { data: Inventory; online: boolean; close: (saved?: boolean) => void }
 
 function CostToday({ cost, missing, unit, yields }: { cost: number; missing: string[]; unit: string; yields: number }) {
   return <div role="status">
@@ -40,21 +26,23 @@ function CostToday({ cost, missing, unit, yields }: { cost: number; missing: str
   </div>
 }
 
-function RecipeForm({ item: start, data, online, stale, close }: FormProps & { item?: StockItem }) {
+function RecipeForm({ item: start, data, online, close }: FormProps & { item?: StockItem }) {
   const [id, setId] = useState(start?.id ?? 0)
   const item = data.items.find(i => i.id === id)
   const [made, setMade] = useState(start?.recipe ? amountText(start.recipe.yield) : "")
   const [rows, setRows] = useState<Row[]>(() => start?.recipe?.parts.map((p, key) => ({ key, id: p.id, quantity: amountText(p.quantity) })) ?? [{ key: 0, id: 0, quantity: "" }])
   const [removing, setRemoving] = useState(false)
-  const { busy, error, send } = useSave(data, close)
+  const { busy, error, send } = useStockSave(() => close(true))
+  // The server refuses to replace a recipe changed since this form opened.
+  const expected = start?.recipe ?? null
   const choices = data.items.filter(i => i.id !== id && !i.hidden)
   const change = (key: number, patch: Partial<Row>) => setRows(rows.map(row => row.key === key ? { ...row, ...patch } : row))
   const recipe = { yield: parseAmount(made), parts: rows.map(row => ({ id: row.id, quantity: parseAmount(row.quantity) })) }
   const complete = !!item && valid(recipe.yield) && recipe.parts.length > 0 && recipe.parts.every(p => p.id && valid(p.quantity))
-  return <StockForm title={removing ? "Retirar receita" : "Receita de produção"} online={online} stale={stale} busy={busy} error={error}
+  return <StockForm title={removing ? "Retirar receita" : "Receita de produção"} online={online} busy={busy} error={error}
     submit={removing ? "Retirar receita" : "Salvar receita"} danger={removing} close={() => removing ? setRemoving(false) : close()}
-    save={() => send(removing ? { action: "recipe", id, yield: null, parts: [] }
-      : { action: "recipe", id, yield: made, parts: rows.map(({ id, quantity }) => ({ id, quantity })) })}>
+    save={() => send(removing ? { action: "recipe", id, yield: null, parts: [], expected }
+      : { action: "recipe", id, expected, yield: made, parts: rows.map(({ id, quantity }) => ({ id, quantity })) })}>
     {start ? <strong>{start.name}</strong> : <SelectField label="Ingrediente feito na casa" required value={id || ""} onChange={e => setId(Number(e.target.value))}>
       <option value="">Selecionar ingrediente</option>
       {data.items.filter(i => !i.recipe && !i.hidden).map(i => <option key={i.id} value={i.id}>{i.name} · {i.unit}</option>)}
@@ -84,11 +72,11 @@ function RecipeForm({ item: start, data, online, stale, close }: FormProps & { i
   </StockForm>
 }
 
-function UndoForm({ production, data, online, stale, close }: FormProps & { production: Production }) {
+function UndoForm({ production, data, online, close }: FormProps & { production: Production }) {
   const [reason, setReason] = useState("")
-  const { busy, error, send } = useSave(data, close)
+  const { busy, error, send } = useStockSave(() => close(true))
   const item = data.items.find(i => i.id === production.ingredientId)
-  return <StockForm title={"Desfazer produção #" + production.id} online={online} stale={stale} busy={busy} error={error} submit="Desfazer produção" danger
+  return <StockForm title={"Desfazer produção #" + production.id} online={online} busy={busy} error={error} submit="Desfazer produção" danger
     close={() => close()} save={() => send({ action: "undoProduction", id: production.id, reason })}>
     <strong>{item && quantityText(production.quantity, item.unit)} · {item?.name}</strong>
     <p>Sai do estoque, e os ingredientes voltam.</p>
@@ -109,7 +97,7 @@ export function ProductionDialog({ operation, ...props }: FormProps & { operatio
 }
 
 /** Ingredients made in the restaurant, with their recipes and the latest batches. */
-export default function StockProduction({ data, stale, open }: { data: Inventory; stale: boolean; open: (operation: ProductionOperation) => void }) {
+export default function StockProduction({ data, offline, open }: { data: Inventory; offline: boolean; open: (operation: ProductionOperation) => void }) {
   const made = data.items.filter(i => i.recipe)
   return <section aria-label="Produção" className="grid grid-cols-[minmax(0,1fr)] gap-4">
     {!made.length && <Empty>Nenhum ingrediente feito na casa.</Empty>}
@@ -125,8 +113,8 @@ export default function StockProduction({ data, stale, open }: { data: Inventory
         </div>
         {today.missing.length > 0 && <div className="text-warning">Sem custo: {today.missing.join(", ")}</div>}
         <div className="flex flex-wrap items-start gap-3">
-          <Button variant="contained" color="primary" disabled={stale} onClick={() => open({ action: "produce", item })}>Produzir</Button>
-          <Button disabled={stale} onClick={() => open({ action: "recipe", item })}>Editar receita</Button>
+          <Button variant="contained" color="primary" disabled={offline} onClick={() => open({ action: "produce", item })}>Produzir</Button>
+          <Button disabled={offline} onClick={() => open({ action: "recipe", item })}>Editar receita</Button>
         </div>
       </article>
     })}
@@ -140,7 +128,7 @@ export default function StockProduction({ data, stale, open }: { data: Inventory
           <span>{money(p.cost)} · {priceOf(p.cost / p.quantity, unit)}/{unit}</span>
           {p.undone ? <span className="text-danger">Desfeita em {date(p.undone.at)} · {p.undone.actor} · {p.undone.reason}</span>
             : <details><summary className={summaryClass}>Mais</summary>
-              <Button color="error" disabled={stale} onClick={() => open({ action: "undoProduction", production: p })}>Desfazer produção</Button></details>}
+              <Button color="error" disabled={offline} onClick={() => open({ action: "undoProduction", production: p })}>Desfazer produção</Button></details>}
         </article>
       })}
     </>}

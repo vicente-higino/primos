@@ -13,7 +13,7 @@ import { addDays } from "../src/payments.ts"
 
 test("suppliers, purchases, stock, CMV and profitability", { skip: !isolated }, async t => {
   const f = await finance(), { run, refused, send, get, view, result, place, balance } = f
-  const stock = async (body: Record<string, unknown>) => changeInventory({ version: (await inventory()).version, ...body }, audit)
+  const stock = async (body: Record<string, unknown>) => changeInventory(body, audit)
   const fields = { name: "Distribuidora Teste", legalName: "", document: "11.222.333/0001-81", contact: "Ana", phone: "", whatsapp: "", email: "", address: "", termDays: [30, 60], leadDays: 2, minimumCents: null, notes: "", active: true }
   try {
     const bank = await f.account("Banco Teste", 500_000)

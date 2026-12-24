@@ -46,7 +46,7 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close 
       setError(e instanceof ApiError ? e.message : "Sem resposta do servidor. Registre de novo: a produção não será duplicada.")
     } finally { setBusy(false) }
   }
-  return <StockForm title={"Produzir " + item.name} online={online} stale={false} busy={busy} error={error} submit="Registrar produção" disabled={short} close={() => close()} save={save}>
+  return <StockForm title={"Produzir " + item.name} online={online} busy={busy} error={error} submit="Registrar produção" disabled={short} close={() => close()} save={save}>
     <div className={formRow}>
       <Field numeric label="Receitas feitas" value={batches} update={setBatches} />
       <Field numeric label={"Rendeu (" + item.unit + ")"} value={made} update={setTyped} />

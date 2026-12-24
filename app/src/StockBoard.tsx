@@ -33,7 +33,7 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
   const [tab,setTab] = useState<StockTab>(start)
   const [data,setData] = useState<Inventory>()
   const [loadedUrl,setLoadedUrl] = useState("")
-  const [active,setActive] = useState<{operation:Operation; snapshot:Inventory}>()
+  const [operation,setOperation] = useState<Operation>()
   const [query,setQuery] = useState("")
   const [kind,setKind] = useState("")
   const [filter,setFilter] = useState("")
@@ -60,12 +60,12 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
     }).catch(e=>{ if (!controller.signal.aborted) setError(e.message) })
     return ()=>controller.abort()
   },[online,menu.stockVersion,url,retry])
-  if (error) return <Notice severity="error" action={<Button onClick={()=>setRetry(retry+1)}>Tentar novamente</Button>}>{error}</Notice>
-  if (!data) return online ? <Loading page>Carregando estoque…</Loading> : <Empty>Aguarde a conexão.</Empty>
+  const failure = error && <Notice severity="error" action={<Button onClick={()=>setRetry(retry+1)}>Tentar novamente</Button>}>{error}</Notice>
+  if (!data) return failure ? failure : online ? <Loading page>Carregando estoque…</Loading> : <Empty>Aguarde a conexão.</Empty>
   const {items,suppliers,purchases,movements} = data
-  const stale = !online || (menu.stockVersion ?? 0) > data.version
+  const offline = !online
   function open(operation:Operation) {
-    if (data && !stale) {setActive({operation,snapshot:data}); setNotice("")}
+    if (online) {setOperation(operation); setNotice("")}
   }
   function go(next:StockTab) {
     setTab(next); setQuery(""); setNotice(""); setBefore([]); setFilter(""); setKind("")
@@ -79,23 +79,24 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
   const used = recipeIngredients(menu.items)
   const options = data.catalog.filter(c=>used.has(c.id))
   const canBuy = !!items.length && suppliers.some(s=>s.active)
-  const operation = active?.operation
-  const shared = active && {data:active.snapshot,online,stale:stale || active.snapshot.version!==data.version,close:(done?:boolean)=>{
-    setActive(undefined)
+  // An open form keeps what was typed while orders move the balances behind it.
+  const shared = {data,online,close:(done?:boolean)=>{
+    setOperation(undefined)
     if(done) { setNotice("Registro salvo."); setRetry(retry+1); setBefore([]); setQuery(""); setLow(false); setClosed(false) }
   }}
-  const dialog = shared && operation && (operation.action==="recipe" || operation.action==="produce" || operation.action==="undoProduction"
+  const dialog = operation && (operation.action==="recipe" || operation.action==="produce" || operation.action==="undoProduction"
     ? <ProductionDialog {...shared} operation={operation}/> : <StockDialog {...shared} options={options} operation={operation}/>)
   return <section className="grid grid-cols-[minmax(0,1fr)] gap-4 [&>article+article]:-mt-4">
     <PageHeading title="Estoque" className="mb-0!">
-      {tab==="Saldos" && <Button variant="contained" color="primary" disabled={stale} onClick={()=>open({action:"opening"})}>Novo ingrediente</Button>}
-      {tab==="Produção" && <Button variant="contained" color="primary" disabled={stale || !items.some(i=>!i.recipe && !i.hidden)} onClick={()=>open({action:"recipe"})}>Nova receita</Button>}
-      {tab==="Compras" && <Button variant="contained" color="primary" disabled={stale || !canBuy} onClick={()=>open({action:"purchase"})}>Nova compra</Button>}
-      {tab==="Fornecedores" && <Button variant="contained" color="primary" disabled={stale} onClick={()=>open({action:"supplier"})}>Novo fornecedor</Button>}
+      {tab==="Saldos" && <Button variant="contained" color="primary" disabled={offline} onClick={()=>open({action:"opening"})}>Novo ingrediente</Button>}
+      {tab==="Produção" && <Button variant="contained" color="primary" disabled={offline || !items.some(i=>!i.recipe && !i.hidden)} onClick={()=>open({action:"recipe"})}>Nova receita</Button>}
+      {tab==="Compras" && <Button variant="contained" color="primary" disabled={offline || !canBuy} onClick={()=>open({action:"purchase"})}>Nova compra</Button>}
+      {tab==="Fornecedores" && <Button variant="contained" color="primary" disabled={offline} onClick={()=>open({action:"supplier"})}>Novo fornecedor</Button>}
     </PageHeading>
     <FilterGroup label="Estoque">
       {tabs.map(t=><FilterButton key={t} pressed={tab===t} onClick={()=>go(t)}>{t}</FilterButton>)}
     </FilterGroup>
+    {failure}
     {notice && <p role="status" className="text-ok">{notice}</p>}
     {tab==="Saldos" && <>
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -116,27 +117,27 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
             <span className={free<=item.minimum?"text-danger":"text-ok"}>Livre<strong>{qty(free)} {item.unit}</strong></span>
           </div>
           <div className={actions}>
-            <Button disabled={stale} onClick={()=>open({action:"movement",item})}>Movimentar</Button>
-            <Button disabled={stale} onClick={()=>open({action:"count",item})}>Contar</Button>
+            <Button disabled={offline} onClick={()=>open({action:"movement",item})}>Movimentar</Button>
+            <Button disabled={offline} onClick={()=>open({action:"count",item})}>Contar</Button>
             <details className="open:w-full [&_button]:mb-2 [&_button]:w-full"><summary className={more}>Mais</summary>
-              <Button disabled={stale} onClick={()=>open({action:"configure",item})}>Custo e mínimo</Button>
-              {item.recipe && <Button disabled={stale} onClick={()=>open({action:"produce",item})}>Produzir</Button>}
-              <Button disabled={stale || !canBuy} onClick={()=>open({action:"purchase",item})}>Comprar</Button>
+              <Button disabled={offline} onClick={()=>open({action:"configure",item})}>Custo e mínimo</Button>
+              {item.recipe && <Button disabled={offline} onClick={()=>open({action:"produce",item})}>Produzir</Button>}
+              <Button disabled={offline || !canBuy} onClick={()=>open({action:"purchase",item})}>Comprar</Button>
               <Button onClick={()=>{go("Movimentos");setFilter(String(item.id))}}>Ver histórico</Button>
             </details>
           </div>
         </article>
       })}
     </>}
-    {tab==="Produção" && <StockProduction data={data} stale={stale} open={open}/>}
-    {tab==="Comprar em breve" && <BuySoon version={data.version} stale={stale} canBuy={canBuy} items={items}
+    {tab==="Produção" && <StockProduction data={data} offline={offline} open={open}/>}
+    {tab==="Comprar em breve" && <BuySoon version={data.version} canBuy={canBuy} items={items}
       buy={(item,quantity)=>open({action:"purchase",item,quantity})} count={item=>open({action:"count",item})} produce={(item,batches)=>open({action:"produce",item,batches})}/>}
     {tab==="Fornecedores" && <>
       <SearchField className="max-w-[480px]" label="Buscar fornecedor" value={query} update={setQuery}/>
       {!vendors.length && <p>Nenhum fornecedor encontrado.</p>}
       {vendors.map(s=><article key={s.id} className={row}>
         <Typography variant="h2" className={title}>{s.name}{!s.active && " · Inativo"}</Typography><p>{s.contact}</p>
-        <Button disabled={stale} onClick={()=>open({action:"supplier",supplier:s})}>Editar fornecedor</Button>
+        <Button disabled={offline} onClick={()=>open({action:"supplier",supplier:s})}>Editar fornecedor</Button>
       </article>)}
     </>}
     {tab==="Compras" && <>
@@ -154,8 +155,8 @@ export default function StockBoard({menu,start="Saldos",leave}:{menu:Menu; start
           <div><strong>{qty(p.received)} de {qty(p.quantity)} {item?.unit} · {money(p.total)}</strong>
             <p>{p.received===p.quantity?"Recebida":p.closed?"Saldo cancelado":"Faltam "+qty(p.quantity-p.received)}</p></div>
           {!p.closed && <div className={actions}>
-            <Button variant="contained" color="primary" disabled={stale} onClick={()=>open({action:"receipt",purchase:p})}>Receber compra</Button>
-            <details className="open:w-full [&_button]:mb-2 [&_button]:w-full"><summary className={more}>Mais</summary><Button color="error" disabled={stale}
+            <Button variant="contained" color="primary" disabled={offline} onClick={()=>open({action:"receipt",purchase:p})}>Receber compra</Button>
+            <details className="open:w-full [&_button]:mb-2 [&_button]:w-full"><summary className={more}>Mais</summary><Button color="error" disabled={offline}
               onClick={()=>open({action:"closePurchase",purchase:p})}>Cancelar saldo</Button></details>
           </div>}
         </article>

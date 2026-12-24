@@ -70,6 +70,10 @@ export async function productionBoard(): Promise<ProductionBoard> {
   }
 }
 
+/** Whether the recipe is still the one a person saw. Null means none. */
+export const sameRecipe = (item: Ingredient & { recipe: { ingredientId: number; quantity: Prisma.Decimal }[] }, seen: Recipe | null) => seen === null ? item.recipeYield === null
+  : !!item.recipeYield?.eq(seen.yield) && item.recipe.length === seen.parts.length && item.recipe.every(p => seen.parts.some(q => q.id === p.ingredientId && p.quantity.eq(q.quantity)))
+
 type Batch = { requestId: string; id: number; batches: string; quantity: string; recipe: Recipe }
 /**
  * Record a batch once, however often the request arrives. Orders move the stock all the time, so this checks the recipe
@@ -80,9 +84,7 @@ export function recordProduction({ requestId, ...batch }: Batch, who: Who) {
     if (await repeated(tx, requestId, who, batch)) return
     await lockStock(tx)
     const item = await tx.ingredient.findUnique({ where: { id: batch.id }, include: { recipe: true } })
-    const same = item?.recipeYield?.eq(batch.recipe.yield) && item.recipe.length === batch.recipe.parts.length
-      && item.recipe.every(p => batch.recipe.parts.some(q => q.id === p.ingredientId && p.quantity.eq(q.quantity)))
-    check(same, "A receita mudou. Volte e confira as quantidades.")
+    check(item && sameRecipe(item, batch.recipe), "A receita mudou. Volte e confira as quantidades.")
     const amount = (value: string) => new Prisma.Decimal(value.replace(",", "."))
     await produce(tx, who, batch.id, amount(batch.batches), amount(batch.quantity))
     await bumpStock(tx)

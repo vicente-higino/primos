@@ -1,9 +1,10 @@
 import { Prisma } from "../generated/prisma/client.ts"
-import { ingredientKey, units, type Inventory, type MovementKind, type Unit } from "../src/stock.ts"
+import { ingredientKey, units, type Inventory, type MovementKind, type Recipe, type Unit } from "../src/stock.ts"
 import { db } from "./db.ts"
+import { repeated } from "./once.ts"
 import { systemOperator, today } from "./financial/common.ts"
 import { closeLine, receiveGoods } from "./financial/purchasing.ts"
-import { setRecipe, undoProduction } from "./production.ts"
+import { sameRecipe, setRecipe, undoProduction } from "./production.ts"
 import { bumpStock, InventoryError, lockStock, move, openingReservations } from "./stock.ts"
 
 export { InventoryError }
@@ -78,12 +79,17 @@ export async function stockReceipt(tx: Prisma.TransactionClient, audit: {actor:s
   return tx.stockMovement.findFirstOrThrow({where:{purchaseId:purchase.id,kind:"receipt"},orderBy:{id:"desc"},select:{id:true}})
 }
 
-export function changeInventory(body: Record<string,unknown>, audit: {actor:string; deviceId:string}) {
+/**
+ * One change by whoever manages the stock. Orders move balances all the time, so each action checks only what the person
+ * had to see to decide: `expected` for a count, a cost or a recipe, `seen` for the version of a purchase or supplier.
+ * The request ID keeps a form sent twice from being recorded twice.
+ */
+export function changeInventory({requestId,...body}: Record<string,unknown>, audit: {actor:string; deviceId:string}) {
   return db.$transaction(async tx => {
+    if (await repeated(tx,requestId,audit,body)) return
     await lockStock(tx)
     const { action } = body
-    const state = await tx.serviceState.findUniqueOrThrow({where:{id:1}})
-    check(body.version === state.stockVersion, "O estoque mudou. Reabra a operação e confira os saldos.")
+    const same = (version: number) => body.seen === undefined || body.seen === version
     await bumpStock(tx)
     if (action === "supplier") {
       const name = text(body.name,100)
@@ -91,7 +97,11 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
       check(typeof body.active === "boolean","Disponibilidade inválida.")
       const data = { name, contact, active:body.active }
       if (body.id === undefined) await tx.supplier.create({data})
-      else await tx.supplier.update({where:{id:id(body.id)},data:{...data,version:{increment:1}}})
+      else {
+        const row = await tx.supplier.findUnique({where:{id:id(body.id)}})
+        check(row && same(row.version),"Este fornecedor mudou. Volte e confira.")
+        await tx.supplier.update({where:{id:row.id},data:{...data,version:{increment:1}}})
+      }
       await tx.managementEvent.create({data:{...audit,action:"Fornecedor",target:name,detail:data.active ? "Ativo" : "Inativo"}})
       return
     }
@@ -136,6 +146,7 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
     if (action === "receipt" || action === "closePurchase") {
       const purchase = await tx.purchase.findUnique({where:{id:id(body.id)},include:{orderLine:{select:{id:true,orderId:true}}}})
       check(purchase && !purchase.closed,"Compra encerrada ou inexistente.")
+      check(same(purchase.version),"Esta compra mudou. Volte e confira o que falta.")
       if (action === "closePurchase") {
         await tx.purchase.update({where:{id:purchase.id},data:{closed:true,version:{increment:1}}})
         if (purchase.orderLine) await closeLine(tx,purchase.orderLine)
@@ -151,7 +162,11 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
       return
     }
     if (action === "recipe") {
-      const parts = body.parts as {id:number; quantity:string}[]
+      const parts = body.parts as {id:number; quantity:string}[], expected = body.expected as Recipe | null | undefined
+      if (expected !== undefined) {
+        const row = await tx.ingredient.findUnique({where:{id:id(body.id)},include:{recipe:true}})
+        check(row && sameRecipe(row,expected),"A receita mudou. Volte e confira as quantidades.")
+      }
       await setRecipe(tx,audit,id(body.id),body.yield === null ? null : decimal(body.yield),parts.map(p => ({id:id(p.id),quantity:decimal(p.quantity)})))
       return
     }
@@ -159,6 +174,8 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
     const item = await tx.ingredient.findUnique({where:{id:id(body.id)}})
     check(item?.tracked,"Ingrediente não encontrado.")
     if (action === "configure") {
+      const expected = body.expected as {cost:number; minimum:number} | undefined
+      check(!expected || (item.unitCost.eq(expected.cost) && item.minimum.eq(expected.minimum)),"O custo ou o mínimo mudou. Volte e confira.")
       await move(tx,audit,item,{kind:action,cost:decimal(body.cost,6),minimum:decimal(body.minimum),reason:text(body.reason)})
       return
     }
@@ -175,8 +192,11 @@ export function changeInventory(body: Record<string,unknown>, audit: {actor:stri
     }
     check(action === "count" || action === "waste" || action === "spoilage" || action === "add" || action === "remove",
       "Operação inválida.")
+    // Orders finished or goods received since the person looked change what the difference means.
+    check(action !== "count" || body.expected === undefined || item.onHand.eq(body.expected as number),
+      "O saldo de "+item.name+" mudou. Confira a contagem.")
     const delta = action === "count" ? quantity.minus(item.onHand) : action === "add" ? quantity : quantity.negated()
     check(action === "count" || action === "add" || quantity.lte(item.onHand),"Quantidade maior que o saldo físico.")
-    await move(tx,audit,item,{kind:action,delta,reason:text(body.reason)})
+    await move(tx,audit,item,{kind:action,delta,reason:text(body.reason,160,action === "count")})
   },{timeout:15000})
 }

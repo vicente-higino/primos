@@ -47,7 +47,7 @@ test("catalog IDs, one-time upgrade of per-size toppings and stock across the up
 
     // Recreate a menu published before the catalog.
     await db.menuRevision.create({ data: { version: 2, items: seeded.items.map(legacy) } })
-    const command = async (body: Record<string, unknown>) => changeInventory({ version: (await inventory()).version, ...body }, audit)
+    const command = async (body: Record<string, unknown>) => changeInventory(body, audit)
     await command({ action: "opening", name: "Calabresa · ½ Gigante 45cm", unit: "porção", quantity: "10", minimum: "0", cost: "1" })
     const old = await saveOrder(await pizza("Calabresa"), audit, false)
     const row = async (name: string) => (await inventory()).items.find(i => i.name === name)!
