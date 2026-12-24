@@ -16,8 +16,8 @@ export async function count(kind: EventKind, key = "", link = "", now = Date.now
 }
 
 const number = (value: unknown) => Number(value ?? 0)
-/** By card and never paid: the restaurant never heard of it. */
-export const neverPaid = Prisma.sql`(o.state = 'paying' OR (o.state IN ('expired', 'canceled') AND o."orderId" IS NULL AND coalesce((o.details->'method'->>'card')::boolean, false) AND o."totalCents" > 0 AND NOT EXISTS (SELECT FROM "PixCharge" h WHERE h."onlineId" = o.id AND h.state = 'confirmed')))`
+/** Through the provider and never paid: the restaurant never heard of it. */
+export const neverPaid = Prisma.sql`(o.state = 'paying' OR (o.state IN ('expired', 'canceled') AND o."orderId" IS NULL AND coalesce((o.details->'method'->>'first')::boolean, false) AND o."totalCents" > 0 AND NOT EXISTS (SELECT FROM "PixCharge" h WHERE h."onlineId" = o.id AND h.state = 'confirmed')))`
 /** Requests are what customers sent. Sales are accepted orders, not canceled, already paid in the Caixa. */
 export async function indicators(from: string, to: string) {
   const start = new Date(midnight(from)), end = new Date(midnight(plusDays(to, 1))), days = { gte: new Date(from), lte: new Date(to) }

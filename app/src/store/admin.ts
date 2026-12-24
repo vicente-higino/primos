@@ -6,8 +6,8 @@ import type { Details } from "./model.ts"
 export type StoreDoor = { on: boolean; local: string | null; origin: string | null; problem: string; built: boolean; /** Kept by the installed Primos. Off everywhere else. */ tunnel: TunnelStatus }
 export type OnlineRow = {
   id: string; code: string; state: "submitted" | "accepted" | "rejected" | "expired" | "canceled"; details: Details
-  /** Paid by card before it got here, and whether that money went back. */
-  card: "paid" | "returning" | "returned" | null
+  /** Paid through the provider before it got here, and whether that money went back. */
+  ahead: "paid" | "returning" | "returned" | null
   slot: string | null; promisedAt: string; deadline: string; createdAt: string; decidedAt: string | null; decidedBy: string | null
   issue: string | null; reason: string | null; message: string | null; note: string | null; cancelAsked: boolean
   /** Choices of each line as short texts, by line id. */
@@ -18,7 +18,7 @@ export type OnlineRow = {
   without: boolean
   /** The phone matches a customer profile. Not proof of who is ordering. */
   known: { id: number; name: string } | null; linked: boolean
-  order: { id: string; number: string; status: string; canceled: boolean; heldUntil: string | null; revision: number; pix: { payBy: string; saidAt: string | null; /** The provider confirms it by itself. */ automatic: boolean } | null } | null
+  order: { id: string; number: string; status: string; canceled: boolean; heldUntil: string | null; revision: number; pix: { payBy: string; saidAt: string | null } | null } | null
   events: { action: string; detail: string; actor: string; at: string }[]
 }
 /** Online money to give back, or a refund that did not go through. `send`: it can go through the provider from here. */

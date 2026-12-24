@@ -48,8 +48,8 @@ export type Place = {
   point: { lat: number; lng: number } | null
 }
 export type CartLine = { id: string; productId: string; quantity: number; changes: Choices; notes: string }
-/** `prepay`: paid now, before the kitchen starts, by a Pix code or, with `card`, on the provider's page. */
-export type StoreMethod = { id: string; name: string; cash: boolean; prepay?: boolean; card?: boolean }
+/** `prepay`: paid before the kitchen starts, by a Pix code or, with `card`, on the provider's page. `first`: through the provider, before the restaurant sees the order. */
+export type StoreMethod = { id: string; name: string; cash: boolean; prepay?: boolean; first?: boolean; card?: boolean }
 export type CheckInput = {
   kind: OrderKind; lines: CartLine[]; codes: string[]; rewards: { offerId: number; grantId?: number }[]; cashback: number
   point: { lat: number; lng: number } | null; method: string | null; /** Paid before preparation, by Pix or card. */ prepay?: boolean; slot: string | null; visit?: string
@@ -87,7 +87,7 @@ export type SubmitInput = CheckInput & {
 
 export type Step = "sent" | "confirmed" | "paid" | "scheduled" | "preparing" | "ready" | "dispatched" | "done"
 export type Track = {
-  code: string; kind: OrderKind; state: /** By card, not paid yet. */ "paying" | "submitted" | "accepted" | "rejected" | "expired" | "canceled" | "failed" | "returned"
+  code: string; kind: OrderKind; state: /** Not paid yet, and unknown to the restaurant. */ "paying" | "submitted" | "accepted" | "rejected" | "expired" | "canceled" | "failed" | "returned"
   steps: { key: Step; label: string; at: string | null; done: boolean }[]
   /** What the customer reads first. */
   title: string; detail: string

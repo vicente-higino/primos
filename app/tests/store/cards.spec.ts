@@ -10,7 +10,7 @@ test("pays by card first, and staff see it paid, accept one and refuse another",
   const publish = async () => api.post("online/store/publish", { draftVersion: (await api.get("online/store")).draftVersion, note: "" })
   try {
     await api.post("settings", { values: { MERCADO_PAGO_TOKEN: "APP_USR-ficticio-0000000000000000", MERCADO_PAGO_EMAIL: "pix@exemplo.test" } })
-    await expect.poll(async () => (await api.get("online/store")).cardsReady, { timeout: 15_000 }).toBe(true)
+    expect((await api.get("online/store")).cardsReady).toBe(true)
     await signIn(till); await till.goto(staff + "/#/gestao"); await openSection(till, "Loja online", tap2); await tap2(till.getByRole("button", { name: "Cartão agora", exact: true }))
     await till.getByLabel("Receber cartão antes do preparo").check(); await tap2(till.getByRole("button", { name: "Até 3×" })); await till.screenshot({ path: shot("settings"), fullPage: true })
     await tap2(till.getByRole("button", { name: "Salvar no rascunho" })); await expect(till.getByText(/Salvo no rascunho/)).toBeVisible(); await publish()
@@ -30,7 +30,7 @@ test("pays by card first, and staff see it paid, accept one and refuse another",
     await tap2(first.getByRole("button", { name: "Aceitar pedido" })); await expect(page.getByRole("heading", { name: "Pedido confirmado" })).toBeVisible({ timeout: 10_000 })
 
     await addBurger(page); await page.goto("/finalizar"); await tap(page.getByRole("radio", { name: /Retirada/ }).first()); await page.getByLabel("Nome", { exact: true }).fill("Rita Recusada"); await page.getByLabel("Telefone com DDD").fill(small ? "21944445555" : "21944446666")
-    await tap(page.getByRole("radio", { name: /^Cartão agora/ })); await tap(page.getByRole("button", { name: "Pagar com cartão" })); await tap(page.getByRole("link", { name: "Aprovar" })); await page.goto("/pedido?volta=1"); await expect(page.getByRole("heading", { name: "Aguardando o restaurante" })).toBeVisible({ timeout: 10_000 })
+    await tap(page.getByRole("radio", { name: /^Cartão agora/ })); await tap(page.getByRole("button", { name: "Pagar com cartão" })); await tap(page.getByRole("link", { name: "Aprovar" })); await expect(page.getByRole("heading", { name: "Feito" })).toBeVisible(); await page.goto("/pedido?volta=1"); await expect(page.getByRole("heading", { name: "Aguardando o restaurante" })).toBeVisible({ timeout: 10_000 })
     await tap2((await card("Rita Recusada")).getByRole("button", { name: "Recusar" })); const dialog = till.getByRole("dialog"); await tap2(dialog.getByRole("button", { name: "Cozinha cheia" }).or(dialog.getByRole("group", { name: "Motivo" }).getByRole("button")).first()); await till.screenshot({ path: shot("refuse") })
     await tap2(dialog.getByRole("button", { name: /^Recusar e devolver R\$/ })); await expect(page.getByRole("heading", { name: "Pedido recusado" })).toBeVisible({ timeout: 10_000 }); await expect(page.getByText(/devolvido ao seu cartão/)).toBeVisible({ timeout: 15_000 }); await page.screenshot({ path: shot("returned"), fullPage: true })
   } finally {

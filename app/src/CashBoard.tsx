@@ -225,12 +225,11 @@ const clockTime = (at: string) => new Date(at).toLocaleTimeString("pt-BR", { hou
 function PixCheck({ order, changed }: { order: RestaurantOrder; changed: (message: string) => void }) {
   const { clock } = useLive(), call = useStoreCall(), pix = order.pix!, place = order.delivery ? "entrega" : "retirada"
   return <section aria-label="Conferir o Pix" className="grid gap-1 border-0 border-s-4 border-solid border-warning bg-amber-50 p-3.5">
-    <b>{pix.automatic ? "Aguardando o Mercado Pago · " : "Procure no banco um Pix de "}{money(amountDue(order))}</b>
+    <b>Procure no banco um Pix de {money(amountDue(order))}</b>
     <div className={ledgerLine}><span>Código do pedido</span><b>{pix.code}</b></div>
     <div className={ledgerLine}><span>Cliente</span><b>{order.customer}</b></div>
     <div className={ledgerLine}><span>{pix.saidAt ? "Avisou que pagou" : Date.parse(pix.payBy) > clock ? "Pode pagar até" : "Prazo terminou"}</span><b>{clockTime(pix.saidAt ?? pix.payBy)}</b></div>
-    <p>{pix.automatic ? "A cozinha começa sozinha quando o pagamento for confirmado." : "A cozinha começa quando você registrar."}</p>
-    {pix.automatic && <Button type="button" className="mt-2 justify-self-start" disabled={call.blocked} onClick={() => void call.send("pix-check", { orderId: order.id })}>{call.busy ? "Conferindo…" : "Conferir agora"}</Button>}
+    <p>A cozinha começa quando você registrar.</p>
     {!order.receipt && <Button type="button" className="mt-2 justify-self-start" disabled={call.blocked} onClick={() => void call.send("charge-later", { orderId: order.id, revision: order.revision ?? 0 }, () => changed(`#${order.number} vai pagar na ${place}. A cozinha já recebeu ou recebe no horário marcado.`))}>Não pagou: cobrar na {place}</Button>}
     {call.error && <p role="alert" className="text-danger">{call.error}</p>}
   </section>

@@ -1,4 +1,4 @@
-import { openCard, paidCard, recordCard, returnUnaccepted } from "./charges.ts"
+import { openCharge, paidAhead, recordAhead, returnUnaccepted } from "./charges.ts"
 import { randomInt, randomUUID } from "node:crypto"
 import { Prisma, type OnlineOrder, type StoreState } from "../../generated/prisma/client.ts"
 import { quote, type Area, type DeliveryPlan } from "../../src/areas.ts"
@@ -205,9 +205,9 @@ export async function submit(input: SubmitInput, who: Visitor, now = Date.now())
     check(tenderedCents === null || (tenderedCents >= result.totalCents && tenderedCents <= result.totalCents + 100_000), "O troco precisa ser para um valor maior que o total.")
     const phone = phoneKey(input.phone)
     check(kind === "table" || await tx.onlineOrder.count({ where: { state: "submitted", details: { path: ["phone"], equals: phone } } }) < 3, "Você já tem pedidos esperando resposta. Aguarde o restaurante.", "waiting")
-    check(!method?.card || await tx.onlineOrder.count({ where: { state: "paying", payBy: { gt: new Date(now) }, details: { path: ["phone"], equals: phone } } }) < 3, "Você já tem pagamentos com cartão abertos. Termine ou cancele um deles.", "waiting")
+    check(!method?.first || await tx.onlineOrder.count({ where: { state: "paying", payBy: { gt: new Date(now) }, details: { path: ["phone"], equals: phone } } }) < 3, "Você já tem pagamentos abertos. Termine ou cancele um deles.", "waiting")
     // Nobody has paid these yet, and each one holds its ingredients.
-    check(!method?.prepay || method.card || await tx.onlineOrder.count({ where: { order: { awaitingPix: true, canceledAt: null }, details: { path: ["phone"], equals: phone } } }) < 2, "Você já tem pedidos esperando pagamento. Pague ou cancele antes de fazer outro.", "waiting")
+    check(!method?.prepay || method.first || await tx.onlineOrder.count({ where: { order: { awaitingPix: true, canceledAt: null }, details: { path: ["phone"], equals: phone } } }) < 2, "Você já tem pedidos esperando pagamento. Pague ou cancele antes de fazer outro.", "waiting")
     if (!input.again && kind !== "table" && await tx.onlineOrder.count({ where: { state: { in: ["submitted", "accepted"] }, createdAt: { gte: new Date(now - 15 * minute) }, totalCents: result.totalCents, details: { path: ["phone"], equals: phone } } }))
       throw new StoreError("Você enviou um pedido igual há poucos minutos.", "duplicate")
     const slot = input.slot ? Date.parse(input.slot) : null, { travel, prep } = work
@@ -216,12 +216,12 @@ export async function submit(input: SubmitInput, who: Visitor, now = Date.now())
       itemsCents: result.itemsCents, discountCents: result.discountCents, feeCents: result.feeCents, feeDiscountCents: result.feeDiscountCents, cashbackCents: result.cashbackCents, totalCents: result.totalCents, offers: result.offers,
       asked: { codes: input.codes, rewards: who.customerId === null ? [] : input.rewards, cashback: who.customerId === null ? 0 : input.cashback }, prep, travel, table: work.table }
     const code = newCode(), link = input.link && await tx.storeLink.count({ where: { code: input.link, archivedAt: null } }) ? input.link : ""
-    // By card, the restaurant hears of it only when it is paid.
-    const payBy = method?.card && result.totalCents > 0 ? new Date(now + config.card.minutes * minute) : null
+    // Through the provider, the restaurant hears of it only when it is paid.
+    const payBy = method?.first && result.totalCents > 0 ? new Date(now + config[method.card ? "card" : "pix"].minutes * minute) : null
     const made = await tx.onlineOrder.create({ data: { ...(payBy ? { state: "paying" as const, payBy } : {}), id: input.id, tokenHash, digest: content, code, orderType: kindType[kind], details: details as unknown as Prisma.InputJsonValue, totalCents: result.totalCents,
       menuVersion: result.menuVersion, storeVersion: result.storeVersion, areaVersion: work.plan.version, slot: slot === null ? null : new Date(slot), promisedAt: new Date(slot ?? now + (prep + travel) * minute), deadline: payBy ?? answerBy(config, slot, prep + travel, now),
       accountId: who.accountId, visitId: kind === "table" ? input.visit : null, link, createdAt: new Date(now), events: { create: { action: "Enviado", actor: customerActor } } } })
-    if (payBy) await openCard(tx, { ...made, payBy }, now)
+    if (payBy) await openCharge(tx, { ...made, payBy }, !!method?.card, now)
     return { state: made.state, code, repeated: false }
   }, { timeout: 20_000, maxWait: 15_000 }))
 }
@@ -231,7 +231,12 @@ function answerBy({ acceptance }: StoreConfig, slot: number | null, work: number
   const start = slot === null ? now : slot - work * minute
   return new Date(now + (slot === null ? acceptance.minutes * minute : Math.max(acceptance.minutes * minute, Math.min(start - now, 12 * 60 * minute))))
 }
-/** Its card was approved: from here it is a request like any other, already paid. Call with it locked. */
+/** Its Pix goes on to the restaurant's own key, after acceptance. Call with it locked. */
+export async function withoutProvider(tx: Tx, row: OnlineOrder) {
+  const { first: _, ...method } = detailsOf(row).method!
+  await tx.onlineOrder.update({ where: { id: row.id }, data: { payBy: null, details: { ...detailsOf(row), method } as unknown as Prisma.InputJsonValue } })
+}
+/** Paid, or on its way without the provider: from here it is a request like any other. Call with it locked. */
 export async function toRestaurant(tx: Tx, row: OnlineOrder, now: number) {
   const { prep, travel } = detailsOf(row), config = (await publishedConfig(await readState(tx), tx))?.config ?? defaultConfig
   await tx.onlineOrder.update({ where: { id: row.id }, data: { state: "submitted", deadline: answerBy(config, row.slot && +row.slot, prep + travel, now), ...(row.slot ? {} : { promisedAt: new Date(now + (prep + travel) * minute) }) } })
@@ -283,9 +288,9 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
     // For now: the time starts when the restaurant says yes, as the customer is told while waiting.
     const slot = row.slot && +row.slot, travel = d.travel * minute, arrivalAt = (slot ?? now + (d.prep + d.travel) * minute) + delay, readyAt = arrivalAt - travel, start = readyAt - d.prep * minute
     // Nothing to pay means nothing to wait for. Otherwise the kitchen waits for the money, booked or not.
-    const ahead = !!d.method?.prepay && d.totalCents > 0, byCard = ahead && !!d.method?.card, card = byCard ? await paidCard(tx, id) : null
-    check(!byCard || card, "O pagamento com cartão não está mais disponível. Atualize a lista.")
-    const prepay = ahead && !byCard, payBy = prepay ? new Date(now + ((await publishedConfig(await readState(tx), tx))?.config.pix.minutes ?? 15) * minute) : null
+    const ahead = !!d.method?.prepay && d.totalCents > 0, first = ahead && !!d.method?.first, received = first ? await paidAhead(tx, id) : null
+    check(!first || received, "O pagamento não está mais disponível. Atualize a lista.")
+    const prepay = ahead && !first, payBy = prepay ? new Date(now + ((await publishedConfig(await readState(tx), tx))?.config.pix.minutes ?? 15) * minute) : null
     const heldUntil = slot && start > now + minute ? new Date(start) : payBy
     const profile = row.account?.customerId ? await tx.customer.findUnique({ where: { id: (await rootOf(tx, row.account.customerId))! }, select: { id: true, name: true, version: true, mergedIntoId: true, anonymizedAt: true } }) : null
     const known = profile && profile.mergedIntoId === null && !profile.anonymizedAt ? profile : null
@@ -301,7 +306,7 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
       lines: d.lines.map(l => ({ id: randomUUID(), productId: l.productId, name: l.name, quantity: l.quantity, changes: l.changes, ...(l.notes ? { notes: l.notes } : {}), stations: [] })) }
     const order = await createOrder(tx, sale, who, false, undefined, undefined, null, { menu, plan, at: +row.createdAt, readyAt: new Date(readyAt), arrival: delivery ? new Date(arrivalAt) : null, heldUntil, awaitingPix: prepay, contactPhone: delivery ? undefined : d.phone || undefined })
     check(Math.round(order.total * 100) === d.totalCents, "O total mudou. Recuse e peça para o cliente enviar de novo.")
-    if (card) await recordCard(tx, order, card, method!)
+    if (received) await recordAhead(tx, order, received, method!)
     await tx.onlineOrder.update({ where: { id }, data: { state: "accepted", orderId: order.id, issue: null, payBy, promisedAt: new Date(arrivalAt), decidedAt: new Date(now), decidedBy: who.actor } })
     await event(tx, id, who, "Aceito", ["#" + order.number, input.delay && `+${input.delay} min`, input.agreed && short.length && "Combinado com o cliente: " + said].filter(Boolean).join(" · "))
     return { orderId: order.id, number: order.number, held: !!heldUntil }
@@ -367,7 +372,7 @@ export async function cancelByCustomer(id: string) {
 export async function expireDue(now = new Date()) {
   const due = await db.onlineOrder.findMany({ where: { state: "submitted", deadline: { lte: now } }, select: { id: true } })
   let changed = false
-  // Cards nobody finished paying. One the provider still examines gets an hour more, and its money goes back if it comes later.
+  // What nobody finished paying. A card the provider still examines gets an hour more, and its money goes back if it comes later.
   for (const row of await db.onlineOrder.findMany({ where: { state: "paying", payBy: { lte: new Date(+now - 2 * minute) } }, select: { id: true } })) changed = await db.$transaction(async tx => {
     const locked = await lockRow(tx, row.id)
     if (locked.state !== "paying" || (+locked.payBy! + 60 * minute > +now && await tx.pixCharge.count({ where: { onlineId: row.id, review: true } }))) return false

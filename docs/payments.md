@@ -95,7 +95,7 @@ Staff without **Operar todos os caixas** never receive the expected cash or cash
 
 **Pix agora** shows a code made on this computer for the restaurant's own key, with the order's code as its identifier. The kitchen waits until the Caixa finds the money in the bank and records it, by the same screen and checks as any payment. The delivery goes out as paid beforehand, so the courier charges nothing. See [Pix agora](online-ordering.md#pix-agora).
 
-With Mercado Pago switched on, its confirmation records the payment instead. That payment has no shift and no operator: it is in the sales, method, fee and Repasses reports, never in a drawer or a shift statement. In reports by shift it is **Pago pela internet, sem turno**. To keep its fee and account apart from the Pix at the counter, create a method such as "Pix online" with its own fee and account, and choose it in **Pix agora → Registrar no Caixa como**.
+With Mercado Pago switched on, the customer pays while ordering and accepting the order records the payment. That payment has no shift and no operator: it is in the sales, method, fee and Repasses reports, never in a drawer or a shift statement. In reports by shift it is **Pago pela internet, sem turno**. To keep its fee and account apart from the Pix at the counter, create a method such as "Pix online" with its own fee and account, and choose it in **Pix agora → Registrar no Caixa como**.
 
 ## Discounts and cashback
 

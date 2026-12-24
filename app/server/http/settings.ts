@@ -2,6 +2,7 @@ import { z } from "zod"
 import { settingField, settingNames, type SettingsView } from "../../src/settings.ts"
 import { ordersChanged } from "../live.ts"
 import { syncTunnel, tunnelStatus } from "../tunnel.ts"
+import { syncProvider } from "../store/charges.ts"
 import { syncStoreDoor } from "../store/door.ts"
 import { storeTunnelStatus, syncStoreTunnel } from "../store/tunnel.ts"
 import { networkStatus, refreshWays, syncNetwork } from "../network.ts"
@@ -60,6 +61,7 @@ export function registerSettings(app: Api, demo: boolean) {
     if ("COURIER_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncTunnel()
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values) await syncStoreDoor()
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncStoreTunnel()
+    if (Object.keys(values).some(name => name.startsWith("MERCADO_PAGO"))) await syncProvider()
     ordersChanged()
     return c.json(await view(c))
   })

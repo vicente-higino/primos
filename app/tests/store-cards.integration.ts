@@ -50,7 +50,7 @@ test("cards paid before the restaurant sees the order", { skip: !isolated, timeo
     const back = () => s.guest.send<Track>("POST", "track/back", {}, token(input)); assert.equal((await back()).data.state, "paying", "coming back is not paying")
 
     bank.pay(charge.id); const arrived = (await back()).data; assert.equal(arrived.state, "submitted"); assert.ok(arrived.paid); assert.match(arrived.detail, /volta para o seu cartão/)
-    const row = await seen(input.id); assert.equal(row?.card, "paid"); assert.ok(Date.parse(row!.deadline) > Date.now() + 9 * minute); assert.equal((await online(input.id)).order, null)
+    const row = await seen(input.id); assert.equal(row?.ahead, "paid"); assert.ok(Date.parse(row!.deadline) > Date.now() + 9 * minute); assert.equal((await online(input.id)).order, null)
     const { data } = await s.accept(input.id); assert.ok(await cooking(input.id), "the kitchen starts on acceptance")
     const { order, charges } = await online(input.id); assert.equal(order!.id, data.orderId); assert.equal(order!.awaitingPix, false); assert.equal(order!.payments.length, 1); assert.equal(order!.payments[0].method, "credit"); assert.equal(order!.payments[0].shiftId, null); assert.equal(charges[0].paymentId, order!.payments[0].id)
     assert.equal((await db.delivery.findUniqueOrThrow({ where: { orderId: order!.id } })).collection, "prepaid"); await soon(); assert.deepEqual(refunds(charge.id), []); assert.ok((await s.track(input.token)).paid)
@@ -60,7 +60,7 @@ test("cards paid before the restaurant sees the order", { skip: !isolated, timeo
     // Whoever answers requests needs no permission to refund: not accepting is the decision.
     const clerk = await s.employee("atende", ["online.view", "online.accept", "online.reject"]), { input, charge } = await paid(), body = { id: input.id, reason: "other", message: "Sem entregador", note: "" }
     const both = await Promise.all([call("POST", "online/reject", clerk, body), call("POST", "online/reject", clerk, body)]); assert.deepEqual(both.map(r => r.status).sort(), [200, 409])
-    await Promise.all([soon(), soon()]); assert.deepEqual(refunds(charge.id), [input.expectedCents]); assert.equal((await seen(input.id))?.card, "returned"); assert.deepEqual(await returns(), [])
+    await Promise.all([soon(), soon()]); assert.deepEqual(refunds(charge.id), [input.expectedCents]); assert.equal((await seen(input.id))?.ahead, "returned"); assert.deepEqual(await returns(), [])
     const track = await s.track(input.token); assert.equal(track.state, "rejected"); assert.match(track.detail, /Sem entregador.*devolvido/); assert.equal(track.paid, false)
     // Accepting and refusing at once: one of them wins, and the money follows it.
     const race = await paid(), [yes] = await Promise.all([s.accept(race.input.id), call("POST", "online/reject", boss, { ...body, id: race.input.id })]); await soon()

@@ -50,7 +50,6 @@ const include = {
   stationTasks: { where: { active: true }, select: { station: true, status: true }, orderBy: { stationInfo: { position: "asc" } } },
   benefits: benefitShape,
   online: { select: { code: true, payBy: true, pixSaidAt: true } },
-  charges: { where: { state: { in: ["creating", "waiting"] } }, select: { id: true } },
 } satisfies Prisma.OrderInclude
 
 function isPart(value: Prisma.JsonValue): value is Part {
@@ -95,7 +94,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
     ...(row.chatMessageId != null ? { simulatedChat: true } : {}),
     ...(row.marketplace ? { marketplace: { displayId: row.marketplace.displayId, ...(row.marketplace.state === "canceled" ? { canceled: true } : {}) } } : {}), ...(row.onlinePaid ? { onlinePaid: true } : {}),
     ...(row.heldUntil && !row.canceledAt ? { heldUntil: row.heldUntil.toISOString() } : {}),
-    ...(row.awaitingPix && !row.canceledAt && row.online?.payBy ? { pix: { code: row.online.code, payBy: row.online.payBy.toISOString(), ...(row.online.pixSaidAt ? { saidAt: row.online.pixSaidAt.toISOString() } : {}), ...(row.charges.length ? { automatic: true } : {}) } } : {}),
+    ...(row.awaitingPix && !row.canceledAt && row.online?.payBy ? { pix: { code: row.online.code, payBy: row.online.payBy.toISOString(), ...(row.online.pixSaidAt ? { saidAt: row.online.pixSaidAt.toISOString() } : {}) } } : {}),
     id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined, ...(row.notes ? { notes: row.notes } : {}),
     ...presentBenefits(row),

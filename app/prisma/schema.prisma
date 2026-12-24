@@ -2572,7 +2572,7 @@ model StoreImageFile {
 }
 
 enum OnlineState {
-  /// By card, not paid yet. Staff never see it.
+  /// Being paid through the provider. Staff never see it.
   paying
   submitted
   accepted
@@ -2833,7 +2833,7 @@ model PixCharge {
   id              String         @id
   onlineId        String
   online          OnlineOrder    @relation(fields: [onlineId], references: [id], onDelete: Restrict)
-  /// Null while a card was paid for a request nobody accepted yet.
+  /// Null until the request it pays for is accepted.
   orderId         String?
   order           Order?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
   /// The provider's own numbers for the operation.
