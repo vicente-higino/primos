@@ -119,7 +119,7 @@ async function tasks() {
       list.push({ name: `live ${project} ${i + 1}`, seconds: total(part), lane: "browser", env: { PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" },
         args: playwright("playwright.live.config.ts", project, part.map(suite => `tests/live/${suite.name.slice(5)}.spec.ts`)) })
     const store = prefixed("store:")
-    if (store.length) list.push({ name: "store " + project, seconds: total(store), lane: "browser", env: { PRIMOS_STORE_UNLIMITED: "1", PRIMOS_STORE_TEST_PORT: String(await port(5480, [30_000, 20_000])) },
+    if (store.length) list.push({ name: "store " + project, seconds: total(store), lane: "browser", env: { PRIMOS_STORE_UNLIMITED: "1", PRIMOS_STORE_TEST_PORT: String(await port(5480, [30_000, 20_000, 25_000])) },
       args: playwright("playwright.store.config.ts", project, store.map(suite => `tests/store/${suite.name.slice(6)}.spec.ts`)) })
   }
   for (const { name, seconds } of chosen) {

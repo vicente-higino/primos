@@ -34,6 +34,11 @@ export const settingFields = {
   STORE_MAPS_KEY: { label: "Chave do mapa", pattern: /^[\w-]{20,200}$/, invalid: "Confira a chave: só letras, números, _ e -." },
   // About 9.300 a month, below the 10.000 loads Google gave each month when this was written.
   STORE_MAPS_DAILY_LIMIT: { label: "Limite de mapas por dia", pattern: /^[1-9]\d{0,4}$/, invalid: "Use um número de 1 a 99999.", initial: "300", inputMode: "numeric" },
+  MERCADO_PAGO_PIX: { label: "Pix da loja online", pattern: /^(on|off)$/, invalid: "Escolha uma opção.", initial: "off", choices: [["off", "Conferido no Caixa"], ["on", "Confirmado pelo Mercado Pago"]] },
+  MERCADO_PAGO_TOKEN: { label: "Access token", secret: true, pattern: /^(APP_USR|TEST)-[\w-]{20,300}$/, invalid: "O access token começa com APP_USR-." },
+  // Mercado Pago asks for the payer's e-mail. It gets this one, never the customer's.
+  MERCADO_PAGO_EMAIL: { label: "E-mail do restaurante nas cobranças", pattern: /^(?=.{6,200}$)[\w.+-]{1,64}@([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um e-mail do restaurante, como pix@seudominio.com.br." },
+  MERCADO_PAGO_SECRET: { label: "Assinatura secreta dos avisos", secret: true, pattern: /^[\w-]{16,200}$/, invalid: "Copie a assinatura secreta da tela Webhooks do Mercado Pago." },
   PRIMOS_AI_MODE: { label: "Assistência", pattern: /^(simulated|off)$/, invalid: "Escolha uma opção.", initial: "simulated", choices: [["simulated", "Simulada"], ["off", "Desligada"]] },
   PRIMOS_AI_BUDGET_USD: { label: "Limite mensal estimado (US$)", pattern: /^(?!0+([.,]0+)?$)\d{1,3}([.,]\d{1,2})?$/, invalid: "Use um valor de 0,01 a 999,99.", initial: "10", inputMode: "decimal" },
   ACTION_CONNECT_KEY: { label: "Chave de leitura", secret: true, pattern: /^rk_(test|live)_\S{1,400}$/, invalid: "A chave começa com rk_test_ ou rk_live_." },
@@ -47,8 +52,9 @@ export const settingFields = {
 } as const satisfies Record<string, Field>
 
 export type SettingName = keyof typeof settingFields
-/** These point the owner's domain at one computer, so a restore never takes them from a copy. */
-export const connectionSettings: readonly SettingName[] = ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "STORE_LISTENER", "STORE_DOMAIN"]
+/** These point the owner's domain, or the account that charges and refunds, at one computer, so a restore never takes them from a copy. */
+export const connectionSettings: readonly SettingName[] = ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "STORE_LISTENER", "STORE_DOMAIN",
+  "MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET"]
 export const settingNames = Object.keys(settingFields) as SettingName[]
 export const settingField = (name: SettingName): Field => settingFields[name]
 
@@ -57,6 +63,7 @@ export const settingGroups: { id: string; title: string; demo?: boolean; install
   { id: "network", title: "Telas na rede (HTTPS)", installed: true, fields: ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN"] },
   { id: "couriers", title: "Motoboys fora do restaurante", installed: true, fields: ["COURIER_DOMAIN"] },
   { id: "store", title: "Loja online", fields: ["STORE_LISTENER", "STORE_DOMAIN"] },
+  { id: "mercado-pago", title: "Pix online (Mercado Pago)", fields: ["MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET"] },
   { id: "email", title: "Códigos por e-mail da loja (Resend)", fields: ["RESEND_API_KEY", "STORE_EMAIL_FROM", "STORE_EMAIL_DAILY_LIMIT"] },
   { id: "store-map", title: "Mapa da loja (Google)", fields: ["STORE_MAPS_KEY", "STORE_MAPS_DAILY_LIMIT"] },
   { id: "google", title: "Google Maps (demonstração)", fields: ["GOOGLE_MAPS_API_KEY", "GOOGLE_GEOCODER_DAILY_LIMIT"] },

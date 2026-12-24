@@ -27,6 +27,7 @@ import { follow } from "./follow.ts"
 import { imageFile, picturesOf } from "./images.ts"
 import { allow, visitorOf } from "./limits.ts"
 import { acceptAutomatically, areaAt, cancelByCustomer, checkCart, stranger, submit, type Visitor } from "./orders.ts"
+import { noticed, pixSoon } from "./charges.ts"
 import { count, rate } from "./reports.ts"
 import { googleMapOn, googleMapPage, googleMapScript } from "./map.ts"
 import { liveConfig, StoreError } from "./state.ts"
@@ -42,7 +43,7 @@ import { byToken, pastOrder, pastOrders, project } from "./track.ts"
 export type Site = { origin: string; host: string; secure: boolean }
 type Env = { Bindings: HttpBindings & { site: Site }; Variables: { session: accounts.Session | null } }
 type C = Context<Env>
-const cookie = "primos_loja"
+const cookie = "primos_loja", notices = "/api/store/notices/mercado-pago"
 
 const text = (max: number) => z.string().max(max).regex(/^[^\p{Cc}]*$/u), long = (max: number) => z.string().max(max), id = z.string().regex(/^[\w-]{1,64}$/), secret = z.string().regex(/^[\w-]{43}$/), cents = z.int().min(0).max(10_000_000)
 const changes = z.record(z.string().max(160), z.string().max(80)).refine(c => Object.keys(c).length <= 80)
@@ -87,7 +88,8 @@ export function createStore() {
   app.use("*", async (c, next) => {
     if (!allow(visitorOf(c.env.incoming, c.env.site), "all", 240)) return c.json({ error: "Muitas solicitações. Aguarde um minuto.", code: "slow" }, 429)
     // A page of another site cannot act with the customer's cookie.
-    if (!["GET", "HEAD"].includes(c.req.method) && c.req.header("origin") !== c.env.site.origin) return c.json({ error: "Não encontrado." }, 404)
+    // The payment provider is no browser: its notice brings a signature instead, and nothing else is believed.
+    if (!["GET", "HEAD"].includes(c.req.method) && c.req.path !== notices && c.req.header("origin") !== c.env.site.origin) return c.json({ error: "Não encontrado." }, 404)
     await next()
     if (c.res === RESPONSE_ALREADY_SENT) return
     if (!c.res.headers.has("cache-control")) c.res.headers.set("cache-control", "no-store")
@@ -146,6 +148,12 @@ export function createStore() {
     if (input.codes.length) limited(c, "coupon", 20)
     return c.json(await checkCart(input, await visitor(c)))
   })
+  app.post(notices, async c => {
+    limited(c, "notice", 120)
+    const id = c.req.query("data.id") ?? "", request = c.req.header("x-request-id") ?? "", signature = c.req.header("x-signature") ?? ""
+    if (!/^[\w-]{1,100}$/.test(id) || request.length > 200 || signature.length > 300 || !await noticed({ id, request, signature })) return c.json({ error: "Não encontrado." }, 404)
+    return c.json({ ok: true })
+  })
   app.post("/api/store/orders", async c => {
     limited(c, "submit", 20)
     const input = await read(c, submitInput, "Confira os dados do pedido.")
@@ -156,7 +164,7 @@ export function createStore() {
     if (!sent.repeated) {
       ordersChanged()
       // Sent is already safe. A failure here only leaves the request for a person.
-      if (await acceptAutomatically(input.id).catch(error => { console.error("Store acceptance:", error instanceof Error ? error.name : ""); return false })) ordersChanged()
+      if (await acceptAutomatically(input.id).catch(error => { console.error("Store acceptance:", error instanceof Error ? error.name : ""); return false })) { ordersChanged(); pixSoon() }
     }
     const row = await byToken(input.token)
     return c.json(await project(row!), sent.repeated ? 200 : 201)

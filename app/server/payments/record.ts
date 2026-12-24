@@ -16,9 +16,9 @@ export type MethodChoice = {
 /**
  * Checks a choice against the settings in force now, whatever the screen showed, and holds them until the payment commits.
  * `planned` is for money a courier already collected in the method agreed for the door: it is recorded as it happened,
- * even if the method was turned off meanwhile.
+ * even if the method was turned off meanwhile. `online` is for money a provider confirmed: no machine took part in it.
  */
-export async function chooseMethod(tx: Tx, choice: MethodChoice, { login, sale, planned = false }: { login: string; sale?: Sale; planned?: boolean }) {
+export async function chooseMethod(tx: Tx, choice: MethodChoice, { login, sale, planned = false, online = false }: { login: string; sale?: Sale; planned?: boolean; online?: boolean }) {
   await tx.$queryRaw`SELECT id FROM "PaymentMethod" WHERE id = ${choice.method} FOR SHARE`
   const row = await tx.paymentMethod.findUnique({ where: { id: choice.method } })
   const info = (await paymentConfig(tx)).methods.find(m => m.id === choice.method)
@@ -31,9 +31,9 @@ export async function chooseMethod(tx: Tx, choice: MethodChoice, { login, sale, 
     if (info.roleIds.length && (!staff || !allowedFor(info, staff.role))) throw new PaymentError("Sua função não pode registrar " + row.name + ".")
   }
   if (info.confirm && !choice.confirmed) throw new PaymentError("Confirme que o valor em " + row.name + " foi conferido.")
-  const terminalId = choice.terminalId ?? (info.terminals.length === 1 ? info.terminals[0].id : undefined)
+  const terminalId = online ? undefined : choice.terminalId ?? (info.terminals.length === 1 ? info.terminals[0].id : undefined)
   if (terminalId && !info.terminals.some(t => t.id === terminalId)) throw new PaymentError("Esta maquininha não aceita " + row.name + ". Escolha outra.")
-  if (!terminalId && info.pickTerminal) throw new PaymentError(info.terminals.length ? "Escolha a maquininha." : "Nenhuma maquininha em uso aceita " + row.name + ".")
+  if (!terminalId && info.pickTerminal && !online) throw new PaymentError(info.terminals.length ? "Escolha a maquininha." : "Nenhuma maquininha em uso aceita " + row.name + ".")
   if (terminalId) await tx.$queryRaw`SELECT id FROM "PaymentTerminal" WHERE id = ${terminalId} FOR SHARE`
   const terminal = terminalId ? await tx.paymentTerminal.findUniqueOrThrow({ where: { id: terminalId } }) : null
   const accountId = terminal?.accountId ?? row.accountId
@@ -56,14 +56,15 @@ async function terms(tx: Tx, { row, terminal, account }: ChosenMethod, amount: P
 }
 
 type Target = { orderId: string; customer: number | null } | { repays: number }
-/** The only place that creates payments. Call after locking the shift and then the order. */
+/** The only place that creates payments. Call after locking the shift and then the order. Without a shift and an actor, a provider confirmed it. */
 export async function recordPayment(tx: Tx, target: Target, chosen: ChosenMethod, data: {
-  shiftId: number; amount: Prisma.Decimal; tendered: Prisma.Decimal; actor: string; deviceId: string; paidAt?: Date; replacesId?: number
+  shiftId: number | null; amount: Prisma.Decimal; tendered: Prisma.Decimal; actor: string | null; deviceId: string; paidAt?: Date; replacesId?: number
 }) {
   const { actor, deviceId, amount, paidAt = new Date(), ...rest } = data
-  const by = { actor, deviceId }
+  const by = { actor: actor ?? "", deviceId }
   const credit = chosen.row.category === "customerCredit"
   if ("repays" in target && credit) throw new PaymentError("Escolha como o cliente está pagando a dívida.")
+  if (!actor && (credit || "repays" in target)) throw new PaymentError("Este recebimento precisa de um operador.")
   const payment = await tx.payment.create({ data: { ...rest, ...await terms(tx, chosen, amount, paidAt), amount, paidAt, deviceId, recordedBy: actor,
     ...("repays" in target ? { customerId: target.repays } : { orderId: target.orderId }) } })
   if ("repays" in target) await repayCredit(tx, target.repays, payment.id, amount, by)

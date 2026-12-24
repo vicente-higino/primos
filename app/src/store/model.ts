@@ -99,7 +99,7 @@ export type Track = {
   offers: { name: string; cents: number }[]
   payment: string; paid: boolean
   /** While the restaurant waits for the Pix. The code goes away when the time ends, unless the customer said it was paid. */
-  pix: { code: string | null; cents: number; name: string; payBy: string; said: boolean } | null
+  pix: { code: string | null; cents: number; name: string; payBy: string; said: boolean; /** The provider confirms it without anyone. */ automatic: boolean; /** The code is being made. */ preparing: boolean } | null
   address: string; table: string
   canCancel: boolean; cancelAsked: boolean; canRate: boolean; canRepeat: boolean
 }

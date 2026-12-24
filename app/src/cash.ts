@@ -4,7 +4,7 @@ import type { Category } from "./payments.ts"
 export type Method = string
 
 /** name and terminal are the ones in use when the money was received. */
-type PaymentPart = { id: number; method: Method; name: string; terminal?: string; remaining: number }
+type PaymentPart = { id: number; method: Method; name: string; terminal?: string; remaining: number; /** A provider received it, and gives it back. */ online?: boolean }
 export type OrderReceipt = PaymentPart & { parts?: PaymentPart[] }
 
 /** What the customer still owes: the total without what was received or given away. */
@@ -13,12 +13,12 @@ export function amountDue(order: { total: number; receipt?: OrderReceipt; courte
 }
 
 /** Split a confirmed refund across the original payment methods, newest first. */
-export function refundParts(receipt: OrderReceipt, refund: number) {
+export function refundParts(receipt: OrderReceipt, refund: number): { id: number; method: Method; name: string; amount: number; online?: boolean }[] {
   let left = Math.round(refund * 100)
   return (receipt.parts ?? [receipt]).flatMap(part => {
     const units = Math.min(left, Math.round(part.remaining * 100))
     left -= units
-    return units > 0 ? [{ id: part.id, method: part.method, name: part.name, amount: units / 100 }] : []
+    return units > 0 ? [{ id: part.id, method: part.method, name: part.name, amount: units / 100, ...(part.online ? { online: true } : {}) }] : []
   })
 }
 

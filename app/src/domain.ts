@@ -67,7 +67,7 @@ export interface RestaurantOrder {
   /** Scheduled: the kitchen receives it at this time. */
   heldUntil?: string
   /** Held until the Caixa records its Pix. `saidAt`: the customer says it was paid, which proves nothing. */
-  pix?: { code: string; payBy: string; saidAt?: string }
+  pix?: { code: string; payBy: string; saidAt?: string; /** The provider confirms it by itself. */ automatic?: boolean }
   /** Note for the whole order, shown on every station ticket. */
   notes?: string
   orderType: "Dine in" | "Pickup" | "Delivery"

@@ -6,6 +6,7 @@ import { clearCodes } from "./emailCodes.ts"
 import { forgetOld } from "./personal.ts"
 import { liveConfig, publishDue } from "./state.ts"
 import { startStoreDoor } from "./door.ts"
+import { pixSoon } from "./charges.ts"
 import { expireDue, machine } from "./orders.ts"
 
 /** Sends booked orders to the kitchen when their time comes, also after the computer was off. */
@@ -38,6 +39,8 @@ const step = () => {
   busy = true
   void storeStep().then(changed => { if (changed) ordersChanged() }).catch(error => console.error("Store step:", error instanceof Error ? error.name : "")).finally(() => { busy = false })
 }
-export function startStoreWorker() { timer ??= setInterval(step, 5_000).unref(); step() }
-export function stopStoreWorker() { clearInterval(timer); timer = undefined }
+// Apart from the rest, since a slow provider must not hold a booked order.
+let pix: NodeJS.Timeout | undefined
+export function startStoreWorker() { timer ??= setInterval(step, 5_000).unref(); pix ??= setInterval(pixSoon, 5_000).unref(); step() }
+export function stopStoreWorker() { clearInterval(timer); clearInterval(pix); timer = pix = undefined }
 export const startStore = () => { startStoreWorker(); startStoreDoor() }

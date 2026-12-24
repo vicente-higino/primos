@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { store } from "../store-tools.ts"
 import { folder, ports, sessionFile } from "./ports.ts"
 import { audit } from "../operations.ts"
+import { fakeMercadoPago } from "../fake-mercado-pago.ts"
 import { currentMenu, publish } from "../../server/menu.ts"
 import { saveSettings } from "../../server/settings.ts"
 
@@ -33,6 +34,7 @@ mkdirSync(folder, { recursive: true })
 // Credentials of this disposable database only; the folder is ignored by Git.
 writeFileSync(sessionFile, JSON.stringify({ login: audit.actor, secret: s.secret, burger, pizza, meats, combo, drink, table: { code: table.code, pin: visit.pin }, customerId }))
 await s.close()
+await fakeMercadoPago(ports.bank)
 // Stands in for the e-mail provider. The tests read the last message for an address with GET /?to=
 const mails: { to: string[]; text: string }[] = []
 createServer(async (request, response) => {
@@ -43,7 +45,7 @@ createServer(async (request, response) => {
   if (process.env.PRIMOS_STORE_DEMO === "1") console.log(refused ? "\nRecusado de propósito" : `\nPara ${mail.to[0]} · código ${/\b\d{6}\b/.exec(mail.text)?.[0]}`)
   response.writeHead(refused ? 422 : 200, { "content-type": "application/json" }).end(JSON.stringify(refused ? { name: "invalid_parameter" } : { id: "x" }))
 }).listen(ports.mail, "127.0.0.1")
-const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: "inherit", env: { ...process.env, API_PORT: String(ports.api), API_HOST: "127.0.0.1", PRIMOS_STORE_PORT: String(ports.store), PRIMOS_RESEND_URL: `http://127.0.0.1:${ports.mail}/emails` } })
+const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: "inherit", env: { ...process.env, API_PORT: String(ports.api), API_HOST: "127.0.0.1", PRIMOS_STORE_PORT: String(ports.store), PRIMOS_MERCADO_PAGO_URL: `http://127.0.0.1:${ports.bank}`, PRIMOS_RESEND_URL: `http://127.0.0.1:${ports.mail}/emails` } })
 if (process.env.PRIMOS_STORE_DEMO === "1") console.log(`\nLoja de teste: http://localhost:${ports.store}/conta\nPeça um código com qualquer e-mail inventado. Ele aparece aqui. Ctrl+C encerra e apaga tudo.\n`)
 const stop = () => { api.kill(); process.exit() }
 process.once("SIGINT", stop); process.once("SIGTERM", stop)

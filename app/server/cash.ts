@@ -114,7 +114,7 @@ export async function receiptItems(staff: Employee, paymentId: number, reports =
     select: { orderId: true, shift: { select: { openedBy: true, closedAt: true } } } })
   if (!row?.orderId) return null
   const all = reports || permissions(staff)["cash.allShifts"]
-  if (!all && row.shift.closedAt && row.shift.openedBy !== staff.login) return null
+  if (!all && (!row.shift || (row.shift.closedAt && row.shift.openedBy !== staff.login))) return null
   const order = await orderReceipt(row.orderId)
   return order && { lines: order.lines, demo: row.orderId.startsWith("demo-"), order }
 }

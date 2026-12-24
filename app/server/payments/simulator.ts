@@ -11,7 +11,7 @@ export function simulatedProvider(secret = "segredo-ficticio") {
   const sign = (body: Uint8Array) => createHmac("sha256", secret).update(body).digest("hex")
   const confirm = (row: Charge): Charge => ({ ...row, state: "confirmed", confirmedAt: new Date().toISOString(), reference: "SIM-" + row.id.slice(0, 8) })
   const reach = () => { if (offline) throw new Error("offline") }
-  const provider: PaymentProvider = {
+  const provider: PaymentProvider & Required<Pick<PaymentProvider, "callback" | "deposits">> = {
     kind: "pix", simulated: true,
     async charge(request: ChargeRequest) {
       reach()

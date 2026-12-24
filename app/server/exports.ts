@@ -34,7 +34,7 @@ async function payments(from: string, to: string, fees: boolean) {
   return [["Data", "Pedido", "Forma", "Valor", "Devolvido", "Estornado em", "Motivo do estorno", "Registrado por", "Turno", "Categoria", "Maquininha", "Conta", "Canal", "Operação",
     ...(fees ? ["Taxa", "Taxa devolvida", "Previsão do repasse", "Repasse conciliado em"] : [])],
     ...rows.map(row => [when(row.paidAt), row.order?.number ?? "", row.methodName, Number(row.amount),
-      Math.round(row.refunds.reduce((sum, r) => sum + Number(r.refund), 0) * 100) / 100, when(row.reversedAt), row.reversalReason, row.recordedBy, row.shiftId,
+      Math.round(row.refunds.reduce((sum, r) => sum + Number(r.refund), 0) * 100) / 100, when(row.reversedAt), row.reversalReason, row.recordedBy ?? (row.shiftId ? "" : "Mercado Pago"), row.shiftId ?? "",
       categories[row.category], row.terminalName, row.accountName, row.order ? sourceLabels[row.order.source] : "", row.customer ? "Pagamento de fiado · " + row.customer.name : "Venda",
       ...(fees ? [row.fee === null ? "" : Number(row.fee), Number(row.refunds.reduce((sum, r) => sum + Number(r.feeRefund ?? 0), 0).toFixed(2)),
         day(row.settlesOn), day(row.settlements[0]?.settlement.receivedOn)] : [])])]

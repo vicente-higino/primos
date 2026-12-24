@@ -10,6 +10,7 @@ import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
 import { authorizeDiscount, benefitRequest, discountApproval, withCodes } from "./crm.ts"
 import { approve } from "../approval.ts"
+import { paidOnline, pixSoon } from "../store/charges.ts"
 
 const orderId = z.string().min(1).max(100)
 const timestamp = z.string().refine(value => Number.isFinite(Date.parse(value)))
@@ -146,20 +147,23 @@ export function registerOrders(app: Api, demo: boolean) {
     const body = parse(correction, await readJson(c), "Confira os itens do pedido.")
     // Dedicated Caixa and Delivery terminals may cancel and refund too, by permission or counter approval.
     // Delivery terminals stay limited to delivery orders and cannot touch the cash drawer (below).
-    let approvedBy: string | undefined
+    let approvedBy: string | undefined, mayRefund = access["orders.refund"]
     if (body.action === "edit") {
       if (!access["orders.editOpen"] && !access["orders.editAny"]) forbidden()
     } else {
-      const needed = body.action === "cancel" ? "orders.cancel" : "orders.refund"
-      if (!access[needed]) {
+      // Canceling what was paid by Pix online also sends the money back.
+      const needed = body.action === "refund" ? ["orders.refund" as const] : ["orders.cancel" as const, ...(await paidOnline(body.orderId) ? ["orders.refund" as const] : [])]
+      for (const permission of needed) if (!access[permission]) {
         if (!body.approval) forbidden()
-        approvedBy = await approve(body.approval, needed, actor, deviceId)
+        approvedBy = await approve(body.approval, permission, actor, deviceId)
+        if (permission === "orders.refund") mayRefund = true
       }
     }
     if (terminal === "Delivery" && body.shiftId !== undefined) forbidden()
     // Cancel and refund were authorized above, by permission or approval; edits beyond new unpaid orders need editAny.
     await correctOrder(body, { actor, deviceId }, body.action === "edit" ? access["orders.editAny"] : true,
-      body.action === "edit" ? body.order : undefined, terminal === "Delivery", approvedBy)
+      body.action === "edit" ? body.order : undefined, terminal === "Delivery", approvedBy, mayRefund)
+    pixSoon()
     ordersChanged()
     return c.json({ ok: true })
   })

@@ -5,11 +5,11 @@ import type { PastOrder, Step, Track } from "../../src/store/model.ts"
 import { fullyPaid } from "../receipts.ts"
 import { db } from "../db.ts"
 import { detailsOf } from "./orders.ts"
-import { pixFor } from "./pix.ts"
+import { pixFor } from "./charges.ts"
 import { digest } from "./state.ts"
 
 const include = { visit: { select: { table: { select: { name: true } } } }, feedback: { select: { onlineId: true } }, events: { where: { action: { in: ["Aceito", "Pix recebido", "Pagamento recebido", "Cortesia", "Cobrar na entrega", "Cobrar na retirada"] } }, orderBy: { id: "asc" as const }, select: { action: true, createdAt: true } },
-  order: { select: { id: true, number: true, status: true, canceledAt: true, heldUntil: true, awaitingPix: true, total: true, updatedAt: true, promisedAt: true,
+  order: { select: { id: true, charges: { where: { state: "confirmed" }, select: { refunds: { select: { state: true } } } }, number: true, status: true, canceledAt: true, heldUntil: true, awaitingPix: true, total: true, updatedAt: true, promisedAt: true,
     events: { select: { toStatus: true, fromStatus: true, changedAt: true }, orderBy: { id: "asc" as const } },
     delivery: { select: { state: true, arrival: true, events: { select: { state: true, createdAt: true }, orderBy: { id: "asc" as const } } } } } } } satisfies Prisma.OnlineOrderInclude
 type Row = Prisma.OnlineOrderGetPayload<{ include: typeof include }>
@@ -60,8 +60,10 @@ export async function project(row: Row, now = Date.now()): Promise<Track> {
     ...(kind === "delivery" ? [step("dispatched", "Saiu para entrega", leftAt, left)] : []), step("done", kind === "delivery" ? "Entregue" : kind === "pickup" ? "Retirado" : "Servido", doneAt, done)]
   const expected = !order ? +row.promisedAt : job ? +job.arrival : +order.promisedAt, when = row.slot && !cooking ? whenText(+row.slot, now) : hourText(timeText(expected))
   const [title, detail] = state === "submitted" ? ["Aguardando o restaurante", "Seu pedido chegou ao restaurante e ainda não foi confirmado." + (d.method?.prepay ? " O código do Pix aparece depois da confirmação." : "")]
-    : state === "rejected" || state === "expired" ? [ends[state], row.message ?? "Nada será cobrado."] : state === "canceled" ? [ends.canceled, order ? row.pixSaidAt ? "Se você já pagou, fale com o restaurante sobre a devolução." : "Fale com o restaurante se tiver dúvidas." : ""]
+    : state === "rejected" || state === "expired" ? [ends[state], row.message ?? "Nada será cobrado."] : state === "canceled" ? [ends.canceled, order ? order.charges.length ? order.charges.some(c => c.refunds.length && c.refunds.every(r => r.state === "confirmed")) ? "Seu Pix foi devolvido." : "Fale com o restaurante sobre a devolução do Pix." : row.pixSaidAt ? "Se você já pagou, fale com o restaurante sobre a devolução." : "Fale com o restaurante se tiver dúvidas." : ""]
     : state === "failed" ? ["Não conseguimos entregar", "O entregador não encontrou você. Fale com o restaurante."] : state === "returned" ? ["O pedido voltou ao restaurante", "Fale com o restaurante para combinar a entrega."]
+    : pix?.preparing ? ["Gerando o código Pix", "Aguarde alguns segundos nesta página."]
+    : pix?.automatic && !pix.said ? ["Pague o Pix para começar", "O preparo começa assim que o pagamento for confirmado."]
     : pix ? pix.said ? ["Conferindo seu Pix", "O preparo começa quando o restaurante confirmar o pagamento."] : pix.code ? ["Pague o Pix para começar", "O preparo começa quando o restaurante confirmar o pagamento."] : ["O prazo do Pix terminou", "Se você já pagou, avise abaixo. Se não, fale com o restaurante."]
     : done ? [kind === "delivery" ? "Pedido entregue" : kind === "pickup" ? "Pedido retirado" : "Pedido servido", ""] : left ? ["Saiu para entrega", "Previsão de chegada " + when.replace(/^(?=\d)/, "às ") + "."]
     : ready ? [kind === "pickup" ? "Pronto para retirada" : "Pedido pronto", kind === "delivery" ? "Aguardando o entregador." : ""] : cooking ? ["Em preparo", "Previsão " + when.replace(/^(?=\d)/, "às ") + "."]

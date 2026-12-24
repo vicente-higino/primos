@@ -23,6 +23,7 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | POST check | Cart: kind, lines, codes, rewards, position, method, prepay, slot | Prices, offers, fee, times, slots and problems. Changes nothing |
 | POST orders | Cart, contact, browser-made id and secret, total shown | 201 with the tracking view, 200 for a repeat, 409 with `code` `changed`, `duplicate`, `waiting`, `busy`, `slow`, `many`, `closed` or `used` |
 | GET track, track/live; POST track/cancel, track/paid, track/rate | X-Order-Token | The customer's view of one order, with the Pix code while it is awaited. track/paid only notes what the customer says; the same as SSE when it changes |
+| POST notices/mercado-pago?data.id= | x-signature and x-request-id of the provider, no origin needed | 200 and a lookup of that charge, 404 for a wrong signature or without a secret. The body is never read |
 | POST streets | Text, number or position | Streets of the local index and whether the place is served. Never Google or learned positions |
 | GET map | Public | `{ google }`: whether Google's map is on and within the day's limit |
 | GET map/google.js | Public | The script of that page, without the key |
@@ -42,6 +43,8 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | GET / | online.view |
 | POST accept, issue, extend, manual | online.accept. A delay also needs online.times |
 | POST charge-later | online.accept or cash.operate, also on a Caixa screen. Body orderId, revision. Ends the wait for a Pix: charges at the door or counter and starts the kitchen |
+| POST pix-check | online.accept or cash.operate. Body orderId. Asks Mercado Pago now about the order's code. 409 when it is not set up |
+| POST pix-return | orders.refund. Body kind `charge` or `refund`, id, send. Approves sending a Pix back, or marks it as settled outside. 409 when someone decided first |
 | POST reject; pause; extra | online.reject; online.pause; online.times |
 | GET / POST tables | online.view or store.links; online.accept to open, close and answer, store.links to edit |
 | GET store, preview | Any store.* permission of the configuration |
@@ -105,6 +108,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | POST settings/ai/reviews/remove | Same review access, loopback, positive id in JSON | Removes one review with an audit entry. Keeps usage, messages and drafts. |
 | POST settings/whatsapp/check | Demo only, same access, loopback, no body | Reads the Action Connect account with the saved key. `{ ok: true }`, 400 when incomplete, 409 when it cannot be verified |
 | GET data | General screen, data.manage | `{ local, copies, daily, dailyFailed, outside }`: name, kind, time and size of each copy, and the outside folder, last sent time and failure, never its key |
+| POST settings/mercado-pago/check | settings.manage on loopback, no body | `{ name }` of the account of the saved token. 409 when it is refused or not from Brazil |
 | POST data/backup | Same access, loopback, no body | Saves a full copy, sends it outside when configured and returns the same view. 409 while another copy or restore runs |
 | POST data/backup/import | Same access, loopback. Raw copy file, streamed, at most 2 GB. An encrypted copy needs its password, URI-encoded, in X-Copy-Password | Checks the file and saves it beside the others. Adds `name` to the view. 409 when it is not a full Primos copy |
 | POST data/outside | Same access, loopback. Folder, and a password of 12 to 128 characters the first time | Tests writing to the folder, then sends the newest copy encrypted. 409 when it cannot write |

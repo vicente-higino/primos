@@ -102,6 +102,8 @@ function Group({ group, view, online, update }: {
       })}
       {group.id === "network" && <span>Ao salvar, você aceita os <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">termos do Let’s Encrypt</a>, que emite o certificado.</span>}
       {group.id === "couriers" && <span>Nomes, telefones, endereços e valores das entregas passam pela Cloudflare. Usa o mesmo token, com a permissão Conta → Cloudflare Tunnel → Editar.</span>}
+      {group.id === "mercado-pago" && <><span>O Mercado Pago recebe o valor, o código do pedido e o e-mail do restaurante. Nenhum dado do cliente.</span>
+        {view.fields.STORE_DOMAIN?.value && <span className="[overflow-wrap:anywhere]">Endereço para os avisos, evento Order: <b>https://{view.fields.STORE_DOMAIN.value}/api/store/notices/mercado-pago</b></span>}</>}
       {group.id === "email" && <span>O e-mail do cliente e o código passam pela Resend.</span>}
       {group.id === "store-map" && <span>O Google recebe o endereço de internet do cliente e o trecho que ele vê no mapa. Use uma chave só para isto, limitada ao endereço da loja.</span>}
       {result?.text && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice>}
@@ -110,6 +112,10 @@ function Group({ group, view, online, update }: {
         {group.id === "whatsapp" && <Button type="button" disabled={locked || changed} onClick={() => void run(async () => {
           await request(endpoint + "/whatsapp/check", { method: "POST" })
           return "Chave, conta e perfil conferidos."
+        })}>Conferir conta</Button>}
+        {group.id === "mercado-pago" && <Button type="button" disabled={locked || changed || saved("MERCADO_PAGO_TOKEN").state !== "saved"} onClick={() => void run(async () => {
+          const { name } = await request<{ name: string }>(endpoint + "/mercado-pago/check", { method: "POST" })
+          return "Conta conferida" + (name ? " · " + name : "") + "."
         })}>Conferir conta</Button>}
       </div>
     </form>

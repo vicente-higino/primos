@@ -12,7 +12,7 @@ const local = (column: Prisma.Sql) => Prisma.sql`(${column} AT TIME ZONE 'Americ
  */
 export const movements = Prisma.sql`
   SELECT 'payment:' || p.id AS ref, CASE WHEN p.category = 'cash' THEN 'drawer' ELSE p."accountId" END AS account, ${local(Prisma.sql`p."paidAt"`)} AS "on", p."paidAt" AS at,
-    'payment' AS kind, p.amount, coalesce('Pedido #' || o.number, 'Pagamento de fiado') || ' · ' || p."methodName" AS description, coalesce(p."recordedBy", '') AS actor,
+    'payment' AS kind, p.amount, coalesce('Pedido #' || o.number, 'Pagamento de fiado') || ' · ' || p."methodName" AS description, coalesce(p."recordedBy", CASE WHEN p."shiftId" IS NULL THEN 'Mercado Pago' ELSE '' END) AS actor,
     NULL::int AS entry, false AS restricted
   FROM "Payment" p LEFT JOIN "Order" o ON o.id = p."orderId"
   WHERE p."reversedAt" IS NULL AND p."settlesOn" IS NULL AND p.category <> 'customerCredit' AND (p.category = 'cash' OR p."accountId" IS NOT NULL)

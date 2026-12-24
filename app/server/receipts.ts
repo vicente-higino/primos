@@ -3,7 +3,7 @@ import { Prisma } from "../generated/prisma/client.ts"
 // Latest first, so a return unwinds the additional payment before the original.
 export const activeReceipts = {
   where: { reversedAt: null }, orderBy: { id: "desc" },
-  select: { id: true, method: true, methodName: true, terminalId: true, terminalName: true, shiftId: true, orderId: true, amount: true, paidAt: true, recordedBy: true,
+  select: { id: true, method: true, methodName: true, terminalId: true, terminalName: true, shiftId: true, orderId: true, amount: true, paidAt: true, recordedBy: true, charge: { select: { id: true } },
     refunds: { select: { refund: true } } },
 } satisfies Prisma.PaymentFindManyArgs
 
@@ -11,10 +11,10 @@ type ActiveReceipt = Prisma.PaymentGetPayload<typeof activeReceipts>
 
 export function receiptSummary(payments: ActiveReceipt[]) {
   let collected = new Prisma.Decimal(0)
-  const parts = payments.map(({ id, method, methodName, terminalName, amount, refunds }) => {
+  const parts = payments.map(({ id, method, methodName, terminalName, amount, refunds, charge }) => {
     const remaining = refunds.reduce((sum, r) => sum.minus(r.refund), amount)
     collected = collected.plus(remaining)
-    return { id, method, name: methodName, terminal: terminalName ?? undefined, remaining: remaining.toNumber() }
+    return { id, method, name: methodName, terminal: terminalName ?? undefined, remaining: remaining.toNumber(), ...(charge ? { online: true } : {}) }
   })
   const latest = parts[0]
   const receipt = latest && { ...latest, remaining: collected.toNumber(), parts: parts.length > 1 ? parts : undefined }

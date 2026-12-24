@@ -1,0 +1,105 @@
+import { createHmac, timingSafeEqual } from "node:crypto"
+import { z } from "zod"
+import { ProviderDeclined, type Charge, type PaymentProvider } from "./provider.ts"
+
+/*
+ * Pix through Mercado Pago's Orders API, for the online store (owner decision, 2026-12-24). It sends the amount, the order's
+ * code and the restaurant's own e-mail, never the customer's name, phone or address. The answer of a lookup is the only
+ * thing that says money arrived: a notice only says which operation to look up.
+ */
+const home = "https://api.mercadopago.com"
+/** Tests answer from a server of their own, and never reach the provider. */
+const base = () => process.env.PRIMOS_TEST === "1" ? process.env.PRIMOS_MERCADO_PAGO_URL ?? "http://127.0.0.1:9" : home
+
+const cents = z.union([z.string().regex(/^\d{1,9}(\.\d{1,2})?$/), z.number().nonnegative()]).transform(value => Math.round(Number(value) * 100))
+const date = z.iso.datetime({ offset: true })
+const order = z.object({
+  id: z.string().min(1).max(100), external_reference: z.string(), status: z.string(), status_detail: z.string().nullish(), total_amount: cents,
+  last_updated_date: date.nullish().catch(null),
+  transactions: z.object({
+    payments: z.array(z.object({ id: z.string().min(1).max(100), status: z.string().nullish(), paid_amount: cents.nullish(), date_of_expiration: date.nullish().catch(null),
+      payment_method: z.object({ qr_code: z.string().max(2_000).nullish() }).nullish() })).min(1),
+    refunds: z.array(z.object({ amount: cents, status: z.string().nullish() })).nullish(),
+  }),
+})
+type Order = z.infer<typeof order>
+
+/** Everything not known for certain stays "unknown", which is asked again and never taken for a payment. */
+function read(row: Order): Charge {
+  const [payment] = row.transactions.payments, detail = row.status_detail ?? "", paid = row.status === "processed" || row.status === "refunded" || row.status === "charged_back"
+  const state: Charge["state"] = paid ? "confirmed" : row.status === "action_required" || row.status === "created" || row.status === "processing" ? "waiting"
+    : detail === "expired" ? "expired" : row.status === "canceled" ? "canceled" : row.status === "failed" ? "refused" : "unknown"
+  // Less than what was asked is not this charge paid.
+  const whole = !paid || payment.paid_amount == null || payment.paid_amount >= row.total_amount
+  const refunds = (row.transactions.refunds ?? []).filter(r => !["failed", "canceled", "rejected"].includes(r.status ?? "")).reduce((sum, r) => sum + r.amount, 0)
+  const refunded = row.status === "refunded" || detail === "refunded" ? row.total_amount : refunds
+  return { id: row.id, key: row.external_reference, amountCents: row.total_amount, state: whole ? state : "unknown", reference: payment.id,
+    ...(payment.payment_method?.qr_code ? { payload: payment.payment_method.qr_code } : {}), ...(payment.date_of_expiration ? { expiresAt: payment.date_of_expiration } : {}),
+    ...(refunded ? { refundedCents: refunded } : {}), ...(row.status === "charged_back" ? { disputed: true } : {}),
+    ...(paid && whole ? { confirmedAt: row.last_updated_date ?? new Date().toISOString() } : {}) }
+}
+
+export function mercadoPago({ token, email, secret }: { token: string; email: string; secret?: string }): PaymentProvider {
+  /** A clear refusal is ProviderDeclined. Anything else, such as no internet, a wrong key or a busy provider, leaves the result unknown. */
+  async function call(method: "GET" | "POST", path: string, key?: string, body?: object): Promise<unknown> {
+    const response = await fetch(base() + path, { method, redirect: "error", signal: AbortSignal.timeout(8_000),
+      headers: { authorization: "Bearer " + token, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}), ...(key ? { "x-idempotency-key": key } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    if (!response.ok) {
+      await response.body?.cancel()
+      // The status only. The answer could repeat what was sent.
+      const text = "Mercado Pago answered " + response.status
+      if (response.status === 400 || response.status === 404 || response.status === 422) throw new ProviderDeclined(text)
+      throw new Error(text)
+    }
+    return response.json()
+  }
+  const one = async (id: string) => read(order.parse(await call("GET", "/v1/orders/" + encodeURIComponent(id))))
+  /** The number may never have arrived, so it is searched by the reference made here. */
+  async function find(key: string, id?: string) {
+    if (id) return one(id)
+    const day = 86_400_000, query = new URLSearchParams({ begin_date: new Date(Date.now() - 20 * day).toISOString(), end_date: new Date(Date.now() + day).toISOString(), external_reference: key })
+    const { data } = z.object({ data: z.array(z.object({ id: z.string(), external_reference: z.string().nullish() })) }).parse(await call("GET", "/v1/orders?" + query))
+    const row = data.find(r => r.external_reference === key)
+    return row ? one(row.id) : null
+  }
+  const known = async (key: string, id?: string) => {
+    const row = await find(key, id)
+    if (!row) throw new Error("Charge not found yet")
+    return row
+  }
+  return {
+    kind: "pix", simulated: false, find,
+    async charge({ key, orderNumber, amountCents, minutes = 30 }) {
+      const amount = (amountCents / 100).toFixed(2)
+      return read(order.parse(await call("POST", "/v1/orders", key, { type: "online", processing_mode: "automatic", external_reference: key, description: "Pedido " + orderNumber, total_amount: amount, payer: { email },
+        transactions: { payments: [{ amount, payment_method: { id: "pix", type: "bank_transfer" }, expiration_time: `PT${Math.max(30, Math.ceil(minutes))}M` }] } })))
+    },
+    async cancel(key, id) {
+      const row = await known(key, id)
+      if (row.state !== "waiting") return row
+      await call("POST", `/v1/orders/${encodeURIComponent(row.id)}/cancel`, "cancel-" + key)
+      return one(row.id)
+    },
+    async refund(key, chargeKey, amountCents, id) {
+      const row = await known(chargeKey, id)
+      if (row.state !== "confirmed" || !row.reference) throw new ProviderDeclined("Not paid")
+      const whole = amountCents === row.amountCents && !row.refundedCents
+      const { status } = z.object({ status: z.string() }).parse(await call("POST", `/v1/orders/${encodeURIComponent(row.id)}/refund`, key, whole ? undefined : { transactions: [{ id: row.reference, amount: (amountCents / 100).toFixed(2) }] }))
+      return { id: key, key, chargeId: row.id, amountCents, state: status === "processed" || status === "refunded" ? "confirmed" : "pending" }
+    },
+    /** The signature covers the operation's number, not the rest of the notice. */
+    notice({ id, request, signature }) {
+      const parts = new Map(signature.split(",").map(part => part.split("=", 2).map(t => t.trim()) as [string, string])), ts = parts.get("ts"), given = Buffer.from(parts.get("v1") ?? "", "hex")
+      if (!secret || !ts || given.length !== 32) return null
+      // The provider signs the number in lower case, whatever the case it sends.
+      return [id.toLowerCase(), id].some(value => timingSafeEqual(given, createHmac("sha256", secret).update(`id:${value};${request ? `request-id:${request};` : ""}ts:${ts};`).digest())) ? id : null
+    },
+  }
+}
+
+/** Reads the account of a key, so a wrong one is noticed before a customer needs it. */
+export async function checkAccount(token: string) {
+  const response = await fetch(base() + "/users/me", { redirect: "error", signal: AbortSignal.timeout(8_000), headers: { authorization: "Bearer " + token } })
+  if (!response.ok) { await response.body?.cancel(); throw new Error("Mercado Pago answered " + response.status) }
+  return z.object({ nickname: z.string().max(200).nullish(), site_id: z.string().nullish() }).parse(await response.json())
+}

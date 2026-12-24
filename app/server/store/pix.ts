@@ -1,14 +1,14 @@
+import { randomUUID } from "node:crypto"
 import type { Prisma } from "../../generated/prisma/client.ts"
-import { pixCode, pixKey } from "../../src/store/pix.ts"
 import { db } from "../db.ts"
 import { printableOrder } from "../orders.ts"
 import { kitchenTickets } from "../printing/tickets.ts"
-import { activeCourtesies, activeReceipts, courtesyTotal, fullyPaid, receiptSummary } from "../receipts.ts"
-import { check, liveConfig, type By, type Tx } from "./state.ts"
+import { activeReceipts, fullyPaid } from "../receipts.ts"
+import { check, type By, type Tx } from "./state.ts"
 
 /*
- * Pix paid before preparation. The customer pays with a code made here and says so, which proves nothing. Only the
- * Caixa, after seeing the money in the bank, records the payment, and that is what sends the order to the kitchen.
+ * Pix paid before preparation. What the customer says proves nothing. The order goes to the kitchen when the Caixa records
+ * the money it saw in the bank or, with a provider switched on, when charges.ts records what the provider confirmed.
  */
 
 /**
@@ -74,10 +74,7 @@ export async function saidPaid(id: string) {
   })
 }
 
-/** What the customer pays now: the balance in force, to the key published now. */
-export async function pixFor(row: { code: string; payBy: Date | null; pixSaidAt: Date | null; order: { id: string; total: Prisma.Decimal } }, now: number) {
-  const payments = await db.payment.findMany({ ...activeReceipts, where: { orderId: row.order.id, reversedAt: null } }), gifts = await db.courtesy.findMany({ ...activeCourtesies, where: { orderId: row.order.id, revokedAt: null } })
-  const cents = Math.max(0, row.order.total.minus(receiptSummary(payments).collected).minus(courtesyTotal(gifts)).times(100).toNumber()), pix = (await liveConfig())?.config.pix, found = pix && pixKey(pix.key)
-  const open = !!found && cents > 0 && !!row.payBy && (!!row.pixSaidAt || +row.payBy > now)
-  return { cents, code: open ? pixCode({ key: found.key, name: pix.name, city: pix.city, cents, reference: row.code }) : null, name: pix?.name ?? "", payBy: (row.payBy ?? new Date(now)).toISOString(), said: !!row.pixSaidAt }
+/** Call in the transaction of the correction, whose approval this carries out. */
+export async function returnPix(tx: Tx, chargeId: string, amount: Prisma.Decimal, correctionId: number | null, who: By) {
+  return tx.pixRefund.create({ data: { chargeId, key: randomUUID(), amount, correctionId, approvedBy: who.actor, deviceId: who.deviceId, checkAt: new Date() } })
 }

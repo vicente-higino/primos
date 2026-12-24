@@ -10,6 +10,7 @@ import { storeView } from "../store/catalog.ts"
 import { addImage, archiveImage, deleteImage, fileLimit, imageFile, imageList } from "../store/images.ts"
 import { admin, inbox } from "../store/inbox.ts"
 import { archiveLink, linkList, saveLink, storePath } from "../store/links.ts"
+import { checkNow, decideReturn, pixSoon } from "../store/charges.ts"
 import { accept, annotate, extend, reject } from "../store/orders.ts"
 import { chargeLater } from "../store/pix.ts"
 import { feedback, indicators, reviewFeedback } from "../store/reports.ts"
@@ -51,10 +52,13 @@ export function registerStore(app: Api) {
 
   // ---- Pedidos online
   const orderId = z.strictObject({ id: z.uuid() }), minutes = z.int().min(0).max(120)
-  app.get("/api/online", async c => { who(c, "online.view"); return c.json(await inbox(c.req.query("mais") === "1")) })
-  app.post("/api/online/accept", async c => { const by = who(c, "online.accept"), { id: order, ...input } = await body(c, orderId.extend({ delay: minutes.optional(), agreed: z.boolean().optional() })); if (input.delay && !c.var.access?.["online.times"]) forbidden(); return changed(c, await accept(order, input, by)) })
+  app.get("/api/online", async c => { who(c, "online.view"); return c.json(await inbox(c.req.query("mais") === "1", c.var.access?.["orders.refund"])) })
+  app.post("/api/online/accept", async c => { const by = who(c, "online.accept"), { id: order, ...input } = await body(c, orderId.extend({ delay: minutes.optional(), agreed: z.boolean().optional() })); if (input.delay && !c.var.access?.["online.times"]) forbidden(); const done = await accept(order, input, by); pixSoon(); return changed(c, done) })
   // Also for whoever works only at the Caixa, where the Pix is looked for.
-  app.post("/api/online/charge-later", async c => { const { actor, deviceId } = operator(c, ["online.accept", "cash.operate"]), input = await body(c, z.strictObject({ orderId: z.string().max(64), revision: z.int().min(0) })); await chargeLater(input.orderId, input.revision, { actor, deviceId }, c.var.device.terminal === "Delivery"); return changed(c, { ok: true }) })
+  app.post("/api/online/charge-later", async c => { const { actor, deviceId } = operator(c, ["online.accept", "cash.operate"]), input = await body(c, z.strictObject({ orderId: z.string().max(64), revision: z.int().min(0) })); await chargeLater(input.orderId, input.revision, { actor, deviceId }, c.var.device.terminal === "Delivery"); pixSoon(); return changed(c, { ok: true }) })
+  app.post("/api/online/pix-check", async c => { operator(c, ["online.accept", "cash.operate"]); const input = await body(c, z.strictObject({ orderId: z.string().max(64) })); await checkNow(input.orderId); return changed(c, { ok: true }) })
+  // Every refund is someone's decision (owner decision, 2026-12-24).
+  app.post("/api/online/pix-return", async c => { const by = who(c, "orders.refund"), input = await body(c, z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("charge"), id: z.uuid(), send: z.boolean() }), z.strictObject({ kind: z.literal("refund"), id: z.string().regex(/^[1-9]\d{0,8}$/), send: z.boolean() })])); await decideReturn(input, by); pixSoon(); return changed(c, { ok: true }) })
   app.post("/api/online/reject", async c => { const by = who(c, "online.reject"), input = await body(c, orderId.extend({ reason: z.enum(Object.keys(rejections) as [Rejection, ...Rejection[]]), message: text(200), note: text(200) })); await reject(input.id, input.reason, input.message, input.note, by); return changed(c, { ok: true }) })
   app.post("/api/online/issue", async c => { const by = who(c, "online.accept"), input = await body(c, orderId.extend({ issue: text(200) })); await annotate(input.id, input.issue, by); return changed(c, { ok: true }) })
   app.post("/api/online/extend", async c => { const by = who(c, "online.accept"), input = await body(c, orderId.extend({ minutes: z.int().min(1).max(30) })); await extend(input.id, input.minutes, by); return changed(c, { ok: true }) })

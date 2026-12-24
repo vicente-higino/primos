@@ -97,6 +97,8 @@ DO $$ BEGIN
     UPDATE public."Order" o SET "heldUntil" = NULL FROM public."OnlineOrder" w WHERE w."orderId" = o.id AND o."heldUntil" <= now()
       -- One that waits for its Pix keeps waiting for the Caixa. Older copies have no such column.
       AND to_jsonb(o)->>'awaitingPix' IS DISTINCT FROM 'true'; END IF;
+  -- A refund on its way in the copy may have arrived since. Someone looks before it is sent.
+  IF to_regclass('public."PixRefund"') IS NOT NULL THEN UPDATE public."PixRefund" SET state = 'review', "checkAt" = NULL WHERE state = 'pending'; END IF;
   IF to_regclass('public."PrintJob"') IS NOT NULL THEN
     UPDATE public."PrintJob" SET status = 'uncertain', note = 'Dados restaurados. Confira o papel.'
       WHERE status IN ('pending', 'retry', 'sending'); END IF;

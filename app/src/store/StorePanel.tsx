@@ -75,6 +75,7 @@ function PixForm({ data, save, busy, error }: SectionProps) {
   const own = data.methods.filter(m => m.category === "pix" && (m.delivery || m.pickup)), start = data.draft.pix.method || !own.length ? data.draft.pix : { ...data.draft.pix, method: own[0].id }
   const { value: { pix }, set, changed } = useEdit({ pix: start }), put = (next: Partial<StoreConfig["pix"]>) => set({ pix: { ...pix, ...next } }), found = pixKey(pix.key), problem = pix.key.trim() && !found ? "Confira a chave Pix." : pix.on ? pixProblem(pix, data.methods) : pix.minutes < 5 ? "O prazo é de pelo menos 5 minutos." : ""
   return <Panel title="Pix agora"><div className="grid gap-5"><Tick label="Receber Pix antes do preparo" on={pix.on} change={on => put({ on })} />
+    {pix.on && <p><b>Confirmação: {data.pixOnline ? "Mercado Pago, automática" : "no Caixa"}</b>{data.pixOnline && ". A chave abaixo só aparece ao cliente quando o Mercado Pago não gera o código."}</p>}
     {!own.length && <Notice severity="warning">Ative uma forma de pagamento Pix em Gestão → Pagamentos.</Notice>}
     <Field label="Chave Pix do restaurante" value={pix.key} input={{ maxLength: 80, autoComplete: "off" }} error={!!pix.key.trim() && !found} hint={found ? found.kind + " · " + found.key : pix.key.trim() ? "Para celular, comece com +55." : undefined} onChange={e => put({ key: e.target.value })} />
     <div className={formRow}><Text label="Nome de quem recebe" value={pix.name} max={25} change={name => put({ name })} /><Text label="Cidade" value={pix.city} max={15} change={city => put({ city })} /></div>

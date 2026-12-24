@@ -674,7 +674,8 @@ function Workspace() {
       {rebate && <BenefitsDialog order={rebate} approver={!access["orders.discount"]} close={done => { if (done) setDoneMessage("Benefícios alterados · #" + rebate.number); setRebate(undefined) }} />}
       {change && <OrderCorrection {...change} plan={plan} menu={menu} newId={createLocalId}
         deliveryOnly={dispatch} shiftId={!dispatch && cash && !cash.closedAt ? cash.id : undefined}
-        needsApproval={change.action !== "edit" && !access[change.action === "cancel" ? "orders.cancel" : "orders.refund"]}
+        needsApproval={change.action !== "edit" && (!access[change.action === "cancel" ? "orders.cancel" : "orders.refund"]
+          || (!access["orders.refund"] && !!change.order.receipt && (change.order.receipt.parts ?? [change.order.receipt]).some(part => part.online)))}
         close={done => { if (done) setDoneMessage("Alteração registrada · #" + change.order.number); setChange(undefined) }} />}
       {showNewOrder && <Modal variant="workspace" aria-labelledby="new-title" onCancel={event => {
         if (savingOrder) event.preventDefault()

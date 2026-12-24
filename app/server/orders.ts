@@ -40,7 +40,7 @@ import { money } from "../src/ticketLabels.ts"
 import { lockCrm, rootOf } from "./crm/common.ts"
 import { amount as asMoney, bare, benefitShape, changedTotal, checkManual, columns, holdBenefits, presentBenefits, pricedLines, priceSale, read, repriceOrder, type Pricing } from "./crm/pricing.ts"
 import { flagMethod, syncOrder } from "./crm/settle.ts"
-import { startPaid } from "./store/pix.ts"
+import { returnPix, startPaid } from "./store/pix.ts"
 
 type Audit = { actor?: string; deviceId: string }
 type Tx = Prisma.TransactionClient
@@ -50,6 +50,7 @@ const include = {
   stationTasks: { where: { active: true }, select: { station: true, status: true }, orderBy: { stationInfo: { position: "asc" } } },
   benefits: benefitShape,
   online: { select: { code: true, payBy: true, pixSaidAt: true } },
+  charges: { where: { state: { in: ["creating", "waiting"] } }, select: { id: true } },
 } satisfies Prisma.OrderInclude
 
 function isPart(value: Prisma.JsonValue): value is Part {
@@ -94,7 +95,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
     ...(row.chatMessageId != null ? { simulatedChat: true } : {}),
     ...(row.marketplace ? { marketplace: { displayId: row.marketplace.displayId, ...(row.marketplace.state === "canceled" ? { canceled: true } : {}) } } : {}), ...(row.onlinePaid ? { onlinePaid: true } : {}),
     ...(row.heldUntil && !row.canceledAt ? { heldUntil: row.heldUntil.toISOString() } : {}),
-    ...(row.awaitingPix && !row.canceledAt && row.online?.payBy ? { pix: { code: row.online.code, payBy: row.online.payBy.toISOString(), ...(row.online.pixSaidAt ? { saidAt: row.online.pixSaidAt.toISOString() } : {}) } } : {}),
+    ...(row.awaitingPix && !row.canceledAt && row.online?.payBy ? { pix: { code: row.online.code, payBy: row.online.payBy.toISOString(), ...(row.online.pixSaidAt ? { saidAt: row.online.pixSaidAt.toISOString() } : {}), ...(row.charges.length ? { automatic: true } : {}) } } : {}),
     id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined, ...(row.notes ? { notes: row.notes } : {}),
     ...presentBenefits(row),
@@ -616,7 +617,7 @@ async function reroute(tx: Tx, orderId: string, before: RestaurantOrder, lines: 
   return prepared
 }
 
-export function correctOrder(body: Record<string, unknown> & { details?: OrderDetails; marketplaceReason?: string; marketplaceRedo?: boolean; terminalId?: string; methodConfirmed?: boolean }, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false, approvedBy?: string) {
+export function correctOrder(body: Record<string, unknown> & { details?: OrderDetails; marketplaceReason?: string; marketplaceRedo?: boolean; terminalId?: string; methodConfirmed?: boolean }, audit: Operator, manager: boolean, edit?: NewRestaurantOrder, deliveryOnly = false, approvedBy?: string, mayRefund = false) {
   const { orderId, action, shiftId } = body
   const details = action === "edit" ? body.details : undefined
   const reason = typeof body.reason === "string" ? body.reason.trim() : ""
@@ -767,7 +768,15 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     if (replaceMethod && (!details.method || deliveryOnly || payment.shiftId !== shiftId || payment.refunds.length ||
         receipts.length !== 1 || !afterTotal.equals(collected.plus(courtesy)) || !row.total.equals(afterTotal)))
       throw new CorrectionError("Altere a forma de pagamento no turno original, sem reembolso ou mudança de total.")
-    if (refund.gt(0) || replaceMethod) {
+    // Money a provider received goes back through it, without a drawer, and only on the word of someone who may refund.
+    const charged = new Map(receipts.flatMap(p => p.charge ? [[p.id, p.charge.id] as const] : []))
+    if (allocations.some(part => charged.has(part.id))) {
+      if (deliveryOnly) throw new CorrectionError("Faça esta alteração no Caixa para registrar a devolução.")
+      if (!mayRefund) throw new CorrectionError("Pago por Pix online. Peça a quem pode registrar reembolsos.")
+      if (body.confirmed !== true) throw new CorrectionError("Confirme a devolução.")
+    }
+    if (replaceMethod && charged.size) throw new CorrectionError("Pago por Pix online. A forma de pagamento não muda.")
+    if (allocations.some(part => !charged.has(part.id)) || replaceMethod) {
       if (typeof shiftId !== "number" || !Number.isSafeInteger(shiftId) || body.confirmed !== true || !payment)
         throw new CorrectionError("Abra o caixa e confirme a operação manual.")
       const shift = await tx.cashShift.findUnique({ where: { id: shiftId } })
@@ -800,9 +809,11 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     for (const part of allocations.length ? allocations : [undefined]) {
       const last = part === allocations.at(-1)
       const feeRefund = part && await refundEffects(tx, part.id, new Prisma.Decimal(part.amount), reason, audit)
-      await tx.orderCorrection.create({ data: { ...audit, approvedBy, reason, revision: ++revision, action: last ? action : "refund", orderId,
+      const chargeId = part && charged.get(part.id)
+      const correction = await tx.orderCorrection.create({ data: { ...audit, approvedBy, reason, revision: ++revision, action: last ? action : "refund", orderId,
         before: snapshot, beforeTotal: row.total, afterTotal: last ? afterTotal : row.total, refund: part?.amount ?? 0,
-        ...(part && typeof shiftId === "number" ? { shiftId, paymentId: part.id, method: part.method, feeRefund } : {}) } })
+        ...(part && chargeId ? { paymentId: part.id, method: part.method, feeRefund } : part && typeof shiftId === "number" ? { shiftId, paymentId: part.id, method: part.method, feeRefund } : {}) } })
+      if (part && chargeId) await returnPix(tx, chargeId, new Prisma.Decimal(part.amount), correction.id, { actor: approvedBy ?? audit.actor, deviceId: audit.deviceId })
     }
     // In the same transaction, so an approved operation never lacks its record.
     if (approvedBy) await tx.managementEvent.create({ data: { ...audit, action: "Aprovação no balcão", target: orderId,

@@ -197,6 +197,7 @@ model MenuShortcut {
 }
 
 model Order {
+  charges PixCharge[]
   /// Taken off the items by promotions, coupons, rewards and staff. `total` is already without these three.
   discount        Decimal            @default(0) @db.Decimal(14, 2)
   /// Taken off the delivery fee. Delivery.fee holds what is left of it.
@@ -701,8 +702,10 @@ model Payment {
   reversalReason String?
   reversalDevice String?
   order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  shiftId Int
-  shift CashShift @relation(fields: [shiftId], references: [id])
+  /// Null for money a provider confirmed by itself. It belongs to no drawer.
+  shiftId Int?
+  shift CashShift? @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  charge PixCharge?
   method String
   methodInfo PaymentMethod @relation(fields: [method], references: [id], onDelete: Restrict)
   /// What the settings said when it was recorded. Later changes never reach these.
@@ -899,6 +902,7 @@ model DeliveryEvent {
 }
 
 model OrderCorrection {
+  returned PixRefund?
   id Int @id @default(autoincrement())
   orderId String
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -2806,4 +2810,82 @@ model OrderFeedback {
   reviewedBy String?
 
   @@index([createdAt])
+}
+
+enum PixChargeState {
+  /// Asked for, without a certain answer yet.
+  creating
+  waiting
+  confirmed
+  refused
+  canceled
+  expired
+  /// No answer in time. The order went back to the restaurant's own key, and whatever the provider made is canceled.
+  failed
+}
+
+/// One code made by a payment provider for an online order. Only its confirmation, read from the provider, is money.
+model PixCharge {
+  /// Made here and sent as the provider's idempotency key and reference, so a repeat never makes another.
+  id              String         @id
+  orderId         String
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// The provider's own numbers for the operation.
+  externalId      String?        @unique
+  externalPayment String?
+  amount          Decimal        @db.Decimal(14, 2)
+  state           PixChargeState @default(creating)
+  /// Text of the Pix code.
+  payload         String?
+  /// When the provider stops accepting it.
+  expiresAt       DateTime       @db.Timestamptz(3)
+  confirmedAt     DateTime?      @db.Timestamptz(3)
+  /// Nobody should pay it any more. The provider is told until it answers.
+  cancelAsked     Boolean        @default(false)
+  /// When to ask the provider again. Null when there is nothing left to learn.
+  checkAt         DateTime?      @db.Timestamptz(3)
+  attempts        Int            @default(0)
+  paymentId       Int?           @unique
+  payment         Payment?       @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  /// Money that arrived and pays for nothing here. A person decides about it.
+  problem         String?
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+  refunds         PixRefund[]
+
+  @@index([orderId])
+  @@index([checkAt])
+}
+
+enum PixRefundState {
+  pending
+  confirmed
+  refused
+  /// Came back with an old copy of the data. It may have been sent already, so a person checks first.
+  review
+  /// Given back outside Primos, on the word of whoever may refund.
+  manual
+}
+
+/// Money going back through the provider, always approved by someone who may refund.
+model PixRefund {
+  id           Int              @id @default(autoincrement())
+  chargeId     String
+  charge       PixCharge        @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  /// Idempotency key of the current attempt. A new one is made only after the provider refused the last.
+  key          String           @unique
+  amount       Decimal          @db.Decimal(14, 2)
+  state        PixRefundState   @default(pending)
+  /// The correction it belongs to. Null when the money never paid for the order.
+  correctionId Int?             @unique
+  correction   OrderCorrection? @relation(fields: [correctionId], references: [id], onDelete: Restrict)
+  approvedBy   String
+  deviceId     String
+  checkAt      DateTime?        @db.Timestamptz(3)
+  attempts     Int              @default(0)
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  finishedAt   DateTime?        @db.Timestamptz(3)
+
+  @@index([chargeId])
+  @@index([checkAt])
 }

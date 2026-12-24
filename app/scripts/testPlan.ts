@@ -54,8 +54,8 @@ export function share(list: Suite[], parts: number): Suite[][] {
 export const subjects = {
   // The short check of orders, payments and login that every shared file gets.
   core: "http hono access payments corrections inventory store-orders live:access live:order-entry live:payments",
-  orders: "additions approval catalog corrections crm-loyalty crm-orders customers details drafts extras financial-purchases frequent guide halves history ifood links messaging notices order-notes pins prepaid print-events profit remember returns shift shortcuts store-pix live:combinations live:drafts live:entregas live:handoff live:history live:payment-taps script:corrections script:details script:editing",
-  money: "approval crm-orders delivery-payments financial-access financial-ledger manager payment-* prepaid profit receipts shift store-pix live:benefits live:delivery-payments live:finance live:payment-methods live:payment-taps",
+  orders: "additions approval catalog corrections crm-loyalty crm-orders customers details drafts extras financial-purchases frequent guide halves history ifood links messaging notices order-notes pins prepaid print-events profit remember returns shift shortcuts store-charges store-pix live:combinations live:drafts live:entregas live:handoff live:history live:payment-taps script:corrections script:details script:editing",
+  money: "approval crm-orders delivery-payments financial-access financial-ledger manager payment-* prepaid profit receipts shift store-charges store-pix live:benefits live:delivery-payments live:finance live:payment-methods live:payment-taps",
   login: "approval courier-actions crm-access financial-access password print-agent roles setup store-security tunnel live:password live:roles live:setup",
   kitchen: "fixtures order-notes packing pizza-drinks print-events screen-stations stations times live:handoff live:interface live:packing live:screen-stations live:stations live:times script:ingredients script:quantities",
   delivery: "fixtures areas courier-actions couriers delivery-payments ifood notices pins prepaid remember tunnel live:courier-offline live:couriers live:delivery-payments live:entregas script:areas",
@@ -64,7 +64,7 @@ export const subjects = {
   customers: "crm-access crm-people customers remember live:customers-crm script:customers",
   crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
-  store: "store-email store-orders store-pix store-security store-tunnel store:*",
+  store: "store-charges store-email store-orders store-pix store-security store-tunnel store:*",
   messaging: "ai guide messaging notices relay live:messaging",
   management: "fixtures live:data live:feature-search live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
   // Most screens of the staff's app once, without the longest suites.
@@ -98,7 +98,7 @@ const areas: { files: RegExp; suites: RegExp }[] = [
   { files: /^app\/(server\/http\/(messaging|relay)\.ts|src\/(MessageAssist|AiDashboard)\.tsx)$/, suites: /^(messaging|relay|ai|guide|hono|live:(messaging|settings|loading|order-entry))$/ },
   { files: /^app\/(server\/(tunnel|tunnelEngine|network|cloudflare)\.ts|src\/network\.ts)$/, suites: /^(tunnel|store-(tunnel|security|email)|network|settings|hono|print-.*|package-recovery|live:(settings|loading))$/ },
   { files: /^app\/(server\/(backups|restore|partial|outside|copyData)\.ts|server\/http\/data\.ts|src\/(DataPanel\.tsx|backups\.ts))$/,
-    suites: /^(data|partial|health|hono|financial-backup|crm-(access|people)|store-(email|pix|security)|package|package-recovery|update-recovery|live:(data|health|loading|settings))$/ },
+    suites: /^(data|partial|health|hono|financial-backup|crm-(access|people)|store-(charges|email|pix|security)|package|package-recovery|update-recovery|live:(data|health|loading|settings))$/ },
   { files: /^app\/src\/TimesPanel\.tsx$/, suites: /^(times|live:(times|loading))$/ },
   { files: /^app\/(server\/forecast\.ts|src\/(forecast\.ts|BuySoon\.tsx))$/, suites: /^(fixtures|forecast|inventory|production|financial-purchases|script:inventory|live:(forecast|production|finance|financeiro|loading))$/ },
 ]
@@ -115,7 +115,7 @@ const shared: typeof areas = [
   { files: /^app\/tests\/payment-tools\.ts$/, suites: /^payment-/ },
   { files: /^app\/tests\/financial-tools\.ts$/, suites: /^financial-(?!performance)/ },
   { files: /^app\/tests\/crm-tools\.ts$/, suites: /^crm-(?!performance)/ },
-  { files: /^app\/tests\/store-tools\.ts$/, suites: /^store-(?!performance)/ },
+  { files: /^app\/tests\/(store-tools|fake-mercado-pago)\.ts$/, suites: /^store-(?!performance)/ },
   { files: /^app\/(scripts\/(test|testPlan|store-demo|whatsapp-demo|whatsapp-eval|build-addresses|build-tiles|extract-map|maps|phone|local-db)\.\w+|tests\/(whatsapp-cases\.ts|whatsapp-eval\.integration\.ts)|src\/assets\/.*)$/, suites: /^unit$/ },
   { files: /^app\/scripts\/db-(backup|restore)\.ts$/, suites: /^(data|partial|package-recovery)$/ },
   { files: /^app\/shared\//, suites: need(["core"], "fixtures") },

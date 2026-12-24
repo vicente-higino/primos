@@ -53,7 +53,7 @@ Staff app ── /api/online/* on the existing listeners, behind staff login
 | Tracking | A projection made for customers, read with a secret only their browser holds |
 | Customer login | `StoreAccount`, `StorePasskey`, `StoreEmailCode`, `StoreSession`. Nothing shared with `Staff` or `Device` |
 | Sign-in codes | `server/store/emailCodes.ts`, sent through the `Sender` in `mail.ts`, today Resend |
-| Payment provider callbacks | None. A future one gets its own route beside `server/payments/provider.ts` |
+| Payment provider callbacks | `POST /api/store/notices/mercado-pago` in `public.ts`. Its signature only says which charge to look up; `server/store/charges.ts` asks Mercado Pago and decides |
 
 ## Why a listener here and not a relay
 

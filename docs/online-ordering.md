@@ -59,7 +59,7 @@ If something runs out before the day, staff see it as with any order and talk to
 
 ## Payment
 
-The customer chooses how to pay at the door or counter, and how much change is needed. That is a plan, not a payment. Money is recorded in the Caixa or the courier's settlement, as always. There is no card, payment link or automatic confirmation. [Payments](payments.md).
+The customer chooses how to pay at the door or counter, and how much change is needed. That is a plan, not a payment. Money is recorded in the Caixa or the courier's settlement, as always. There is no card or payment link. Only the Pix below can be confirmed automatically. [Payments](payments.md).
 
 ### Pix agora
 
@@ -72,6 +72,23 @@ Lets customers pay by Pix before preparation, straight to the restaurant's key. 
 5. In the Caixa, open the order in **Pix para conferir** and tap **Pix recebido**. The payment is recorded with your name and the kitchen starts. The promised time counts from then.
 
 The Caixa must be open to record it. If the money does not come, tap **Não pagou: cobrar na entrega** or **na retirada**, and the kitchen starts, or cancel the order in Pedidos. Nothing is cancelled by itself when the time ends, because the money may have arrived late: the order goes to **Precisam de atenção**. To cancel one already paid, return the Pix in the bank's app and record the refund in Primos.
+
+### Pix confirmed by Mercado Pago
+
+Optional and off by default. Mercado Pago makes the code and confirms it, and the kitchen starts without anyone at the Caixa. It was tested only against a stand-in of its API, so make a small real payment and refund before relying on it.
+
+1. In Mercado Pago's developer panel, create an application for online payments with the Orders API and copy its production access token. The account needs a Pix key registered.
+2. On the server computer, open **Gestão → Integrações → Pix online (Mercado Pago)**. Save the access token and an e-mail of the restaurant, then tap **Conferir conta**. Mercado Pago requires a payer's e-mail for each charge; it gets this one, never the customer's. If it refuses the account's own e-mail, use another one of the restaurant.
+3. Choose **Confirmado pelo Mercado Pago** and save. **Pix agora** must also be on and published, with the restaurant's own key as the reserve.
+4. For faster confirmation, add the address shown there under Webhooks, event **Order**, and save the secret signature it gives. It needs the store on the internet. Without it, Primos asks every 20 seconds while a customer has a code to pay.
+
+- The customer sees the code a few seconds after the order is accepted. The page changes by itself when the payment is confirmed.
+- If Mercado Pago refuses or does not answer within about a minute, the customer gets the restaurant's own key and the Caixa confirms, as above. Only one of the two codes is ever shown.
+- **Conferir agora**, in the Caixa and in Pedidos online, asks at once. Recording the Pix by hand still works, and the same money is not counted twice when Mercado Pago confirms it later.
+- When the order is canceled, changed, charged later or out of time, the code is canceled at Mercado Pago.
+- Money that still arrives for such an order appears in **Pedidos online → Pix para devolver**. Nothing goes back until someone with **Registrar reembolsos** taps **Devolver**. **Já resolvi fora do Primos** only closes the notice.
+- Canceling or refunding a paid order returns the Pix through Mercado Pago, after approval by someone with **Registrar reembolsos**. No open Caixa is needed. A refused refund goes back to **Pix para devolver**. The Mercado Pago account needs enough balance.
+- Restoring a copy never brings the token to another computer, and a refund that was on its way in the copy waits for someone to check it.
 
 A booked order waits for both the money and its time. Going back to an earlier version of the store keeps the current key.
 

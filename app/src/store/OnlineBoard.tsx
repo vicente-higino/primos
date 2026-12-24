@@ -11,7 +11,7 @@ import { card, rowActions } from "../styles"
 import { money } from "../ticketLabels"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading } from "../ui"
 import { useReport } from "../useReport"
-import type { OnlineInbox, OnlineRow } from "./admin"
+import type { OnlineInbox, OnlineRow, PixReturn } from "./admin"
 import { kindLabels, pauses, rejections, type Pause, type Rejection } from "./config"
 import { whenText } from "./hours"
 import { left } from "./OnlineAlert"
@@ -37,8 +37,8 @@ function Order({ row, access, call, ask, openOrder }: { row: OnlineRow; access: 
       {d.place && <p>{addressText({ street: d.place.street, district: d.place.district, city: d.place.city }, d.place.number, d.place.complement, d.place.cep)}{(d.place.reference || d.place.instructions) && <span className="block text-muted">{[d.place.reference, d.place.instructions].filter(Boolean).join(" · ")}</span>}</p>}</div>
     {waiting && <>{access["online.accept"] && access["online.times"] && <ChoiceGroup label="Somar ao prazo" compact value={delay} change={setDelay} options={[["0", "Nada"], ["10", "+10 min"], ["20", "+20 min"], ["30", "+30 min"]]} />}
       <div className="flex flex-wrap items-center gap-3">{access["online.accept"] && <Button variant="contained" color="primary" className="min-w-36" disabled={call.blocked || (row.short.length > 0 && !row.without)} onClick={accept}>Aceitar pedido</Button>}{access["online.accept"] && <><Button disabled={call.blocked} onClick={() => ask({ kind: "clarify", row })}>{row.issue ? "Mudar aviso" : "Falar com o cliente"}</Button><Button disabled={call.blocked} onClick={() => void call.send("extend", { id: row.id, minutes: 5 })}>+5 min para responder</Button></>}{access["online.reject"] && <Button color="error" className="ml-auto" disabled={call.blocked} onClick={() => ask({ kind: "reject", row })}>Recusar</Button>}</div></>}
-    {row.order?.pix && <><Notice severity="warning">{row.order.pix.saidAt ? "Cliente avisou que pagou o Pix, " + at(row.order.pix.saidAt) + ". O Caixa confirma." : Date.parse(row.order.pix.payBy) > clock ? "Aguardando o Pix até " + at(row.order.pix.payBy) + "." : "O prazo do Pix terminou. Confira o banco e fale com o cliente."}</Notice>
-      {access["online.accept"] && <div><Button disabled={call.blocked} onClick={() => void call.send("charge-later", { orderId: row.order!.id, revision: row.order!.revision })}>{d.kind === "delivery" ? "Cobrar na entrega e preparar" : "Cobrar na retirada e preparar"}</Button></div>}</>}
+    {row.order?.pix && <><Notice severity="warning">{row.order.pix.saidAt ? "Cliente avisou que pagou o Pix, " + at(row.order.pix.saidAt) + ". O Caixa confirma." : Date.parse(row.order.pix.payBy) > clock ? "Aguardando o Pix até " + at(row.order.pix.payBy) + "." + (row.order.pix.automatic ? " O Mercado Pago confirma." : "") : "O prazo do Pix terminou. Confira o banco e fale com o cliente."}</Notice>
+      {access["online.accept"] && <div className="flex flex-wrap gap-3">{row.order.pix.automatic && <Button disabled={call.blocked} onClick={() => void call.send("pix-check", { orderId: row.order!.id })}>Conferir agora</Button>}<Button disabled={call.blocked} onClick={() => void call.send("charge-later", { orderId: row.order!.id, revision: row.order!.revision })}>{d.kind === "delivery" ? "Cobrar na entrega e preparar" : "Cobrar na retirada e preparar"}</Button></div>}</>}
     {row.order && !row.order.canceled && <div><Button onClick={() => openOrder(row.order!.id)}>Abrir em Pedidos</Button></div>}
     {row.message && !waiting && <p className="text-muted">Dito ao cliente: {row.message}</p>}{row.note && <p className="text-muted">Nota interna: {row.note}</p>}
     <details><summary className="min-h-12 cursor-pointer py-3 font-semibold text-ok">Histórico</summary>{row.events.map((e, i) => <p key={i} className="text-muted">{at(e.at)} · {e.action}{e.detail && " · " + e.detail} · {e.actor}</p>)}</details>
@@ -58,6 +58,18 @@ function ClarifyForm({ row, close, call }: { row: OnlineRow; close: () => void; 
   return <Dialog title={"Falar com " + (row.details.name || row.code)} busy={call.busy} close={close}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); void call.send("issue", { id: row.id, issue }, close) }}>
     {row.details.phone && <p><a className="inline-flex min-h-12 items-center text-[1.3rem] font-semibold" href={"tel:" + row.details.phone}>{phoneText(row.details.phone)}</a></p>}<Field label="O que confirmar" value={issue} input={{ maxLength: 200 }} onChange={e => setIssue(e.target.value)} />
     <Submit error={call.error} busy={call.busy} disabled={call.blocked} back={close}>{issue.trim() ? "Marcar no pedido" : "Retirar aviso"}</Submit></form></Dialog>
+}
+
+/** Pix that arrived and pays for nothing, and refunds that did not go through. Nothing goes back without this decision. */
+function Returns({ rows, call, refresh }: { rows: PixReturn[]; call: ReturnType<typeof useStoreCall>; refresh: () => void }) {
+  const [asking, setAsking] = useState<{ row: PixReturn; send: boolean }>(), row = asking?.row, close = () => { setAsking(undefined); refresh() }
+  return <Panel title="Pix para devolver">{rows.map(r => <section key={r.kind + r.id} aria-label={"Pix do pedido #" + r.number} className="grid gap-2 border-0 border-t border-solid border-rule py-3">
+    <div className="flex flex-wrap items-baseline justify-between gap-3"><b>#{r.number} · {r.customer}</b><strong className="text-[1.15rem]">{reais(r.cents)}</strong></div>
+    <p>{r.reason} · {at(r.at)}</p>{r.reference && <p className="text-muted [overflow-wrap:anywhere]">Operação {r.reference}</p>}
+    <div className="flex flex-wrap items-center gap-3">{r.send && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => setAsking({ row: r, send: true })}>Devolver {reais(r.cents)}</Button>}<Button className="ml-auto" disabled={call.blocked} onClick={() => setAsking({ row: r, send: false })}>Já resolvi fora do Primos</Button></div></section>)}
+    {asking && row && <Dialog title={asking.send ? "Devolver este Pix?" : "Marcar como resolvido?"} busy={call.busy} close={close}><div className="grid gap-4"><Line label="Pedido" value={"#" + row.number + " · " + row.customer} /><Line label="Valor" value={reais(row.cents)} />
+      <p>{asking.send ? "O Mercado Pago devolve o valor para a conta de quem pagou." : "Nenhum valor será enviado pelo Primos."}</p>{call.error && <p role="alert" className="text-danger">{call.error}</p>}
+      <div className={rowActions}><Button disabled={call.busy} onClick={close}>Voltar</Button><Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.send("pix-return", { kind: row.kind, id: row.id, send: asking.send }, close)}>{asking.send ? "Devolver " + reais(row.cents) : "Marcar como resolvido"}</Button></div></div></Dialog>}</Panel>
 }
 
 /** Switches that act at once: pause, extra minutes and automatic acceptance. */
@@ -82,6 +94,7 @@ export default function OnlineBoard({ access, openOrder }: { access: Access; ope
       const overdue = of.waiting.filter(r => Date.parse(r.deadline) - clock < 3 * 60_000).length
       return <div className="grid gap-5"><Controls data={data} access={access} call={call} refresh={again} />
         {overdue > 0 && <Notice severity="error" role="alert">{overdue} {overdue === 1 ? "pedido vence" : "pedidos vencem"} em menos de 3 minutos.</Notice>}{call.error && !ask && <Notice severity="error" role="alert">{call.error}</Notice>}
+        {data.returns.length > 0 && <Returns rows={data.returns} call={call} refresh={again} />}
         <TableBoard access={access} live={orders} />
         <FilterGroup label="Pedidos online">{(Object.keys(filters) as Filter[]).map(f => <FilterButton key={f} pressed={filter === f} count={of[f].length} onClick={() => setFilter(f)}>{filters[f]}</FilterButton>)}</FilterGroup>
         {of[filter].length ? filter === "ended" || (filter === "accepted" && older) ? <DataTable label={filters[filter]} columns={[{ title: "Pedido" }, { title: "Cliente" }, { title: "Situação" }, { title: "Total", end: true }]} rows={of[filter].map(r => ({ key: r.id, cells: [r.code + (r.order ? " · #" + r.order.number : ""), (r.details.name || "Sem nome") + " · " + at(r.createdAt), states[r.state] + (r.reason ? " · " + rejections[r.reason as Rejection]?.[0] : "") + (r.note ? " · " + r.note : ""), reais(r.details.totalCents)] }))} />

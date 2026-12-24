@@ -5,6 +5,7 @@ import { syncTunnel, tunnelStatus } from "../tunnel.ts"
 import { syncStoreDoor } from "../store/door.ts"
 import { storeTunnelStatus, syncStoreTunnel } from "../store/tunnel.ts"
 import { networkStatus, refreshWays, syncNetwork } from "../network.ts"
+import { checkAccount } from "../payments/mercadoPago.ts"
 import { availableSettings, saveSettings, settingStates, settingValues } from "../settings.ts"
 import { removeReview, reviewPage, usageReport } from "../messaging/ai/review.ts"
 import { key } from "./common.ts"
@@ -50,6 +51,10 @@ export function registerSettings(app: Api, demo: boolean) {
     // The store's map key is sent to every visitor. The one of the address search must never be.
     const [open, own] = (["STORE_MAPS_KEY", "GOOGLE_MAPS_API_KEY"] as const).map(name => values[name] === undefined ? now[name] : values[name])
     if (open && open === own) throw new InputError("O mapa da loja precisa de uma chave só dele. A da busca de endereços não pode aparecer na internet.")
+    if (values.MERCADO_PAGO_PIX === "on" || now.MERCADO_PAGO_PIX === "on") {
+      const missing = (["MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL"] as const).some(name => !(values[name] === undefined ? now[name] : values[name]))
+      if (missing && (values.MERCADO_PAGO_PIX ?? now.MERCADO_PAGO_PIX) === "on") throw new InputError("Para ligar, salve o access token e o e-mail do restaurante. Para remover, desligue antes.")
+    }
     await saveSettings(values, by)
     if ("NETWORK_DOMAIN" in values || "NETWORK_ADAPTER" in values || "CLOUDFLARE_TOKEN" in values) void syncNetwork()
     if ("COURIER_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncTunnel()
@@ -64,6 +69,16 @@ export function registerSettings(app: Api, demo: boolean) {
     void syncTunnel()
     void syncStoreTunnel()
     return c.json(await view(c))
+  })
+  // Reads the account of the saved key. Runs only when the operator asks.
+  app.post("/api/settings/mercado-pago/check", async c => {
+    localOperator(c)
+    const { MERCADO_PAGO_TOKEN: token } = await settingValues()
+    if (!token) throw new InputError("Salve o access token antes de conferir.")
+    let account
+    try { account = await checkAccount(token) } catch { throw new InputError("O Mercado Pago não respondeu ou recusou o access token.", 409) }
+    if (account.site_id && account.site_id !== "MLB") throw new InputError("Esta conta do Mercado Pago não é do Brasil.", 409)
+    return c.json({ name: account.nickname ?? "" })
   })
   if (demo) {
     app.get("/api/settings/ai/usage", async c => {

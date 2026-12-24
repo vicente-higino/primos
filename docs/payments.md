@@ -1,6 +1,6 @@
 # Payments
 
-How to set up payment methods, machines, fees, Fiado and Cortesia, and how the money is counted. Nothing here connects to a bank, card provider or Pix. Staff check the money outside Primos and record it.
+How to set up payment methods, machines, fees, Fiado and Cortesia, and how the money is counted. Staff check the money outside Primos and record it. The only connection to a provider is the optional [Pix of the online store](online-ordering.md#pix-confirmed-by-mercado-pago), through Mercado Pago, off by default.
 
 ## After updating
 
@@ -91,10 +91,11 @@ Staff without **Operar todos os caixas** never receive the expected cash or cash
 
 ## Online store
 
-**Gestão → Loja online → Venda** chooses which active methods customers may plan for the door or the counter. Fiado is never offered, and Cortesia is not a method. The choice is a plan: money is recorded only in the Caixa or the courier's settlement. No provider is connected, so there is no card form or link, and a customer's word or screenshot never marks an order as paid.
+**Gestão → Loja online → Venda** chooses which active methods customers may plan for the door or the counter. Fiado is never offered, and Cortesia is not a method. The choice is a plan: money is recorded only in the Caixa or the courier's settlement. There is no card form or link, and a customer's word or screenshot never marks an order as paid.
 
 **Pix agora** shows a code made on this computer for the restaurant's own key, with the order's code as its identifier. The kitchen waits until the Caixa finds the money in the bank and records it, by the same screen and checks as any payment. The delivery goes out as paid beforehand, so the courier charges nothing. See [Pix agora](online-ordering.md#pix-agora).
- An online provider would implement `provider.ts`, with its notices on a route of its own.
+
+With Mercado Pago switched on, its confirmation records the payment instead. That payment has no shift and no operator: it is in the sales, method, fee and Repasses reports, never in a drawer or a shift statement. In reports by shift it is **Pix online, sem turno**. To keep its fee and account apart from the Pix at the counter, create a method such as "Pix online" with its own fee and account, and choose it in **Pix agora → Registrar no Caixa como**.
 
 ## Discounts and cashback
 
@@ -105,11 +106,11 @@ Promotions, rewards and cashback lower the order's total before payment. They ar
 - `PaymentMethod` replaced the `Method` and `Collection` enums in migration `202612220040_payment_methods`, and `202612220041_split_cards` turns on Crédito and Débito in place of Cartão unless a manager already chose. The IDs `cash`, `pix` and `card` did not change, so orders, drafts and older copies stay valid. Restoring an older copy runs the migration. Partial imports never bring payment settings, debts or accounts.
 - `app/src/payments.ts` holds categories, availability, fee and calendar rules for both sides. `app/server/payments/record.ts` is the only place that creates or reverses payments. It checks the settings in force under a lock and copies them into the payment.
 - `PaymentFee` and `CreditEntry` are append-only. Receivables are derived from payments. A unique index stops a payment being reconciled twice.
-- `app/server/payments/provider.ts` defines the boundary for a future Pix, terminal, TEF or voucher provider: charge, find by key, cancel, refund, signed notice and deposits. Only the in-memory simulator implements it, for tests. No route uses either.
+- `app/server/payments/provider.ts` defines the boundary for a future Pix, terminal, TEF or voucher provider: charge, find by key, cancel, refund, signed notice and deposits. `mercadoPago.ts` implements it for the Pix of the online store; `server/store/charges.ts` uses it and is the only caller. The in-memory simulator is for tests.
 
 ## Limits
 
-- No provider or bank connection: nobody is told automatically that a Pix arrived. No no fiscal documents.
+- Only the online store's Pix can be confirmed automatically. Machines, cards and the Pix at the counter are recorded by hand. No fiscal documents.
 - One cash drawer, in reais.
 - Local holidays are not in the business-day calendar.
 - Fees and settlements were tested with fictional rates only.

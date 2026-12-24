@@ -91,6 +91,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
   const due = amountDue({ total, receipt: order.receipt, courtesy: order.courtesy })
   const refund = action === "refund" ? (cents(amount) ?? 0) / 100
     : Math.max(0, Math.round(collected * 100) - Math.round(total * 100)) / 100
+  const back = order.receipt ? refundParts(order.receipt, refund) : [], byHand = back.filter(p => !p.online), byProvider = back.filter(p => p.online).reduce((sum, p) => sum + Math.round(p.amount * 100), 0) / 100
   const totalCents = Math.round((total - (order.courtesy ?? 0)) * 100)
   const cashChange = replacesPayment && method === "cash" ? (cents(cashReceived) ?? -1) - totalCents : null
   const issue = !online ? "Aguarde a conexão." : priced.pending ? "Calculando o novo total…" : priced.error ? priced.error : invalid ? invalid : itemsChanged && menu.version !== initial.version
@@ -101,7 +102,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
     : replacesPayment && payingIssue(picked, paying) ? payingIssue(picked, paying)
     : cashChange !== null && !cashSettles(totalCents, received) ? "Confira o valor recebido em dinheiro."
     : refund > 0 && deliveryOnly ? "Faça esta alteração no Caixa para registrar a devolução."
-    : refund > 0 && !shiftId ? "Abra o caixa antes de reembolsar."
+    : byHand.length > 0 && !shiftId ? "Abra o caixa antes de reembolsar."
     : refund > (order.receipt?.remaining ?? 0) ? "Valor acima do saldo." : ""
 
   async function save() {
@@ -128,7 +129,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       close(true)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : e instanceof Error
-        ? e.message + (refund > 0 ? " Não devolva o dinheiro de novo." : "") + " Confirme de novo: a alteração não será duplicada." : "Falha ao registrar.")
+        ? e.message + (byHand.length ? " Não devolva o dinheiro de novo." : "") + " Confirme de novo: a alteração não será duplicada." : "Falha ao registrar.")
       setPin("")
       pinField.current?.focus()
     } finally { sending.current = false; setSaving(false) }
@@ -212,9 +213,10 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       </label>}
       {refund > 0 && order.receipt && !issue && <label className={checkAction}>
         <Checkbox color="success" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
-        {[refundParts(order.receipt, refund).filter(p => p.method !== creditMethod).map(p => money(p.amount) + " via " + p.name).join(" + ")].map(text => text && "Já devolvi " + text + ". ")}
-        {refundParts(order.receipt, refund).some(p => p.method === creditMethod) && "O valor no fiado será abatido da conta do cliente, sem devolver dinheiro. "}
-        Registrar no turno #{shiftId} sem movimentar o banco.
+        {byProvider > 0 && "Devolver " + money(byProvider) + " ao cliente pelo Mercado Pago. "}
+        {[byHand.filter(p => p.method !== creditMethod).map(p => money(p.amount) + " via " + p.name).join(" + ")].map(text => text && "Já devolvi " + text + ". ")}
+        {byHand.some(p => p.method === creditMethod) && "O valor no fiado será abatido da conta do cliente, sem devolver dinheiro. "}
+        {byHand.length > 0 && <>Registrar no turno #{shiftId} sem movimentar o banco.</>}
       </label>}
       {prepared && <fieldset className="m-0 grid min-w-0 gap-2 border-0 border-t border-solid border-rule p-0 pt-3">
         <legend className="float-left mb-1 w-full font-bold">Devolver ao estoque</legend>
@@ -245,7 +247,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         <Button variant={action === "edit" ? "contained" : "outlined"} color={action === "edit" ? "primary" : "error"} onClick={save}
           disabled={saving || !reason.trim() || !!issue || ((refund > 0 || replacesPayment) && !confirmed) || (action === "refund" && !refund)
             || (needsApproval && (!approver.trim() || pin.length < 4))}>
-          {saving ? "Registrando…" : needsApproval ? "Confirmar com aprovação" : action === "cancel" ? "Confirmar cancelamento" : action === "refund" ? "Registrar reembolso" : "Salvar correção"}
+          {saving ? "Registrando…" : needsApproval ? "Confirmar com aprovação" : action === "cancel" ? "Confirmar cancelamento" : action === "refund" ? byProvider && !byHand.length ? "Devolver pelo Mercado Pago" : "Registrar reembolso" : "Salvar correção"}
         </Button>
       </div>
     </div>}

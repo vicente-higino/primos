@@ -7,6 +7,7 @@ import { db } from "../db.ts"
 import { currentMenu } from "../menu.ts"
 import { stockMenu, unavailableIngredients } from "../stock.ts"
 import { busyNow } from "./capacity.ts"
+import { pixOnline, pixReturnCount, pixReturns } from "./charges.ts"
 import { storeDoor } from "./door.ts"
 import { storeTunnelStatus } from "./tunnel.ts"
 import { detailsOf, shortages } from "./orders.ts"
@@ -15,10 +16,10 @@ import { openCalls } from "./tables.ts"
 import { choicesText } from "./track.ts"
 
 const ran = (list: ReturnType<typeof shortages>) => ({ short: list.map(x => x.text), without: list.length > 0 && list.every(x => x.without) })
-const include = { events: { orderBy: { id: "asc" as const } }, account: { select: { customerId: true } }, order: { select: { id: true, number: true, status: true, canceledAt: true, heldUntil: true, awaitingPix: true, revision: true } } } satisfies Prisma.OnlineOrderInclude
+const include = { events: { orderBy: { id: "asc" as const } }, account: { select: { customerId: true } }, order: { select: { id: true, number: true, status: true, canceledAt: true, heldUntil: true, awaitingPix: true, revision: true, charges: { where: { state: { in: ["creating", "waiting"] } }, select: { id: true } } } } } satisfies Prisma.OnlineOrderInclude
 
 /** Requests waiting, whatever needs someone, and what was answered in the last day or is still booked. */
-export async function inbox(older = false): Promise<OnlineInbox> {
+export async function inbox(older = false, refunds = false): Promise<OnlineInbox> {
   const state = await readState(), published = await publishedConfig(state), now = Date.now()
   const rows = await db.onlineOrder.findMany({ orderBy: { createdAt: "desc" }, take: older ? 300 : 120, include,
     where: older ? { createdAt: { gte: new Date(now - 30 * 86_400_000) } } : { OR: [{ state: "submitted" }, { createdAt: { gte: new Date(now - 86_400_000) } }, { cancelAskedAt: { not: null }, order: { canceledAt: null, status: { not: "completed" } } }, { order: { heldUntil: { not: null }, canceledAt: null } }] } })
@@ -30,21 +31,21 @@ export async function inbox(older = false): Promise<OnlineInbox> {
     for (const item of (menu?.items ?? []) as unknown as MenuItem[]) { map.set(item.id, item.name); for (const g of item.groups) for (const o of g.options) if (o.id) map.set("#" + o.id, o.label) }
     names.set(version, map)
   }
-  return { switches: presentSwitches(state), automatic: !!published?.config.acceptance.automatic, published: !!published, busy: !!published && Object.values(await busyNow(db, published.config, now)).some(Boolean),
+  return { returns: refunds ? await pixReturns(now) : [], switches: presentSwitches(state), automatic: !!published?.config.acceptance.automatic, published: !!published, busy: !!published && Object.values(await busyNow(db, published.config, now)).some(Boolean),
     rows: rows.map((r): OnlineRow => { const details = detailsOf(r), person = people.find(p => p.phone === details.phone); return { id: r.id, code: r.code, state: r.state, details, slot: r.slot?.toISOString() ?? null, promisedAt: r.promisedAt.toISOString(), deadline: r.deadline.toISOString(), createdAt: r.createdAt.toISOString(),
       decidedAt: r.decidedAt?.toISOString() ?? null, decidedBy: r.decidedBy, issue: r.issue, reason: r.reason, message: r.message, note: r.note, cancelAsked: !!r.cancelAskedAt, about: Object.fromEntries(details.lines.map(l => [l.id, choicesText(l.changes, names.get(r.menuVersion)!)])),
       ...ran(r.state === "submitted" && today ? shortages(details.lines, today.items, out) : []), known: person ? { id: person.id, name: person.name } : null, linked: !!r.account?.customerId,
-      order: r.order && { id: r.order.id, number: r.order.number, status: r.order.status, canceled: !!r.order.canceledAt, heldUntil: r.order.heldUntil?.toISOString() ?? null, revision: r.order.revision, pix: r.order.awaitingPix && !r.order.canceledAt && r.payBy ? { payBy: r.payBy.toISOString(), saidAt: r.pixSaidAt?.toISOString() ?? null } : null }, events: r.events.map(e => ({ action: e.action, detail: e.detail, actor: e.actor, at: e.createdAt.toISOString() })) } }) }
+      order: r.order && { id: r.order.id, number: r.order.number, status: r.order.status, canceled: !!r.order.canceledAt, heldUntil: r.order.heldUntil?.toISOString() ?? null, revision: r.order.revision, pix: r.order.awaitingPix && !r.order.canceledAt && r.payBy ? { payBy: r.payBy.toISOString(), saidAt: r.pixSaidAt?.toISOString() ?? null, automatic: r.order.charges.length > 0 } : null }, events: r.events.map(e => ({ action: e.action, detail: e.detail, actor: e.actor, at: e.createdAt.toISOString() })) } }) }
 }
 export async function onlineSummary(): Promise<OnlineSummary> {
   const waiting = await db.onlineOrder.aggregate({ where: { state: "submitted", deadline: { gt: new Date() } }, _count: true, _min: { deadline: true } })
   const issues = await db.onlineOrder.count({ where: { cancelAskedAt: { not: null }, order: { canceledAt: null, status: { not: "completed" } } } })
-  return { on: (await readState()).published !== null, waiting: waiting._count, deadline: waiting._min.deadline?.toISOString() ?? null, issues, calls: await openCalls() }
+  return { on: (await readState()).published !== null, waiting: waiting._count, deadline: waiting._min.deadline?.toISOString() ?? null, issues, calls: await openCalls(), returns: await pixReturnCount() }
 }
 export async function admin(): Promise<StoreAdmin> {
   const state = await readState(), draft = await draftOf(state), { items } = await currentMenu(), plan = await deliveryPlan(), methods = await offered()
   const versions = await db.storeVersion.findMany({ orderBy: { version: "desc" }, take: 30, omit: { config: true } }), sold = items.filter(i => i.availability !== "archived")
-  return { draft, draftVersion: state.draftVersion, published: await publishedConfig(state), versions: versions.map(v => ({ version: v.version, note: v.note, actor: v.actor, at: v.createdAt.toISOString() })), switches: presentSwitches(state), due: state.dueAt && { at: state.dueAt.toISOString(), note: state.dueNote, actor: state.dueActor }, dueProblem: state.dueProblem, problems: await openProblems(draft), door: { ...await storeDoor(), tunnel: storeTunnelStatus() },
+  return { draft, draftVersion: state.draftVersion, published: await publishedConfig(state), versions: versions.map(v => ({ version: v.version, note: v.note, actor: v.actor, at: v.createdAt.toISOString() })), switches: presentSwitches(state), due: state.dueAt && { at: state.dueAt.toISOString(), note: state.dueNote, actor: state.dueActor }, dueProblem: state.dueProblem, problems: await openProblems(draft), door: { ...await storeDoor(), tunnel: storeTunnelStatus() }, pixOnline: await pixOnline(),
     products: sold.map(({ id, name, category, availability }) => ({ id, name, category, availability })), categories: [...new Set(sold.map(i => i.category))],
     methods: methods.map(({ id, name, category, delivery, pickup, dineIn }) => ({ id, name, category, delivery, pickup, dineIn })), areasPublished: plan.version > 0,
     areas: plan.areas.some(a => a.active) ? plan.areas.filter(a => a.active).map(a => ({ id: a.id, name: a.name, feeCents: a.feeCents ?? plan.feeCents, minutes: a.minutes ?? plan.minutes })) : plan.version ? [{ id: "default", name: "Taxa padrão", feeCents: plan.feeCents, minutes: plan.minutes }] : [] }
