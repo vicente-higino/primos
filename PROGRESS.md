@@ -6,7 +6,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 LAN testing can opt into HTTP with `API_ALLOW_HTTP=1` on one private interface. See [development setup](docs/development.md#shared-http-phone-testing-without-certificates-windows). Use fictional data only. Physical LAN testing remains open.
 
-The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. [0.8.0](https://github.com/vicente-higino/primos/releases/tag/v0.8.0) added order recovery, payment retries, offline courier steps, bulk menu edits, stock forecasts and financial reports. 0.9.0 adds configurable payments, Financeiro, Clientes and Promoções, and the online store, which stays off until the owner turns it on. 0.9.1 makes later updates download only what changed. 0.9.2 starts a stopped Primos from its shortcut and finishes the Portuguese messages. 0.9.3 adds loading screens and sign-in codes by e-mail for the online store, hidden until the owner sets them up. 0.9.4 opens Gestão on a home page. Verify the signed download after publication. An earlier release, [0.7.6](https://github.com/vicente-higino/primos/releases/tag/v0.7.6), was published on 2026-12-22, and its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
+The core system is built and checked in software: orders, kitchen stations, cashier, deliveries, menu, stock, reports, printing, backups, the Windows installer and signed updates. [0.8.0](https://github.com/vicente-higino/primos/releases/tag/v0.8.0) added order recovery, payment retries, offline courier steps, bulk menu edits, stock forecasts and financial reports. 0.9.0 adds configurable payments, Financeiro, Clientes and Promoções, and the online store, which stays off until the owner turns it on. 0.9.1 makes later updates download only what changed. 0.9.2 starts a stopped Primos from its shortcut and finishes the Portuguese messages. 0.9.3 adds loading screens and sign-in codes by e-mail for the online store, hidden until the owner sets them up. 0.9.4 opens Gestão on a home page. 0.9.5 adds production batches, several stations on one kitchen screen, the couriers' route button and Google's map for the online store, off until the owner saves a key. Verify the signed download after publication. An earlier release, [0.7.6](https://github.com/vicente-higino/primos/releases/tag/v0.7.6), was published on 2026-12-22, and its download passed both signature checks. The owner's first update of an installed copy, from 0.5.0 to 0.7.0, failed and went back to 0.5.0: PostgreSQL could not start for about a minute.
 
 A taken database port is the likely cause, not yet confirmed in that PC's database log. Port 55440 is in the range Windows lends to any program. 0.7.1 has the fix: the launcher starts PostgreSQL on another free port for that run, and new installs choose one from 15440. Checked with the built package, a taken port, and 0.5.0 before and after it on the same data. Not checked: the real installer, service and updater (`tests/updates.ps1` needs an administrator). The service crash at 19:06 on 2026-12-21 is unexplained.
 
@@ -14,17 +14,17 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
-## Route button for couriers, not released
+## Route button for couriers, in 0.9.5
 
 Built 2026-12-24 (owner request). Each delivery in **Minhas entregas** has **Abrir rota no mapa**, a link to Google Maps with the way to the marked point, or to the address when there is none. It needs no key. Checked at emulated phone and desktop sizes. Not checked: a courier's own phone.
 
-## Map of the online store, not released
+## Map of the online store, in 0.9.5
 
 Built 2026-12-23 (owner request). The address map opened on Jardim Primavera, in Duque de Caxias, the middle of the local map, instead of the restaurant's neighbourhood. It also stayed there when a street was chosen while it was open. It now opens on Jardim América and follows the chosen street, and its zoom buttons are 48 px.
 
 Customers can also see Google's map (owner decision, 2026-12-23). It is off until a key of its own is saved in **Integrações → Mapa da loja (Google)**. The local map takes over without a key, past 300 maps a day, or when Google fails. Google's script runs in a frame, apart from the checkout. See [setup](docs/storefront-deployment.md#googles-map). Checked with a fake Google in the tests, and once with Google's real script on fictional data: its map draws, a tap marks the place and an invalid key brings the local map back. Not checked: a valid key limited to the store's address.
 
-## Ingredients made in the restaurant, not released
+## Ingredients made in the restaurant, in 0.9.5
 
 Built 2026-12-23 (owner request). **Estoque → Produção** holds recipes for what the kitchen makes ahead, such as pizza dough, and records each batch: flour and the rest leave the stock, and the dough enters it with their cost. Owner decision: ingredients leave when a batch is made, not when a pizza sells. Orders, reservations and Cardápio are unchanged, since pizzas already use a disc per size. Forecast and CMV follow. Migration `202612240010_house_recipes` only adds tables and empty columns. No recipe is created for the restaurant.
 
@@ -218,6 +218,8 @@ The simulation also found that many simultaneous carts could block the database 
 **Checked for 0.9.3** (fictional data, 2026-12-23): every suite except the paid `whatsapp-eval`, on the release version. With several suites at once, four tests failed and passed when repeated alone. `combinations.spec.ts` had an aborted page reload and left its combinations behind for one test of `drafts` and one of `order-entry`. One check of `update-recovery` looked for the download folder just before it was removed. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.2.
 
 **Checked for 0.9.4** (fictional data, 2026-12-23): every suite except the paid `whatsapp-eval`, on the release version. In the full run the Windows package could not be built, because the download of the tunnel program from GitHub timed out, so `package`, `package-recovery` and `update-recovery` ran afterwards by themselves and passed. Every other part passed the first time. `installer.ps1` and `updates.ps1` were not repeated: the installer did not change since 0.9.2, and the updater only has the fix described in [Faster tests](#faster-tests).
+
+**Checked for 0.9.5** (fictional data, 2026-12-24): every suite except the paid `whatsapp-eval`, on the release version. Two parts failed in the full run, both from the tests. `crm-people` joins two profiles in both directions at once and expected the first to win; with the second winning, forced on purpose, it failed the same way, and it now holds for either. In `live:data`, reading a copy took more than 15 seconds on the busy PC, which also left a raised price for `handoff.spec.ts`; the wait is now 45 seconds. Those suites then passed. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4.
 
 **Owner decisions waiting:** whether to open a Resend account for the codes; the internet address and its cost; whether to accept automatically; who besides Gerente gets access; limits and minimums; how long to keep personal data in finished requests, now 90 days; the legal texts, with a professional; real photos; and whether to have online payment and with which provider.
 
