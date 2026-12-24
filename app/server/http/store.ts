@@ -13,7 +13,7 @@ import { archiveLink, linkList, saveLink, storePath } from "../store/links.ts"
 import { accept, annotate, extend, reject } from "../store/orders.ts"
 import { chargeLater } from "../store/pix.ts"
 import { feedback, indicators, reviewFeedback } from "../store/reports.ts"
-import { discardDraft, publish, rollback, saveDraft, sections, setExtra, setManual, setOpen, setPause } from "../store/state.ts"
+import { discardDraft, publish, rollback, saveDraft, schedule, sections, setExtra, setManual, setOpen, setPause, unschedule } from "../store/state.ts"
 import { answerCall, archiveTable, closeTable, openTable, saveTable, tableList } from "../store/tables.ts"
 import { counting, refuseWhileCounting } from "../cash.ts"
 import { key, method } from "./common.ts"
@@ -39,7 +39,7 @@ const parts: { [K in keyof StoreConfig]: z.ZodType<StoreConfig[K]> } = {
   areas: z.record(id, z.strictObject({ off: z.boolean().optional(), minimumCents: cents.optional() })), payments: kinds(z.array(method).max(40)), pix: z.strictObject({ on: z.boolean(), key: text(80), name: text(25), city: text(15), method: z.union([z.literal(""), method]), minutes: z.int().min(5).max(120) }).refine(p => !p.key || !!pixKey(p.key)), acceptance: z.strictObject({ automatic: z.boolean(), minutes: z.int().min(2).max(60) }),
   categories: z.array(z.strictObject({ name: text(80).min(1), hidden: z.boolean().optional(), description: text(200).optional(), picture: picture.optional() })).max(200),
   products: z.record(id, z.strictObject({ hidden: z.boolean().optional(), featured: z.boolean().optional(), not: z.array(z.enum(orderKinds)).max(3).optional(), description: text(400).optional(), aliases: text(200).optional(), labels: z.array(text(40).min(1)).max(8).optional(), pictures: z.array(picture).max(6).optional(), hours: z.array(period).max(14).optional(), position: z.int().min(0).max(10_000).optional(), suggest: z.array(id).max(8).optional() })),
-  recommend: z.strictObject({ on: z.boolean(), history: z.boolean() }), feedback: z.boolean(), indexed: z.boolean(),
+  recommend: z.strictObject({ on: z.boolean(), history: z.boolean() }), slips: z.strictObject({ receipt: z.boolean(), packing: z.boolean(), link: z.string().regex(/^[a-z\d]{0,16}$/) }), feedback: z.boolean(), indexed: z.boolean(),
 }
 const names: Partial<Record<keyof StoreConfig, string>> = { whatsapp: "Use o WhatsApp só com números, com DDD.", instagram: "Use um endereço https://instagram.com/….", facebook: "Use um endereço https://facebook.com/….", document: "Confira o CNPJ.", email: "Confira o e-mail.", hours: "Confira os horários.", special: "Confira as datas especiais.", color: "Escolha uma cor.", pix: "Confira a chave Pix e os dados de quem recebe." }
 
@@ -88,6 +88,8 @@ export function registerStore(app: Api) {
     return c.json(await admin())
   })
   app.post("/api/online/store/publish", async c => { const by = who(c, "store.publish"), input = await body(c, z.strictObject({ draftVersion: version, note: text(120) })); await publish(by, input.draftVersion, input.note); return changed(c, await admin()) })
+  app.post("/api/online/store/schedule", async c => { const by = who(c, "store.publish"), input = await body(c, z.strictObject({ draftVersion: version, note: text(120), at: z.iso.datetime() })); await schedule(by, input.draftVersion, input.note, new Date(input.at)); return changed(c, await admin()) })
+  app.post("/api/online/store/unschedule", async c => { const by = who(c, "store.publish"); await body(c, z.strictObject({})); await unschedule(by); return changed(c, await admin()) })
   app.post("/api/online/store/rollback", async c => { const by = who(c, "store.publish"), input = await body(c, z.strictObject({ version: key, draftVersion: version })); await rollback(by, input.version, input.draftVersion); return changed(c, await admin()) })
   app.post("/api/online/store/discard", async c => { const by = who(c, "store.publish"), input = await body(c, z.strictObject({ draftVersion: version })); await discardDraft(by, input.draftVersion); return c.json(await admin()) })
   app.post("/api/online/store/open", async c => { const by = who(c, "store.publish"), { accepting } = await body(c, z.strictObject({ accepting: z.boolean() })); await setOpen(by, accepting); return changed(c, await admin()) })

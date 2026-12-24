@@ -2,10 +2,11 @@ import { z } from "zod"
 import { db } from "../db.ts"
 import { installedPrinters } from "../printing/discovery.ts"
 import { agentTarget, privateIPv4, simulations, triggers } from "../../src/printing.ts"
-import { sendTcp, validTarget, formatSlip } from "../printing/adapters.ts"
+import { sendTcp, slipText, validTarget, formatSlip } from "../printing/adapters.ts"
 import { pendingStates } from "../printing/worker.ts"
 import { stationList } from "../stations.ts"
 import { networkStatus } from "../network.ts"
+import { slipAddress } from "../store/slips.ts"
 import { lanAddresses, printAgents } from "./printAgents.ts"
 import { cursor, key, station, version } from "./common.ts"
 import { InputError, loopbackHosts, peer, operator, parse, readJson, type Api } from "./context.ts"
@@ -77,7 +78,7 @@ export function registerPrinters(app: Api) {
     const id = parse(z.string().regex(/^\d{1,10}$/).transform(Number).pipe(key), c.req.param("id"))
     const row = await db.printJob.findUnique({ where: { id }, include: { printer: true } })
     if (!row) return c.notFound()
-    return c.json({ text: row.output ?? formatSlip(row.content, row.printer).join("\n---\n"), captured: row.output !== null })
+    return c.json({ text: row.output ?? slipText(formatSlip(row.content, row.printer), row.qr), captured: row.output !== null })
   })
   app.post("/api/printers", async c => {
     const { actor, deviceId } = operator(c, "printers.manage", true)
@@ -129,7 +130,7 @@ export function registerPrinters(app: Api) {
         const printer = await tx.printer.findFirst({ where: { id: printerId, enabled: true, version: body.version } })
         if (!printer) throw conflict()
         const label = "Teste · " + printer.name
-        await tx.printJob.create({ data: { event, printerId, target: printer.target, kind: "test", label,
+        await tx.printJob.create({ data: { event, printerId, target: printer.target, kind: "test", label, qr: await slipAddress(tx, "any"),
           content: ["PRIMOS · TESTE", printer.name, printer.width + " mm", "Ação · pão de queijo", "1234567890".repeat(5).slice(0, (printer.width === 58 ? 32 : 48) / (printer.large ? 2 : 1)), "SEM VALOR FISCAL"].join("\n") } })
         await audit("Impressora " + printerId, label)
         return { ok: true }
@@ -156,7 +157,7 @@ export function registerPrinters(app: Api) {
         const prefix = copy && !row.content.startsWith("2ª VIA") ? "2ª VIA\n" : ""
         await tx.printJob.create({ data: { event, printerId: printer.id, target: printer.target,
           content: prefix + row.content, label: (prefix ? "2ª via · " : "") + row.label,
-          kind: row.kind, station: row.station, orderId: row.orderId } })
+          kind: row.kind, qr: row.qr, station: row.station, orderId: row.orderId } })
       }
       await audit(target, body.reason + ("printerId" in body ? " · Impressora " + body.printerId : ""))
       return { ok: true }

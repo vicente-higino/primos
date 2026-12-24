@@ -7,6 +7,7 @@ import { Notice } from "./Shell"
 import { amountText, parseAmount, priceOf, type ProductionBoard, type ProductionItem } from "./stock"
 import { Field, StockForm } from "./StockDialog"
 import { formRow, ledgerLine, modalHeading } from "./styles"
+import ApprovalFields from "./crm/ApprovalFields"
 import { money } from "./ticketLabels"
 import { CloseButton, Empty, Field as DateField, Loading, Modal } from "./ui"
 
@@ -15,7 +16,9 @@ const round = (n: number) => Math.round(n * 1000) / 1000
 const time = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 
 /** Records one batch. `costs`, by ingredient, is only for whoever manages the stock. */
-export default function ProduceForm({ item, suggested = 1, costs, online, close }: {
+export default function ProduceForm({ item, suggested = 1, costs, online, close, signer }: {
+  /** A screen where nobody is signed in: the cook answers with login and PIN. The login stays for the next batch, the PIN never. */
+  signer?: { login: string; change: (login: string) => void }
   item: ProductionItem; suggested?: number; costs?: Map<number, number>; online: boolean; close: (saved?: boolean) => void
 }) {
   const [batches, setBatches] = useState(amountText(suggested))
@@ -24,6 +27,8 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [expiresOn, setExpiresOn] = useState("")
+  const [pin, setPin] = useState("")
+  const unsigned = !!signer && (signer.login.length < 2 || pin.length < 4)
   const attempt = useRef<{ id: string; body: string }>(undefined)
   const count = parseAmount(batches)
   const expected = valid(count) ? round(item.yield * count) : 0
@@ -41,13 +46,15 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close 
     // The same batch sent again after a lost answer keeps its id.
     if (attempt.current?.body !== text) attempt.current = { id: requestId(), body: text }
     try {
-      await sendOnce("/api/production", attempt.current.id, body)
+      await sendOnce("/api/production", attempt.current.id, signer ? { ...body, approval: { login: signer.login, pin } } : body)
       close(true)
     } catch (e) {
+      // A refusal clears the PIN. After a lost answer it stays for the second try.
+      if (e instanceof ApiError) setPin("")
       setError(e instanceof ApiError ? e.message : "Sem resposta do servidor. Registre de novo: a produção não será duplicada.")
     } finally { setBusy(false) }
   }
-  return <StockForm title={"Produzir " + item.name} online={online} busy={busy} error={error} submit="Registrar produção" disabled={short} close={() => close()} save={save}>
+  return <StockForm title={"Produzir " + item.name} online={online} busy={busy} error={error} submit="Registrar produção" disabled={short || unsigned} close={() => close()} save={save}>
     <div className={formRow}>
       <Field numeric label="Receitas feitas" value={batches} update={setBatches} />
       <Field numeric label={"Rendeu (" + item.unit + ")"} value={made} update={setTyped} />
@@ -68,19 +75,21 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close 
       <p>Saldo após registrar · {quantityText(round(item.onHand + quantity), item.unit)}</p>
       {costs && uncosted.length > 0 && <p className="text-warning!">Sem custo: {uncosted.join(", ")}</p>}
     </div>}
+    {signer && <ApprovalFields title="Quem produziu" who="Usuário" value={{ login: signer.login, pin }} change={next => { setPin(next.pin); if (next.login !== signer.login) signer.change(next.login) }} />}
   </StockForm>
 }
 
 /** Cozinha: what is made here, one tap from recording a batch. No costs. */
-export function ProductionButton({ online }: { online: boolean }) {
+export function ProductionButton({ online, sign = false }: { online: boolean; /** Nobody is signed in here. */ sign?: boolean }) {
   const [open, setOpen] = useState(false)
+  const [login, setLogin] = useState("")
   return <>
     <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>Produção</Button>
-    {open && <ProductionPicker online={online} close={() => setOpen(false)} />}
+    {open && <ProductionPicker online={online} signer={sign ? { login, change: setLogin } : undefined} close={() => setOpen(false)} />}
   </>
 }
 
-function ProductionPicker({ online, close }: { online: boolean; close: () => void }) {
+function ProductionPicker({ online, close, signer }: { signer?: { login: string; change: (login: string) => void }; online: boolean; close: () => void }) {
   const [board, setBoard] = useState<ProductionBoard>()
   const [chosen, setChosen] = useState<ProductionItem>()
   const [saved, setSaved] = useState("")
@@ -93,7 +102,7 @@ function ProductionPicker({ online, close }: { online: boolean; close: () => voi
       .catch((e: Error) => { if (!signal.aborted) setError(e.message) })
     return () => controller.abort()
   }, [online, turn])
-  if (chosen) return <ProduceForm item={chosen} online={online} close={done => {
+  if (chosen) return <ProduceForm item={chosen} online={online} signer={signer} close={done => {
     if (done) setSaved(chosen.name + " registrado.")
     setChosen(undefined); setTurn(turn + 1)
   }} />

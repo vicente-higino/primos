@@ -66,9 +66,9 @@ export const subjects = {
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
   store: "store-email store-orders store-pix store-security store-tunnel store:*",
   messaging: "ai guide messaging notices relay live:messaging",
-  management: "fixtures live:data live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
+  management: "fixtures live:data live:feature-search live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
   // Most screens of the staff's app once, without the longest suites.
-  screens: "fixtures live:benefits live:combinations live:couriers live:customers-crm live:delivery-payments live:entregas live:finance live:forecast live:handoff live:history live:ifood live:interface live:keyboard live:loading live:packing live:password live:payment-methods live:promotions live:settings live:stations script:dialogs store:staff",
+  screens: "fixtures live:benefits live:combinations live:couriers live:customers-crm live:delivery-payments live:entregas live:feature-search live:finance live:forecast live:handoff live:history live:ifood live:interface live:keyboard live:loading live:packing live:password live:payment-methods live:promotions live:settings live:stations script:dialogs store:staff",
 }
 type Subject = keyof typeof subjects
 const pattern = (names: string) => new RegExp("^(?:" + names.trim().split(/ +/).join("|").replaceAll("*", ".*") + ")$")
@@ -131,7 +131,7 @@ const shared: typeof areas = [
   { files: /^app\/(server\/http\/health\.ts|src\/(HealthPanel\.tsx|health\.ts))$/, suites: need(["management"], "health data hono") },
   { files: /^app\/(server\/(settings\.ts|http\/settings\.ts)|src\/(settings\.ts|SettingsPanel\.tsx))$/, suites: need(["messaging"], "data hono network partial settings store-email store-tunnel tunnel live:settings live:loading") },
   // The staff's app around its screens.
-  { files: /^app\/src\/(App\.tsx|LiveProvider\.tsx|Shell\.tsx|api\.ts|live\.ts|main\.tsx|navigation\.ts|savedView\.ts|ui\.tsx|dialog\.ts|styles\.ts|theme\.ts|index\.css|usePolling\.ts|useReport\.ts|search\.ts|FullscreenButton\.tsx|SearchField\.tsx|FileButton\.tsx)$/, suites: need(["core", "screens"], "live:roles") },
+  { files: /^app\/src\/(App\.tsx|LiveProvider\.tsx|Shell\.tsx|api\.ts|live\.ts|main\.tsx|navigation\.ts|savedView\.ts|ui\.tsx|dialog\.ts|styles\.ts|theme\.ts|index\.css|usePolling\.ts|useReport\.ts|search\.ts|FullscreenButton\.tsx|SearchField\.tsx|FeatureSearch\.tsx|features\.ts|FileButton\.tsx)$/, suites: need(["core", "screens"], "live:roles") },
   { files: /^app\/src\/(ManagementHome|ManagerPanel|Operations)\.tsx$|^app\/src\/management\.ts$/, suites: need(["core", "management"], "live:financeiro live:payment-methods live:roles live:times store:staff") },
   // Orders and what they are made of.
   { files: /^app\/(server\/(orders|receipts|drafts)\.ts|server\/http\/(orders|queue|drafts)\.ts|src\/(domain|drafts|orderDetails|orderQueue|review|sale|ticketLabels|recipes|useDrafts)\.ts)$/, suites: need(["core", "orders"], "areas courier-actions couriers crm-review forecast menu-sheet packing partial payment-credit payment-split pizza-drinks stations times fixtures live:interface live:packing") },

@@ -430,7 +430,7 @@ export async function createOrder(tx: Tx, order: NewRestaurantOrder, audit: Audi
     // Before the price, so a first purchase already belongs to someone.
     priced.customerId = await rememberCustomer(tx, priced, audit.actor)
   }
-  const pricing = kiosk ? null : await benefitsFor(tx, priced, menu.items, order.benefits, agreed?.at)
+  const pricing = await benefitsFor(tx, priced, menu.items, order.benefits, agreed?.at)
   const delivery = deliveryData(pricing && priced.orderType === "Delivery" ? { ...priced, total: (pricing.priced.totalCents - pricing.feeCents) / 100 } : priced, priced.orderType === "Delivery" ? agreed?.plan ?? await deliveryPlan(tx) : undefined)
   if (delivery && agreed?.arrival) delivery.arrival = agreed.arrival
   if (delivery) priced.total = delivery.fee.plus(priced.total).toNumber()

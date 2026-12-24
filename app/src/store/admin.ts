@@ -26,6 +26,8 @@ export type OnlineSummary = { on: boolean; waiting: number; deadline: string | n
 export type StoreAdmin = {
   draft: StoreConfig; draftVersion: number; published: { version: number; config: StoreConfig } | null
   versions: { version: number; note: string; actor: string; at: string }[]; switches: Switches; problems: string[]; door: StoreDoor
+  /** A publication waiting for its time, and why the last one did not happen. */
+  due: { at: string; note: string; actor: string } | null; dueProblem: string
   products: { id: string; name: string; category: string; availability: string }[]; categories: string[]
   methods: { id: string; name: string; category: string; delivery: boolean; pickup: boolean; dineIn: boolean }[]
   areas: { id: string; name: string; feeCents: number; minutes: number }[]; areasPublished: boolean

@@ -5,6 +5,7 @@ import type { Menu } from "./catalog"
 import { availableQuantity, daysUntil, expirySoonDays, expiryText, movementLabels, perUnit, recipeIngredients, unitPrice, type Inventory } from "./stock"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
+import { openStockTabs, type StockTab } from "./features"
 import { money } from "./ticketLabels"
 import StockDialog, { type Operation } from "./StockDialog"
 import StockProduction, { ProductionDialog } from "./StockProduction"
@@ -29,8 +30,6 @@ const title = "text-[1.12rem]"
 const actions = "flex flex-wrap items-center justify-end gap-2.5 max-[920px]:col-span-full max-[920px]:justify-start max-[650px]:gap-2 max-[650px]:[&_button]:px-2.5"
 const more = "font-semibold text-ok min-h-12 cursor-pointer px-1.5 py-3"
 
-const tabs = ["Saldos","Contagem","Produção","Comprar em breve","Compras","Fornecedores","Movimentos","Custos"] as const
-export type StockTab = typeof tabs[number]
 const qty = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:3})
 const date = (value:string) => new Date(value).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})
 const signed = (n:number) => (n > 0 ? "+" : "") + qty(n)
@@ -96,7 +95,7 @@ export default function StockBoard({menu,start="Saldos",leave,access,finance}:{m
   // Each person has one place to buy: Financeiro for whoever manages purchases there, the short form here for the others.
   const order = access["finance.purchases"] ? (start:PurchaseStart)=>finance("orders",{buy:JSON.stringify(start)}) : undefined
   const canBuy = !!items.length && (!!order || suppliers.some(s=>s.active))
-  const shownTabs = tabs.filter(t=>t !== "Fornecedores" || !access["finance.suppliers"])
+  const shownTabs = openStockTabs(access)
   // An open form keeps what was typed while orders move the balances behind it.
   const shared = {data,online,close:(done?:boolean)=>{
     setOperation(undefined)

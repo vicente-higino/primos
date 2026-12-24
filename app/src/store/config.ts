@@ -61,6 +61,8 @@ export type StoreConfig = {
   categories: CategoryShow[]
   products: Record<string, ProductShow>
   recommend: { on: boolean; history: boolean }
+  /** Slips that end with a QR code of the store, and the link it opens. An empty link is the home page. */
+  slips: { receipt: boolean; packing: boolean; link: string }
   feedback: boolean
   /** Days before names, phones and addresses leave finished requests. */
   keepDays: number
@@ -76,7 +78,7 @@ export const defaultConfig: StoreConfig = {
   schedule: { on: false, leadMinutes: 60, days: 3, slotMinutes: 30, perSlot: 6 }, prepMinutes: null,
   limits: { active: 0, interval: 15, perInterval: 0, deliveryPerInterval: 0, pickupPerInterval: 0, units: 50, totalCents: 100_000 },
   minimumCents: 0, areas: {}, payments: { delivery: [], pickup: [], table: [] }, pix: { on: false, key: "", name: "", city: "", method: "", minutes: 15 }, acceptance: { automatic: false, minutes: 10 },
-  categories: [], products: {}, recommend: { on: true, history: true }, feedback: true, keepDays: 90, indexed: false,
+  categories: [], products: {}, recommend: { on: true, history: true }, slips: { receipt: false, packing: false, link: "" }, feedback: true, keepDays: 90, indexed: false,
 }
 
 export const hoursOf = (config: Pick<StoreConfig, "hours" | "pickupHours" | "special">, kind: OrderKind): Hours =>

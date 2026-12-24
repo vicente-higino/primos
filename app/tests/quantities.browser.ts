@@ -63,12 +63,13 @@ await browserTest(async ({ screen, button, fit }) => {
     const double = updated.items.find(item => item.name === "X-duplo")!.groups[0]
     assert.deepEqual([double.min, double.max, double.extraPrice], [2, 3, fee])
     assert.equal(double.defaultLabel, "Bovina")
-    // Known issue: a product opened before the published menu arrives (under 0.1 s) asks to be reopened.
-    await page.getByRole("group", { name: new RegExp("^2× Bovina .*" + fee + ",00") }).waitFor()
+    // Opened at once, maybe before the published menu arrives: it follows the new menu by itself.
     await press("Editar grupo Carnes em X-duplo")
     await dialog.getByLabel("Preço por unidade extra").waitFor()
+    for (let tries = 0; tries < 50 && await dialog.getByLabel("Preço por unidade extra").inputValue() !== String(fee); tries++) await page.waitForTimeout(100)
     assert.equal(await dialog.getByLabel("Quantidade inclusa").inputValue(), "2")
     assert.equal(await dialog.getByLabel("Preço por unidade extra").inputValue(), String(fee))
+    assert.equal(await dialog.getByText("O cardápio mudou").count(), 0)
     assert.equal(await button(page, "Bovina 2×").getAttribute("aria-pressed"), "true")
     await press("Fechar")
     await press("Pedidos")
@@ -90,9 +91,7 @@ await browserTest(async ({ screen, button, fit }) => {
     // The open editor shows the shortfall in its legend; nothing above it may push the steppers down.
     assert.equal(await dialog.getByText(/^Escolha:/).count(), 0)
     const y = (await button(page, "Diminuir Bovina").boundingBox())?.y
-    if (device === "desktop") assert.equal(y, stepper?.y)
-    // Known issue: on phones "A partir de" wraps beside Duplicar and moves them. When this fails, it is fixed: keep only the check above.
-    else assert.notEqual(y, stepper?.y)
+    assert.equal(y, stepper?.y)
     await press("Diminuir Bovina")
     await dialog.getByText("Carnes · 0/3 (mín. 2)").waitFor()
     assert.ok(await button(page, "Diminuir Bovina").isDisabled())

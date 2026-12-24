@@ -101,7 +101,10 @@ export function registerOrders(app: Api, demo: boolean) {
     // Online orders enter only through the store, with what the customer agreed to.
     if (sale.source === "Online") forbidden()
     if (terminal && !acceptsOrder(terminal, sale)) forbidden()
-    if (kiosk && (sale.customerId !== undefined || sale.remember || sale.payment || sale.benefits)) forbidden()
+    if (kiosk && (sale.customerId !== undefined || sale.remember || sale.payment)) forbidden()
+    // It sends back the total it showed, with the automatic promotions. It can ask for nothing else.
+    const asks = sale.benefits
+    if (kiosk && asks && (asks.codes.length || asks.rewards.length || asks.choices.length || asks.cashback || asks.manual)) forbidden()
     // Pix and card can be recorded by anyone who takes orders. Cash puts money in the drawer, so it needs drawer access.
     if (sale.payment?.method === "cash" && !access?.["cash.operate"] && !access?.["cash.allShifts"]) forbidden()
     if (kiosk) {

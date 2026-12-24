@@ -108,9 +108,11 @@ function restoreScroll(top: number) {
 
 /**
  * View state kept in browser history. paths maps each view to its address, as in #/caixa.
+ * The third value opens a view at given choices, the params of useHistoryState, as a single step. A view that is
+ * already open reads them only when it mounts again, so `shown` must change its key.
  * Turned off (plain state, history untouched) on fixed screens such as terminals.
  */
-export function useHistoryView<View extends string>(paths: Record<View, string>, fallback: NoInfer<View>, enabled: boolean): [View, Dispatch<SetStateAction<View>>] {
+export function useHistoryView<View extends string>(paths: Record<View, string>, fallback: NoInfer<View>, enabled: boolean): [View, Dispatch<SetStateAction<View>>, (next: View, params: Params, shown: () => void) => void] {
   const parse = (entry: Entry): View | undefined => {
     const name = entry.view ?? location.hash.replace(/^#\/?/, "")
     return (Object.keys(paths) as View[]).find(view => view === entry.view || paths[view] === name)
@@ -154,7 +156,20 @@ export function useHistoryView<View extends string>(paths: Record<View, string>,
     return () => window.removeEventListener("popstate", popped)
   }, [enabled])
 
-  return [view, setView]
+  // Waits for a dialog that is closing to take its own entry away.
+  const open = (next: View, params: Params, shown: () => void) => settled(() => {
+    const entry = current()
+    if (enabled && (entry.view !== next || !same(entry.params ?? {}, params))) {
+      keepScroll()
+      history.pushState({ id: newId(), view: next, overlays: [], params } satisfies Entry, "", "#/" + paths[next])
+    }
+    stopRestore()
+    window.scrollTo({ top: 0 })
+    setView(next)
+    shown()
+  })
+
+  return [view, setView, open]
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)

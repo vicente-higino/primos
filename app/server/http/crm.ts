@@ -15,7 +15,7 @@ import { duplicates, mergeCustomers, mergePreview, undoMerge } from "../crm/merg
 import * as offers from "../crm/offers.ts"
 import { anonymize, anonymizeCheck, closeReview, customerCopy, reviewRows } from "../crm/privacy.ts"
 import * as profiles from "../crm/profiles.ts"
-import { askedOf, changeBenefits, previewEdit, quote, simulate } from "../crm/quote.ts"
+import { askedOf, changeBenefits, previewEdit, quote, simulate, totemQuote } from "../crm/quote.ts"
 import { archiveSegment, membersOf, saveSegment, segmentList, segmentMembers, setMembers } from "../crm/segments.ts"
 import { decideReferral } from "../crm/settle.ts"
 import { customerSheet, exportRows } from "../crm/sheets.ts"
@@ -188,6 +188,12 @@ export function registerCrm(app: Api) {
     operator(c, "orders.create")
     const input = parse(quoteShape, await readJson(c), "Confira os itens do pedido.")
     return c.json(await withCodes(c, input.asked.codes, () => quote(input)))
+  })
+  // The Totem: automatic promotions for whoever is in front of it, unidentified and paying later at the Caixa.
+  app.post("/api/crm/totem", async c => {
+    if (c.var.device.terminal !== "Kiosk") forbidden()
+    const { lines, orderType } = parse(z.strictObject({ lines: quoteShape.shape.lines, orderType: z.enum(["Dine in", "Pickup"]) }), await readJson(c), "Confira os itens do pedido.")
+    return c.json(await totemQuote(lines, orderType))
   })
   app.post("/api/crm/orders", async c => {
     const { actor, deviceId } = operator(c, ["cash.operate", "cash.allShifts", "orders.editOpen", "orders.editAny"])

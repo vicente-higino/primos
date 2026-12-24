@@ -70,5 +70,5 @@ Orders and payments keep the profile they were made with, and reads include the 
 
 - Money in the new tables is whole centavos. Older tables keep `Decimal(14,2)`.
 - No views, triggers or functions, because a restore recreates only tables, enums and indexes.
-- The Totem and guided WhatsApp orders apply no benefits yet.
+- The Totem applies automatic promotions only, priced by `totemQuote` for an unidentified customer and checked again in the order. Guided WhatsApp orders apply no benefits yet.
 - No message is ever sent. Templates are drafts for a future provider.

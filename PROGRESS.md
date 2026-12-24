@@ -28,9 +28,35 @@ Built 2026-12-24 (owner request), not released yet.
 
 Checked in emulated phone and desktop browsers with fictional data. Not checked: physical phones, and a count with several people at once. Open: a dedicated KDS cannot record losses, since nobody is signed in there. Expiry dates do not reach Gestão → Hoje.
 
+## Production on the kitchen screen, unreleased
+
+Built 2026-12-24 (owner request). A dedicated KDS has **Produção**. Nobody is signed in there, so each batch asks for the cook's user and PIN and is recorded in their name. The user stays filled in for the next batch, the PIN never. Cooks need to set a PIN once, on a general screen. No migration. Checked with `screen-production` and `live:screen-production`, with mouse and emulated touch. Not tried on a physical tablet.
+
+## Scheduled publication of the store, unreleased
+
+Built 2026-12-24 (owner request). **Loja online → Situação → Publicar** can publish at a set time. Only one publication waits at a time, and publishing anything else cancels it. Migration `202612240021_store_due` only adds columns. Checked with `store-schedule` and `store:staff`, with mouse and emulated touch.
+
+## Promotions on the Totem, unreleased
+
+Built 2026-12-24 (owner request). The Totem shows and applies automatic promotions, and refuses to charge a total it did not show. An active promotion without a channel condition now reaches it too. No migration, and nothing changes while every promotion is off. Checked with `crm-totem` and `live:totem`, with mouse and emulated touch.
+
+## QR code of the store on slips, unreleased
+
+Built 2026-12-24 (owner request). **Loja online → Links e QR** can end payment receipts, packing slips or both with a QR code of the store, opening the home page or a named link that counts visits. Off by default, and never on iFood orders. Migration `202612240020_slip_qr` adds one empty column. The images for network and Windows printers were read back by a decoder, and `store-slips` covers when a slip gets one. Not checked: any physical printer. Computers with the print agent need its installer run again to print the code.
+
+## Steady controls and fresh editors, unreleased
+
+Built 2026-12-24 (owner request). Three known issues are fixed. In Novo pedido, the first or last choice no longer makes the end of the list jump, and on phones − and + stay in place when a quantity falls below its minimum. In Cardápio, a product, group or add-ons opened just after publishing follow the new menu instead of asking to be reopened, until something is changed. Checked with the `ingredients`, `quantities`, `group-board` and `editing` scripts, with mouse and emulated touch.
+
 ## Help by WhatsApp in the online store
 
 Built 2026-12-24 (owner request), not released yet. The order page has **Falar no WhatsApp** with buttons for the usual problems at each point of the order. Each opens WhatsApp with the problem and the order already written, and the customer sends it. The topics and texts are in `app/store/whatsapp.ts`. Checked at emulated phone and desktop sizes. Not checked: a real phone with WhatsApp.
+
+## Search that opens any screen, not released
+
+Built 2026-12-24 (owner request). **Buscar** in the top bar, or Ctrl+K, opens any screen or section by name: every part of Gestão, Loja online, Financeiro, Clientes and Promoções, and the tabs of Estoque, Cardápio and Entregas. It ignores accents and knows other names, such as "backup" for **Dados** and "salário" for **Pessoal**. It shows to whoever can open Gestão, and lists only what their role opens. Back returns to the screen before. On phones, those people see only the dot of **Conectado**; connection problems are still written out.
+
+The list is in `app/src/features.ts`, which reads the sections from the lists the screens use. It finds screens, not orders, customers or products. Tabs inside a section, such as **Maquininhas**, are found by name but open the section at its first tab. Checked in a browser at emulated desktop, tablet and phone sizes, not on a physical device.
 
 ## Google's map behind Rocket Loader, in 0.9.6
 
@@ -54,7 +80,7 @@ Built 2026-12-23 (owner request). **Estoque → Produção** holds recipes for w
 
 Cooks record batches in **Cozinha → Produção** with the new permission **Registrar produção**, without seeing costs (owner decision). Migration `202612240011_cooks_produce` gives it to kitchen-only roles and to those that manage the stock.
 
-Open: a dedicated KDS cannot record batches, since nobody is signed in there. A batch cannot be recorded above the registered balance. Shelf life of dough is not tracked.
+Open: a batch cannot be recorded above the registered balance. Shelf life of dough is not tracked.
 
 ## Gestão home page, in 0.9.4
 
@@ -194,7 +220,7 @@ Measured on this PC by `crm-performance`, with a 136 MB heap. The first tier rev
 
 **Owner decisions waiting:** which program to start with and its numbers; whether the accountant agrees with how cashback enters the reports; the permission text, ideally read by a lawyer; the staff discount limit, now 10%; and who besides Gerente gets access.
 
-**Known limits:** the Totem and guided WhatsApp orders apply no offers. Delivery distance is not shown, because the restaurant's position is not stored. No message is ever sent. The official text of the LGPD could not be opened from here, only search extracts of it, and nothing claims compliance.
+**Known limits:** guided WhatsApp orders apply no offers. Delivery distance is not shown, because the restaurant's position is not stored. No message is ever sent. The official text of the LGPD could not be opened from here, only search extracts of it, and nothing claims compliance.
 
 ## Online store, released in 0.9.0
 
@@ -209,8 +235,8 @@ Built 2026-12-23 (owner request). Guides: [use](docs/online-ordering.md), [brand
 - [ ] 15 Addresses, areas and map work. CEP finds no street: the local data has none
 - [ ] 19 Limits and extra minutes work. Capacity per station waits for reliable preparation times
 - [ ] 21 **Pix agora** (owner request, 2026-12-23): Pix to the restaurant's key, confirmed by the Caixa, and the kitchen waits for it. Off until a key is published. One more migration. No provider, so nothing is confirmed automatically
-- [ ] 31 QR codes are not printed on thermal receipts
-- [ ] 34 Notices and banners have dates. The rest is published by hand, not at a set time
+- [x] 31 QR codes on thermal receipts (2026-12-24, unreleased)
+- [x] 34 Notices and banners have dates, and a publication can be scheduled (2026-12-24, unreleased)
 - [ ] 35, 36 Preparation time stays in Tempos, and links show sales and discounts but not contribution
 
 **Checked** (fictional data, 2026-12-23): 162 unit tests; every integration suite except the paid `whatsapp-eval`; 128 fixture browser tests; every live spec with desktop mouse and emulated touch; the store's own browser tests at seven sizes, by keyboard, offline and on a slow connection; the simulated shift; the 13 browser scripts; and the Windows package and recovery suites. An independent review reported 15 defects by reading the code, among them one visitor able to use up everyone's limit, slips for past bookings after a restore, and an order sent with a total not seen. All are fixed; most have a test. `installer.ps1` and `updates.ps1` need an administrator and were not run. Nothing was checked on physical phones, printers, a real domain or restaurant data.
@@ -278,9 +304,6 @@ The simulation also found that many simultaneous carts could block the database 
 - Menu spreadsheets do not carry recipes, group names or the fee per extra unit. New products arrive archived with a one-item recipe.
 - A courier's step sent late keeps the time it reached the server, not the time at the door. Trip times in Tempos and the day of the courier's pay follow it.
 - A courier page reloaded without signal shows order numbers and amounts, but no name, phone or address. Reloading without signal needs HTTPS; over plain HTTP the page must stay open, though recorded steps are kept either way.
-- In Novo pedido, **Fixar combinação** appears under the items with the first removal or add-on and goes away with the last. Near the end of the list, taking the last one off makes the controls jump. Since 8d8fe9c (2026-12-22). `tests/ingredients.browser.ts` asserts it.
-- On phones, a quantity group left below its minimum moves its − and + down about 11 px: "A partir de" wraps now that **Duplicar** sits beside the item name. Since 1d14f92 (2026-12-22). `tests/quantities.browser.ts` asserts it.
-- In Cardápio, a product opened from Grupos right after publishing (33–62 ms measured on this PC) can still hold the old menu. It says "O cardápio mudou" and must be reopened. Nothing is lost.
 
 ## Open work by area
 

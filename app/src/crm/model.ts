@@ -117,5 +117,6 @@ export type Quote = {
   /** Methods that would open or close an offer, so the screen asks for one before the total is final. */
   asksMethod: boolean
 }
+export type TotemQuote = { totalCents: number; items: { name: string; cents: number }[] }
 /** Discounts on a saved order, for receipts and lists. Reais, like the order's total. */
 export type OrderBenefits = { discount: number; fee: number; cashback: number; items: { kind: string; name: string; amount: number; points: number }[] }

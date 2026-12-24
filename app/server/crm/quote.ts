@@ -1,4 +1,4 @@
-import type { BenefitRequest, Preference, Quote } from "../../src/crm/model.ts"
+import { noBenefits, type BenefitRequest, type Preference, type Quote, type TotemQuote } from "../../src/crm/model.ts"
 import { evaluate, judge, type Candidate, type Facts, type Shopper } from "../../src/crm/engine.ts"
 import { conditionsOf, describe, type Reward } from "../../src/crm/offers.ts"
 import type { OrderLine, OrderSource, RestaurantOrder } from "../../src/domain.ts"
@@ -7,7 +7,7 @@ import { db } from "../db.ts"
 import { currentMenu } from "../menu.ts"
 import { activeReceipts } from "../receipts.ts"
 import { amount, changedTotal, checkManual, columns, expected, holdBenefits, liveKinds, pricedLines, priceSale, read, repriceOrder, type Asked, type CostedLine, type Pricing } from "./pricing.ts"
-import { check, clock, dayOf, liveOffers, lockCrm, record, rootOf, today, type By, type Live, type Tx } from "./common.ts"
+import { check, clock, config, dayOf, liveOffers, lockCrm, record, rootOf, today, type By, type Live, type Tx } from "./common.ts"
 import { neededCosts } from "./costs.ts"
 import { namesFor } from "./offers.ts"
 import { loyaltyOf } from "./profiles.ts"
@@ -24,6 +24,12 @@ export type QuoteInput = { source: OrderSource; orderType: RestaurantOrder["orde
 export async function programsOn() {
   const live = await db.offer.groupBy({ by: ["kind"], where: { status: "active" }, _count: true })
   return { offers: live.some(o => o.kind === "promotion"), loyalty: live.some(o => o.kind !== "promotion") }
+}
+
+/** What the Totem shows: the total and each discount. Names stay out when Limites says slips do not name offers. */
+export async function totemQuote(lines: QuoteInput["lines"], orderType: "Dine in" | "Pickup"): Promise<TotemQuote> {
+  const { priced } = await quote({ source: "Kiosk", orderType, method: null, areaId: null, feeCents: 0, customerId: null, newCustomer: false, lines, asked: noBenefits }), { printOffers } = await config(db)
+  return { totalCents: priced.totalCents, items: priced.applied.flatMap(a => a.itemCents > 0 ? [{ name: printOffers ? a.name : "Desconto", cents: a.itemCents }] : []) }
 }
 
 /** The price an order would have now, with what the customer could still use. Reads only: nothing is held. */

@@ -60,7 +60,7 @@ function weak(pin: string) {
 }
 
 /** Verify an approver for one action. Returns the approver's login or throws without saying which part was wrong. */
-export async function approve(input: { login: string; pin: string }, needed: Permission, requester: string, deviceId: string) {
+export async function approve(input: { login: string; pin: string }, needed: Permission, requester: string, deviceId: string, refusal = refused) {
   if (deviceBlocked(deviceId)) throw new ApprovalError(tooMany, 429)
   if (input.login === requester) throw new ApprovalError("Peça a outra pessoa para aprovar.")
   const staff = await db.staff.findUnique({ where: { login: input.login },
@@ -77,7 +77,7 @@ export async function approve(input: { login: string; pin: string }, needed: Per
   if (staff && valid) await db.staff.update({ where: { login: staff.login }, data: { pinFailures: 0, pinLockedUntil: null } })
   // Gestão → Equipe shows the lock at once.
   else if (attempt?.locks) ordersChanged()
-  if (!staff || !valid || !allowed) throw new ApprovalError(refused)
+  if (!staff || !valid || !allowed) throw new ApprovalError(refusal)
   right()
   return staff.login
 }

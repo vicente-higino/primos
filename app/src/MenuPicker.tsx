@@ -485,7 +485,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
           return <section className="min-w-0 border-0 border-t-2 border-solid border-ok pb-3 [overflow-wrap:anywhere]" key={line.id} id={line.id}>
             <div className="flex flex-wrap items-center justify-between gap-2 py-1">
               <Button variant="text" className="block flex-[1_1_110px] px-0 py-1 text-left" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
-                {line.name}<small className={hint}>{missing.length ? "A partir de " : ""}{money(price * line.quantity)} · {open ? "Recolher" : "Personalizar"}</small>
+                {line.name}<small className={hint}>{/* Left out while open: it would wrap on phones and move the controls below. */ missing.length && !open ? "A partir de " : ""}{money(price * line.quantity)} · {open ? "Recolher" : "Personalizar"}</small>
               </Button>
               {!kiosk && <Button type="button" variant="text" className="min-w-14 flex-col gap-0.5 px-1 text-[.8rem]" disabled={lines.length >= lineLimit}
                 aria-label={"Duplicar " + line.name} onClick={() => duplicate(line)}>
@@ -506,7 +506,8 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
             {note.value && <small className="font-normal tabular-nums text-muted">{note.value.length}/200</small>}</span>}
           input={{ maxLength: 200, enterKeyHint: "done" }} value={note.value} onChange={event => note.change(event.target.value)} />}
         {lines.length > 0 && benefits}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 empty:hidden">
+        {/* Keeps the space of Fixar combinação while it does not apply, so a first choice near the end never moves the list. */}
+        <div className={`mt-3 flex flex-wrap items-center justify-between gap-2 empty:hidden ${combinations?.pin && lines.length ? "min-h-12" : ""}`}>
           <Button className="hidden max-[759px]:inline-flex" type="button" onClick={() => setPage("menu")}>+ Mais itens</Button>
           {combinations?.pin && !missingLine && lines.length <= pinLines && tapsSaved(lines, menuItems) > 0
             && <Button className="ml-auto" type="button" variant="text" onClick={combinations.pin}>Fixar combinação</Button>}

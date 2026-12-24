@@ -5,7 +5,8 @@ import type { Outcome } from "./adapters.ts"
 // server when the agent takes that job, so an offer nobody took is a confirmed failure and safe to retry.
 // After the slip was taken, silence means the paper has to be checked.
 export type AgentResult = "sent" | "incompatible" | "offline" | "uncertain"
-type Slip = { queue: string; slips: string[]; large: boolean }
+/** `qr`: rows of 0 and 1. An agent installed before it existed prints the slip without the code. */
+type Slip = { queue: string; slips: string[]; large: boolean; qr?: string[] }
 type Job = { id: string; slip: Slip; taken: boolean; finish: (outcome: Outcome) => void }
 type Line = { seen: number; freed: number; jobs: Job[]; wake?: (job: string | null) => void }
 

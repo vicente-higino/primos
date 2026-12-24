@@ -2,21 +2,19 @@ import { useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import { useLive } from "../live"
 import { useHistoryState } from "../navigation"
-import type { Access, Permission } from "../permissions"
+import type { Access } from "../permissions"
 import { Notice } from "../Shell"
 import { FilterButton, FilterGroup, PageHeading, Loading, Empty } from "../ui"
 import { useReport } from "../useReport"
 import { CrmContext, type CustomerSection, type Focus, type Lists, type PromotionSection } from "./context"
+import { openCrm, type Group } from "./sections"
 
 type Section = CustomerSection | PromotionSection
-/** Any one of `any` opens it. */
-export type Entry = { key: Section; label: string; any: Permission[]; show: () => ReactNode }
-export type Group = { label: string; sections: Entry[] }
 
 /** Frame of Clientes and Promoções: groups, their sections, the message after a change. `start` is a section another screen asked for. */
-export default function Board({ title, name, groups, access, start, leave }: { title: string; name: string; groups: Group[]; access: Access; start?: { section: Section; focus?: Focus }; leave: (section: Section, focus?: Focus) => void }) {
+export default function Board<Key extends Section>({ title, name, groups, show, access, start, leave }: { title: string; name: string; groups: Group<Key>[]; show: Record<Key, () => ReactNode>; access: Access; start?: { section: Section; focus?: Focus }; leave: (section: Section, focus?: Focus) => void }) {
   const { online, clock } = useLive()
-  const shown = groups.map(g => ({ ...g, sections: g.sections.filter(s => s.any.some(p => access[p])) })).filter(g => g.sections.length), keys = shown.flatMap(g => g.sections.map(s => s.key))
+  const shown = openCrm(groups, access), keys: Section[] = shown.flatMap(g => g.sections.map(s => s.key))
   const [chosen, setSection] = useHistoryState<Section>(name, start?.section ?? keys[0], (value): value is Section => keys.some(k => k === value)), section = keys.includes(chosen) ? chosen : keys[0]
   const group = shown.find(g => g.sections.some(s => s.key === section))
   const [visit, setVisit] = useState<{ id: number; focus: Focus }>({ id: 0, focus: start?.focus ?? {} }), [refresh, setRefresh] = useState(0), [message, setMessage] = useState("")
@@ -36,6 +34,6 @@ export default function Board({ title, name, groups, access, start, leave }: { t
     {group.sections.length > 1 && <nav aria-label={group.label} className="mb-4 flex flex-wrap gap-x-1 border-0 border-b border-solid border-rule print:hidden">{group.sections.map(s => <Button key={s.key} variant="text" aria-current={s.key === section ? "page" : undefined} className={`rounded-none px-3 ${s.key === section ? "text-accent shadow-[inset_0_-3px_var(--color-accent)]" : "text-muted"}`} onClick={() => open(s.key)}>{s.label}</Button>)}</nav>}
     <div role="status" className="print:hidden">{message && <p className="mb-3 font-semibold text-ok">{message}</p>}</div>
     {!online && <Notice severity="warning">Sem conexão com o servidor. Os números podem estar desatualizados.</Notice>}
-    <div key={section + visit.id}>{group.sections.find(s => s.key === section)!.show()}</div>
+    <div key={section + visit.id}>{show[group.sections.find(s => s.key === section)!.key]()}</div>
   </div></CrmContext>
 }

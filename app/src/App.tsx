@@ -21,7 +21,9 @@ import { paidWith, payingIssue } from "./PaymentFields"
 import { usePayments } from "./usePayments"
 import { arrivalTime, collectionIssue, placeIssue } from "./delivery"
 import { cents } from "./cash"
-import StockBoard, { type StockTab } from "./StockBoard"
+import StockBoard from "./StockBoard"
+import FeatureSearch from "./FeatureSearch"
+import { deliveryTabs, menuTabs, stockTabs, viewPaths, type Feature, type StockTab } from "./features"
 import { PrinterAlert } from "./PrinterPanel"
 import type { Focus, Section } from "./financial/context"
 import ManagerPanel from "./ManagerPanel"
@@ -37,7 +39,7 @@ import OrdersBoard from "./OrdersBoard"
 import { money, sourceLabels, typeLabels } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
 import CourierScreen from "./CourierScreen"
-import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
+import { Fragment, lazy, Suspense, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { ApiError, request, frequentProducts, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, hasDeviceToken, watchDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
@@ -62,7 +64,7 @@ import KitchenDisplay from "./KitchenDisplay"
 import OrderBenefits from "./crm/OrderBenefits"
 import ApprovalFields from "./crm/ApprovalFields"
 import BenefitsDialog from "./crm/BenefitsDialog"
-import { quoteLines } from "./crm/quoteBody"
+import { quoteLines, type QuoteBody } from "./crm/quoteBody"
 import useQuote from "./crm/useQuote"
 import type { CustomerSection, Focus as CrmFocus, PromotionSection } from "./crm/context"
 import { useHistoryView } from "./navigation"
@@ -77,12 +79,10 @@ function createLocalId(): string {
 // Most frequent first. Totem stays available on general screens for orders keyed in on behalf of the kiosk.
 const channels = ["Counter", "Phone", "WhatsApp", "iFood", "Kiosk"] as const
 const orderTypes = ["Dine in", "Pickup", "Delivery"] as const
-// Addresses of the workspace views, as in #/caixa.
 const FinanceBoard = lazy(() => import("./financial/FinanceBoard"))
 const CustomersBoard = lazy(() => import("./crm/CustomersBoard"))
 const PromotionsBoard = lazy(() => import("./crm/PromotionsBoard"))
 const OnlineBoard = lazy(() => import("./store/OnlineBoard"))
-const viewPaths = { screens: "telas", messaging: "whatsapp", ifood: "ifood", online: "pedidos-online", courier: "minhas-entregas", orders: "pedidos", kitchen: "cozinha", delivery: "entregas", cash: "caixa", menu: "cardapio", stock: "estoque", finance: "financeiro", customers: "clientes", promotions: "promocoes", manager: "gestao" } as const
 
 function App() {
   const [registered, setRegistered] = useState(hasDeviceToken)
@@ -113,7 +113,11 @@ function Workspace() {
   }, [doneMessage])
   const [savingOrder, setSavingOrder] = useState(false)
   const [lastCreated, setLastCreated] = useState("")
-  const [requestedView, setActiveView] = useHistoryView(viewPaths, "orders", !terminal && !assigned)
+  const [requestedView, setActiveView, openAt] = useHistoryView(viewPaths, "orders", !terminal && !assigned)
+  // What the search opened last. The visit makes a screen that is already open start again there.
+  const [visit, setVisit] = useState(0)
+  const [found, setFound] = useState<Feature>()
+  if (found && found.view !== requestedView) setFound(undefined)
   const [stockStart, setStockStart] = useState<StockTab>()
   const [financeStart, setFinanceStart] = useState<{ section: Section; focus?: Focus }>()
   const [crmStart, setCrmStart] = useState<{ section: CustomerSection | PromotionSection; focus?: CrmFocus }>()
@@ -235,8 +239,9 @@ function Workspace() {
   const pricedItems = (cartMenu ?? menu)?.items ?? []
   const missingChoice = draft.some(line => { try { return previewLine(line, pricedItems).missing.length > 0 } catch { return true } })
   const door = orderType === "Delivery"
-  const quoted = useQuote(asksPrice && !missingChoice ? { source, orderType, method: (door ? delivery.paid ?? (delivery.collection === "prepaid" ? null : delivery.collection) : payMethod) || null,
-    areaId: door ? delivery.areaId ?? null : null, feeCents: door ? cents(delivery.fee) ?? 0 : 0, customerId: profile?.id ?? null, newCustomer: door && !profile && remember.on && phoneMatch === null && !!customer.trim(), lines: quoteLines(draft), asked: benefits } : null, online)
+  const quoteBody: QuoteBody | null = asksPrice && !missingChoice ? { source, orderType, method: (door ? delivery.paid ?? (delivery.collection === "prepaid" ? null : delivery.collection) : payMethod) || null,
+    areaId: door ? delivery.areaId ?? null : null, feeCents: door ? cents(delivery.fee) ?? 0 : 0, customerId: profile?.id ?? null, newCustomer: door && !profile && remember.on && phoneMatch === null && !!customer.trim(), lines: quoteLines(draft), asked: benefits } : null
+  const quoted = useQuote(quoteBody, online)
   if (assigned) return <KitchenDisplay notices={updates()} screen={{ station: assigned, otherStations }} orders={orders} stockVersion={menu?.stockVersion} />
 
   async function advanceOrder(id: string) {
@@ -262,7 +267,7 @@ function Workspace() {
     window.scrollTo({ top: 0 })
   }
 
-  if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} newId={createLocalId} />
+  if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} newId={createLocalId} offers={!!programs?.offers} />
   if (!staff) return <ScreenCard><Loading>Carregando acesso…</Loading></ScreenCard>
   const access = permissions(staff)
   const cashier = access["cash.operate"] || access["cash.allShifts"]
@@ -297,7 +302,7 @@ function Workspace() {
   </ScreenCard>
   const operator = <Operator name={staff.login} role={staff.role.name} logout={() => void leave()}>
     {choose && <Button onClick={() => setActiveView("screens")}>Trocar tela</Button>}
-    {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"]) && <PinButton />}
+    {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"] || access["stock.produce"]) && <PinButton />}
     <PasswordButton />
   </Operator>
   const finance = <Suspense fallback={<Loading page>Abrindo o Financeiro…</Loading>}><FinanceBoard access={access} start={financeStart} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
@@ -309,18 +314,29 @@ function Workspace() {
     const Shown = view === "customers" ? CustomersBoard : PromotionsBoard
     return <Suspense fallback={<Loading page>{view === "customers" ? "Abrindo clientes…" : "Abrindo promoções…"}</Loading>}><Shown key={view} access={access} start={crmStart} leave={openCrm} /></Suspense>
   }
+  // Only the sections each role may open, for whoever has a part of Gestão.
+  const searches = !terminal && canOpenManagement(access)
+  const search = (offered: typeof views) => searches && <FeatureSearch views={offered} access={access} go={feature => openAt(feature.view, feature.params ?? {}, () => {
+    setSelectedOrder("")
+    setAfterPay(undefined)
+    setFinanceStart(undefined)
+    setCrmStart(undefined)
+    setStockStart(stockTabs.find(tab => feature.view === "stock" && tab === feature.tab))
+    setFound(feature)
+    setVisit(n => n + 1)
+  })} />
   // The server scopes these snapshots to the courier or the kitchen.
   if (!access["orders.view"]) return <Screen>
-    <TopBar><Brand /><Connection state={connection} />{operator}</TopBar>
+    <TopBar><Brand /><Connection state={connection} compact={searches} />{search(views.filter(item => item.view !== "menu" && item.view !== "stock"))}{operator}</TopBar>
     <Page>
       {!online && <Notice severity="error">{apiError}</Notice>}
       {updates()}
-      {activeView === "finance" && canOpenFinance(access) ? finance
+      <Fragment key={visit}>{activeView === "finance" && canOpenFinance(access) ? finance
         : (activeView === "customers" && canOpenCustomers(access)) || (activeView === "promotions" && canOpenPromotions(access)) ? crmBoard(activeView)
         : activeView === "manager" && canOpenManagement(access) ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} open={setActiveView} />
         : access["delivery.own"] ? <CourierScreen orders={activeOrders} />
         : access["kitchen.view"] ? <KitchenBoard canWaste={!terminal && (access["stock.waste"] || access["stock.manage"])} orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} canProduce={!terminal && (access["stock.produce"] || access["stock.manage"])} stockVersion={menu?.stockVersion} />
-        : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}
+        : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}</Fragment>
     </Page>
     <PageFooter version={version} />
   </Screen>
@@ -579,10 +595,11 @@ function Workspace() {
         {terminal ? <TerminalTitle>{terminalLabels[terminal]}</TerminalTitle>
           : <ViewNav items={views} active={activeView} select={setActiveView} />}
         {terminal && <FullscreenButton />}
-        <Connection state={connection} />
+        <Connection state={connection} compact={searches} />
+        {search(views)}
         {operator}
       </TopBar>
-      {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager menu={menu} /> : <Page>
+      {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager key={visit} menu={menu} start={menuTabs.find(tab => found?.view === "menu" && tab === found.tab)} /> : <Page>
         {apiError && (activeView !== "kitchen" || connection === "offline") && <Notice severity="error"
           action={<Button onClick={retry}>Tentar novamente</Button>}>{apiError}</Notice>}
         {!terminal && online && access["printers.manage"] && activeView !== "manager" && <PrinterAlert />}
@@ -604,7 +621,7 @@ function Workspace() {
         {doneMessage && <Notice severity="success">{doneMessage}</Notice>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
-        {activeView === "online" && !terminal ? <OnlineBoard access={access} openOrder={id => { setSelectedOrder(id); setActiveView("orders") }} />
+        <Fragment key={visit}>{activeView === "online" && !terminal ? <OnlineBoard access={access} openOrder={id => { setSelectedOrder(id); setActiveView("orders") }} />
         : activeView === "ifood" && demo && !terminal ? <IfoodBoard access={access} menu={menu} />
           : activeView === "messaging" && demo && !terminal && access["messaging.view"]
           ? <Messaging reply={access["messaging.reply"]} newId={createLocalId} draftId={sale.chat?.id}
@@ -623,7 +640,7 @@ function Workspace() {
           : dispatch || activeView === "delivery"
           ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} access={access} areas={!terminal && access["delivery.areas"]}
               receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : id => { setSelectedOrder(id); setActiveView("cash") }}
-              here={dispatch} />
+              here={dispatch} start={deliveryTabs.find(tab => found?.view === "delivery" && tab === found.tab)} />
           : !terminal && access["stock.manage"] && activeView === "stock"
           ? <StockBoard menu={menu} start={stockStart} leave={() => setStockStart(undefined)}
               access={access} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}/>
@@ -644,7 +661,7 @@ function Workspace() {
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
               receive={cashier ? (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setActiveView("cash") } : undefined}
               openDelivery={() => setActiveView("delivery")}
-              create={startSale} finish={advanceOrder} />}
+              create={startSale} finish={advanceOrder} />}</Fragment>
       </Page>}
       <PageFooter version={version}>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
         && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>

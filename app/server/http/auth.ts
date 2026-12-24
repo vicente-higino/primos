@@ -129,9 +129,9 @@ export function registerAccess(app: Api) {
       return c.json({ error: "Entre com sua conta de motoboy." }, 428)
     const { method, path } = c.req
     if (terminal && !terminalAllows(terminal, method, path)) forbidden()
-    // KDS screens may also mark ingredients Esgotado; the route refuses edits without a staff login.
-    if (station && !(method === "GET" && ["/api/events", "/api/queue", "/api/orders", "/api/ingredients"].includes(path))
-      && !(method === "POST" && path === "/api/ingredients")
+    // KDS screens may also mark ingredients Esgotado; the route refuses edits without a staff login. A batch needs a cook's PIN.
+    if (station && !(method === "GET" && ["/api/events", "/api/queue", "/api/orders", "/api/ingredients", "/api/production"].includes(path))
+      && !(method === "POST" && ["/api/ingredients", "/api/production"].includes(path))
       && !(method === "PATCH" && /^\/api\/orders\/[^/]+\/stations\/[^/]+$/.test(path) && stations.some(own => path.endsWith("/" + own))))
       throw new InputError("Esta tela só pode atualizar as próprias estações.", 403)
     c.set("staff", staff)

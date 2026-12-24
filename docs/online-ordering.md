@@ -15,6 +15,8 @@ Other guides: [branding](storefront-branding.md), [security and privacy](storefr
 
 Each part saves to a draft. Customers see a change only after **Publicar**. **Voltar a esta** publishes an earlier version again.
 
+**Publicar → Programar** keeps the draft as it is and publishes it at the chosen time. Later changes stay in the draft. If the computer is off at that time, it publishes when Primos starts. Publishing something else first, or going back to a version, cancels it, and so does restoring a copy. If the store is open and could not open with what was scheduled, nothing changes and **Situação** says why.
+
 Prices are the menu's. For a price only for the store, edit **Loja online** in the product's channel prices in Cardápio.
 
 ## Answering orders
@@ -94,6 +96,11 @@ Off by default. Create tables in **Links e QR → Mesas** and print each QR code
 ## Links, QR codes and results
 
 **Links e QR** makes QR codes for the store, a category, a product, a table or a named link, in PNG, SVG or print. They need the store's internet address. Named links count visits, orders and sales, so a flyer can be told from Instagram. That shows where visits came from, not that the flyer caused the sale.
+
+**QR code nas vias impressas**, on the same screen, ends the payment receipt, the packing slip or both with a QR code of the store. It can open the home page or a named link, which counts the visits from paper. Both are off by default and start when the store is published. iFood orders never get one. The code needs the store's internet address and the store switched on in Integrações. With it on, **Testar** in Impressoras prints one too.
+
+- Printers of a computer with the print agent print the code only after its installer is downloaded and run again. Until then the slip has the address in text.
+- **Imprimir comprovante**, which uses the browser's print window, has no code.
 
 **Indicadores** separates requests from sales. **Recebido** is money recorded in the Caixa less refunds, for orders sent in the period. Visits are counted without identifying anyone, so conversion is one count divided by another. **Avaliações** stay inside Primos.
 

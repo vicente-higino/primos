@@ -53,6 +53,25 @@ test("changes the store by draft, preview and publication", async ({ page }, inf
   await tap(page.getByRole("button", { name: "Voltar a esta" }).first()); await tap(page.getByRole("dialog").getByRole("button", { name: /Voltar à versão/ })); await expect.poll(async () => (await view()).name).not.toBe(name)
 })
 
+test("schedules a publication and chooses which slips carry a QR code", async ({ page }, info) => {
+  const tap = press(page); await signIn(page); await page.goto(staff + "/#/gestao"); await openSection(page, "Loja online", tap); await tap(page.getByRole("button", { name: "Links e QR" }))
+  const receipt = page.getByRole("checkbox", { name: "Comprovante de pagamento" }), was = await receipt.isChecked()
+  await tap(receipt); if (!was) await expect(page.getByRole("group", { name: "O QR code abre" }).getByRole("button", { name: "Início da loja" })).toHaveAttribute("aria-pressed", "true")
+  await page.screenshot({ path: `${shots}/${info.project.name}-slips.png`, fullPage: true })
+  await tap(page.getByRole("button", { name: "Salvar no rascunho" })); await expect(page.getByText(/Salvo no rascunho/)).toBeVisible()
+  await tap(page.getByRole("button", { name: "Ir para Situação" })); await tap(page.getByRole("button", { name: "Publicar", exact: true }))
+  const dialog = page.getByRole("dialog"), confirm = dialog.getByRole("button", { name: "Programar publicação" })
+  await tap(dialog.getByRole("button", { name: "Programar" })); await expect(confirm).toBeDisabled()
+  await dialog.getByLabel("Data e hora").fill("2020-01-01T10:00"); await expect(confirm).toBeDisabled()
+  const year = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10); await dialog.getByLabel("Data e hora").fill(year + "T18:30"); await dialog.getByLabel("O que mudou (opcional)").fill("Programada")
+  await page.screenshot({ path: `${shots}/${info.project.name}-schedule.png` }); await tap(confirm)
+  const planned = page.getByRole("heading", { name: /^Publicação programada para .* 18:30$/ }); await expect(planned).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await page.screenshot({ path: `${shots}/${info.project.name}-planned.png`, fullPage: true })
+  await tap(page.getByRole("button", { name: "Publicar", exact: true })); await expect(dialog.getByText(/Cancela a publicação programada/)).toBeVisible(); await tap(dialog.getByRole("button", { name: "Voltar" }))
+  await tap(page.getByRole("button", { name: "Cancelar programação" })); await expect(planned).toBeHidden()
+  await tap(page.getByRole("button", { name: "Descartar mudanças" })); await expect(page.getByText("Rascunho igual à loja")).toBeVisible()
+})
+
 test("sends a photo, crops it and shows it in the store", async ({ page }, info) => {
   const tap = press(page), url = info.project.use.baseURL!, manager = await boss(page), left = await manager.get("online/store"), own = left.draft.products[session.burger.id]
   // The other size may have left its photo here.
