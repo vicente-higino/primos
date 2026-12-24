@@ -22,6 +22,10 @@ Built 2026-12-24 (owner request). A dedicated KDS has **Produção**. Nobody is 
 
 Built 2026-12-24 (owner request). **Loja online → Situação → Publicar** can publish at a set time. Only one publication waits at a time, and publishing anything else cancels it. Migration `202612240021_store_due` only adds columns. Checked with `store-schedule` and `store:staff`, with mouse and emulated touch.
 
+## Promotions on the Totem, unreleased
+
+Built 2026-12-24 (owner request). The Totem shows and applies automatic promotions, and refuses to charge a total it did not show. An active promotion without a channel condition now reaches it too. No migration, and nothing changes while every promotion is off. Checked with `crm-totem` and `live:totem`, with mouse and emulated touch.
+
 ## QR code of the store on slips, unreleased
 
 Built 2026-12-24 (owner request). **Loja online → Links e QR** can end payment receipts, packing slips or both with a QR code of the store, opening the home page or a named link that counts visits. Off by default, and never on iFood orders. Migration `202612240020_slip_qr` adds one empty column. The images for network and Windows printers were read back by a decoder, and `store-slips` covers when a slip gets one. Not checked: any physical printer. Computers with the print agent need its installer run again to print the code.
@@ -192,7 +196,7 @@ Measured on this PC by `crm-performance`, with a 136 MB heap. The first tier rev
 
 **Owner decisions waiting:** which program to start with and its numbers; whether the accountant agrees with how cashback enters the reports; the permission text, ideally read by a lawyer; the staff discount limit, now 10%; and who besides Gerente gets access.
 
-**Known limits:** the Totem and guided WhatsApp orders apply no offers. Delivery distance is not shown, because the restaurant's position is not stored. No message is ever sent. The official text of the LGPD could not be opened from here, only search extracts of it, and nothing claims compliance.
+**Known limits:** guided WhatsApp orders apply no offers. Delivery distance is not shown, because the restaurant's position is not stored. No message is ever sent. The official text of the LGPD could not be opened from here, only search extracts of it, and nothing claims compliance.
 
 ## Online store, released in 0.9.0
 

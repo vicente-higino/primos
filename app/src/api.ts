@@ -253,12 +253,12 @@ export function watchOrders(
         pending = frames.pop() ?? ""
         if (frames.some(frame => frame.startsWith(": heartbeat"))) confirmHeartbeat()
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; onlineOrders?: OnlineSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; device?: string; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations: Station[]; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number; offers?: boolean } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; onlineOrders?: OnlineSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; device?: string; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations: Station[]; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version || queue.stockVersion !== menu.stockVersion) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
-          if (queue.terminal === "Kiosk") onSnapshot({ orders: [], station: null, menu, staff: null, cash: null, couriers: [], terminal: "Kiosk", notices: [], lowStock: 0 })
+          if (queue.terminal === "Kiosk") onSnapshot({ orders: [], station: null, menu, staff: null, cash: null, couriers: [], terminal: "Kiosk", notices: [], lowStock: 0, programs: { offers: !!queue.offers, loyalty: false } })
           else onSnapshot({ stations: queue.stations, orders: queue.orders, station: queue.station, otherStations: queue.otherStations, menu, staff: queue.staff, cash: queue.cash, couriers: queue.couriers,
             terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, payments: queue.payments, programs: queue.programs, marketplace: queue.marketplace, onlineOrders: queue.onlineOrders, device: queue.device })
         }

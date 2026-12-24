@@ -30,7 +30,7 @@ export function registerQueue(app: Api) {
     const stockVersion = (await db.serviceState.findUniqueOrThrow({where:{id:1}})).stockVersion
     if (terminal === "Kiosk") {
       const { version } = await db.menuRevision.findFirstOrThrow({ orderBy: { version: "desc" }, select: { version: true } })
-      return c.json({ terminal, version, stockVersion })
+      return c.json({ terminal, version, stockVersion, offers: (await programsOn()).offers })
     }
     const visible = assigned || access?.["orders.view"] || access?.["kitchen.view"] || access?.["delivery.own"]
     const rows = !visible ? [] : assigned ? await stationQueue(...kitchen) : await listOrders(terminal === "Delivery")

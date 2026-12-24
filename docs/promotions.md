@@ -58,6 +58,7 @@ Automatic promotions with a customer text appear in the store, unless they depen
 
 ## Limits
 
-- The Totem and guided WhatsApp orders apply no offers.
+- The Totem applies only automatic promotions that do not depend on the customer or the payment method. It takes no codes, choices, points or cashback. To keep a promotion out of it, choose the other channels in **Canal**.
+- Guided WhatsApp orders apply no offers.
 - iFood discounts stay as iFood sets them.
 - Orders from before a menu change may refuse benefits added later in the Caixa.

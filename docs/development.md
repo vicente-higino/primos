@@ -162,6 +162,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `crm-people` | registration, shared numbers, joining and undoing, timeline, segments, contact permissions and anonymizing |
 | `crm-access` | every route and command of Clientes and Promoções against each permission, terminals, spreadsheets and restored copies |
 | `screen-production` | batches recorded on a kitchen screen with a cook's PIN, refusals, repeats and the lock |
+| `crm-totem` | automatic promotions on the Totem, and everything it may not ask for |
 | `crm-review` | one case for each defect found by the independent review |
 | `store-orders` | the online store from cart to handoff: menu changes, shortages, slots, limits, expiry, booked orders, automatic acceptance |
 | `store-schedule` | publications at a set time: the draft kept, canceling, refusals and restored copies |

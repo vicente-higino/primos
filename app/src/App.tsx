@@ -62,7 +62,7 @@ import KitchenDisplay from "./KitchenDisplay"
 import OrderBenefits from "./crm/OrderBenefits"
 import ApprovalFields from "./crm/ApprovalFields"
 import BenefitsDialog from "./crm/BenefitsDialog"
-import { quoteLines } from "./crm/quoteBody"
+import { quoteLines, type QuoteBody } from "./crm/quoteBody"
 import useQuote from "./crm/useQuote"
 import type { CustomerSection, Focus as CrmFocus, PromotionSection } from "./crm/context"
 import { useHistoryView } from "./navigation"
@@ -235,8 +235,9 @@ function Workspace() {
   const pricedItems = (cartMenu ?? menu)?.items ?? []
   const missingChoice = draft.some(line => { try { return previewLine(line, pricedItems).missing.length > 0 } catch { return true } })
   const door = orderType === "Delivery"
-  const quoted = useQuote(asksPrice && !missingChoice ? { source, orderType, method: (door ? delivery.paid ?? (delivery.collection === "prepaid" ? null : delivery.collection) : payMethod) || null,
-    areaId: door ? delivery.areaId ?? null : null, feeCents: door ? cents(delivery.fee) ?? 0 : 0, customerId: profile?.id ?? null, newCustomer: door && !profile && remember.on && phoneMatch === null && !!customer.trim(), lines: quoteLines(draft), asked: benefits } : null, online)
+  const quoteBody: QuoteBody | null = asksPrice && !missingChoice ? { source, orderType, method: (door ? delivery.paid ?? (delivery.collection === "prepaid" ? null : delivery.collection) : payMethod) || null,
+    areaId: door ? delivery.areaId ?? null : null, feeCents: door ? cents(delivery.fee) ?? 0 : 0, customerId: profile?.id ?? null, newCustomer: door && !profile && remember.on && phoneMatch === null && !!customer.trim(), lines: quoteLines(draft), asked: benefits } : null
+  const quoted = useQuote(quoteBody, online)
   if (assigned) return <KitchenDisplay notices={updates()} screen={{ station: assigned, otherStations }} orders={orders} stockVersion={menu?.stockVersion} />
 
   async function advanceOrder(id: string) {
@@ -262,7 +263,7 @@ function Workspace() {
     window.scrollTo({ top: 0 })
   }
 
-  if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} newId={createLocalId} />
+  if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} newId={createLocalId} offers={!!programs?.offers} />
   if (!staff) return <ScreenCard><Loading>Carregando acesso…</Loading></ScreenCard>
   const access = permissions(staff)
   const cashier = access["cash.operate"] || access["cash.allShifts"]
