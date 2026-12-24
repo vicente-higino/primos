@@ -14,7 +14,7 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
-## Help for the staff, unreleased
+## Help for the staff, in 0.9.9
 
 Built 2026-12-24 (owner request). A **?** beside each screen's title opens short guides for that screen, and **Ajuda** in the account menu lists and searches all of them. Six dialogs where a mistake is costly have their own **?**. [Guide](docs/using-primos.md#help-inside-the-app).
 
@@ -310,6 +310,8 @@ The simulation also found that many simultaneous carts could block the database 
 **Checked for 0.9.7** (fictional data, 2026-12-24): every suite except the paid `whatsapp-eval`, on the release version. All passed. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4.
 
 **Checked for 0.9.8** (fictional data, 2026-12-24): every suite except the paid `whatsapp-eval`, on the release version, with `--low` and the three `-performance` suites apart. All passed the first time. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4.
+
+**Checked for 0.9.9** (fictional data, 2026-12-24): not the full set, by owner request. Before the version was raised, the 134 suites the staff help affects passed with `--low`. The release workflow runs only `package`.
 
 **Owner decisions waiting:** whether to open a Resend account for the codes; the internet address and its cost; whether to accept automatically; who besides Gerente gets access; limits and minimums; how long to keep personal data in finished requests, now 90 days; the legal texts, with a professional; real photos; and whether to have online payment and with which provider.
 
