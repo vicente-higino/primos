@@ -1,3 +1,4 @@
+import { HelpButton } from "./help/Help"
 import { useLive } from "./live"
 import { useEffect, useEffectEvent, useState } from "react"
 import { request } from "./api"
@@ -104,7 +105,7 @@ export default function StockBoard({menu,start="Saldos",leave,access,finance}:{m
   const dialog = operation && (operation.action==="expiry" ? <ExpiryDialog item={operation.item} entries={dated(operation.item.id)} online={online} close={shared.close}/> :operation.action==="recipe" || operation.action==="produce" || operation.action==="undoProduction"
     ? <ProductionDialog {...shared} operation={operation}/> : <StockDialog {...shared} options={options} operation={operation}/>)
   return <section className="grid grid-cols-[minmax(0,1fr)] gap-4 [&>article+article]:-mt-4">
-    <PageHeading title="Estoque" className="mb-0!">
+    <PageHeading title="Estoque" className="mb-0!" help={<HelpButton place={"stock/" + tab} />}>
       {tab==="Saldos" && <Button variant="contained" color="primary" disabled={offline} onClick={()=>open({action:"opening"})}>Novo ingrediente</Button>}
       {tab==="Produção" && <Button variant="contained" color="primary" disabled={offline || !items.some(i=>!i.recipe && !i.hidden)} onClick={()=>open({action:"recipe"})}>Nova receita</Button>}
       {tab==="Compras" && <Button variant="contained" color="primary" disabled={offline || !canBuy} onClick={()=>order ? order({supplierId:null,lines:[]}) : open({action:"purchase"})}>Nova compra</Button>}

@@ -1,3 +1,4 @@
+import { HelpMenuButton } from "./help/Help"
 import ThermalPrint from "./ThermalPrint"
 import FullscreenButton from "./FullscreenButton"
 import { dependencies, kitchenLines } from "./kitchen"
@@ -124,9 +125,13 @@ export default function KitchenDisplay({ notices, screen, orders, stockVersion }
     tickets: tickets.filter(ticket => !ticket.blocked).map(({ order, station }) => station + ":" + order.id) })
   return <main className="min-h-dvh bg-kitchen px-[clamp(12px,2vw,32px)] pb-6">
     <header className="sticky top-0 z-[1] flex flex-wrap items-center gap-x-5 gap-y-2 border-b-2 border-current bg-kitchen py-3 max-[540px]:static [@media(max-height:520px)]:static">
-      <div className="mr-auto">
-        <small className="text-xs font-bold tracking-[.09em]">PRIMOS · {demo ? "DEMONSTRAÇÃO" : "COZINHA"}</small>
-        <Typography variant="h1" className="leading-[1.1] [overflow-wrap:anywhere]">{title}</Typography>
+      {/* The first tap also turns the sound on and narrows its button, so the "?" stays away from it. */}
+      <div className="mr-auto flex min-w-0 items-center gap-3">
+        <div className="min-w-0">
+          <small className="text-xs font-bold tracking-[.09em]">PRIMOS · {demo ? "DEMONSTRAÇÃO" : "COZINHA"}</small>
+          <Typography variant="h1" className="leading-[1.1] [overflow-wrap:anywhere]">{title}</Typography>
+        </div>
+        <HelpMenuButton place="kitchen" icon />
       </div>
       <div className="max-[540px]:order-3 max-[540px]:w-full"><Connection state={connection} /></div>
       <ProductionButton online={online} sign />

@@ -1,3 +1,4 @@
+import { HelpButton } from "./help/Help"
 import { useLive } from "./live"
 import { useRef, useState } from "react"
 import { ApiError, requestId, sendOnce } from "./api"
@@ -169,7 +170,8 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         <details><summary className={summaryClass}>Ver pedido original</summary>{history}</details>
       </MenuPicker>
     </form> : <div className={reviewContent}>
-      <Typography variant="h2" id="review-title" tabIndex={-1} ref={focusOnMount}>{labels[action]} #{order.number}</Typography>
+      <div className="flex items-center justify-between gap-3"><Typography variant="h2" id="review-title" tabIndex={-1} ref={focusOnMount}>{labels[action]} #{order.number}</Typography>
+        {action !== "edit" && <HelpButton guide={action === "refund" ? "refund" : "cancel-order"} />}</div>
       {action === "edit" ? <>
         <strong>{money(order.total)} → {money(total)}{itemsChanged && !additions && " · preços atuais"}</strong>
         {order.receipt && due > 0 && <p role="status">Já recebido · {money(collected)}<br />

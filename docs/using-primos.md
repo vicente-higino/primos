@@ -47,6 +47,10 @@ An employee whose role lacks **Cancelar pedidos** or **Registrar reembolsos** ca
 - Five wrong PINs lock that approver for 15 minutes. Ten failures on one screen pause attempts there for 10 minutes. In **Gestão → Equipe**, **Limpar PIN** removes and unlocks a PIN; the owner sets a new one.
 - Dedicated Caixa and Delivery terminals offer **Cancelar pedido** next to **Editar pedido**, with the same permission or approval. Delivery terminals cancel delivery orders only and never touch the drawer, so cancel paid deliveries from Caixa. Refunds of completed orders start from **Pedidos → Histórico** on a general screen or from **Caixa → Reembolsar pedido concluído**, including on the dedicated Caixa terminal. They need an open drawer.
 
+## Help inside the app
+
+The **?** beside a screen's title opens short guides in Portuguese for that screen, and **Ajuda** in the account menu lists all of them with a search. A few dialogs where a mistake is costly have their own **?**: closing the drawer, canceling, refunding, applying a stock count, settling with a motoboy and setting up a dedicated screen. Everyone sees only the guides for what their role and screen can do. The guides are part of the app, so they work without internet. The Totem has none.
+
 ## Touch controls
 
 - In **Pedidos**, search by order number, name or table. **Ver todos** resets both the search and status filter. In **Histórico**, **Todos os dias** searches closed orders of every day by exact number, or by part of the customer's name or phone. In **Entregas**, search by number, customer, phone or address and use **Limpar filtros** to reset the search and courier filter.

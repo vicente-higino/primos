@@ -1,3 +1,4 @@
+import { HelpButton } from "./help/Help"
 import ThermalPrint from "./ThermalPrint"
 import { useLive } from "./live"
 import type { Correct } from "./OrderCorrection"
@@ -289,7 +290,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
     && normalize("#" + order.number + " " + identification(order) + " " + (order.delivery?.phone ?? order.contactPhone ?? "")).includes(search))
   const visible = closed ? newestFirst(matching) : byUrgency(matching, clock)
   return <>
-    <PageHeading title={closed ? "Histórico de pedidos" : "Pedidos"}>
+    <PageHeading title={closed ? "Histórico de pedidos" : "Pedidos"} help={<HelpButton place="orders" />}>
       <div className="flex flex-wrap gap-3">
         {actions.access["orders.create"] && <Button disabled={!online} onClick={customers}>Buscar cliente</Button>}
         <Button aria-pressed={closed} onClick={() => { filter({ ...noFilters, closed: !closed }); setQuery("") }}>{closed ? "Voltar à fila" : "Histórico"}</Button>

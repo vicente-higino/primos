@@ -14,6 +14,16 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Help for the staff, unreleased
+
+Built 2026-12-24 (owner request). A **?** beside each screen's title opens short guides for that screen, and **Ajuda** in the account menu lists and searches all of them. Six dialogs where a mistake is costly have their own **?**. [Guide](docs/using-primos.md#help-inside-the-app).
+
+- 43 guides in Portuguese, in `app/src/help/guides.ts`. Each is one task in 3 to 6 steps, shown only to whoever can open the screen and do it. No server, database or internet.
+- `tests/help.test.ts` fails when a guide names a button that no screen has, or a place that does not exist.
+- Sections without a guide have no **?**. Not covered yet: most of Financeiro, Fidelidade, Cupons, Tempos, Repasses, Fiado, Funções and Integrações.
+
+Checked with `live:help` and `live:screen-stations`, with mouse and emulated touch. Not checked: physical devices, and the wording with the staff who will read it.
+
 ## Online Pix confirmed by Mercado Pago, unreleased
 
 Built 2026-12-24 (owner request). Off by default, set up in **Gestão → Integrações → Pix online (Mercado Pago)**. [Guide](docs/online-ordering.md#pix-confirmed-by-mercado-pago).

@@ -30,7 +30,7 @@ import ManagerPanel from "./ManagerPanel"
 import CashBoard, { ReceiveDialog } from "./CashBoard"
 import PendingPayment from "./PendingPayment"
 import { canOperateShift, permissions } from "./staff"
-import { canOpenCustomers, canOpenFinance, canOpenManagement, canOpenPromotions } from "./permissions"
+import { accessFrom, canOpenCustomers, canOpenFinance, canOpenManagement, canOpenPromotions } from "./permissions"
 import PasswordButton from "./PasswordDialog"
 import PinButton from "./PinDialog"
 import MenuManager from "./MenuManager"
@@ -40,7 +40,7 @@ import { money, sourceLabels, typeLabels } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
 import CourierScreen from "./CourierScreen"
 import { Fragment, lazy, Suspense, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
-import type { FormEvent } from "react"
+import type { FormEvent, ReactNode } from "react"
 import { ApiError, request, frequentProducts, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, hasDeviceToken, watchDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
 import { ManageShortcuts, PinShortcut } from "./ShortcutCards"
@@ -68,6 +68,7 @@ import { quoteLines, type QuoteBody } from "./crm/quoteBody"
 import useQuote from "./crm/useQuote"
 import type { CustomerSection, Focus as CrmFocus, PromotionSection } from "./crm/context"
 import { useHistoryView } from "./navigation"
+import { HelpMenuButton, HelpProvider } from "./help/Help"
 
 function createLocalId(): string {
   return typeof crypto.randomUUID === "function"
@@ -91,6 +92,10 @@ function App() {
   // Losing the registration unmounts the workspace, so no sale, dialog or view outlives it.
   return <LiveProvider revoked={() => setRegistered(false)}><Workspace /></LiveProvider>
 }
+
+// A fixed kitchen screen has nobody signed in: what it may do is the same on all of them.
+const kitchenOnly = [{ view: "kitchen", label: "Cozinha" }] as const
+const kitchenAccess = accessFrom(["kitchen.view", "kitchen.advance", "ingredients.availability", "stock.produce"])
 
 function Workspace() {
   const { orders, station: assigned, otherStations, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load, programs, onlineOrders,
@@ -242,7 +247,9 @@ function Workspace() {
   const quoteBody: QuoteBody | null = asksPrice && !missingChoice ? { source, orderType, method: (door ? delivery.paid ?? (delivery.collection === "prepaid" ? null : delivery.collection) : payMethod) || null,
     areaId: door ? delivery.areaId ?? null : null, feeCents: door ? cents(delivery.fee) ?? 0 : 0, customerId: profile?.id ?? null, newCustomer: door && !profile && remember.on && phoneMatch === null && !!customer.trim(), lines: quoteLines(draft), asked: benefits } : null
   const quoted = useQuote(quoteBody, online)
-  if (assigned) return <KitchenDisplay notices={updates()} screen={{ station: assigned, otherStations }} orders={orders} stockVersion={menu?.stockVersion} />
+  if (assigned) return <HelpProvider views={kitchenOnly} access={kitchenAccess} account={false}>
+    <KitchenDisplay notices={updates()} screen={{ station: assigned, otherStations }} orders={orders} stockVersion={menu?.stockVersion} />
+  </HelpProvider>
 
   async function advanceOrder(id: string) {
     const current = orders.find((order) => order.id === id)
@@ -289,7 +296,11 @@ function Workspace() {
   ] satisfies (NavItem<typeof requestedView> | false)[]).filter(item => item !== false)
   const activeView = views.find(item => item.view === requestedView)?.view ?? views[0]?.view ?? "orders"
   const choose = !terminal && views.length > 1
-  if (choose && requestedView === "screens") return <ScreenCard header={<><Brand /><Button onClick={() => void leave()}>Sair</Button></>}>
+  const counterView = terminal === "Cashier" ? "cash" : terminal === "Delivery" ? "delivery" : undefined
+  // A fixed screen has only its own view, whatever else the person may open elsewhere.
+  const helped = views.filter(item => counterView ? item.view === counterView : access["orders.view"] || (item.view !== "menu" && item.view !== "stock"))
+  const help = (content: ReactNode) => <HelpProvider views={helped} access={access}>{content}</HelpProvider>
+  if (choose && requestedView === "screens") return help(<ScreenCard header={<><Brand /><Button onClick={() => void leave()}>Sair</Button></>}>
     <Typography variant="h1">Escolha uma tela</Typography>
     <p className="mb-5 break-words text-muted">{staff.login} · {staff.role.name}</p>
     <nav aria-label="Telas disponíveis" className="grid grid-cols-2 gap-3">
@@ -299,11 +310,12 @@ function Workspace() {
     {access["devices.manage"] && <DedicatedButton online={online} />}
     {!online && <Notice severity="error">{apiError}</Notice>}
     <small className="mt-4 block text-muted">Protótipo local</small>
-  </ScreenCard>
+  </ScreenCard>)
   const operator = <Operator name={staff.login} role={staff.role.name} logout={() => void leave()}>
     {choose && <Button onClick={() => setActiveView("screens")}>Trocar tela</Button>}
     {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"] || access["stock.produce"]) && <PinButton />}
     <PasswordButton />
+    <HelpMenuButton place={counterView ?? activeView} />
   </Operator>
   const finance = <Suspense fallback={<Loading page>Abrindo o Financeiro…</Loading>}><FinanceBoard access={access} start={financeStart} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
   const openCrm = (section: CustomerSection | PromotionSection, focus?: CrmFocus) => {
@@ -326,7 +338,7 @@ function Workspace() {
     setVisit(n => n + 1)
   })} />
   // The server scopes these snapshots to the courier or the kitchen.
-  if (!access["orders.view"]) return <Screen>
+  if (!access["orders.view"]) return help(<Screen>
     <TopBar><Brand /><Connection state={connection} compact={searches} />{search(views.filter(item => item.view !== "menu" && item.view !== "stock"))}{operator}</TopBar>
     <Page>
       {!online && <Notice severity="error">{apiError}</Notice>}
@@ -339,7 +351,7 @@ function Workspace() {
         : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}</Fragment>
     </Page>
     <PageFooter version={version} />
-  </Screen>
+  </Screen>)
   if (!menu) return <ScreenCard><Loading>Carregando cardápio…</Loading></ScreenCard>
   const counter = terminal === "Cashier"
   const dispatch = terminal === "Delivery"
@@ -588,7 +600,7 @@ function Workspace() {
     Estoque baixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"} no mínimo ou abaixo.
   </Notice>
 
-  return (
+  return help(
     <Screen>
       <TopBar terminal={!!terminal}>
         <Brand />

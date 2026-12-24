@@ -33,6 +33,8 @@ export function openDialog(dialog: HTMLDialogElement | null) {
   if (!dialog) return
   const cleanup = dismissOnBackdrop(dialog)
   dialog.showModal()
+  // A "?" beside the title comes first, but the first field or action keeps the focus.
+  if (document.activeElement?.matches("[data-help]")) dialog.querySelector<HTMLElement>(":is(input, select, textarea, button):enabled:not([data-help])")?.focus()
   const viewport = window.visualViewport
   function resize() {
     if (!dialog || !viewport) return
