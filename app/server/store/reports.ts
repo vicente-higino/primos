@@ -16,6 +16,8 @@ export async function count(kind: EventKind, key = "", link = "", now = Date.now
 }
 
 const number = (value: unknown) => Number(value ?? 0)
+/** By card and never paid: the restaurant never heard of it. */
+export const neverPaid = Prisma.sql`(o.state = 'paying' OR (o.state IN ('expired', 'canceled') AND o."orderId" IS NULL AND coalesce((o.details->'method'->>'card')::boolean, false) AND o."totalCents" > 0 AND NOT EXISTS (SELECT FROM "PixCharge" h WHERE h."onlineId" = o.id AND h.state = 'confirmed')))`
 /** Requests are what customers sent. Sales are accepted orders, not canceled, already paid in the Caixa. */
 export async function indicators(from: string, to: string) {
   const start = new Date(midnight(from)), end = new Date(midnight(plusDays(to, 1))), days = { gte: new Date(from), lte: new Date(to) }
@@ -26,7 +28,7 @@ export async function indicators(from: string, to: string) {
       count(*) FILTER (WHERE o.state = 'canceled' OR l."canceledAt" IS NOT NULL)::int AS canceled, count(*) FILTER (WHERE l.status = 'completed' AND l."canceledAt" IS NULL)::int AS completed,
       avg(extract(epoch FROM o."decidedAt" - o."createdAt")) FILTER (WHERE o.state = 'accepted') AS answer,
       count(*) FILTER (WHERE jsonb_array_length(o.details->'asked'->'codes') > 0 AND o.state = 'accepted')::int AS coupons
-    FROM "OnlineOrder" o LEFT JOIN "Order" l ON l.id = o."orderId" WHERE ${inside}`
+    FROM "OnlineOrder" o LEFT JOIN "Order" l ON l.id = o."orderId" WHERE ${inside} AND NOT ${neverPaid}`
   // Money comes from the receipts of the Caixa, less what was given back, as in the other reports.
   const paid = Prisma.sql`SELECT p."orderId", sum(p.amount) - coalesce(sum((SELECT sum(c.refund) FROM "OrderCorrection" c WHERE c."paymentId" = p.id)), 0) AS net FROM "Payment" p WHERE p."reversedAt" IS NULL AND p."orderId" IS NOT NULL GROUP BY 1`
   const sales = await db.$queryRaw<{ day: Date; hour: number; type: string; orders: number; cents: number }[]>`SELECT ${local}::date AS day, extract(hour FROM ${local})::int AS hour, l."orderType" AS type, count(*)::int AS orders, sum(m.net * 100)::float8 AS cents

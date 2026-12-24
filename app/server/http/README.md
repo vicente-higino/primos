@@ -21,6 +21,7 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | --- | --- | --- |
 | GET health, menu, images/:id | Public | State; the published menu with ETag, or 404 while unpublished; a published photo |
 | POST check | Cart: kind, lines, codes, rewards, position, method, prepay, slot | Prices, offers, fee, times, slots and problems. Changes nothing |
+| POST orders (card) | The same, with a card method | 201 in state `paying`, with the provider's page in `pix.card.url`. Staff see it only once paid |
 | POST orders | Cart, contact, browser-made id and secret, total shown | 201 with the tracking view, 200 for a repeat, 409 with `code` `changed`, `duplicate`, `waiting`, `busy`, `slow`, `many`, `closed` or `used` |
 | GET track, track/live; POST track/cancel, track/paid, track/rate | X-Order-Token | The customer's view of one order, with the Pix code while it is awaited. track/paid only notes what the customer says; the same as SSE when it changes |
 | POST track/back, track/again | X-Order-Token, empty body, six a minute | The order's view, after asking the provider about the card payment, or after opening another card page. 409 while the last one is still open |

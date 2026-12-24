@@ -1,3 +1,4 @@
+import { openCard, paidCard, recordCard, returnUnaccepted } from "./charges.ts"
 import { randomInt, randomUUID } from "node:crypto"
 import { Prisma, type OnlineOrder, type StoreState } from "../../generated/prisma/client.ts"
 import { quote, type Area, type DeliveryPlan } from "../../src/areas.ts"
@@ -9,7 +10,7 @@ import type { NewRestaurantOrder } from "../../src/domain.ts"
 import { ticketStations } from "../../src/kitchen.ts"
 import { available, prepare, withRemovals } from "../../src/recipes.ts"
 import { missingRemovals, usesOut } from "../../src/stock.ts"
-import { hoursOf, kindLabels, kindType, pauses, rejections, type OrderKind, type Rejection, type StoreConfig } from "../../src/store/config.ts"
+import { defaultConfig, hoursOf, kindLabels, kindType, pauses, rejections, type OrderKind, type Rejection, type StoreConfig } from "../../src/store/config.ts"
 import { dayOf, openWindow, slotsOf, timeText, whenText } from "../../src/store/hours.ts"
 import { codeLetters, type Check, type CheckInput, type CheckedLine, type Details, type Problem, type SubmitInput } from "../../src/store/model.ts"
 import { deliveryPlan } from "../areas.ts"
@@ -189,7 +190,7 @@ export async function submit(input: SubmitInput, who: Visitor, now = Date.now())
       check(saved.tokenHash === tokenHash && saved.digest === content, "Este pedido já foi usado. Comece um novo.", "used")
       return { state: saved.state, code: saved.code, repeated: true }
     }
-    check(await tx.onlineOrder.count({ where: { state: "submitted" } }) < maximumPending, "Muitos pedidos esperando resposta. Tente em alguns minutos.", "busy")
+    check(await tx.onlineOrder.count({ where: { OR: [{ state: "submitted" }, { state: "paying", payBy: { gt: new Date(now) } }] } }) < maximumPending, "Muitos pedidos esperando resposta. Tente em alguns minutos.", "busy")
     const work = await evaluateCart(tx, input, who, now), { check: result, config } = work, { kind } = input
     if (result.problems.length) throw new StoreError(result.problems[0].text, "changed")
     if (result.menuVersion !== input.menuVersion || result.totalCents !== input.expectedCents || result.lines.some(l => l.without.length))
@@ -204,8 +205,9 @@ export async function submit(input: SubmitInput, who: Visitor, now = Date.now())
     check(tenderedCents === null || (tenderedCents >= result.totalCents && tenderedCents <= result.totalCents + 100_000), "O troco precisa ser para um valor maior que o total.")
     const phone = phoneKey(input.phone)
     check(kind === "table" || await tx.onlineOrder.count({ where: { state: "submitted", details: { path: ["phone"], equals: phone } } }) < 3, "Você já tem pedidos esperando resposta. Aguarde o restaurante.", "waiting")
+    check(!method?.card || await tx.onlineOrder.count({ where: { state: "paying", payBy: { gt: new Date(now) }, details: { path: ["phone"], equals: phone } } }) < 3, "Você já tem pagamentos com cartão abertos. Termine ou cancele um deles.", "waiting")
     // Nobody has paid these yet, and each one holds its ingredients.
-    check(!method?.prepay || await tx.onlineOrder.count({ where: { order: { awaitingPix: true, canceledAt: null }, details: { path: ["phone"], equals: phone } } }) < 2, "Você já tem pedidos esperando pagamento. Pague ou cancele antes de fazer outro.", "waiting")
+    check(!method?.prepay || method.card || await tx.onlineOrder.count({ where: { order: { awaitingPix: true, canceledAt: null }, details: { path: ["phone"], equals: phone } } }) < 2, "Você já tem pedidos esperando pagamento. Pague ou cancele antes de fazer outro.", "waiting")
     if (!input.again && kind !== "table" && await tx.onlineOrder.count({ where: { state: { in: ["submitted", "accepted"] }, createdAt: { gte: new Date(now - 15 * minute) }, totalCents: result.totalCents, details: { path: ["phone"], equals: phone } } }))
       throw new StoreError("Você enviou um pedido igual há poucos minutos.", "duplicate")
     const slot = input.slot ? Date.parse(input.slot) : null, { travel, prep } = work
@@ -214,15 +216,26 @@ export async function submit(input: SubmitInput, who: Visitor, now = Date.now())
       itemsCents: result.itemsCents, discountCents: result.discountCents, feeCents: result.feeCents, feeDiscountCents: result.feeDiscountCents, cashbackCents: result.cashbackCents, totalCents: result.totalCents, offers: result.offers,
       asked: { codes: input.codes, rewards: who.customerId === null ? [] : input.rewards, cashback: who.customerId === null ? 0 : input.cashback }, prep, travel, table: work.table }
     const code = newCode(), link = input.link && await tx.storeLink.count({ where: { code: input.link, archivedAt: null } }) ? input.link : ""
-    // A booked order has time, but never past the start of its preparation.
-    const start = slot === null ? now : slot - (prep + travel) * minute, wait = slot === null ? config.acceptance.minutes * minute : Math.max(config.acceptance.minutes * minute, Math.min(start - now, 12 * 60 * minute))
-    await tx.onlineOrder.create({ data: { id: input.id, tokenHash, digest: content, code, orderType: kindType[kind], details: details as unknown as Prisma.InputJsonValue, totalCents: result.totalCents,
-      menuVersion: result.menuVersion, storeVersion: result.storeVersion, areaVersion: work.plan.version, slot: slot === null ? null : new Date(slot), promisedAt: new Date(slot ?? now + (prep + travel) * minute), deadline: new Date(now + wait),
+    // By card, the restaurant hears of it only when it is paid.
+    const payBy = method?.card && result.totalCents > 0 ? new Date(now + config.card.minutes * minute) : null
+    const made = await tx.onlineOrder.create({ data: { ...(payBy ? { state: "paying" as const, payBy } : {}), id: input.id, tokenHash, digest: content, code, orderType: kindType[kind], details: details as unknown as Prisma.InputJsonValue, totalCents: result.totalCents,
+      menuVersion: result.menuVersion, storeVersion: result.storeVersion, areaVersion: work.plan.version, slot: slot === null ? null : new Date(slot), promisedAt: new Date(slot ?? now + (prep + travel) * minute), deadline: payBy ?? answerBy(config, slot, prep + travel, now),
       accountId: who.accountId, visitId: kind === "table" ? input.visit : null, link, createdAt: new Date(now), events: { create: { action: "Enviado", actor: customerActor } } } })
-    return { state: "submitted" as const, code, repeated: false }
+    if (payBy) await openCard(tx, { ...made, payBy }, now)
+    return { state: made.state, code, repeated: false }
   }, { timeout: 20_000, maxWait: 15_000 }))
 }
 
+/** Until when staff may answer. A booked order has time, but never past the start of its preparation. */
+function answerBy({ acceptance }: StoreConfig, slot: number | null, work: number, now: number) {
+  const start = slot === null ? now : slot - work * minute
+  return new Date(now + (slot === null ? acceptance.minutes * minute : Math.max(acceptance.minutes * minute, Math.min(start - now, 12 * 60 * minute))))
+}
+/** Its card was approved: from here it is a request like any other, already paid. Call with it locked. */
+export async function toRestaurant(tx: Tx, row: OnlineOrder, now: number) {
+  const { prep, travel } = detailsOf(row), config = (await publishedConfig(await readState(tx), tx))?.config ?? defaultConfig
+  await tx.onlineOrder.update({ where: { id: row.id }, data: { state: "submitted", deadline: answerBy(config, row.slot && +row.slot, prep + travel, now), ...(row.slot ? {} : { promisedAt: new Date(now + (prep + travel) * minute) }) } })
+}
 async function lockRow(tx: Tx, id: string) {
   await tx.$queryRaw`SELECT id FROM "OnlineOrder" WHERE id = ${id} FOR UPDATE`
   const row = await tx.onlineOrder.findUnique({ where: { id }, include: { account: { select: { customerId: true } } } })
@@ -270,7 +283,9 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
     // For now: the time starts when the restaurant says yes, as the customer is told while waiting.
     const slot = row.slot && +row.slot, travel = d.travel * minute, arrivalAt = (slot ?? now + (d.prep + d.travel) * minute) + delay, readyAt = arrivalAt - travel, start = readyAt - d.prep * minute
     // Nothing to pay means nothing to wait for. Otherwise the kitchen waits for the money, booked or not.
-    const prepay = !!d.method?.prepay && d.totalCents > 0, payBy = prepay ? new Date(now + ((await publishedConfig(await readState(tx), tx))?.config[d.method?.card ? "card" : "pix"].minutes ?? 15) * minute) : null
+    const ahead = !!d.method?.prepay && d.totalCents > 0, byCard = ahead && !!d.method?.card, card = byCard ? await paidCard(tx, id) : null
+    check(!byCard || card, "O pagamento com cartão não está mais disponível. Atualize a lista.")
+    const prepay = ahead && !byCard, payBy = prepay ? new Date(now + ((await publishedConfig(await readState(tx), tx))?.config.pix.minutes ?? 15) * minute) : null
     const heldUntil = slot && start > now + minute ? new Date(start) : payBy
     const profile = row.account?.customerId ? await tx.customer.findUnique({ where: { id: (await rootOf(tx, row.account.customerId))! }, select: { id: true, name: true, version: true, mergedIntoId: true, anonymizedAt: true } }) : null
     const known = profile && profile.mergedIntoId === null && !profile.anonymizedAt ? profile : null
@@ -279,13 +294,14 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
     const place = d.place, method = d.method?.id
     const delivery: DeliveryInput | undefined = place && d.area ? { areaId: d.area.id, areaVersion: row.areaVersion, ...(place.point ? { point: place.point } : {}), phone: d.phone,
       address: cut(addressText({ street: place.street.trim(), district: place.district.trim(), city: place.city.trim() }, place.number, place.complement, place.cep), 240), reference: cut([place.reference, place.instructions].map(t => t.trim()).filter(Boolean).join(" · "), 160),
-      fee: money(d.feeCents), minutes: d.area.minutes, collection: prepay ? "prepaid" : method!, tendered: d.tenderedCents === null ? "" : money(d.tenderedCents) } : undefined
+      fee: money(d.feeCents), minutes: d.area.minutes, collection: ahead ? "prepaid" : method!, tendered: d.tenderedCents === null ? "" : money(d.tenderedCents) } : undefined
     const sale: NewRestaurantOrder = { id: randomUUID(), source: "Online", orderType: kindType[d.kind], status: "new", customer: known?.name ?? (d.name || "Mesa " + d.table), ...(known ? { customerId: known.id, customerVersion: known.version } : {}),
       menuVersion: menu.version, createdAt: new Date(now).toISOString(), promisedAt: new Date(readyAt).toISOString(), total: d.totalCents / 100, ...(about ? { notes: cut(about, 200) } : {}),
-      ...(delivery ? { delivery } : {}), ...(method && (!delivery || prepay) ? { preferredMethod: method } : {}), benefits: { ...d.asked, choices: [], expectedCents: d.totalCents },
+      ...(delivery ? { delivery } : {}), ...(method && (!delivery || ahead) ? { preferredMethod: method } : {}), benefits: { ...d.asked, choices: [], expectedCents: d.totalCents },
       lines: d.lines.map(l => ({ id: randomUUID(), productId: l.productId, name: l.name, quantity: l.quantity, changes: l.changes, ...(l.notes ? { notes: l.notes } : {}), stations: [] })) }
     const order = await createOrder(tx, sale, who, false, undefined, undefined, null, { menu, plan, at: +row.createdAt, readyAt: new Date(readyAt), arrival: delivery ? new Date(arrivalAt) : null, heldUntil, awaitingPix: prepay, contactPhone: delivery ? undefined : d.phone || undefined })
     check(Math.round(order.total * 100) === d.totalCents, "O total mudou. Recuse e peça para o cliente enviar de novo.")
+    if (card) await recordCard(tx, order, card, method!)
     await tx.onlineOrder.update({ where: { id }, data: { state: "accepted", orderId: order.id, issue: null, payBy, promisedAt: new Date(arrivalAt), decidedAt: new Date(now), decidedBy: who.actor } })
     await event(tx, id, who, "Aceito", ["#" + order.number, input.delay && `+${input.delay} min`, input.agreed && short.length && "Combinado com o cliente: " + said].filter(Boolean).join(" · "))
     return { orderId: order.id, number: order.number, held: !!heldUntil }
@@ -310,6 +326,7 @@ export async function reject(id: string, reason: Rejection, message: string, not
     const row = await lockRow(tx, id)
     check(row.state === "submitted", "Este pedido já foi respondido. Atualize a lista.", "done")
     await tx.onlineOrder.update({ where: { id }, data: { state: "rejected", reason, message: message.trim() || rejections[reason][1], note: note.trim() || null, issue: null, decidedAt: new Date(), decidedBy: who.actor } })
+    await returnUnaccepted(tx, id, who)
     await event(tx, id, who, "Recusado", rejections[reason][0] + (note.trim() ? " · " + note.trim() : ""))
   })
 }
@@ -333,7 +350,8 @@ export async function extend(id: string, minutes: number, who: By) {
 export async function cancelByCustomer(id: string) {
   return db.$transaction(async tx => {
     const row = await lockRow(tx, id), who = { actor: customerActor, deviceId: machine.deviceId }
-    if (row.state === "submitted") {
+    if (row.state === "submitted" || row.state === "paying") {
+      await returnUnaccepted(tx, id, who)
       await tx.onlineOrder.update({ where: { id }, data: { state: "canceled", issue: null, decidedAt: new Date(), decidedBy: customerActor } })
       await event(tx, id, who, "Cancelado pelo cliente")
       return
@@ -349,9 +367,18 @@ export async function cancelByCustomer(id: string) {
 export async function expireDue(now = new Date()) {
   const due = await db.onlineOrder.findMany({ where: { state: "submitted", deadline: { lte: now } }, select: { id: true } })
   let changed = false
+  // Cards nobody finished paying. One the provider still examines gets an hour more, and its money goes back if it comes later.
+  for (const row of await db.onlineOrder.findMany({ where: { state: "paying", payBy: { lte: new Date(+now - 2 * minute) } }, select: { id: true } })) changed = await db.$transaction(async tx => {
+    const locked = await lockRow(tx, row.id)
+    if (locked.state !== "paying" || (+locked.payBy! + 60 * minute > +now && await tx.pixCharge.count({ where: { onlineId: row.id, review: true } }))) return false
+    await tx.onlineOrder.update({ where: { id: row.id }, data: { state: "expired", message: "O pagamento não foi concluído a tempo.", decidedAt: now } })
+    await event(tx, row.id, machine, "Pagamento não concluído")
+    return true
+  }) || changed
   for (const { id } of due) changed = await db.$transaction(async tx => {
     const row = await lockRow(tx, id)
     if (row.state !== "submitted" || +row.deadline > +now) return false
+    await returnUnaccepted(tx, id, machine)
     await tx.onlineOrder.update({ where: { id }, data: { state: "expired", issue: null, decidedAt: now } })
     await event(tx, id, machine, "Venceu sem resposta")
     return true

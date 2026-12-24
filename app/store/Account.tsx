@@ -10,7 +10,7 @@ import { money, phoneText, useStore } from "./store.ts"
 import { useRepeat } from "./Track.tsx"
 
 const supported = () => typeof PublicKeyCredential === "function" && isSecureContext
-const states = { submitted: "Aguardando", accepted: "Em andamento", rejected: "Recusado", expired: "Sem resposta", canceled: "Cancelado", failed: "Problema na entrega", returned: "Voltou ao restaurante" }
+const states = { paying: "Falta pagar", submitted: "Aguardando", accepted: "Em andamento", rejected: "Recusado", expired: "Sem resposta", canceled: "Cancelado", failed: "Problema na entrega", returned: "Voltou ao restaurante" }
 async function withKey(kind: "register" | "signin", body: object) {
   // The library loads only for whoever asks for an account.
   const web = await import("@simplewebauthn/browser"), { options, attempt } = await api<{ options: never; attempt: string }>("account/" + kind, body)

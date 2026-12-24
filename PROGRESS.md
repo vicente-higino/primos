@@ -16,10 +16,11 @@ The restaurant still runs the source copy over plain HTTP.
 
 ## Online cards through Mercado Pago, unreleased
 
-Built 2026-12-24 (owner request). **Loja online → Cartão agora**, off by default. The card is typed on Mercado Pago's own page, and its confirmation starts the kitchen by the same rules as the Pix below. [Guide](docs/online-ordering.md#cartão-agora). Migration `202612240041_online_cards` only adds columns.
+Built 2026-12-24 (owner request). **Loja online → Cartão agora**, off by default. The card is typed on Mercado Pago's own page while ordering. [Guide](docs/online-ordering.md#cartão-agora). Migrations `202612240041_online_cards` and `202612240042_card_first`.
 
+- Owner decision: the customer pays first, staff receive the order already paid, and an order not accepted is refunded by itself. The Pix still comes after acceptance.
 - A refused card can be tried again. If two pages end up paid, one counts and the other waits for someone to give it back.
-- Mine, not the owner's: a single payment unless changed, 30 minutes to pay, and an approval more than an hour late does not start the kitchen.
+- Mine, not the owner's: a single payment unless changed, 30 minutes to pay, an hour more while Mercado Pago examines it, and the same automatic refund when nobody answers in time or the customer gives up before the answer.
 
 Checked with `store-cards` and `store:cards` against a stand-in, with mouse and emulated touch. **Not checked:** the real Mercado Pago. Before use: whether its page offers only cards, returns to the order, lets a refused card be replaced there, and how often the restaurant's e-mail as payer leads to refusals.
 

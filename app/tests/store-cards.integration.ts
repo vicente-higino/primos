@@ -1,81 +1,118 @@
-// Cards typed on the provider's own page, against a stand-in of Mercado Pago: what the store offers, refusals, reviews,
-// late approvals, disputes and refunds. Pix, lost answers and restore are in store-charges.
+// Cards are paid on the provider's own page before the restaurant hears of the order, against a stand-in of Mercado Pago:
+// staff only see what is paid, accepting records it, and money for what was not accepted goes back by itself.
 import assert from "node:assert/strict"
 import test from "node:test"
 import { fakeMercadoPago, fakeSettings } from "./fake-mercado-pago.ts"
 import { audit, isolated } from "./operations.ts"
 import { store } from "./store-tools.ts"
+import { createBackup } from "../server/backups.ts"
 import { db } from "../server/db.ts"
 import { stationQueue } from "../server/orders.ts"
+import { restoreBackup } from "../server/restore.ts"
 import { saveSettings } from "../server/settings.ts"
-import { pixStep } from "../server/store/charges.ts"
+import { pixReturns, pixStep } from "../server/store/charges.ts"
+import { expireDue } from "../server/store/orders.ts"
+import { indicators } from "../server/store/reports.ts"
+import { dayOf } from "../src/store/hours.ts"
 import type { StoreConfig } from "../src/store/config.ts"
-import type { Track } from "../src/store/model.ts"
+import type { SubmitInput, Track } from "../src/store/model.ts"
 
 const minute = 60_000
-test("cards confirmed by a provider", { skip: !isolated, timeout: 110_000 }, async t => {
+test("cards paid before the restaurant sees the order", { skip: !isolated, timeout: 110_000 }, async t => {
   const card: StoreConfig["card"] = { on: true, method: "credit", installments: 3, minutes: 30 }
   const bank = await fakeMercadoPago(); process.env.PRIMOS_MERCADO_PAGO_URL = bank.url
-  const s = await store(), { call, boss, pay } = s
+  const s = await store(), { call, boss } = s
   t.after(() => { bank.close(); return s.close() })
   const { draftVersion } = await s.ok<{ draftVersion: number }>("POST", "online/store/draft", { section: "card", values: { card }, draftVersion: (await s.admin()).draftVersion }); await s.ok("POST", "online/store/publish", { draftVersion, note: "" })
   const now = { method: "credit", prepay: true }, soon = (wait = 2 * minute) => pixStep(Date.now() + wait), returns = async () => (await s.inbox()).returns
-  const order = (id: string) => db.order.findUniqueOrThrow({ where: { id }, include: { payments: true, stationTasks: true, charges: { orderBy: { createdAt: "asc" }, include: { refunds: true } } } })
-  const cooking = async (id: string) => (await Promise.all((await order(id)).stationTasks.map(x => stationQueue(x.station)))).flat().some(o => o.id === id)
-  const waiting = async (more = {}) => { const made = await s.accepted({ ...now, ...more }); await pixStep(); return { ...made, charge: (await order(made.orderId)).charges.at(-1)! } }
-  const again = (token: string) => s.guest.send<Track>("POST", "track/again", {}, { "x-order-token": token })
+  const online = (id: string) => db.onlineOrder.findUniqueOrThrow({ where: { id }, include: { charges: { orderBy: { createdAt: "asc" }, include: { refunds: true } }, order: { include: { payments: true, stationTasks: true } } } })
+  const cooking = async (id: string) => { const { order } = await online(id); return !!order && (await Promise.all(order.stationTasks.map(x => stationQueue(x.station)))).flat().some(o => o.id === order.id) }
+  const seen = async (id: string) => (await s.inbox()).rows.find(r => r.id === id), token = (input: SubmitInput) => ({ "x-order-token": input.token })
+  /** Sent, with the card page open. */
+  const sent = async (more = {}) => { const { input, track } = await s.sent({ ...now, ...more }); return { input, track, charge: (await online(input.id)).charges[0] } }
+  const paid = async (more = {}) => { const made = await sent(more); bank.pay(made.charge.id); await soon(); return made }
+  const again = (input: SubmitInput) => s.guest.send<Track>("POST", "track/again", {}, token(input)), refunds = (id: string) => bank.of(id).refunds.map(r => Math.round(r.amount * 100))
 
   await t.test("a card is offered only while the provider is set up", async () => {
     const offered = async () => (await s.check()).methods.some(m => m.card); await pixStep(); assert.equal(await offered(), false)
-    assert.ok(!(await s.menu()).methods.pickup?.some(m => m.card)); assert.ok((await s.guest.send<{ problems: { code: string }[] }>("POST", "check", s.cart(now))).data.problems.some(p => p.code === "method"))
+    assert.ok((await s.guest.send<{ problems: { code: string }[] }>("POST", "check", s.cart(now))).data.problems.some(p => p.code === "method"))
     // The switch in Integrações is only for the Pix, whose reserve is the restaurant's own key.
     await saveSettings({ ...fakeSettings, MERCADO_PAGO_PIX: "off" }, audit); await pixStep(); assert.ok(await offered()); assert.ok((await s.menu()).methods.pickup?.some(m => m.card))
     const seller = await s.employee("vendas", ["store.sales", "store.publish"]); assert.equal((await call("POST", "online/store/draft", seller, { section: "card", values: { card }, draftVersion: (await s.admin()).draftVersion })).status, 403)
   })
 
-  await t.test("the customer pays on the provider's page and the kitchen starts", async () => {
-    const { input, orderId, charge } = await waiting({ kind: "delivery" }), track = await s.track(input.token), { body, amount } = bank.of(charge.id), sent = JSON.stringify(body)
-    assert.equal(track.pix?.card?.state, "open"); assert.equal(track.pix?.card?.url, charge.url); assert.equal(track.pix?.code, null)
-    assert.equal(Number(amount) * 100, input.expectedCents); assert.match(sent, /"max_installments":3/); assert.match(sent, /bank_transfer/)
-    for (const secret of [input.name, input.phone, input.place!.street, input.token]) assert.ok(!sent.includes(secret))
-    const back = () => s.guest.send<Track>("POST", "track/back", {}, { "x-order-token": input.token }); assert.equal((await back()).data.pix?.card?.state, "open", "coming back is not paying"); assert.equal(await cooking(orderId), false)
-    bank.pay(charge.id); assert.ok((await back()).data.paid); assert.ok(await cooking(orderId))
-    const o = await order(orderId); assert.equal(o.payments.length, 1); assert.equal(o.payments[0].method, "credit"); assert.equal(o.payments[0].shiftId, null); assert.ok((await s.track(input.token)).paid)
+  await t.test("sending the order answers with the card page, and staff see nothing yet", async () => {
+    const { input, track, charge } = await sent({ kind: "delivery" }), { body, amount } = bank.of(charge.id), text = JSON.stringify(body)
+    assert.equal(track.state, "paying"); assert.equal(track.pix?.card?.state, "open"); assert.equal(track.pix?.card?.url, charge.url); assert.equal(track.paid, false)
+    assert.equal(Number(amount) * 100, input.expectedCents); assert.match(text, /"max_installments":3/)
+    for (const secret of [input.name, input.phone, input.place!.street, input.token]) assert.ok(!text.includes(secret))
+    assert.equal(await seen(input.id), undefined); assert.equal((await s.accept(input.id)).status, 409, "nobody accepts what is not paid")
+    const back = () => s.guest.send<Track>("POST", "track/back", {}, token(input)); assert.equal((await back()).data.state, "paying", "coming back is not paying")
+
+    bank.pay(charge.id); const arrived = (await back()).data; assert.equal(arrived.state, "submitted"); assert.ok(arrived.paid); assert.match(arrived.detail, /volta para o seu cartão/)
+    const row = await seen(input.id); assert.equal(row?.card, "paid"); assert.ok(Date.parse(row!.deadline) > Date.now() + 9 * minute); assert.equal((await online(input.id)).order, null)
+    const { data } = await s.accept(input.id); assert.ok(await cooking(input.id), "the kitchen starts on acceptance")
+    const { order, charges } = await online(input.id); assert.equal(order!.id, data.orderId); assert.equal(order!.awaitingPix, false); assert.equal(order!.payments.length, 1); assert.equal(order!.payments[0].method, "credit"); assert.equal(order!.payments[0].shiftId, null); assert.equal(charges[0].paymentId, order!.payments[0].id)
+    assert.equal((await db.delivery.findUniqueOrThrow({ where: { orderId: order!.id } })).collection, "prepaid"); await soon(); assert.deepEqual(refunds(charge.id), []); assert.ok((await s.track(input.token)).paid)
   })
 
-  await t.test("a refused card can be tried again, and never pays twice in silence", async () => {
-    const { input, orderId, charge } = await waiting(); assert.equal((await again(input.token)).status, 409, "the page is still open")
-    bank.refuse(charge.id); await soon(); const refused = await s.track(input.token); assert.equal(refused.pix?.card?.state, "refused"); assert.match(refused.title, /recusado/); assert.equal(await cooking(orderId), false)
-    const tries = await Promise.all([again(input.token), again(input.token)]); assert.deepEqual(tries.map(r => r.status).sort(), [200, 409]); const next = (await order(orderId)).charges.at(-1)!; assert.notEqual(next.id, charge.id); assert.equal((await s.track(input.token)).pix?.card?.url, next.url)
+  await t.test("refused by the restaurant, the money goes back by itself, once", async () => {
+    // Whoever answers requests needs no permission to refund: not accepting is the decision.
+    const clerk = await s.employee("atende", ["online.view", "online.accept", "online.reject"]), { input, charge } = await paid(), body = { id: input.id, reason: "other", message: "Sem entregador", note: "" }
+    const both = await Promise.all([call("POST", "online/reject", clerk, body), call("POST", "online/reject", clerk, body)]); assert.deepEqual(both.map(r => r.status).sort(), [200, 409])
+    await Promise.all([soon(), soon()]); assert.deepEqual(refunds(charge.id), [input.expectedCents]); assert.equal((await seen(input.id))?.card, "returned"); assert.deepEqual(await returns(), [])
+    const track = await s.track(input.token); assert.equal(track.state, "rejected"); assert.match(track.detail, /Sem entregador.*devolvido/); assert.equal(track.paid, false)
+    // Accepting and refusing at once: one of them wins, and the money follows it.
+    const race = await paid(), [yes] = await Promise.all([s.accept(race.input.id), call("POST", "online/reject", boss, { ...body, id: race.input.id })]); await soon()
+    assert.deepEqual(refunds(race.charge.id), yes.status === 200 ? [] : [race.input.expectedCents]); assert.equal(!!(await online(race.input.id)).order, yes.status === 200)
+  })
+
+  await t.test("without an answer in time, or given up by the customer, it goes back too", async () => {
+    const late = await paid(); await expireDue(new Date(Date.now() + 60 * minute)); await soon(); assert.equal((await s.track(late.input.token)).state, "expired"); assert.deepEqual(refunds(late.charge.id), [late.input.expectedCents])
+    const gone = await paid(); assert.equal((await s.guest.send<Track>("POST", "track/cancel", {}, token(gone.input))).data.state, "canceled"); await soon(); assert.deepEqual(refunds(gone.charge.id), [gone.input.expectedCents]); assert.match((await s.track(gone.input.token)).detail, /devolvido/)
+  })
+
+  await t.test("a refused card can be tried again, and a second payment waits for a person", async () => {
+    const { input, charge } = await sent(); assert.equal((await again(input)).status, 409, "the page is still open")
+    bank.refuse(charge.id); await soon(); const refused = await s.track(input.token); assert.equal(refused.pix?.card?.state, "refused"); assert.match(refused.title, /recusado/)
+    const tries = await Promise.all([again(input), again(input)]); assert.deepEqual(tries.map(r => r.status).sort(), [200, 409]); const next = (await online(input.id)).charges.at(-1)!; assert.equal(tries.find(r => r.status === 200)!.data.pix?.card?.url, next.url)
     // Both pages end up paid.
-    bank.pay(next.id); await soon(); assert.ok(await cooking(orderId)); bank.pay(charge.id); await soon(5 * minute)
-    assert.equal((await order(orderId)).payments.length, 1); const [row] = await returns(); assert.equal(row.id, charge.id); assert.equal(row.send, true)
-    assert.equal((await call("POST", "online/pix-return", boss, { kind: "charge", id: row.id, send: true })).status, 200); await soon(); assert.equal(bank.of(charge.id).refunds.length, 1); assert.equal(bank.of(next.id).refunds.length, 0)
+    bank.pay(next.id); await soon(); bank.pay(charge.id); await soon(5 * minute); assert.equal((await s.accept(input.id)).status, 200); assert.equal((await online(input.id)).order!.payments.length, 1)
+    const [row] = await returns(); assert.equal(row.id, charge.id); assert.equal((await call("POST", "online/pix-return", boss, { kind: "charge", id: row.id, send: true })).status, 200); await soon(); assert.deepEqual(refunds(charge.id), [input.expectedCents]); assert.deepEqual(refunds(next.id), [])
+    const same = await sent(); bank.refuse(same.charge.id); await soon(); bank.pay(same.charge.id); await soon(4 * minute); assert.equal((await s.track(same.input.token)).state, "submitted", "another card on the same page")
   })
 
-  await t.test("a card approved on the same page after a refusal still counts", async () => {
-    const { orderId, charge } = await waiting(); bank.refuse(charge.id); await soon(); bank.pay(charge.id); await soon(4 * minute); assert.ok(await cooking(orderId)); assert.equal((await order(orderId)).payments.length, 1)
-  })
-
-  await t.test("a payment under review waits, and one approved much later needs a person", async () => {
-    const quick = await waiting(); bank.review(quick.charge.id); await soon(); assert.equal((await s.track(quick.input.token)).pix?.card?.state, "review"); assert.equal(await cooking(quick.orderId), false); bank.pay(quick.charge.id); await soon(10 * minute); assert.ok(await cooking(quick.orderId))
-    const slow = await waiting(); bank.review(slow.charge.id); await soon(); await db.onlineOrder.update({ where: { id: slow.input.id }, data: { payBy: new Date(Date.now() - 90 * minute) } }); bank.pay(slow.charge.id); await soon(60 * minute)
-    assert.equal(await cooking(slow.orderId), false); const [row] = await returns(); assert.match(row.reason, /depois do prazo/); assert.equal((await call("POST", "online/pix-return", boss, { kind: "charge", id: row.id, send: false })).status, 200)
+  await t.test("what nobody paid ends without reaching the restaurant, and a late approval goes back", async () => {
+    const before = (await indicators(dayOf(Date.now()), dayOf(Date.now()))).sent
+    const left = await sent(), slow = await sent({ kind: "delivery" }); bank.review(slow.charge.id); await soon(); assert.equal((await s.track(slow.input.token)).pix?.card?.state, "review")
+    for (const { input } of [left, slow]) await db.onlineOrder.update({ where: { id: input.id }, data: { payBy: new Date(Date.now() - 5 * minute) } })
+    await expireDue(); await pixStep(); assert.equal((await s.track(left.input.token)).state, "expired"); assert.equal(bank.of(left.charge.id).status, "canceled"); assert.equal(await seen(left.input.id), undefined); assert.equal((await s.track(slow.input.token)).state, "paying", "still being examined")
+    await expireDue(new Date(Date.now() + 90 * minute)); assert.equal((await s.track(slow.input.token)).state, "expired"); bank.pay(slow.charge.id); await soon(120 * minute); await soon(120 * minute); assert.deepEqual(refunds(slow.charge.id), [slow.input.expectedCents]); assert.equal((await s.accept(slow.input.id)).status, 409)
+    assert.equal((await indicators(dayOf(Date.now()), dayOf(Date.now()))).sent, before + 1, "only the one that was paid")
+    const page = await sent(); assert.equal((await s.guest.send<Track>("POST", "track/cancel", {}, token(page.input))).data.state, "canceled"); await pixStep(); assert.equal(bank.of(page.charge.id).status, "canceled")
   })
 
   await t.test("a page that could not be made is tried again by the customer", async () => {
-    const { input, orderId } = await s.accepted(now); bank.will("refuse"); await pixStep(); assert.equal((await s.track(input.token)).pix?.card?.state, "refused"); bank.will("ok"); assert.equal((await again(input.token)).data.pix?.card?.state, "open"); assert.equal((await order(orderId)).charges.length, 2)
+    bank.will("refuse"); const { input, track } = await s.sent(now); assert.equal(track.pix?.card?.state, "refused"); bank.will("ok"); assert.equal((await again(input)).data.pix?.card?.state, "open"); assert.equal((await online(input.id)).charges.length, 2)
+    await s.guest.send("POST", "track/cancel", {}, token(input))
   })
 
-  await t.test("canceled or charged at the door, the page stops working; a refund goes back to the card", async () => {
-    const gone = await waiting(); await s.correct(gone.orderId, { action: "cancel" }); await pixStep(); assert.equal(bank.of(gone.charge.id).status, "canceled")
-    const door = await waiting(), o = await order(door.orderId); assert.equal((await pay({ id: door.orderId, total: +o.total }, "cash", { revision: o.revision })).status, 200); await pixStep(); assert.equal(bank.of(door.charge.id).status, "canceled")
-    const paid = await waiting(); bank.pay(paid.charge.id); await soon(); const p = await order(paid.orderId)
-    assert.equal((await call("POST", "corrections", boss, { orderId: p.id, action: "cancel", reason: "Teste", revision: p.revision, status: p.status, paymentId: p.payments[0].id, deliveryVersion: null, confirmed: true })).status, 200); await soon(); assert.equal(bank.of(paid.charge.id).refunds.length, 1); assert.match((await s.track(paid.input.token)).detail, /cartão/)
+  await t.test("automatic acceptance waits for the card", async () => {
+    await s.set({ acceptance: { automatic: true, minutes: 10 } }); const { input, charge } = await sent(); assert.equal((await online(input.id)).order, null); bank.pay(charge.id); await soon(); assert.ok(await cooking(input.id)); await s.set({ acceptance: { automatic: false, minutes: 10 } })
   })
 
-  await t.test("a dispute is shown to whoever may refund, and sends nothing", async () => {
-    const { orderId, charge } = await waiting(); bank.pay(charge.id); await soon(); bank.dispute(charge.id); await db.pixCharge.update({ where: { id: charge.id }, data: { checkAt: new Date() } }); await soon()
-    const [row] = await returns(); assert.match(row.reason, /Contestado/); assert.equal(row.send, false); assert.equal((await call("POST", "online/pix-return", boss, { kind: "charge", id: charge.id, send: true })).status, 409); assert.equal((await order(orderId)).payments.length, 1)
+  await t.test("after acceptance, a refund still needs someone who may give it, and a dispute is shown", async () => {
+    const { input, charge } = await paid(); await s.accept(input.id); const { order } = await online(input.id), body = { orderId: order!.id, action: "cancel", reason: "Teste", revision: order!.revision, status: order!.status, paymentId: order!.payments[0].id, deliveryVersion: null, confirmed: true }
+    const clerk = await s.employee("cancela", ["orders.view", "orders.cancel"]); assert.equal((await call("POST", "corrections", clerk, body)).status, 403); assert.equal((await call("POST", "corrections", boss, body)).status, 200)
+    await soon(); assert.deepEqual(refunds(charge.id), [input.expectedCents]); assert.match((await s.track(input.token)).detail, /cartão/)
+    const other = await paid(); await s.accept(other.input.id); bank.dispute(other.charge.id); await db.pixCharge.update({ where: { id: other.charge.id }, data: { checkAt: new Date() } }); await soon(); const [row] = await returns(); assert.match(row.reason, /Contestado/); assert.equal(row.send, false)
+    assert.equal((await call("POST", "online/pix-return", boss, { kind: "charge", id: other.charge.id, send: false })).status, 200)
+  })
+
+  await t.test("an old copy never gives back by itself what was served since", async () => {
+    const waiting = await paid(), open = await sent(), copy = await createBackup("cartao"); await s.accept(waiting.input.id); await restoreBackup(copy.name, audit, true, { start() {}, stop() {} })
+    await saveSettings({ ...fakeSettings, MERCADO_PAGO_PIX: "off" }, audit); bank.pay(open.charge.id); await soon(); await soon(); assert.deepEqual(refunds(waiting.charge.id), []); assert.deepEqual(refunds(open.charge.id), [])
+    // The restore ended every login, so the list is read here.
+    assert.deepEqual((await pixReturns()).map(r => r.id).sort(), [waiting.charge.id, open.charge.id].sort())
   })
 })

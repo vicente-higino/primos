@@ -16,8 +16,9 @@ function Code({ text }: { text: string }) {
 /** The code to pay. With a provider the page changes by itself; otherwise the customer says it was paid and the restaurant confirms. */
 function Card({ card, cents, payBy, code, token, update }: { card: NonNullable<NonNullable<Track["pix"]>["card"]>; cents: number; payBy: string; code: string; token: string; update: (t: Track) => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState("")
-  const again = async () => { setBusy(true); try { update(await api<Track>("track/again", {}, { "x-order-token": token })); setError("") } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) } }
+  const again = async () => { setBusy(true); try { pay(await api<Track>("track/again", {}, { "x-order-token": token })); setError("") } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) } }
   if (card.state === "review" || card.state === "over") return null
+  const pay = (track: Track) => { const url = track.pix?.card?.url; update(track); if (url) { saveLeft(token); location.assign(url) } }
   if (card.state === "preparing") return <Loading>Abrindo o pagamento…</Loading>
   return <section className="pix"><h2>Cartão · {money(cents)}</h2><p>até as {hour.format(new Date(payBy))} · pedido {code}</p>
     {card.url ? <a className="button primary" href={card.url} rel="noreferrer" onClick={() => saveLeft(token)}>Pagar no Mercado Pago</a> : <button type="button" className="button primary" disabled={busy} onClick={() => void again()}>Tentar de novo</button>}

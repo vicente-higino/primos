@@ -2572,6 +2572,8 @@ model StoreImageFile {
 }
 
 enum OnlineState {
+  /// By card, not paid yet. Staff never see it.
+  paying
   submitted
   accepted
   rejected
@@ -2625,6 +2627,7 @@ model OnlineOrder {
   decidedBy     String?
   events        OnlineEvent[]
   feedback      OrderFeedback?
+  charges       PixCharge[]
 
   @@index([state, deadline])
   @@index([slot])
@@ -2828,8 +2831,11 @@ enum PixChargeState {
 model PixCharge {
   /// Made here and sent as the provider's idempotency key and reference, so a repeat never makes another.
   id              String         @id
-  orderId         String
-  order           Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  onlineId        String
+  online          OnlineOrder    @relation(fields: [onlineId], references: [id], onDelete: Restrict)
+  /// Null while a card was paid for a request nobody accepted yet.
+  orderId         String?
+  order           Order?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
   /// The provider's own numbers for the operation.
   externalId      String?        @unique
   externalPayment String?
@@ -2859,6 +2865,7 @@ model PixCharge {
   refunds         PixRefund[]
 
   @@index([orderId])
+  @@index([onlineId])
   @@index([checkAt])
 }
 

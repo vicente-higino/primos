@@ -87,7 +87,7 @@ export type SubmitInput = CheckInput & {
 
 export type Step = "sent" | "confirmed" | "paid" | "scheduled" | "preparing" | "ready" | "dispatched" | "done"
 export type Track = {
-  code: string; kind: OrderKind; state: "submitted" | "accepted" | "rejected" | "expired" | "canceled" | "failed" | "returned"
+  code: string; kind: OrderKind; state: /** By card, not paid yet. */ "paying" | "submitted" | "accepted" | "rejected" | "expired" | "canceled" | "failed" | "returned"
   steps: { key: Step; label: string; at: string | null; done: boolean }[]
   /** What the customer reads first. */
   title: string; detail: string

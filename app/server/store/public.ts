@@ -27,7 +27,7 @@ import { follow } from "./follow.ts"
 import { imageFile, picturesOf } from "./images.ts"
 import { allow, visitorOf } from "./limits.ts"
 import { acceptAutomatically, areaAt, cancelByCustomer, checkCart, stranger, submit, type Visitor } from "./orders.ts"
-import { cameBack, noticed, pixSoon, tryAgain } from "./charges.ts"
+import { cameBack, noticed, pixSoon, pixStep, tryAgain } from "./charges.ts"
 import { count, rate } from "./reports.ts"
 import { googleMapOn, googleMapPage, googleMapScript } from "./map.ts"
 import { liveConfig, StoreError } from "./state.ts"
@@ -161,7 +161,9 @@ export function createStore() {
     // New orders from one place: eight at once, then one every two minutes. Tables answer for themselves with the PIN.
     if (input.kind !== "table" && !await byToken(input.token) && !allow(visitorOf(c.env.incoming, c.env.site), "orders", .5, Date.now(), 8)) throw new StoreError("Muitos pedidos deste endereço. Aguarde alguns minutos ou ligue para o restaurante.", "many")
     const sent = await submit(input, await visitor(c))
-    if (!sent.repeated) {
+    // The card page is made now, so that one tap leads to it. If it takes long, the order's page waits for it.
+    if (sent.state === "paying") await Promise.race([pixStep().catch(() => false), new Promise(done => setTimeout(done, 12_000).unref())])
+    else if (!sent.repeated) {
       ordersChanged()
       // Sent is already safe. A failure here only leaves the request for a person.
       if (await acceptAutomatically(input.id).catch(error => { console.error("Store acceptance:", error instanceof Error ? error.name : ""); return false })) { ordersChanged(); pixSoon() }
@@ -184,6 +186,7 @@ export function createStore() {
   app.post("/api/store/track/cancel", async c => {
     limited(c, "cancel", 6)
     await cancelByCustomer((await mine(c)).id)
+    pixSoon()
     ordersChanged()
     return c.json(await project(await mine(c)))
   })
@@ -196,15 +199,13 @@ export function createStore() {
   app.post("/api/store/track/back", async c => {
     limited(c, "back", 6)
     const row = await mine(c)
-    if (row.orderId && await cameBack(row.orderId)) ordersChanged()
+    if (await cameBack(row.id)) ordersChanged()
     return c.json(await project(await mine(c)))
   })
   app.post("/api/store/track/again", async c => {
     limited(c, "again", 6)
     const row = await mine(c)
-    if (!row.orderId) throw new StoreError("Este pedido não espera um pagamento.")
-    await tryAgain(row.orderId)
-    ordersChanged()
+    await tryAgain(row.id)
     return c.json(await project(await mine(c)))
   })
   app.post("/api/store/track/rate", async c => {
