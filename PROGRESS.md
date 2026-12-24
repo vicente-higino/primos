@@ -14,6 +14,10 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## QR code of the store on slips, unreleased
+
+Built 2026-12-24 (owner request). **Loja online → Links e QR** can end payment receipts, packing slips or both with a QR code of the store, opening the home page or a named link that counts visits. Off by default, and never on iFood orders. Migration `202612240020_slip_qr` adds one empty column. The images for network and Windows printers were read back by a decoder, and `store-slips` covers when a slip gets one. Not checked: any physical printer. Computers with the print agent need its installer run again to print the code.
+
 ## Steady controls and fresh editors, unreleased
 
 Built 2026-12-24 (owner request). Three known issues are fixed. In Novo pedido, the first or last choice no longer makes the end of the list jump, and on phones − and + stay in place when a quantity falls below its minimum. In Cardápio, a product, group or add-ons opened just after publishing follow the new menu instead of asking to be reopened, until something is changed. Checked with the `ingredients`, `quantities`, `group-board` and `editing` scripts, with mouse and emulated touch.
@@ -195,7 +199,7 @@ Built 2026-12-23 (owner request). Guides: [use](docs/online-ordering.md), [brand
 - [ ] 15 Addresses, areas and map work. CEP finds no street: the local data has none
 - [ ] 19 Limits and extra minutes work. Capacity per station waits for reliable preparation times
 - [ ] 21 **Pix agora** (owner request, 2026-12-23): Pix to the restaurant's key, confirmed by the Caixa, and the kitchen waits for it. Off until a key is published. One more migration. No provider, so nothing is confirmed automatically
-- [ ] 31 QR codes are not printed on thermal receipts
+- [x] 31 QR codes on thermal receipts (2026-12-24, unreleased)
 - [ ] 34 Notices and banners have dates. The rest is published by hand, not at a set time
 - [ ] 35, 36 Preparation time stays in Tempos, and links show sales and discounts but not contribution
 

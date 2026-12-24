@@ -5,6 +5,7 @@ import { once } from "node:events"
 import { parseQueues } from "../server/printing/discovery.ts"
 import { validTarget } from "../server/printing/adapters.ts"
 import { formatSlip, escpos, sendTcp } from "../server/printing/adapters.ts"
+import decodeQR from "qr/decode.js"
 
 test("only literal private IPv4 destinations and safe Windows queue names are accepted", () => {
   for (const ip of ["192.168.1.5", "172.16.0.1", "172.31.1.2", "10.2.3.4"]) assert.ok(validTarget("tcp:" + ip))
@@ -69,4 +70,16 @@ test("loopback printer receives ESC/POS bytes with one cut per copy and no embed
     assert.equal(packet.toString().split("\x1dV\x01").length, 3)
     assert.ok(!escpos(slips, true, false).includes(Buffer.from([29,86,1])))
   } finally { device.close() }
+})
+
+test("a QR code goes to the printer as an image a phone can read, once per copy", () => {
+  const address = "https://loja.exemplo.test/?tipo=retirada&m=abc234"
+  const bytes = escpos(["Um", "Dois"], true, true, address), start = Buffer.from([29, 118, 48, 0])
+  assert.equal(bytes.toString("latin1").split(start.toString("latin1")).length, 3)
+  const at = bytes.indexOf(start), width = bytes.readUInt16LE(at + 4), height = bytes.readUInt16LE(at + 6)
+  assert.ok(width * 8 <= 384, "fits 58 mm paper"); assert.ok(height >= 180 && height <= 240)
+  const data = new Uint8Array(width * 8 * height * 4).fill(255)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width * 8; x++) if (bytes[at + 8 + y * width + (x >> 3)] & 128 >> (x & 7)) data.fill(0, (y * width * 8 + x) * 4, (y * width * 8 + x) * 4 + 3)
+  assert.equal(decodeQR({ width: width * 8, height, data }), address)
+  assert.deepEqual(escpos(["Um"], false, true, null), escpos(["Um"], false, true))
 })

@@ -1206,6 +1206,8 @@ model PrintJob {
   station String?
   label String
   content String
+  /// Address printed as a QR code at the end. Null for none.
+  qr String?
   printerId Int
   printer Printer @relation(fields: [printerId], references: [id], onDelete: Restrict)
   target String

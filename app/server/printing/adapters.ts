@@ -1,5 +1,6 @@
 import { agentTarget, privateIPv4 } from "../../src/printing.ts"
 import { sendToAgent } from "./agents.ts"
+import { qrImage, qrRows } from "./qr.ts"
 import { spawn } from "node:child_process"
 import { createConnection } from "node:net"
 import { fileURLToPath } from "node:url"
@@ -36,11 +37,13 @@ export function formatSlip(content: string, printer: Pick<Printer, "width" | "la
 }
 
 // Basic ESC/POS profile. Use the invariant character set across firmware code pages.
-export function escpos(slips: string[], large: boolean, cut: boolean) {
+export function escpos(slips: string[], large: boolean, cut: boolean, qr?: string | null) {
+  const code = qr ? qrImage(qr) : Buffer.alloc(0)
   return Buffer.concat(slips.flatMap(text => [
     Buffer.from([27, 64, 29, 33, large ? 17 : 0]),
     Buffer.from(text.normalize("NFD").replace(/\p{M}/gu, "").replace(/·/g, "-").replace(/×/g, "x").replace(/º/g, "o")
-      .replace(/ª/g, "a").replace(/[^ -~\n]/g, "?") + "\n\n\n\n", "ascii"),
+      .replace(/ª/g, "a").replace(/[^ -~\n]/g, "?") + "\n", "ascii"),
+    code, Buffer.from("\n\n\n"),
     Buffer.from(cut ? [29, 86, 1] : []),
   ]))
 }
@@ -63,7 +66,7 @@ export function sendTcp(host: string, bytes: Buffer, port = 9100): Promise<Outco
   })
 }
 
-function windows(queue: string, slips: string[], large: boolean): Promise<Outcome> {
+function windows(queue: string, slips: string[], large: boolean, qr?: string[]): Promise<Outcome> {
   return new Promise(resolve => {
     const script = fileURLToPath(new URL("./windows.ps1", import.meta.url))
     const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-File", script],
@@ -76,11 +79,14 @@ function windows(queue: string, slips: string[], large: boolean): Promise<Outcom
         : code === 3 ? failed("Impressora desligada ou desconectada.") : unknown)
     })
     child.stdin.on("error", () => { /* use the process result */ })
-    child.stdin.end(JSON.stringify({ queue, slips, large }))
+    child.stdin.end(JSON.stringify({ queue, slips, large, qr }))
   })
 }
 
-export async function sendToPrinter(printer: Printer, content: string): Promise<Outcome> {
+/** What the screen shows of a slip. */
+export const slipText = (slips: string[], qr?: string | null) => slips.map(slip => slip + (qr ? "\n[QR code] " + qr : "")).join("\n---\n")
+
+export async function sendToPrinter(printer: Printer, content: string, qr?: string | null): Promise<Outcome> {
   const remote = agentTarget(printer.target)
   if (!validTarget(printer.target) || (printer.target !== "virtual" && !remote && process.env.PRIMOS_TEST === "1")) return failed("Destino não autorizado no servidor.")
   const slips = formatSlip(content, printer)
@@ -90,13 +96,14 @@ export async function sendToPrinter(printer: Printer, content: string): Promise<
       case "paper": return failed("Simulação · sem papel.")
       case "failure": return failed("Simulação · falha antes do envio.")
       case "unknown": return unknown
-      default: return { status: "captured", note: "Impressora virtual · sem papel físico.", output: slips.join("\n---\n") }
+      default: return { status: "captured", note: "Impressora virtual · sem papel físico.", output: slipText(slips, qr) }
     }
   }
-  if (remote) return sendToAgent(remote.id, { queue: remote.queue, slips, large: printer.large })
+  const code = qr ? qrRows(qr) : undefined
+  if (remote) return sendToAgent(remote.id, { queue: remote.queue, slips, large: printer.large, qr: code })
   if (printer.target.startsWith("windows:")) {
     if (process.platform !== "win32") return failed("A fila exige um servidor Windows.")
-    return windows(printer.target.slice(8), slips, printer.large)
+    return windows(printer.target.slice(8), slips, printer.large, code)
   }
-  return sendTcp(printer.target.slice(4), escpos(slips, printer.large, printer.cut))
+  return sendTcp(printer.target.slice(4), escpos(slips, printer.large, printer.cut, qr))
 }

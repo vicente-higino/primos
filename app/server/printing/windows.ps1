@@ -28,12 +28,29 @@ $document.add_PrintPage({
     $script:offset++
     $y += $height
   }
-  $page.HasMorePages = $script:offset -lt $script:lines.Count
+  $more = $script:offset -lt $script:lines.Count
+  # Three hundredths of an inch for each square, after the text. A code that cannot fit any page is left out.
+  $side = 3 * $script:qr.Count
+  if (!$more -and !$script:drawn -and $side -le $area.Width -and $side -le $area.Height) {
+    if ($y + $side -le $area.Height) {
+      $left = [int](($area.Width - $side) / 2)
+      for ($row = 0; $row -lt $script:qr.Count; $row++) {
+        # Runs instead of single squares, so rounding leaves no white lines inside a bar.
+        foreach ($run in [regex]::Matches($script:qr[$row], '1+')) {
+          $g.FillRectangle([System.Drawing.Brushes]::Black, $left + 3 * $run.Index, $y + 3 * $row, 3 * $run.Length, 3)
+        }
+      }
+      $script:drawn = $true
+    } else { $more = $true }
+  }
+  $page.HasMorePages = $more
 })
+$script:qr = @($job.qr | Where-Object { $_ })
 try {
   foreach ($slip in $job.slips) {
     $script:lines = $slip.Split([char]10)
     $script:offset = 0
+    $script:drawn = $script:qr.Count -eq 0
     $document.Print()
   }
 } finally {

@@ -10,6 +10,7 @@ import { settingValues } from "../settings.ts"
 import { closeFollowers } from "./follow.ts"
 import { createStore, type Site } from "./public.ts"
 import { allow, visitorOf } from "./limits.ts"
+import { setSite } from "./origin.ts"
 import { headOf, manifest, robots, sitemap } from "./seo.ts"
 
 /*
@@ -86,6 +87,7 @@ export async function openStoreDoor(port = storePort) {
   await new Promise<void>((ready, fail) => server.once("error", fail).listen(port, "127.0.0.1", ready))
   server.on("error", error => console.error("Store:", error.message))
   door = server
+  setSite({ open: true })
   return doorPort()!
 }
 export function closeStoreDoor() {
@@ -93,6 +95,7 @@ export function closeStoreDoor() {
   door?.close()
   door?.closeAllConnections()
   door = undefined
+  setSite({ open: false })
 }
 
 let problem = "", enabled = false, current: Promise<void> | undefined
@@ -101,7 +104,7 @@ export function syncStoreDoor() {
   if (!enabled) return
   return current = (current ?? Promise.resolve()).then(async () => {
     const { STORE_LISTENER: on = "off", STORE_DOMAIN: name = "" } = await settingValues()
-    domain = name
+    setStoreDomain(name)
     if (on !== "on") { problem = ""; closeStoreDoor(); return }
     try { await openStoreDoor(); problem = "" } catch (error) { problem = (error as NodeJS.ErrnoException).code === "EADDRINUSE" ? `A porta ${storePort} está em uso por outro programa neste computador.` : "Não foi possível abrir a loja neste computador." }
   }).catch(() => { problem = "Não foi possível ler as configurações da loja." })
@@ -112,7 +115,7 @@ export async function storeDoor(): Promise<Omit<StoreDoor, "tunnel">> {
   return { on: on === "on", local: doorPort() ? "http://localhost:" + doorPort() : null, origin: name ? "https://" + name : null, problem, built: existsSync(join(folder, "index.html")) }
 }
 /** For tests, which have no settings to save. */
-export const setStoreDomain = (name: string) => { domain = name }
+export const setStoreDomain = (name: string) => { domain = name; setSite({ domain }) }
 export function startStoreDoor() {
   enabled = true
   void syncStoreDoor()

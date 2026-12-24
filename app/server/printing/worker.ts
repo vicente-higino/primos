@@ -38,13 +38,13 @@ async function complete(job: PrintJob & { printer: Printer }, outcome: Outcome) 
     return
   }
   await db.$transaction(async tx => {
-    const { printer, event, kind, label, content, station, orderId } = job
+    const { printer, event, kind, label, content, qr, station, orderId } = job
     const backup = printer.backupId && !event.startsWith("backup:") ?
       await tx.printer.findFirst({ where: { id: printer.backupId, enabled: true } }) : null
     const changed = await tx.printJob.updateMany({ where, data: backup ?
       { status: "redirected", note: outcome.note + " Reserva · " + backup.name } : outcome })
     if (changed.count && backup) await tx.printJob.create({ data: {
-      event: "backup:" + job.id, kind, label, content, station, orderId, printerId: backup.id, target: backup.target,
+      event: "backup:" + job.id, kind, label, content, qr, station, orderId, printerId: backup.id, target: backup.target,
     } })
   })
 }
@@ -58,7 +58,7 @@ export async function processOne(send = sendToPrinter) {
     return true
   }
   let result: Outcome
-  try { result = await send(job.printer, job.content) }
+  try { result = await send(job.printer, job.content, job.qr) }
   catch { result = { status: "uncertain", note: "Falha durante o envio. Confira o papel." } }
   await complete(job, result)
   return true

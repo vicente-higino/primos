@@ -7,10 +7,11 @@ import { stationNames } from "../stations.ts"
 import { config, rootOf } from "../crm/common.ts"
 import { expected, read } from "../crm/pricing.ts"
 import { balance } from "../crm/wallet.ts"
+import { slipAddress } from "../store/slips.ts"
 import { isDeepStrictEqual } from "node:util"
 
 type Tx = Prisma.TransactionClient
-type Ticket = { kind: Trigger; number: string; orderId?: string; token: string | number; station?: Station; lines: string[] }
+type Ticket = { kind: Trigger; number: string; orderId?: string; token: string | number; station?: Station; lines: string[]; qr?: string | null }
 export const timestamp = (date: Date | string) => new Date(date).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
 
 // The route and immutable text are recorded with the sale. The worker never reads a later order to build a slip.
@@ -20,13 +21,13 @@ export async function enqueue(tx: Tx, tickets: Ticket[]) {
   const footer = state?.origin === "demo" ? "DEMONSTRAÇÃO · SEM VALOR FISCAL" : "SEM VALOR FISCAL"
   const printers = await tx.printer.findMany({ where: { enabled: true } })
   const nameOf = await stationNames(tx)
-  const jobs = tickets.flatMap(({ kind, number, orderId, token, station, lines }) => {
+  const jobs = tickets.flatMap(({ kind, number, orderId, token, station, lines, qr }) => {
     const matches = printers.filter(p => p.triggers.includes(kind) && (!station || p.stations.includes(station)))
     const dedicated = matches.filter(p => p.id !== 1)
     const label = [printLabels[kind], station && nameOf(station), "#" + number].filter(Boolean).join(" · ")
     const content = ["PRIMOS", label.toUpperCase(), ...lines, footer].join("\n")
     return (dedicated.length ? dedicated : matches).map(p => ({
-      event: JSON.stringify([kind, orderId, token, station]), kind, orderId, station, printerId: p.id, target: p.target, label, content,
+      event: JSON.stringify([kind, orderId, token, station]), kind, orderId, station, printerId: p.id, target: p.target, label, content, qr,
     }))
   })
   if (jobs.length) await tx.printJob.createMany({ data: jobs, skipDuplicates: true })
@@ -107,9 +108,16 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
   await enqueue(tx, tickets)
 }
 
-export function packingTicket(tx: Tx, order: RestaurantOrder) {
-  return enqueue(tx, [{ kind: "packing", orderId: order.id, number: order.number, token: order.revision ?? 0, station: "Packing",
-    lines: [...header(order), "CONFERIR · NÃO PREPARAR", ...itemLines(order.lines)] }])
+/** The online store at the end of a slip, as set in Loja online → Links e QR. Never on iFood orders, whose customers are iFood's. */
+async function storeCode(tx: Tx, order: RestaurantOrder, kind: "receipt" | "packing") {
+  const qr = order.source === "iFood" || order.marketplace ? null : await slipAddress(tx, kind)
+  return { qr, line: qr ? ["Peça online · " + new URL(qr).host] : [] }
+}
+
+export async function packingTicket(tx: Tx, order: RestaurantOrder) {
+  const { qr, line } = await storeCode(tx, order, "packing")
+  return enqueue(tx, [{ kind: "packing", orderId: order.id, number: order.number, token: order.revision ?? 0, station: "Packing", qr,
+    lines: [...header(order), "CONFERIR · NÃO PREPARAR", ...itemLines(order.lines), ...line] }])
 }
 
 /** What was taken off, by name. Points and rewards are named without any note about the customer. */
@@ -129,13 +137,13 @@ async function pointLines(tx: Tx, order: RestaurantOrder) {
 }
 
 export async function receiptTicket(tx: Tx, order: RestaurantOrder, payment: Payment) {
-  const extra = await pointLines(tx, order)
+  const extra = await pointLines(tx, order), { qr, line } = await storeCode(tx, order, "receipt")
   const label = payment.methodName + (payment.terminalName ? " · " + payment.terminalName : "")
-  return enqueue(tx, [{ kind: "receipt", orderId: order.id, number: order.number, token: payment.id,
+  return enqueue(tx, [{ kind: "receipt", orderId: order.id, number: order.number, token: payment.id, qr,
     lines: ["Recebimento " + payment.id, timestamp(payment.paidAt), ...itemLines(order.lines),
       ...benefitLines(order, extra.names), "Total do pedido " + money(order.total), ...(order.courtesy ? ["Cortesia " + money(order.courtesy)] : []), "Nesta via · " + label + " " + money(payment.amount.toNumber()),
       ...(payment.method === "cash" ? ["Dinheiro " + money(payment.tendered.toNumber()),
-        "Troco " + money(payment.tendered.minus(payment.amount).toNumber())] : []), ...extra.lines] }])
+        "Troco " + money(payment.tendered.minus(payment.amount).toNumber())] : []), ...extra.lines, ...line] }])
 }
 
 /** Money for a Fiado debt, with what is left of it. */

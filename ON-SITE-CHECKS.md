@@ -118,6 +118,7 @@ With fictional orders, before any internet address.
 - [ ] Pause delivery for 15 minutes and watch it come back.
 - [ ] Print a table's QR code, open the table and order from two phones.
 - [ ] Restore a copy on another computer and see the store closed.
+- [ ] With the address saved, turn on **QR code nas vias impressas**, print a test on every printer model and read the code with two phones. On computers with the print agent, install it again first.
 
 After the owner approves an address:
 
