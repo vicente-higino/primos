@@ -48,11 +48,11 @@ export type Place = {
   point: { lat: number; lng: number } | null
 }
 export type CartLine = { id: string; productId: string; quantity: number; changes: Choices; notes: string }
-/** `prepay`: Pix now, by a code, before the kitchen starts. */
-export type StoreMethod = { id: string; name: string; cash: boolean; prepay?: boolean }
+/** `prepay`: paid now, before the kitchen starts, by a Pix code or, with `card`, on the provider's page. */
+export type StoreMethod = { id: string; name: string; cash: boolean; prepay?: boolean; card?: boolean }
 export type CheckInput = {
   kind: OrderKind; lines: CartLine[]; codes: string[]; rewards: { offerId: number; grantId?: number }[]; cashback: number
-  point: { lat: number; lng: number } | null; method: string | null; /** Paid by Pix before preparation. */ prepay?: boolean; slot: string | null; visit?: string
+  point: { lat: number; lng: number } | null; method: string | null; /** Paid before preparation, by Pix or card. */ prepay?: boolean; slot: string | null; visit?: string
 }
 export type Problem = { code: "item" | "store" | "area" | "minimum" | "limit" | "slot" | "method" | "benefit"; text: string; line?: string }
 export type CheckedLine = CartLine & { name: string; unitCents: number; /** Ingredients that ran out, removed from this item. */ without: string[] }
@@ -99,7 +99,8 @@ export type Track = {
   offers: { name: string; cents: number }[]
   payment: string; paid: boolean
   /** While the restaurant waits for the Pix. The code goes away when the time ends, unless the customer said it was paid. */
-  pix: { code: string | null; cents: number; name: string; payBy: string; said: boolean; /** The provider confirms it without anyone. */ automatic: boolean; /** The code is being made. */ preparing: boolean } | null
+  pix: { code: string | null; cents: number; name: string; payBy: string; said: boolean; /** The provider confirms it without anyone. */ automatic: boolean; /** The code is being made. */ preparing: boolean
+    /** By card instead: the provider's page, once there is one, and what happened there. */ card?: { url: string | null; state: "preparing" | "open" | "review" | "refused" | "failed" | "over" } } | null
   address: string; table: string
   canCancel: boolean; cancelAsked: boolean; canRate: boolean; canRepeat: boolean
 }

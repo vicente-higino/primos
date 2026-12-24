@@ -28,7 +28,7 @@ export const openPages = (access: Access) => (Object.keys(needs) as ManagementPa
 export const storeGroups = [
   { name: "", tabs: ["status"] },
   { name: "Aparência", tabs: ["identity", "content", "photos"] },
-  { name: "Cardápio e pedidos", tabs: ["products", "hours", "delivery", "sales", "pix"] },
+  { name: "Cardápio e pedidos", tabs: ["products", "hours", "delivery", "sales", "pix", "card"] },
   { name: "Divulgação", tabs: ["links", "indicators", "feedback"] },
 ] as const
 export type StoreTab = typeof storeGroups[number]["tabs"][number]
@@ -42,6 +42,7 @@ const storeTabs: Record<StoreTab, { label: string; any: readonly Permission[] }>
   delivery: { label: "Entrega", any: ["store.delivery"] },
   sales: { label: "Venda", any: ["store.sales"] },
   pix: { label: "Pix agora", any: ["payments.manage"] },
+  card: { label: "Cartão agora", any: ["payments.manage"] },
   links: { label: "Links e QR", any: ["store.links"] },
   indicators: { label: "Indicadores", any: ["store.analytics"] },
   feedback: { label: "Avaliações", any: ["store.feedback"] },

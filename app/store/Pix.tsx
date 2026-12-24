@@ -2,6 +2,7 @@ import encodeQR from "qr"
 import { useEffect, useMemo, useState } from "react"
 import type { Track } from "../src/store/model.ts"
 import { api } from "./api.ts"
+import { saveLeft } from "./keep.ts"
 import { Loading, Notice } from "./parts.tsx"
 import { money } from "./store.ts"
 
@@ -13,16 +14,26 @@ function Code({ text }: { text: string }) {
 }
 
 /** The code to pay. With a provider the page changes by itself; otherwise the customer says it was paid and the restaurant confirms. */
+function Card({ card, cents, payBy, code, token, update }: { card: NonNullable<NonNullable<Track["pix"]>["card"]>; cents: number; payBy: string; code: string; token: string; update: (t: Track) => void }) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState("")
+  const again = async () => { setBusy(true); try { update(await api<Track>("track/again", {}, { "x-order-token": token })); setError("") } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) } }
+  if (card.state === "review" || card.state === "over") return null
+  if (card.state === "preparing") return <Loading>Abrindo o pagamento…</Loading>
+  return <section className="pix"><h2>Cartão · {money(cents)}</h2><p>até as {hour.format(new Date(payBy))} · pedido {code}</p>
+    {card.url ? <a className="button primary" href={card.url} rel="noreferrer" onClick={() => saveLeft(token)}>Pagar no Mercado Pago</a> : <button type="button" className="button primary" disabled={busy} onClick={() => void again()}>Tentar de novo</button>}
+    {error && <Notice tone="bad">{error}</Notice>}</section>
+}
 export default function Pix({ pix, code, token, update, refresh }: { pix: NonNullable<Track["pix"]>; code: string; token: string; update: (t: Track) => void; refresh: () => void }) {
   const [copied, setCopied] = useState<boolean>(), [busy, setBusy] = useState(false), [error, setError] = useState("")
   // The time ends on the page too, even if nothing else happens meanwhile.
-  useEffect(() => { if (!pix.code || pix.said) return; const timer = setTimeout(refresh, Math.max(1_000, Date.parse(pix.payBy) - Date.now() + 1_000)); return () => clearTimeout(timer) }, [pix.code, pix.said, pix.payBy, refresh])
+  useEffect(() => { if (!(pix.code || pix.card) || pix.said) return; const timer = setTimeout(refresh, Math.max(1_000, Date.parse(pix.payBy) - Date.now() + 1_000)); return () => clearTimeout(timer) }, [pix.code, pix.card, pix.said, pix.payBy, refresh])
   const copy = async () => { try { await navigator.clipboard.writeText(pix.code!); setCopied(true) } catch { setCopied(false) } }
   const said = async () => { setBusy(true); try { update(await api<Track>("track/paid", {}, { "x-order-token": token })); setError("") } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) } }
   const again = pix.code && <><p>{pix.name && `Para ${pix.name} · `}{!pix.said && <>até as {hour.format(new Date(pix.payBy))} · </>}pedido {code}</p>
       <button type="button" className={"button" + (pix.said ? "" : " primary")} onClick={() => void copy()}>{copied ? "Código copiado" : "Copiar código Pix"}</button><span className="hidden" role="status">{copied ? "Código copiado" : ""}</span>
       {copied === false && <label className="field"><span>Selecione e copie</span><textarea readOnly rows={4} value={pix.code} onFocus={e => e.currentTarget.select()} /></label>}
       <Code text={pix.code} /></>
+  if (pix.card) return <Card card={pix.card} cents={pix.cents} payBy={pix.payBy} code={code} token={token} update={update} />
   if (pix.preparing) return <Loading>Gerando o código Pix…</Loading>
   // Tapped too soon, the code is still there.
   if (pix.said) return again ? <details><summary>Ver o código Pix de novo</summary><div className="pix">{again}</div></details> : null

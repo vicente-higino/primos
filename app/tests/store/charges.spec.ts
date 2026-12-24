@@ -17,7 +17,7 @@ test("Mercado Pago confirms a Pix and the kitchen starts, and a late one is give
   }
   try {
     await signIn(till); await till.goto(staff + "/#/gestao"); await openSection(till, "Integrações", tap2)
-    const group = till.getByRole("region", { name: "Pix online (Mercado Pago)" }), save = group.getByRole("button", { name: "Salvar", exact: true })
+    const group = till.getByRole("region", { name: "Mercado Pago" }), save = group.getByRole("button", { name: "Salvar", exact: true })
     await tap2(group.getByRole("button", { name: "Confirmado pelo Mercado Pago" })); await tap2(save); await expect(group.getByText(/Para ligar, salve o access token/)).toBeVisible()
     await group.getByLabel("Access token", { exact: true }).fill("APP_USR-ficticio-0000000000000000"); await group.getByLabel("E-mail do restaurante nas cobranças").fill("pix@exemplo.test"); await tap2(save); await expect(group.getByText("Configuração salva.")).toBeVisible()
     await tap2(group.getByRole("button", { name: "Conferir conta" })); await expect(group.getByText("Conta conferida · RESTAURANTE FICTÍCIO.")).toBeVisible(); await group.screenshot({ path: shot("settings") })
@@ -32,8 +32,8 @@ test("Mercado Pago confirms a Pix and the kitchen starts, and a late one is give
     // Paid in the same moment that the restaurant canceled.
     const { orderId } = await send("Caio Tardio", small ? "21955555555" : "21955556666"); await expect(page.getByRole("img", { name: "QR code do Pix" })).toBeVisible({ timeout: 15_000 }); await pay()
     await api.post("corrections", { orderId, action: "cancel", reason: "Teste", revision: 0, status: "new", paymentId: null, deliveryVersion: null })
-    await till.goto(staff + "/#/pedidos"); await expect(till.getByText(/1 Pix para devolver/)).toBeVisible({ timeout: 15_000 }); await tap2(till.getByRole("button", { name: "Ver pedidos online" }))
-    const back = till.getByRole("region", { name: /^Pix do pedido/ }); await expect(back.getByText(/Pago depois do cancelamento/)).toBeVisible(); await till.screenshot({ path: shot("return"), fullPage: true })
+    await till.goto(staff + "/#/pedidos"); await expect(till.getByText(/1 pagamento para devolver/)).toBeVisible({ timeout: 15_000 }); await tap2(till.getByRole("button", { name: "Ver pedidos online" }))
+    const back = till.getByRole("region", { name: /^Pagamento do pedido/ }); await expect(back.getByText(/Pago depois do cancelamento/)).toBeVisible(); await till.screenshot({ path: shot("return"), fullPage: true })
     await tap2(back.getByRole("button", { name: /^Devolver R\$/ })); await till.screenshot({ path: shot("confirm") }); await tap2(till.getByRole("dialog").getByRole("button", { name: /^Devolver R\$/ })); await expect(back).toHaveCount(0, { timeout: 15_000 })
     await expect(page.getByText("Seu Pix foi devolvido.")).toBeVisible({ timeout: 15_000 })
   } finally { await api.post("settings", { values: { MERCADO_PAGO_PIX: "off" } }); await publish(false); await other.close() }

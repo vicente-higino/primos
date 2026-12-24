@@ -14,9 +14,18 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Online cards through Mercado Pago, unreleased
+
+Built 2026-12-24 (owner request). **Loja online → Cartão agora**, off by default. The card is typed on Mercado Pago's own page, and its confirmation starts the kitchen by the same rules as the Pix below. [Guide](docs/online-ordering.md#cartão-agora). Migration `202612240041_online_cards` only adds columns.
+
+- A refused card can be tried again. If two pages end up paid, one counts and the other waits for someone to give it back.
+- Mine, not the owner's: a single payment unless changed, 30 minutes to pay, and an approval more than an hour late does not start the kitchen.
+
+Checked with `store-cards` and `store:cards` against a stand-in, with mouse and emulated touch. **Not checked:** the real Mercado Pago. Before use: whether its page offers only cards, returns to the order, lets a refused card be replaced there, and how often the restaurant's e-mail as payer leads to refusals.
+
 ## Online Pix confirmed by Mercado Pago, unreleased
 
-Built 2026-12-24 (owner request). Off by default, set up in **Gestão → Integrações → Pix online (Mercado Pago)**. [Guide](docs/online-ordering.md#pix-confirmed-by-mercado-pago).
+Built 2026-12-24 (owner request). Off by default, set up in **Gestão → Integrações → Mercado Pago**. [Guide](docs/online-ordering.md#pix-confirmed-by-mercado-pago).
 
 - Owner decisions: a confirmed Pix releases the kitchen by itself and an unconfirmed one waits for a person; online payments stay out of the drawer, so `Payment.shiftId` can be empty; every refund is approved by someone with **Registrar reembolsos**.
 - Every code and refund is a row (`PixCharge`, `PixRefund`) written before Mercado Pago is contacted. Migration `202612240040_online_pix` adds both tables.
@@ -25,7 +34,7 @@ Built 2026-12-24 (owner request). Off by default, set up in **Gestão → Integr
 
 Checked with `store-charges` and `store:charges` against a stand-in written from the public documentation, with mouse and emulated touch. **Not checked:** the real Mercado Pago. Before use: a charge, a payment, a notice and a refund with the owner's account, whether the payer's e-mail is accepted, and the smallest term for a code. The cancel address and the signature's text come from related pages, since the page for online orders could not be read.
 
-Next: the check with the real account, then cards online. Charging on the Point machines from the Caixa is left for the future (owner decision, 2026-12-24). Before that, confirm the machine models, and with Mercado Pago whether an amount can still be typed by hand in integrated mode.
+Next: the check with the real account. Charging on the Point machines from the Caixa is left for the future (owner decision, 2026-12-24). Before that, confirm the machine models, and with Mercado Pago whether an amount can still be typed by hand in integrated mode.
 
 ## Estoque improvements, in 0.9.7
 

@@ -35,6 +35,9 @@ export const loadCode = (change: boolean) => { const c = read<Code | null>(tab, 
 export const saveCode = (value: Code | null) => write(tab, "loja-codigo", value)
 export const loadKnown = () => read<Known[]>(local, "loja-pedidos", Array.isArray, [])
 export const addKnown = (order: Known) => write(local, "loja-pedidos", [order, ...loadKnown().filter(o => o.token !== order.token)].slice(0, 8))
+/** The order whose card page was opened, to find it on the way back. The provider never gets its secret. */
+export const loadLeft = () => read<string>(local, "loja-cartao", t => typeof t === "string", "")
+export const saveLeft = (token: string | null) => write(local, "loja-cartao", token)
 export const forgetKnown = () => write(local, "loja-pedidos", null)
 export type Table = { visit: string; table: string; until: string }
 export const loadTable = () => { const t = read<Table | null>(tab, "loja-mesa", v => !!v && typeof v.visit === "string", null); return t && Date.parse(t.until) > Date.now() ? t : null }

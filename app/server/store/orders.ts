@@ -205,7 +205,7 @@ export async function submit(input: SubmitInput, who: Visitor, now = Date.now())
     const phone = phoneKey(input.phone)
     check(kind === "table" || await tx.onlineOrder.count({ where: { state: "submitted", details: { path: ["phone"], equals: phone } } }) < 3, "Você já tem pedidos esperando resposta. Aguarde o restaurante.", "waiting")
     // Nobody has paid these yet, and each one holds its ingredients.
-    check(!method?.prepay || await tx.onlineOrder.count({ where: { order: { awaitingPix: true, canceledAt: null }, details: { path: ["phone"], equals: phone } } }) < 2, "Você já tem pedidos esperando o Pix. Pague ou cancele antes de fazer outro.", "waiting")
+    check(!method?.prepay || await tx.onlineOrder.count({ where: { order: { awaitingPix: true, canceledAt: null }, details: { path: ["phone"], equals: phone } } }) < 2, "Você já tem pedidos esperando pagamento. Pague ou cancele antes de fazer outro.", "waiting")
     if (!input.again && kind !== "table" && await tx.onlineOrder.count({ where: { state: { in: ["submitted", "accepted"] }, createdAt: { gte: new Date(now - 15 * minute) }, totalCents: result.totalCents, details: { path: ["phone"], equals: phone } } }))
       throw new StoreError("Você enviou um pedido igual há poucos minutos.", "duplicate")
     const slot = input.slot ? Date.parse(input.slot) : null, { travel, prep } = work
@@ -270,7 +270,7 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
     // For now: the time starts when the restaurant says yes, as the customer is told while waiting.
     const slot = row.slot && +row.slot, travel = d.travel * minute, arrivalAt = (slot ?? now + (d.prep + d.travel) * minute) + delay, readyAt = arrivalAt - travel, start = readyAt - d.prep * minute
     // Nothing to pay means nothing to wait for. Otherwise the kitchen waits for the money, booked or not.
-    const prepay = !!d.method?.prepay && d.totalCents > 0, payBy = prepay ? new Date(now + ((await publishedConfig(await readState(tx), tx))?.config.pix.minutes ?? 15) * minute) : null
+    const prepay = !!d.method?.prepay && d.totalCents > 0, payBy = prepay ? new Date(now + ((await publishedConfig(await readState(tx), tx))?.config[d.method?.card ? "card" : "pix"].minutes ?? 15) * minute) : null
     const heldUntil = slot && start > now + minute ? new Date(start) : payBy
     const profile = row.account?.customerId ? await tx.customer.findUnique({ where: { id: (await rootOf(tx, row.account.customerId))! }, select: { id: true, name: true, version: true, mergedIntoId: true, anonymizedAt: true } }) : null
     const known = profile && profile.mergedIntoId === null && !profile.anonymizedAt ? profile : null

@@ -4,15 +4,15 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 
 export const fakeSettings = { MERCADO_PAGO_PIX: "on", MERCADO_PAGO_TOKEN: "APP_USR-ficticio-0000000000000000", MERCADO_PAGO_EMAIL: "pix@exemplo.test", MERCADO_PAGO_SECRET: "segredo-ficticio-123456" }
-type Row = { id: string; key: string; amount: string; status: string; detail: string; minutes: string; refunds: { key: string; amount: number }[]; body: Record<string, unknown> }
+type Row = { id: string; key: string; amount: string; status: string; detail: string; minutes: string; card: boolean; refunds: { key: string; amount: number }[]; body: Record<string, unknown> }
 /** lost: it goes through and the answer never arrives. down: nothing goes through. */
 export type Mode = "ok" | "lost" | "down" | "refuse" | "forbidden"
 
 export async function fakeMercadoPago(port = 0) {
   const rows = new Map<string, Row>(), calls: string[] = []
   let mode: Mode = "ok"
-  const shown = (r: Row) => ({ id: r.id, type: "online", processing_mode: "automatic", external_reference: r.key, total_amount: r.amount, status: r.status, status_detail: r.detail, last_updated_date: new Date().toISOString(),
-    transactions: { payments: [{ id: "PAY" + r.id.slice(3), amount: r.amount, ...(r.status === "processed" ? { paid_amount: r.amount } : {}), status: r.status, payment_method: { id: "pix", type: "bank_transfer", qr_code: "00020126FICTICIO" + r.id + "6304ABCD" } }],
+  const shown = (r: Row) => ({ id: r.id, type: "online", processing_mode: "automatic", external_reference: r.key, total_amount: r.amount, status: r.status, status_detail: r.detail, last_updated_date: new Date().toISOString(), ...(r.card ? { checkout_url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/fake/card/${r.id}` } : {}),
+    transactions: r.card && r.status === "created" ? {} : { payments: [{ id: "PAY" + r.id.slice(3), amount: r.amount, ...(r.status === "processed" ? { paid_amount: r.amount } : {}), status: r.status, payment_method: r.card ? { id: "master", type: "credit_card" } : { id: "pix", type: "bank_transfer", qr_code: "00020126FICTICIO" + r.id + "6304ABCD" } }],
       ...(r.refunds.length ? { refunds: r.refunds.map(x => ({ id: "REF" + x.key, amount: x.amount.toFixed(2), status: "processed" })) } : {}) } })
   const server = createServer(async (request, response) => {
     let text = ""; for await (const chunk of request) text += chunk
@@ -20,6 +20,13 @@ export async function fakeMercadoPago(port = 0) {
     const answer = (code: number, body: unknown) => { if (mode === "lost" && request.method === "POST") return void request.socket.destroy(); response.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(body)) }
     // For the browser tests, which run in another process.
     if (path === "/fake/pay") { const row = [...rows.values()].findLast(r => r.status === "action_required"); if (row) pay(row.key); return void response.end(row?.id ?? "") }
+    // The page where the customer would type the card.
+    const [, shownId, decision] = /^\/fake\/card\/(\w+)(?:\/(\w+))?$/.exec(path) ?? []
+    if (shownId) {
+      const row = rows.get(shownId)!
+      if (decision === "approve") pay(row.key); else if (decision === "refuse") refuse(row.key)
+      return void response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(decision ? "<h1>Feito</h1>" : `<h1>Página fictícia do cartão</h1><a href="${path}/approve">Aprovar</a> <a href="${path}/refuse">Recusar</a>`)
+    }
     calls.push(request.method + " " + path)
     if (mode === "down") return void request.socket.destroy()
     if (mode === "forbidden" || !request.headers.authorization?.startsWith("Bearer APP_USR-")) return answer(401, {})
@@ -30,7 +37,8 @@ export async function fakeMercadoPago(port = 0) {
       if (mode === "refuse") return answer(400, {})
       const body = JSON.parse(text), known = [...rows.values()].find(r => r.key === key)
       if (known) return answer(201, shown(known))
-      const row: Row = { id: "ORD" + randomUUID().replaceAll("-", "").toUpperCase(), key, amount: body.total_amount, status: "action_required", detail: "waiting_transfer", minutes: body.transactions.payments[0].expiration_time, refunds: [], body }
+      const card = body.processing_mode === "manual"
+      const row: Row = { id: "ORD" + randomUUID().replaceAll("-", "").toUpperCase(), key, card, amount: body.total_amount, ...(card ? { status: "created", detail: "created" } : { status: "action_required", detail: "waiting_transfer" }), minutes: card ? body.expiration_time : body.transactions.payments[0].expiration_time, refunds: [], body }
       rows.set(row.id, row)
       return answer(201, shown(row))
     }
@@ -38,7 +46,7 @@ export async function fakeMercadoPago(port = 0) {
     if (!row) return answer(404, {})
     if (request.method === "GET") return answer(200, shown(row))
     if (action === "cancel") {
-      if (row.status !== "action_required") return answer(409, {})
+      if (row.status !== "action_required" && row.status !== "created") return answer(409, {})
       row.status = row.detail = "canceled"
       return answer(200, shown(row))
     }
@@ -54,7 +62,8 @@ export async function fakeMercadoPago(port = 0) {
   await new Promise<void>(ready => server.listen(port, "127.0.0.1", ready))
   const of = (key: string) => [...rows.values()].find(r => r.key === key)!
   function pay(key: string) { Object.assign(of(key), { status: "processed", detail: "accredited" }) }
-  return { url: "http://127.0.0.1:" + (server.address() as AddressInfo).port, rows, calls, of, pay, will: (next: Mode) => { mode = next },
+  const refuse = (key: string) => { Object.assign(of(key), { status: "failed", detail: "rejected_by_issuer" }) }, review = (key: string) => { Object.assign(of(key), { status: "processing", detail: "in_process" }) }, dispute = (key: string) => { Object.assign(of(key), { status: "charged_back", detail: "in_process" }) }
+  return { refuse, review, dispute, url: "http://127.0.0.1:" + (server.address() as AddressInfo).port, rows, calls, of, pay, will: (next: Mode) => { mode = next },
     /** The headers and address of a notice, signed as the provider does. */
     notice(id: string, secret = fakeSettings.MERCADO_PAGO_SECRET) {
       const ts = String(Date.now()), request = randomUUID()

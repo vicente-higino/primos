@@ -224,12 +224,12 @@ const clockTime = (at: string) => new Date(at).toLocaleTimeString("pt-BR", { hou
 /** What to look for in the bank before saying that a Pix arrived. Not every bank shows the code. */
 function PixCheck({ order, changed }: { order: RestaurantOrder; changed: (message: string) => void }) {
   const { clock } = useLive(), call = useStoreCall(), pix = order.pix!, place = order.delivery ? "entrega" : "retirada"
-  return <section aria-label="Conferir o Pix" className="grid gap-1 border-0 border-s-4 border-solid border-warning bg-amber-50 p-3.5">
-    <b>{pix.automatic ? "Aguardando o Mercado Pago · " : "Procure no banco um Pix de "}{money(amountDue(order))}</b>
+  return <section aria-label={pix.card ? "Conferir o cartão" : "Conferir o Pix"} className="grid gap-1 border-0 border-s-4 border-solid border-warning bg-amber-50 p-3.5">
+    <b>{pix.automatic ? "Aguardando o Mercado Pago · " : pix.card ? "Cartão recusado ou não concluído · " : "Procure no banco um Pix de "}{money(amountDue(order))}</b>
     <div className={ledgerLine}><span>Código do pedido</span><b>{pix.code}</b></div>
     <div className={ledgerLine}><span>Cliente</span><b>{order.customer}</b></div>
     <div className={ledgerLine}><span>{pix.saidAt ? "Avisou que pagou" : Date.parse(pix.payBy) > clock ? "Pode pagar até" : "Prazo terminou"}</span><b>{clockTime(pix.saidAt ?? pix.payBy)}</b></div>
-    <p>{pix.automatic ? "A cozinha começa sozinha quando o pagamento for confirmado." : "A cozinha começa quando você registrar."}</p>
+    <p>{pix.automatic ? "A cozinha começa sozinha quando o pagamento for confirmado." : pix.card ? "Combine outra forma de pagamento com o cliente." : "A cozinha começa quando você registrar."}</p>
     {pix.automatic && <Button type="button" className="mt-2 justify-self-start" disabled={call.blocked} onClick={() => void call.send("pix-check", { orderId: order.id })}>{call.busy ? "Conferindo…" : "Conferir agora"}</Button>}
     {!order.receipt && <Button type="button" className="mt-2 justify-self-start" disabled={call.blocked} onClick={() => void call.send("charge-later", { orderId: order.id, revision: order.revision ?? 0 }, () => changed(`#${order.number} vai pagar na ${place}. A cozinha já recebeu ou recebe no horário marcado.`))}>Não pagou: cobrar na {place}</Button>}
     {call.error && <p role="alert" className="text-danger">{call.error}</p>}
@@ -449,7 +449,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
                   {matches.some(o => o.pix?.saidAt) && <OrderList label="Pix para conferir" orders={matches.filter(o => o.pix?.saidAt)} selected={current?.id} amount={amountDue} detail={o => o.pix!.code + " · avisou às " + clockTime(o.pix!.saidAt!)}
                     choose={id => { setSelected(id); setPart(""); setOtherId(""); setNotice(""); setError("") }} />}
                   <OrderList label="Pedidos a receber" orders={matches.filter(o => !o.pix?.saidAt)} selected={current?.id} amount={amountDue}
-                    detail={o => o.pix ? "Aguardando Pix · " + o.pix.code : o.delivery?.courierId && o.delivery.collection !== "prepaid"
+                    detail={o => o.pix ? (o.pix.card ? "Aguardando cartão · " : "Aguardando Pix · ") + o.pix.code : o.delivery?.courierId && o.delivery.collection !== "prepaid"
                       ? "Acerto · " + (couriers.find(c => c.id === o.delivery!.courierId)?.name ?? "motoboy") : ""}
                     choose={id => { setSelected(id); setPart(""); setOtherId(""); setNotice(""); setError("") }} />
                   {current && <Modal className="scroll-pb-24" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>

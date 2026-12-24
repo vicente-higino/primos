@@ -9,7 +9,8 @@ const units = z.int().positive().max(99_999_999)
 const text = (max: number) => z.string().trim().min(1).max(max)
 
 /** `key` is made here and sent again on a retry, so a provider never charges twice for one attempt. */
-export type ChargeRequest = { key: string; orderNumber: string; amountCents: number; method: string; terminal?: string; /** How long the customer may take to pay. */ minutes?: number }
+export type ChargeRequest = { key: string; orderNumber: string; amountCents: number; method: string; terminal?: string; /** How long the customer may take to pay. */ minutes?: number
+  /** By card, typed only on the provider's own page, which returns the customer to `back`. */ card?: { installments: number; back?: string } }
 
 /**
  * waiting: the customer has not paid. unknown: nobody can tell yet, so it must be asked again and never charged again.
@@ -20,6 +21,8 @@ export const charge = z.object({
   id: text(100), key: text(100), state: z.enum(chargeStates), amountCents: units,
   /** Pix copy-and-paste text, shown as a QR code. */
   payload: z.string().max(2000).optional(),
+  /** The provider's page where the card is typed, and whether it still examines what was paid there. */
+  url: z.url().max(2000).optional(), review: z.boolean().optional(),
   /** Provider's own number for the operation, for finding it in their portal. */
   reference: text(100).optional(), /** What already went back to the customer. */ refundedCents: z.int().nonnegative().optional(), /** The customer's bank asked for the money back. */ disputed: z.boolean().optional(), confirmedAt: z.iso.datetime({ offset: true }).optional(), expiresAt: z.iso.datetime({ offset: true }).optional(),
 }).refine(c => (c.state === "confirmed") === !!c.confirmedAt, "confirmation")

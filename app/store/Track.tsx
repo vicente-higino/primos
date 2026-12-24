@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { Track } from "../src/store/model.ts"
 import { api, ApiError } from "./api.ts"
-import { loadKnown, type KeptLine } from "./keep.ts"
+import { loadKnown, loadLeft, saveLeft, type KeptLine } from "./keep.ts"
 import { Help } from "./Help.tsx"
 import { keepValid } from "./Product.tsx"
 import { Loading, Notice, Top } from "./parts.tsx"
@@ -72,8 +72,12 @@ function Rate({ token, done }: { token: string; done: (t: Track) => void }) {
 }
 
 export default function TrackPage() {
-  const { view, say } = useStore(), [token, setToken] = useState(() => location.hash.slice(1)), { track, error, live, setTrack, retry } = useTrack(token), [asking, setAsking] = useState(false), [problem, setProblem] = useState(""), [notes, setNotes] = useState<string[]>([]), repeat = useRepeat(), before = useRef("")
+  const { view, say } = useStore(), [token, setToken] = useState(() => location.hash.slice(1) || (new URLSearchParams(location.search).has("volta") ? loadLeft() : "")), { track, error, live, setTrack, retry } = useTrack(token), [asking, setAsking] = useState(false), [problem, setProblem] = useState(""), [notes, setNotes] = useState<string[]>([]), repeat = useRepeat(), before = useRef("")
   useEffect(() => { const read = () => setToken(location.hash.slice(1)); addEventListener("hashchange", read); return () => removeEventListener("hashchange", read) }, [])
+  // Back from the card page: its own additions to the address go away.
+  useEffect(() => { if (!token || location.hash) return
+    saveLeft(null); go("/pedido#" + token, true)
+    void api<Track>("track/back", {}, { "x-order-token": token }).then(setTrack, () => { /* The page keeps asking by itself. */ }) }, [token, setTrack])
   // A change is said once, on screen and to screen readers, however many times it is received.
   useEffect(() => { if (!track) return; if (before.current && before.current !== track.title) { say(track.title); navigator.vibrate?.(80) } before.current = track.title }, [track, say])
   const known = loadKnown()
@@ -85,7 +89,7 @@ export default function TrackPage() {
   return <><Top title={"Pedido " + track.code} /><main className="tracking">
     <section className="now" data-state={track.state} aria-live="polite"><h2>{track.title}</h2>{track.detail && <p>{track.detail}</p>}{track.number && !over && <p className="number">Número <b>{track.number}</b></p>}{track.cancelAsked && <p>Você pediu o cancelamento. O restaurante vai responder.</p>}</section>
     {error && <Notice tone="warn">Sem conexão. Mostrando o último andamento, das {at(track.updatedAt)}.</Notice>}
-    {track.pix && <Suspense fallback={<Loading>Carregando o Pix…</Loading>}><Pix pix={track.pix} code={track.code} token={token} update={setTrack} refresh={retry} /></Suspense>}
+    {track.pix && <Suspense fallback={<Loading>Carregando o pagamento…</Loading>}><Pix pix={track.pix} code={track.code} token={token} update={setTrack} refresh={retry} /></Suspense>}
     {!over && <ol className="steps">{track.steps.map(s => <li key={s.key} data-done={s.done || undefined}><span>{s.label}</span>{s.at && <time dateTime={s.at}>{at(s.at)}</time>}<span className="hidden">{s.done ? "feito" : "ainda não"}</span></li>)}</ol>}
     {track.state === "submitted" && track.deadline && <p className="hint">O restaurante tem até as {at(track.deadline)} para responder.</p>}
     {track.canRate && view.feedback && <Rate token={token} done={t => { setTrack(t); say("Obrigado pela avaliação") }} />}
