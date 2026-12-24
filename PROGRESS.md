@@ -14,6 +14,10 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Pedidos and customer history on dedicated screens, unreleased
+
+Fixed 2026-12-24 (owner report). On a dedicated Caixa or Delivery screen, **Buscar cliente** showed "Esta tela ou função não permite esta operação." and never loaded **Pedidos anteriores**, and the shortcuts to repeat an order never appeared. The list of routes for dedicated screens was missing this one. A phone order repeated on the Caixa now becomes a counter order, the only kind that screen takes. Both screens also have **Pedidos** (owner request), with the queue, **Histórico** and the search; the Delivery screen sees only delivery orders, and the Totem none. Completing an order still needs a general screen. Staff screens and slips now call the order types **Agora** and **Levar** (owner request). The online store, messages to customers and Financeiro account names keep **Retirada** and **Consumo no local**.
+
 ## Online Pix and cards through Mercado Pago, unreleased
 
 Built 2026-12-24 (owner request). Off by default, set up in **Gestão → Integrações → Mercado Pago**, **Loja online → Pix agora** and **Cartão agora**. [Guide](docs/online-ordering.md#pix-confirmed-by-mercado-pago).

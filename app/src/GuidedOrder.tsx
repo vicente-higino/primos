@@ -153,7 +153,7 @@ function Editor(props: Props & { extra: Draft[]; intent?: CheckoutIntent; menu: 
       onKeyDown={event => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault() }}>
       <MenuPicker title="Pedido guiado · Simulação" startDetails={intent || previous?.savedLabel ? "always" : true} menuItems={restored.items}
         lines={cart.lines} update={lines => update({ lines })} newId={newId}
-        summary={"Cliente · " + (profile?.name ?? thread.name) + (shipping ? " · Entrega" : " · Retirada")}
+        summary={"Cliente · " + (profile?.name ?? thread.name) + (shipping ? " · Entrega" : " · Levar")}
         note={{ value: cart.notes, change: notes => update({ notes }) }}
         total={draftTotal(cart.lines, restored.items) + (fee ?? 0)} fee={fee}
         saving={disabled} blocked={stale} close={dismiss} detailsOnly={false} issue={issue} submitLabel="Gerar resumo"
@@ -183,7 +183,7 @@ function Editor(props: Props & { extra: Draft[]; intent?: CheckoutIntent; menu: 
           warn(repeat.warnings)
         }}>Repetir #{last.number} com preços de hoje</Button>}
         {failed && <p role="alert">Histórico indisponível. Escolha os itens no cardápio.</p>}
-        <ChoiceGroup label="Como quer receber?" value={cart.type} options={[["Pickup", "Retirada"], ["Delivery", "Entrega"]]}
+        <ChoiceGroup label="Como quer receber?" value={cart.type} options={[["Pickup", "Levar"], ["Delivery", "Entrega"]]}
           change={type => update({ type })} />
         {shipping && <>
           {verified && !!profile?.addresses.length && <SavedAddresses title="Confirmar endereço" addresses={profile.addresses}

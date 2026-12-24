@@ -120,7 +120,7 @@ export default function MessageAssist({ canRecover, checkout, applyAi, alreadyAp
           <strong>Confira no pedido guiado</strong>
           {intent.repeat && <p>{existing ? "Já há itens no rascunho. Confira com o cliente antes de repetir." :
             "Repita os itens após conferir a identidade e os preços atuais."}</p>}
-          {intent.type && <p>{intent.type === "Pickup" ? "Retirada" : "Entrega"}{intent.saved && " · confirmar endereço salvo"}</p>}
+          {intent.type && <p>{intent.type === "Pickup" ? "Levar" : "Entrega"}{intent.saved && " · confirmar endereço salvo"}</p>}
           {intent.address && <p>{intent.address}</p>}
           {intent.method && <p>Pagamento · {methodName(intent.method)}</p>}
           <Button variant="contained" disabled={disabled || (intent.repeat && !!existing)}

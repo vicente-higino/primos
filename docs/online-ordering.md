@@ -98,7 +98,7 @@ Only for the Pix: if Mercado Pago refuses or does not answer within about a minu
 Optional and off by default. The customer pays by credit or debit card on Mercado Pago's own page while ordering. The restaurant receives the order already paid, and an order it does not accept is refunded by itself. Primos never sees the card. Like the Pix, it was tested only against a stand-in, so make a small real purchase and refund first.
 
 1. Save the access token and the restaurant's e-mail as in steps 1 and 2 above. The switch there is only for the Pix.
-2. In Gestão → Pagamentos, create a method such as "Cartão online" in a card category, with its fee and account, for **Entrega** and **Retirada**.
+2. In Gestão → Pagamentos, create a method such as "Cartão online" in a card category, with its fee and account, for **Entrega** and **Levar**.
 3. In **Gestão → Loja online → Cartão agora**, turn it on, choose that method, the installments and the time to pay, then publish. It needs **Gerenciar formas de pagamento**.
 
 - The rules above apply. The customer taps **Pagar com cartão** at checkout and goes straight to Mercado Pago's page. When a refund reaches the customer depends on their bank.

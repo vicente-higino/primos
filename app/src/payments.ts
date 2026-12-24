@@ -20,7 +20,7 @@ export const external = (category: Category) => category !== "cash" && category 
 export const icons = { cash: "Cédula", pix: "Pix", card: "Cartão", voucher: "Vale", wallet: "Carteira", bank: "Banco", person: "Pessoa", other: "Recibo" } as const
 export type IconName = keyof typeof icons
 
-export const places = { counter: "Balcão", phone: "Telefone", kiosk: "Totem", dineIn: "Consumo no local", pickup: "Retirada", delivery: "Entrega" } as const
+export const places = { counter: "Balcão", phone: "Telefone", kiosk: "Totem", dineIn: "Agora", pickup: "Levar", delivery: "Entrega" } as const
 export type Place = keyof typeof places
 export const placeList = Object.keys(places) as Place[]
 

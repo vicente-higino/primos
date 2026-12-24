@@ -14,7 +14,7 @@ import { useHistoryState } from "./navigation"
 import { useEffect, useState } from "react"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
 import { OrderNote, TicketLine } from "./Ingredients"
-import { elapsedMinutes, money, sourceLabels, timeUntil } from "./ticketLabels"
+import { elapsedMinutes, money, sourceLabels, timeUntil, typeLabels } from "./ticketLabels"
 import { useStations } from "./useStations"
 import { BenefitLines } from "./crm/OrderBenefits"
 import Button from "@mui/material/Button"
@@ -48,10 +48,12 @@ function identification(order: RestaurantOrder) {
 }
 
 type Actions = {
-  reorder: (order: RestaurantOrder) => void; access: Access; correct: Correct; finish: (id: string) => Promise<unknown>
+  reorder: (order: RestaurantOrder) => void; access: Access; correct: Correct
+  /** Left out where orders are not completed, as on dedicated screens. */
+  finish?: (id: string) => Promise<unknown>
   /** Opens the Caixa on this order; with finish, a ready counter order is completed once paid. */
   receive?: (id: string, finish?: boolean) => void
-  openDelivery: () => void
+  openDelivery?: () => void
   /** An unfinished order waits in Novo pedido. */
   started?: boolean
 }
@@ -90,13 +92,13 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
   const minutes = since ? elapsedMinutes(since, clock) : waited
   const cold = waited !== undefined && waited >= readyWaitAlert
   // Completing an order needs orders.create on the server.
-  const handoff = awaitsCounterHandoff(order) && access["orders.create"]
+  const handoff = !!finish && awaitsCounterHandoff(order) && access["orders.create"]
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
   const count = order.lines.reduce((total, line) => total + line.quantity, 0)
   const [expanded, setExpanded] = useState(false)
   const close = () => setExpanded(false)
   const title = [`#${order.number}`, identification(order)].filter(Boolean).join(" ")
-  const channel = <>{sourceLabels[order.source]}{order.marketplace && " #" + order.marketplace.displayId} · {order.orderType === "Dine in" ? "No local" : order.orderType === "Pickup" ? "Retirada" : "Entrega"}</>
+  const channel = <>{sourceLabels[order.source]}{order.marketplace && " #" + order.marketplace.displayId} · {typeLabels[order.orderType]}</>
   const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
   const status = <>
     <strong className={order.status === "new" && !closed ? "text-new" : stateTone[order.status]}>
@@ -125,7 +127,7 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
     {handoff && order.paid && <Button variant="contained" color="primary" disabled={!online || saving} onClick={async () => {
       close()
       setSaving(true)
-      try { await finish(order.id) } finally { setSaving(false) }
+      try { await finish?.(order.id) } finally { setSaving(false) }
     }}>{saving ? "Finalizando…" : "Finalizar pedido"}</Button>}
   </>
   return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
@@ -154,7 +156,7 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
     </div>}
     <div className="grid w-full max-w-[190px] justify-self-end gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5">
       {paymentActions}
-      {!closed && ready && order.delivery && <Button onClick={openDelivery}>Ver em Entregas</Button>}
+      {!closed && ready && order.delivery && openDelivery && <Button onClick={openDelivery}>Ver em Entregas</Button>}
     </div>
     <div className="text-right text-[1.14rem] max-[1000px]:self-center"><strong>{money(order.total)}</strong><small className={detail}>{paymentLabel}</small></div>
     <button type="button" aria-haspopup="dialog" aria-label={`Detalhes do pedido ${order.number}`} onClick={() => setExpanded(true)}

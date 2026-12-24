@@ -149,7 +149,7 @@ function Habits({ id }: { id: number }) {
         <Figure label="Descontos recebidos" value={reais(s.discountCents ?? 0)} detail={s.cashbackCents ? "Cashback usado " + reais(s.cashbackCents) : undefined} /></>}
       {s.contributionCents !== null && <Figure label="Contribuição estimada" value={s.contributionMissing >= s.orders ? "Sem custos cadastrados" : reais(s.contributionCents)} detail={s.contributionMissing > 0 && s.contributionMissing < s.orders && plural(s.contributionMissing, "pedido sem custo", "pedidos sem custo")} />}
       <Figure label="Com benefício" value={percent(s.withBenefit / s.orders, 0)} />
-      <Figure label="Entrega" value={percent(s.delivery / s.orders, 0)} detail={`Retirada ${percent(s.pickup / s.orders, 0)} · Local ${percent(s.dineIn / s.orders, 0)}`} />
+      <Figure label="Entrega" value={percent(s.delivery / s.orders, 0)} detail={`Levar ${percent(s.pickup / s.orders, 0)} · Agora ${percent(s.dineIn / s.orders, 0)}`} />
     </div></Panel>
     <div className="grid items-start gap-4 min-[761px]:grid-cols-2">
       <Ranking title="Produtos" rows={s.products} /><Ranking title="Pedidos juntos" rows={s.combinations} /><Ranking title="Personalizações" rows={s.changes} /><Ranking title="Pagamento" rows={s.methods} /><Ranking title="Canal" rows={s.sources} />
