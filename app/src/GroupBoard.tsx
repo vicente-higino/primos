@@ -92,7 +92,11 @@ export default function GroupBoard({ menu, online, open }: {
   const { stationName } = useStations()
   const items = menu.items
   const [kind, setKind] = useState<typeof kinds[number][0]>("groups")
-  const [editing, setEditing] = useState<string | null>(null)
+  const [editing, storeEditing] = useState<string | null>(null)
+  // An untouched editor follows the published menu. The first change keeps the version it started from.
+  const [held, setHeld] = useState<number | null>(null)
+  const setEditing = (key: string | null) => { storeEditing(key); setHeld(null) }
+  const hold = () => setHeld(from => from ?? menu.version)
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<typeof filters[number][0]>("all")
   const all = (kind === "groups" ? groupEntries(items) : extraEntries(items))
@@ -157,7 +161,7 @@ export default function GroupBoard({ menu, online, open }: {
         </div>}
       </article>
     })}
-    {editingEntry?.uses && <GroupEditor key={editingEntry.key} uses={editingEntry.uses} menu={menu} online={online} close={() => setEditing(null)} />}
-    {editingEntry && !editingEntry.uses && <ExtrasEditor key={editingEntry.key} products={editingEntry.products} menu={menu} online={online} close={() => setEditing(null)} />}
+    {editingEntry?.uses && <GroupEditor key={editingEntry.key + ":" + (held ?? menu.version)} hold={hold} uses={editingEntry.uses} menu={menu} online={online} close={() => setEditing(null)} />}
+    {editingEntry && !editingEntry.uses && <ExtrasEditor key={editingEntry.key + ":" + (held ?? menu.version)} hold={hold} products={editingEntry.products} menu={menu} online={online} close={() => setEditing(null)} />}
   </>
 }

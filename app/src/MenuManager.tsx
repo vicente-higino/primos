@@ -38,7 +38,7 @@ const blank = (station: Station): MenuItem => ({
 
 
 /** `group`: an option group to open and scroll to, when opened from Grupos. */
-type Edit = { item: MenuItem; version: number; group?: string }
+type Edit = { item: MenuItem; version: number; group?: string; /** Something was changed: keep the version it started from. */ held?: boolean }
 
 /** A new, unpublished product with the same setup. Option IDs are dropped so the server issues new ones. */
 function duplicateProduct(item: MenuItem, items: MenuItem[]): MenuItem {
@@ -50,20 +50,21 @@ function duplicateProduct(item: MenuItem, items: MenuItem[]): MenuItem {
     extras: item.extrasLinkId ? item.extras : options(item.extras) }
 }
 
-function ProductEditor({ edit, menu, close, online, duplicate }: {
-  edit: Edit; menu: Menu; close: () => void; online: boolean; duplicate: (item: MenuItem) => void
+function ProductEditor({ edit, menu, close, online, duplicate, hold }: {
+  /** Called on every change. */ hold: () => void; edit: Edit; menu: Menu; close: () => void; online: boolean; duplicate: (item: MenuItem) => void
 }) {
   const [item, setItem] = useState(edit.item)
   const [parts, storeParts] = useState<(Portion & { removable?: boolean })[]>(() =>
     item.parts.map(p => ({ ...p, removable: item.removable.includes(p.name) })))
   const [dirty, setDirty] = useState(false)
-  const setParts = (next: typeof parts) => { storeParts(next); setDirty(true) }
+  const touch = () => { setDirty(true); hold() }
+  const setParts = (next: typeof parts) => { storeParts(next); touch() }
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const stale = menu.version !== edit.version
   const categories = [...new Set(menu.items.map(p => p.category))]
   const minimum = item.groups.reduce((sum, group) => sum + minimumCharge(group), 0)
-  const patch = (changes: Partial<MenuItem>) => { setItem({ ...item, ...changes }); setDirty(true) }
+  const patch = (changes: Partial<MenuItem>) => { setItem({ ...item, ...changes }); touch() }
   const times = useMeasuredTimes(online && !!item.id)
   const measured = times?.products.find(product => product.id === item.id)
   // The product has its own sample, so only the way its station taps matters here.
@@ -164,7 +165,10 @@ type Pending = { id: string; availability: MenuItem["availability"]; version?: n
 export default function MenuManager({ menu }: { menu: Menu }) {
   const { stations, stationName } = useStations()
   const { online } = useLive()
-  const [edit, setEdit] = useState<Edit | null>(null)
+  const [opened, setEdit] = useState<Edit | null>(null)
+  // An untouched product follows the published menu, so one opened just after publishing never asks to be reopened.
+  const edit = opened && !opened.held && opened.item.id
+    ? { ...opened, item: menu.items.find(item => item.id === opened.item.id) ?? opened.item, version: menu.version } : opened
   const [tab, setTab] = useState<typeof tabs[number]>("Produtos")
   const [pending, setPending] = useState<Pending | null>(null)
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null)
@@ -268,7 +272,7 @@ export default function MenuManager({ menu }: { menu: Menu }) {
     </div>}
     {bulk && <MenuBulk products={chosen} items={menu.items} online={online} close={done => { setBulk(false); if (done) setSelected(null) }} />}
     {sheets && <MenuSheets online={online} close={() => setSheets(false)} />}
-    {edit && <ProductEditor key={edit.item.id + ":" + edit.item.name} menu={menu} edit={edit} online={online} close={() => setEdit(null)}
+    {edit && <ProductEditor key={edit.item.id + ":" + edit.item.name + ":" + edit.version} hold={() => setEdit({ ...edit, held: true })} menu={menu} edit={edit} online={online} close={() => setEdit(null)}
       duplicate={item => setEdit({ item, version: menu.version })} />}
   </main>
 }

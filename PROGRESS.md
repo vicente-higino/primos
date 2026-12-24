@@ -14,6 +14,10 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Steady controls and fresh editors, unreleased
+
+Built 2026-12-24 (owner request). Three known issues are fixed. In Novo pedido, the first or last choice no longer makes the end of the list jump, and on phones − and + stay in place when a quantity falls below its minimum. In Cardápio, a product, group or add-ons opened just after publishing follow the new menu instead of asking to be reopened, until something is changed. Checked with the `ingredients`, `quantities`, `group-board` and `editing` scripts, with mouse and emulated touch.
+
 ## Google's map behind Rocket Loader, in 0.9.6
 
 Found 2026-12-24 on the owner's store. With Cloudflare's Rocket Loader on, the script of Google's map never started in 0.9.5, and customers got the local map after about ten seconds. The script now comes from a file with the mark Cloudflare documents for leaving it alone. With the rewrite undone in a test browser, Google's map opened at the store's real address with the owner's key. Not checked: the fixed version behind Cloudflare.
@@ -260,9 +264,6 @@ The simulation also found that many simultaneous carts could block the database 
 - Menu spreadsheets do not carry recipes, group names or the fee per extra unit. New products arrive archived with a one-item recipe.
 - A courier's step sent late keeps the time it reached the server, not the time at the door. Trip times in Tempos and the day of the courier's pay follow it.
 - A courier page reloaded without signal shows order numbers and amounts, but no name, phone or address. Reloading without signal needs HTTPS; over plain HTTP the page must stay open, though recorded steps are kept either way.
-- In Novo pedido, **Fixar combinação** appears under the items with the first removal or add-on and goes away with the last. Near the end of the list, taking the last one off makes the controls jump. Since 8d8fe9c (2026-12-22). `tests/ingredients.browser.ts` asserts it.
-- On phones, a quantity group left below its minimum moves its − and + down about 11 px: "A partir de" wraps now that **Duplicar** sits beside the item name. Since 1d14f92 (2026-12-22). `tests/quantities.browser.ts` asserts it.
-- In Cardápio, a product opened from Grupos right after publishing (33–62 ms measured on this PC) can still hold the old menu. It says "O cardápio mudou" and must be reopened. Nothing is lost.
 
 ## Open work by area
 

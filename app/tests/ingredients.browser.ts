@@ -98,13 +98,11 @@ await browserTest(async ({ screen, button, fit }) => {
   }
   await button(page, "Novo pedido").click()
   await button(page, "Adicionar X-duplo").click()
-  // Known issue: Fixar combinação comes and goes below the items with the first choice, so the list shrinks and jumps
-  // when it is scrolled to its end. When this fails, the issue is fixed: delete it and the first customised item below.
+  // Fixar combinação comes with the first choice and goes with the last. Its space stays, so the end of the list never jumps.
   const customise = page.locator("details").filter({ hasText: "Adicionais" })
   await page.setViewportSize({ width: 768, height: 1024 })
   await customise.getByRole("button", { name: /^Acrescentar / }).last().click()
-  assert.notDeepEqual(await movement(page, customise.getByRole("button", { name: /^Diminuir / }).last(), false), [])
-  // One customised item keeps Fixar combinação in place, so everything else is still held to no movement at all.
+  assert.deepEqual(await movement(page, customise.getByRole("button", { name: /^Diminuir / }).last(), false), [])
   await page.locator("details").filter({ hasText: "Retirar ingredientes" }).getByRole("button").first().click()
   await button(page, "Fixar combinação").waitFor()
   await button(page, "Adicionar X-duplo").click()

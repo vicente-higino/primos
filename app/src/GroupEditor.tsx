@@ -17,7 +17,7 @@ type Quantity = { min: number; max: number; extraPrice: number; defaultLabel?: s
  * Edits one option group outside the product editor. A linked group is published through the product whose prices
  * are being edited; its structure reaches every product in the link, as from the product editor.
  */
-export default function GroupEditor({ uses, menu, online, close }: { uses: Use[]; menu: Menu; online: boolean; close: () => void }) {
+export default function GroupEditor({ uses, menu, online, close, hold }: { /** Called on every change. */ hold: () => void; uses: Use[]; menu: Menu; online: boolean; close: () => void }) {
   const [version] = useState(menu.version)
   const [source, setSource] = useState(uses[0].item.id)
   const [group, setGroup] = useState<Group>(uses[0].group)
@@ -29,6 +29,7 @@ export default function GroupEditor({ uses, menu, online, close }: { uses: Use[]
   const linked = uses.length > 1
   const stale = menu.version !== version
   function edit(fields: Partial<Group>) {
+    hold()
     const options = fields.options
     if (options && quantities.size) {
       const drafts = new Map(quantities)
@@ -54,6 +55,7 @@ export default function GroupEditor({ uses, menu, online, close }: { uses: Use[]
     if ((changingPrice || (changed && extraPrice === undefined))
       && !window.confirm("Descartar alterações de preços das opções, opção padrão ou limites sem repetição de " + use.item.name + "?")) return
     const rules = drafts.get(id) ?? linkedRules(group, next.group, true)
+    hold()
     drafts.delete(id)
     setQuantities(drafts)
     setError("")

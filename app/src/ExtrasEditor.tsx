@@ -15,7 +15,7 @@ type Fields = Pick<MenuItem, "extras" | "limit" | "halfExtras" | "extrasSamePric
  * Edits a product's add-ons outside the product editor. Linked add-ons are published through the product whose prices
  * and quantities are shown; names, ingredients, stations, limit and half pricing reach every product in the link.
  */
-export default function ExtrasEditor({ products, menu, online, close }: { products: MenuItem[]; menu: Menu; online: boolean; close: () => void }) {
+export default function ExtrasEditor({ products, menu, online, close, hold }: { /** Called on every change. */ hold: () => void; products: MenuItem[]; menu: Menu; online: boolean; close: () => void }) {
   const [version] = useState(menu.version)
   const [source, setSource] = useState(products[0].id)
   const first = products[0]
@@ -25,11 +25,12 @@ export default function ExtrasEditor({ products, menu, online, close }: { produc
   const item = products.find(p => p.id === source) ?? first
   const linked = products.length > 1
   const stale = menu.version !== version
-  const patch = (change: Partial<MenuItem>) => setFields({ ...fields, ...change })
+  const patch = (change: Partial<MenuItem>) => { setFields({ ...fields, ...change }); hold() }
   // Prices and quantities belong to each product: switching loads that product's and keeps the list being edited.
   function valuesOf(id: string) {
     const next = products.find(p => p.id === id)
     if (!next) return
+    hold()
     setSource(id)
     setFields({ ...fields, extras: ownExtras(fields.extras, next) })
   }
