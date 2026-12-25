@@ -1,6 +1,7 @@
 import type { CustomerImport, ExportName } from "../src/backups.ts"
 import { parseCsv, toCsv } from "../src/csv.ts"
 import { fullPhone, nextLabel, phoneKey, profileIssue, sameAddress, type Address } from "../src/customers.ts"
+import { customerName } from "../src/orderDetails.ts"
 import { normalize } from "../src/search.ts"
 import { categories } from "../src/payments.ts"
 import { sourceLabels, typeLabels } from "../src/ticketLabels.ts"
@@ -22,7 +23,7 @@ async function orders(from: string, to: string) {
     include: { lines: { orderBy: { position: "asc" }, select: { name: true, quantity: true } }, delivery: { select: { phone: true, address: true, fee: true } } } })
   return [["Pedido", "Data", "Canal", "Tipo", "Situação", "Cliente", "Telefone", "Endereço", "Itens", "Taxa de entrega", "Total", "Descontos", "Cashback usado"],
     ...rows.map(row => [row.number, when(row.createdAt), sourceLabels[row.source], typeLabels[row.orderType as keyof typeof typeLabels] ?? row.orderType,
-      row.canceledAt ? "Cancelado" : statuses[row.status], row.customer, phoneText(row.delivery?.phone ?? row.contactPhone ?? ""), row.delivery?.address,
+      row.canceledAt ? "Cancelado" : statuses[row.status], customerName(row.customer), phoneText(row.delivery?.phone ?? row.contactPhone ?? ""), row.delivery?.address,
       row.lines.map(line => line.quantity + "x " + line.name).join(" | "), row.delivery ? Number(row.delivery.fee) : "", Number(row.total), Number(row.discount.plus(row.feeDiscount)), Number(row.cashback)])]
 }
 

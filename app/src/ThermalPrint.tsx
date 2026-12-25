@@ -40,7 +40,7 @@ function DeliverySlip({ order, delivery }: { order: RestaurantOrder; delivery: N
   const { couriers } = useLive()
   const courier = couriers.find(c => c.id === delivery.courierId)
   return <section>
-    <p><b>{order.customer}</b></p>
+    {order.customer && <p><b>{order.customer}</b></p>}
     <p>{delivery.phone}</p>
     {delivery.localizer && <p>Localizador iFood · {delivery.localizer}</p>}
     <p><b>{delivery.address}</b></p>

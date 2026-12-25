@@ -50,7 +50,10 @@ function Caixa() {
     return () => { window.fetch = original }
   }, [])
   const counter = query.has("counter")
-  return <CashBoard couriers={couriers} orders={counter ? [paid ? paidSale : sale] : orders} finished={[]} staff={staff} correct={() => {}}
+  // ?refunds: more completed orders than fit in the list, from tables without a name.
+  const finished = query.has("refunds") ? Array.from({ length: 12 }, (_, i) => ({ ...paidSale, id: "f" + i, number: String(50 + i), orderType: "Dine in",
+    customer: i % 2 ? "" : "Cliente fictício com um nome bem comprido", status: "completed" })) : []
+  return <CashBoard couriers={couriers} orders={counter ? [paid ? paidSale : sale] : orders} finished={finished} staff={staff} correct={() => {}}
     drawer={paid ? { ...drawer, receipts: [receipt(30, "c30", "pix", 12)] } : drawer} initialOrder={counter ? "" : query.get("order") ?? "d22"} />
 }
 

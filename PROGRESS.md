@@ -26,6 +26,10 @@ Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows th
 
 Checked with fictional data: the affected suites (`npm test -- changed --low`), and the list with a mouse and emulated touch at desktop and phone sizes. `changed` now also picks `script:editing`, which edits a delivery. `live desktop 3` failed once because port 5313 was still taken, and passed alone. **Not checked:** a real phone, tablet or cashier screen.
 
+## Caixa list and orders without a name, unreleased
+
+Built 2026-12-25 (owner request). Long lists in the Caixa scroll instead of squeezing their rows over each other. Orders without a name, deliveries included, are saved with none and show only their number. The old texts "Mesa sem identificação" and "Cliente" stay in saved orders but are no longer shown, printed or exported. Checked with `npm test -- changed`, with mouse and emulated touch. Not checked: physical devices and paper.
+
 ## Online store as an app, with notices, in 0.9.11
 
 Built 2026-12-24 (owner request). Customers can install the store, open its menu without signal after one visit, and turn on Web Push notices of their own order. [Guide](docs/online-ordering.md#app-and-notices).

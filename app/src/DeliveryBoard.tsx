@@ -16,6 +16,7 @@ import { usePayments } from "./usePayments"
 import { courierLogins, deliveryCommand } from "./api"
 import { byNextStep, canAssign, courierLoad, courierSettlement, departedAt, stageOf, stages, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
+import { orderTitle } from "./orderDetails"
 import { money, timeUntil, urgencyLevel } from "./ticketLabels"
 import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
@@ -297,7 +298,7 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
       </label>}
       <Deadline order={order} clock={clock} />
       <div className="min-w-0 flex-[1_1_170px]">
-        <Typography variant="h2" component="h3" className="my-0! text-[1.06rem]">#{order.number} · {order.customer}{!!order.revision && " · Revisado"}</Typography>
+        <Typography variant="h2" component="h3" className="my-0! text-[1.06rem]">{orderTitle(order)}{!!order.revision && " · Revisado"}</Typography>
         <div>{job.address}</div>
         {job.draft?.label && <div>Entrada · {job.draft.label}</div>}
         {(job.reference || job.areaName) && <div className="text-muted">{[job.reference, job.areaName].filter(Boolean).join(" · ")}</div>}

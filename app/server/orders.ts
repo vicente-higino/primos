@@ -12,7 +12,7 @@ import { repeated } from "./once.ts"
 import { deliveryPlan } from "./areas.ts"
 import { quote, type DeliveryPlan } from "../src/areas.ts"
 import { historyPage, searchPage, serviceDayHour } from "../src/orderQueue.ts"
-import { detailsIssue, moved, type OrderDetails } from "../src/orderDetails.ts"
+import { customerName, detailsIssue, moved, type OrderDetails } from "../src/orderDetails.ts"
 import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { arrivalTime } from "../src/delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid, Shortage } from "./menu.ts"
@@ -95,7 +95,7 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
     ...(row.marketplace ? { marketplace: { displayId: row.marketplace.displayId, ...(row.marketplace.state === "canceled" ? { canceled: true } : {}) } } : {}), ...(row.onlinePaid ? { onlinePaid: true } : {}),
     ...(row.heldUntil && !row.canceledAt ? { heldUntil: row.heldUntil.toISOString() } : {}),
     ...(row.awaitingPix && !row.canceledAt && row.online?.payBy ? { pix: { code: row.online.code, payBy: row.online.payBy.toISOString(), ...(row.online.pixSaidAt ? { saidAt: row.online.pixSaidAt.toISOString() } : {}) } } : {}),
-    id, number, source, orderType, customer, status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
+    id, number, source, orderType, customer: customerName(customer), status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined, ...(row.notes ? { notes: row.notes } : {}),
     ...presentBenefits(row),
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),

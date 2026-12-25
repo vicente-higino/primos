@@ -12,6 +12,12 @@ export type OrderDetails = {
   notes?: string
 }
 
+/** Orders without a name used to be saved with these texts. They now have none. */
+export const customerName = (saved: string) => saved === "Mesa sem identificação" || saved === "Cliente" ? "" : saved
+
+/** "#12 · Ana", or only the number when nobody gave a name. */
+export const orderTitle = ({ number, customer }: Pick<RestaurantOrder, "number" | "customer">) => "#" + number + (customer && " · " + customer)
+
 export function orderDetails(order: RestaurantOrder): OrderDetails {
   const job = order.delivery
   return {
@@ -39,7 +45,7 @@ export function moved(input: DeliveryInput, original: Destination) {
 
 export function detailsIssue(details: OrderDetails, original: Destination | null | undefined, subtotal: number, plan: DeliveryPlan) {
   const { customer, phone, method, delivery } = details
-  if (typeof customer !== "string" || !customer.trim() || customer.length > 160) return "Confira o nome ou identificação."
+  if (typeof customer !== "string" || customer.length > 160) return "Confira o nome ou identificação."
   if (typeof phone !== "string" || (phone && (!/^[+()\d -]{8,24}$/.test(phone) || phone.replace(/\D/g,"").length < 8)))
     return "Confira o telefone."
   if (method !== null && (typeof method !== "string" || !method)) return "Confira a forma de pagamento."
