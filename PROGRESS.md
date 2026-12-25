@@ -14,7 +14,7 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
-## Entregador instead of motoboy, not released
+## Entregador instead of motoboy, in 0.9.12
 
 Built 2026-12-25 (owner request). Screens, messages, guides, exports and printed slips say **entregador**. Searching "motoboy" still finds the same places.
 
