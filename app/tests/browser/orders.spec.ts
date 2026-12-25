@@ -19,7 +19,7 @@ test("Pedidos prioritizes ready tickets and keeps actions separate from details"
   const pointer = hasTouch ? page.touchscreen.tap.bind(page.touchscreen) : page.mouse.click.bind(page.mouse)
   await pointer(box.x + 35, box.y + 28)
   await expect(dialog).toBeVisible()
-  await expect(dialog).not.toContainText("Mesa sem identificação")
+  await expect(dialog.getByRole("heading", { name: "#999", exact: true })).toBeVisible()
   await expect(dialog).toContainText("X-tudo")
   await expect(dialog).toContainText("Total")
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)

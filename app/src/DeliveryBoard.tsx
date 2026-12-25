@@ -16,6 +16,7 @@ import { usePayments } from "./usePayments"
 import { courierLogins, deliveryCommand } from "./api"
 import { byNextStep, courierSettlement, departedAt, nextStep, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
+import { orderTitle } from "./orderDetails"
 import { money, timeUntil } from "./ticketLabels"
 import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
@@ -307,7 +308,7 @@ function DeliveryRow({ clock, picked, toggle, ...props }: RowProps & { clock: nu
   const waiting = order.stationTasks.filter(t => t.status !== "ready").map(t => stationName(t.station))
   return <article className={`${row} grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(290px,.9fr)] [&_p]:mt-1`}>
     <div>
-      <Typography variant="h2" className="mb-1 text-[1.18rem]">#{order.number} · {order.customer}{!!order.revision && " · Revisado"}</Typography>
+      <Typography variant="h2" className="mb-1 text-[1.18rem]">{orderTitle(order)}{!!order.revision && " · Revisado"}</Typography>
       <b className={late ? "text-danger" : ""}>Até {dateTime(job.arrival)}{late && " · " + -remaining + " min de atraso"}</b>
       <p>{job.address}</p>
       {job.draft?.label && <p>Entrada · {job.draft.label}</p>}

@@ -7,6 +7,7 @@ import { areaIssue, initialPlan, quote, type DeliveryPlan } from "../src/areas.t
 import { enqueue, timestamp } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
 import { cents } from "../src/cash.ts"
+import { customerName } from "../src/orderDetails.ts"
 import { arrivalTime, deliveryIssue, states, type ConflictCode, type CourierStep, type Delivery } from "../src/delivery.ts"
 import type { NewRestaurantOrder } from "../src/domain.ts"
 import { isCourierRole, resolvePermissions } from "../src/permissions.ts"
@@ -274,7 +275,7 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
     const courier = courierId && await tx.courier.findUnique({ where: { id: courierId } })
     const planned = prepaid ? null : await tx.paymentMethod.findUnique({ where: { id: job.collection }, select: { receiptName: true } })
     await enqueue(tx, [{ kind: "delivery", number: order.number, orderId, token: job.version,
-      lines: [order.customer, job.phone, ...(job.localizer ? ["Localizador iFood " + job.localizer] : []), job.address, job.reference, "Até " + timestamp(job.arrival),
+      lines: [...(customerName(order.customer) ? [order.customer] : []), job.phone, ...(job.localizer ? ["Localizador iFood " + job.localizer] : []), job.address, job.reference, "Até " + timestamp(job.arrival),
         "Taxa inclusa " + money(job.fee.toNumber()), "Total " + money(order.total.toNumber()),
         prepaid ? "PAGO" : "Cobrar · " + (planned?.receiptName ?? job.collection),
         ...(job.collection === "cash" && tendered ? ["Dinheiro " + money(tendered.toNumber()),

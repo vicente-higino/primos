@@ -36,8 +36,6 @@ const staff = { login: "caixa", role: { id: 1, name: "Gerente" },
 const query = new URLSearchParams(location.search)
 const sale = { ...fixture[0], id: "c30", number: "30", customer: "Cliente 30", orderType: "Pickup", status: "ready", paid: false, total: 12, revision: 0 }
 const paidSale = { ...sale, paid: true, receipt: { id: 30, method: "pix", name: "Pix", remaining: 12 } }
-// ?late and ?refunds: another screen receives during the count, and completed orders to refund.
-const done = [{ ...paidSale, id: "c40", number: "40", customer: "Cliente 40", status: "completed" }]
 function Caixa() {
   const [paid, setPaid] = useState(false)
   const [shift, setShift] = useState(drawer)
@@ -54,7 +52,10 @@ function Caixa() {
     return () => { window.fetch = original }
   }, [])
   const counter = query.has("counter")
-  return <CashBoard couriers={couriers} orders={counter ? [paid ? paidSale : sale] : orders} finished={query.has("refunds") ? done : []} staff={staff} correct={(order, action) => { window.corrected = [order.id, action] }}
+  // ?refunds: more completed orders than fit in the list, from tables without a name.
+  const finished = query.has("refunds") ? Array.from({ length: 12 }, (_, i) => ({ ...paidSale, id: "f" + i, number: String(50 + i), orderType: "Dine in",
+    customer: i % 2 ? "" : "Cliente fictício com um nome bem comprido", status: "completed" })) : []
+  return <CashBoard couriers={couriers} orders={counter ? [paid ? paidSale : sale] : orders} finished={finished} staff={staff} correct={(order, action) => { window.corrected = [order.id, action] }}
     drawer={paid ? { ...drawer, receipts: [receipt(30, "c30", "pix", 12)] } : shift} initialOrder={counter ? "" : query.get("order") ?? "d22"} />
 }
 

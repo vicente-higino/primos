@@ -12,7 +12,7 @@ import type { DeliveryPlan } from "./areas"
 import { PricedChanges, useEditPrice } from "./crm/editPrice"
 import { quoteLines } from "./crm/quoteBody"
 import DeliveryFields from "./DeliveryFields"
-import { detailsIssue, orderDetails } from "./orderDetails"
+import { detailsIssue, orderDetails, orderTitle } from "./orderDetails"
 import type { RestaurantOrder } from "./domain"
 import { MenuPicker } from "./MenuPicker"
 import { additionalLines, correctedDeadline, draftTotal, previewLine } from "./recipes"
@@ -135,7 +135,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       pinField.current?.focus()
     } finally { sending.current = false; setSaving(false) }
   }
-  const history = <><p>Original · #{order.number} · {order.customer} · {money(order.total)}</p>
+  const history = <><p>Original · {orderTitle(order)} · {money(order.total)}</p>
     {order.delivery && <p>{order.delivery.address} · Taxa de entrega {money(order.delivery.fee)}</p>}
     <ul className="my-3 p-0">{order.lines.map(l => <TicketLine demo={order.id.startsWith("demo-")} key={l.id} line={l} />)}</ul>
     {initial.warnings.map((w,i) => <p className="text-danger" key={i}>{w}</p>)}</>
@@ -145,7 +145,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault()
     }} onSubmit={e => { e.preventDefault(); setReview(true); setConfirmed(false); setError("") }}>
       <MenuPicker title={"Editar pedido #" + order.number} submitLabel="Revisar correção" lines={lines} menuItems={initial.items}
-        summary={"#" + order.number + " · " + details.customer + " · " + money(order.total)} fee={order.delivery ? fee : null}
+        summary={orderTitle({ ...order, customer: details.customer }) + " · " + money(order.total)} fee={order.delivery ? fee : null}
         notice={initial.warnings.length ? <p className="mb-2 text-danger">Confira itens e opções em Dados antes de salvar.</p> : null}
         newId={newId} update={setLines} total={total} issue={invalid} saving={false} blocked={!online} close={() => close()}
         note={{ value: details.notes ?? "", change: notes => setDetails({ ...details, notes }) }}
@@ -178,7 +178,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
           <strong className="text-warning">Saldo a receber · {money(due)}</strong></p>}
         {priced.value && <PricedChanges before={order.benefits!} after={priced.value} />}
         {(details.notes ?? "").trim() !== (order.notes ?? "") && <p>Obs. do pedido · {order.notes || "sem observação"} → {details.notes?.trim() || "sem observação"}</p>}
-        <p>{details.customer} {(delivery?.phone || details.phone) && " · " + (delivery?.phone || details.phone)}</p>
+        <p>{[details.customer, delivery?.phone || details.phone].filter(Boolean).join(" · ")}</p>
         {delivery && order.delivery && <p>{delivery.address}{delivery.reference && " · " + delivery.reference}<br />
           Entrega · {money(order.delivery.fee)} → {money(fee)}{delivery.tendered && " · Troco para " + delivery.tendered}</p>}
         {(!order.receipt || replacesPayment) && <p>{delivery && delivery.collection !== "prepaid" ? methodName(delivery.collection) + " na entrega"

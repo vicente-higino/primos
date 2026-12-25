@@ -142,10 +142,10 @@ export type ShiftFilter = { who?: string; from?: string; to?: string; difference
 export const differenceName = (value: number) => value < 0 ? "Falta" : value > 0 ? "Sobra" : "Diferença"
 
 // Inputs use reais. Convert directly to integer centavos without floating-point parsing.
-// A dot before exactly three digits separates thousands, as in 1.234,50.
+// Dots separate thousands only when centavos follow, as in 1.234,50: 1.234 alone could be either.
 export function cents(value: unknown) {
   if (typeof value !== "string") return null
-  if (/^\d{1,3}(\.\d{3}){1,3}(,\d{1,2})?$/.test(value)) value = value.replaceAll(".", "")
+  if (/^\d{1,3}(\.\d{3}){1,3},\d{1,2}$/.test(value)) value = value.replaceAll(".", "")
   if (!/^\d{1,12}([.,]\d{1,2})?$/.test(value as string)) return null
   const [whole, fraction = ""] = (value as string).split(/[.,]/)
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"))

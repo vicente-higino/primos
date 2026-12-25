@@ -20,6 +20,7 @@ import PendingPayment from "./PendingPayment"
 import { sendCash, unresolved, usePendingCash } from "./pendingCash"
 import { amountDue, cents, type CashCommand, type Drawer, type LeftCash } from "./cash"
 import type { RestaurantOrder } from "./domain"
+import { orderTitle } from "./orderDetails"
 import { canOperateShift, canReceive, permissions, type Employee } from "./staff"
 import { money, typeLabels } from "./ticketLabels"
 import { TicketLine } from "./Ingredients"
@@ -108,7 +109,7 @@ function CourierPayment({ order, job, courierId, shiftId, submit, couriers, unpa
       <div className="grid gap-1 border-0 border-t border-solid border-rule pt-3" aria-label="Entregas para acerto">
         <b>{batch.length} {batch.length === 1 ? "entrega" : "entregas"} para acerto</b>
         {batch.map(o => {
-          const row = <><span>#{o.number} · {methodName(o.delivery!.collection)} · {o.customer}{handed(o) && <small className="block font-normal text-muted">{handed(o)}</small>}</span>
+          const row = <><span>#{o.number} · {methodName(o.delivery!.collection)}{o.customer && " · " + o.customer}{handed(o) && <small className="block font-normal text-muted">{handed(o)}</small>}</span>
             <span className="whitespace-nowrap">{money(amountDue(o))}</span></>
           return choose ? <Button key={o.id} type="button" className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere]" onClick={() => choose(o.id)}>{row}</Button>
             : <div key={o.id} className={ledgerLine}>{row}</div>
@@ -237,11 +238,11 @@ function OrderList({ label, orders, selected, choose, detail, amount = o => o.to
 }) {
   return <div className="grid gap-1.5">
     <p className="text-[.94rem] font-semibold">{label}</p>
-    <div role="group" aria-label={label} className="grid max-h-[40dvh] gap-1.5 overflow-auto overscroll-contain [&_.Mui-focusVisible]:outline-offset-[-3px]">
+    <div role="group" aria-label={label} className="grid max-h-[40dvh] auto-rows-max gap-1.5 overflow-auto overscroll-contain [&_.Mui-focusVisible]:outline-offset-[-3px]">
       {orders.map(order => <Button type="button" key={order.id} aria-pressed={order.id === selected}
         className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere] aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
         onClick={() => choose(order.id === selected ? "" : order.id)}>
-        <span>#{order.number} · {order.customer}
+        <span>{orderTitle(order)}
           <small className="block font-normal opacity-80">{typeLabels[order.orderType]}{detail?.(order) && " · " + detail(order)}</small></span>
         <strong className="whitespace-nowrap">{money(amount(order))}</strong>
       </Button>)}
@@ -257,7 +258,7 @@ function PixCheck({ order, changed }: { order: RestaurantOrder; changed: (messag
   return <section aria-label="Conferir o Pix" className="grid gap-1 border-0 border-s-4 border-solid border-warning bg-amber-50 p-3.5">
     <b>Procure no banco um Pix de {money(amountDue(order))}</b>
     <div className={ledgerLine}><span>Código do pedido</span><b>{pix.code}</b></div>
-    <div className={ledgerLine}><span>Cliente</span><b>{order.customer}</b></div>
+    {order.customer && <div className={ledgerLine}><span>Cliente</span><b>{order.customer}</b></div>}
     <div className={ledgerLine}><span>{pix.saidAt ? "Avisou que pagou" : Date.parse(pix.payBy) > clock ? "Pode pagar até" : "Prazo terminou"}</span><b>{clockTime(pix.saidAt ?? pix.payBy)}</b></div>
     <p>A cozinha começa quando você registrar.</p>
     {!order.receipt && <Button type="button" className="mt-2 justify-self-start" disabled={call.blocked} onClick={() => void call.send("charge-later", { orderId: order.id, revision: order.revision ?? 0 }, () => changed(`#${order.number} vai pagar na ${place}. A cozinha já recebeu ou recebe no horário marcado.`))}>Não pagou: cobrar na {place}</Button>}
@@ -326,7 +327,7 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
   return <Modal className="scroll-pb-24" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : close()}>
     <div className="grid gap-4">
       <div className={modalHeading}>
-        <Typography variant="h2" id="receive-title">Receber #{order.number} · {order.customer}</Typography>
+        <Typography variant="h2" id="receive-title">Receber {orderTitle(order)}</Typography>
         <SettleHelp order={order} />
         <CloseButton disabled={busy} onClick={close} />
       </div>
@@ -526,7 +527,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
                   {current && <Modal className="scroll-pb-24" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>
                     <div className="grid gap-4">
                       <div className={modalHeading}>
-                        <Typography variant="h2" id="receive-title">Receber #{current.number} · {current.customer}</Typography>
+                        <Typography variant="h2" id="receive-title">Receber {orderTitle(current)}</Typography>
                         <SettleHelp order={current} />
                         <CloseButton disabled={busy} onClick={() => setSelected("")} />
                       </div>
@@ -550,7 +551,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
             {other && <Modal aria-labelledby="other-title" onCancel={() => setOtherId("")}>
               <div className="grid gap-4">
                 <div className={modalHeading}>
-                  <Typography variant="h2" id="other-title">Pedido #{other.number} · {other.customer}</Typography>
+                  <Typography variant="h2" id="other-title">Pedido {orderTitle(other)}</Typography>
                   <CloseButton onClick={() => setOtherId("")} />
                 </div>
                 <p>{typeLabels[other.orderType]} · {money(other.total)} · {other.paid ? "Pago" : "A receber"}</p>

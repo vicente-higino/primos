@@ -26,6 +26,10 @@ Built 2026-12-25 (owner request, from an approved prototype).
 - **Histórico de turnos** filters by who opened, days and **Com diferença**, also in Gestão.
 - The owner left out counting by notes. Mine, not the owner's: both answers are optional and written once, the opening is never filled in, and the suggested reasons.
 
+## Caixa list and orders without a name, unreleased
+
+Built 2026-12-25 (owner request). Long lists in the Caixa scroll instead of squeezing their rows over each other. Orders without a name, deliveries included, are saved with none and show only their number. The old texts "Mesa sem identificação" and "Cliente" stay in saved orders but are no longer shown, printed or exported. Checked with `npm test -- changed`, with mouse and emulated touch. Not checked: physical devices and paper.
+
 ## Online store as an app, with notices, in 0.9.11
 
 Built 2026-12-24 (owner request). Customers can install the store, open its menu without signal after one visit, and turn on Web Push notices of their own order. [Guide](docs/online-ordering.md#app-and-notices).

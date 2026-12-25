@@ -19,7 +19,7 @@ const late = {
 const deadlines = [late, { ...late, id: "warning", number: "1101", promisedAt: new Date(clock + 300_000).toISOString() },
   { ...late, id: "later", number: "1102", promisedAt: new Date(clock + 360_000).toISOString() }]
 const ready = {
-  ...late, id: "ready", number: "999", customer: "Mesa sem identificação", status: "ready",
+  ...late, id: "ready", number: "999", customer: "", status: "ready",
   stationTasks: [{ station: "Grill", status: "ready" }],
 }
 
