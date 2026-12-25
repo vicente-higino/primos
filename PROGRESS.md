@@ -26,6 +26,8 @@ Built 2026-12-25 (owner request, from an approved prototype).
 - **Histórico de turnos** filters by who opened, days and **Com diferença**, also in Gestão.
 - The owner left out counting by notes. Mine, not the owner's: both answers are optional and written once, the opening is never filled in, and the suggested reasons.
 
+Checked 2026-12-25 with the suites `changed` picks for it (102 of 167), run with `--low`, with mouse and emulated touch. **Not checked:** the full set, physical devices, and the migration on the restaurant's data.
+
 ## Caixa list and orders without a name, unreleased
 
 Built 2026-12-25 (owner request). Long lists in the Caixa scroll instead of squeezing their rows over each other. Orders without a name, deliveries included, are saved with none and show only their number. The old texts "Mesa sem identificação" and "Cliente" stay in saved orders but are no longer shown, printed or exported. Checked with `npm test -- changed`, with mouse and emulated touch. Not checked: physical devices and paper.

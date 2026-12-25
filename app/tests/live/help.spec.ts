@@ -23,7 +23,7 @@ test("the ? opens the guides of the screen and keeps what was typed", async ({ p
   await expect(here.getByRole("button", { name: "Preparar os pedidos" })).toHaveCount(0)
   await page.screenshot({ path: info.outputPath("list.png") })
   await press(here.getByRole("button", { name: "Fechar o caixa" }))
-  await expect(guide(page, "Fechar o caixa").getByRole("listitem")).toHaveCount(5)
+  await expect(guide(page, "Fechar o caixa").getByRole("listitem")).toHaveCount(6)
   await page.screenshot({ path: info.outputPath("guide.png") })
   await press(guide(page, "Fechar o caixa").getByRole("button", { name: "Voltar para todos os guias" }))
   await panel(page).getByRole("searchbox").fill("inventario")
