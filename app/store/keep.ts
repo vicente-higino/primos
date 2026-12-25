@@ -34,6 +34,10 @@ export type Code = { attempt: string; email: string; change: boolean; until: num
 export const loadCode = (change: boolean) => { const c = read<Code | null>(tab, "loja-codigo", v => !!v && typeof v.attempt === "string" && typeof v.email === "string", null); return c && c.change === change && c.until > Date.now() ? c : null }
 export const saveCode = (value: Code | null) => write(tab, "loja-codigo", value)
 export const loadKnown = () => read<Known[]>(local, "loja-pedidos", Array.isArray, [])
+export const tokenOf = (code: string) => loadKnown().find(o => o.code === code)?.token ?? ""
+/** The customer wants notices on this device, for this order and the next ones. */
+export const loadNotices = () => read<boolean>(local, "loja-avisos", v => v === true, false)
+export const saveNotices = (on: boolean) => write(local, "loja-avisos", on || null)
 export const addKnown = (order: Known) => write(local, "loja-pedidos", [order, ...loadKnown().filter(o => o.token !== order.token)].slice(0, 8))
 /** The order whose card page was opened, to find it on the way back. The provider never gets its secret. */
 export const loadLeft = () => read<string>(local, "loja-cartao", t => typeof t === "string", "")

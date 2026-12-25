@@ -9,11 +9,11 @@ import { payNow } from "./charges.ts"
 import { pixFor } from "./pix.ts"
 import { digest } from "./state.ts"
 
-const include = { charges: { orderBy: { createdAt: "desc" as const }, select: { card: true, payload: true, problem: true, state: true, review: true, url: true, cancelAsked: true, confirmedAt: true, refunds: { select: { state: true } } } }, visit: { select: { table: { select: { name: true } } } }, feedback: { select: { onlineId: true } }, events: { where: { action: { in: ["Aceito", "Pix recebido", "Pagamento recebido", "Cortesia", "Cobrar na entrega", "Cobrar na retirada"] } }, orderBy: { id: "asc" as const }, select: { action: true, createdAt: true } },
+export const include = { charges: { orderBy: { createdAt: "desc" as const }, select: { card: true, payload: true, problem: true, state: true, review: true, url: true, cancelAsked: true, confirmedAt: true, refunds: { select: { state: true } } } }, visit: { select: { table: { select: { name: true } } } }, feedback: { select: { onlineId: true } }, events: { where: { action: { in: ["Aceito", "Pix recebido", "Pagamento recebido", "Cortesia", "Cobrar na entrega", "Cobrar na retirada"] } }, orderBy: { id: "asc" as const }, select: { action: true, createdAt: true } },
   order: { select: { id: true, charges: { where: { state: "confirmed" }, select: { id: true } }, number: true, status: true, canceledAt: true, heldUntil: true, awaitingPix: true, total: true, updatedAt: true, promisedAt: true,
     events: { select: { toStatus: true, fromStatus: true, changedAt: true }, orderBy: { id: "asc" as const } },
     delivery: { select: { state: true, arrival: true, events: { select: { state: true, createdAt: true }, orderBy: { id: "asc" as const } } } } } } } satisfies Prisma.OnlineOrderInclude
-type Row = Prisma.OnlineOrderGetPayload<{ include: typeof include }>
+export type Row = Prisma.OnlineOrderGetPayload<{ include: typeof include }>
 
 const ends = { rejected: "Pedido recusado", expired: "O restaurante não respondeu a tempo", canceled: "Pedido cancelado" } as const
 /** Changes of a choice as short lines: "Sem cebola", "Ponto: ao ponto", "+ 2× Bacon". Keys of the menu never reach the page. */

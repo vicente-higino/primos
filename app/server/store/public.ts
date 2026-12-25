@@ -28,6 +28,8 @@ import { imageFile, picturesOf } from "./images.ts"
 import { allow, visitorOf } from "./limits.ts"
 import { acceptAutomatically, areaAt, cancelByCustomer, checkCart, stranger, submit, type Visitor } from "./orders.ts"
 import { cameBack, noticed, pixSoon, pixStep, tryAgain } from "./charges.ts"
+import { forgetPush, keepPush } from "./notices.ts"
+import { pushKeys } from "./push.ts"
 import { count, rate } from "./reports.ts"
 import { googleMapOn, googleMapPage, googleMapScript } from "./map.ts"
 import { liveConfig, StoreError } from "./state.ts"
@@ -53,6 +55,7 @@ const place = z.strictObject({ street: text(120), number: text(12), district: te
 const checkInput = z.strictObject(cart)
 const submitInput = z.strictObject({ ...cart, lines: cart.lines.min(1), id: z.uuid(), token: secret, name: text(60), phone: text(24), place: place.nullable(), notes: text(140), tenderedCents: cents.nullable(), expectedCents: cents, menuVersion: key, link: z.string().max(16), again: z.boolean().optional() })
 const stars = z.int().min(1).max(5), rating = z.strictObject({ overall: stars, food: stars.nullable(), delivery: stars.nullable(), packaging: stars.nullable(), service: stars.nullable(), comment: long(500) })
+const browserPush = z.strictObject({ endpoint: z.url().max(1_000), p256dh: z.string().regex(/^[\w-]{87}$/), auth: z.string().regex(/^[\w-]{22}$/) })
 const street = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("search"), query: z.string().trim().min(3).max(120), number: text(12).optional() }),
   z.strictObject({ action: z.literal("number"), street: text(120), district: text(80), city: text(80), number: text(12) }),
@@ -214,6 +217,21 @@ export function createStore() {
     if (!now.canRate || !(await liveConfig())?.config.feedback) throw new StoreError("Este pedido não pode ser avaliado.")
     await rate(row.id, body)
     return c.json(await project(await mine(c)))
+  })
+
+  // Notices of one order, for a browser that holds its secret. The key is public by design.
+  app.get("/api/store/push", c => c.json({ key: pushKeys()?.open.toString("base64url") ?? null }))
+  app.post("/api/store/track/notify", async c => {
+    limited(c, "notify", 12)
+    const row = await mine(c)
+    await keepPush(row, await read(c, browserPush))
+    return c.json({ ok: true })
+  })
+  app.post("/api/store/track/quiet", async c => {
+    limited(c, "notify", 12)
+    await mine(c)
+    await forgetPush((await read(c, z.strictObject({ endpoint: z.url().max(1_000) }))).endpoint)
+    return c.json({ ok: true })
   })
 
   // Local index only. The online geocoder and the positions learned from customers have no route here.

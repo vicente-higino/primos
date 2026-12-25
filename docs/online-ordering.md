@@ -45,6 +45,17 @@ After acceptance everything is as with any order: Cozinha, Entregas, Caixa, corr
 
 With a WhatsApp number in **Identidade**, the customer's order page shows **Falar no WhatsApp** under **Precisa de ajuda?**. It offers the usual problems at that point of the order, such as **Está demorando** before delivery and **Faltou um item** after it. Each one opens WhatsApp with a message already written: the problem, order code and number, time, items, total and payment. The customer completes and sends it; Primos sends nothing. The address, name and phone are left out, so look the order up by its code or number.
 
+## App and notices
+
+The store can be installed like an app. On Android and computers, **Instalar neste aparelho** appears in **Minha conta** and on the order's page when the browser allows it. On iPhone and iPad the customer uses **Compartilhar → Adicionar à Tela de Início**. After one visit the menu opens without signal, but ordering needs the restaurant.
+
+On the page of an order in progress, **Receber avisos do pedido** turns on notices for that device, also with the page closed. The next orders from it have them too, until **Desligar**. There is nothing to set up in Gestão.
+
+- Told: order confirmed, Pix to pay and its deadline, ready for pickup, out for delivery, refused, unanswered, canceled, and a problem with the delivery. Preparing and delivered are not.
+- Never offers or promotions.
+- iPhone and iPad give notices only to the installed app. An order made in Safari does not appear in it, so the customer installs first and orders there.
+- They need the store's internet address with HTTPS, and stop if the address changes, until the customer opens the store again.
+
 ## Busy nights
 
 At the top of Pedidos online: **Pausar** everything, only delivery or only pickup, for a time or until you resume; and extra minutes for new orders. Orders already accepted keep their time.

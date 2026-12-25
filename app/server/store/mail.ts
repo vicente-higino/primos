@@ -1,7 +1,8 @@
 import { settingValues } from "../settings.ts"
 
 /*
- * Sends the sign-in codes of the online store, the only messages Primos sends to a customer. Another provider needs only
+ * Sends the sign-in codes of the online store, the only messages Primos sends to a customer besides the notices of
+ * notices.ts. Another provider needs only
  * another Sender. The address and the code are never logged.
  */
 export type Mail = { to: string; subject: string; text: string }

@@ -7,6 +7,7 @@ import { forgetOld } from "./personal.ts"
 import { liveConfig, publishDue } from "./state.ts"
 import { startStoreDoor } from "./door.ts"
 import { pixSoon } from "./charges.ts"
+import { clearPushes, startNotices, stopNotices } from "./notices.ts"
 import { expireDue, machine } from "./orders.ts"
 
 /** Sends booked orders to the kitchen when their time comes, also after the computer was off. */
@@ -26,6 +27,7 @@ async function forget(now: Date) {
   if (+now - forgotten < 3_600_000) return
   forgotten = +now
   await clearCodes(db, now)
+  await clearPushes(now)
   await forgetOld((await liveConfig())?.config.keepDays ?? defaultConfig.keepDays, now)
 }
 export async function storeStep(now = new Date()) {
@@ -41,6 +43,6 @@ const step = () => {
 }
 // Apart from the rest, since a slow provider must not hold a booked order.
 let pix: NodeJS.Timeout | undefined
-export function startStoreWorker() { timer ??= setInterval(step, 5_000).unref(); pix ??= setInterval(pixSoon, 5_000).unref(); step(); pixSoon() }
-export function stopStoreWorker() { clearInterval(timer); clearInterval(pix); timer = pix = undefined }
+export function startStoreWorker() { timer ??= setInterval(step, 5_000).unref(); pix ??= setInterval(pixSoon, 5_000).unref(); step(); pixSoon(); startNotices() }
+export function stopStoreWorker() { clearInterval(timer); clearInterval(pix); stopNotices(); timer = pix = undefined }
 export const startStore = () => { startStoreWorker(); startStoreDoor() }

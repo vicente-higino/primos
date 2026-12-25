@@ -2628,6 +2628,7 @@ model OnlineOrder {
   events        OnlineEvent[]
   feedback      OrderFeedback?
   charges       PixCharge[]
+  pushes        StorePush[]
 
   @@index([state, deadline])
   @@index([slot])
@@ -2647,6 +2648,25 @@ model OnlineEvent {
   createdAt DateTime    @default(now()) @db.Timestamptz(3)
 
   @@index([onlineId])
+}
+
+/// A browser that asked to be told when this order changes. Deleted when the order ends or the browser gives up.
+model StorePush {
+  id        Int         @id @default(autoincrement())
+  onlineId  String
+  online    OnlineOrder @relation(fields: [onlineId], references: [id], onDelete: Cascade)
+  /// Address at the browser's push service, and the browser's public key and secret for the encryption.
+  endpoint  String
+  p256dh    String
+  auth      String
+  /// The last change it was told about.
+  stage     String      @default("")
+  attempts  Int         @default(0)
+  retryAt   DateTime?   @db.Timestamptz(3)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@unique([onlineId, endpoint])
+  @@index([endpoint])
 }
 
 /// A customer's optional account. Apart from staff accounts in every way.

@@ -14,6 +14,16 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Online store as an app, with notices, not released
+
+Built 2026-12-24 (owner request). Customers can install the store, open its menu without signal after one visit, and turn on Web Push notices of their own order. [Guide](docs/online-ordering.md#app-and-notices).
+
+- No account, key or setting: messages go straight to the browser's push service, encrypted. Migration `202612250001_store_push`.
+- Mine, not the owner's: which changes are told, no switch in Gestão, one hour until a notice expires, four tries, five browsers for each order.
+- Only order notices. Offers by push would need their own consent and a decision of the owner.
+
+Checked with `store-push` and `store:push`, with mouse and emulated touch, and by hand from the demo store: a real notice arrived in Chrome through Google and in Edge through Microsoft. **Not checked:** Android, iPhone and iPad devices, Firefox and Safari, and the store's real address, which it needs.
+
 ## Help for the staff, in 0.9.9
 
 Built 2026-12-24 (owner request). A **?** beside each screen's title opens short guides for that screen, and **Ajuda** in the account menu lists and searches all of them. Six dialogs where a mistake is costly have their own **?**. [Guide](docs/using-primos.md#help-inside-the-app).

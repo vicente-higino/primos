@@ -3,11 +3,12 @@ import type { StoreAccountView, StoreView } from "../src/store/model.ts"
 import { api, ApiError, loadMenu, noteCampaign, preview, previewPictures, tally } from "./api.ts"
 import CartPage from "./Cart.tsx"
 import Home from "./Home.tsx"
-import { loadCart, loadLiked, loadTable, saveCart, saveLiked, type Cart, type KeptLine } from "./keep.ts"
+import { loadCart, loadLiked, loadTable, saveCart, saveLiked, tokenOf, type Cart, type KeptLine } from "./keep.ts"
 import { Link, Loading } from "./parts.tsx"
 import { go, useScroll, useStep } from "./route.ts"
 import { defaultKind, money, StoreContext, type Store } from "./store.ts"
 import Product from "./Product.tsx"
+import "./install.ts"
 
 // Read by few of the visitors, so they come only when opened.
 const Checkout = lazy(() => import("./Checkout.tsx")), TrackPage = lazy(() => import("./Track.tsx")), Account = lazy(() => import("./Account.tsx"))
@@ -26,10 +27,13 @@ export default function App() {
     }
     noteCampaign(); tally("visit", "", true); void reload(); void api<StoreAccountView | null>("account").then(setAccount, () => setAccount(null))
     if ("serviceWorker" in navigator && isSecureContext) void navigator.serviceWorker.register("/sw.js").catch(() => {})
+    // A notice was tapped with the store already open.
+    const noticed = (event: MessageEvent) => { if (event.data?.type !== "loja-aviso") return; const token = tokenOf(String(event.data.code)); if (location.pathname !== "/pedido" || location.hash !== "#" + token) go("/pedido" + (token && "#" + token)) }
+    navigator.serviceWorker?.addEventListener("message", noticed)
     // While someone is looking, news of prices, pauses and stock arrives within a minute.
     const timer = setInterval(() => { setNow(Date.now()); if (document.visibilityState === "visible") void reload() }, 45_000), seen = () => { if (document.visibilityState === "visible") { setNow(Date.now()); void reload() } }
     document.addEventListener("visibilitychange", seen); addEventListener("online", seen)
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", seen); removeEventListener("online", seen) }
+    return () => { navigator.serviceWorker?.removeEventListener("message", noticed); clearInterval(timer); document.removeEventListener("visibilitychange", seen); removeEventListener("online", seen) }
   }, [reload])
   useEffect(() => { if (!preview) saveCart(cart) }, [cart]); useEffect(() => { if (!preview) saveLiked(liked) }, [liked])
   // Another tab changed the cart: show the same one here, so neither overwrites the other.
@@ -47,7 +51,7 @@ export default function App() {
     like: id => setLiked(list => list.includes(id) ? list.filter(x => x !== id) : [id, ...list].slice(0, 60)) }
   const units = cart.lines.reduce((n, l) => n + l.quantity, 0), at = (pattern: RegExp) => pattern.exec(path)?.[1], editing = cart.lines.find(l => l.id === at(/^\/carrinho\/([\w-]+)$/)), product = at(/^\/p\/([\w-]+)$/), saved = account?.favorites.find(f => f.id === searchParams.get("salva"))
   const home = path === "/" || path.startsWith("/c/"), wanted = searchParams.get("tipo")
-  const page = editing ? <Product key={editing.id} id={editing.productId} editing={editing} /> : product ? <Product key={product + (saved?.id ?? "")} id={product} saved={saved} /> : path.startsWith("/carrinho") ? <CartPage /> : path === "/finalizar" ? <Checkout /> : path === "/pedido" ? <TrackPage /> : path === "/conta" ? <Account /> : path.startsWith("/sobre") ? <About section={at(/^\/sobre\/(\w+)$/)} /> : path.startsWith("/mesa/") ? <TablePage code={path.slice(6)} /> : home ? <Home key="home" category={at(/^\/c\/([\w-]+)$/)} /> : <main className="center"><h1>Página não encontrada</h1><button type="button" className="button" onClick={() => go("/", true)}>Ver o cardápio</button></main>
+  const page = editing ? <Product key={editing.id} id={editing.productId} editing={editing} /> : product ? <Product key={product + (saved?.id ?? "")} id={product} saved={saved} /> : path.startsWith("/carrinho") ? <CartPage /> : path === "/finalizar" ? <Checkout /> : path === "/pedido" ? <TrackPage key={step.key} /> : path === "/conta" ? <Account /> : path.startsWith("/sobre") ? <About section={at(/^\/sobre\/(\w+)$/)} /> : path.startsWith("/mesa/") ? <TablePage code={path.slice(6)} /> : home ? <Home key="home" category={at(/^\/c\/([\w-]+)$/)} /> : <main className="center"><h1>Página não encontrada</h1><button type="button" className="button" onClick={() => go("/", true)}>Ver o cardápio</button></main>
   return <StoreContext value={store}><div className="app" style={{ "--brand": view.color } as CSSProperties}>
     {(wanted === "entrega" || wanted === "retirada") && <Wanted kind={wanted === "entrega" ? "delivery" : "pickup"} />}
     {kept && home && <p className="offline" role="status">Sem conexão com o restaurante. Cardápio das {new Date(view.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}: preços e disponibilidade podem ter mudado.</p>}

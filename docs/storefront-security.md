@@ -57,6 +57,10 @@ Someone can still use up the codes of an address, or with many connections those
 
 A restored copy has no codes. It never brings back an address removed or changed here since: each account keeps the address it had just before the restore.
 
+## Notices to the browser
+
+The page gives the address this computer sends to, so only the push services of the browsers are accepted, by exact host and HTTPS, and redirects are not followed. Turning notices on needs the secret of the order. The signing key comes from `settings.key` and is stored nowhere else. A restored copy has no notices.
+
 ## Personal data
 
 | Where | What | How long |
@@ -65,6 +69,8 @@ A restored copy has no codes. It never brings back an address removed or changed
 | `OnlineOrder` | Name, phone, address, items | Removed after the days set in Venda. The order itself keeps what the restaurant's records need |
 | `StoreAccount` | Name, optional phone and e-mail, addresses, favorites | Until the customer erases it |
 | `StoreEmailCode` | Address, and digests of it and of the visitor | The address until the code is used or, within about an hour, expires. The rest a day |
+| `StorePush` | Address and keys of a browser that asked for notices | Until the order ends, the browser stops them, or 30 days |
+| Google, Mozilla, Microsoft or Apple, for browsers that asked for notices | When a notice was sent and to which browser. The text is encrypted for that browser only, and has no name, phone or address | As their own terms say. Mention it in the privacy notice |
 | Resend, when set up | Address and message with the code | As its own terms say. Mention it in the privacy notice |
 | Google, when its map is on | The visitor's internet address, the store's address and the part of the map they see, which shows about where they live. Never name, phone or order | As its own terms say. Mention it in the privacy notice |
 | `StoreCount` | Counters per hour | No person in them |

@@ -17,7 +17,7 @@ const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
 
 /** Title, description and sharing data of one address. Only pages of the published menu can be indexed. */
 export async function headOf(path: string, site: Site) {
-  const view = await storeView(), plain = (title: string, found = true) => ({ found, indexed: false, html: `<title>${escape(title)}</title>\n<meta name="robots" content="noindex, nofollow">` })
+  const view = await storeView(), bar = view ? `<meta name="theme-color" content="${escape(view.color)}">\n` : "", plain = (title: string, found = true) => ({ found, indexed: false, html: `<title>${escape(title)}</title>\n${bar}<meta name="robots" content="noindex, nofollow">` })
   if (!view) return plain("Loja online")
   if (privatePages.test(path)) return plain(view.name)
   const product = /^\/p\/([\w-]+)$/.exec(path), category = /^\/c\/([\w-]+)$/.exec(path)
@@ -30,7 +30,7 @@ export async function headOf(path: string, site: Site) {
     `<meta property="og:type" content="website">`, `<meta property="og:locale" content="pt_BR">`, `<meta property="og:site_name" content="${escape(view.name)}">`, `<meta property="og:title" content="${escape(title)}">`, `<meta property="og:description" content="${escape(description)}">`, `<meta property="og:url" content="${escape(address)}">`,
     ...(picture ? [`<meta property="og:image" content="${escape(site.origin + "/api/store/images/" + picture.id + "?w=1280")}">`, `<meta property="og:image:alt" content="${escape(picture.alt)}">`] : []),
     ...(indexed ? [] : [`<meta name="robots" content="noindex, nofollow">`]), embed(item ? productData(view, item, site) : await restaurantData(view, site))]
-  return { found: true, indexed, html: tags.join("\n") }
+  return { found: true, indexed, html: bar + tags.join("\n") }
 }
 const productData = (view: StoreView, item: StoreItem, site: Site) => ({ "@context": "https://schema.org", "@type": "MenuItem", name: item.name, ...(item.description ? { description: item.description } : {}), ...(item.pictures?.length ? { image: site.origin + "/api/store/images/" + item.pictures[0].id + "?w=1280" } : {}),
   offers: { "@type": "Offer", price: priceFrom(item).toFixed(2), priceCurrency: "BRL", availability: "https://schema.org/" + (item.stockOut || item.availability !== "active" ? "OutOfStock" : "InStock"), url: site.origin + "/p/" + item.id, seller: { "@type": "Restaurant", name: view.name } } })
@@ -53,5 +53,7 @@ export async function sitemap(site: Site) {
 export async function manifest() {
   const view = await storeView(), logo = view?.logo
   return JSON.stringify({ name: view?.name ?? "Loja online", short_name: (view?.name ?? "Loja").slice(0, 14), lang: "pt-BR", id: "/", start_url: "/", scope: "/", display: "standalone", background_color: "#ffffff", theme_color: view?.color ?? "#bb351d",
-    icons: [{ src: "/loja/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/loja/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, ...(logo ? [{ src: "/api/store/images/" + logo.id + "?w=640", sizes: "any" }] : [])] })
+    icons: [{ src: "/loja/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/loja/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      // Android fills its icon shape with this one, so it would win over the restaurant's own logo.
+      ...(logo ? [{ src: "/api/store/images/" + logo.id + "?w=640", sizes: "any" }] : [{ src: "/loja/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }])] })
 }

@@ -64,7 +64,7 @@ export const subjects = {
   customers: "crm-access crm-people customers remember live:customers-crm script:customers",
   crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
-  store: "store-cards store-charges store-email store-orders store-pix store-security store-tunnel store:*",
+  store: "store-cards store-charges store-email store-orders store-pix store-push store-security store-tunnel store:*",
   messaging: "ai guide messaging notices relay live:messaging",
   management: "fixtures live:data live:feature-search live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
   // Most screens of the staff's app once, without the longest suites.

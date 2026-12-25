@@ -84,6 +84,8 @@ DO $$ BEGIN
   -- Customers sign in again, no code from the counter or by e-mail works, and the store opens only when someone opens it here.
   IF to_regclass('public."StoreSession"') IS NOT NULL THEN DELETE FROM public."StoreSession"; DELETE FROM public."StoreLinkCode"; END IF;
   IF to_regclass('public."StoreEmailCode"') IS NOT NULL THEN DELETE FROM public."StoreEmailCode"; END IF;
+  -- Customers were already told, or the order ended long ago.
+  IF to_regclass('public."StorePush"') IS NOT NULL THEN DELETE FROM public."StorePush"; END IF;
   IF to_regclass('public."TableVisit"') IS NOT NULL THEN UPDATE public."TableVisit" SET "closedAt" = now() WHERE "closedAt" IS NULL; END IF;
   IF to_regclass('public."StoreState"') IS NOT NULL THEN UPDATE public."StoreState" SET accepting = false, pause = NULL, "pausedUntil" = NULL, revision = revision + 1; END IF;
   -- Publications scheduled in the copy belong to another day. Older copies have no such column.

@@ -26,6 +26,8 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | GET track, track/live; POST track/cancel, track/paid, track/rate | X-Order-Token | The customer's view of one order, with the Pix code while it is awaited. track/paid only notes what the customer says; the same as SSE when it changes |
 | POST track/back, track/again | X-Order-Token, empty body, six a minute | The order's view, after asking the provider about the payment, or after opening another card page. 409 while the last one is still open |
 | POST notices/mercado-pago?data.id= | x-signature and x-request-id of the provider, no origin needed | 200 and a lookup of that charge, 404 for a wrong signature or without a secret. The body is never read |
+| GET push | Public | `{ key }`: the public key browsers subscribe with, or null before this computer has saved any setting |
+| POST track/notify, track/quiet | X-Order-Token; the browser's push address and keys, or only the address. Twelve a minute | Turns notices of that order on, at most five browsers each, or ends them for that browser. 409 for an address outside the known push services |
 | POST streets | Text, number or position | Streets of the local index and whether the place is served. Never Google or learned positions |
 | GET map | Public | `{ google }`: whether Google's map is on and within the day's limit |
 | GET map/google.js | Public | The script of that page, without the key |

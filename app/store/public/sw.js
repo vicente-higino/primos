@@ -1,6 +1,20 @@
 /* Service worker of the online store. It keeps the page and the last menu for reading without signal. It never touches
-   orders, accounts, addresses or prices being checked: those requests go straight to the restaurant or fail in sight. */
+   orders, accounts, addresses or prices being checked: those requests go straight to the restaurant or fail in sight.
+   It also shows the notices about an order, which arrive with the page closed. */
 const version = "loja-1", files = "loja-arquivos-1", pictures = "loja-fotos-1"
+// Installed from the first visit, the store opens without signal: that visit loaded its files before this worker existed.
+async function prepare() {
+  try {
+    const page = await fetch("/")
+    if (!page.ok) return
+    const html = await page.clone().text(), cache = await caches.open(version)
+    await cache.put("/", page)
+    await Promise.all([...new Set(html.match(/\/loja\/assets\/[^"]+/g))].map(path => kept(files, new Request(path), 40)))
+    if (!await cache.match("/api/store/menu")) { const menu = await fetch("/api/store/menu"); if (menu.ok) await cache.put("/api/store/menu", menu) }
+  } catch { /* The next visit keeps them. */ }
+}
+// The new worker takes over at once. The pages it finds open keep working: files keep their names, and old ones stay here.
+self.addEventListener("install", event => { self.skipWaiting(); event.waitUntil(prepare()) })
 self.addEventListener("activate", event => event.waitUntil((async () => {
   for (const name of await caches.keys()) if (name.startsWith("loja-") && ![version, files, pictures].includes(name)) await caches.delete(name)
   await self.clients.claim()
@@ -36,4 +50,23 @@ self.addEventListener("fetch", event => {
   else if (url.pathname.startsWith("/loja/assets/")) event.respondWith(kept(files, request, 40))
   // One page for every address. Tracking and account pages come from here too, without any data in them.
   else if (request.mode === "navigate" && !url.pathname.startsWith("/api/")) event.respondWith(fresh(request, "/"))
+})
+
+// Always shown, even with the page open: Safari takes the permission away from who receives in silence.
+self.addEventListener("push", event => {
+  let notice = {}
+  try { notice = event.data.json() } catch { /* Shown without details. */ }
+  const code = typeof notice.code === "string" ? notice.code : ""
+  event.waitUntil(self.registration.showNotification(notice.title || "Novidade no seu pedido", { body: notice.body || "Abra a loja para ver.", lang: "pt-BR", icon: "/loja/icon-192.png", badge: "/loja/badge-96.png", tag: "pedido-" + code, renotify: true, data: { code } }))
+})
+// The code opens nothing by itself. The page finds the order among those kept in this browser.
+self.addEventListener("notificationclick", event => {
+  event.notification.close()
+  const code = event.notification.data?.code ?? ""
+  event.waitUntil((async () => {
+    const open = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).find(client => !new URL(client.url).pathname.startsWith("/loja/"))
+    if (!open) return void await self.clients.openWindow("/pedido?aviso=" + encodeURIComponent(code))
+    open.postMessage({ type: "loja-aviso", code })
+    await open.focus()
+  })())
 })
