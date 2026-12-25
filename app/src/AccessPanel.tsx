@@ -145,10 +145,10 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
     {waiting.length > 0 && <fieldset className={managementPanel + " mb-5"} disabled={!online}>
       <Typography variant="h2">Telefones aguardando aprovação</Typography>
       {waiting.map(device => <div key={device.id} className={`${managementRow} border-t`}>
-        <div><b>{device.outsideLogin}</b><small>Pedido em {when(device.createdAt)} · {device.id.slice(0, 8)}</small></div>
+        <div><b>{device.outsideLogin}</b><small>{device.manager ? "Gerência" : "Motoboy"} · Pedido em {when(device.createdAt)} · {device.id.slice(0, 8)}</small></div>
         <div className={rowActions}>
           <Button variant="contained" color="primary" onClick={() => ask({ title: "Aprovar o telefone de " + device.outsideLogin + "?",
-            description: "Aprove só com o motoboy presente. Ele verá as próprias entregas pela internet.",
+            description: device.manager ? "Aprove só se a pessoa confirmar que está entrando agora. O telefone abrirá pela internet tudo o que a função dela permite." : "Aprove só com o motoboy presente. Ele verá as próprias entregas pela internet.",
             command: { action: "approveOutside", id: device.id, login: device.outsideLogin! } })}>Aprovar</Button>
           <Button color="error" className="ms-2 max-[760px]:ms-0 max-[760px]:mt-1.5" onClick={() => ask({ title: "Recusar o telefone de " + device.outsideLogin + "?",
             description: "", command: { action: "revokeDevice", id: device.id } })}>Recusar</Button>
@@ -188,7 +188,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         {devices.filter(device => device.outside !== "pending").map(device => <div key={device.id} className="border-0 border-t border-solid border-rule py-3.5">
           <div className={managementRow}>
             <div><b>{device.name}{device.current && " · Esta tela"}</b>
-              <small>{device.station ? "KDS · " + screenName(device) : device.terminal ? terminalLabels[device.terminal] : device.outside ? "Motoboy · " + device.outsideLogin : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
+              <small>{device.station ? "KDS · " + screenName(device) : device.terminal ? terminalLabels[device.terminal] : device.outside ? (device.manager ? "Gerência" : "Motoboy") + " · " + device.outsideLogin : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
             </div>
             <div className={rowActions}>
               <Button onClick={() => ask({ title: "Renomear dispositivo", description: "",

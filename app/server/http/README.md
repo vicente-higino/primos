@@ -59,6 +59,8 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 
 ## Restaurant API
 
+Below, "loopback" means the server computer or a phone approved for the managers' address, as `trusted` in [context.ts](context.ts) decides.
+
 Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdown in [index.ts](../index.ts). Both listeners use the same [Hono app](app.ts). The client contracts live in [api.ts](../../src/api.ts) and [domain.ts](../../src/domain.ts).
 
 1. Health, first-run setup, first login and public base map files are available before authentication. [Access middleware](auth.ts) validates any supplied device credential before login and requires a device for logout, then resolves staff and applies device restrictions before protected routes.
@@ -105,7 +107,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | GET customers/:id/orders | orders.create, including Cashier and Delivery terminals (delivery orders only there) | The customer's 30 most recent orders |
 | POST areas | General screen, delivery.areas, versioned plan | Save acknowledgment |
 | GET / POST manager | General screen with any Gestão permission. Account and role actions re-check staff.manage, device actions devices.manage, inside the transaction. `stations` (id, stations, 1 to 24) replaces the stations of a KDS and refuses any other screen. Adding an account or changing its role can also create or link its courier (`courier`: `{ id }` or `{ name }`) | Sections allowed by the role / action result |
-| GET settings | General screen, settings.manage | `{ local, fields, network, tunnel, storeTunnel }`: the state of the screens' address and of both tunnels, and each setting's state (empty, saved or unreadable) and time, with the value for non-secret settings only. OpenAI simulation and WhatsApp settings on demo databases only |
+| GET settings | General screen, settings.manage | `{ local, remote, fields, network, tunnel, managerTunnel, storeTunnel }`: whether this screen may change them and is outside, the state of the screens' address and of the three tunnels, and each setting's state (empty, saved or unreadable) and time, with the value for non-secret settings only. OpenAI simulation and WhatsApp settings on demo databases only |
 | GET settings/network | Same access as GET settings | `{ ways }`: this computer's private addresses by adapter, asked from Windows again after a minute. Takes a second or two |
 | POST settings | Same access, loopback. Body `{ values }` maps setting names to a new value, or null to remove | Audited without values. Returns the same view. 400 when two Primos addresses would share a name |
 | GET settings/ai/usage | Demo only, general screen, settings.manage | São Paulo calendar month, saved mode and cap, analysis count, estimated input and output tokens, audio seconds and micro-USD. No message data. |

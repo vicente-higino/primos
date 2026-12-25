@@ -80,7 +80,7 @@ export const catalog = {
   "cash.correct": { area: "cash", label: "Corrigir o caixa", description: "Estornar recebimentos e registrar sangrias e suprimentos.", sensitive: true },
   "credit.view": { area: "cash", label: "Ver contas de fiado", description: "Dívidas, limites e extratos dos clientes. Com acesso ao caixa, receber pagamentos de fiado." },
   "credit.manage": { area: "cash", label: "Gerenciar fiado", description: "Abrir contas, mudar limites e prazos, bloquear clientes e ajustar dívidas.", sensitive: true },
-  "menu.edit": { area: "catalog", label: "Editar o cardápio", description: "Publicar produtos e preços no computador do servidor e fixar combinações em Novo pedido." },
+  "menu.edit": { area: "catalog", label: "Editar o cardápio", description: "Publicar produtos e preços no computador do servidor ou pelo endereço da gerência e fixar combinações em Novo pedido." },
   "stock.manage": { area: "catalog", label: "Gerenciar o estoque", description: "Saldos, compras, fornecedores, contagens e custos." },
   "finance.view": { area: "finance", label: "Ver o resumo financeiro", description: "Visão geral, contas a pagar e a receber, compras e fluxo de caixa.", sensitive: true },
   "finance.balances": { area: "finance", label: "Ver saldos das contas", description: "Saldos, extratos e movimentações das contas financeiras.", sensitive: true },
@@ -107,10 +107,11 @@ export const catalog = {
   "payments.reconcile": { area: "management", label: "Conciliar recebimentos", description: "Confirmar o que as operadoras depositaram e corrigir conciliações. Mostra a taxa e o valor líquido de cada recebimento.", sensitive: true },
   "staff.manage": { area: "management", label: "Gerenciar equipe e funções", description: "Criar contas, redefinir senhas e definir o que cada função pode fazer.", sensitive: true },
   "printers.manage": { area: "management", label: "Gerenciar impressoras", description: "Configurar destinos e consultar ou repetir vias com dados de clientes e do caixa.", sensitive: true },
-  "settings.manage": { area: "management", label: "Gerenciar integrações", description: "Cadastrar, trocar e remover chaves e limites de serviços externos no computador do servidor.", sensitive: true },
-  "data.manage": { area: "management", label: "Gerenciar dados e cópias", description: "Salvar, baixar, importar e restaurar cópias de todos os dados, exportar planilhas e importar clientes no computador do servidor.", sensitive: true },
+  "settings.manage": { area: "management", label: "Gerenciar integrações", description: "Cadastrar, trocar e remover chaves e limites de serviços externos no computador do servidor ou pelo endereço da gerência.", sensitive: true },
+  "data.manage": { area: "management", label: "Gerenciar dados e cópias", description: "Salvar, baixar, importar e restaurar cópias de todos os dados, exportar planilhas e importar clientes no computador do servidor ou pelo endereço da gerência.", sensitive: true },
   "stations.manage": { area: "management", label: "Gerenciar estações", description: "Criar, renomear, ordenar e arquivar as estações da cozinha." },
   "devices.manage": { area: "management", label: "Gerenciar dispositivos", description: "Configurar telas dedicadas, renomear e revogar dispositivos e encerrar sessões.", sensitive: true },
+  "remote.access": { area: "management", label: "Usar o Primos fora do restaurante", description: "Entrar pelo endereço da gerência com tudo o que a função permite, também o que na rede do restaurante só abre no computador do servidor. Cada telefone precisa de aprovação.", sensitive: true },
   "audit.view": { area: "management", label: "Ver o registro de alterações", description: "Histórico de alterações de acesso." },
 } as const satisfies Record<string, Entry>
 

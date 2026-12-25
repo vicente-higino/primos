@@ -45,7 +45,7 @@ The installed Primos answers other screens at a name of a domain you keep in Clo
 - Primos renews the certificate by itself and updates the address if the PC's address changes. It never changes a record it did not create and refuses a name already in use.
 - **Internet outage:** the certificate keeps working, but a screen also needs to find the name. Add a local DNS entry on the router for the same name and address, then test with the internet unplugged. Some routers block names that point to private addresses; the same entry solves it.
 - Setup opens ports 443 and 80 in the Windows firewall for the local network only. Port 80 only redirects. A problem such as another program using port 443 appears in the same panel.
-- Backups, updates, keys, menu editing and printer setup still work only on the server PC, including through its own network name.
+- Backups, updates, keys, menu editing and printer setup work on the server PC, including through its own network name, and on phones approved for the [managers' address](#managers-away-from-the-restaurant). Other screens of the restaurant network never have them.
 
 ### Couriers on mobile data
 
@@ -61,6 +61,28 @@ Couriers can open **Minhas entregas** from anywhere at a second name, such as `h
 - Names, phones, addresses and amounts of those deliveries pass through Cloudflare. The restaurant's own screens do not use the tunnel.
 - Without internet at the restaurant or signal on the phone, couriers keep recording. See [recording without signal](using-primos.md#recording-without-signal).
 - The package carries Cloudflare's `cloudflared` at a pinned version. Raise `tunnelVersion` and its checksums in `app/scripts/package.ts` from time to time.
+
+### Managers away from the restaurant
+
+Managers can open the whole staff app from anywhere at another name, such as `https://gestao.seudominio.com.br`, with everything their role opens: menu, integrations, copies, updates and printers included (owner decision, 2026-12-25). It has a Cloudflare Tunnel of its own, so no router port is opened. Three locks protect it, and Primos checks all of them on every request: a code sent by e-mail through Cloudflare Access, a phone approved for one login, and a role with **Usar o Primos fora do restaurante**.
+
+1. In Cloudflare, open **Zero Trust**. The first time it asks for a team name, such as `restaurante`, and a plan. The free one allowed 50 people when this was written.
+2. In **Integrations → Identity providers**, add **One-time PIN**.
+3. In **Access controls → Applications**, add a **Self-hosted** application with the public hostname `gestao.seudominio.com.br`, the whole address and no path. Give it one policy, **Allow**, that includes only the e-mails of the people who may enter. A session of 24 hours asks for the code about once a day.
+4. Open the application again and copy its **Application Audience (AUD) Tag**.
+5. The token of **Telas na rede (HTTPS)** needs **Account → Cloudflare Tunnel → Edit**, as for the couriers.
+6. On the server PC, open **Gestão → Integrações → Gerência fora do restaurante**. Enter the address, the team as `restaurante.cloudflareaccess.com` and the AUD, and save. Without the last two the address stays closed.
+7. **Gerente** can already enter from outside. For other roles mark **Usar o Primos fora do restaurante** in **Gestão → Funções**.
+8. Open the address on the phone, enter the code and sign in. Approve the phone in **Gestão → Dispositivos**, then tap **Entrar** again.
+
+- **A lost phone:** revoke it in Dispositivos. To shut everyone out, clear the address. To shut one person out of Cloudflare too, remove the e-mail from the policy.
+- Everything the manager sees passes through Cloudflare, which can read it, copies and customer data included. Mention it in the privacy notice.
+- Whoever controls the owner's Cloudflare account can let any e-mail through the first lock. The password and the approval still stand. Use two-factor sign-in on that account.
+- When the visit allowed by Cloudflare ends, the screen asks to confirm the e-mail again. **Tentar novamente** opens Cloudflare's page.
+- Changing the address, the team, the AUD or the token from outside can end that manager's own access. Only the server PC opens it again.
+- Cloudflare limits the size of an upload and the time of an answer. A large copy may not import from outside, and a long restore can show an error although it goes on. Do those on the server PC.
+- It needs the restaurant's PC and internet on. Without them nothing opens from outside.
+- A dedicated screen cannot be set up through this address, and a print computer cannot use it.
 
 ### Online store
 

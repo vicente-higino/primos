@@ -18,6 +18,7 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 
 - [ ] HTTPS: enter the domain and the Cloudflare token in Gestão → Integrações. The certificate appears and a phone opens the address without a warning.
 - [ ] Couriers: enter the second name. On mobile data the courier screen opens, and any other account is refused.
+- [ ] Managers' address: with a real Cloudflare Access application, open it on a phone on mobile data. An e-mail outside the list gets no code, a phone not approved does not enter, and after the session ends **Tentar novamente** asks for a new code.
 - [ ] Copy outside the PC: choose the real folder and password. The Windows account `NT SERVICE\Primos` needs write access, and a network share must accept the PC's account. Check once on a USB drive and once on a synced or network folder, then unplug it and see the failure in Dados.
 - [ ] Restore rehearsal: on another PC, import the newest `.primos` file with its password and compare orders and customers. Do not enter the domain there.
 - [ ] Keep `release-key.pem` and the copy password outside the PC, and confirm both can be read.

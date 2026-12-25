@@ -148,7 +148,7 @@ export function createTunnel({ files, label, example, failed, target, door }: Tu
       if (zone) await removeOwn(token, zone.records, "CNAME", saved.host, contentOf(saved)).then(() => save({ ...saved, host: "" }), () => {})
     }
     if (!host || !on) return Object.assign(status, { phase: "off", problem: "" })
-    if (clash) { shut(); throw new NetworkError(clash) }
+    if (clash) { shut(); status.phase = "failed"; throw new NetworkError(clash) }
     // Without the door, the port may belong to another program. Nobody is sent there.
     if (over(mine)) return
     const port = await door.open().catch(error => { shut(); throw error })

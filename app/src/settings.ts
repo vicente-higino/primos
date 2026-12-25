@@ -24,6 +24,10 @@ export const settingFields = {
   NETWORK_ADAPTER: { label: "Endereço deste computador na rede", pattern: /^[^\p{Cc}]{1,150}$/u, invalid: "Escolha uma opção.", initial: "auto" },
   CLOUDFLARE_TOKEN: { label: "Token da Cloudflare", secret: true, pattern: /^[\w-]{30,200}$/, invalid: "Confira o token: só letras, números, _ e -." },
   COURIER_DOMAIN: { label: "Endereço dos motoboys", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como entregas.seudominio.com.br, sem https://.", inputMode: "url" },
+  MANAGER_DOMAIN: { label: "Endereço da gerência", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como gestao.seudominio.com.br, sem https://.", inputMode: "url" },
+  // Both come from Cloudflare Access. Neither is a secret: they say whose signature to accept.
+  MANAGER_TEAM: { label: "Equipe do Cloudflare Access", pattern: /^[a-z\d]([a-z\d-]{0,61}[a-z\d])?\.cloudflareaccess\.com$/, invalid: "Use o nome como restaurante.cloudflareaccess.com, sem https://.", inputMode: "url" },
+  MANAGER_AUDIENCE: { label: "Código AUD do aplicativo", pattern: /^[\da-f]{64}$/, invalid: "Copie o Application Audience (AUD) Tag: 64 letras e números." },
   STORE_LISTENER: { label: "Loja online neste computador", pattern: /^(on|off)$/, invalid: "Escolha uma opção.", initial: "off", choices: [["off", "Loja desligada"], ["on", "Loja ligada"]] },
   STORE_DOMAIN: { label: "Endereço da loja na internet", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como pedidos.seudominio.com.br, sem https://.", inputMode: "url" },
   RESEND_API_KEY: { label: "Chave da API", secret: true, pattern: /^re_[\w-]{8,200}$/, invalid: "A chave começa com re_." },
@@ -53,7 +57,7 @@ export const settingFields = {
 
 export type SettingName = keyof typeof settingFields
 /** These point the owner's domain, or the account that charges and refunds, at one computer, so a restore never takes them from a copy. */
-export const connectionSettings: readonly SettingName[] = ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "STORE_LISTENER", "STORE_DOMAIN",
+export const connectionSettings: readonly SettingName[] = ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE", "STORE_LISTENER", "STORE_DOMAIN",
   "MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET"]
 export const settingNames = Object.keys(settingFields) as SettingName[]
 export const settingField = (name: SettingName): Field => settingFields[name]
@@ -66,6 +70,7 @@ export const settingAreas = [
   { name: "Acesso às telas", services: [
     { id: "network", title: "Telas na rede (HTTPS)", installed: true, fields: ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN"], needs: ["NETWORK_DOMAIN", "CLOUDFLARE_TOKEN"] },
     { id: "couriers", title: "Motoboys fora do restaurante", installed: true, fields: ["COURIER_DOMAIN"], needs: ["COURIER_DOMAIN"] },
+    { id: "managers", title: "Gerência fora do restaurante", installed: true, fields: ["MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE"], needs: ["MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE"] },
   ] },
   { name: "Loja online", services: [
     { id: "store", title: "Endereço da loja online", fields: ["STORE_LISTENER", "STORE_DOMAIN"], needs: [] },
@@ -89,11 +94,14 @@ export const settingGroups: readonly (Service & { id: ServiceId })[] = settingAr
 /** unreadable: saved, but encrypted with another computer's key file, so it must be entered again. */
 export type SettingState = { state: "empty" | "saved" | "unreadable"; value?: string; updatedAt?: string }
 export type SettingsView = {
-  /** This browser runs on the server computer and may change values. */
+  /** May change values: the server computer, or a phone approved for the managers' address. */
   local: boolean
+  /** Opened through the managers' address, which some of these values can close. */
+  remote: boolean
   fields: Partial<Record<SettingName, SettingState>>
   network: NetworkStatus
   tunnel: TunnelStatus
+  managerTunnel: TunnelStatus
   storeTunnel: TunnelStatus
 }
 /** null removes the saved value. */
@@ -103,7 +111,7 @@ export type SettingChanges = Partial<Record<SettingName, string | null>>
 export function serviceState(id: ServiceId, view: SettingsView): { text: string; warn?: boolean } {
   const { fields, needs } = settingGroups.find(group => group.id === id)!, state = (name: SettingName) => view.fields[name]?.state ?? "empty"
   if (fields.some(name => state(name) === "unreadable")) return { text: "Informe novamente", warn: true }
-  const link = id === "network" ? view.network : id === "couriers" ? view.tunnel : id === "store" ? view.storeTunnel : undefined
+  const link = id === "network" ? view.network : id === "couriers" ? view.tunnel : id === "managers" ? view.managerTunnel : id === "store" ? view.storeTunnel : undefined
   if (link?.problem) return { text: "Com problema", warn: true }
   if (link?.phase === "working") return { text: "Conectando…" }
   if (link?.origin) return { text: "Funcionando" }

@@ -14,7 +14,7 @@ import { stationList } from "../stations.ts"
 import { ingredientCatalog, ingredientEntries, setIngredientAvailability, setIngredientHighlight, stockMenu } from "../stock.ts"
 import { kioskMenu } from "../terminals.ts"
 import { key, point, source, station, version } from "./common.ts"
-import { forbidden, InputError, loopbackHosts, operator, parse, peer, readBounded, readJson, type Api, type RequestContext } from "./context.ts"
+import { forbidden, InputError, operator, parse, readBounded, readJson, trusted, type Api, type RequestContext } from "./context.ts"
 
 const parts = z.array(z.object({
   ingredientId: z.int().positive().optional(), name: z.string(), unit: z.enum(units), amount: z.number(), station: station.optional(),
@@ -102,7 +102,7 @@ const shortcut = z.discriminatedUnion("action", [
 
 function menuEditor(c: RequestContext) {
   operator(c, "menu.edit", true)
-  if (!loopbackHosts.has(peer(c))) throw new InputError("Use o painel geral no computador do servidor.", 403)
+  if (!trusted(c)) throw new InputError("Use o painel geral no computador do servidor.", 403)
   return c.var.audit
 }
 
@@ -113,7 +113,7 @@ export function registerCatalog(app: Api) {
     if (!kiosk && !access?.["orders.view"] && !access?.["orders.create"]) forbidden()
     const menu = await stockMenu()
     if (kiosk) return c.json({ version: menu.version, stockVersion: menu.stockVersion, items: kioskMenu(menu.items), canEdit: false })
-    const canEdit = !device.terminal && !!access?.["menu.edit"] && loopbackHosts.has(peer(c))
+    const canEdit = !device.terminal && !!access?.["menu.edit"] && trusted(c)
     return c.json({ ...menu, canEdit, ...(canEdit ? { ingredients: await ingredientCatalog() } : {}) })
   })
   // Products and combinations for the first screen of Novo pedido.
@@ -130,7 +130,7 @@ export function registerCatalog(app: Api) {
   })
   app.post("/api/menu", async c => {
     const { deviceId } = operator(c, "menu.edit", true)
-    if (!loopbackHosts.has(peer(c)))
+    if (!trusted(c))
       return c.json({ error: "Use o painel geral no computador do servidor." }, 403)
     const body = parse(publication, await readJson(c), "Produto inválido.")
     const menu = await publish(body, deviceId)
@@ -181,7 +181,7 @@ export function registerCatalog(app: Api) {
       await setIngredientAvailability(body.id, body.available, audit)
     } else {
       operator(c, "menu.edit", true)
-      if (!loopbackHosts.has(peer(c))) return c.json({ error: "Use o painel geral no computador do servidor." }, 403)
+      if (!trusted(c)) return c.json({ error: "Use o painel geral no computador do servidor." }, 403)
       if (body.action === "edit") await editIngredient(body, audit)
       else if (body.action === "create") await createIngredient(body, audit)
       else if (body.action === "merge") await mergeIngredient(body, audit)

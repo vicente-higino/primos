@@ -6,7 +6,7 @@ Nothing here was done or paid for. No domain, tunnel, server or DNS record exist
 
 The store has its own listener in the Primos server, at `127.0.0.1:3080`. Only programs on that computer can reach it. A tunnel started by the restaurant's computer carries visitors to it, so no router port is opened.
 
-Never point a tunnel or proxy at the listeners of the staff app (`API_PORT`, 443 or 80), and never reuse the couriers' tunnel.
+Never point a tunnel or proxy at the listeners of the staff app (`API_PORT`, 443 or 80), and never reuse the couriers' or the managers' tunnel.
 
 ## On one computer, for testing
 

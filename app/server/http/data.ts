@@ -13,13 +13,12 @@ import { isEncrypted, outsideView, removeOutside, sendOutside, setOutside, unloc
 import { dailyFailed, exclusive, previewRestore, restoreBackup, type Workers } from "../restore.ts"
 import { importFrom, previewParts } from "../partial.ts"
 import { checkUpdates, startUpdate, updateView } from "../updates.ts"
-import { InputError, loopbackHosts, operator, parse, peer, readBounded, readJson, type Api, type RequestContext } from "./context.ts"
+import { InputError, operator, outside, parse, readBounded, readJson, trusted, type Api, type RequestContext } from "./context.ts"
 
-const isLocal = (c: RequestContext) => loopbackHosts.has(peer(c))
 // Whole-database files hold customer data and password hashes. The LAN may use plain HTTP.
 function localOperator(c: RequestContext) {
   const { actor, deviceId } = operator(c, "data.manage", true)
-  if (!isLocal(c)) throw new InputError("Use os dados no computador do servidor.", 403)
+  if (!trusted(c)) throw new InputError("Use os dados no computador do servidor.", 403)
   return { actor, deviceId }
 }
 const copyName = z.strictObject({ name: z.string().min(1).max(200) })
@@ -35,7 +34,7 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
   const audit = (by: { actor: string; deviceId: string }, action: string, target: string, detail = "") =>
     db.managementEvent.create({ data: { ...by, action, target, detail } })
   const view = async (c: RequestContext): Promise<BackupsView> =>
-    ({ local: isLocal(c), copies: listBackups(), daily: !demo, dailyFailed: dailyFailed(), outside: await outsideView() })
+    ({ local: trusted(c), remote: !!outside(c), copies: listBackups(), daily: !demo, dailyFailed: dailyFailed(), outside: await outsideView() })
 
   app.get("/api/data", async c => {
     operator(c, "data.manage", true)
@@ -43,7 +42,7 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
   })
   app.get("/api/data/update", async c => {
     operator(c, "data.manage", true)
-    return c.json(updateView(isLocal(c)))
+    return c.json(updateView(trusted(c)))
   })
   app.post("/api/data/update/check", async c => {
     localOperator(c)

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 import { Prisma } from "../generated/prisma/client.ts"
 import type { ManagerData } from "../src/manager.ts"
 import { catalog, isCourierRole, isPermission, permissionList, resolvePermissions, type Access, type Permission } from "../src/permissions.ts"
-import { encode } from "./access.ts"
+import { encode, mayEnter } from "./access.ts"
 import { db } from "./db.ts"
 import type { Station } from "../src/domain.ts"
 import { screenStations, type ScreenStations } from "../src/stations.ts"
@@ -58,6 +58,10 @@ export async function managerData(operator: Operator, access: Access, blind = fa
     access["audit.view"] ? db.managementEvent.findMany({ orderBy: { id: "desc" }, take: 50,
       select: { id: true, actor: true, action: true, target: true, detail: true, createdAt: true } }) : null,
   ])
+  // From the role as it is now, so whoever approves a phone reads what it will really open.
+  const asking = devices?.flatMap(({ outsideLogin }) => outsideLogin ?? []) ?? []
+  const remote = new Set(asking.length ? (await db.staff.findMany({ where: { login: { in: asking } }, select: { login: true, role: { select: { permissions: true, system: true } } } }))
+    .filter(({ role }) => mayEnter("manager", resolvePermissions(role.permissions, role.system))).map(({ login }) => login) : [])
   return {
     report, blind,
     accounts: accounts?.map(({ approvalPinHash, pinLockedUntil, courier, ...account }) => ({
@@ -67,7 +71,7 @@ export async function managerData(operator: Operator, access: Access, blind = fa
       ...role, system, archived: !!archivedAt, accounts: _count.staff, permissions: resolvePermissions(permissions, system),
     })) ?? null,
     devices: devices?.map(({ logins, createdAt, outside, ...device }) => ({
-      ...device, outside: outside === "pending" || outside === "approved" ? outside : null, current: device.id === operator.deviceId, createdAt: createdAt.toISOString(),
+      ...device, manager: remote.has(device.outsideLogin ?? ""), outside: outside === "pending" || outside === "approved" ? outside : null, current: device.id === operator.deviceId, createdAt: createdAt.toISOString(),
       logins: logins.map(({ id, login, hash, expiresAt }) => ({
         id, login, current: hash === operator.hash, expiresAt: expiresAt.toISOString(),
       })),

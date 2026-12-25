@@ -41,7 +41,7 @@ const seen = (at: string | null) => at ? "Última comunicação em " + when(at) 
 function Devices({ devices, open }: { devices: NonNullable<HealthView["devices"]>; open: () => void }) {
   const { screenName } = useStations()
   const kind = (device: DeviceHealth) => device.station ? "KDS · " + screenName(device)
-    : device.terminal ? terminalLabels[device.terminal] : device.outsideLogin ? "Motoboy · " + device.outsideLogin : "Painel geral"
+    : device.terminal ? terminalLabels[device.terminal] : device.outsideLogin ? "Fora do restaurante · " + device.outsideLogin : "Painel geral"
   const row = (device: DeviceHealth) => <Row key={device.id} title={device.name}
     detail={<>{kind(device)}{device.signedOut && " · Sem login"}<br />{seen(device.lastSeenAt)}</>}
     state={connections[device.state][0]} tone={connections[device.state][1]} />

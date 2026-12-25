@@ -104,6 +104,8 @@ function Group({ group, view, online, seeking, update }: {
       })}
       {group.id === "network" && <span>Ao salvar, você aceita os <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">termos do Let’s Encrypt</a>, que emite o certificado.</span>}
       {group.id === "couriers" && <span>Nomes, telefones, endereços e valores das entregas passam pela Cloudflare. Usa o token salvo em Telas na rede (HTTPS), com a permissão Conta → Cloudflare Tunnel → Editar.</span>}
+      {group.id === "managers" && <span>Só abre depois do código por e-mail do Cloudflare Access e em telefones aprovados em <b>Dispositivos</b>. O que a pessoa vê passa pela Cloudflare. Usa o token salvo em Telas na rede (HTTPS), com a permissão Conta → Cloudflare Tunnel → Editar. O passo a passo está na ajuda desta tela.</span>}
+      {view.remote && (group.id === "managers" || group.id === "network") && <Notice severity="warning">Você está usando o endereço da gerência. Uma mudança errada aqui fecha o seu acesso, e só o computador do servidor o abre de novo.</Notice>}
       {group.id === "mercado-pago" && <><span>O Mercado Pago recebe o valor, o código do pedido e o e-mail do restaurante. Nenhum dado do cliente. O cartão é digitado só na página dele, nunca no Primos.</span>
         {view.fields.STORE_DOMAIN?.value && <span className="[overflow-wrap:anywhere]">Endereço para os avisos, evento Order: <b>https://{view.fields.STORE_DOMAIN.value}/api/store/notices/mercado-pago</b></span>}</>}
       {group.id === "email" && <span>O e-mail do cliente e o código passam pela Resend.</span>}
@@ -132,6 +134,10 @@ function Group({ group, view, online, seeking, update }: {
       return ""
     })} />}
     {group.id === "couriers" && <TunnelState open="Abra no telefone do motoboy" tunnel={view.tunnel} local={view.local} retry={() => void run(async () => {
+      update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
+      return ""
+    })} />}
+    {group.id === "managers" && <TunnelState open="Abra no telefone do gerente" tunnel={view.managerTunnel} local={view.local} retry={() => void run(async () => {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
     })} />}
@@ -224,11 +230,11 @@ export default function SettingsPanel({ service, open, online, refresh }: { serv
     return () => controller.abort()
   }, [listing, refresh])
   // The certificate takes about a minute. Follow it without another tap.
-  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working" || view?.storeTunnel.phase === "working")
+  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working" || view?.managerTunnel.phase === "working" || view?.storeTunnel.phase === "working")
   useEffect(() => {
     if (!working) return
     const timer = window.setInterval(() => {
-      void request<SettingsView>(endpoint).then(({ network, tunnel, storeTunnel }) => setView(current => current && { ...current, network, tunnel, storeTunnel })).catch(() => {})
+      void request<SettingsView>(endpoint).then(({ network, tunnel, managerTunnel, storeTunnel }) => setView(current => current && { ...current, network, tunnel, managerTunnel, storeTunnel })).catch(() => {})
     }, 3000)
     return () => window.clearInterval(timer)
   }, [working])

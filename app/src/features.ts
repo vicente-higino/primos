@@ -42,9 +42,9 @@ const viewWords: Partial<Record<View, string>> = {
 const pageWords: Record<ManagementPage, string> = {
   Hoje: "resumo do dia painel", Vendas: "relatório faturamento produtos mais vendidos pico horário", Turnos: "caixa fechamento histórico sangria", Tempos: "atraso prazo preparo demora",
   "Loja online": "site delivery", "Formas de pagamento": "pix cartão crédito débito dinheiro vale taxa maquininha conta cortesia", Repasses: "cartão depósito operadora conciliar",
-  Fiado: "dívida conta cliente limite", Equipe: "funcionário usuário senha login conta pin", Funções: "permissão cargo acesso", Dispositivos: "tela tablet celular computador revogar kds totem terminal",
+  Fiado: "dívida conta cliente limite", Equipe: "funcionário usuário senha login conta pin", Funções: "permissão cargo acesso", Dispositivos: "aprovar telefone fora remoto tela tablet celular computador revogar kds totem terminal",
   Registro: "auditoria histórico alterações", Estações: "cozinha forno chapa kds", Impressoras: "imprimir via cupom térmica usb",
-  Integrações: "chave api google mapa cloudflare domínio rede https e-mail resend whatsapp openai endereço internet", Dados: "backup cópia restaurar importar exportar planilha", "Saúde do sistema": "atualização versão erro aviso problema",
+  Integrações: "remoto fora casa chave api google mapa cloudflare domínio rede https e-mail resend whatsapp openai endereço internet", Dados: "backup cópia restaurar importar exportar planilha", "Saúde do sistema": "atualização versão erro aviso problema",
 }
 const storeWords: Partial<Record<StoreTab, string>> = {
   status: "abrir fechar publicar pausar", identity: "nome logo cor telefone", content: "banner aviso texto perguntas", photos: "imagem", products: "cardápio destaque descrição",

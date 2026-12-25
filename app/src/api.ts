@@ -194,6 +194,13 @@ export type QueueSnapshot = {
   /** When this browser received it. */
   seenAt?: number
 }
+/**
+ * On the managers' address, Cloudflare answers with its own sign-in page once the visit it allowed is over. A request
+ * cannot follow it, so it looks like a lost connection. Nothing else redirects this page.
+ */
+export const visitOver = () => fetch("/", { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10_000) })
+  .then(response => response.type === "opaqueredirect" || response.status === 403, () => false)
+
 export function watchOrders(
   onSnapshot: (snapshot: QueueSnapshot) => void,
   onOffline: () => void,

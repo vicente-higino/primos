@@ -60,7 +60,7 @@ function PartsChoice({ preview, chosen, toggle, disabled }: { preview: PartsPrev
 
 const scopes = [["all", "Tudo"], ["parts", "Escolher partes"]] as const
 
-function RestoreDialog({ copy, preview, close, imported }: { copy: BackupCopy; preview: RestorePreview; close: () => void; imported: (view: BackupsView, parts: ImportPart[]) => void }) {
+function RestoreDialog({ copy, preview, remote, close, imported }: { remote: boolean; copy: BackupCopy; preview: RestorePreview; close: () => void; imported: (view: BackupsView, parts: ImportPart[]) => void }) {
   const { busy, run, notice } = useAction()
   const [scope, setScope] = useState<typeof scopes[number][0]>("all")
   const [parts, setParts] = useState<PartsPreview>()
@@ -88,6 +88,7 @@ function RestoreDialog({ copy, preview, close, imported }: { copy: BackupCopy; p
         <div><b>Contas na cópia</b><div>{preview.copy.logins.join(", ") || "Nenhuma"}</div></div>
         <div><b>Mantidos deste computador</b><div>Telas registradas, endereços na rede e token da Cloudflare</div></div>
         <Notice severity="warning">Todos os dados atuais serão substituídos. Contas e senhas voltam às da cópia e todos precisam entrar de novo.</Notice>
+        {remote && <Notice severity="warning">Você está fora do restaurante. Confira se a sua conta está na cópia: sem ela, só o computador do servidor abre o Primos de novo.</Notice>}
       </>}
       {scope === "parts" && parts && <PartsChoice preview={parts} chosen={chosen} disabled={busy}
         toggle={part => setChosen(list => list.includes(part) ? list.filter(other => other !== part) : [...list, part])} />}
@@ -252,7 +253,7 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
       {!all && view.copies.length > shown && <Button type="button" onClick={() => setAll(true)}>Mostrar todas ({view.copies.length})</Button>}
     </div>
     {protectedFile && <PasswordDialog file={protectedFile} open={password => send(protectedFile, password)} close={() => setProtectedFile(undefined)} />}
-    {restoring && <RestoreDialog {...restoring} close={() => setRestoring(undefined)} imported={(next, parts) => {
+    {restoring && <RestoreDialog {...restoring} remote={view.remote} close={() => setRestoring(undefined)} imported={(next, parts) => {
       setRestoring(undefined)
       update(next)
       void run(async () => "Importado: " + partNames.filter(part => parts.includes(part)).map(part => importParts[part].label).join(", ") + ".")

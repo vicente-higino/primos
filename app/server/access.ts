@@ -47,8 +47,11 @@ export async function checkAccount(login: string, secret: string) {
   return user?.enabled && matches ? { login: user.login, permissions: resolvePermissions(user.role.permissions, user.role.system) } : null
 }
 
-/** From outside the restaurant only accounts that can do nothing but their own deliveries may enter. */
+/** Through the couriers' address only accounts that can do nothing but their own deliveries may enter. */
 export const courierOnly = (permissions: readonly string[]) => permissions.length === 1 && permissions[0] === "delivery.own"
+
+/** Whether an account may use an internet door. Read again on every request. */
+export const mayEnter = (door: "courier" | "manager", permissions: readonly string[]) => door === "manager" ? permissions.includes("remote.access") : courierOnly(permissions)
 
 /** Registers a phone outside the restaurant, or asks again for another login. A manager approves it in Gestão → Dispositivos. */
 export async function requestOutside(existingId: string | null, login: string) {

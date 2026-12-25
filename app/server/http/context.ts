@@ -19,10 +19,12 @@ export type Env = {
 export type Api = Hono<Env>
 export type RequestContext = Context<Env>
 export const loopbackHosts = new Set(["127.0.0.1", "::1", "localhost"])
-/** Connections that came through the courier tunnel. They reach this process from its own computer but are strangers. */
-const tunneled = new WeakSet<object>()
-export const markOutside = (socket: object) => { tunneled.add(socket) }
-export const outside = (c: RequestContext) => !!c.env?.incoming && tunneled.has(c.env.incoming.socket)
+/** The internet doors: couriers see their own deliveries, managers what their role opens. */
+export type Door = "courier" | "manager"
+/** Connections that came through a tunnel. They reach this process from its own computer but are strangers. */
+const tunneled = new WeakMap<object, Door>()
+export const markOutside = (socket: object, door: Door) => { tunneled.set(socket, door) }
+export const outside = (c: RequestContext) => c.env?.incoming && tunneled.get(c.env.incoming.socket)
 
 export function peer(c: RequestContext) {
   const socket = c.env?.incoming?.socket
@@ -32,6 +34,13 @@ export function peer(c: RequestContext) {
   if (socket?.remoteAddress && socket.remoteAddress === socket.localAddress) return "127.0.0.1"
   return socket?.remoteAddress ?? "unknown"
 }
+
+/**
+ * What the restaurant network may not do, since it can use plain HTTP and any screen on it may be open to everyone: the
+ * server computer itself, and phones approved for the managers' address (owner request, 2026-12-25). Only for routes after
+ * the login check, which is what refuses other phones.
+ */
+export const trusted = (c: RequestContext) => loopbackHosts.has(peer(c)) || outside(c) === "manager"
 
 export class InputError extends Error {
   status: 400 | 403 | 409

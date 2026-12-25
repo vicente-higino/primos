@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
-import { ApiError, request, clearDeviceToken, currentSession, getServerHealth, watchOrders, type QueueSnapshot } from "./api"
+import { ApiError, request, clearDeviceToken, currentSession, getServerHealth, visitOver, watchOrders, type QueueSnapshot } from "./api"
 import { initialPlan } from "./areas"
 import { LiveContext } from "./live"
 import { keepShell, savedView, saveView } from "./savedView"
@@ -26,7 +26,9 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
     clearDeviceToken()
     revoked()
   })
-  const retry = useCallback(() => setAttempt(current => current + 1), [])
+  const [visitEnded, setVisitEnded] = useState(false)
+  // Only opening the page again leads to Cloudflare's sign-in.
+  const retry = useCallback(() => visitEnded ? location.reload() : setAttempt(current => current + 1), [visitEnded])
 
   // Read again after every reconnect: the server may have come back updated.
   const online = connection === "online"
@@ -47,6 +49,7 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
     // Couriers only: open from what the phone keeps when the server does not answer. A real snapshot always replaces it.
     const openSaved = () => setSnapshot(current => current ?? savedView(currentSession()))
     const patience = window.setTimeout(openSaved, 4000)
+    let closed = false
     const unsubscribe = watchOrders(
       received => {
         const latest = { ...received, seenAt: Date.now() }
@@ -54,17 +57,20 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
         setSnapshot(latest)
         if (latest.device) { saveView(latest, currentSession()); keepShell() }
         setConnection("online")
+        setVisitEnded(false)
         setError("")
       },
       () => {
         setConnection("offline")
         setError("Conexão interrompida. Tentando reconectar ao servidor local…")
+        // Never reloads by itself: something typed could be lost.
+        void visitOver().then(over => { if (over && !closed) { setVisitEnded(true); setError("Confirme seu e-mail de novo para continuar fora do restaurante.") } })
         openSaved()
       },
       () => setLocked(true),
       unauthorized,
     )
-    return () => { window.clearTimeout(patience); unsubscribe() }
+    return () => { closed = true; window.clearTimeout(patience); unsubscribe() }
   }, [attempt])
 
   useEffect(() => {

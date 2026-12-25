@@ -9,7 +9,7 @@ import { networkStatus } from "../network.ts"
 import { slipAddress } from "../store/slips.ts"
 import { lanAddresses, printAgents } from "./printAgents.ts"
 import { cursor, key, station, version } from "./common.ts"
-import { InputError, loopbackHosts, peer, operator, parse, readJson, type Api } from "./context.ts"
+import { InputError, operator, parse, readJson, trusted, type Api } from "./context.ts"
 
 const settings = z.strictObject({
   name: z.string().trim().min(1).max(48), enabled: z.boolean(), width: z.union([z.literal(58), z.literal(80)]),
@@ -43,12 +43,12 @@ const localOnly = () => new InputError("Configure novos destinos no computador d
 export function registerPrinters(app: Api) {
   app.get("/api/printers/windows", async c => {
     operator(c, "printers.manage", true)
-    if (!loopbackHosts.has(peer(c))) throw localOnly()
+    if (!trusted(c)) throw localOnly()
     return c.json({ queues: await queues() })
   })
   app.post("/api/printers/check", async c => {
     operator(c, "printers.manage", true)
-    if (!loopbackHosts.has(peer(c))) throw localOnly()
+    if (!trusted(c)) throw localOnly()
     const { ip } = parse(z.strictObject({ ip: z.string().max(15).refine(privateIPv4) }), await readJson(c))
     if (process.env.PRIMOS_TEST === "1") throw new InputError("Conexões físicas desativadas no ambiente de teste.", 403)
     const result = await sendTcp(ip, Buffer.alloc(0))
@@ -71,7 +71,7 @@ export function registerPrinters(app: Api) {
       db.printJob.count({ where: { status: { in: pendingStates } } }),
       db.printJob.count({ where: { status: { in: problems } } }),
     ])
-    return c.json({ agents, addresses: lanAddresses(), origin: networkStatus().origin, printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, localSetup: loopbackHosts.has(peer(c)) })
+    return c.json({ agents, addresses: lanAddresses(), origin: networkStatus().origin, printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, localSetup: trusted(c) })
   })
   app.get("/api/printers/jobs/:id", async c => {
     operator(c, "printers.manage", true)
@@ -83,7 +83,7 @@ export function registerPrinters(app: Api) {
   app.post("/api/printers", async c => {
     const { actor, deviceId } = operator(c, "printers.manage", true)
     const body = parse(command, await readJson(c), "Confira os dados da impressora e o destino disponível.")
-    const local = loopbackHosts.has(peer(c))
+    const local = trusted(c)
     // Keep PowerShell outside the transaction. An existing offline queue can still be paused.
     if (local && body.action === "save" && body.settings.target.startsWith("windows:")) {
       const target = body.settings.target

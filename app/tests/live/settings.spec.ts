@@ -174,7 +174,7 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
       fields.CLOUDFLARE_TOKEN = { state: "saved", updatedAt: new Date().toISOString() }
       network.phase = "working"
     }
-    return route.fulfill({ json: { local: true, fields, network, tunnel, storeTunnel: tunnel } })
+    return route.fulfill({ json: { local: true, fields, network, remote: false, tunnel, managerTunnel: tunnel, storeTunnel: tunnel } })
   })
   // Windows is slow to list the addresses. The page must not wait for it.
   let answer = () => {}
@@ -182,7 +182,7 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
   await page.route("**/api/settings/network", async route => { await asked; await route.fulfill({ json: { ways: [{ name: "Ethernet", address: "192.168.0.10" }, { name: "sing-box", address: "172.19.0.1" }] } }) })
   await page.route("**/api/settings/network/retry", route => {
     Object.assign(network, { phase: "ready", origin: "https://caixa.exemplo.com.br", expiresAt: "2027-03-20T12:00:00Z", problem: "" })
-    return route.fulfill({ json: { local: true, fields, network, tunnel, storeTunnel: tunnel } })
+    return route.fulfill({ json: { local: true, fields, network, remote: false, tunnel, managerTunnel: tunnel, storeTunnel: tunnel } })
   })
   const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
   await openView(page, "Gestão", tap)
@@ -239,4 +239,49 @@ test("the store's internet address says where it stands", async ({ page, hasTouc
   await page.reload(); await expect(group.getByRole("alert")).toContainText("Cloudflare Tunnel → Editar")
   expect((await group.getByRole("button", { name: "Tentar de novo" }).boundingBox())!.height).toBeGreaterThanOrEqual(48)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test("managers' address: what it needs, a warning from outside and a visit that ended", async ({ page, hasTouch }, info) => {
+  await signIn(page)
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const off = { phase: "off", origin: null, problem: "" }, saved = (value?: string) => ({ state: "saved", value, updatedAt: new Date().toISOString() })
+  const fields: Record<string, object> = { MANAGER_DOMAIN: saved("gestao.exemplo.com.br"), MANAGER_TEAM: saved("exemplo.cloudflareaccess.com"), MANAGER_AUDIENCE: { state: "empty" } }
+  let managerTunnel: object = { phase: "failed", origin: null, problem: "Informe a equipe e o código AUD do Cloudflare Access. Sem eles o endereço fica fechado." }
+  let sent: Record<string, string> = {}
+  await page.route("**/api/settings", async route => {
+    if (route.request().method() === "POST") {
+      sent = route.request().postDataJSON().values
+      fields.MANAGER_AUDIENCE = saved(sent.MANAGER_AUDIENCE)
+      managerTunnel = { phase: "ready", origin: "https://gestao.exemplo.com.br", problem: "" }
+    }
+    return route.fulfill({ json: { local: true, remote: true, fields, network: { ...off, lan: null, ways: [], expiresAt: null }, tunnel: off, managerTunnel, storeTunnel: off } })
+  })
+  await openView(page, "Gestão", tap); await openSection(page, "Integrações", tap)
+  await expect(service(page, "Gerência fora do restaurante")).toContainText("Com problema")
+  await tap(service(page, "Gerência fora do restaurante"))
+  const group = page.getByRole("region", { name: "Gerência fora do restaurante" })
+  await expect(group.getByText(/fecha o seu acesso/)).toBeVisible()
+  await expect(group.getByText(/Sem eles o endereço fica fechado/)).toBeVisible()
+  await group.getByLabel("Código AUD do aplicativo").fill("curto")
+  await tap(group.getByRole("button", { name: "Salvar" }))
+  await expect(group.getByText(/64 letras e números/)).toBeVisible()
+  await group.getByLabel("Código AUD do aplicativo").fill("ab".repeat(32))
+  await tap(group.getByRole("button", { name: "Salvar" }))
+  await expect(group.getByText("https://gestao.exemplo.com.br")).toBeVisible()
+  expect(sent).toEqual({ MANAGER_AUDIENCE: "ab".repeat(32) })
+  await group.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("managers-ready.png"), fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  // Cloudflare answers every request with its sign-in page, which a request cannot follow.
+  await page.addInitScript(() => sessionStorage.setItem("reopened", "1"))
+  await page.route("**/api/**", route => route.abort())
+  await page.evaluate(() => {
+    const real = window.fetch
+    window.fetch = (input, init) => init?.redirect === "manual" ? Promise.resolve({ type: "opaqueredirect", status: 0 } as Response) : real(input, init)
+    window.dispatchEvent(new Event("offline"))
+  })
+  await openView(page, "Pedidos", tap)
+  await expect(page.getByText(/Confirme seu e-mail de novo/)).toBeVisible({ timeout: 20_000 })
+  await page.screenshot({ path: info.outputPath("managers-visit-ended.png") })
+  await tap(page.getByRole("button", { name: "Tentar novamente" }))
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("reopened")).catch(() => null)).toBe("1")
 })

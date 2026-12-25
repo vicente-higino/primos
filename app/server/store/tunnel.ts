@@ -9,8 +9,8 @@ import { doorPort, storeDoor, syncStoreDoor } from "./door.ts"
  */
 const tunnel = createTunnel({ files: "store-tunnel", label: "Store tunnel", example: "pedidos", failed: "Não foi possível colocar a loja na internet.",
   target: async () => {
-    const { STORE_DOMAIN: host, STORE_LISTENER: on, NETWORK_DOMAIN: screens, COURIER_DOMAIN: couriers, CLOUDFLARE_TOKEN: token } = await settingValues()
-    return { host, on: on === "on", token, clash: host && host === screens ? "Use um nome diferente do endereço das telas." : host && host === couriers ? "Use um nome diferente do endereço dos motoboys." : undefined }
+    const { STORE_DOMAIN: host, STORE_LISTENER: on, NETWORK_DOMAIN: screens, COURIER_DOMAIN: couriers, MANAGER_DOMAIN: managers, CLOUDFLARE_TOKEN: token } = await settingValues()
+    return { host, on: on === "on", token, clash: host && host === screens ? "Use um nome diferente do endereço das telas." : host && host === couriers ? "Use um nome diferente do endereço dos motoboys." : host && host === managers ? "Use um nome diferente do endereço da gerência." : undefined }
   },
   door: {
     async open() {

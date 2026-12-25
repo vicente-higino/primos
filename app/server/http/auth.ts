@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto"
 import { canSignIn, terminals } from "../../src/terminals.ts"
 import { permissions } from "../../src/staff.ts"
-import { changePassword, checkAccount, courierOnly, employee, renewSession, requestOutside, signIn, signOut } from "../access.ts"
+import { changePassword, checkAccount, employee, mayEnter, renewSession, requestOutside, signIn, signOut } from "../access.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { screenStations } from "../../src/stations.ts"
@@ -10,7 +10,7 @@ import { touch } from "../presence.ts"
 import { terminalAllows } from "../terminals.ts"
 import { createFirstManager, needsManager } from "../manager.ts"
 import { dedicatedInput, loginInput, passwordInput, setupInput } from "./access.ts"
-import { forbidden, InputError, operator, outside, parse, peer, readJson, type Api, type RequestContext } from "./context.ts"
+import { forbidden, InputError, operator, outside, parse, peer, readJson, type Api, type Door, type RequestContext } from "./context.ts"
 
 function hashToken(token: string): Buffer {
   return createHash("sha256").update(token).digest()
@@ -58,7 +58,8 @@ export function registerAccess(app: Api) {
   // device credential or a dedicated terminal to a new general screen.
   async function login(c: RequestContext, device?: RequestContext["var"]["device"]) {
     if (device?.station || device?.terminal === "Kiosk") forbidden()
-    if (outside(c)) return outsideLogin(c, device)
+    const door = outside(c)
+    if (door) return outsideLogin(c, door, device)
     const bucket = device ? "staff:" + device.id : "enroll:" + peer(c)
     // Read first: nothing may wait between the check and the count, or attempts sent at once all pass.
     const credentials = parse(loginInput, await readJson(c), "Confira o usuário e a senha.")
@@ -70,16 +71,16 @@ export function registerAccess(app: Api) {
     ordersChanged()
     return c.json(session)
   }
-  // The internet door. One answer for every refusal, so it never tells which accounts exist or what they can do.
-  async function outsideLogin(c: RequestContext, device?: RequestContext["var"]["device"]) {
+  // The internet doors. One answer for every refusal, so it never tells which accounts exist or what they can do.
+  async function outsideLogin(c: RequestContext, door: Door, device?: RequestContext["var"]["device"]) {
     const credentials = parse(loginInput, await readJson(c), "Confira o usuário e a senha.")
-    // Guessing from elsewhere must not lock a courier out of the phone already approved for them.
+    // Guessing from elsewhere must not lock someone out of the phone already approved for them.
     const known = device?.outside === "approved" && device.outsideLogin === credentials.login
     const buckets = [known ? "outside-device:" + device.id : peer(c), ...(known ? [] : ["outside-login:" + credentials.login])]
     if (buckets.some(rateLimit) || entries.rateLimit(credentials.login)) return c.json({ error: "Aguarde 10 minutos antes de tentar novamente." }, 429)
     buckets.forEach(recordFailure)
     const account = await checkAccount(credentials.login, credentials.secret)
-    if (!account || !courierOnly(account.permissions)) return c.json({ error: "Usuário ou senha inválidos." }, 403)
+    if (!account || !mayEnter(door, account.permissions)) return c.json({ error: "Usuário ou senha inválidos." }, 403)
     buckets.forEach(clear)
     entries.recordFailure(account.login)
     if (device?.outside === "approved" && device.outsideLogin === account.login) {
@@ -125,8 +126,9 @@ export function registerAccess(app: Api) {
     if (needsStaff && (!staff || !canSignIn(terminal, staff)))
       return c.json({ error: "Entre com sua conta de funcionário." }, 428)
     // Read on every request, so a changed role or a withdrawn approval applies at once.
-    if (outside(c) && !(staff && courierOnly(staff.permissions) && c.var.device.outside === "approved" && c.var.device.outsideLogin === staff.login))
-      return c.json({ error: "Entre com sua conta de motoboy." }, 428)
+    const door = outside(c)
+    if (door && !(staff && mayEnter(door, staff.permissions) && c.var.device.outside === "approved" && c.var.device.outsideLogin === staff.login))
+      return c.json({ error: door === "manager" ? "Entre com uma conta liberada para uso fora do restaurante." : "Entre com sua conta de motoboy." }, 428)
     const { method, path } = c.req
     if (terminal && !terminalAllows(terminal, method, path)) forbidden()
     // KDS screens may also mark ingredients Esgotado; the route refuses edits without a staff login. A batch needs a cook's PIN.

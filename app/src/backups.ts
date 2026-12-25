@@ -1,12 +1,14 @@
 export type BackupKind = "automatic" | "manual" | "update" | "safety" | "imported"
 export type BackupCopy = { name: string; kind: BackupKind; createdAt: string; size: number }
 export type BackupsView = {
-  /** Copies, exports and imports carry customer data, so they run only on the server computer. */
+  /** Copies, exports and imports carry customer data, so they run only on the server computer or through the managers' address. */
   local: boolean
   copies: BackupCopy[]
   /** Demo databases have no daily copy. */
   daily: boolean
   dailyFailed: boolean
+  /** Opened through the managers' address. */
+  remote: boolean
   outside: OutsideView | null
 }
 /** Encrypted copies in a folder outside this computer. */

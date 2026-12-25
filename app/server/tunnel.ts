@@ -29,7 +29,7 @@ export async function openDoor() {
     else if (["GET", "HEAD"].includes(request.method ?? "") && !path.startsWith("/api/")) pageFromMain(request, response)
     else answer(404, { error: "Não encontrado." })
   })
-  server.on("connection", markOutside)
+  server.on("connection", socket => markOutside(socket, "courier"))
   await new Promise<void>((ready, fail) => server.once("error", fail).listen(0, "127.0.0.1", ready))
   door = server
   return (server.address() as AddressInfo).port
@@ -42,8 +42,8 @@ function closeDoor() {
 
 const tunnel = createTunnel({ files: "tunnel", label: "Tunnel", example: "entregas", failed: "Não foi possível preparar o acesso dos motoboys.",
   target: async () => {
-    const { COURIER_DOMAIN: host, NETWORK_DOMAIN: screens, STORE_DOMAIN: store, CLOUDFLARE_TOKEN: token } = await settingValues()
-    return { host, on: true, token, clash: host && host === screens ? "Use um nome diferente do endereço das telas." : host && host === store ? "Use um nome diferente do endereço da loja." : undefined }
+    const { COURIER_DOMAIN: host, NETWORK_DOMAIN: screens, STORE_DOMAIN: store, MANAGER_DOMAIN: managers, CLOUDFLARE_TOKEN: token } = await settingValues()
+    return { host, on: true, token, clash: host && host === screens ? "Use um nome diferente do endereço das telas." : host && host === store ? "Use um nome diferente do endereço da loja." : host && host === managers ? "Use um nome diferente do endereço da gerência." : undefined }
   },
   door: { open: openDoor, port: () => door ? (door.address() as AddressInfo).port : undefined, close: closeDoor } })
 export const { start: startTunnel, sync: syncTunnel, watch, status: tunnelStatus } = tunnel

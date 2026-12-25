@@ -4,7 +4,7 @@ import { serviceState, settingFields, settingGroups, type SettingsView } from ".
 
 const off = { phase: "off", origin: null, problem: "" } as const
 const view = (fields: SettingsView["fields"] = {}, more: Partial<SettingsView> = {}): SettingsView =>
-  ({ local: true, fields, network: { ...off, lan: null, ways: [], expiresAt: null }, tunnel: off, storeTunnel: off, ...more })
+  ({ local: true, fields, network: { ...off, lan: null, ways: [], expiresAt: null }, remote: false, tunnel: off, managerTunnel: off, storeTunnel: off, ...more })
 const saved = { state: "saved" } as const
 
 test("every setting is on exactly one page", () => {

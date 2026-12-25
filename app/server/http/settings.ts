@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { settingField, settingNames, type SettingsView } from "../../src/settings.ts"
 import { ordersChanged } from "../live.ts"
+import { managerTunnelStatus, syncManagerTunnel } from "../managerTunnel.ts"
 import { syncTunnel, tunnelStatus } from "../tunnel.ts"
 import { syncProvider } from "../store/charges.ts"
 import { syncStoreDoor } from "../store/door.ts"
@@ -12,23 +13,22 @@ import { removeReview, reviewPage, usageReport } from "../messaging/ai/review.ts
 import { key } from "./common.ts"
 import { inboxAccess } from "./messaging.ts"
 import { checkConnection } from "./actionConnect.ts"
-import { InputError, loopbackHosts, operator, parse, peer, readJson, type Api, type RequestContext } from "./context.ts"
+import { InputError, operator, outside, parse, readJson, trusted, type Api, type RequestContext } from "./context.ts"
 
 const changes = z.strictObject({
   values: z.partialRecord(z.enum(settingNames), z.string().trim().max(512).nullable())
     .refine(values => Object.keys(values).length > 0),
 })
 
-const isLocal = (c: RequestContext) => loopbackHosts.has(peer(c))
 // Credentials must not cross the LAN, which may use plain HTTP.
 function localOperator(c: RequestContext) {
   const { actor, deviceId } = operator(c, "settings.manage", true)
-  if (!isLocal(c)) throw new InputError("Altere as integrações no computador do servidor.", 403)
+  if (!trusted(c)) throw new InputError("Altere as integrações no computador do servidor.", 403)
   return { actor, deviceId }
 }
 
 export function registerSettings(app: Api, demo: boolean) {
-  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: isLocal(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), storeTunnel: storeTunnelStatus() })
+  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: trusted(c), remote: !!outside(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), managerTunnel: managerTunnelStatus(), storeTunnel: storeTunnelStatus() })
   app.get("/api/settings", async c => {
     operator(c, "settings.manage", true)
     return c.json(await view(c))
@@ -51,7 +51,7 @@ export function registerSettings(app: Api, demo: boolean) {
         throw new InputError(settingField(name).label + ": " + settingField(name).invalid)
     }
     // One name leads to one place. A second use would take the DNS record of the first.
-    const names = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "STORE_DOMAIN"] as const, now = await settingValues()
+    const names = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN"] as const, now = await settingValues()
     const used = names.map(name => values[name] === undefined ? now[name] : values[name]).filter(Boolean)
     if (names.some(name => values[name]) && new Set(used).size < used.length) throw new InputError("Este nome já é usado por outro endereço do Primos. Escolha outro.")
     // The store's map key is sent to every visitor. The one of the address search must never be.
@@ -64,6 +64,7 @@ export function registerSettings(app: Api, demo: boolean) {
     await saveSettings(values, by)
     if ("NETWORK_DOMAIN" in values || "NETWORK_ADAPTER" in values || "CLOUDFLARE_TOKEN" in values) void syncNetwork()
     if ("COURIER_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncTunnel()
+    if (["MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE", "CLOUDFLARE_TOKEN"].some(name => name in values)) void syncManagerTunnel()
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values) await syncStoreDoor()
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncStoreTunnel()
     if (Object.keys(values).some(name => name.startsWith("MERCADO_PAGO"))) await syncProvider()
@@ -74,6 +75,7 @@ export function registerSettings(app: Api, demo: boolean) {
     localOperator(c)
     void syncNetwork()
     void syncTunnel()
+    void syncManagerTunnel()
     void syncStoreTunnel()
     return c.json(await view(c))
   })

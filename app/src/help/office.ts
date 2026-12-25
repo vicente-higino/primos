@@ -355,11 +355,26 @@ export const officeGuides = [
     "Para tirar uma, passe antes os produtos e as telas para outra. Depois toque em **Arquivar**.",
   ], wrong: "Se **Arquivar** não estiver disponível, toque em **Ver usos** para saber o que ainda depende dela." },
   { id: "integrations", title: "Conectar um serviço externo", at: ["manager/Integrações", "manager/integrations/store", "manager/integrations/mercado-pago", "manager/integrations/email", "manager/integrations/store-map", "manager/integrations/google"], words: "chave api google cloudflare mercado pago resend token", steps: [
-    "Abra **Gestão → Integrações** no computador do servidor.",
+    "Abra **Gestão → Integrações** no computador do servidor ou pelo endereço da gerência.",
     "Toque no serviço e cole a chave que ele forneceu.",
     "Toque em **Salvar**.",
     "Volte para **Integrações** e confira a situação do serviço na lista.",
   ], wrong: "Trate a chave como uma senha: não envie por mensagem. Se ela vazar, troque no serviço e aqui." },
+  { id: "remote-setup", title: "Abrir o Primos para a gerência fora do restaurante", at: ["manager/Integrações"], any: ["settings.manage"], words: "casa remoto internet cloudflare access endereço gerente", steps: [
+    "Na Cloudflare, em Zero Trust, adicione o login por código (One-time PIN) e crie um aplicativo “Self-hosted” com o endereço, como gestao.seudominio.com.br.",
+    "Na regra do aplicativo, escolha “Allow” e só os e-mails de quem pode entrar.",
+    "No computador do servidor, abra **Gestão → Integrações** e toque em **Gerência fora do restaurante**.",
+    "Preencha o endereço, a equipe e o código AUD do aplicativo e toque em **Salvar**.",
+    "Em **Funções**, marque **Usar o Primos fora do restaurante** para quem vai usar. Gerente já tem.",
+    "Entre pelo telefone e aprove o pedido em **Dispositivos**.",
+  ], wrong: "Se a página disser que falta a equipe ou o código AUD, copie os dois de novo do aplicativo na Cloudflare. Sem eles o endereço não abre." },
+  { id: "remote", title: "Usar o Primos fora do restaurante", at: ["manager/Dispositivos"], any: ["remote.access"], words: "casa remoto internet gerente celular longe aprovar telefone", steps: [
+    "Abra o endereço da gerência no telefone.",
+    "Digite seu e-mail e o código que chegar nele.",
+    "Entre com seu usuário e sua senha. O telefone fica aguardando aprovação.",
+    "Peça a quem está no restaurante para abrir **Gestão → Dispositivos** e tocar em **Aprovar**.",
+    "Toque em **Entrar** de novo.",
+  ], wrong: "Se o código não chegar, seu e-mail não está na lista da Cloudflare. Se perder o telefone, peça para tocar em **Revogar tela** em **Dispositivos**." },
   { id: "store-payment", title: "Receber Pix ou cartão na loja online", at: ["manager/store/pix", "manager/store/card"], any: ["payments.manage"], words: "mercado pago pagar antes antecipado", steps: [
     "Em **Integrações**, abra **Mercado Pago** e preencha os dados. O cartão só funciona com eles.",
     "Em **Loja online**, abra **Pix agora** ou **Cartão agora** e ligue a opção.",

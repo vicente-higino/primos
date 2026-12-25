@@ -15,7 +15,7 @@ export type NetworkStatus = {
 
 export type TunnelStatus = {
   phase: "off" | "working" | "ready" | "failed"
-  /** The address couriers or customers open, once Cloudflare reaches this computer. */
+  /** The address couriers, managers or customers open, once Cloudflare reaches this computer. */
   origin: string | null
   problem: string
 }

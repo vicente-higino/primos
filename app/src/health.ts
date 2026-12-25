@@ -18,7 +18,7 @@ export function connection(open: boolean, seenAt: number | null, now: number, ou
 
 export type DeviceHealth = {
   id: string; name: string; station: Station | null; otherStations?: Station[]; terminal: Terminal | null
-  /** Login of a courier's phone approved for use outside. */
+  /** Login of a phone approved for use outside. */
   outsideLogin: string | null
   state: Connection; lastSeenAt: string | null
   /** A Caixa or Delivery terminal, or a general screen, where nobody is signed in. */

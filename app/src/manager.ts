@@ -38,8 +38,8 @@ export type ManagerData = {
   roles: RoleSummary[] | null
   devices: {
     id: string; name: string; station: Station | null; otherStations?: Station[]; terminal: Terminal | null; createdAt: string; current: boolean
-    /** A courier's phone that asked to be used outside the restaurant, and for whom. */
-    outside: "pending" | "approved" | null; outsideLogin: string | null
+    /** A phone that asked to be used outside the restaurant, and for whom. manager: with everything that login's role opens. */
+    outside: "pending" | "approved" | null; outsideLogin: string | null; manager: boolean
     logins: { id: number; login: string; expiresAt: string; current: boolean }[]
   }[] | null
   events: {
