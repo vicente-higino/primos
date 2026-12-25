@@ -3,7 +3,8 @@ import { conditionsOf, type Promotion } from "../../src/crm/offers.ts"
 import { available, prepMinutes } from "../../src/recipes.ts"
 import { kitchenDelay } from "../../src/times.ts"
 import { hoursOf, inDates, orderKinds, type OrderKind, type StoreConfig } from "../../src/store/config.ts"
-import { dayOf, nextOpening, openWindow } from "../../src/store/hours.ts"
+import { dayOf } from "../../src/store/hours.ts"
+import { stateOf } from "../../src/store/status.ts"
 import { cardProblem } from "../../src/store/card.ts"
 import { pixProblem } from "../../src/store/pix.ts"
 import { cardsReady, pixReady } from "./ahead.ts"
@@ -17,7 +18,7 @@ import { activeStations } from "../stations.ts"
 import { stockMenu } from "../stock.ts"
 import { busyNow } from "./capacity.ts"
 import { mailReady } from "./mail.ts"
-import { draftOf, offered, pausedNow, publishedConfig, readState, type Tx } from "./state.ts"
+import { draftOf, offered, pausedNow, publishedConfig, readState, todayOf, type Tx } from "./state.ts"
 
 const cleanOption = ({ id, label, price, stockOut, parts }: Option): Option => ({ id, label, price, ...(stockOut ? { stockOut } : {}),
   // Only what may be left out has a name here. Amounts, stations and ingredient ids stay inside.
@@ -74,12 +75,8 @@ async function announced(day: string) {
 }
 
 export function kindState(config: StoreConfig, state: StoreState, kind: OrderKind, at: number, busy: Partial<Record<OrderKind, boolean>> = {}): KindState {
-  const hours = hoursOf(config, kind), open = openWindow(hours, at), paused = pausedNow(state, at), next = nextOpening(hours, at)
-  const stopped = paused === "all" || paused === kind, ending = !!open && at >= open[1] - config.cutoffMinutes * 60_000
-  const reason = stopped ? "paused" : !open ? "closed" : ending ? "ending" : busy[kind] ? "full" : ""
-  const until = stopped && state.pausedUntil ? state.pausedUntil.toISOString() : null
-  return { now: state.accepting && !reason, later: state.accepting && kind !== "table" && config.schedule.on && !stopped, reason,
-    opensAt: next === null ? null : new Date(next).toISOString(), closesAt: open ? new Date(open[1]).toISOString() : null, until }
+  return stateOf({ hours: hoursOf(config, kind, todayOf(state)), cutoffMinutes: config.cutoffMinutes, scheduled: config.schedule.on, busy: busy[kind] },
+    { accepting: state.accepting, pause: pausedNow(state, at), pausedUntil: state.pausedUntil?.toISOString() ?? null }, kind, at)
 }
 
 /** Minutes of preparation promised to a new order, before any travel. */
@@ -108,7 +105,7 @@ export async function storeView(preview = false): Promise<StoreView | null> {
     color: config.color, logo: config.logo, cover: config.cover, announcement: config.announcement && inDates(config.announcement, day) ? config.announcement.text : "", banners: config.banners.filter(b => inDates(b, day)),
     texts: config.texts, faq: config.faq, accepting: state.accepting,
     kinds: Object.fromEntries(orderKinds.filter(k => config.kinds[k] && (k !== "delivery" || areas.length || flat)).map(k => [k, kindState(config, state, k, now, busy)])),
-    hours: { delivery: hoursOf(config, "delivery"), pickup: hoursOf(config, "pickup") },
+    hours: { delivery: hoursOf(config, "delivery", todayOf(state)), pickup: hoursOf(config, "pickup", todayOf(state)) },
     estimate: { pickup: prep, delivery: range(travel, prep + state.extraTravel) }, schedule: config.schedule.on, minimumCents: config.minimumCents, feeCents: range(fees),
     methods: Object.fromEntries(orderKinds.filter(k => config.kinds[k]).map(k => [k, methodsFor(config, k, methods)])),
     offers: await announced(day), categories, popular: ranks.popular.filter(id => visible.has(id)),

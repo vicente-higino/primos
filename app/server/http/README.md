@@ -49,6 +49,7 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | POST charge-later | online.accept or cash.operate, also on a Caixa screen. Body orderId, revision. Ends the wait for a Pix: charges at the door or counter and starts the kitchen |
 | POST reject (paid) | online.reject. A request already paid is also refunded whole, without orders.refund |
 | POST pix-return | orders.refund. Body kind `charge` or `refund`, id, send. Approves sending a Pix back, or marks it as settled outside. 409 when someone decided first |
+| POST today | online.pause. Body action (close, open, normal), kinds, to. Changes only today's hours; `to` null closes now |
 | POST reject; pause; extra | online.reject; online.pause; online.times |
 | GET / POST tables | online.view or store.links; online.accept to open, close and answer, store.links to edit |
 | GET store, preview | Any store.* permission of the configuration |

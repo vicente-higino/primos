@@ -7,7 +7,9 @@ export type Span = { from: string; to: string }
 export type Period = Span & { days: number[] }
 /** Replaces the weekly hours on one date. No spans means closed all day. */
 export type SpecialDay = { day: string; spans: Span[]; note: string }
-export type Hours = { periods: Period[]; special: SpecialDay[] }
+/** Between `from` and `until` the store is open only up to `to`, whatever the published hours say. In milliseconds. */
+export type Today = { from: number; to: number; until: number }
+export type Hours = { periods: Period[]; special: SpecialDay[]; today?: Today }
 
 const minute = 60_000, dayMs = 86_400_000, offset = 3 * 3_600_000
 export const dayOf = (at: number) => new Date(at - offset).toISOString().slice(0, 10)
@@ -18,12 +20,14 @@ const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.sl
 
 /** Openings that begin on this day, joined when they touch. */
 export function windowsOf(hours: Hours, day: string): [number, number][] {
-  const special = hours.special.find(s => s.day === day), start = midnight(day)
+  const special = hours.special.find(s => s.day === day), start = midnight(day), { today } = hours
   const spans = special ? special.spans : hours.periods.filter(p => p.days.includes(weekday(day)))
-  const list = spans.map(({ from, to }): [number, number] => {
+  const usual = spans.map(({ from, to }): [number, number] => {
     const begin = minutes(from), end = minutes(to)
     return [start + begin * minute, start + (end <= begin ? end + 1440 : end) * minute]
-  }).sort((a, b) => a[0] - b[0])
+  })
+  const list = (!today ? usual : [...usual.flatMap(([from, to]): [number, number][] => [[from, Math.min(to, today.from)], [Math.max(from, today.until), to]]),
+    ...(dayOf(today.from) === day ? [[today.from, today.to] as [number, number]] : [])].filter(([from, to]) => from < to)).sort((a, b) => a[0] - b[0])
   const joined: [number, number][] = []
   for (const [from, to] of list) {
     const last = joined.at(-1)
@@ -48,6 +52,26 @@ export function nextOpening(hours: Hours, at: number, days = 21): number | null 
   const day = dayOf(at)
   for (let n = 0; n <= days; n++) for (const [from] of windowsOf(hours, plusDays(day, n))) if (from > at) return from
   return null
+}
+
+/** The published opening a moment falls in. One that never closes is taken a day at a time. */
+function usualAt(hours: Hours, at: number): [number, number] | null {
+  const usual = { ...hours, today: undefined }, found = openWindow(usual, at)
+  if (!found || found[1] - found[0] < dayMs) return found
+  return windowsOf(usual, dayOf(at)).find(([from, to]) => from <= at && at < to) ?? found
+}
+/** Closing at another time today: the opening going on, or the next one. Null when that time changes nothing. */
+export function closeAt(hours: Hours, to: number, at: number): Today | null {
+  const next = nextOpening(hours, at, 1), window = openWindow(hours, at) ?? (next === null ? null : openWindow(hours, next))
+  if (!window || to < at || to <= window[0] || to >= window[1]) return null
+  return { from: window[0], to, until: Math.max(to, usualAt(hours, to)?.[1] ?? 0) }
+}
+/** Opening now, or staying open, until that time. Reaching an opening that has not begun goes on to its end. */
+export function openUntil(hours: Hours, to: number, at: number): Today | null {
+  const window = openWindow(hours, at)
+  if (to <= (window?.[1] ?? at)) return null
+  const usual = usualAt(hours, to), end = usual && usual[0] > at ? usual[1] : to
+  return { from: window?.[0] ?? at, to: end, until: Math.max(end, usual?.[1] ?? 0) }
 }
 
 export type SlotRules = { leadMinutes: number; days: number; slotMinutes: number }

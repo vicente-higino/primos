@@ -28,7 +28,7 @@ import { readyLoad } from "../load.ts"
 import { turn } from "./limits.ts"
 import { busyNow, slotCounts } from "./capacity.ts"
 import { hiddenOnline, kindState, methodsFor, preparation } from "./catalog.ts"
-import { check, digest, lockStore, offered, publishedConfig, readState, StoreError, type By, type Tx } from "./state.ts"
+import { check, digest, lockStore, offered, publishedConfig, readState, todayOf, StoreError, type By, type Tx } from "./state.ts"
 
 export const machine: By = { actor: "Loja online", deviceId: "loja-online" }
 export const customerActor = "Cliente"
@@ -138,7 +138,7 @@ export async function evaluateCart(tx: Tx, input: CheckInput, who: Visitor, now:
   const current = kindState(config, state, kind, now, await busyNow(tx, config, now)), slots: Check["slots"] = []
   if (current.later) {
     const lead = Math.max(config.schedule.leadMinutes, prep + travel), counts = await slotCounts(tx, now)
-    for (const at of slotsOf(hoursOf(config, kind), { ...config.schedule, leadMinutes: lead }, now)) slots.push({ at: new Date(at).toISOString(), full: config.schedule.perSlot > 0 && (counts.get(at) ?? 0) >= config.schedule.perSlot })
+    for (const at of slotsOf(hoursOf(config, kind, todayOf(state)), { ...config.schedule, leadMinutes: lead }, now)) slots.push({ at: new Date(at).toISOString(), full: config.schedule.perSlot > 0 && (counts.get(at) ?? 0) >= config.schedule.perSlot })
   }
   if (input.slot) {
     const slot = slots.find(s => s.at === input.slot)

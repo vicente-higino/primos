@@ -1,6 +1,7 @@
 import type { TunnelStatus } from "../network.ts"
 import type { StoreConfig, Switches } from "./config.ts"
 import type { Details } from "./model.ts"
+import type { StoreNow } from "./status.ts"
 
 // Shapes the staff API sends to Pedidos online and Gestão → Loja online.
 export type StoreDoor = { on: boolean; local: string | null; origin: string | null; problem: string; built: boolean; /** Kept by the installed Primos. Off everywhere else. */ tunnel: TunnelStatus }
@@ -23,7 +24,7 @@ export type OnlineRow = {
 }
 /** Online money to give back, or a refund that did not go through. `send`: it can go through the provider from here. */
 export type PixReturn = { kind: "charge" | "refund"; id: string; /** With "#" for an order, or the code of a request that never became one. */ number: string; customer: string; cents: number; reason: string; at: string; reference: string | null; send: boolean }
-export type OnlineInbox = { /** Only for whoever may refund. */ returns: PixReturn[]; rows: OnlineRow[]; switches: Switches; automatic: boolean; published: boolean; busy: boolean }
+export type OnlineInbox = { /** Only for whoever may refund. */ returns: PixReturn[]; rows: OnlineRow[]; switches: Switches; automatic: boolean; /** Null while nothing was published. */ store: StoreNow | null; /** When this was read. The screen's own clock may be some seconds behind it. */ at: string }
 /** Sent with every live update, for the notice on general screens. */
 /** `on`: the store was published at least once, so its screen has something to show. */
 export type OnlineSummary = { on: boolean; waiting: number; deadline: string | null; issues: number; calls: number; /** Online refunds that need someone. */ returns: number }

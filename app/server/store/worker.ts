@@ -4,7 +4,7 @@ import { ordersChanged } from "../live.ts"
 import { defaultConfig } from "../../src/store/config.ts"
 import { clearCodes } from "./emailCodes.ts"
 import { forgetOld } from "./personal.ts"
-import { liveConfig, publishDue } from "./state.ts"
+import { clearToday, liveConfig, publishDue } from "./state.ts"
 import { startStoreDoor } from "./door.ts"
 import { pixSoon } from "./charges.ts"
 import { clearPushes, startNotices, stopNotices } from "./notices.ts"
@@ -32,7 +32,7 @@ async function forget(now: Date) {
 }
 export async function storeStep(now = new Date()) {
   await forget(now)
-  const results = [await publishDue(now), await expireDue(now), await releaseBooked(now), await resume(now)]
+  const results = [await publishDue(now), await expireDue(now), await releaseBooked(now), await resume(now), await clearToday(now)]
   return results.some(Boolean)
 }
 let timer: NodeJS.Timeout | undefined, busy = false

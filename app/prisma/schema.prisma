@@ -2535,6 +2535,8 @@ model StoreState {
   extraTravel  Int       @default(0)
   /// Automatic acceptance waits until this time.
   manualUntil  DateTime? @db.Timestamptz(3)
+  /// Today's own opening or closing time by kind of order, as TodayHours. The worker clears it once it passed.
+  today        Json?
   revision     Int       @default(0)
   /// Configuration to publish at `dueAt`, as it was when scheduled.
   due          Json?

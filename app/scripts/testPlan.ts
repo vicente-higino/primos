@@ -154,7 +154,7 @@ const shared: typeof areas = [
   { files: /^app\/(server\/crm\/|src\/crm\/(engine|model|offers|reports|segments)\.ts$)/, suites: /^(crm-.*|financial-ledger|print-events|profit|store-simulation)$/ },
   // The online store in the restaurant's system.
   { files: /^app\/(server\/store\/|server\/http\/store\.ts$|src\/store\/)/, suites: need(["core", "store"], "crm-orders live:loading live:settings") },
-  { files: /^app\/(server\/store\/|src\/store\/(config|hours|model|pix)\.ts$)/, suites: /^store-/ },
+  { files: /^app\/(server\/store\/|src\/store\/(config|hours|model|pix|status)\.ts$)/, suites: /^store-/ },
   // Slips, iFood and WhatsApp, where they take part in orders.
   { files: /^app\/(server\/printing\/|src\/(ThermalPrint\.tsx|printing\.ts)$)/, suites: need(["core"], "fixtures health packing pizza-drinks print-* receipts shift stations live:health live:history live:printers") },
   { files: /^app\/(server\/ifood\/|src\/marketplace\.ts$)/, suites: need(["core"], "couriers ifood profit store-pix live:ifood") },

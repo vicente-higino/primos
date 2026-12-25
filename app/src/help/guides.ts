@@ -86,9 +86,16 @@ const list = [
   ], wrong: "**Já resolvi fora do Primos** não envia dinheiro: só tira o aviso da lista." },
   { id: "online-pause", title: "Pausar a loja online", at: ["online"], any: ["online.pause"], words: "parar fechar movimento cozinha cheia", steps: [
     "Em Pedidos online, toque em **Pausar**.",
-    "Escolha o que pausar e **Por quanto tempo**.",
+    "Escolha o que pausar e **Por quanto tempo**. **Até a próxima abertura** para só neste expediente.",
     "Para voltar antes, toque em **Retomar**.",
   ] },
+  { id: "online-today", title: "Mudar o horário da loja só hoje", at: ["online"], any: ["online.pause"], words: "abrir fechar cedo tarde feriado situação aberta fechada", steps: [
+    "Em Pedidos online, veja no alto se a loja está aberta e até que horas.",
+    "Toque em **Fechar mais cedo hoje**, **Fechar mais tarde hoje** ou **Abrir agora**.",
+    "Escolha o horário de fechar. Para um que não está na lista, toque em **Outro**.",
+    "Confira o último pedido e confirme.",
+    "Para desfazer, toque em **Voltar ao horário normal**.",
+  ], wrong: "A mudança vale só para hoje e termina sozinha. Pedidos já aceitos ou agendados continuam valendo." },
 
   // Cozinha
   { id: "prepare", title: "Preparar os pedidos", at: ["kitchen"], any: ["kitchen.advance"], words: "iniciar pronto fila comanda som", steps: [

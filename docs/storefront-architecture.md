@@ -99,7 +99,7 @@ An accepted order is priced with the menu revision and delivery plan the custome
 
 ## Configuration
 
-`StoreState` holds the draft and the switches that act at once: open, paused, extra minutes. `StoreVersion` holds what was published and never changes. Going back publishes an older version again as a new one.
+`StoreState` holds the draft and the switches that act at once: open, paused, extra minutes, and `today`, the hours of one day. `hoursOf` takes `today`, so the store, checkout and bookings follow it, and the worker clears it. `src/store/status.ts` works out the status for customers and staff alike. `StoreVersion` holds what was published and never changes. Going back publishes an older version again as a new one.
 
 Configuration refers to products and categories by the identities of the menu. It never holds a price. A price only for the store is set in Cardápio, in the same per-channel field the other channels have, and is published with the menu.
 

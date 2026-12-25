@@ -13,9 +13,10 @@ import { money } from "../ticketLabels"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading } from "../ui"
 import { useReport } from "../useReport"
 import type { OnlineInbox, OnlineRow, PixReturn } from "./admin"
-import { kindLabels, pauses, rejections, type Pause, type Rejection } from "./config"
+import { kindLabels, rejections, type Rejection } from "./config"
 import { whenText } from "./hours"
 import { left } from "./OnlineAlert"
+import StoreStatus from "./StoreStatus"
 import { TableBoard } from "./Tables"
 import { useStoreCall } from "./useStoreCall"
 
@@ -74,18 +75,6 @@ function Returns({ rows, call, refresh }: { rows: PixReturn[]; call: ReturnType<
       <div className={rowActions}><Button disabled={call.busy} onClick={close}>Voltar</Button><Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.send("pix-return", { kind: row.kind, id: row.id, send: asking.send }, close)}>{asking.send ? "Devolver " + reais(row.cents) : "Marcar como resolvido"}</Button></div></div></Dialog>}</Panel>
 }
 
-/** Switches that act at once: pause, extra minutes and automatic acceptance. */
-function Controls({ data, access, call, refresh }: { data: OnlineInbox; access: Access; call: ReturnType<typeof useStoreCall>; refresh: () => void }) {
-  const { switches: s } = data, { clock } = useLive(), [pausing, setPausing] = useState(false), [what, setWhat] = useState<Pause>("all"), [length, setLength] = useState("30"), manual = s.manualUntil && Date.parse(s.manualUntil) > clock
-  const until = () => length === "0" ? null : new Date(Date.now() + Number(length) * 60_000).toISOString(), extra = (prep: number, travel: number) => void call.send("extra", { prep, travel }, refresh)
-  return <Panel title={!s.accepting ? "Loja fechada" : s.pause ? "Pausado: " + pauses[s.pause].toLowerCase() : "Loja recebendo pedidos"} action={access["online.pause"] && s.accepting && (s.pause ? <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.send("pause", { pause: null, until: null }, refresh)}>Retomar</Button> : <Button color="error" disabled={call.blocked} onClick={() => setPausing(true)}>Pausar</Button>)}>
-    {s.pausedUntil && <p>Volta {whenText(Date.parse(s.pausedUntil), clock)}.</p>}{data.busy && s.accepting && <Notice severity="warning">Limite de pedidos atingido. A loja mostra a cozinha cheia.</Notice>}
-    {access["online.times"] && <div className="grid grid-cols-2 gap-4 max-[760px]:grid-cols-1"><ChoiceGroup label="Preparo dos novos pedidos" compact value={String(s.extraPrep)} disabled={call.blocked} change={v => extra(Number(v), s.extraTravel)} options={["0", "10", "20", "30"].map(v => [v, v === "0" ? "Normal" : `+${v} min`] as const)} /><ChoiceGroup label="Entrega dos novos pedidos" compact value={String(s.extraTravel)} disabled={call.blocked} change={v => extra(s.extraPrep, Number(v))} options={["0", "10", "20", "30"].map(v => [v, v === "0" ? "Normal" : `+${v} min`] as const)} /></div>}
-    {data.automatic && access["online.accept"] && <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><b>Aceite automático {manual ? "pausado" : "ligado"}</b><Button disabled={call.blocked} onClick={() => void call.send("manual", { until: manual ? null : new Date(Date.now() + 60 * 60_000).toISOString() }, refresh)}>{manual ? "Voltar ao automático" : "Aceitar à mão por 1 hora"}</Button></div>}
-    {pausing && <Dialog title="Pausar pedidos online" busy={call.busy} close={() => setPausing(false)}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); void call.send("pause", { pause: what, until: until() }, () => { setPausing(false); refresh() }) }}><ChoiceGroup label="Pausar" value={what} change={setWhat} options={(Object.keys(pauses) as Pause[]).map(k => [k, pauses[k]] as const)} /><ChoiceGroup label="Por quanto tempo" value={length} change={setLength} options={[["15", "15 min"], ["30", "30 min"], ["60", "1 hora"], ["0", "Até eu retomar"]]} /><Submit error={call.error} busy={call.busy} disabled={call.blocked} danger back={() => setPausing(false)}>Pausar</Submit></form></Dialog>}
-  </Panel>
-}
-
 const filters = { waiting: "Esperam resposta", attention: "Precisam de atenção", scheduled: "Agendados", accepted: "Aceitos", ended: "Recusados e vencidos" } as const
 type Filter = keyof typeof filters
 export default function OnlineBoard({ access, openOrder }: { access: Access; openOrder: (id: string) => void }) {
@@ -94,7 +83,7 @@ export default function OnlineBoard({ access, openOrder }: { access: Access; ope
   return <div className="mx-auto max-w-[1080px]"><PageHeading title="Pedidos online" help={<HelpButton place="online" />}><Button onClick={again}>Atualizar</Button></PageHeading>
     <Loaded what="pedidos online" {...report}>{data => { const of: Record<Filter, OnlineRow[]> = { waiting: data.rows.filter(r => r.state === "submitted").sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline)), attention: data.rows.filter(r => (r.state === "submitted" && (r.issue || r.short.length)) || (r.cancelAsked && r.order && !r.order.canceled && r.order.status !== "completed") || (r.order?.pix && (r.order.pix.saidAt || Date.parse(r.order.pix.payBy) <= clock))), scheduled: data.rows.filter(r => r.slot && r.order?.heldUntil && !r.order.canceled), accepted: data.rows.filter(r => r.state === "accepted"), ended: data.rows.filter(r => ["rejected", "expired", "canceled"].includes(r.state)) }
       const overdue = of.waiting.filter(r => Date.parse(r.deadline) - clock < 3 * 60_000).length
-      return <div className="grid gap-5"><Controls data={data} access={access} call={call} refresh={again} />
+      return <div className="grid gap-5"><StoreStatus data={data} access={access} call={call} refresh={again} />
         {overdue > 0 && <Notice severity="error" role="alert">{overdue} {overdue === 1 ? "pedido vence" : "pedidos vencem"} em menos de 3 minutos.</Notice>}{call.error && !ask && <Notice severity="error" role="alert">{call.error}</Notice>}
         {data.returns.length > 0 && <Returns rows={data.returns} call={call} refresh={again} />}
         <TableBoard access={access} live={orders} />

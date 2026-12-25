@@ -14,7 +14,7 @@ import { decideReturn, pixSoon } from "../store/charges.ts"
 import { accept, annotate, extend, reject } from "../store/orders.ts"
 import { chargeLater } from "../store/pix.ts"
 import { feedback, indicators, reviewFeedback } from "../store/reports.ts"
-import { discardDraft, publish, rollback, saveDraft, schedule, sections, setExtra, setManual, setOpen, setPause, unschedule } from "../store/state.ts"
+import { discardDraft, publish, rollback, saveDraft, schedule, sections, setExtra, setManual, setOpen, setPause, setToday, unschedule } from "../store/state.ts"
 import { answerCall, archiveTable, closeTable, openTable, saveTable, tableList } from "../store/tables.ts"
 import { counting, refuseWhileCounting } from "../cash.ts"
 import { key, method } from "./common.ts"
@@ -62,6 +62,7 @@ export function registerStore(app: Api) {
   app.post("/api/online/issue", async c => { const by = who(c, "online.accept"), input = await body(c, orderId.extend({ issue: text(200) })); await annotate(input.id, input.issue, by); return changed(c, { ok: true }) })
   app.post("/api/online/extend", async c => { const by = who(c, "online.accept"), input = await body(c, orderId.extend({ minutes: z.int().min(1).max(30) })); await extend(input.id, input.minutes, by); return changed(c, { ok: true }) })
   app.post("/api/online/pause", async c => { const by = who(c, "online.pause"), input = await body(c, z.strictObject({ pause: z.enum(Object.keys(pauses) as [Pause, ...Pause[]]).nullable(), until: z.iso.datetime().nullable() })); await setPause(by, input.pause, input.until ? new Date(input.until) : null); return changed(c, { ok: true }) })
+  app.post("/api/online/today", async c => { const by = who(c, "online.pause"), input = await body(c, z.strictObject({ action: z.enum(["close", "open", "normal"]), kinds: z.array(z.enum(orderKinds)).max(3), to: z.iso.datetime().nullable() }).refine(v => v.action !== "open" || v.to)); await setToday(by, input.action, input.kinds, input.to ? new Date(input.to) : null); return changed(c, { ok: true }) })
   app.post("/api/online/extra", async c => { const by = who(c, "online.times"), input = await body(c, z.strictObject({ prep: minutes, travel: minutes })); await setExtra(by, input.prep, input.travel); return changed(c, { ok: true }) })
   app.post("/api/online/manual", async c => { const by = who(c, "online.accept"), { until } = await body(c, z.strictObject({ until: z.iso.datetime().nullable() })); await setManual(by, until ? new Date(until) : null); return changed(c, { ok: true }) })
   app.get("/api/online/tables", async c => { who(c, ["online.view", "store.links"]); return c.json(await tableList()) })

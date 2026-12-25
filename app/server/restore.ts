@@ -91,6 +91,8 @@ DO $$ BEGIN
   -- Publications scheduled in the copy belong to another day. Older copies have no such column.
   IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'StoreState' AND column_name = 'dueAt') THEN
     UPDATE public."StoreState" SET due = NULL, "dueAt" = NULL, "dueProblem" = ''; END IF;
+  IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'StoreState' AND column_name = 'today') THEN
+    UPDATE public."StoreState" SET today = NULL; END IF;
   -- Money paid for a request still waiting in the copy may have been accepted or given back since. Someone looks first.
   IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'PixCharge' AND column_name = 'onlineId') THEN
     UPDATE public."PixCharge" c SET problem = 'Pago antes de restaurar uma cópia' FROM public."OnlineOrder" o WHERE o.id = c."onlineId" AND o.state::text = 'submitted' AND c.state = 'confirmed' AND c.problem IS NULL;

@@ -58,7 +58,11 @@ On the page of an order in progress, **Receber avisos do pedido** turns on notic
 
 ## Busy nights
 
-At the top of Pedidos online: **Pausar** everything, only delivery or only pickup, for a time or until you resume; and extra minutes for new orders. Orders already accepted keep their time.
+The top of Pedidos online says whether the store is open, closing, closed, paused or full, until when, and when it opens again. Delivery and pickup appear apart when they differ. It follows the published hours by itself.
+
+**Fechar mais cedo hoje**, **Fechar mais tarde hoje** and **Abrir agora** change only today's hours, for whoever can pause. They end by themselves, or with **Voltar ao horário normal**. Accepted and scheduled orders stay.
+
+Also there: **Pausar** everything, only delivery or only pickup, for a time, until the next opening or until you resume; and extra minutes for new orders. Orders already accepted keep their time.
 
 Limits in **Venda** stop new orders by themselves: orders in progress, per interval, items and value. The store then says the kitchen is full.
 

@@ -18,6 +18,16 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Store status and today's hours in Pedidos online, unreleased
+
+Built 2026-12-25 (owner request). The top of the screen said the store was taking orders even outside its hours. It now tells what customers see: open, closing, closed, paused, full, switched off or not published, until when and when it opens again. Entrega and Retirada appear apart when they differ.
+
+- **Fechar mais cedo hoje**, **Fechar mais tarde hoje**, **Abrir agora** and **Voltar ao horário normal** change only today's hours, for whoever has `online.pause`. **Pausar** can last until the next opening. **Ligar loja** is there for `store.publish`.
+- Migration `202612250030_store_today` adds the empty column `StoreState.today`.
+- Mine, not the owner's: the permission, times up to 18 hours ahead, and accepted or scheduled orders staying after an earlier closing.
+
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** the restaurant's own database and a real phone or tablet.
+
 ## Install banner in the online store, unreleased
 
 Built 2026-12-25 (owner request). The store's home page invites to install the app: a button where the browser offers it, the steps on iPhone and iPad, where only the installed app receives notices. Closing it is remembered on that device. It does not appear at a table, without connection or inside the app. Checked in an emulated Android, iPhone and desktop. **Not checked:** real phones.

@@ -1,4 +1,4 @@
-import type { Hours, Period, SpecialDay } from "./hours.ts"
+import type { Hours, Period, SpecialDay, Today } from "./hours.ts"
 import { cardProblem } from "./card.ts"
 import { pixProblem } from "./pix.ts"
 
@@ -84,8 +84,11 @@ export const defaultConfig: StoreConfig = {
   categories: [], products: {}, recommend: { on: true, history: true }, slips: { receipt: false, packing: false, link: "" }, feedback: true, keepDays: 90, indexed: false,
 }
 
-export const hoursOf = (config: Pick<StoreConfig, "hours" | "pickupHours" | "special">, kind: OrderKind): Hours =>
-  ({ periods: kind !== "delivery" && config.pickupHours ? config.pickupHours : config.hours, special: config.special })
+/** Changes of today only. Tables follow pickup, as in the published hours. */
+export type TodayHours = { delivery?: Today; pickup?: Today }
+export const todayKey = (kind: OrderKind) => kind === "delivery" ? "delivery" : "pickup"
+export const hoursOf = (config: Pick<StoreConfig, "hours" | "pickupHours" | "special">, kind: OrderKind, today?: TodayHours | null): Hours =>
+  ({ periods: kind !== "delivery" && config.pickupHours ? config.pickupHours : config.hours, special: config.special, ...(today?.[todayKey(kind)] ? { today: today[todayKey(kind)] } : {}) })
 export const inDates = ({ startsOn, endsOn }: Dated, day: string) => (!startsOn || startsOn <= day) && (!endsOn || endsOn >= day)
 
 /** Contrast of white text over a colour, as WCAG 2 defines it. Buttons need 4.5. */
@@ -114,7 +117,7 @@ export function missingToOpen(config: StoreConfig, facts: { methods: { id: strin
 export const pauses = { all: "Todos os pedidos", delivery: "Só entrega", pickup: "Só retirada" } as const
 export type Pause = keyof typeof pauses
 /** Switches that act at once, without publishing. */
-export type Switches = { accepting: boolean; pause: Pause | null; pausedUntil: string | null; extraPrep: number; extraTravel: number; manualUntil: string | null }
+export type Switches = { accepting: boolean; pause: Pause | null; pausedUntil: string | null; extraPrep: number; extraTravel: number; manualUntil: string | null; today: TodayHours | null }
 export type Published = { version: number; config: StoreConfig }
 
 export const rejections = {

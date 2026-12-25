@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { textFields, type TextField } from "../src/store/config.ts"
-import { dayOf, dayText, hourText, plusDays, weekNames, weekday, type Hours } from "../src/store/hours.ts"
+import { dayOf, dayText, hourText, plusDays, weekNames, weekday, whenText, type Hours } from "../src/store/hours.ts"
 import { api } from "./api.ts"
 import { saveTable, type Table } from "./keep.ts"
 import { Link, Notice, Prose, Top } from "./parts.tsx"
@@ -11,7 +11,8 @@ import { whatsLink } from "./whatsapp.ts"
 function Week({ hours, now }: { hours: Hours; now: number }) {
   const today = weekday(dayOf(now)), text = (spans: { from: string; to: string }[]) => spans.map(s => hourText(s.from) + " às " + hourText(s.to)).join(", ") || "Fechado"
   const special = hours.special.filter(s => s.day >= dayOf(now) && s.day <= plusDays(dayOf(now), 30))
-  return <><table className="week"><tbody>{weekNames.map((name, i) => <tr key={name} data-today={i + 1 === today || undefined}><th scope="row">{name}</th><td>{text(hours.periods.filter(p => p.days.includes(i + 1)).sort((a, b) => a.from < b.from ? -1 : 1))}</td></tr>)}</tbody></table>{special.map(s => <p key={s.day}><b>{dayText(s.day, now)}</b>: {text(s.spans)}{s.note && " · " + s.note}</p>)}</>
+  const { today: changed } = hours
+  return <>{changed && changed.until > now && <p><b>Só hoje</b>: {changed.to > now ? "aberto até " + whenText(changed.to, now).replace(/^às /, "") : "fechamos " + whenText(changed.to, now)}</p>}<table className="week"><tbody>{weekNames.map((name, i) => <tr key={name} data-today={i + 1 === today || undefined}><th scope="row">{name}</th><td>{text(hours.periods.filter(p => p.days.includes(i + 1)).sort((a, b) => a.from < b.from ? -1 : 1))}</td></tr>)}</tbody></table>{special.map(s => <p key={s.day}><b>{dayText(s.day, now)}</b>: {text(s.spans)}{s.note && " · " + s.note}</p>)}</>
 }
 export function About({ section }: { section?: string }) {
   const { view, now } = useStore(), same = JSON.stringify(view.hours.delivery) === JSON.stringify(view.hours.pickup), order: TextField[] = ["about", "delivery", "pickup", "payment", "cancellation", "terms", "privacy"]

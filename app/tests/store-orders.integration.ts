@@ -7,6 +7,7 @@ import { far, near, nowhere, place, store } from "./store-tools.ts"
 import { db } from "../server/db.ts"
 import { forgetRankings } from "../server/store/catalog.ts"
 import { expireDue } from "../server/store/orders.ts"
+import { clearToday } from "../server/store/state.ts"
 import { releaseBooked, storeStep } from "../server/store/worker.ts"
 import { currentMenu, publish } from "../server/menu.ts"
 
@@ -173,6 +174,15 @@ test("online orders", { skip: !isolated, timeout: 110_000 }, async t => {
     await ok("POST", "online/pause", { pause: "delivery", until: null })
     assert.ok((await s.check({ kind: "delivery" })).problems.length); assert.equal((await s.check()).problems.length, 0)
     await ok("POST", "online/pause", { pause: null, until: null })
+    // Today's own hours reach the store, the checkout and the staff, and end by themselves.
+    await ok("POST", "online/today", { action: "close", kinds: ["delivery"], to: null })
+    assert.equal((await s.menu()).kinds.delivery!.reason, "closed"); assert.ok((await s.check({ kind: "delivery" })).problems.some(p => p.code === "store")); assert.equal((await s.check()).problems.length, 0)
+    assert.equal((await call("POST", "online/today", boss, { action: "close", kinds: ["delivery"], to: null })).status, 409, "already closed")
+    assert.equal((await call("POST", "online/today", boss, { action: "open", kinds: ["delivery"], to: new Date(Date.now() - 60_000).toISOString() })).status, 409)
+    await ok("POST", "online/today", { action: "open", kinds: ["delivery"], to: new Date(Date.now() + 2 * 3_600_000).toISOString() }); assert.equal((await s.menu()).kinds.delivery!.now, true)
+    const { today } = (await s.inbox()).switches; assert.ok(today?.delivery && !today.pickup)
+    assert.equal(await clearToday(), false); assert.equal(await clearToday(new Date(today.delivery.until)), true); assert.equal((await s.inbox()).switches.today, null)
+    assert.equal((await call("POST", "online/today", boss, { action: "normal", kinds: [], to: null })).status, 409)
     const before = (await s.check()).minutes; await ok("POST", "online/extra", { prep: 20, travel: 0 }); assert.equal((await s.check()).minutes, before + 20); await ok("POST", "online/extra", { prep: 0, travel: 0 })
     const { input } = await s.sent({ phone: "21955550000" }), twin = await s.prepare({ phone: "21955550000" })
     assert.equal((await s.post(twin)).data.code, "duplicate"); assert.equal((await s.post({ ...twin, again: true })).status, 201)

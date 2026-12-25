@@ -1,6 +1,8 @@
-import type { Prisma } from "../../generated/prisma/client.ts"
+import type { Prisma, StoreState } from "../../generated/prisma/client.ts"
 import type { MenuItem } from "../../src/catalog.ts"
 import type { OnlineInbox, OnlineRow, OnlineSummary, StoreAdmin } from "../../src/store/admin.ts"
+import { hoursOf, orderKinds, type StoreConfig } from "../../src/store/config.ts"
+import type { StoreNow } from "../../src/store/status.ts"
 import { neverPaid } from "./reports.ts"
 import { deliveryPlan } from "../areas.ts"
 import { listed } from "../customers.ts"
@@ -13,13 +15,16 @@ import { pixReturnCount, pixReturns } from "./charges.ts"
 import { storeDoor } from "./door.ts"
 import { storeTunnelStatus } from "./tunnel.ts"
 import { detailsOf, shortages } from "./orders.ts"
-import { draftOf, offered, openProblems, presentSwitches, publishedConfig, readState } from "./state.ts"
+import { draftOf, offered, openProblems, presentSwitches, publishedConfig, readState, todayOf } from "./state.ts"
 import { openCalls } from "./tables.ts"
 import { choicesText } from "./track.ts"
 
 const ran = (list: ReturnType<typeof shortages>) => ({ short: list.map(x => x.text), without: list.length > 0 && list.every(x => x.without) })
 const include = { charges: { where: { state: "confirmed" as const, problem: null }, select: { refunds: { select: { state: true } } } }, events: { orderBy: { id: "asc" as const } }, account: { select: { customerId: true } }, order: { select: { id: true, number: true, status: true, canceledAt: true, heldUntil: true, awaitingPix: true, revision: true } } } satisfies Prisma.OnlineOrderInclude
 
+async function storeNow(config: StoreConfig, state: StoreState, now: number): Promise<StoreNow> {
+  return { hours: Object.fromEntries(orderKinds.filter(k => config.kinds[k]).map(k => [k, hoursOf(config, k, todayOf(state))])), cutoffMinutes: config.cutoffMinutes, scheduled: config.schedule.on, busy: await busyNow(db, config, now) }
+}
 /** Requests waiting, whatever needs someone, and what was answered in the last day or is still booked. */
 export async function inbox(older = false, refunds = false): Promise<OnlineInbox> {
   const state = await readState(), published = await publishedConfig(state), now = Date.now()
@@ -35,7 +40,7 @@ export async function inbox(older = false, refunds = false): Promise<OnlineInbox
     for (const item of (menu?.items ?? []) as unknown as MenuItem[]) { map.set(item.id, item.name); for (const g of item.groups) for (const o of g.options) if (o.id) map.set("#" + o.id, o.label) }
     names.set(version, map)
   }
-  return { returns: refunds ? await pixReturns(now) : [], switches: presentSwitches(state), automatic: !!published?.config.acceptance.automatic, published: !!published, busy: !!published && Object.values(await busyNow(db, published.config, now)).some(Boolean),
+  return { returns: refunds ? await pixReturns(now) : [], switches: presentSwitches(state), automatic: !!published?.config.acceptance.automatic, at: new Date(now).toISOString(), store: published && await storeNow(published.config, state, now),
     rows: rows.map((r): OnlineRow => { const details = detailsOf(r), person = people.find(p => p.phone === details.phone); return { id: r.id, code: r.code, state: r.state as OnlineRow["state"], ahead: r.charges.length ? r.charges.some(c => c.refunds.some(x => x.state === "confirmed" || x.state === "manual")) ? "returned" : r.charges.some(c => c.refunds.length) ? "returning" : "paid" : null, details, slot: r.slot?.toISOString() ?? null, promisedAt: r.promisedAt.toISOString(), deadline: r.deadline.toISOString(), createdAt: r.createdAt.toISOString(),
       decidedAt: r.decidedAt?.toISOString() ?? null, decidedBy: r.decidedBy, issue: r.issue, reason: r.reason, message: r.message, note: r.note, cancelAsked: !!r.cancelAskedAt, about: Object.fromEntries(details.lines.map(l => [l.id, choicesText(l.changes, names.get(r.menuVersion)!)])),
       ...ran(r.state === "submitted" && today ? shortages(details.lines, today.items, out) : []), known: person ? { id: person.id, name: person.name } : null, linked: !!r.account?.customerId,

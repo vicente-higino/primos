@@ -33,9 +33,9 @@ test("answers requests from any screen", async ({ page }, info) => {
   await tap(dialog.getByRole("button", { name: "Capacidade esgotada" })); await dialog.getByLabel("Nota interna").fill("Forno parado"); await tap(dialog.getByRole("button", { name: "Recusar pedido" }))
   await expect(dialog).toBeHidden(); const told = await second.track(); expect(told.state).toBe("rejected"); expect(JSON.stringify(told)).not.toContain("Forno")
   await tap(page.getByRole("button", { name: "Pausar" })); await tap(page.getByRole("dialog").getByRole("button", { name: "Só entrega" })); await tap(page.getByRole("dialog").getByRole("button", { name: "Pausar", exact: true }))
-  await expect(page.getByRole("heading", { name: "Pausado: só entrega" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Aberta agora" })).toBeVisible()
   await expect.poll(async () => (await (await page.request.get(info.project.use.baseURL + "/api/store/menu")).json()).kinds.delivery.reason).toBe("paused")
-  await tap(page.getByRole("button", { name: "Retomar" })); await expect(page.getByRole("heading", { name: "Loja recebendo pedidos" })).toBeVisible()
+  await tap(page.getByRole("button", { name: "Retomar" })); await expect(page.getByText(/^Entrega · Pausada/)).toBeHidden()
 })
 
 test("changes the store by draft, preview and publication", async ({ page }, info) => {

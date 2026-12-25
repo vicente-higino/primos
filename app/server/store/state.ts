@@ -2,7 +2,9 @@ import { createHash } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
 import { Prisma, type StoreState } from "../../generated/prisma/client.ts"
 import type { Permission } from "../../src/permissions.ts"
-import { defaultConfig, missingToOpen, type Pause, type Published, type StoreConfig, type Switches } from "../../src/store/config.ts"
+import { defaultConfig, hoursOf, kindLabels, missingToOpen, orderKinds, type OrderKind, type Pause, type Published, type StoreConfig, type Switches, type TodayHours } from "../../src/store/config.ts"
+import { timeText } from "../../src/store/hours.ts"
+import { todayChanges, type TodayAction } from "../../src/store/status.ts"
 import { deliveryPlan } from "../areas.ts"
 import { db } from "../db.ts"
 import { currentMenu } from "../menu.ts"
@@ -58,7 +60,9 @@ export async function openProblems(config: StoreConfig, tx: Tx | typeof db = db)
   return missingToOpen(config, { methods: await offered(tx), areas: (await deliveryPlan(tx as Tx)).version > 0 })
 }
 
-export const presentSwitches = (s: StoreState): Switches => ({ accepting: s.accepting, pause: s.pause as Pause | null, pausedUntil: s.pausedUntil?.toISOString() ?? null, extraPrep: s.extraPrep, extraTravel: s.extraTravel, manualUntil: s.manualUntil?.toISOString() ?? null })
+/** Written only by setToday. */
+export const todayOf = (s: Pick<StoreState, "today">) => s.today as TodayHours | null
+export const presentSwitches = (s: StoreState): Switches => ({ accepting: s.accepting, pause: s.pause as Pause | null, pausedUntil: s.pausedUntil?.toISOString() ?? null, extraPrep: s.extraPrep, extraTravel: s.extraTravel, manualUntil: s.manualUntil?.toISOString() ?? null, today: todayOf(s) })
 /** A pause with an end stops by itself. */
 export const pausedNow = (s: Pick<StoreState, "pause" | "pausedUntil">, at: number): Pause | null => s.pause && (!s.pausedUntil || +s.pausedUntil > at) ? s.pause as Pause : null
 
@@ -190,6 +194,32 @@ export async function setPause(who: By, pause: Pause | null, until: Date | null)
     await tx.storeState.update({ where: { id: 1 }, data: { pause, pausedUntil: pause ? until : null, revision: { increment: 1 } } })
     await record(tx, who, pause ? "Pedidos online pausados" : "Pedidos online retomados", pause ?? "", until ? "até " + until.toISOString() : "")
   })
+}
+/** Opens or closes at another time, only today. The published hours come back by themselves. `to` null closes now. */
+export async function setToday(who: By, action: TodayAction | "normal", kinds: OrderKind[], to: Date | null) {
+  return db.$transaction(async tx => {
+    const state = await lockStore(tx), today = todayOf(state), at = Date.now()
+    if (action === "normal") {
+      check(today, "A loja já segue o horário normal. Atualize a tela.")
+      await tx.storeState.update({ where: { id: 1 }, data: { today: Prisma.DbNull, revision: { increment: 1 } } })
+      return record(tx, who, "Loja online · horário normal", "")
+    }
+    const published = await publishedConfig(state, tx)
+    check(published && state.accepting, "Ligue a loja antes de mudar o horário de hoje.")
+    const { config } = published, time = to ? +to : at
+    check(time >= at && time < at + 18 * 3_600_000, "Escolha um horário nas próximas 18 horas.")
+    check(action === "close" || time - config.cutoffMinutes * 60_000 > at, "Escolha um horário mais tarde: a loja para de aceitar pedidos " + config.cutoffMinutes + " min antes de fechar.")
+    const changes = todayChanges(Object.fromEntries(orderKinds.filter(k => config.kinds[k]).map(k => [k, hoursOf(config, k, today)])), kinds, action, time, at), changed = Object.keys(changes) as (keyof TodayHours)[]
+    check(changed.length, "Esse horário não muda nada. Atualize a tela.")
+    await tx.storeState.update({ where: { id: 1 }, data: { today: { ...today, ...changes } as Prisma.InputJsonValue, revision: { increment: 1 } } })
+    await record(tx, who, "Loja online · horário de hoje", changed.map(k => kindLabels[k]).join(" e "), changed.map(k => kindLabels[k] + " fecha às " + timeText(changes[k]!.to)).join(" · "))
+  })
+}
+/** A change of today ends by itself. */
+export async function clearToday(now = new Date()) {
+  const state = await db.storeState.findFirst({ where: { NOT: { today: { equals: Prisma.DbNull } } } })
+  if (!state || Object.values(todayOf(state)!).some(t => t.until > +now)) return false
+  return (await db.storeState.updateMany({ where: { id: 1, revision: state.revision }, data: { today: Prisma.DbNull, revision: { increment: 1 } } })).count > 0
 }
 /** Extra minutes apply to new orders only. What was promised to a customer does not move. */
 export async function setExtra(who: By, extraPrep: number, extraTravel: number) {
