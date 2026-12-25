@@ -14,6 +14,18 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Caixa rework, unreleased
+
+Built 2026-12-25 (owner request, from an approved prototype).
+
+- The result of each operation and its print button show at the top. **Fechar caixa** is in the header, **Sangria ou suprimento** starts the summary (in the header on phones), and refunds have their own button.
+- A courier's deliveries show once, under **Acertos pendentes**. Their window lists them all, and each opens alone.
+- A payment recorded elsewhere during the count keeps the typed amount and asks for another check.
+- Amounts accept `1.234,50`. Common reasons for sangria and suprimento are buttons. Differences read **Falta** or **Sobra**.
+- After closing, the Caixa asks for the reason of a difference and the cash that stays. The next opening shows it beside the count. Migration `202612250010_shift_follow_up`.
+- **Histórico de turnos** filters by who opened, days and **Com diferença**, also in Gestão.
+- The owner left out counting by notes. Mine, not the owner's: both answers are optional and written once, the opening is never filled in, and the suggested reasons.
+
 ## Online store as an app, with notices, in 0.9.11
 
 Built 2026-12-24 (owner request). Customers can install the store, open its menu without signal after one visit, and turn on Web Push notices of their own order. [Guide](docs/online-ordering.md#app-and-notices).

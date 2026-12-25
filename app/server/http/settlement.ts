@@ -6,7 +6,8 @@ import { ordersChanged } from "../live.ts"
 import { cursor, key, method, money, paidWith, version } from "./common.ts"
 import { forbidden, InputError, operator, parse, readJson, type Api } from "./context.ts"
 
-const historyQuery = z.object({ before: cursor })
+const day = z.iso.date().refine(value => value >= "2000-01-01" && value <= "2100-12-31").optional()
+const historyQuery = z.object({ before: cursor, who: z.string().min(1).max(60).optional(), from: day, to: day, difference: z.literal("1").optional() })
 const receiptPath = z.object({ id: z.string().regex(/^\d{1,10}$/).transform(Number).pipe(key) })
 const requestPath = z.object({ id: z.uuid() })
 // Sent again with the same id, a committed operation is acknowledged and not repeated.
@@ -15,6 +16,7 @@ const shift = { ...request, shiftId: key, correctionCount: version.optional() }
 const cash = z.discriminatedUnion("action", [
   z.object({ action: z.literal("open"), ...request, opening: money }),
   z.object({ action: z.literal("close"), ...shift, counted: money, paymentCount: version }),
+  z.object({ action: z.literal("follow"), ...request, shiftId: key, kept: money.optional(), reason: z.string().max(400).optional() }),
   z.object({ action: z.literal("move"), ...shift, kind: z.enum(["deposit", "withdrawal"]), amount: money, reason: z.string() }),
   z.object({ action: z.literal("reverse"), ...shift, paymentId: key, completed: z.boolean(), reason: z.string() }),
   z.object({ action: z.literal("replace"), ...shift, paymentId: key, ...paidWith, tendered: money.optional(), reason: z.string() }),
@@ -85,8 +87,8 @@ export function registerSettlement(app: Api) {
   app.get("/api/cash/history", async c => {
     // Gestão reads closed shifts with reports.view; history() limits everyone else to their own.
     const { staff, access } = operator(c, ["cash.operate", "reports.view"])
-    const { before } = parse(historyQuery, c.req.query(), "Turno inválido.")
-    return c.json(await history(staff, before, access["reports.view"]))
+    const { difference, ...filter } = parse(historyQuery, c.req.query(), "Confira os filtros.")
+    return c.json(await history(staff, { ...filter, difference: !!difference }, access["reports.view"]))
   })
   app.get("/api/cash/receipts/:id/items", async c => {
     const { staff, access } = operator(c, ["cash.operate", "reports.view"])

@@ -1,6 +1,9 @@
-import { expect, test, type Locator } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 
 const requestId = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+
+/** What the live list would bring from the server. */
+const change = (page: Page, shift: object) => page.evaluate(next => (window as unknown as { setShift: (change: object) => void }).setShift(next), shift)
 
 test("Caixa settles all of a courier's delivered orders in one step", async ({ page, hasTouch }) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
@@ -41,7 +44,13 @@ test("Caixa lists pending settlements per courier and receipt details load outsi
   expect((await pending.boundingBox())!.height).toBeGreaterThanOrEqual(48)
   await activate(pending)
   const dialog = page.getByRole("dialog")
-  await expect(dialog.getByText("Acerto · Ana Teste")).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Acerto · Ana Teste" })).toBeVisible()
+  // Each delivery shows only there, and opens by itself.
+  await expect(page.getByRole("group", { name: "Pedidos a receber" })).toHaveCount(0)
+  await activate(dialog.getByRole("button", { name: /^#22/ }))
+  await expect(dialog.getByRole("button", { name: "Acertar só #22 · R$ 30,00" })).toBeVisible()
+  await activate(dialog.getByRole("button", { name: "Fechar" }))
+  await activate(pending)
   await expect(dialog.getByLabel("Entregas para acerto")).toContainText("Recebido R$ 50,00 · Troco R$ 10,00")
   await expect(dialog.getByText("Dinheiro a conferir com o motoboy")).toBeVisible()
   await activate(dialog.getByRole("button", { name: "Fechar" }))
@@ -89,7 +98,7 @@ test("Histórico de turnos is a Back step, and Voltar ao caixa steps back rather
   await expect(heading).toHaveText("Histórico de turnos")
 })
 
-test("Closing lists what is left unpaid and hides the expected cash until the count is confirmed", async ({ page, hasTouch }) => {
+test("Closing lists what is left unpaid and hides the expected cash until the count is confirmed", async ({ page, hasTouch }, info) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   const sent: Record<string, unknown>[] = []
   await page.route("**/api/cash", async route => {
@@ -116,6 +125,116 @@ test("Closing lists what is left unpaid and hides the expected cash until the co
   await activate(page.getByRole("button", { name: "Conferir valor" }))
   await activate(page.getByRole("button", { name: "Confirmar fechamento" }))
   await expect.poll(() => sent.at(-1)).toEqual({ action: "close", counted: "89,00", shiftId: 7, paymentCount: 4, correctionCount: 0, requestId })
+
+  // The live list then brings the closed shift, and the difference and the remaining cash are asked about.
+  await change(page, { closedAt: new Date().toISOString(), closedBy: "caixa", counted: 89, difference: -11 })
+  const dialog = page.getByRole("dialog", { name: "Caixa #7 fechado" })
+  await expect(dialog).toContainText("FaltaR$ 11,00")
+  const save = dialog.getByRole("button", { name: "Salvar" })
+  await expect(save).toBeDisabled()
+  await activate(dialog.getByRole("button", { name: "Agora não" }))
+  await activate(page.getByRole("button", { name: "Completar fechamento" }))
+  await activate(dialog.getByRole("button", { name: "Troco errado" }))
+  const kept = dialog.getByLabel("Fica na gaveta (R$)")
+  await kept.fill("1.000,00")
+  await expect(dialog).toContainText("Passa do dinheiro contado, R$ 89,00.")
+  await expect(save).toBeDisabled()
+  await kept.fill("50")
+  await expect(dialog).toContainText("Retirar da gavetaR$ 39,00")
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("follow.png"), animations: "disabled" })
+  await activate(save)
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "follow", shiftId: 7, kept: "50", reason: "Troco errado", requestId })
+  await expect(dialog).toHaveCount(0)
+  await change(page, { kept: 50, differenceReason: "Troco errado", differenceBy: "caixa" })
+  await expect(page.locator("#statement")).toContainText("Ficou na gavetaR$ 50,00")
+  await expect(page.getByRole("button", { name: "Completar fechamento" })).toHaveCount(0)
+})
+
+test("A payment recorded elsewhere during the count keeps the amount and asks for another check", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.goto("/tests/browser/cash.html?order=")
+  await activate(page.getByRole("button", { name: "Fechar caixa" }))
+  const dialog = page.getByRole("dialog", { name: "Fechar caixa #7" })
+  await dialog.getByLabel("Dinheiro contado (R$)").fill("1.234,50")
+  await activate(dialog.getByRole("button", { name: "Conferir valor" }))
+  await expect(dialog.getByRole("button", { name: "Confirmar fechamento" })).toBeVisible()
+  await page.evaluate(() => {
+    const { drawer, setShift } = window as unknown as { drawer: { receipts: object[] }; setShift: (change: object) => void }
+    setShift({ receipts: [{ ...drawer.receipts[0], id: 99, number: "99", amount: 35 }, ...drawer.receipts] })
+  })
+  await expect(dialog.getByRole("alert")).toContainText("Entrou recebimento durante a contagem#99 · DinheiroR$ 35,00")
+  await expect(dialog.getByRole("button", { name: "Confirmar fechamento" })).toHaveCount(0)
+  await expect(dialog.getByLabel("Dinheiro contado (R$)")).toHaveValue("1.234,50")
+  await page.screenshot({ path: info.outputPath("late.png"), animations: "disabled" })
+  await activate(dialog.getByRole("button", { name: "Conferir valor" }))
+  await expect(dialog.getByRole("button", { name: "Confirmar fechamento" })).toBeVisible()
+})
+
+test("Sangria takes a common reason, refunds have their own list, and the result shows at the top", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: object[] = []
+  await page.route("**/api/cash", async route => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.goto("/tests/browser/cash.html?order=&refunds")
+  await page.screenshot({ path: info.outputPath("caixa.png"), animations: "disabled", fullPage: true })
+  const move = page.getByRole("button", { name: "Sangria ou suprimento" })
+  await expect(move).toHaveCount(1)
+  for (const button of [move, page.getByRole("button", { name: "Fechar caixa" })]) {
+    const box = (await button.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(48)
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  }
+  await activate(move)
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Retirada de dinheiro (R$)").fill("30")
+  await activate(dialog.getByRole("button", { name: "Cofre" }))
+  // A reason of the other kind does not follow.
+  await activate(dialog.getByRole("button", { name: "Suprimento", exact: true }))
+  await expect(dialog.getByRole("button", { name: "Confirmar suprimento" })).toBeDisabled()
+  await activate(dialog.getByRole("button", { name: "Sangria", exact: true }))
+  await activate(dialog.getByRole("button", { name: "Cofre" }))
+  await activate(dialog.getByRole("button", { name: "Confirmar sangria" }))
+  await expect(dialog).toHaveCount(0)
+  expect(sent).toEqual([{ action: "move", shiftId: 7, correctionCount: 0, kind: "withdrawal", amount: "30", reason: "Cofre", requestId }])
+  await expect(page.getByRole("status").filter({ hasText: "Sangria registrada · R$ 30,00" })).toBeInViewport()
+
+  await activate(page.getByRole("button", { name: "Reembolsar pedido" }))
+  await activate(page.getByRole("dialog").getByRole("button", { name: /^#40/ }))
+  expect(await page.evaluate(() => (window as unknown as { corrected: string[] }).corrected)).toEqual(["c40", "refund"])
+  await expect(dialog).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test("Opening compares the count with the cash left, and the history filters", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.goto("/tests/browser/cash.html?order=&left")
+  await change(page, { closedAt: new Date().toISOString(), closedBy: "caixa", counted: 100, difference: 0, kept: 100 })
+  await expect(page.getByText("Deixado no turno #6")).toBeVisible()
+  const opening = page.getByLabel("Fundo inicial (R$)")
+  await expect(opening).toHaveValue("")
+  await opening.fill("190")
+  await expect(page.getByRole("status").filter({ hasText: "FaltaR$ 10,00" })).toBeVisible()
+  await opening.fill("200,00")
+  await expect(page.getByRole("status").filter({ hasText: "Falta" })).toHaveCount(0)
+
+  const asked: string[] = []
+  await page.route("**/api/cash/history**", route => { asked.push(new URL(route.request().url()).search); return route.fulfill({ json: { shifts: [], more: false, people: ["ana", "caixa"] } }) })
+  await activate(page.getByRole("button", { name: "Histórico de turnos" }))
+  await activate(page.getByRole("button", { name: "Com diferença" }))
+  await activate(page.getByRole("button", { name: "ana", exact: true }))
+  await page.getByLabel("De", { exact: true }).fill("2026-12-10")
+  await expect.poll(() => asked.at(-1)).toBe("?who=ana&from=2026-12-10&difference=1")
+  await expect(page.getByText("Nenhum turno encontrado.")).toBeVisible()
+  await page.getByLabel("Até", { exact: true }).fill("2026-12-09")
+  await expect(page.getByText("Antes da data inicial.")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("filters.png"), animations: "disabled" })
+  await activate(page.getByRole("button", { name: "Limpar filtros" }))
+  await expect.poll(() => asked.at(-1)).toBe("")
+  await expect(page.getByText("Nenhum turno fechado.")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
 test("An operator without access to every shift never sees the expected cash of the open one", async ({ page }) => {

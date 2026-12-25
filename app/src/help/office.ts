@@ -324,8 +324,9 @@ export const officeGuides = [
   ] },
   { id: "past-shifts", title: "Consultar turnos fechados", at: ["manager/Turnos", "cash"], any: ["reports.view", "cash.operate", "cash.allShifts"], words: "histórico caixa diferença fechamento imprimir", steps: [
     "No Caixa, toque em **Histórico de turnos**. Na Gestão, abra **Turnos**.",
+    "Para achar um turno, use **Aberto por**, as datas ou **Com diferença**.",
     "Escolha o turno.",
-    "Veja o fundo inicial, os recebimentos, o valor contado e a diferença.",
+    "Veja o fundo inicial, os recebimentos, o valor contado, a diferença e o motivo.",
     "Para guardar em papel, toque em **Imprimir fechamento**.",
   ], wrong: "Turnos fechados não mudam. Um reembolso de hoje entra no turno de hoje." },
   { id: "times", title: "Descobrir onde a cozinha atrasa", at: ["manager/Tempos"], words: "preparo fila demora estação prazo", steps: [

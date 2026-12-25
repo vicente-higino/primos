@@ -79,5 +79,5 @@ test("everyday payments stay a few taps away", async ({ page, hasTouch }, info) 
     // One more tap closes for good. Other tests need the shift.
     await expect(button(page, "Confirmar fechamento")).toBeVisible()
   })
-  await button(page, "Cancelar").click()
+  await button(dialog, "Fechar").click()
 })

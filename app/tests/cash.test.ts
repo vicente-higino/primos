@@ -11,8 +11,13 @@ test("manual entries accept decimal comma and dot without rounding fractional ce
   assert.equal(cents("0,01"), 1)
   assert.equal(cents("12,3"), 1230)
   assert.equal(cents("19.99"), 1999)
+  // As people write it: a dot for the thousands.
+  assert.equal(cents("1.234,50"), 123450)
+  assert.equal(cents("1.000"), 100000)
+  assert.equal(cents("12.345.678,9"), 1234567890)
+  for (const value of ["1.23,45", "1.2345", "1,234.50", "1234.567", ".500"]) assert.equal(cents(value), null, value)
   assert.equal(cents("999999999999.99"), 99999999999999)
-  for (const value of ["", " ", "-1", "1,001", "2.000,00", "1e3", "1.", ".2", "1000000000000", null, true, 1]) {
+  for (const value of ["", " ", "-1", "1,001", "1e3", "1.", ".2", "1000000000000", null, true, 1]) {
     assert.equal(cents(value), null)
   }
 })

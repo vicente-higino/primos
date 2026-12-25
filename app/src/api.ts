@@ -7,7 +7,7 @@ import type { DeliveryPlan } from "./areas"
 import type { Terminal } from "./terminals"
 import type { ConflictCode, Courier, CourierStep, DeliveryCommand, DispatchState } from "./delivery"
 import type { ManagerData, ManagementCommand } from "./manager"
-import type { Drawer } from "./cash"
+import type { Drawer, LeftCash, ShiftFilter } from "./cash"
 import type { PaymentConfig } from "./payments"
 import type { Employee } from "./staff"
 import type { DraftSummary, OpenedDraft, SavedSale, SaveResult } from "./drafts"
@@ -178,6 +178,8 @@ export function watchDevice() {
 export type QueueNotice = { delivery: boolean; message: string }
 export type QueueSnapshot = {
   stations?: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations?: Station[]; menu: Menu | null; staff: Employee | null; cash: Drawer | null
+  /** While no shift is open: what the last one left in the drawer. */
+  left?: LeftCash | null
   couriers: Courier[]; terminal: Terminal | null; notices: QueueNotice[]; lowStock: number; plan?: DeliveryPlan
   /** Minutes of open work per station, for the deadline preview. Absent on station screens and without orders.create. */
   load?: KitchenLoad
@@ -260,13 +262,13 @@ export function watchOrders(
         pending = frames.pop() ?? ""
         if (frames.some(frame => frame.startsWith(": heartbeat"))) confirmHeartbeat()
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number; offers?: boolean } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; onlineOrders?: OnlineSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; staff: Employee | null; device?: string; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations: Station[]; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number; offers?: boolean } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; onlineOrders?: OnlineSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; left?: LeftCash | null; staff: Employee | null; device?: string; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations: Station[]; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version || queue.stockVersion !== menu.stockVersion) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
           if (queue.terminal === "Kiosk") onSnapshot({ orders: [], station: null, menu, staff: null, cash: null, couriers: [], terminal: "Kiosk", notices: [], lowStock: 0, programs: { offers: !!queue.offers, loyalty: false } })
-          else onSnapshot({ stations: queue.stations, orders: queue.orders, station: queue.station, otherStations: queue.otherStations, menu, staff: queue.staff, cash: queue.cash, couriers: queue.couriers,
+          else onSnapshot({ stations: queue.stations, orders: queue.orders, station: queue.station, otherStations: queue.otherStations, menu, staff: queue.staff, cash: queue.cash, left: queue.left, couriers: queue.couriers,
             terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, payments: queue.payments, programs: queue.programs, marketplace: queue.marketplace, onlineOrders: queue.onlineOrders, device: queue.device })
         }
       }
@@ -412,9 +414,9 @@ export function receiptItems(id: number, signal?: AbortSignal) {
   return request<{ lines: OrderLine[]; demo: boolean; order?: RestaurantOrder }>("/api/cash/receipts/" + id + "/items", { signal })
 }
 
-export function shiftHistory(before?: number) {
-  const query = before === undefined ? "" : "?before=" + before
-  return request<{ shifts: Drawer[]; more: boolean }>("/api/cash/history" + query)
+export function shiftHistory(before?: number, { who, from, to, difference }: ShiftFilter = {}) {
+  const query = new URLSearchParams({ ...(before === undefined ? {} : { before: String(before) }), ...(who ? { who } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(difference ? { difference: "1" } : {}) })
+  return request<{ shifts: Drawer[]; more: boolean; /** Who opened closed shifts, for whoever may see them all. */ people?: string[] }>("/api/cash/history" + (query.size ? "?" + query : ""))
 }
 
 export function getManagement(signal: AbortSignal) {

@@ -87,6 +87,8 @@ A delivery that pays at the door can only be given away whole. For a part, chang
 
 A closed shift keeps its own totals and method names, so later changes do not alter a reprint.
 
+After closing, the Caixa asks why the count differed and how much stays in the drawer. Both are optional and recorded once. The next opening shows the amount left beside the count, without filling it in. It moves no money: Financeiro still compares the opening with the last count, and the cash taken out appears there as **Dinheiro do caixa sem destino**.
+
 Staff without **Operar todos os caixas** never receive the expected cash or cash total of the open shift. Until they close their own shift, Vendas do dia, Financeiro and the sales spreadsheets for its days are also refused to them. They can still see each receipt they handled.
 
 ## Online store

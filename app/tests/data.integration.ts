@@ -216,7 +216,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
         ALTER TABLE "OrderCorrection" DROP COLUMN "feeRefund", ALTER COLUMN method TYPE "Method" USING method::"Method";
         ALTER TABLE "Order" ALTER COLUMN "preferredMethod" TYPE "Method" USING "preferredMethod"::"Method";
         ALTER TABLE "Delivery" ALTER COLUMN collection TYPE "Collection" USING collection::"Collection";
-        ALTER TABLE "CashShift" DROP COLUMN summary;
+        ALTER TABLE "CashShift" DROP COLUMN summary, DROP COLUMN kept, DROP COLUMN "keptBy", DROP COLUMN "differenceReason", DROP COLUMN "differenceBy";
         DROP TYPE "PaymentCategory"; DROP TYPE "CreditKind";
         ALTER TABLE "Payment" ADD CONSTRAINT "valid_payment" CHECK (amount >= 0 AND tendered >= amount AND (method = 'cash' OR tendered = amount));
         ALTER TABLE "Delivery" ADD CONSTRAINT "delivery_amounts" CHECK (fee >= 0 AND (tendered IS NULL OR (collection = 'cash' AND tendered >= 0)));

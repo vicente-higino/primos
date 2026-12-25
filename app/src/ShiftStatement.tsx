@@ -1,8 +1,8 @@
 import ThermalPrint, { ClosingPrint } from "./ThermalPrint"
 import SearchField from "./SearchField"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { receiptItems, shiftHistory } from "./api"
-import { cashSettles, cents, courierTotals, type CashCommand, type Drawer, type MovementKind, type Receipt } from "./cash"
+import { cashSettles, cents, courierTotals, differenceName, unfinished, type CashCommand, type Drawer, type MovementKind, type Receipt, type ShiftFilter } from "./cash"
 import CashInput from "./CashInput"
 import { MethodDetails, MethodPicker, paidWith, payingIssue } from "./PaymentFields"
 import { usePayments } from "./usePayments"
@@ -11,13 +11,18 @@ import { TicketLine } from "./Ingredients"
 import type { OrderLine, RestaurantOrder } from "./domain"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { CloseButton, Field, FilterButton, FilterGroup, Modal, Loading } from "./ui"
-import { cashLayout, ledgerLine, modalHeading, panel } from "./styles"
+import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal, Loading } from "./ui"
+import { useLive } from "./live"
+import ReasonField from "./ReasonField"
+import { financialDate } from "./finance"
+import { cashLayout, ledgerLine, modalHeading, panel, stack } from "./styles"
 
 const note = "block font-normal text-muted mt-1"
 
 const time = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 const labels = { deposit: "Suprimento", withdrawal: "Sangria" }
+const moveReasons: Record<MovementKind, string[]> = { withdrawal: ["Depósito no banco", "Cofre", "Fornecedor"], deposit: ["Troco", "Reforço do caixa"] }
+const differenceReasons = ["Troco errado", "Sangria não registrada", "Forma de pagamento errada", "Não sei"]
 
 const itemList = "m-0 max-h-[30dvh] overflow-auto overscroll-contain border-0 border-y border-solid border-rule p-0 py-2"
 
@@ -101,7 +106,7 @@ function Correction({ drawer, edit, receipt, blind, cancel }: {
   const projected = drawer.expected === null ? null : Math.round(drawer.expected * 100) + impact
   const short = projected !== null && projected < 0
   const valid = reason.trim() && (receipt || (units !== null && units > 0)) && !short
-  return <form className={correctionForm} onSubmit={async event => {
+  return <form className={receipt ? correctionForm : stack} onSubmit={async event => {
     event.preventDefault()
     if (!valid || edit.disabled) return
     const common = { shiftId: drawer.id, correctionCount: drawer.correctionCount, reason }
@@ -117,16 +122,17 @@ function Correction({ drawer, edit, receipt, blind, cancel }: {
     </> : <>
       <FilterGroup label="Tipo de movimentação" className="gap-3">
         {(["withdrawal", "deposit"] as const).map(key => <FilterButton type="button" key={key} className="flex-auto max-[760px]:basis-full"
-          pressed={kind === key} onClick={() => setKind(key)}>{labels[key]}</FilterButton>)}
+          pressed={kind === key} onClick={() => { setKind(key); if (moveReasons[kind].includes(reason)) setReason("") }}>{labels[key]}</FilterButton>)}
       </FilterGroup>
       <Field label={kind === "deposit" ? "Entrada de dinheiro (R$)" : "Retirada de dinheiro (R$)"} required placeholder="0,00" value={amount}
         input={{ inputMode: "decimal", maxLength: 15 }} onChange={e => setAmount(e.target.value)}
         error={!!amount && (!units || units < 0)} hint={!!amount && (!units || units < 0) && "Informe um valor positivo em reais."} />
     </>}
-    <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+    {receipt ? <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+      : <ReasonField label="Motivo" reasons={moveReasons[kind]} value={reason} change={setReason} />}
     {short ? <strong className="text-danger">Dinheiro insuficiente no caixa.</strong>
       : !blind && projected !== null && <div className={ledgerLine}>Dinheiro após a operação <b>{money(projected / 100)}</b></div>}
-    {receipt && edit.error && <p role="alert" className="text-danger">{edit.error}</p>}
+    {edit.error && <p role="alert" className="text-danger">{edit.error}</p>}
     <div className="flex flex-wrap gap-3 [&_button]:flex-auto max-[760px]:[&_button]:basis-full">
       <Button type="button" onClick={cancel}>Cancelar</Button>
       <Button type="submit" variant="contained" color="primary" disabled={!valid || edit.disabled}>
@@ -136,16 +142,68 @@ function Correction({ drawer, edit, receipt, blind, cancel }: {
   </form>
 }
 
-export function Statement({ drawer, edit, historical, blind: counting, orders = [] }: {
+/** Sangria or suprimento, opened from the top of the Caixa. */
+export function MoveDialog({ drawer, edit, blind, close }: { drawer: Drawer; edit: Edit; blind: boolean; close: () => void }) {
+  return <Modal aria-labelledby="move-title" onCancel={e => edit.disabled ? e.preventDefault() : close()}>
+    <div className="grid gap-4">
+      <div className={modalHeading}>
+        <Typography variant="h2" id="move-title">Sangria ou suprimento</Typography>
+        <CloseButton disabled={edit.disabled} onClick={close} />
+      </div>
+      <Correction drawer={drawer} edit={edit} blind={blind} cancel={close} />
+    </div>
+  </Modal>
+}
+
+/** Right after closing: the difference, the cash that stays for the next shift and why the count differed. None of it is required. */
+export function FollowDialog({ drawer, edit, close }: { drawer: Drawer; edit: Edit; close: () => void }) {
+  const [kept, setKept] = useState("")
+  const [reason, setReason] = useState("")
+  const counted = Math.round((drawer.counted ?? 0) * 100), units = cents(kept)
+  const invalid = !!kept && (units === null || units > counted)
+  const askReason = !!drawer.difference && !drawer.differenceReason
+  const valid = !invalid && (!!kept || !!reason.trim())
+  return <Modal aria-labelledby="follow-title" onCancel={e => edit.disabled ? e.preventDefault() : close()}>
+    <form className="grid gap-4" onSubmit={async event => {
+      event.preventDefault()
+      if (!valid || edit.disabled) return
+      if (await edit.submit({ action: "follow", shiftId: drawer.id, ...(kept ? { kept } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}) },
+        ["Turno #" + drawer.id, kept && "Fica " + money(units! / 100), reason.trim()].filter(Boolean).join(" · "))) close()
+    }}>
+      <div className={modalHeading}>
+        <Typography variant="h2" id="follow-title">Caixa #{drawer.id} fechado</Typography>
+        <CloseButton disabled={edit.disabled} onClick={close} />
+      </div>
+      <div className={`${ledgerLine} text-[1.25rem] ${drawer.difference ? "text-danger" : "text-ok"}`}>
+        <b>{drawer.difference ? differenceName(drawer.difference) : "Sem diferença"}</b>{!!drawer.difference && <strong>{money(Math.abs(drawer.difference))}</strong>}</div>
+      {askReason && <ReasonField label="Motivo da diferença" reasons={differenceReasons} value={reason} change={setReason} />}
+      {drawer.kept === null && <>
+        <Field label="Fica na gaveta (R$)" placeholder="0,00" value={kept} input={{ inputMode: "decimal", maxLength: 15 }} onChange={e => setKept(e.target.value)}
+          error={invalid} hint={invalid && (units === null ? "Use reais e até duas casas decimais." : "Passa do dinheiro contado, " + money(counted / 100) + ".")} />
+        {units !== null && !invalid && <div className={ledgerLine}><span>Retirar da gaveta</span><b>{money((counted - units) / 100)}</b></div>}
+      </>}
+      {edit.error && <p role="alert" className="text-danger">{edit.error}</p>}
+      <div className="flex flex-wrap gap-3 [&_button]:flex-auto">
+        <Button type="button" disabled={edit.disabled} onClick={close}>Agora não</Button>
+        <Button type="submit" variant="contained" color="primary" disabled={!valid || edit.disabled}>Salvar</Button>
+      </div>
+    </form>
+  </Modal>
+}
+
+export function Statement({ drawer, edit, move, follow, historical, blind: counting, orders = [] }: {
+  /** Opens the sangria or suprimento dialog. */
+  move?: () => void
+  /** Opens what is still unsaid about the closed shift. */
+  follow?: () => void
   drawer: Drawer; edit?: Edit; historical?: boolean; orders?: RestaurantOrder[]
   /** Keep the cash that should be in the drawer out of sight until the shift is closed. */
   blind?: boolean
 }) {
   const blind = (counting || drawer.expected === null) && !drawer.closedAt
-  const [target, setTarget] = useState<number | "move" | "method">()
+  const [target, setTarget] = useState<number | "method">()
   const [search, setSearch] = useState("")
   const receipts = drawer.receipts.filter(row => ("#" + row.number).includes(search.trim()))
-  const cancel = () => setTarget(undefined)
   const [opened, setOpened] = useState<number>()
   const open = drawer.receipts.find(row => row.id === opened)
   const paid = open && orders.find(o => o.id === open.orderId)
@@ -160,6 +218,7 @@ export function Statement({ drawer, edit, historical, blind: counting, orders = 
     {historical && <a className="mb-3.5 hidden min-h-12 items-center font-semibold text-ok max-[760px]:flex" href={"#turno-" + drawer.id}>Voltar à lista de turnos</a>}
     <Typography variant="h2">{historical ? "Turno" : drawer.closedAt ? "Último fechamento" : "Resumo do turno"} #{drawer.id}</Typography>
     <p className="mt-2.5">Aberto por {drawer.openedBy} · {time(drawer.openedAt)}</p>
+    {move && <Button className="mt-3 w-full max-[760px]:hidden" disabled={edit?.disabled} onClick={move}>Sangria ou suprimento</Button>}
     <dl className="my-3 [&_dd]:m-0 [&_dd]:font-bold">
       <div className={row()}><dt>Fundo inicial</dt><dd>{money(drawer.opening)}</dd></div>
       {drawer.methods.filter(m => !blind || m.method !== "cash").map(m => <div className={row()} key={m.method}><dt>{m.name}</dt><dd>{money(m.amount)}</dd></div>)}
@@ -170,13 +229,13 @@ export function Statement({ drawer, edit, historical, blind: counting, orders = 
       </>}
       <div className={row("border-current text-[1.25rem]")}><dt>Dinheiro esperado</dt><dd>{blind || drawer.expected === null ? "Após o fechamento" : money(drawer.expected)}</dd></div>
       {drawer.counted !== null && <div className={row()}><dt>Dinheiro contado</dt><dd>{money(drawer.counted)}</dd></div>}
-      {drawer.difference !== null && <div className={row(drawer.difference ? "text-danger" : "text-ok")}><dt>Diferença</dt><dd>{money(drawer.difference)}</dd></div>}
+      {drawer.difference !== null && <div className={row(drawer.difference ? "text-danger" : "text-ok")}><dt>{differenceName(drawer.difference)}</dt><dd>{money(Math.abs(drawer.difference))}</dd></div>}
+      {drawer.differenceReason && <div className={row()}><dt>Motivo da diferença</dt><dd>{drawer.differenceReason}<small className={note}>{drawer.differenceBy}</small></dd></div>}
+      {drawer.kept !== null && <div className={row()}><dt>Ficou na gaveta</dt><dd>{money(drawer.kept)}</dd></div>}
     </dl>
     {drawer.closedAt && <p className="mt-2.5">Fechado por {drawer.closedBy} · {time(drawer.closedAt)}</p>}
     {drawer.closedAt && <div className="my-3"><ClosingPrint drawer={drawer} /></div>}
-    {edit && (target === "move"
-      ? <Correction drawer={drawer} edit={edit} blind={blind} cancel={cancel} />
-      : <Button className="my-3" disabled={edit.disabled || target !== undefined} onClick={() => setTarget("move")}>Sangria ou suprimento</Button>)}
+    {follow && unfinished(drawer) && <Button className="mb-3" onClick={follow}>Completar fechamento</Button>}
     {drawer.movements.length > 0 && <h3>Movimentações</h3>}
     {drawer.movements.map(row => <div key={row.id} className={ledgerLine}>
       <div>{labels[row.kind]} · {row.reason}<small className={note}>{row.actor} · {time(row.createdAt)}</small></div>
@@ -246,19 +305,29 @@ export function History({ manager, online }: { manager: boolean; online: boolean
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [selected, setSelected] = useState<number>()
+  const [people, setPeople] = useState<string[]>([])
+  const [filter, setFilter] = useState<ShiftFilter>({})
+  const { who, from, to, difference } = filter
+  const today = financialDate(useLive().clock)
+  const reversed = !!from && !!to && from > to
+  const filtered = !!(who || from || to || difference)
+  // An answer to an older filter must not reach the list of the new one.
+  const latest = useRef(0)
   useEffect(() => {
-    let stopped = false
-    if (online) void load(undefined, () => stopped)
-    return () => { stopped = true }
-  }, [online])
-  async function load(before?: number, stopped = () => false) {
+    if (online && !reversed) void load()
+    return () => { latest.current++ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online, who, from, to, difference])
+  async function load(before?: number) {
+    const turn = ++latest.current, stopped = () => latest.current !== turn
     setBusy(true)
     setFailed(false)
     try {
-      const result = await shiftHistory(before)
+      const result = await shiftHistory(before, filter)
       if (stopped()) return
       setShifts(previous => before ? [...previous, ...result.shifts] : result.shifts)
       setMore(result.more)
+      setPeople(result.people ?? [])
       if (!before) setSelected(result.shifts[0]?.id)
     } catch {
       if (!stopped()) setFailed(true)
@@ -268,10 +337,22 @@ export function History({ manager, online }: { manager: boolean; online: boolean
   return <div className={cashLayout}>
     <section className={panel}>
       <Typography variant="h2">{manager ? "Turnos fechados" : "Meus turnos fechados"}</Typography>
-      <Button className="my-3" disabled={!online || busy} onClick={() => void load()}>Atualizar histórico</Button>
+      <Button className="my-3" disabled={!online || busy || reversed} onClick={() => void load()}>Atualizar histórico</Button>
       {failed && <p role="alert" className="text-danger">Não foi possível carregar o histórico. Tente novamente.</p>}
-      {busy && <Loading row={shifts.length > 0}>Carregando turnos…</Loading>}
-      {!failed && !busy && !shifts.length && <p>Nenhum turno fechado.</p>}
+      {busy && !reversed && <Loading row={shifts.length > 0}>Carregando turnos…</Loading>}
+      <div className="mb-4 grid gap-3">
+        {people.length > 1 && <ChoiceGroup label="Aberto por" maxButtons={6} value={who ? "=" + who : "all"} options={[["all", "Todos"], ...people.map((name): [string, string] => ["=" + name, name])]}
+          change={value => setFilter({ ...filter, who: value === "all" ? undefined : value.slice(1) })} />}
+        <div className="grid grid-cols-2 items-start gap-3 max-[400px]:grid-cols-1">
+          <Field type="date" label="De" value={from ?? ""} input={{ min: "2020-01-01", max: today }} onChange={e => setFilter({ ...filter, from: e.target.value || undefined })} />
+          <Field type="date" label="Até" value={to ?? ""} error={reversed} hint={reversed && "Antes da data inicial."} input={{ min: from, max: today }} onChange={e => setFilter({ ...filter, to: e.target.value || undefined })} />
+        </div>
+        <FilterGroup label="Filtrar turnos">
+          <FilterButton type="button" pressed={!!difference} onClick={() => setFilter({ ...filter, difference: !difference })}>Com diferença</FilterButton>
+          {filtered && <Button type="button" onClick={() => setFilter({})}>Limpar filtros</Button>}
+        </FilterGroup>
+      </div>
+      {!failed && !busy && !shifts.length && <p role="status">{filtered ? "Nenhum turno encontrado." : "Nenhum turno fechado."}</p>}
       {shifts.map(row => <Button key={row.id} id={"turno-" + row.id} aria-pressed={row.id === selected}
         className="mb-1.5 flex min-h-[68px] w-full flex-wrap justify-between gap-2 rounded-none border-0 border-t border-solid border-rule px-2.5 py-3.5 text-left aria-pressed:bg-[#eef3ec] aria-pressed:shadow-[inset_4px_0_var(--color-ok)]"
         onClick={() => {
@@ -283,9 +364,9 @@ export function History({ manager, online }: { manager: boolean; online: boolean
           })
         }}>
         <span>#{row.id} · {row.openedBy}<small className={note}>{time(row.openedAt)}</small></span>
-        <span className="ml-auto text-right">{money(row.counted ?? 0)}<small className={row.difference ? "mt-1 block font-normal text-accent" : note}>Diferença {money(row.difference ?? 0)}</small></span>
+        <span className="ml-auto text-right">{money(row.counted ?? 0)}<small className={row.difference ? "mt-1 block font-normal text-accent" : note}>{row.difference ? differenceName(row.difference) + " " + money(Math.abs(row.difference)) : "Sem diferença"}</small></span>
       </Button>)}
-      {more && <Button className="my-3" disabled={!online || busy} onClick={() => void load(shifts.at(-1)?.id)}>Carregar anteriores</Button>}
+      {more && <Button className="my-3" disabled={!online || busy || reversed} onClick={() => void load(shifts.at(-1)?.id)}>Carregar anteriores</Button>}
     </section>
     {active && <Statement key={active.id} drawer={active} historical />}
   </div>

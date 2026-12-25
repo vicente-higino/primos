@@ -678,6 +678,12 @@ model CashShift {
   expected Decimal? @db.Decimal(16, 2)
   /// Totals per method as shown at closing. Null for shifts closed before methods could be configured.
   summary Json?
+  /// Cash the cashier said stays in the drawer for the next shift, and who said it. Only informs: Financeiro still compares the next opening with the count.
+  kept Decimal? @db.Decimal(14, 2)
+  keptBy String?
+  /// Why the count differed from the expected cash. Written once, after closing.
+  differenceReason String?
+  differenceBy String?
   payments Payment[]
   movements CashMovement[]
 

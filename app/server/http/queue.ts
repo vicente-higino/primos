@@ -4,7 +4,7 @@ import { kitchenLines } from "../../src/kitchen.ts"
 import { screenStations } from "../../src/stations.ts"
 import { kitchenLoad } from "../load.ts"
 import { deliveryPlan } from "../areas.ts"
-import { drawer } from "../cash.ts"
+import { drawer, leftCash } from "../cash.ts"
 import { paymentConfig } from "../payments/config.ts"
 import { db } from "../db.ts"
 import { listOrders, stationQueue } from "../orders.ts"
@@ -46,6 +46,7 @@ export function registerQueue(app: Api) {
       orderBy: { version: "desc" }, select: { version: true },
     })).version
     const cash = (access?.["cash.operate"] || access?.["cash.allShifts"]) && staff ? await drawer(staff) : null
+    const left = staff && (access?.["cash.operate"] || access?.["cash.allShifts"]) && (!cash || cash.closedAt) ? await leftCash() : null
     const couriers = own ? [{ id: own.id, name: own.name, active: own.active }] : access?.["orders.view"] ? (await db.courier.findMany({ orderBy: { name: "asc" } }))
       .map(({ archivedAt, payPerDelivery, login, ...courier }) => ({ ...courier, archived: archivedAt !== null, pay: payPerDelivery?.toNumber() ?? null,
         login: access["delivery.couriers"] ? login : undefined })) : []
@@ -70,6 +71,6 @@ export function registerQueue(app: Api) {
     // Whether orders have anything to ask about offers or balances. While both are off nothing changes in Novo pedido.
     const programs = !assigned && access?.["orders.create"] ? await programsOn() : undefined
     // The courier screen keeps unsent steps apart by registration. This id opens nothing.
-    return c.json({ device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, stations: await stationList(), station: assigned, otherStations, terminal, orders, version, staff, cash, couriers, notices, plan, stockVersion, lowStock, load, programs })
+    return c.json({ device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, stations: await stationList(), station: assigned, otherStations, terminal, orders, version, staff, cash, left, couriers, notices, plan, stockVersion, lowStock, load, programs })
   })
 }

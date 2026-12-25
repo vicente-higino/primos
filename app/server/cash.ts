@@ -8,7 +8,7 @@ import type { RestaurantOrder } from "../src/domain.ts"
 import { methodName, type PaymentConfig } from "../src/payments.ts"
 import { repeated } from "./once.ts"
 import { Prisma, type Payment } from "../generated/prisma/client.ts"
-import { cents, type CashCommand, type Drawer, type MethodTotal } from "../src/cash.ts"
+import { cents, type CashCommand, type Drawer, type LeftCash, type MethodTotal, type ShiftFilter } from "../src/cash.ts"
 import { canOperateShift, canReceive, permissions, type Employee } from "../src/staff.ts"
 import type { Terminal } from "../src/terminals.ts"
 import { db } from "./db.ts"
@@ -70,6 +70,7 @@ function statement(shift: Statement, config: PaymentConfig, blind = false): Draw
     repaid: shift.payments.reduce((sum, row) => row.customerId && !row.reversedAt ? sum.plus(row.amount) : sum, new Prisma.Decimal(0)).toNumber(),
     expected: blind ? null : expected.toNumber(), counted: shift.counted?.toNumber() ?? null,
     difference: shift.counted?.minus(expected).toNumber() ?? null,
+    kept: shift.kept?.toNumber() ?? null, differenceReason: shift.differenceReason, differenceBy: shift.differenceBy,
   }
 }
 
@@ -80,6 +81,12 @@ export async function drawer(staff: Employee) {
   })
   // Decided here, not on the screen: whoever may not see the expected cash never receives it.
   return shift ? statement(shift, await paymentConfig(), !shift.closedAt && !permissions(staff)["cash.allShifts"]) : null
+}
+
+/** What the last shift left in the drawer, while no other has opened. Whoever opens next may not see that shift, so only this goes out. */
+export async function leftCash(): Promise<LeftCash | null> {
+  const last = await db.cashShift.findFirst({ orderBy: { id: "desc" }, select: { id: true, kept: true, keptBy: true, closedAt: true } })
+  return last?.closedAt && last.kept && last.keptBy ? { shiftId: last.id, amount: last.kept.toNumber(), by: last.keptBy, at: last.closedAt.toISOString() } : null
 }
 
 /** Whether this employee still has to count a drawer without knowing what it should hold. */
@@ -94,15 +101,18 @@ export async function refuseWhileCounting(staff: Employee, to: string) {
   if (shift && to >= financialDate(shift.openedAt.getTime())) throw new CashError("Feche seu caixa para ver os valores deste período.")
 }
 
-export async function history(staff: Employee, before?: number, reports = false) {
+/** Closed shifts, newest first. Days are those of the opening, in São Paulo. */
+export async function history(staff: Employee, { before, who, from, to, difference }: ShiftFilter & { before?: number } = {}, reports = false) {
   const all = reports || permissions(staff)["cash.allShifts"]
   const rows = await db.cashShift.findMany({
-    where: { closedAt: { not: null }, openedBy: all ? undefined : staff.login,
-      id: before ? { lt: before } : undefined },
+    where: { closedAt: { not: null }, openedBy: all ? who : staff.login, id: before ? { lt: before } : undefined,
+      openedAt: { gte: from ? new Date(from + "T00:00:00-03:00") : undefined, lt: to ? new Date(Date.parse(to + "T00:00:00-03:00") + 86_400_000) : undefined },
+      ...(difference ? { NOT: { counted: { equals: db.cashShift.fields.expected } } } : {}) },
     orderBy: { id: "desc" }, take: 11, include: details,
   })
   const config = await paymentConfig()
-  return { shifts: rows.slice(0, 10).map(row => statement(row, config)), more: rows.length > 10 }
+  const people = all ? await db.cashShift.findMany({ where: { closedAt: { not: null } }, distinct: ["openedBy"], orderBy: { openedBy: "asc" }, select: { openedBy: true } }) : []
+  return { shifts: rows.slice(0, 10).map(row => statement(row, config)), more: rows.length > 10, people: people.map(row => row.openedBy) }
 }
 
 /**
@@ -135,6 +145,25 @@ export async function recordCash(body: CashRequest, staff: Employee, deviceId: s
     // A close waits for any in-flight payment, then checks the operator's snapshot.
     await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${id} FOR UPDATE`
     const shift = await tx.cashShift.findUnique({ where: { id } })
+    if (body.action === "follow") {
+      if (!shift?.closedAt || !shift.counted || !shift.expected) throw new CashError("Feche o caixa antes.")
+      if (!canOperateShift(staff, shift.openedBy)) throw new CashError("Caixa aberto por outro operador.")
+      const reason = body.reason?.trim(), kept = body.kept === undefined ? undefined : amount(body.kept)
+      if (!reason && !kept) throw new CashError("Informe o dinheiro que fica ou o motivo da diferença.")
+      if (kept) {
+        if (shift.kept) throw new CashError("O dinheiro que fica já foi registrado.")
+        if (kept.gt(shift.counted)) throw new CashError("O valor passa do dinheiro contado.")
+        // The next opening has already compared the drawer with what was known then.
+        if (await tx.cashShift.findFirst({ where: { id: { gt: id } }, select: { id: true } })) throw new CashError("Outro turno já foi aberto.")
+      }
+      if (reason) {
+        if (reason.length > 240) throw new CashError("Informe o motivo em até 240 caracteres.")
+        if (shift.differenceReason) throw new CashError("O motivo já foi registrado.")
+        if (shift.counted.equals(shift.expected)) throw new CashError("Este turno fechou sem diferença.")
+      }
+      await tx.cashShift.update({ where: { id }, data: { ...(kept ? { kept, keptBy: staff.login } : {}), ...(reason ? { differenceReason: reason, differenceBy: staff.login } : {}) } })
+      return
+    }
     if (!shift || shift.closedAt) throw new CashError("Caixa fechado. Confira o turno atual.")
     const receiving = body.action === "pay" || body.action === "settle" || body.action === "repay"
     if (!(receiving ? canReceive(staff, shift.openedBy, terminal) : canOperateShift(staff, shift.openedBy)))
