@@ -14,7 +14,7 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
-## Online store as an app, with notices, not released
+## Online store as an app, with notices, in 0.9.11
 
 Built 2026-12-24 (owner request). Customers can install the store, open its menu without signal after one visit, and turn on Web Push notices of their own order. [Guide](docs/online-ordering.md#app-and-notices).
 
@@ -24,7 +24,7 @@ Built 2026-12-24 (owner request). Customers can install the store, open its menu
 
 Checked with `store-push` and `store:push`, with mouse and emulated touch, and by hand from the demo store: a real notice arrived in Chrome through Google and in Edge through Microsoft. **Not checked:** Android, iPhone and iPad devices, Firefox and Safari, and the store's real address, which it needs.
 
-## Integrações by purpose, unreleased
+## Integrações by purpose, in 0.9.11
 
 Built 2026-12-24 (owner request). **Gestão → Integrações** was one long page with every service. It is now a short list grouped by purpose (Acesso às telas, Loja online, Entregas and, on demo databases, Testes), with the state of each service. Each one opens on its own page, and the manager search finds the five that every installation has.
 
@@ -111,7 +111,7 @@ Built 2026-12-24 (owner request). **Buscar** in the top bar, or Ctrl+K, opens an
 
 The list is in `app/src/features.ts`, which reads the sections from the lists the screens use. It finds screens, not orders, customers or products. Tabs inside a section, such as **Maquininhas**, are found by name but open the section at its first tab. Checked in a browser at emulated desktop, tablet and phone sizes, not on a physical device.
 
-## Managers away from the restaurant, not released yet
+## Managers away from the restaurant, in 0.9.11
 
 Built 2026-12-25 (owner request and decision to allow everything). A third internet address opens the whole staff app, with its own tunnel, behind a Cloudflare Access e-mail code, a phone approved for one login and the new permission **Usar o Primos fora do restaurante**, which only Gerente has at first. Through it a manager may also do what the restaurant network may not: edit the menu, integrations, copies, updates and new printer destinations. The restaurant network keeps its limits. No migration. [Steps](docs/windows.md#managers-away-from-the-restaurant).
 
