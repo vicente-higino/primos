@@ -342,6 +342,8 @@ The simulation also found that many simultaneous carts could block the database 
 
 **Checked for 0.9.10** (fictional data, 2026-12-24): every suite except the paid `whatsapp-eval`, on the release version, with `--low` and the four speed suites apart. All passed the first time. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4. With the real Mercado Pago, a card page was made and canceled; nothing was paid or refunded there yet.
 
+**Checked for 0.9.11** (fictional data, 2026-12-25): every suite except the paid `whatsapp-eval`, on the release version, on the owner's PC with Windows. All passed the first time, including the managers' address, network, tunnels, printing, copies and package suites. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change since 0.9.4. The managers' address was tried only with stand-ins for Cloudflare, and the store's app and notices not on a physical phone.
+
 **Owner decisions waiting:** whether to open a Resend account for the codes; the internet address and its cost; whether to accept automatically; who besides Gerente gets access; limits and minimums; how long to keep personal data in finished requests, now 90 days; the legal texts, with a professional; real photos; and whether to have online payment and with which provider.
 
 **Known limits:** the page does not open while the restaurant is without internet. Tracking opens only on the device that ordered, or with its address. The only message that leaves Primos is the sign-in code, once set up. See [all limits](docs/online-ordering.md#limits).
