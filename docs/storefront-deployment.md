@@ -10,7 +10,7 @@ Never point a tunnel or proxy at the listeners of the staff app (`API_PORT`, 443
 
 ## On one computer, for testing
 
-1. **Gestão → Integrações → Loja online → Loja ligada**, on the server computer.
+1. **Gestão → Integrações → Endereço da loja online → Loja ligada**, on the server computer.
 2. Publish and open the store.
 3. Open `http://localhost:3080` there. Passkeys work at `localhost`, not at `127.0.0.1`.
 

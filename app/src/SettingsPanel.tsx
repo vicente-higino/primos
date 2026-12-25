@@ -3,7 +3,8 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import AiDashboard from "./AiDashboard"
 import { request } from "./api"
-import { settingField, settingGroups, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
+import { serviceState, settingAreas, settingField, settingGroups, type ServiceId, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
+import { card, Entry } from "./ManagementHome"
 import { Notice } from "./Shell"
 import type { NetworkStatus, TunnelStatus } from "./network"
 import { managementPanel, managementRow, reviewContent, stack } from "./styles"
@@ -20,8 +21,10 @@ function stateText(name: SettingName, saved: SettingState) {
   return initial ? "Padrão: " + initial : "Não configurado"
 }
 
-function Group({ group, view, online, update }: {
+function Group({ group, view, online, seeking, update }: {
   group: typeof settingGroups[number]; view: SettingsView; online: boolean; update: (view: SettingsView) => void
+  /** Still asking Windows for this computer's addresses. */
+  seeking: boolean
 }) {
   const [draft, setDraft] = useState<Partial<Record<SettingName, string>>>({})
   const [errors, setErrors] = useState<Partial<Record<SettingName, string>>>({})
@@ -64,16 +67,15 @@ function Group({ group, view, online, update }: {
 
   return <section aria-label={group.title} className={managementPanel}>
     <form className={stack} onSubmit={submit} noValidate>
-      <Typography variant="h2">{group.title}</Typography>
       {group.fields.map(name => {
         const field = settingField(name), state = saved(name)
         if (name === "NETWORK_ADAPTER") {
           const value = draft[name] ?? state.value ?? "auto", { ways } = view.network
           const missing = value !== "auto" && !ways.some(way => way.name === value)
           return <ChoiceGroup key={name} label={field.label} disabled={locked} maxButtons={6} value={value}
-            options={[["auto", "Automático", { detail: ways[0]?.address ?? "Sem rede" }],
+            options={[["auto", "Automático", { detail: ways[0]?.address ?? (seeking ? "Procurando…" : "Sem rede") }],
               ...ways.map(way => [way.name, way.address, { detail: way.name }] as const),
-              ...(missing ? [[value, "Desconectado", { detail: value }] as const] : [])]}
+              ...(missing ? [[value, seeking ? "Procurando…" : "Desconectado", { detail: value }] as const] : [])]}
             hint="Escolha o que começa igual ao endereço do roteador."
             change={next => {
               setDraft({ ...draft, [name]: next })
@@ -101,7 +103,7 @@ function Group({ group, view, online, update }: {
             aria-label={"Remover " + field.label} onClick={() => setRemoving(name)}>Remover</Button>} />
       })}
       {group.id === "network" && <span>Ao salvar, você aceita os <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">termos do Let’s Encrypt</a>, que emite o certificado.</span>}
-      {group.id === "couriers" && <span>Nomes, telefones, endereços e valores das entregas passam pela Cloudflare. Usa o mesmo token, com a permissão Conta → Cloudflare Tunnel → Editar.</span>}
+      {group.id === "couriers" && <span>Nomes, telefones, endereços e valores das entregas passam pela Cloudflare. Usa o token salvo em Telas na rede (HTTPS), com a permissão Conta → Cloudflare Tunnel → Editar.</span>}
       {group.id === "mercado-pago" && <><span>O Mercado Pago recebe o valor, o código do pedido e o e-mail do restaurante. Nenhum dado do cliente. O cartão é digitado só na página dele, nunca no Primos.</span>
         {view.fields.STORE_DOMAIN?.value && <span className="[overflow-wrap:anywhere]">Endereço para os avisos, evento Order: <b>https://{view.fields.STORE_DOMAIN.value}/api/store/notices/mercado-pago</b></span>}</>}
       {group.id === "email" && <span>O e-mail do cliente e o código passam pela Resend.</span>}
@@ -182,7 +184,22 @@ function TunnelState({ tunnel, local, open, retry }: { tunnel: TunnelStatus; loc
   </div>
 }
 
-export default function SettingsPanel({ online, refresh }: { online: boolean; refresh: number }) {
+/** Every service this computer has, by purpose, with where each one stands. */
+function Services({ view, open }: { view: SettingsView; open: (service: ServiceId) => void }) {
+  const areas = settingAreas.map(area => ({ name: area.name, services: settingGroups.filter(g => area.services.some(s => s.id === g.id) && g.fields.every(name => view.fields[name])) })).filter(area => area.services.length)
+  return <div role="group" aria-label="Integrações" className="grid grid-cols-2 items-start gap-[18px] max-[760px]:grid-cols-1 max-[760px]:gap-3">
+    {areas.map(area => <section key={area.name} aria-label={area.name} className={card}>
+      <Typography variant="h2" className="px-3.5 pb-1 text-[1.2rem]">{area.name}</Typography>
+      {area.services.map(({ id, title }) => {
+        const { text, warn } = serviceState(id, view)
+        return <Entry key={id} label={title} className="min-h-[62px]" detail={warn ? undefined : text} note={warn ? text : undefined} open={() => open(id)} />
+      })}
+    </section>)}
+  </div>
+}
+
+/** Integrações: the list of services, or the page of one. It stays mounted between them, so only the first one loads. */
+export default function SettingsPanel({ service, open, online, refresh }: { service?: ServiceId; open: (service: ServiceId) => void; online: boolean; refresh: number }) {
   const [view, setView] = useState<SettingsView>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -195,6 +212,17 @@ export default function SettingsPanel({ online, refresh }: { online: boolean; re
     }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
     return () => controller.abort()
   }, [online, refresh])
+  // Windows takes a second or two to list its addresses, so only the page that shows them asks, and nothing waits for it.
+  const [asked, setAsked] = useState<number>()
+  const listing = online && service === "network" && !!view?.fields.NETWORK_ADAPTER
+  useEffect(() => {
+    if (!listing) return
+    const controller = new AbortController()
+    request<Pick<NetworkStatus, "ways">>(endpoint + "/network", { signal: controller.signal }).then(({ ways }) => {
+      if (!controller.signal.aborted) setView(current => current && { ...current, network: { ...current.network, ways } })
+    }).catch(() => {}).finally(() => { if (!controller.signal.aborted) setAsked(refresh) })
+    return () => controller.abort()
+  }, [listing, refresh])
   // The certificate takes about a minute. Follow it without another tap.
   const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working" || view?.storeTunnel.phase === "working")
   useEffect(() => {
@@ -204,11 +232,13 @@ export default function SettingsPanel({ online, refresh }: { online: boolean; re
     }, 3000)
     return () => window.clearInterval(timer)
   }, [working])
-  return <div className="grid max-w-[720px] grid-cols-[minmax(0,1fr)] gap-5">
+  const group = settingGroups.find(({ id, fields }) => id === service && view && fields.every(name => view.fields[name]))
+  return <div className={`grid grid-cols-[minmax(0,1fr)] gap-5 ${service ? "max-w-[720px]" : ""}`}>
     {failed && <Notice severity="error">Falha ao carregar as integrações. Toque em Atualizar painel.</Notice>}
-    {!view && !failed && online && <Loading>Carregando integrações…</Loading>}
+    {!view && !failed && online && <Loading page>Carregando integrações…</Loading>}
     {view && !view.local && <Notice severity="warning">Altere as integrações no computador do servidor.</Notice>}
-    {view && settingGroups.filter(group => group.fields.every(name => view.fields[name])).map(group =>
-      <Group key={group.id} group={group} view={view} online={online} update={setView} />)}
+    {view && !service && <Services view={view} open={open} />}
+    {view && group && <Group key={group.id} group={group} view={view} online={online} seeking={listing && asked !== refresh} update={setView} />}
+    {view && service && !group && <Notice severity="info">Este serviço não existe neste computador.</Notice>}
   </div>
 }

@@ -172,6 +172,7 @@ test("other screens connect over HTTPS with the owner's domain", { skip: !isolat
       const own = JSON.parse((await open("/api/settings", { from: lan!, to: lan!, headers })).body)
       assert.equal(own.local, true)
       assert.equal(own.network.phase, "ready")
+      assert.deepEqual(JSON.parse((await open("/api/settings/network", { headers })).body), { ways: networkStatus().ways })
       assert.ok(!JSON.stringify(own).includes(token))
       assert.equal(await db.device.count(), 1)
     })

@@ -354,14 +354,14 @@ export const officeGuides = [
     "Para mudar o nome, toque em **Renomear**.",
     "Para tirar uma, passe antes os produtos e as telas para outra. Depois toque em **Arquivar**.",
   ], wrong: "Se **Arquivar** não estiver disponível, toque em **Ver usos** para saber o que ainda depende dela." },
-  { id: "integrations", title: "Conectar um serviço externo", at: ["manager/Integrações"], words: "chave api google cloudflare mercado pago resend token", steps: [
+  { id: "integrations", title: "Conectar um serviço externo", at: ["manager/Integrações", "manager/integrations/store", "manager/integrations/mercado-pago", "manager/integrations/email", "manager/integrations/store-map", "manager/integrations/google"], words: "chave api google cloudflare mercado pago resend token", steps: [
     "Abra **Gestão → Integrações** no computador do servidor.",
-    "Ache o serviço e cole a chave que ele forneceu.",
+    "Toque no serviço e cole a chave que ele forneceu.",
     "Toque em **Salvar**.",
-    "Confira o resultado que aparece no próprio cartão do serviço.",
+    "Volte para **Integrações** e confira a situação do serviço na lista.",
   ], wrong: "Trate a chave como uma senha: não envie por mensagem. Se ela vazar, troque no serviço e aqui." },
   { id: "store-payment", title: "Receber Pix ou cartão na loja online", at: ["manager/store/pix", "manager/store/card"], any: ["payments.manage"], words: "mercado pago pagar antes antecipado", steps: [
-    "Em **Integrações**, preencha os dados do **Mercado Pago**. O cartão só funciona com eles.",
+    "Em **Integrações**, abra **Mercado Pago** e preencha os dados. O cartão só funciona com eles.",
     "Em **Loja online**, abra **Pix agora** ou **Cartão agora** e ligue a opção.",
     "Escolha como registrar o pagamento e o prazo.",
     "Toque em **Salvar no rascunho** e publique em **Situação**.",

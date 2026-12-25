@@ -14,6 +14,13 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Integrações by purpose, unreleased
+
+Built 2026-12-24 (owner request). **Gestão → Integrações** was one long page with every service. It is now a short list grouped by purpose (Acesso às telas, Loja online, Entregas and, on demo databases, Testes), with the state of each service. Each one opens on its own page, and the manager search finds the five that every installation has.
+
+- On the installed version, opening the page waited each time for Windows to list this computer's addresses: 1.7 to 2.8 seconds on the owner's PC. The settings now come at once, and only **Telas na rede (HTTPS)** asks for the addresses, without holding the page.
+- **Loja online** inside Integrações is now called **Endereço da loja online**. No setting, permission or saved value changed.
+
 ## Help for the staff, in 0.9.9
 
 Built 2026-12-24 (owner request). A **?** beside each screen's title opens short guides for that screen, and **Ajuda** in the account menu lists and searches all of them. Six dialogs where a mistake is costly have their own **?**. [Guide](docs/using-primos.md#help-inside-the-app).

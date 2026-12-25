@@ -31,8 +31,13 @@ export function registerSettings(app: Api, demo: boolean) {
   const view = async (c: RequestContext): Promise<SettingsView> => ({ local: isLocal(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), storeTunnel: storeTunnelStatus() })
   app.get("/api/settings", async c => {
     operator(c, "settings.manage", true)
-    await refreshWays(60_000)
     return c.json(await view(c))
+  })
+  // Windows takes a second or two to answer, so this is apart from the settings, which every page of Integrações waits for.
+  app.get("/api/settings/network", async c => {
+    operator(c, "settings.manage", true)
+    await refreshWays(60_000)
+    return c.json({ ways: networkStatus().ways })
   })
   app.post("/api/settings", async c => {
     const by = localOperator(c)

@@ -1,9 +1,12 @@
-import { expect, test, type Locator } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { signIn } from "./session"
 import { openSection, openView } from "../management"
 
 // A request still being answered here when a test ends would fail the test.
 test.afterEach(({ context }) => Promise.all(context.pages().map(page => page.unrouteAll({ behavior: "ignoreErrors" }))))
+
+const services = (page: Page) => page.getByRole("group", { name: "Integrações", exact: true })
+const service = (page: Page, name: string) => services(page).getByRole("button", { name, exact: true })
 
 test("save, replace and remove integration settings without exposing the key", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
@@ -12,6 +15,13 @@ test("save, replace and remove integration settings without exposing the key", a
   const key = "fictional-key-for-" + info.project.name + "-test"
   await openView(page, "Gestão", tap)
   await openSection(page, "Integrações", tap)
+  // Acesso às telas comes first where PRIMOS_HOME is set, as on the installed version.
+  await expect(services(page).getByRole("heading")).toContainText(["Loja online", "Entregas", "Testes"])
+  await expect(service(page, "Google Maps (demonstração)")).toContainText("Não configurado")
+  await page.screenshot({ path: info.outputPath("list.png"), fullPage: true })
+  for (const target of await services(page).getByRole("button").all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await tap(service(page, "Google Maps (demonstração)"))
   const google = page.getByRole("region", { name: /Google Maps/ })
   const field = google.getByLabel("Chave da API", { exact: true })
   const limit = google.getByLabel("Limite de consultas por dia")
@@ -29,6 +39,9 @@ test("save, replace and remove integration settings without exposing the key", a
   expect(await (await page.request.get("/api/settings", { headers })).text()).not.toContain(key)
   await page.reload()
   await expect(limit).toHaveValue("50")
+  await tap(button("Voltar para Integrações"))
+  await expect(service(page, "Google Maps (demonstração)")).toContainText("Configurado")
+  await tap(service(page, "Google Maps (demonstração)"))
   await tap(button("Remover Chave da API", google))
   const dialog = page.getByRole("dialog")
   await page.screenshot({ path: info.outputPath("remove.png") })
@@ -38,6 +51,10 @@ test("save, replace and remove integration settings without exposing the key", a
   await limit.fill("")
   await tap(button("Salvar", google))
   await expect(google.getByText("Padrão: 300")).toBeVisible()
+  for (const target of await google.getByRole("button").all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  // Back returns to the list, as the button does.
+  await page.goBack()
+  await tap(service(page, "OpenAI (simulação)"))
   const ai = page.getByRole("region", { name: /OpenAI/ })
   await expect(button("Simulada", ai)).toHaveAttribute("aria-pressed", "true")
   await tap(button("Desligada", ai))
@@ -50,8 +67,9 @@ test("save, replace and remove integration settings without exposing the key", a
   await ai.getByLabel("Limite mensal estimado (US$)").fill("")
   await tap(button("Salvar", ai))
   await expect(ai.getByText("Padrão: 10")).toBeVisible()
+  await tap(button("Voltar para Integrações"))
+  await tap(service(page, "WhatsApp · teste de conexão"))
   await expect(page.getByRole("region", { name: /WhatsApp/ })).toBeVisible()
-  for (const target of await google.getByRole("button").all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(48)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
@@ -78,6 +96,7 @@ test("manager reviews simulated voice usage, disables assistance and removes onl
   expect((await post("messaging/ai", { ...command, apply: true })).ok()).toBe(true)
   await openView(page, "Gestão", tap)
   await openSection(page, "Integrações", tap)
+  await tap(service(page, "OpenAI (simulação)"))
   const ai = page.getByRole("region", { name: "OpenAI (simulação)" })
   // The whole transcript: other tests leave reviews of longer messages that contain the same words.
   const transcript = ai.locator("blockquote").filter({ hasText: new RegExp("^Transcrição fictícia\\s*" + body + "$") })
@@ -133,6 +152,7 @@ test("monthly AI warning uses simulated minutes and the saved limit", async ({ p
   try {
     await openView(page, "Gestão", tap)
     await openSection(page, "Integrações", tap)
+    await tap(service(page, "OpenAI (simulação)"))
     await expect(page.getByText(/% do limite mensal|Limite mensal atingido/)).toBeVisible()
   } finally {
     expect((await post("settings", { values: { PRIMOS_AI_BUDGET_USD: null } })).ok()).toBe(true)
@@ -142,7 +162,7 @@ test("monthly AI warning uses simulated minutes and the saved limit", async ({ p
 test("set up the address other screens use", async ({ page, hasTouch }, info) => {
   await signIn(page)
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
-  const network = { phase: "off", origin: null as string | null, lan: "192.168.0.10", ways: [{ name: "Ethernet", address: "192.168.0.10" }, { name: "sing-box", address: "172.19.0.1" }], expiresAt: null as string | null, problem: "" }
+  const network = { phase: "off", origin: null as string | null, lan: "192.168.0.10", ways: [] as object[], expiresAt: null as string | null, problem: "" }
   const tunnel = { phase: "off", origin: null, problem: "" }
   const fields: Record<string, object> = { NETWORK_DOMAIN: { state: "empty" }, NETWORK_ADAPTER: { state: "empty" }, CLOUDFLARE_TOKEN: { state: "empty" } }
   let sent: Record<string, string> = {}
@@ -156,6 +176,10 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
     }
     return route.fulfill({ json: { local: true, fields, network, tunnel, storeTunnel: tunnel } })
   })
+  // Windows is slow to list the addresses. The page must not wait for it.
+  let answer = () => {}
+  const asked = new Promise<void>(done => { answer = done })
+  await page.route("**/api/settings/network", async route => { await asked; await route.fulfill({ json: { ways: [{ name: "Ethernet", address: "192.168.0.10" }, { name: "sing-box", address: "172.19.0.1" }] } }) })
   await page.route("**/api/settings/network/retry", route => {
     Object.assign(network, { phase: "ready", origin: "https://caixa.exemplo.com.br", expiresAt: "2027-03-20T12:00:00Z", problem: "" })
     return route.fulfill({ json: { local: true, fields, network, tunnel, storeTunnel: tunnel } })
@@ -163,6 +187,8 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
   const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
   await openView(page, "Gestão", tap)
   await openSection(page, "Integrações", tap)
+  await expect(service(page, "Telas na rede (HTTPS)")).toContainText("Não configurado")
+  await tap(service(page, "Telas na rede (HTTPS)"))
   const group = page.getByRole("region", { name: "Telas na rede (HTTPS)" })
   await group.getByLabel("Endereço das telas").fill("https://caixa.exemplo.com.br")
   await group.getByLabel("Token da Cloudflare", { exact: true }).fill("token-ficticio-de-teste-1234567890")
@@ -170,6 +196,9 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
   await expect(group.getByText(/sem https/)).toBeVisible()
   const addresses = group.getByRole("group", { name: "Endereço deste computador na rede" })
   await expect(addresses.getByRole("button", { name: /Automático/ })).toHaveAttribute("aria-pressed", "true")
+  await expect(addresses.getByRole("button", { name: /Automático/ })).toContainText("Procurando…")
+  network.ways = [{ name: "Ethernet", address: "192.168.0.10" }, { name: "sing-box", address: "172.19.0.1" }]
+  answer()
   await expect(addresses.getByRole("button", { name: /Automático/ })).toContainText("192.168.0.10")
   await expect(addresses.getByRole("button", { name: /sing-box/ })).toContainText("172.19.0.1")
   // The panel dims small text. On the dark selected button it must follow the button's own colour.
@@ -199,7 +228,9 @@ test("the store's internet address says where it stands", async ({ page, hasTouc
   const storeTunnel = { phase: "working", origin: null as string | null, problem: "" }
   await page.route("**/api/settings", async route => { if (route.request().method() !== "GET") return route.continue(); const reply = await route.fetch(); await route.fulfill({ response: reply, json: { ...await reply.json(), storeTunnel } }) })
   await openView(page, "Gestão", tap); await openSection(page, "Integrações", tap)
-  const group = page.getByRole("region", { name: "Loja online" })
+  await expect(service(page, "Endereço da loja online")).toContainText("Conectando…")
+  await tap(service(page, "Endereço da loja online"))
+  const group = page.getByRole("region", { name: "Endereço da loja online" })
   await expect(group.getByText("Conectando à Cloudflare…")).toBeVisible()
   Object.assign(storeTunnel, { phase: "ready", origin: "https://pedidos.exemplo.com.br" })
   await expect(group.getByText("https://pedidos.exemplo.com.br")).toBeVisible(); await expect(group.getByText(/motoboy/)).toHaveCount(0)

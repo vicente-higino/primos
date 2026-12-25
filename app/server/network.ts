@@ -153,11 +153,14 @@ function stopServing() {
 }
 
 let waysAt = 0
-/** Adapters come and go while Gestão is open. Asking Windows takes a second or two, so not on every read. */
+let asking: Promise<void> | undefined
+/** Adapters come and go while Gestão is open. Asking Windows takes a second or two, so not on every read, and only once at a time. */
 export async function refreshWays(maximumAge = 0) {
   if (!enabled || Date.now() - waysAt < maximumAge) return
-  status.ways = (await lanWays()).map(({ name, address }) => ({ name, address }))
-  waysAt = Date.now()
+  return asking ??= lanWays().then(ways => {
+    status.ways = ways.map(({ name, address }) => ({ name, address }))
+    waysAt = Date.now()
+  }).finally(() => { asking = undefined })
 }
 
 let lastTry = 0

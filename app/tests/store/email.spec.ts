@@ -48,7 +48,7 @@ test("beside passkeys: creates by e-mail, adds a key, changes and removes the ad
 })
 
 test("the manager sets it up in Integrações and never sees the key again", async ({ page }) => {
-  const tap = press(page); await signIn(page); await openView(page, "Gestão", tap); await openSection(page, "Integrações", tap)
+  const tap = press(page); await signIn(page); await openView(page, "Gestão", tap); await openSection(page, "Integrações", tap); await tap(page.getByRole("group", { name: "Integrações" }).getByRole("button", { name: "Códigos por e-mail da loja (Resend)" }))
   const group = page.getByRole("region", { name: "Códigos por e-mail da loja (Resend)" })
   await expect(group).toBeVisible(); await expect(group.getByLabel("Chave da API", { exact: true })).toHaveValue(""); await expect(group.getByLabel("E-mail que envia os códigos")).toHaveValue("loja@exemplo.test"); await group.screenshot({ path: test.info().outputPath("settings.png") })
 })

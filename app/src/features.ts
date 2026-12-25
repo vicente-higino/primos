@@ -3,6 +3,7 @@ import { openFinance } from "./financial/sections.ts"
 import { managementAreas, openPages, openStoreTabs, storeLabel, type ManagementPage, type StoreTab } from "./management.ts"
 import type { Access } from "./permissions.ts"
 import { matchesAll, normalize, searchTerms } from "./search.ts"
+import { settingGroups, type ServiceId } from "./settings.ts"
 
 // Everything the search of the top bar can open. Sections come from the lists the screens themselves use.
 
@@ -49,6 +50,9 @@ const storeWords: Partial<Record<StoreTab, string>> = {
   status: "abrir fechar publicar pausar", identity: "nome logo cor telefone", content: "banner aviso texto perguntas", photos: "imagem", products: "cardápio destaque descrição",
   hours: "feriado agendamento funcionamento", delivery: "área pedido mínimo taxa", sales: "aceite automático limite pagamento", links: "qr code mesa divulgação", indicators: "visitas conversão", feedback: "nota comentário",
 }
+const serviceWords: Partial<Record<ServiceId, string>> = {
+  store: "site domínio ligar desligar internet", "mercado-pago": "pix cartão access token webhook cobrança", email: "resend login código", "store-map": "chave api google", google: "chave api endereço número cep",
+}
 const financeWords: Record<string, string> = {
   pay: "despesa boleto vencida pagar", series: "aluguel mensal fixa", staff: "salário folha adiantamento funcionário motoboy", loans: "financiamento parcela retirada aporte lucro", receive: "receita",
   deposits: "cartão operadora", credit: "dívida", accounts: "banco saldo transferência", movements: "extrato lançamento", flow: "previsão entradas saídas", reconcile: "extrato banco ofx",
@@ -83,7 +87,9 @@ export function listFeatures(views: readonly { view: View; label: string }[], ac
       case "promotions": return [top, ...openCrm(promotionGroups, access).flatMap(g => g.sections.filter(s => s.key !== "offers").map(s => inside(s.key, s.label, g.label, crmWords[s.key], { params: { promocoes: s.key } })))]
       case "manager": return [top,
         ...openPages(access).map(page => inside(page, page, managementAreas.find(a => a.pages.includes(page))?.name ?? "", pageWords[page], { params: { gestao: page } })),
-        ...(openPages(access).includes("Loja online") ? openStoreTabs(access) : []).map(tab => inside(`store/${tab}`, storeLabel(tab), "Loja online", storeWords[tab], { params: { gestao: `store/${tab}` } }))]
+        ...(openPages(access).includes("Loja online") ? openStoreTabs(access) : []).map(tab => inside(`store/${tab}`, storeLabel(tab), "Loja online", storeWords[tab], { params: { gestao: `store/${tab}` } })),
+        // The others exist only on some computers, so the search offers Integrações itself for them.
+        ...(openPages(access).includes("Integrações") ? settingGroups.filter(g => !g.demo && !g.installed) : []).map(({ id, title }) => inside(`integrations/${id}`, title, "Integrações", serviceWords[id], { params: { gestao: `integrations/${id}` } }))]
       default: return [top]
     }
   })

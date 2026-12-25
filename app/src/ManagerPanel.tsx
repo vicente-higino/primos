@@ -21,6 +21,7 @@ import PrinterPanel from "./PrinterPanel"
 import ReceivablesPanel from "./ReceivablesPanel"
 import StationsPanel from "./StationsPanel"
 import SettingsPanel from "./SettingsPanel"
+import { settingGroups } from "./settings"
 import DataPanel from "./DataPanel"
 import FinancePanel from "./FinancePanel"
 import type { Focus, Section } from "./financial/context"
@@ -101,11 +102,12 @@ export default function ManagerPanel(props: ManagerProps) {
   const storeTabs = openStoreTabs(access)
   const asked = !places.includes(chosen) || (chosen === "home" && only) ? only ?? "home" : chosen
   const place: Place = asked === "Loja online" && storeTabs.length === 1 ? `store/${storeTabs[0]}` : asked
-  const tab = storeTabs.find(t => place === `store/${t}`), page = tab ? "Loja online" : available.find(name => name === place)
+  const tab = storeTabs.find(t => place === `store/${t}`), service = settingGroups.find(s => place === `integrations/${s.id}`)
+  const page = tab ? "Loja online" : service ? "Integrações" : available.find(name => name === place)
   const area = managementAreas.find(a => page ? a.pages.includes(page) : place === `area/${a.name}`)
   const go = (next: Place) => { if (next !== place) { setPlace(next); window.scrollTo({ top: 0 }) } }
   // Phones reach a section through its area, larger screens straight from the home page.
-  const viaArea = !!page && !tab && !!area && available.filter(name => area.pages.includes(name)).length > 1
+  const viaArea = !!page && !tab && !service && !!area && available.filter(name => area.pages.includes(name)).length > 1
   const [data, setData] = useState<ManagerData>()
   const [retry, setRetry] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -125,10 +127,11 @@ export default function ManagerPanel(props: ManagerProps) {
   }, [orders, day, online, retry])
   return <div className="mx-auto max-w-[1180px] [overflow-wrap:anywhere] max-[760px]:[&_h2]:text-[1.23rem]">
     {page !== "Hoje" && props.stockAlert}
-    <PageHeading title={tab ? storeLabel(tab) : page ?? area?.name ?? "Painel do gerente"}
+    <PageHeading title={tab ? storeLabel(tab) : service ? service.title : page ?? area?.name ?? "Painel do gerente"}
       className={place !== "home" && !only ? "max-[760px]:[&>[data-title]]:order-last max-[760px]:[&>[data-title]]:basis-full" : ""}
-      help={<HelpButton key={place} place={place === "home" ? "manager" : "manager/" + place} />}>
+      help={<HelpButton key={place} place={place === "home" ? "manager" : "manager/" + (service?.demo || service?.installed ? "Integrações" : place)} />}>
       {tab && storeTabs.length > 1 ? <Back to="Loja online" open={() => go("Loja online")} />
+        : service ? <Back to="Integrações" open={() => go("Integrações")} />
         : place !== "home" && !only && <>
           {viaArea && <Back to={area.name} className="min-[761px]:hidden" open={() => go(`area/${area.name}`)} />}
           <Back to="Gestão" className={viaArea ? "max-[760px]:hidden" : ""} open={() => go("home")} />
@@ -153,7 +156,7 @@ export default function ManagerPanel(props: ManagerProps) {
     {page === "Fiado" && <CreditPanel online={online} refresh={retry} />}
     {page === "Estações" && <StationsPanel online={online} refresh={retry} />}
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
-    {page === "Integrações" && <SettingsPanel online={online} refresh={retry} />}
+    {page === "Integrações" && <SettingsPanel service={service?.id} open={id => go(`integrations/${id}`)} online={online} refresh={retry} />}
     {page === "Dados" && <DataPanel online={online} refresh={retry} />}
     {page === "Saúde do sistema" && <HealthPanel refresh={retry} section={go} />}
     {page === "Vendas" && <FinancePanel refresh={retry} />}
