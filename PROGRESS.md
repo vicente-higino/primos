@@ -23,7 +23,7 @@ Built 2026-12-25 (owner request). **Desfazer** beside the message after **Regist
 - A step the courier recorded for that departure becomes **Conflito** on the phone. The restaurant must then ask what happened.
 - What already went out is not called back: a message to the customer, the dispatch told to iFood, a printed slip.
 
-CHECKS
+Checked with fictional data: the affected suites (`npm test -- changed --low`, on top of the Caixa rework), with undoing one departure and a group from both buttons with a mouse and emulated touch. **Not checked:** a real phone, or a courier's phone without signal at the moment of the undo.
 
 ## Caixa rework, unreleased
 

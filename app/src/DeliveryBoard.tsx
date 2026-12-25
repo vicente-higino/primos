@@ -304,7 +304,7 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
         <Checkbox checked={picked} onChange={toggle} slotProps={{ input: { "aria-label": "Selecionar #" + order.number } }} />
       </label>}
       <Deadline order={order} clock={clock} />
-      <div className="min-w-0 flex-[1_1_170px]">
+      <div className="min-w-0 flex-[1_1_140px]">
         <Typography variant="h2" component="h3" className="my-0! text-[1.06rem]">{orderTitle(order)}{!!order.revision && " · Revisado"}</Typography>
         <div>{job.address}</div>
         {job.draft?.label && <div>Entrada · {job.draft.label}</div>}
