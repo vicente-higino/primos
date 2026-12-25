@@ -43,7 +43,6 @@ const statusLabels: Record<OrderStatus, string> = {
 const taskStatusLabels: Record<StationTaskStatus, string> = { pending: "Aguardando", preparing: "Em preparo", ready: "Concluída" }
 
 function identification(order: RestaurantOrder) {
-  if (order.customer === "Mesa sem identificação") return ""
   if (!order.id.startsWith("demo-")) return order.customer
   return order.customer === "Walk-in" ? "Balcão" : order.customer.replace(/^Table /, "Mesa ")
 }

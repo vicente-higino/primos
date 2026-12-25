@@ -544,7 +544,7 @@ function Workspace() {
       menuVersion: menu.version,
       source, chatMessageId: sale.chat?.id,
       customerId: profile?.id, customerVersion: profile?.version,
-      customer: customer.trim() || (orderType === "Dine in" ? "Mesa sem identificação" : "Cliente"),
+      customer: customer.trim(),
       orderType,
       lines,
       ...(notes.trim() ? { notes: notes.trim() } : {}),

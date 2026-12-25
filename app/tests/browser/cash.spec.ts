@@ -272,3 +272,15 @@ test("A manager corrects the method of a completed payment without losing it; an
   await expect(fix).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Estornar recebimento" })).toHaveCount(0)
 })
+
+test("A long refund list scrolls without cutting its rows, and a table without a name shows only its number", async ({ page }, info) => {
+  await page.goto("/tests/browser/cash.html?order=&refunds")
+  const list = page.getByRole("group", { name: "Reembolsar pedido concluído" })
+  const rows = list.getByRole("button")
+  await expect(rows).toHaveCount(12)
+  expect(await list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+  expect(await rows.evaluateAll(all => all.filter(el => el.scrollHeight > el.clientHeight).length)).toBe(0)
+  await expect(rows.nth(1)).toHaveText(/^#51Agora/)
+  await list.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath("refunds.png") })
+})
