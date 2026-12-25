@@ -19,6 +19,10 @@ test("online orders", { skip: !isolated, timeout: 110_000 }, async t => {
     const view = await s.menu(), raw = JSON.stringify(view)
     assert.ok(view.items.length > 10)
     assert.doesNotMatch(raw, /ingredientId|"station":"[^"]|onHand|unitCost|minutes":[1-9]\d*,"p|Grill|Fryer|linkId|routes/)
+    // A drawing tells shapes, colours and what may be left out. Never a fixed ingredient's name, an amount or a code.
+    for (const i of view.items) for (const p of i.drawing?.pieces ?? []) { assert.deepEqual(Object.keys(p).filter(k => !["as", "color", "name", "short"].includes(k)), []); if (p.name) assert.ok(i.removable.includes(p.name), p.name) }
+    assert.ok(view.items.some(i => i.drawing?.figure === "stack" && i.drawing.pieces.some(p => !p.name)), "the bread and the meat are drawn, unnamed")
+    assert.ok(view.items.flatMap(i => [...i.groups.flatMap(g => g.options), ...i.extras]).every(o => ((o as { look?: object[] }).look ?? []).every(l => Object.keys(l).every(k => ["as", "color", "short"].includes(k)))))
     assert.ok(view.items.every(i => i.minutes === null && i.parts.every(p => p.amount === 0) && !Object.keys(i.prices).length))
     assert.ok(view.kinds.pickup?.now && view.kinds.delivery?.now && !view.kinds.table)
     assert.deepEqual(view.popular, [], "nothing is popular without enough finished orders")

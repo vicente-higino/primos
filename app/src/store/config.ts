@@ -1,5 +1,6 @@
 import type { Hours, Period, SpecialDay, Today } from "./hours.ts"
 import { cardProblem } from "./card.ts"
+import type { DrawingConfig, FigureChoice } from "./drawing.ts"
 import { pixProblem } from "./pix.ts"
 
 /** What a manager publishes in Gestão → Loja online. It names products and methods by their own ids and never holds a price. */
@@ -19,8 +20,10 @@ export type ProductShow = {
   pictures?: Picture[]; hours?: Period[]; position?: number
   /** Products suggested with it. */
   suggest?: string[]
+  /** How it is drawn without a photo. Missing follows the category, then the recipe. */
+  drawing?: FigureChoice
 }
-export type CategoryShow = { name: string; hidden?: boolean; description?: string; picture?: Picture }
+export type CategoryShow = { name: string; hidden?: boolean; description?: string; picture?: Picture; drawing?: FigureChoice }
 export type Dated = { startsOn: string; endsOn: string }
 export type Banner = Dated & { picture: Picture; title: string; path: string }
 
@@ -64,6 +67,8 @@ export type StoreConfig = {
   categories: CategoryShow[]
   products: Record<string, ProductShow>
   recommend: { on: boolean; history: boolean }
+  /** Drawings of the products without a photo, and how each ingredient looks in them. */
+  drawings: DrawingConfig
   /** Slips that end with a QR code of the store, and the link it opens. An empty link is the home page. */
   slips: { receipt: boolean; packing: boolean; link: string }
   feedback: boolean
@@ -81,7 +86,7 @@ export const defaultConfig: StoreConfig = {
   schedule: { on: false, leadMinutes: 60, days: 3, slotMinutes: 30, perSlot: 6 }, prepMinutes: null,
   limits: { active: 0, interval: 15, perInterval: 0, deliveryPerInterval: 0, pickupPerInterval: 0, units: 50, totalCents: 100_000 },
   minimumCents: 0, areas: {}, payments: { delivery: [], pickup: [], table: [] }, pix: { on: false, key: "", name: "", city: "", method: "", minutes: 15 }, card: { on: false, method: "", installments: 1, minutes: 30 }, acceptance: { automatic: false, minutes: 10 },
-  categories: [], products: {}, recommend: { on: true, history: true }, slips: { receipt: false, packing: false, link: "" }, feedback: true, keepDays: 90, indexed: false,
+  categories: [], products: {}, recommend: { on: true, history: true }, drawings: { on: true, looks: {} }, slips: { receipt: false, packing: false, link: "" }, feedback: true, keepDays: 90, indexed: false,
 }
 
 /** Changes of today only. Tables follow pickup, as in the published hours. */

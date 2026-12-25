@@ -47,7 +47,7 @@ const pageWords: Record<ManagementPage, string> = {
   Integrações: "remoto fora casa chave api google mapa cloudflare domínio rede https e-mail resend whatsapp openai endereço internet", Dados: "backup cópia restaurar importar exportar planilha", "Saúde do sistema": "atualização versão erro aviso problema",
 }
 const storeWords: Partial<Record<StoreTab, string>> = {
-  status: "abrir fechar publicar pausar", identity: "nome logo cor telefone", content: "banner aviso texto perguntas", photos: "imagem", products: "cardápio destaque descrição",
+  status: "abrir fechar publicar pausar", identity: "nome logo cor telefone", content: "banner aviso texto perguntas", photos: "imagem", drawings: "ingrediente camada ícone sanduíche pizza cor visual", products: "cardápio destaque descrição",
   hours: "feriado agendamento funcionamento", delivery: "área pedido mínimo taxa", sales: "aceite automático limite pagamento", links: "qr code mesa divulgação", indicators: "visitas conversão", feedback: "nota comentário",
 }
 const serviceWords: Partial<Record<ServiceId, string>> = {

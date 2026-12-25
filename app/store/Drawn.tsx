@@ -1,0 +1,71 @@
+import type { ReactNode } from "react"
+import { halfKeys, initialChoices, prepare, type Choices } from "../src/recipes.ts"
+import { Drawing } from "../src/store/Sketch.tsx"
+import { fromRecipe, isBread, isLayer, type Look, type Piece } from "../src/store/drawing.ts"
+import type { DrawnOption, StoreItem } from "../src/store/model.ts"
+import { tally } from "./api.ts"
+import { outOfStock, servedNow } from "./menu.ts"
+import { Photo } from "./parts.tsx"
+import { go } from "./route.ts"
+import { lineCents, newId, useStore } from "./store.ts"
+
+const look = (option: DrawnOption | undefined) => option?.look ?? []
+/** The options chosen in a group, once for each unit. */
+function chosen(group: StoreItem["groups"][number], changes: Choices): DrawnOption[] {
+  if ((group.max ?? 1) > 1) return group.options.flatMap(o => Array<DrawnOption>(Math.min(6, Number(changes["#" + o.id] ?? 0))).fill(o))
+  const label = changes[group.label] ?? group.defaultLabel ?? ((group.min ?? 1) === 1 && group.options.length === 1 ? group.options[0].label : undefined), option = group.options.find(o => o.label === label)
+  return option ? [option] : []
+}
+/** The product as this customer asked for it: what was left out is gone, and what was added is there. */
+export function piecesFor(item: StoreItem, changes: Choices): Piece[] {
+  const gone = new Set([...item.missing ?? [], ...Object.keys(changes).filter(k => k.startsWith("-")).map(k => k.slice(1))])
+  const own = (item.drawing?.pieces ?? []).filter(p => !p.name || !gone.has(p.name)), first = own.filter(p => isBread(p.as)), rest = own.filter(p => !isBread(p.as))
+  const groups = item.groups.filter(g => !g.halves).flatMap(g => chosen(g, changes)).flatMap(look)
+  const extras = item.extras.flatMap(e => { const n = Number(changes["+" + e.label] ?? 0); return Array.from({ length: Number.isInteger(n) ? Math.min(6, n) : 0 }, () => look(e)).flat() })
+  return [...first, ...groups, ...rest, ...extras]
+}
+/** What sets an option apart comes first: cheese is in nearly every pizza, and says nothing about this one. */
+export function telling(options: readonly DrawnOption[], option: DrawnOption): Look[] {
+  const often = (l: Look) => options.filter(o => look(o).some(x => x.as === l.as && x.color === l.color)).length
+  return look(option).filter(l => !isBread(l.as)).toSorted((a, b) => often(a) - often(b))
+}
+/** The covering most flavours share, then the rest by how much it tells. */
+function covered(options: readonly DrawnOption[], option: DrawnOption): Look[] { const rest = telling(options, option), base = rest.findLast(l => l.as === "sheet"); return base ? [base, ...rest.filter(l => l !== base)] : rest }
+const flavours = (item: StoreItem): readonly DrawnOption[] => item.groups.find(g => g.halves)?.options ?? []
+const halvesFor = (item: StoreItem, changes: Choices): (Look[] | undefined)[] => halfKeys.map(k => { const option = flavours(item).find(o => o.label === changes[k]); return option && covered(flavours(item), option) })
+/** Shown before any choice: two flavours of the menu, so it reads as a pizza. */
+const sample = (item: StoreItem): Look[][] => flavours(item).filter(o => !o.stockOut).slice(0, 2).map(o => covered(flavours(item), o))
+/** On the menu, a choice still to be made is shown by its first option: a hot dog is never drawn without its sausage. */
+const usual = (item: StoreItem): Choices => Object.fromEntries(item.groups.filter(g => !g.halves && (g.min ?? 1) > 0 && !chosen(g, {}).length).flatMap(g => { const o = g.options.find(x => !x.stockOut) ?? g.options[0]; return o ? [[(g.max ?? 1) > 1 ? "#" + o.id : g.label, (g.max ?? 1) > 1 ? String(g.min ?? 1) : o.label]] : [] }))
+
+const inside = (changes: Choices, id: string) => Object.fromEntries(Object.entries(changes).flatMap(([k, v]) => k.startsWith("@" + id + ":") ? [[k.slice(id.length + 2), v]] : []))
+/** `changes` missing: the product as it comes, for the menu. A combo is the drawings of what it takes. */
+export function ItemDrawing({ item, changes, room }: { item: StoreItem; changes?: Choices; room?: number }) {
+  const { view } = useStore(), parts = (item.components ?? []).flatMap(c => view.items.find(i => i.id === c.productId && i.drawing) ?? []).slice(0, 3)
+  if (parts.length && item.drawing?.figure === "plate") return <span className="together">{parts.map(p => <ItemDrawing key={p.id} item={p} changes={changes && inside(changes, p.id)} room={room} />)}</span>
+  if (!item.drawing) return null
+  const halves = changes ? halvesFor(item, changes) : sample(item)
+  return <Drawing drawing={item.drawing} pieces={piecesFor(item, changes ?? usual(item))} halves={halves.length === 2 ? halves : [halves[0], halves[0]]} room={room} />
+}
+/** The photo when there is one, the drawing when not, and nothing when the restaurant chose so. */
+export function Picture({ item, sizes, eager, changes, room }: { item: StoreItem; sizes: string; eager?: boolean; changes?: Choices; room?: number }) {
+  const photo = item.pictures?.[0]
+  return photo && !changes ? <Photo picture={photo} sizes={sizes} eager={eager} /> : item.drawing ? <span className="tile"><ItemDrawing item={item} changes={changes} room={room} /></span> : photo ? <Photo picture={photo} sizes={sizes} eager={eager} /> : null
+}
+
+/** One tap puts the product in the cart as it comes. What needs a choice opens instead. */
+export function QuickAdd({ item, children }: { item: StoreItem; children?: ReactNode }) {
+  const { view, cart, now, kind, add, say, change } = useStore(), units = cart.lines.reduce((n, l) => n + (l.productId === item.id ? l.quantity : 0), 0)
+  if (outOfStock(item) || !servedNow(item, now) || (kind && item.not?.includes(kind))) return null
+  const changes = { ...initialChoices(item, view.items), ...Object.fromEntries((item.missing ?? []).map(n => ["-" + n, "remove"])) }
+  const ready = (() => { try { return !prepare(item, changes, true, view.items).missing.length } catch { return false } })()
+  const put = () => {
+    const cents = ready ? lineCents(item, changes, view.items) : null
+    if (cents === null) return go("/p/" + item.id)
+    const id = newId(), before = cart.lines
+    add({ id, productId: item.id, name: item.name, quantity: 1, changes, notes: "", cents }); tally("add", item.id)
+    say(item.name + " no carrinho", () => change({ lines: before }))
+  }
+  return <button type="button" className={children ? "button primary" : "plus"} data-has={units > 0 || undefined} aria-label={(ready ? "Colocar " : "Escolher ") + item.name + (ready ? " no carrinho" : "") + (units ? `, ${units} no carrinho` : "")} onClick={put}>{children ?? <span aria-hidden="true">{units || "+"}</span>}</button>
+}
+export const hasLayers = (item: StoreItem) => item.drawing?.figure === "disc" || (!!item.drawing && fromRecipe(item.drawing.figure) && item.drawing.pieces.some(p => isLayer(p.as)))

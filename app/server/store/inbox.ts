@@ -11,6 +11,7 @@ import { currentMenu } from "../menu.ts"
 import { stockMenu, unavailableIngredients } from "../stock.ts"
 import { busyNow } from "./capacity.ts"
 import { cardsReady, pixReady } from "./ahead.ts"
+import { drawable } from "./catalog.ts"
 import { pixReturnCount, pixReturns } from "./charges.ts"
 import { storeDoor } from "./door.ts"
 import { storeTunnelStatus } from "./tunnel.ts"
@@ -51,11 +52,17 @@ export async function onlineSummary(): Promise<OnlineSummary> {
   const issues = await db.onlineOrder.count({ where: { cancelAskedAt: { not: null }, order: { canceledAt: null, status: { not: "completed" } } } })
   return { on: (await readState()).published !== null, waiting: waiting._count, deadline: waiting._min.deadline?.toISOString() ?? null, issues, calls: await openCalls(), returns: await pixReturnCount() }
 }
+/** Every ingredient of the recipes on sale, with the options and add-ons, once each. */
+function usedIn(items: MenuItem[]) {
+  const found = new Map<number, string>()
+  for (const i of items) for (const p of [...i.parts, ...[...i.groups.flatMap(g => g.options), ...i.extras].flatMap(o => o.parts)]) if (p.ingredientId) found.set(p.ingredientId, p.name)
+  return [...found].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+}
 export async function admin(): Promise<StoreAdmin> {
   const state = await readState(), draft = await draftOf(state), { items } = await currentMenu(), plan = await deliveryPlan(), methods = await offered()
   const versions = await db.storeVersion.findMany({ orderBy: { version: "desc" }, take: 30, omit: { config: true } }), sold = items.filter(i => i.availability !== "archived")
   return { draft, draftVersion: state.draftVersion, published: await publishedConfig(state), versions: versions.map(v => ({ version: v.version, note: v.note, actor: v.actor, at: v.createdAt.toISOString() })), switches: presentSwitches(state), due: state.dueAt && { at: state.dueAt.toISOString(), note: state.dueNote, actor: state.dueActor }, dueProblem: state.dueProblem, problems: await openProblems(draft), door: { ...await storeDoor(), tunnel: storeTunnelStatus() }, pixOnline: pixReady(), cardsReady: cardsReady(),
-    products: sold.map(({ id, name, category, availability }) => ({ id, name, category, availability })), categories: [...new Set(sold.map(i => i.category))],
+    products: sold.map(item => ({ ...drawable(item), availability: item.availability })), ingredients: usedIn(sold), categories: [...new Set(sold.map(i => i.category))],
     methods: methods.map(({ id, name, category, delivery, pickup, dineIn }) => ({ id, name, category, delivery, pickup, dineIn })), areasPublished: plan.version > 0,
     areas: plan.areas.some(a => a.active) ? plan.areas.filter(a => a.active).map(a => ({ id: a.id, name: a.name, feeCents: a.feeCents ?? plan.feeCents, minutes: a.minutes ?? plan.minutes })) : plan.version ? [{ id: "default", name: "Taxa padrão", feeCents: plan.feeCents, minutes: plan.minutes }] : [] }
 }

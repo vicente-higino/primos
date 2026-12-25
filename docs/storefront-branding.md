@@ -5,10 +5,28 @@ All of it is in **Gestão → Loja online** and changes for customers only after
 - **Colour**: used in the name, buttons and choices. White text has to be readable over it, so light colours are refused.
 - **Logo and cover**: optional. Without them the store shows its name.
 - **Photos**: send JPG, PNG or WebP. The browser crops and shrinks them before sending; place, camera and other hidden data are removed. Describe each photo for people who cannot see it.
-- **Products without a photo** appear as a line of a printed menu. No stand-in picture is ever shown as the restaurant's food.
+- **Products without a photo** are drawn (owner request, 2026-12-25). The drawing is plainly a drawing, never a stand-in photo. See [below](#drawings).
 - **Descriptions, other search words and declared information** belong to the store and do not change the menu. Write "vegetariano", "sem lactose" and the like only if the restaurant guarantees it. Primos never works this out from a recipe.
 - **Banners and notice** can have a first and last day.
 - **Texts** are plain text. Privacy, terms and cancellation start empty because they need the owner's decision and a professional's review.
 - **Appear in search engines** starts off, and works only at the internet address.
 
 Up to 300 MB of photos. Archive the ones out of use, then delete them to free space. Photos are in the database, so they make every copy larger. An older version brought back shows no picture where its photo was deleted.
+
+## Drawings
+
+**Loja online → Desenhos** turns them on or off and says how each ingredient looks: a layer of the sandwich, an icon beside it, or nothing, with a colour. They start on.
+
+- **Sandwiches** follow the published recipe, so a double one has two hamburgers. Leaving an ingredient out, or adding one, changes the customer's drawing.
+- **Hot dogs** are drawn when the bread has the look **Pão comprido**, with the chosen sausage and the sauces along it.
+- **Pizzas** show the chosen flavours, one on each half, and keep their sizes against each other when the name says the centimetres.
+- **Sauces, corn, peas and the like** are icons beside the sandwich.
+- **Drinks, portions and sweets** have simple figures. Choose one for a category or a product in **Produtos**.
+- A **combo** shows the drawings of what it takes.
+- A product with a photo shows it first. A sandwich or pizza has **Foto** and **Desenho**, and the first change goes to the drawing.
+
+An ingredient nobody edited gets a look from common words in its name, and an unknown one a grey icon. Choices are kept by the ingredient's code, so renaming it changes nothing.
+
+**What customers can find out:** the shapes and colours of all the ingredients, and the names of those they may leave out. Never amounts, costs, codes or the names of fixed ingredients. A recipe that must stay secret needs its ingredients set to **Não aparece**, or the product to **Sem desenho**.
+
+The typeface is Bricolage Grotesque (OFL), kept in the store's own files.

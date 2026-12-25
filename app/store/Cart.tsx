@@ -3,11 +3,13 @@ import { choiceLines } from "./describe.ts"
 import type { Check, CheckInput } from "../src/store/model.ts"
 import type { ApiError } from "./api.ts"
 import { tally } from "./api.ts"
-import { KindSwitch, outOfStock, Row } from "./Home.tsx"
+import { Picture } from "./Drawn.tsx"
+import { KindSwitch, Row } from "./Home.tsx"
+import { outOfStock } from "./menu.ts"
 import type { KeptLine } from "./keep.ts"
 import { Link, Notice, Stepper, Top } from "./parts.tsx"
 import { go } from "./route.ts"
-import { lineCents, money, newId, useStore } from "./store.ts"
+import { lineCents, money, newId, statusText, useStore } from "./store.ts"
 import { useCheck } from "./useCheck.ts"
 
 export const stripped = (lines: KeptLine[]) => lines.map(({ id, productId, quantity, changes, notes }) => ({ id, productId, quantity, changes, notes }))
@@ -54,6 +56,11 @@ export function Benefits({ check }: { check: Check }) {
   </section>
 }
 
+/** Why nothing goes on from here, and what happens to the cart meanwhile. */
+export function Kept() {
+  const { view, now } = useStore(), { text, detail } = statusText(view, now, true)
+  return <Notice tone="warn"><b>{text}.</b> {detail} Seu carrinho está guardado neste aparelho.</Notice>
+}
 export default function CartPage() {
   const { view, cart, kind, change, say, table, kept } = useStore(), [refresh, setRefresh] = useState(0), [hide, setHide] = useState(false)
   const input: CheckInput | null = kind ? { kind, lines: stripped(cart.lines), codes: cart.codes, rewards: cart.rewards, cashback: cart.cashback, point: null, method: null, slot: null, ...(table ? { visit: table.visit } : {}) } : null
@@ -66,14 +73,14 @@ export default function CartPage() {
   const suggestions = hide || !view.items.some(i => i.suggest?.length) ? [] : [...new Set(cart.lines.flatMap(l => view.items.find(i => i.id === l.productId)?.suggest ?? []))].filter(id => !cart.lines.some(l => l.productId === id)).flatMap(id => view.items.find(i => i.id === id && !outOfStock(i)) ?? []).slice(0, 3)
   return <><Top title="Carrinho" /><main>
     <KindSwitch />
-    {kept && <Notice tone="warn">Sem conexão. Os preços e a disponibilidade podem ter mudado.</Notice>}
+    {kept && <Kept />}
     {error && error.code !== "slow" && <Notice tone="bad" action={<button type="button" className="plain" onClick={() => setRefresh(refresh + 1)}>Tentar de novo</button>}>{error.message}</Notice>}
     {notes.length > 0 && check && <Notice tone="warn" action={<button type="button" className="button" onClick={() => change({ lines: agree(cart.lines, check) })}>Entendi</button>}>{notes.map(n => <p key={n}>{n}</p>)}</Notice>}
     {problems.map(p => <Notice key={p.text} tone="warn">{p.text}</Notice>)}
     <ul className="lines">{cart.lines.map(line => { const issue = check?.problems.find(p => p.line === line.id), now = check?.lines.find(l => l.id === line.id), item = view.items.find(i => i.id === line.productId)
-      return <li key={line.id} data-bad={!!issue || undefined}><div className="line"><b>{line.name}</b><span className="dots" aria-hidden="true" /><span className="price">{money((now?.unitCents || line.cents) * line.quantity)}</span></div>
+      return <li key={line.id} data-bad={!!issue || undefined}>{item && <div className="thumb"><Picture item={item} sizes="72px" changes={item.drawing && (!item.pictures?.length || Object.keys(line.changes).length) ? line.changes : undefined} /></div>}<div className="what"><div className="line"><b>{line.name}</b><span className="dots" aria-hidden="true" /><span className="price">{money((now?.unitCents || line.cents) * line.quantity)}</span></div>
         {choiceLines(line.changes, view.items, line.productId).map(t => <small key={t}>{t}</small>)}{line.notes && <small>“{line.notes}”</small>}{issue && <p className="bad" role="alert">{issue.text}</p>}
-        <div className="tools"><Stepper name={line.name} value={line.quantity} change={quantity => change({ lines: cart.lines.map(l => l === line ? { ...l, quantity } : l) })} />{item && <Link to={"/carrinho/" + line.id} className="plain">Editar</Link>}<button type="button" className="plain" onClick={() => change({ lines: cart.lines.toSpliced(cart.lines.indexOf(line) + 1, 0, { ...line, id: newId(), quantity: 1 }) })}>Duplicar</button><button type="button" className="plain danger" onClick={() => remove(line)}>Retirar</button></div></li> })}</ul>
+        <div className="tools"><Stepper name={line.name} value={line.quantity} change={quantity => change({ lines: cart.lines.map(l => l === line ? { ...l, quantity } : l) })} />{item && <Link to={"/carrinho/" + line.id} className="plain">Editar</Link>}<button type="button" className="plain" onClick={() => change({ lines: cart.lines.toSpliced(cart.lines.indexOf(line) + 1, 0, { ...line, id: newId(), quantity: 1 }) })}>Duplicar</button><button type="button" className="plain danger" onClick={() => remove(line)}>Retirar</button></div></div></li> })}</ul>
     {suggestions.length > 0 && <section onClickCapture={e => { if ((e.target as HTMLElement).closest("a")) tally("suggested") }}><div className="legend"><h2>Falta alguma coisa?</h2><button type="button" className="plain" onClick={() => setHide(true)}>Agora não</button></div>{suggestions.map(i => <Row key={i.id} item={i} />)}</section>}
     <Coupons check={check} error={error} />{check && <Benefits check={check} />}
     {check ? <Totals check={check} kind={kind ?? ""} /> : <dl className="totals"><div className="total"><dt>Itens</dt><dd>{money(local)}</dd></div></dl>}

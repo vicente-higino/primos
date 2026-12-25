@@ -15,8 +15,7 @@ test("orders for pickup as a guest and follows it to the end", async ({ page }) 
   await page.getByRole("searchbox", { name: "Buscar no cardápio" }).fill("sanduba")
   await tap(page.getByRole("link", { name: new RegExp("^" + session.burger.name) }).first())
   // A removed ingredient stays through a step back and forth.
-  await tap(page.getByText("Retirar ingredientes"))
-  const first = page.getByRole("checkbox", { name: /^Sem / }).first(), name = await first.textContent()
+  const first = page.getByRole("checkbox", { name: /^Sem / }).first(), name = await first.getAttribute("aria-label")
   await tap(first); await expect(first).toBeChecked()
   await page.goBack(); await expect(page.getByRole("searchbox", { name: "Buscar no cardápio" })).toBeVisible(); await page.goForward()
   await expect(page.getByRole("checkbox", { name: name! })).toBeChecked()
@@ -134,7 +133,7 @@ test("options replace or add on tap, and add-ons only add, as in Novo pedido", a
 test("a combo keeps each part apart", async ({ page }) => {
   const tap = press(page)
   await page.goto("/p/" + session.combo.id)
-  await tap(page.getByText("Retirar ingredientes").first()); await tap(page.getByRole("checkbox", { name: /^Sem / }).first())
+  await tap(page.getByRole("checkbox", { name: /^Sem / }).first())
   await tap(page.getByRole("button", { name: /Adicionar ao carrinho/ })); await page.goto("/carrinho")
   await expect(page.getByText(/ · Sem /)).toBeVisible()
   await tap(page.getByRole("link", { name: "Editar" })); await expect(page.getByRole("checkbox", { name: /^Sem / }).first()).toBeChecked()
@@ -220,7 +219,7 @@ test("the menu never pulls the page back while scrolling", async ({ page }) => {
 test("without signal the menu stays, and nothing can be sent", async ({ page, context }) => {
   await addBurger(page); await page.goto("/"); await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await page.waitForTimeout(500)
   await context.setOffline(true); await page.reload()
-  await expect(page.getByText(/Sem conexão com o restaurante\. Cardápio das/)).toBeVisible()
+  await expect(page.getByText(/^Sem conexão com o restaurante\.$/)).toBeVisible()
   await expect(page.getByRole("link", { name: new RegExp("^" + session.burger.name) }).first()).toBeVisible()
   await page.goto("/carrinho"); await expect(page.getByText(session.burger.name).first()).toBeVisible()
   await expect(page.locator("footer").getByRole("button")).toBeDisabled()
@@ -261,4 +260,29 @@ test("a table orders only with the code from staff", async ({ page }) => {
   await page.goto("/mesa/" + session.table.code); await page.getByLabel(/Código de 4 números/).fill(session.table.pin === "1234" ? "4321" : "1234"); await tap(page.getByRole("button", { name: "Entrar" })); await expect(page.getByText(/Código incorreto/)).toBeVisible()
   await page.getByLabel(/Código de 4 números/).fill(session.table.pin); await tap(page.getByRole("button", { name: "Entrar" })); await expect(page.getByText("Mesa 4", { exact: true })).toBeVisible()
   await addBurger(page); await page.goto("/finalizar"); await tap(page.getByRole("button", { name: "Enviar pedido" })); await expect(page.getByRole("heading", { name: "Aguardando o restaurante" })).toBeVisible()
+})
+
+test("adds with one tap, and draws what was asked for", async ({ page }) => {
+  const tap = press(page), card = page.locator(".entry").filter({ hasText: session.burger.name })
+  await page.goto("/"); const plus = card.getByRole("button", { name: "Colocar " + session.burger.name + " no carrinho" }).first()
+  await tap(plus); await expect(page.getByText(session.burger.name + " no carrinho", { exact: true })).toBeVisible(); await expect(card.getByRole("button", { name: /, 1 no carrinho$/ }).first()).toBeVisible()
+  await tap(page.getByRole("button", { name: "Desfazer" })); await expect(plus).toBeVisible()
+  // What still needs a choice opens instead of guessing.
+  await tap(page.locator(".entry").filter({ hasText: session.pizza.name }).getByRole("button", { name: "Escolher " + session.pizza.name }).first()); await expect(page).toHaveURL(new RegExp("/p/" + session.pizza.id))
+  await page.goto("/p/" + session.burger.id); const shapes = page.locator(".shown svg.drawing > *"), full = await shapes.first().waitFor({ state: "attached" }).then(() => shapes.count()), layer = session.burger.drawing!.pieces.find(p => p.name && ["sheet", "strips", "egg", "thick", "crumbs"].includes(p.as))!, icon = session.burger.drawing!.pieces.find(p => p.name && ["drop", "grains", "ring", "shreds"].includes(p.as))!
+  const without = (name: string) => page.getByRole("checkbox", { name: "Sem " + name.toLowerCase(), exact: true })
+  await tap(without(layer.name!)); await expect(without(layer.name!)).toBeChecked(); await expect(shapes).toHaveCount(full - 1)
+  const icons = page.locator(".around svg"), had = await icons.count(); await tap(without(icon.name!)); await expect(icons).toHaveCount(had - 1); await expect(shapes).toHaveCount(full - 1)
+  await tap(without(layer.name!)); await expect(shapes).toHaveCount(full)
+})
+
+test("shows the photo first, and the drawing once something changes", async ({ page }) => {
+  const tap = press(page), id = "00000000-0000-4000-8000-000000000001"
+  await page.addInitScript(() => { delete (Navigator.prototype as { serviceWorker?: unknown }).serviceWorker })
+  await page.route("**/api/store/images/**", route => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48" fill="#888"/></svg>' }))
+  await page.route("**/api/store/menu*", async route => { const reply = await route.fetch(), menu = await reply.json(); for (const i of menu.items) if (i.id === session.burger.id) i.pictures = [{ id, alt: "Foto de teste", x: 50, y: 50 }]; return route.fulfill({ response: reply, json: menu }) })
+  await page.goto("/p/" + session.burger.id); const photo = page.getByRole("img", { name: "Foto de teste" }), how = page.getByRole("group", { name: "Como ver" })
+  await expect(photo).toBeVisible(); await tap(how.getByRole("button", { name: "Desenho" })); await expect(photo).toHaveCount(0); await tap(how.getByRole("button", { name: "Foto" })); await expect(photo).toBeVisible()
+  await tap(page.getByRole("checkbox", { name: /^Sem / }).first()); await expect(photo).toHaveCount(0); await expect(how.getByRole("button", { name: "Desenho" })).toHaveAttribute("aria-pressed", "true")
+  await page.screenshot({ path: test.info().outputPath("faces.png") }); await page.goto("/"); await expect(photo.first()).toBeVisible()
 })

@@ -21,6 +21,7 @@ import { Feedback, Indicators } from "./Reports"
 import { LinksPanel } from "./Links"
 import { photoAddress, PhotoLibrary, PictureField } from "./Photos"
 import { ProductsPanel } from "./Products"
+import { DrawingsPanel } from "./Drawings"
 import { useStoreCall } from "./useStoreCall"
 
 export type SectionProps = { data: StoreAdmin; access: Access; save: (section: string, values: Partial<StoreConfig>) => void; busy: boolean; error: string }
@@ -145,5 +146,5 @@ export default function StorePanel({ tab, access, refresh, status }: { tab: Stor
   const save = (section: string, values: Partial<StoreConfig>) => void call.send<StoreAdmin>("store/draft", { section, values, draftVersion: data!.draftVersion }, next => { setFresh({ from: refresh, data: next }); setSaved(true) })
   const form = (show: (props: SectionProps) => ReactNode) => <Loaded what="loja online" data={data} failed={report.failed} problem={report.problem}>{d => <div key={d.draftVersion}>{show({ data: d, access, save, busy: call.busy, error: call.error })}</div>}</Loaded>
   return <><div role="status">{saved && tab !== "status" && <Notice severity="success" action={<Button onClick={status}>Ir para Situação</Button>}>Salvo no rascunho. A loja muda quando você publicar em Situação.</Notice>}</div>
-    {tab === "status" ? form(p => <Status data={p.data} access={access} reload={next => setFresh({ from: refresh, data: next })} />) : tab === "identity" ? form(p => <Identity {...p} />) : tab === "content" ? form(p => <Content {...p} />) : tab === "hours" ? form(p => <HoursForm {...p} />) : tab === "products" ? form(p => <ProductsPanel {...p} />) : tab === "photos" ? <PhotoLibrary /> : tab === "delivery" ? form(p => <DeliveryForm {...p} />) : tab === "sales" ? form(p => <SalesForm {...p} />) : tab === "pix" ? form(p => <PixForm {...p} />) : tab === "card" ? form(p => <CardForm {...p} />) : tab === "links" ? form(p => <LinksPanel {...p} />) : tab === "indicators" ? <Indicators refresh={refresh} /> : <Feedback refresh={refresh} />}</>
+    {tab === "status" ? form(p => <Status data={p.data} access={access} reload={next => setFresh({ from: refresh, data: next })} />) : tab === "identity" ? form(p => <Identity {...p} />) : tab === "content" ? form(p => <Content {...p} />) : tab === "hours" ? form(p => <HoursForm {...p} />) : tab === "products" ? form(p => <ProductsPanel {...p} />) : tab === "photos" ? <PhotoLibrary /> : tab === "drawings" ? form(p => <DrawingsPanel {...p} />) : tab === "delivery" ? form(p => <DeliveryForm {...p} />) : tab === "sales" ? form(p => <SalesForm {...p} />) : tab === "pix" ? form(p => <PixForm {...p} />) : tab === "card" ? form(p => <CardForm {...p} />) : tab === "links" ? form(p => <LinksPanel {...p} />) : tab === "indicators" ? <Indicators refresh={refresh} /> : <Feedback refresh={refresh} />}</>
 }

@@ -1,3 +1,4 @@
+import { unfold } from "../src/store/fold.ts"
 import type { EventKind, StoreView } from "../src/store/model.ts"
 
 export class ApiError extends Error {
@@ -27,7 +28,7 @@ export async function loadMenu(): Promise<Loaded> {
   try { response = await fetch("/api/store/menu", { signal: AbortSignal.timeout(20_000) }) } catch { throw new ApiError("Sem conexão com o restaurante.", 0, "offline") }
   const data = await response.json().catch(() => null)
   if (!response.ok || !data) throw new ApiError(data?.error ?? "Sem conexão com o restaurante.", data ? response.status : 0, data?.code ?? "offline")
-  return { view: data, kept: response.headers.get("x-store-kept") === "1" }
+  return { view: unfold(data), kept: response.headers.get("x-store-kept") === "1" }
 }
 
 const session = (key: string) => { try { return sessionStorage.getItem(key) } catch { return null } }

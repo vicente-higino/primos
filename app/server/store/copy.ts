@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import type { CopyStatus } from "../../src/network.ts"
+import { fold } from "../../src/store/fold.ts"
 import { permissionsFor, tokenMissing } from "../../src/settings.ts"
 import { cloud, findZone, NetworkError } from "../cloudflare.ts"
 import { appDirectory, dataDirectory } from "../paths.ts"
@@ -52,7 +53,7 @@ export async function publicCopy(host: string): Promise<Map<string, Item>> {
   if (!view || !page) throw new NetworkError("A loja não foi preparada neste computador.")
   // Opening times and the queue move by themselves, and the page ignores them in a copy. Once a day its date is renewed.
   const { at, kinds: _k, estimate: _e, ...content } = view
-  text("/api/store/menu", "application/json; charset=utf-8", JSON.stringify(view), hash(JSON.stringify(content) + at.slice(0, 10)))
+  text("/api/store/menu", "application/json; charset=utf-8", JSON.stringify(fold(view)), hash(JSON.stringify(content) + at.slice(0, 10)))
   // Last, so it never names a file that is not there yet.
   text("/", "text/html; charset=utf-8", page.html)
   return items

@@ -387,7 +387,7 @@ export const officeGuides = [
     "Abra **Gestão → Integrações → Endereço da loja online**.",
     "Em **Com este computador desligado**, escolha **Mostrar o cardápio** e toque em **Salvar**.",
     "Espere aparecer **Cópia do cardápio conferida em**, com a data e a hora.",
-  ], wrong: "O cliente vê o cardápio e guarda o carrinho, mas só envia o pedido com o computador ligado. Para tirar a loja do ar, escolha **Loja desligada** com a internet funcionando." },
+  ], wrong: "O cliente vê o cardápio e guarda o carrinho, mas só envia o pedido com o computador ligado. No horário de funcionamento, a loja mostra o telefone e o WhatsApp de **Identidade**; fora dele, diz quando abre. Para tirar a loja do ar, escolha **Loja desligada** com a internet funcionando." },
   { id: "store-payment", title: "Receber Pix ou cartão na loja online", at: ["manager/store/pix", "manager/store/card"], any: ["payments.manage"], words: "mercado pago pagar antes antecipado", steps: [
     "Em **Integrações**, abra **Mercado Pago** e preencha os dados. O cartão só funciona com eles.",
     "Em **Loja online**, abra **Pix agora** ou **Cartão agora** e ligue a opção.",
@@ -402,6 +402,12 @@ export const officeGuides = [
     "Em **Produtos** ou **Identidade**, use **Escolher das enviadas**.",
     "Publique em **Situação** para o cliente ver.",
   ] },
+  { id: "store-drawings", title: "Mudar os desenhos da loja online", at: ["manager/store/drawings"], any: ["store.products"], words: "ingrediente camada ícone cor sanduíche pizza sem foto visual", steps: [
+    "Em **Desenhos**, confira os exemplos no alto. Eles seguem a receita publicada em **Cardápio**.",
+    "Toque em **Editar** no ingrediente e escolha a camada ou o ícone e a **Cor**. Toque em **Aplicar**.",
+    "Para bebidas, porções e doces, abra o produto em **Produtos** e escolha o **Desenho**.",
+    "Toque em **Salvar no rascunho** e publique em **Situação**.",
+  ], wrong: "Um ingrediente novo ganha um desenho automático pelo nome. Se ficar estranho, edite. Um produto com foto mostra a foto primeiro." },
   { id: "store-links", title: "Divulgar a loja com link e QR code", at: ["manager/store/links"], words: "qr code instagram panfleto mesa imprimir", steps: [
     "Em **Links e QR**, toque no que o código deve abrir.",
     "Baixe a imagem ou toque em **Imprimir**. Teste com a câmera do celular.",

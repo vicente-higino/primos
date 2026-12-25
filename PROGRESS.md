@@ -28,6 +28,19 @@ Built 2026-12-25 (owner request). The top of the screen said the store was takin
 
 Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** the restaurant's own database and a real phone or tablet.
 
+## New look of the online store, unreleased
+
+Built 2026-12-25 (owner request, from prototypes: Vitrine's layout with Montagem's drawings). No migration.
+
+- Photos lead. A product without one is drawn from its recipe, and the drawing follows what the customer leaves out, adds or chooses. See [Drawings](docs/storefront-branding.md#drawings).
+- **+** puts a product in the cart as it comes, with **Desfazer**. One that needs a choice opens.
+- **Loja online → Desenhos** edits how each ingredient looks. Drinks, portions and sweets are chosen in **Produtos**.
+- Mine, not the owner's: drawings start on, the suggested looks, and the opening product (the first **Destaque**, or the most ordered).
+- An installed store changes look when it updates, without publishing.
+- With the computer off, the message follows the published hours: a fault with the phone and WhatsApp while the restaurant should be open, **Fechado** and the next opening outside them (owner request).
+
+Checked with fictional data, with mouse and emulated touch from 320 px up. **Not checked:** the restaurant's real menu, real phones and real photos.
+
 ## Install banner in the online store, unreleased
 
 Built 2026-12-25 (owner request). The store's home page invites to install the app: a button where the browser offers it, the steps on iPhone and iPad, where only the installed app receives notices. Closing it is remembered on that device. It does not appear at a table, without connection or inside the app. Checked in an emulated Android, iPhone and desktop. **Not checked:** real phones.

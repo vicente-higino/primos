@@ -7,6 +7,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
 import { isolated } from "./operations.ts"
+import { unfold } from "../src/store/fold.ts"
 
 const shop = "pedidos.exemplo-primos.com.br", token = "token-ficticio-de-teste-1234567890"
 
@@ -102,7 +103,7 @@ test("the menu stays up in Cloudflare while this computer is off", { skip: !isol
       assert.deepEqual(world.routes.map(r => [r.pattern.slice(shop.length), r.script]), [["/api/*", undefined], ["/api/store/menu", name], ["/api/store/images/*", name], ["/*", name]])
       for (const key of kept()) assert.match(key, /^(\/|\/manifest\.webmanifest|\/api\/store\/menu|\/api\/store\/images\/[\da-f-]+|\/loja\/.+)$/)
       assert.ok(kept().some(k => k.endsWith(".js"))); assert.ok(!kept().some(k => k.endsWith(".woff") || k.endsWith("sw.js")))
-      const { at: _a, ...menu } = (await (await import("../server/store/catalog.ts")).storeView())!, { at: _b, ...held } = JSON.parse(only().kept.get("/api/store/menu")!.value.toString()); assert.deepEqual(held.items, JSON.parse(JSON.stringify(menu.items)))
+      const { at: _a, ...menu } = (await (await import("../server/store/catalog.ts")).storeView())!, { at: _b, ...held } = unfold(JSON.parse(only().kept.get("/api/store/menu")!.value.toString())); assert.deepEqual(held.items, JSON.parse(JSON.stringify(menu.items)))
       const everything = [...only().kept.values()].map(k => k.value.toString("latin1")).join("\n"); assert.ok(!everything.includes(token)); assert.ok(!JSON.stringify([...world.scripts.values()]).includes(token))
       const made = world.log.filter(l => l.startsWith("PUT") || l.startsWith("POST")); assert.match(made.findLast(l => l.includes("scripts"))!, /scripts/); assert.ok(made.lastIndexOf("PUT /accounts/a1/workers/scripts/" + name) < made.indexOf("POST /zones/z1/workers/routes"), "no route before the program is ready")
     })

@@ -28,7 +28,7 @@ export const openPages = (access: Access) => (Object.keys(needs) as ManagementPa
 /** Parts of Gestão → Loja online, in the groups its first page shows. */
 export const storeGroups = [
   { name: "", tabs: ["status"] },
-  { name: "Aparência", tabs: ["identity", "content", "photos"] },
+  { name: "Aparência", tabs: ["identity", "content", "photos", "drawings"] },
   { name: "Cardápio e pedidos", tabs: ["products", "hours", "delivery", "sales", "pix", "card"] },
   { name: "Divulgação", tabs: ["links", "indicators", "feedback"] },
 ] as const
@@ -38,6 +38,7 @@ const storeTabs: Record<StoreTab, { label: string; any: readonly Permission[] }>
   identity: { label: "Identidade", any: ["store.content"] },
   content: { label: "Conteúdo", any: ["store.content"] },
   photos: { label: "Fotos", any: ["store.images"] },
+  drawings: { label: "Desenhos", any: ["store.products"] },
   products: { label: "Produtos", any: ["store.products"] },
   hours: { label: "Horários", any: ["store.hours"] },
   delivery: { label: "Entrega", any: ["store.delivery"] },

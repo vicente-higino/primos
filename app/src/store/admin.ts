@@ -1,5 +1,6 @@
 import type { TunnelStatus } from "../network.ts"
 import type { StoreConfig, Switches } from "./config.ts"
+import type { Drawable } from "./drawing.ts"
 import type { Details } from "./model.ts"
 import type { StoreNow } from "./status.ts"
 
@@ -33,7 +34,9 @@ export type StoreAdmin = {
   versions: { version: number; note: string; actor: string; at: string }[]; switches: Switches; problems: string[]; door: StoreDoor; /** New codes come from the provider, which also confirms them. */ pixOnline: boolean; /** Cards can be paid on the provider's page. */ cardsReady: boolean
   /** A publication waiting for its time, and why the last one did not happen. */
   due: { at: string; note: string; actor: string } | null; dueProblem: string
-  products: { id: string; name: string; category: string; availability: string }[]; categories: string[]
+  products: (Drawable & { availability: string })[]; categories: string[]
+  /** What the recipes on sale use, by name. */
+  ingredients: { id: number; name: string }[]
   methods: { id: string; name: string; category: string; delivery: boolean; pickup: boolean; dineIn: boolean }[]
   areas: { id: string; name: string; feeCents: number; minutes: number }[]; areasPublished: boolean
 }

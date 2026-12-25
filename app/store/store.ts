@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react"
 import type { OrderKind } from "../src/store/config.ts"
-import { timeText, whenText } from "../src/store/hours.ts"
+import { nextOpening, openWindow, timeText, whenText } from "../src/store/hours.ts"
 import type { KindState, StoreAccountView, StoreItem, StoreView } from "../src/store/model.ts"
 import { minimumCharge, prepare } from "../src/recipes.ts"
 import type { Cart, KeptLine, Table } from "./keep.ts"
@@ -27,11 +27,21 @@ export function startingPrice(item: StoreItem) {
 }
 export const defaultKind = (view: StoreView, table: Table | null): OrderKind | null => table && view.kinds.table ? "table" : (["delivery", "pickup"] as const).find(k => view.kinds[k]?.now) ?? (["delivery", "pickup"] as const).find(k => view.kinds[k]) ?? null
 
+const hoursNow = (view: StoreView) => (["delivery", "pickup"] as const).filter(k => view.kinds[k]).map(k => view.hours[k])
+/**
+ * Without an answer from the restaurant, only the published hours can tell a fault from a closed day. What a copy says
+ * about being open now, or paused, is from another moment.
+ */
+export const shouldBeOpen = (view: StoreView, now: number) => view.accepting && hoursNow(view).some(h => openWindow(h, now))
+const opensNext = (view: StoreView, now: number) => hoursNow(view).flatMap(h => nextOpening(h, now) ?? []).sort((a, b) => a - b)[0] ?? null
+
 /** One line about whether the store takes orders, from the hours it published. */
 export function statusText(view: StoreView, now: number, kept = false): { open: boolean; text: string; detail: string } {
-  // What a copy says about being open is from another moment.
-  if (kept) return { open: false, text: "Pedidos indisponíveis agora", detail: "" }
   if (!view.accepting) return { open: false, text: "Só consulta", detail: "Pedidos pela internet estão desligados no momento." }
+  if (kept) {
+    const next = opensNext(view, now)
+    return shouldBeOpen(view, now) ? { open: false, text: "Sem receber pedidos no momento", detail: "Tente de novo em alguns minutos." } : { open: false, text: "Fechado", detail: next === null ? "" : "Abre " + whenText(next, now) + "." }
+  }
   const states = Object.entries(view.kinds).filter(([k]) => k !== "table") as [OrderKind, KindState][], open = states.filter(([, s]) => s.now)
   if (open.length === states.length && open.length) return { open: true, text: "Aberto agora", detail: closing(open.map(([, s]) => s)) }
   if (open.length) return { open: true, text: open[0][0] === "pickup" ? "Disponível apenas para retirada" : "Disponível apenas para entrega", detail: states.find(([, s]) => !s.now)![1].reason === "paused" ? (open[0][0] === "pickup" ? "Entregas indisponíveis no momento." : "Retiradas indisponíveis no momento.") : closing(open.map(([, s]) => s)) }
