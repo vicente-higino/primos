@@ -18,6 +18,19 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## New look of the online store, unreleased
+
+Built 2026-12-25 (owner request, from prototypes: Vitrine's layout with Montagem's drawings). No migration.
+
+- Photos lead. A product without one is drawn from its recipe, and the drawing follows what the customer leaves out, adds or chooses. See [Drawings](docs/storefront-branding.md#drawings).
+- **+** puts a product in the cart as it comes, with **Desfazer**. One that needs a choice opens.
+- **Loja online → Desenhos** edits how each ingredient looks. Drinks, portions and sweets are chosen in **Produtos**.
+- Mine, not the owner's: drawings start on, the suggested looks, and the opening product (the first **Destaque**, or the most ordered).
+- An installed store changes look when it updates, without publishing.
+- With the computer off, the message follows the published hours: a fault with the phone and WhatsApp while the restaurant should be open, **Fechado** and the next opening outside them (owner request).
+
+Checked with fictional data, with mouse and emulated touch from 320 px up. **Not checked:** the restaurant's real menu, real phones and real photos.
+
 ## Install banner in the online store, unreleased
 
 Built 2026-12-25 (owner request). The store's home page invites to install the app: a button where the browser offers it, the steps on iPhone and iPad, where only the installed app receives notices. Closing it is remembered on that device. It does not appear at a table, without connection or inside the app. Checked in an emulated Android, iPhone and desktop. **Not checked:** real phones.

@@ -4,10 +4,11 @@ import { available, prepMinutes } from "../../src/recipes.ts"
 import { kitchenDelay } from "../../src/times.ts"
 import { hoursOf, inDates, orderKinds, type OrderKind, type StoreConfig } from "../../src/store/config.ts"
 import { dayOf, nextOpening, openWindow } from "../../src/store/hours.ts"
+import { centimetres, drawingOf, shownLook, type Drawable } from "../../src/store/drawing.ts"
 import { cardProblem } from "../../src/store/card.ts"
 import { pixProblem } from "../../src/store/pix.ts"
 import { cardsReady, pixReady } from "./ahead.ts"
-import type { KindState, StoreItem, StoreMethod, StoreView } from "../../src/store/model.ts"
+import type { DrawnOption, KindState, StoreItem, StoreMethod, StoreView } from "../../src/store/model.ts"
 import type { StoreState } from "../../generated/prisma/client.ts"
 import { deliveryPlan } from "../areas.ts"
 import { inPeriod, liveOffers } from "../crm/common.ts"
@@ -19,19 +20,23 @@ import { busyNow } from "./capacity.ts"
 import { mailReady } from "./mail.ts"
 import { draftOf, offered, pausedNow, publishedConfig, readState, type Tx } from "./state.ts"
 
-const cleanOption = ({ id, label, price, stockOut, parts }: Option): Option => ({ id, label, price, ...(stockOut ? { stockOut } : {}),
+const cleanOption = ({ id, label, price, stockOut, parts }: Option, drawings?: StoreConfig["drawings"]): DrawnOption => ({ id, label, price, ...(stockOut ? { stockOut } : {}),
   // Only what may be left out has a name here. Amounts, stations and ingredient ids stay inside.
-  parts: parts.filter(p => p.removable).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "", removable: true })) })
+  parts: parts.filter(p => p.removable).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "", removable: true })),
+  ...(drawings?.on && parts.length ? { look: parts.map(p => shownLook(p, drawings)).filter(l => l.as !== "none").slice(0, 8) } : {}) })
+
+export const drawable = (item: MenuItem): Drawable => ({ id: item.id, name: item.name, category: item.category, removable: item.removable, halves: item.groups.some(g => g.halves),
+  parts: item.parts.map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })) })
 
 /** The product without recipe, stock, station, preparation time or the prices of other channels. */
-export function storeItem(item: MenuItem, config: StoreConfig, inside = false): StoreItem {
-  const { hidden: _h, position: _p, ...show } = config.products[item.id] ?? {}
+export function storeItem(item: MenuItem, config: StoreConfig, inside = false, largest = 0): StoreItem {
+  const { hidden: _h, position: _p, drawing: own, ...show } = config.products[item.id] ?? {}, drawing = drawingOf(drawable(item), config.drawings, own ?? config.categories.find(c => c.name === item.category)?.drawing, largest)
   return { ...show, id: item.id, name: item.name, category: item.category, availability: item.availability, base: item.prices.Online ?? item.base, prices: {}, minutes: null, station: "",
     parts: item.parts.filter(p => item.removable.includes(p.name)).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "" })), removable: item.removable, limit: item.limit,
-    groups: item.groups.map(({ min, max, label, options, defaultLabel, extraPrice, halves }) => ({ label, options: options.map(cleanOption),
+    groups: item.groups.map(({ min, max, label, options, defaultLabel, extraPrice, halves }) => ({ label, options: options.map(o => cleanOption(o, config.drawings)),
       ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), ...(defaultLabel === undefined ? {} : { defaultLabel }), ...(extraPrice === undefined ? {} : { extraPrice }), ...(halves ? { halves } : {}) })),
-    extras: item.extras.map(cleanOption), ...(item.halfExtras === undefined ? {} : { halfExtras: item.halfExtras }), ...(item.components?.length ? { components: item.components } : {}),
-    ...(item.stockOut ? { stockOut: true } : {}), ...(item.missing?.length ? { missing: item.missing } : {}), ...(inside ? { inside: true } : {}) }
+    extras: item.extras.map(o => cleanOption(o, config.drawings)), ...(item.halfExtras === undefined ? {} : { halfExtras: item.halfExtras }), ...(item.components?.length ? { components: item.components } : {}),
+    ...(item.stockOut ? { stockOut: true } : {}), ...(item.missing?.length ? { missing: item.missing } : {}), ...(inside ? { inside: true } : {}), ...(drawing ? { drawing } : {}) }
 }
 export const hiddenOnline = (item: Pick<MenuItem, "id" | "category" | "availability">, config: StoreConfig) =>
   item.availability === "archived" || !!config.products[item.id]?.hidden || !!config.categories.find(c => c.name === item.category)?.hidden
@@ -42,7 +47,9 @@ export function storeItems(items: MenuItem[], config: StoreConfig): StoreItem[] 
   const shown = items.filter(i => !hiddenOnline(i, config))
     .sort((a, b) => (rank.get(a.category) ?? 999) - (rank.get(b.category) ?? 999) || place(a) - place(b))
   const seen = new Set(shown.map(i => i.id)), parts = new Set(shown.flatMap(i => (i.components ?? []).map(c => c.productId)))
-  return [...shown.map(i => storeItem(i, config)), ...items.filter(i => parts.has(i.id) && !seen.has(i.id)).map(i => storeItem(i, config, true))]
+  // Pizzas keep their sizes against each other.
+  const largest = Math.max(0, ...shown.filter(i => i.groups.some(g => g.halves)).map(i => centimetres(i.name)))
+  return [...shown.map(i => storeItem(i, config, false, i.groups.some(g => g.halves) ? largest : 0)), ...items.filter(i => parts.has(i.id) && !seen.has(i.id)).map(i => storeItem(i, config, true))]
     .map(i => ({ ...i, ...(available(i, items) || i.stockOut ? {} : { stockOut: true }) }))
 }
 

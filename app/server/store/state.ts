@@ -28,8 +28,8 @@ export async function lockStore(tx: Tx): Promise<StoreState> {
 
 /** Older versions may lack fields added since. */
 export function complete(saved: unknown): StoreConfig {
-  const value = (saved ?? {}) as Partial<StoreConfig>, merge = <K extends "texts" | "kinds" | "schedule" | "limits" | "payments" | "pix" | "card" | "acceptance" | "recommend" | "slips">(key: K) => ({ ...defaultConfig[key], ...value[key] })
-  return { ...defaultConfig, ...value, texts: merge("texts"), kinds: merge("kinds"), schedule: merge("schedule"), limits: merge("limits"), payments: merge("payments"), pix: merge("pix"), card: merge("card"), acceptance: merge("acceptance"), recommend: merge("recommend"), slips: merge("slips") }
+  const value = (saved ?? {}) as Partial<StoreConfig>, merge = <K extends "texts" | "kinds" | "schedule" | "limits" | "payments" | "pix" | "card" | "acceptance" | "recommend" | "slips" | "drawings">(key: K) => ({ ...defaultConfig[key], ...value[key] })
+  return { ...defaultConfig, ...value, texts: merge("texts"), kinds: merge("kinds"), schedule: merge("schedule"), limits: merge("limits"), payments: merge("payments"), pix: merge("pix"), card: merge("card"), acceptance: merge("acceptance"), recommend: merge("recommend"), slips: merge("slips"), drawings: merge("drawings") }
 }
 
 /** Starting point: the categories on sale and the everyday methods. Whatever only the owner knows stays empty. */
@@ -67,7 +67,7 @@ export const sections: Record<string, { needs: Permission; keys: (keyof StoreCon
   identity: { needs: "store.content", label: "Identidade", keys: ["name", "description", "legalName", "document", "phone", "whatsapp", "email", "address", "instagram", "facebook", "color", "logo", "cover"] },
   content: { needs: "store.content", label: "Conteúdo", keys: ["announcement", "banners", "texts", "faq", "feedback", "indexed"] },
   hours: { needs: "store.hours", label: "Horários", keys: ["hours", "pickupHours", "special", "cutoffMinutes", "schedule"] },
-  products: { needs: "store.products", label: "Produtos", keys: ["categories", "products", "recommend"] },
+  products: { needs: "store.products", label: "Produtos", keys: ["categories", "products", "recommend", "drawings"] },
   delivery: { needs: "store.delivery", label: "Entrega", keys: ["areas", "minimumCents"] },
   sales: { needs: "store.sales", label: "Pedidos e pagamento", keys: ["kinds", "payments", "acceptance", "limits", "prepMinutes", "keepDays"] },
   slips: { needs: "store.links", label: "QR code nas vias", keys: ["slips"] },

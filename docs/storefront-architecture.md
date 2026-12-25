@@ -69,7 +69,7 @@ Optional (owner request, 2026-12-25). A Worker in the owner's Cloudflare account
 
 - **The restaurant answers first.** The Worker uses its copy only after no answer in 10 seconds or a status of 500 or more. A disconnected tunnel gives 530.
 - **Orders never pass through it.** `/api/*` has a route without a Worker, so orders, accounts, tracking and payments go straight to the tunnel. Only `/api/store/menu` and `/api/store/images/*` are routed back to it.
-- **A copy says so.** It carries `x-store-kept: 1`. The page then shows its time, says orders are unavailable and keeps the cart in the browser. The page itself is sent with status 503, so search engines come back later. The service worker never stores a copy over what came from the restaurant.
+- **A copy says so.** It carries `x-store-kept: 1`. The page then shows its time and keeps the cart in the browser. The published hours decide the message: during them it says there is no connection and offers the phone and WhatsApp, outside them it says **Fechado** and when the restaurant opens. A pause made after the copy is unknown there. The page itself is sent with status 503, so search engines come back later. The service worker never stores a copy over what came from the restaurant.
 - **Nothing is queued.** An order made for a closed computer could reach the kitchen hours later.
 - **Changes go out within about five minutes**, only what is new. Everything is checked at each start and every six hours, and what was deleted in the panel is made again.
 - **It waits for the tunnel.** Until the tunnel answers at the address, the name may be someone's website, so no route is made. A route to another Worker is never changed.

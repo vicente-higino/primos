@@ -87,5 +87,5 @@ test("offers the installation when the browser allows it, and opens without sign
   const manifest = await (await page.request.get("/manifest.webmanifest")).json(); for (const icon of manifest.icons) expect((await page.request.get(icon.src)).ok(), icon.src).toBe(true); expect(manifest.icons.some((i: { purpose?: string }) => i.purpose === "maskable")).toBe(true); expect((await page.request.get("/loja/badge-96.png")).ok()).toBe(true)
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", manifest.theme_color)
   // Never opened the menu's page while connected: the worker kept it by itself.
-  await context.setOffline(true); await page.goto("/"); await expect(page.getByText(/Sem conexão com o restaurante\. Cardápio das/)).toBeVisible(); await expect(page.getByRole("heading", { level: 1, name: "Primos Teste" })).toBeVisible()
+  await context.setOffline(true); await page.goto("/"); await expect(page.getByText(/^Sem conexão com o restaurante\.$/)).toBeVisible(); await expect(page.getByRole("heading", { level: 1, name: "Primos Teste" })).toBeVisible()
 })

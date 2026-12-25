@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
+import { unfold } from "../../src/store/fold"
 import type { Check, StoreView } from "../../src/store/model"
 import { boss, press, session, signIn, staff } from "./session"
 import { openSection } from "../management"
@@ -94,13 +95,32 @@ test("sends a photo, crops it and shows it in the store", async ({ page }, info)
   await page.goto(url + "/"); await page.getByRole("heading", { level: 1 }).waitFor(); await page.screenshot({ path: `${shots}/${info.project.name}-photo.png` })
 })
 
+test("changes how an ingredient and a product are drawn", async ({ page }, info) => {
+  const tap = press(page), url = info.project.use.baseURL!; await signIn(page); await page.goto(staff + "/#/gestao"); await openSection(page, "Loja online", tap); await tap(page.getByRole("button", { name: "Desenhos", exact: true }))
+  const view = async () => unfold(await (await page.request.get(url + "/api/store/menu")).json() as StoreView), drawn = async () => (await view()).items.find(i => i.id === session.burger.id)!.drawing!
+  const name = session.burger.removable[0], before = (await drawn()).pieces.find(p => p.name === name)!, color = n(page) === "1" ? "#123456" : "#654321"
+  await page.getByLabel("Buscar ingrediente").fill(name); await tap(page.getByRole("button", { name: "Editar " + name, exact: true }))
+  const dialog = page.getByRole("dialog"); await tap(dialog.getByRole("button", { name: "Tiras" })); await dialog.getByLabel("Cor").fill(color); await page.screenshot({ path: `${shots}/${info.project.name}-look.png` })
+  await tap(dialog.getByRole("button", { name: "Aplicar" })); await expect(page.getByText("Camada · Tiras").first()).toBeVisible(); await page.screenshot({ path: `${shots}/${info.project.name}-drawings.png` })
+  await tap(page.getByRole("button", { name: "Salvar no rascunho" })); await expect(page.getByText(/Salvo no rascunho/)).toBeVisible(); expect((await drawn()).pieces).toContainEqual(before)
+  // A product without a recipe to follow gets its drawing by hand.
+  await tap(page.getByRole("button", { name: "Voltar para Loja online" })); await tap(page.getByRole("button", { name: "Produtos", exact: true })); await page.getByLabel("Buscar produto").fill(session.drink!.name); await tap(page.getByRole("button", { name: "Editar" }).first())
+  await tap(dialog.getByRole("button", { name: "Copo", exact: true })); await dialog.getByRole("button", { name: "Copo", exact: true }).scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}/${info.project.name}-figure.png` })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await tap(dialog.getByRole("button", { name: "Aplicar" })); await tap(page.getByRole("button", { name: "Salvar no rascunho" })); await expect(page.getByText(/Salvo no rascunho/)).toBeVisible()
+  const manager = await boss(page), { draft, draftVersion } = await manager.get("online/store"); await manager.post("online/store/publish", { draftVersion, note: "Desenhos" })
+  await expect.poll(async () => (await drawn()).pieces.find(p => p.name === name)).toEqual({ as: "strips", color, name }); expect((await view()).items.find(i => i.id === session.drink!.id)!.drawing!.figure).toBe("cup")
+  // Back as it was, for the other size.
+  const again = await manager.get("online/store"), products = { ...draft.products }; delete products[session.drink!.id]
+  await manager.post("online/store/draft", { section: "products", draftVersion: again.draftVersion, values: { products, drawings: { on: true, looks: {} } } }); await manager.post("online/store/publish", { draftVersion: again.draftVersion + 1, note: "" })
+})
+
 test("opens every section of Loja online", async ({ page }, info) => {
   const tap = press(page), problems: string[] = []; page.on("pageerror", e => problems.push(e.message)); await signIn(page); await page.goto(staff + "/#/gestao"); await openSection(page, "Loja online", tap)
-  for (const name of ["Conteúdo", "Horários", "Produtos", "Fotos", "Entrega", "Venda", "Links e QR", "Indicadores", "Avaliações", "Situação"]) {
+  for (const name of ["Conteúdo", "Horários", "Produtos", "Fotos", "Desenhos", "Entrega", "Venda", "Links e QR", "Indicadores", "Avaliações", "Situação"]) {
     if (name !== "Conteúdo") await tap(page.getByRole("button", { name: "Voltar para Loja online" }))
     await tap(page.getByRole("group", { name: "Loja online" }).getByRole("button", { name, exact: true })); await page.waitForTimeout(250)
     await expect(page.getByText(/Falha ao/)).toHaveCount(0); expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0)
-    if (["Horários", "Indicadores", "Produtos"].includes(name)) await page.screenshot({ path: `${shots}/${info.project.name}-${name}.png`, fullPage: true })
+    if (["Horários", "Indicadores", "Produtos", "Desenhos"].includes(name)) await page.screenshot({ path: `${shots}/${info.project.name}-${name}.png`, fullPage: true })
   }
   expect(problems).toEqual([])
 })

@@ -5,7 +5,7 @@ import { dayOf, dayText, timeText } from "../src/store/hours.ts"
 import type { CheckInput, Place, SubmitInput, Track } from "../src/store/model.ts"
 import Address, { emptyPlace } from "./Address.tsx"
 import { api, ApiError, campaign, tally } from "./api.ts"
-import { agree, changesIn, FreeDelivery, stripped, Totals } from "./Cart.tsx"
+import { agree, changesIn, FreeDelivery, stripped, Totals, Kept } from "./Cart.tsx"
 import { choiceLines } from "./describe.ts"
 import { KindSwitch } from "./Home.tsx"
 import { addKnown, emptyCart, loadContent, loadPerson, loadSending, saveContent, saveLeft, savePerson, saveSending } from "./keep.ts"
@@ -87,7 +87,7 @@ export default function Checkout() {
       {(view.phone || view.whatsapp) && <p>Se preferir, ligue: <a href={"tel:" + (view.phone || view.whatsapp).replace(/[^\d+]/g, "")}>{view.phone || phoneText(view.whatsapp)}</a></p>}</>}</main></> }
   if (!cart.lines.length || !kind) return <><Top title="Finalizar" /><main><p>Seu carrinho está vazio.</p><button type="button" className="button primary" onClick={() => go("/", true)}>Ver o cardápio</button></main></>
   return <><Top title="Finalizar pedido" fallback="/carrinho" /><main ref={form}>
-    {kept && <Notice tone="bad">Sem conexão com o restaurante. Seu carrinho está guardado; envie quando a conexão voltar.</Notice>}
+    {kept && <Kept />}
     {!account && <p className="hint"><Link to="/conta">Entrar na conta</Link> é opcional.</p>}
     {table ? <section><h2>Mesa {table.table}</h2><label className="field"><span>Seu nome (opcional)</span><input value={person.name} maxLength={60} autoComplete="given-name" onChange={e => setPerson({ ...person, name: e.target.value })} /></label></section> : <>
       <section><h2>Como você quer receber</h2><KindSwitch />{kind === "pickup" && <p>Retire em {view.address}. {view.texts.pickup}</p>}</section>

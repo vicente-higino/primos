@@ -6,6 +6,8 @@ import { getCookie, setCookie } from "hono/cookie"
 import type { HttpBindings } from "@hono/node-server"
 import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response"
 import { z } from "zod"
+import { fold } from "../../src/store/fold.ts"
+import type { StoreView } from "../../src/store/model.ts"
 import type { AddressMatch } from "../../src/addresses.ts"
 import { cepPattern } from "../../src/addresses.ts"
 import { orderKinds } from "../../src/store/config.ts"
@@ -77,6 +79,17 @@ const publicMatch = ({ street, district, city, number, point, source }: AddressM
 
 const gzip = promisify<string, Buffer>(gzipBuffer)
 let packed: { tag: string; body: Promise<Buffer> } | undefined
+/** The menu as it is sent. Written once for each view, which is itself kept a few seconds, and not once for each visitor. */
+const texts = new WeakMap<StoreView, { tag: string; text: string }>()
+function written(view: StoreView) {
+  let known = texts.get(view)
+  if (!known) {
+    // The clock is not part of the content, so an unchanged menu costs a few bytes.
+    const folded = fold(view), { at: _at, ...content } = folded
+    texts.set(view, known = { tag: `"${createHash("sha256").update(JSON.stringify(content)).digest("base64url").slice(0, 24)}"`, text: JSON.stringify(folded) })
+  }
+  return known
+}
 export function createStore() {
   const app = new Hono<Env>()
   app.notFound(c => c.json({ error: "Não encontrado." }, 404))
@@ -117,14 +130,13 @@ export function createStore() {
   app.get("/api/store/menu", async c => {
     const view = await storeView()
     if (!view) return c.json({ error: "A loja ainda não foi publicada.", code: "unpublished" }, 404)
-    // The clock is not part of the content, so an unchanged menu costs a few bytes.
-    const { at, ...content } = view, tag = `"${createHash("sha256").update(JSON.stringify(content)).digest("base64url").slice(0, 24)}"`
-    c.header("etag", tag); c.header("cache-control", "no-cache"); c.header("x-store-at", at)
+    const { tag, text } = written(view)
+    c.header("etag", tag); c.header("cache-control", "no-cache"); c.header("x-store-at", view.at)
     if (c.req.header("if-none-match") === tag) return c.body(null, 304)
     c.header("vary", "accept-encoding"); c.header("content-type", "application/json; charset=utf-8")
-    if (!c.req.header("accept-encoding")?.includes("gzip")) return c.body(JSON.stringify(view))
+    if (!c.req.header("accept-encoding")?.includes("gzip")) return c.body(text)
     // The same for every visitor and public, so it is compressed once. Nothing personal is ever compressed here.
-    if (packed?.tag !== tag) packed = { tag, body: gzip(JSON.stringify(view)) }
+    if (packed?.tag !== tag) packed = { tag, body: gzip(text) }
     c.header("content-encoding", "gzip")
     return c.body(new Uint8Array(await packed.body))
   })

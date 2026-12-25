@@ -1,28 +1,48 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { findProducts } from "../src/productSearch.ts"
 import { kindLabels, type OrderKind } from "../src/store/config.ts"
-import { openWindow } from "../src/store/hours.ts"
 import { slug } from "../src/store/slug.ts"
+import { fromRecipe, isLayer } from "../src/store/drawing.ts"
 import type { StoreItem } from "../src/store/model.ts"
 import { tally } from "./api.ts"
+import { hasLayers, Picture, QuickAdd } from "./Drawn.tsx"
 import { InstallInvite } from "./Install.tsx"
 import { addSearch, loadSearches } from "./keep.ts"
+import { outOfStock, servedNow } from "./menu.ts"
 import { Link, Notice, Photo } from "./parts.tsx"
 import { money, startingPrice, statusText, useStore } from "./store.ts"
 
-export const servedNow = (item: StoreItem, now: number) => !item.hours?.length || !!openWindow({ periods: item.hours, special: [] }, now)
-export const outOfStock = (item: StoreItem) => item.availability !== "active" || !!item.stockOut
-
-/** One line of the menu. With a photo it leads; without one, name and price meet over a dotted rule, as on paper. */
-export function Row({ item, level = 3 }: { item: StoreItem; level?: 3 | 4 }) {
+const shown = (item: StoreItem) => !!item.pictures?.length || !!item.drawing
+/** What a customer reads about a product, the same in a line and in a card. */
+function Words({ item, level }: { item: StoreItem; level: 3 | 4 }) {
   const { now, kind, liked } = useStore(), { cents, varies } = startingPrice(item), out = outOfStock(item), later = !servedNow(item, now), not = kind && item.not?.includes(kind), Name = level === 3 ? "h3" : "h4"
-  const picture = item.pictures?.[0]
-  return <Link to={"/p/" + item.id} className="row" data-photo={!!picture} aria-disabled={out || undefined}>
-    <span className="text"><span className="line"><Name>{item.name}{liked.includes(item.id) && <span className="heart" aria-label="favorito"> ♥</span>}</Name><span className="dots" aria-hidden="true" /><span className="price">{varies && <small>a partir de </small>}{money(cents)}</span></span>
-      {item.description && <span className="about">{item.description}</span>}
-      {(out || later || not || item.labels?.length) ? <span className="tags">{out ? <b>Em falta hoje</b> : later ? <b>Fora do horário deste item</b> : not ? <b>Não vai para {kindLabels[kind].toLowerCase()}</b> : null}{item.labels?.map(l => <span key={l}>{l}</span>)}</span> : null}</span>
-    {picture && <Photo picture={picture} sizes="112px" />}
-  </Link>
+  // Without a description, what the customer may leave out says what is in it.
+  const about = item.description || (item.drawing && fromRecipe(item.drawing.figure) ? [...new Set(item.drawing.pieces.flatMap(p => p.name && isLayer(p.as) ? [p.name.toLowerCase()] : []))].slice(0, 5).join(", ").replace(/, ([^,]*)$/, " e $1").replace(/^./, c => c.toUpperCase()) : "")
+  return <span className="text"><span className="line"><Name>{item.name}{liked.includes(item.id) && <span className="heart" aria-label="favorito"> ♥</span>}</Name><span className="dots" aria-hidden="true" /><span className="price">{varies && <small>a partir de </small>}{money(cents)}</span></span>
+    {about && <span className="about">{about}</span>}
+    {(out || later || not || item.labels?.length) ? <span className="tags">{out ? <b>Em falta hoje</b> : later ? <b>Fora do horário deste item</b> : not ? <b>Não vai para {kindLabels[kind].toLowerCase()}</b> : null}{item.labels?.map(l => <span key={l}>{l}</span>)}</span> : null}</span>
+}
+/** One line of the menu. Without a photo or a drawing, name and price meet over a dotted rule, as on paper. */
+export function Row({ item, level = 3 }: { item: StoreItem; level?: 3 | 4 }) {
+  return <div className="entry"><Link to={"/p/" + item.id} className="row" data-photo={shown(item)} aria-disabled={outOfStock(item) || undefined}><Words item={item} level={level} /><Picture item={item} sizes="112px" /></Link><QuickAdd item={item} /></div>
+}
+/** The picture leads. The words come first for a screen reader, and below it for the eye. */
+function Card({ item }: { item: StoreItem }) {
+  return <div className="entry card"><Link to={"/p/" + item.id} aria-disabled={outOfStock(item) || undefined}><Words item={item} level={3} /><Picture item={item} sizes="(min-width: 760px) 260px, 50vw" /></Link><QuickAdd item={item} /></div>
+}
+/** Cards where the picture says something: a photo, or a drawing made from the recipe. A bottle needs only a line. */
+function Items({ items }: { items: StoreItem[] }) {
+  const cards = items.filter(i => i.pictures?.length || hasLayers(i) || (i.components?.length && i.drawing)).length * 2 > items.length
+  return cards ? <div className="cards">{items.map(i => <Card key={i.id} item={i} />)}</div> : <div className="rows">{items.map(i => <Row key={i.id} item={i} />)}</div>
+}
+/** The first thing seen: the cover, or the product the restaurant puts forward. */
+function Hero({ item }: { item: StoreItem | undefined }) {
+  const { view } = useStore()
+  if (!view.cover && !(item && shown(item))) return null
+  return <div className="hero" data-photo={!!view.cover || !!item?.pictures?.length || undefined}>
+    {view.cover ? <Photo picture={view.cover} sizes="100vw" eager /> : <Picture item={item!} sizes="100vw" eager room={20} />}
+    {item && <div className="offer"><Link to={"/p/" + item.id}><b>{item.name}</b><span>{item.description || (hasLayers(item) && item.removable.length ? "Tire o que não quiser" : "Ver detalhes")}</span></Link><QuickAdd item={item}>+ {money(startingPrice(item).cents)}</QuickAdd></div>}
+  </div>
 }
 
 export function KindSwitch() {
@@ -36,10 +56,10 @@ export function KindSwitch() {
 const noFilter = { offers: false, now: false, max: 0, label: "" }
 export default function Home({ category }: { category?: string }) {
   const { view, now, kind, liked, account, kept, table } = useStore(), [query, setQuery] = useState(""), [filter, setFilter] = useState(noFilter), [showFilters, setShowFilters] = useState(false), field = useRef<HTMLInputElement>(null)
-  const status = statusText(view, now, kept), shown = useMemo(() => view.items.filter(i => !i.inside), [view])
-  const searchable = useMemo(() => shown.map(i => ({ ...i, category: [i.category, i.aliases, i.description].filter(Boolean).join(" ") })), [shown])
+  const status = statusText(view, now, kept), listed = useMemo(() => view.items.filter(i => !i.inside), [view])
+  const searchable = useMemo(() => listed.map(i => ({ ...i, category: [i.category, i.aliases, i.description].filter(Boolean).join(" ") })), [listed])
   const passes = (i: StoreItem) => (!filter.now || (!outOfStock(i) && servedNow(i, now) && !(kind && i.not?.includes(kind)))) && (!filter.max || startingPrice(i).cents <= filter.max) && (!filter.label || i.labels?.includes(filter.label))
-  const found = query.trim().length > 1 ? findProducts(searchable, query).flatMap(f => { const item = shown.find(i => i.id === f.item.id)!; return passes(item) ? [item] : [] }) : null
+  const found = query.trim().length > 1 ? findProducts(searchable, query).flatMap(f => { const item = listed.find(i => i.id === f.item.id)!; return passes(item) ? [item] : [] }) : null
   const counted = useRef("")
   useEffect(() => {
     if (!found || counted.current === query) return
@@ -47,9 +67,10 @@ export default function Home({ category }: { category?: string }) {
     return () => clearTimeout(timer)
   }, [query, found])
   useEffect(() => { document.title = view.name; tally("menu", "", true) }, [view.name])
-  const pick = (ids: string[]) => ids.flatMap(id => shown.find(i => i.id === id && !outOfStock(i)) ?? []), popular = pick(view.popular).slice(0, 6), featured = shown.filter(i => i.featured && !outOfStock(i)), favorites = pick([...new Set([...account?.favorites.map(f => f.productId) ?? [], ...liked])])
-  const sections = view.categories.map(c => ({ ...c, id: slug(c.name), items: shown.filter(i => i.category === c.name && passes(i)) })).filter(c => c.items.length)
-  const labels = [...new Set(shown.flatMap(i => i.labels ?? []))], filtering = filter.now || !!filter.max || !!filter.label
+  const pick = (ids: string[]) => ids.flatMap(id => listed.find(i => i.id === id && !outOfStock(i)) ?? []), popular = pick(view.popular).slice(0, 6), featured = listed.filter(i => i.featured && !outOfStock(i)), favorites = pick([...new Set([...account?.favorites.map(f => f.productId) ?? [], ...liked])])
+  const star = featured[0] ?? popular[0] ?? listed.find(i => hasLayers(i) && !outOfStock(i)) ?? listed.find(i => !outOfStock(i))
+  const sections = view.categories.map(c => ({ ...c, id: slug(c.name), items: listed.filter(i => i.category === c.name && passes(i)) })).filter(c => c.items.length)
+  const labels = [...new Set(listed.flatMap(i => i.labels ?? []))], filtering = filter.now || !!filter.max || !!filter.label
   // The category under the header is the one marked in the bar.
   const [active, setActive] = useState(category ?? sections[0]?.id), bar = useRef<HTMLElement>(null), jumping = useRef(0)
   useEffect(() => {
@@ -62,11 +83,11 @@ export default function Home({ category }: { category?: string }) {
   useEffect(() => { if (category) requestAnimationFrame(() => jump(category)) }, [category]) // eslint-disable-line react-hooks/exhaustive-deps
   const recent = loadSearches()
   return <>
-    <header className="masthead" data-cover={!!view.cover}>
-      {view.cover && <Photo picture={view.cover} sizes="(min-width: 900px) 900px, 100vw" eager className="cover" />}
+    <header className="masthead">
       <div className="identity">{view.logo && <Photo picture={view.logo} sizes="72px" eager className="logo" />}<div><h1>{view.name}</h1>{view.description && <p>{view.description}</p>}</div><Link to="/conta" className="icon" aria-label="Minha conta e pedidos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-5 4-7 8-7s7 2 8 7" /></svg></Link></div>
       <p className="status" data-open={status.open}><b>{status.text}</b> {status.detail} <Link to="/sobre">Horários e contato</Link></p>
     </header>
+    {!found && !category && <Hero item={star} />}
     {view.announcement && <Notice>{view.announcement}</Notice>}
     {!table && !kept && <InstallInvite />}
     <KindSwitch />
@@ -78,11 +99,11 @@ export default function Home({ category }: { category?: string }) {
       {!found && <div className="tabs">{sections.map(s => <button key={s.id} type="button" aria-current={active === s.id} onClick={() => jump(s.id)}>{s.name}</button>)}</div>}
     </nav>
     {showFilters && <div className="filters" role="group" aria-label="Filtros"><button type="button" aria-pressed={filter.now} onClick={() => setFilter({ ...filter, now: !filter.now })}>Disponível agora</button>{[2000, 4000, 6000].map(max => <button key={max} type="button" aria-pressed={filter.max === max} onClick={() => setFilter({ ...filter, max: filter.max === max ? 0 : max })}>Até {money(max).replace(",00", "")}</button>)}{labels.map(l => <button key={l} type="button" aria-pressed={filter.label === l} onClick={() => setFilter({ ...filter, label: filter.label === l ? "" : l })}>{l}</button>)}</div>}
-    <main>
+    <main className="menu">
       {found ? <section aria-live="polite"><h2>{found.length ? found.length === 1 ? "1 produto" : found.length + " produtos" : "Nada encontrado"}</h2>{found.length ? found.map(i => <Row key={i.id} item={i} />) : <><p>Não achamos “{query}” no cardápio.</p>{filtering && <button type="button" className="button" onClick={() => setFilter(noFilter)}>Tirar os filtros</button>}<div className="tabs wrap">{sections.map(s => <button key={s.id} type="button" onClick={() => { setQuery(""); requestAnimationFrame(() => jump(s.id)) }}>{s.name}</button>)}</div></>}</section> : <>
         {showFilters && recent.length > 0 && <p className="recent">Buscas recentes: {recent.map(r => <button key={r} type="button" className="plain" onClick={() => setQuery(r)}>{r}</button>)}</p>}
-        {!filtering && ([["Seus favoritos", favorites], ["Destaques", featured], ["Mais pedidos", popular]] as const).map(([title, items]) => items.length > 0 && <section key={title}><h2>{title}</h2>{items.map(i => <Row key={i.id} item={i} />)}</section>)}
-        {sections.map(s => <section key={s.id} id={s.id} className="group" style={{ "--rows": s.items.length } as CSSProperties}><h2 tabIndex={-1}>{s.name}</h2>{s.picture && <Photo picture={s.picture} sizes="(min-width: 900px) 900px, 100vw" className="wide" />}{s.description && <p className="about">{s.description}</p>}{s.items.map(i => <Row key={i.id} item={i} />)}</section>)}
+        {!filtering && ([["Seus favoritos", favorites], ["Destaques", featured.filter(i => i !== star)], ["Mais pedidos", popular]] as const).map(([title, items]) => items.length > 0 && <section key={title}><h2>{title}</h2><Items items={items} /></section>)}
+        {sections.map(s => <section key={s.id} id={s.id} className="group" style={{ "--rows": s.items.length } as CSSProperties}><h2 tabIndex={-1}>{s.name}</h2>{s.picture && <Photo picture={s.picture} sizes="(min-width: 900px) 900px, 100vw" className="wide" />}{s.description && <p className="about">{s.description}</p>}<Items items={s.items} /></section>)}
         {!sections.length && <p>Nenhum produto com esses filtros. <button type="button" className="plain" onClick={() => setFilter(noFilter)}>Tirar os filtros</button></p>}</>}
     </main>
   </>

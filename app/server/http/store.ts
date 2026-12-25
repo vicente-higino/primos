@@ -2,6 +2,7 @@ import { z } from "zod"
 import { validPeriod } from "../../src/finance.ts"
 import type { Permission } from "../../src/permissions.ts"
 import { orderKinds, pauses, rejections, textFields, type Pause, type Rejection, type StoreConfig, type TextField } from "../../src/store/config.ts"
+import { figures, layers, marks, type Figure, type Look } from "../../src/store/drawing.ts"
 import { dayOf } from "../../src/store/hours.ts"
 import { pixKey } from "../../src/store/pix.ts"
 import { ordersChanged } from "../live.ts"
@@ -28,6 +29,7 @@ const social = (host: string) => z.union([z.literal(""), z.string().max(200).reg
 const prose = (max: number) => z.string().max(max).regex(/^[^\p{Cc}\p{Co}]*$/u).or(z.string().max(max).refine(v => !/[^\P{Cc}\n]/u.test(v)))
 const dates = { startsOn: day, endsOn: day }
 const kinds = <T extends z.ZodType>(item: T) => z.strictObject({ delivery: item, pickup: item, table: item })
+const tint = z.string().regex(/^#[\da-f]{6}$/), figure = z.strictObject({ figure: z.enum(Object.keys(figures) as [Figure, ...Figure[]]), color: tint.optional() }), look = z.strictObject({ as: z.enum(["none", ...Object.keys(layers), ...Object.keys(marks)] as [Look["as"], ...Look["as"][]]), color: tint })
 /** Each part of the configuration. Nothing outside these shapes is saved, and none of them is ever run. */
 const parts: { [K in keyof StoreConfig]: z.ZodType<StoreConfig[K]> } = {
   name: text(60), description: text(200), legalName: text(120), document: z.union([z.literal(""), z.string().regex(/^[\d./-]{11,18}$/)]), phone: text(24), whatsapp: z.union([z.literal(""), z.string().regex(/^\d{10,13}$/)]), email: z.union([z.literal(""), z.email().max(120)]), address: text(200),
@@ -38,8 +40,9 @@ const parts: { [K in keyof StoreConfig]: z.ZodType<StoreConfig[K]> } = {
   cutoffMinutes: z.int().min(0).max(240), schedule: z.strictObject({ on: z.boolean(), leadMinutes: z.int().min(0).max(2_880), days: z.int().min(0).max(30), slotMinutes: z.int().min(10).max(240), perSlot: count }), prepMinutes: z.int().min(1).max(240).nullable(), keepDays: z.int().min(7).max(1_825),
   limits: z.strictObject({ active: count, interval: z.int().min(5).max(240), perInterval: count, deliveryPerInterval: count, pickupPerInterval: count, units: count, totalCents: cents }), minimumCents: cents,
   areas: z.record(id, z.strictObject({ off: z.boolean().optional(), minimumCents: cents.optional() })), payments: kinds(z.array(method).max(40)), pix: z.strictObject({ on: z.boolean(), key: text(80), name: text(25), city: text(15), method: z.union([z.literal(""), method]), minutes: z.int().min(5).max(120) }).refine(p => !p.key || !!pixKey(p.key)), card: z.strictObject({ on: z.boolean(), method: z.union([z.literal(""), method]), installments: z.int().min(1).max(12), minutes: z.int().min(15).max(120) }), acceptance: z.strictObject({ automatic: z.boolean(), minutes: z.int().min(2).max(60) }),
-  categories: z.array(z.strictObject({ name: text(80).min(1), hidden: z.boolean().optional(), description: text(200).optional(), picture: picture.optional() })).max(200),
-  products: z.record(id, z.strictObject({ hidden: z.boolean().optional(), featured: z.boolean().optional(), not: z.array(z.enum(orderKinds)).max(3).optional(), description: text(400).optional(), aliases: text(200).optional(), labels: z.array(text(40).min(1)).max(8).optional(), pictures: z.array(picture).max(6).optional(), hours: z.array(period).max(14).optional(), position: z.int().min(0).max(10_000).optional(), suggest: z.array(id).max(8).optional() })),
+  categories: z.array(z.strictObject({ name: text(80).min(1), hidden: z.boolean().optional(), description: text(200).optional(), picture: picture.optional(), drawing: figure.optional() })).max(200),
+  products: z.record(id, z.strictObject({ hidden: z.boolean().optional(), featured: z.boolean().optional(), not: z.array(z.enum(orderKinds)).max(3).optional(), description: text(400).optional(), aliases: text(200).optional(), labels: z.array(text(40).min(1)).max(8).optional(), pictures: z.array(picture).max(6).optional(), hours: z.array(period).max(14).optional(), position: z.int().min(0).max(10_000).optional(), suggest: z.array(id).max(8).optional(), drawing: figure.optional() })),
+  drawings: z.strictObject({ on: z.boolean(), looks: z.record(z.string().regex(/^[1-9]\d{0,8}$/), look).refine(all => Object.keys(all).length <= 2_000) }),
   recommend: z.strictObject({ on: z.boolean(), history: z.boolean() }), slips: z.strictObject({ receipt: z.boolean(), packing: z.boolean(), link: z.string().regex(/^[a-z\d]{0,16}$/) }), feedback: z.boolean(), indexed: z.boolean(),
 }
 const names: Partial<Record<keyof StoreConfig, string>> = { whatsapp: "Use o WhatsApp só com números, com DDD.", instagram: "Use um endereço https://instagram.com/….", facebook: "Use um endereço https://facebook.com/….", document: "Confira o CNPJ.", email: "Confira o e-mail.", hours: "Confira os horários.", special: "Confira as datas especiais.", color: "Escolha uma cor.", pix: "Confira a chave Pix e os dados de quem recebe." }

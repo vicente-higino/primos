@@ -1,6 +1,7 @@
-import type { MenuItem } from "../catalog.ts"
+import type { MenuItem, Option } from "../catalog.ts"
 import type { Choices } from "../recipes.ts"
 import type { Banner, CategoryShow, OrderKind, Picture, TextField } from "./config.ts"
+import type { Drawing, ShownLook } from "./drawing.ts"
 import type { Hours, Period } from "./hours.ts"
 
 // Shapes the store's public API sends and receives. Nothing here may carry costs, recipes, stock or staff.
@@ -14,7 +15,10 @@ export type StoreItem = MenuItem & {
   not?: OrderKind[]; hours?: Period[]; suggest?: string[]
   /** Sold only inside a combo. */
   inside?: boolean
+  drawing?: Drawing
 }
+/** An option or add-on with what it adds to the drawing. Shapes and colours only. */
+export type DrawnOption = Option & { look?: ShownLook[] }
 /** How one kind of order can be placed at this moment. */
 export type KindState = {
   now: boolean; later: boolean

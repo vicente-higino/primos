@@ -7,6 +7,7 @@ import { db } from "../server/db.ts"
 import { closeStoreDoor, openStoreDoor } from "../server/store/door.ts"
 import type { MenuItem } from "../src/catalog.ts"
 import { defaultConfig, type StoreConfig } from "../src/store/config.ts"
+import { unfold } from "../src/store/fold.ts"
 import type { Check, CheckInput, StoreView, SubmitInput, Track } from "../src/store/model.ts"
 import type { OnlineInbox, StoreAdmin } from "../src/store/admin.ts"
 
@@ -42,7 +43,7 @@ export async function store(part: Partial<StoreConfig> = {}, open = true) {
     }
     return { send, get cookie() { return cookie }, set cookie(value: string) { cookie = value } }
   }
-  const guest = browser(), menu = async () => { const reply = await guest.send<StoreView>("GET", "menu"); assert.equal(reply.status, 200, reply.data.error); return reply.data }
+  const guest = browser(), menu = async () => { const reply = await guest.send<StoreView>("GET", "menu"); assert.equal(reply.status, 200, reply.data.error); return unfold(reply.data) }
   const line = (item: Pick<MenuItem, "id">, quantity = 1, changes: Record<string, string> = {}, notes = "") => ({ id: randomUUID(), productId: item.id, quantity, changes, notes })
   const cart = (part: Partial<CheckInput> = {}): CheckInput => ({ kind: "pickup", lines: [line(base.plain[0])], codes: [], rewards: [], cashback: 0, point: part.kind === "delivery" ? near : null, method: "pix", slot: null, ...part })
   const check = async (part: Partial<CheckInput> = {}, who = guest) => { const reply = await who.send<Check>("POST", "check", cart(part)); assert.equal(reply.status, 200, reply.data.error); return reply.data }
