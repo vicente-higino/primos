@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test"
 import type { RestaurantOrder } from "../../src/domain"
-import { session, signIn } from "./session"
+import { randomUUID } from "node:crypto"
+import { menuVersion, session, signIn } from "./session"
 
 test("Entregas takes a delivery order and stays on the queue", async ({ page, hasTouch }, info) => {
   const errors: string[] = []
@@ -58,4 +59,54 @@ test("Entregas takes a delivery order and stays on the queue", async ({ page, ha
   expect(orders.filter(order => order.customer === customer)).toEqual([expect.objectContaining({ orderType: "Delivery", source: "Phone", paid: false,
     delivery: expect.objectContaining({ collection: "pix", state: "waiting" }) })])
   expect(errors).toEqual([])
+})
+
+test("a departure recorded by mistake is undone from the message and from Mais", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page)
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const send = async (path: string, data: unknown) => {
+    const response = await page.request.post(path, { headers, data })
+    expect(response.ok(), path + " " + await response.text()).toBe(true)
+    return response.json()
+  }
+  const name = "Motoboy Engano " + info.project.name
+  await send("/api/delivery", { action: "add", name })
+  const { couriers } = await (await page.request.get("/api/queue", { headers })).json()
+  const courierId = couriers.find((c: { name: string }) => c.name === name).id
+  const numbers: string[] = []
+  for (let i = 0; i < 2; i++) {
+    const now = new Date().toISOString()
+    const order: RestaurantOrder = await send("/api/orders", { ...session.draft, id: randomUUID(), menuVersion: await menuVersion(page, headers), createdAt: now, promisedAt: now,
+      lines: session.draft.lines.map(line => ({ ...line, id: randomUUID() })), orderType: "Delivery", source: "Phone", customer: "Engano Fictício",
+      delivery: { phone: "(21) 97777-0055", address: "Rua Fictícia, 55", reference: "", fee: "5.00", minutes: 30, collection: "cash", tendered: "" } })
+    for (const { station } of order.stationTasks) for (const status of ["preparing", "ready"])
+      expect((await page.request.patch(`/api/orders/${order.id}/stations/${station}`, { headers, data: { status, revision: 0 } })).ok()).toBe(true)
+    await send("/api/delivery", { action: "assign", orderId: order.id, version: 0, courierId })
+    numbers.push(order.number)
+  }
+  await tap(page.getByRole("button", { name: "Entregas", exact: true }))
+  const ready = page.getByRole("region", { name: "Prontos para sair" }), road = page.getByRole("region", { name: "Em rota" })
+  const row = (scope: Locator, number: string) => scope.getByRole("article").filter({ has: page.getByRole("heading", { name: new RegExp(`^#${number}\\b`) }) })
+  const undo = page.getByRole("button", { name: "Desfazer", exact: true })
+  await tap(page.getByRole("group", { name: "Saída de " + name }).getByRole("button", { name: "Registrar saída de todos" }))
+  for (const number of numbers) await expect(row(road, number)).toHaveCount(1)
+  expect((await undo.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await page.screenshot({ path: info.outputPath("desfazer.png") })
+  await tap(undo)
+  await expect(page.getByText("2 saídas desfeitas")).toBeVisible()
+  for (const number of numbers) await expect(row(ready, number)).toContainText(name)
+  await expect(undo).toHaveCount(0)
+
+  // One alone, later: the message is gone, and Mais still has it.
+  await tap(row(ready, numbers[0]).getByRole("button", { name: "Registrar saída", exact: true }))
+  await expect(undo).toBeVisible()
+  await tap(page.getByRole("button", { name: /^Para acerto/ }))
+  await tap(page.getByRole("button", { name: /^Em aberto/ }))
+  await expect(undo).toHaveCount(0)
+  await tap(row(road, numbers[0]).getByRole("button", { name: /^Mais ações/ }))
+  await tap(row(road, numbers[0]).getByRole("button", { name: "Desfazer saída" }))
+  await expect(page.getByText(`Saída de #${numbers[0]} desfeita`)).toBeVisible()
+  await expect(row(ready, numbers[0])).toHaveCount(1)
+  await tap(row(ready, numbers[0]).getByRole("button", { name: /^Mais ações/ }))
+  await expect(row(ready, numbers[0])).toContainText("Saída desfeita")
 })

@@ -14,6 +14,17 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Undo a departure, not released
+
+Built 2026-12-25 (owner request). **Desfazer** beside the message after **Registrar saída** or **Registrar saída de todos**, and **Mais → Desfazer saída** while an order is on the road, put it back in **Prontos para sair** with the same courier. No migration.
+
+- For who can dispatch, never from the courier's own screen. There is no time limit and no question before it (mine, not the owner's).
+- Both steps stay in the history, as "Saída desfeita". A group goes back whole or not at all.
+- A step the courier recorded for that departure becomes **Conflito** on the phone. The restaurant must then ask what happened.
+- What already went out is not called back: a message to the customer, the dispatch told to iFood, a printed slip.
+
+CHECKS
+
 ## Compact Entregas list, not released
 
 Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows the open deliveries in groups by what comes next, from **Sem motoboy** to **Para acerto**, with the minutes left first. No server change.
@@ -22,7 +33,7 @@ Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows th
 - **fora do prazo** at the top lists only the late orders. Orders turn amber from 5 minutes.
 - **Troco levado** is typed once, on the order, and **Registrar saída de todos** uses it. That button covers only the orders the search and filters show.
 - Each courier's button shows what they already have, such as "1 em rota".
-- Open for the owner: undoing a departure recorded by mistake, taking a courier off an order without choosing another, and assigning with one tap.
+- Open for the owner: taking a courier off an order without choosing another, and assigning with one tap.
 
 Checked with fictional data: the affected suites (`npm test -- changed --low`), and the list with a mouse and emulated touch at desktop and phone sizes. `changed` now also picks `script:editing`, which edits a delivery. `live desktop 3` failed once because port 5313 was still taken, and passed alone. **Not checked:** a real phone, tablet or cashier screen.
 

@@ -36,7 +36,7 @@ export type DeliveryCommand =
   | { action: "archive"; courierId: number; archived: boolean }
   | { action: "pay"; courierId: number; amount: string }
   | { action: "login"; courierId: number; login: string }
-  | { action: "batch"; step: "assign" | "depart"; courierId?: number; orders: { orderId: string; version: number; changeFloat?: string }[] }
+  | { action: "batch"; step: "assign" | "depart" | "undo"; courierId?: number; orders: { orderId: string; version: number; changeFloat?: string }[] }
   | { action: "assign" | "depart" | "deliver" | "fail" | "return"; orderId: string; version: number;
       courierId?: number; reason?: string; tendered?: string; changeFloat?: string }
 

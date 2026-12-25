@@ -175,6 +175,12 @@ const list = [
     "Quando o pedido voltar à loja, toque em **Registrar retorno**.",
     "Um pedido que voltou pode sair de novo ou ser cancelado.",
   ] },
+  { id: "undo-departure", title: "Desfazer uma saída registrada por engano", at: ["delivery"], any: ["delivery.dispatch"], words: "errado voltar cancelar saiu motoboy", steps: [
+    "Logo depois de registrar a saída, toque em **Desfazer**, ao lado da mensagem no alto da lista.",
+    "Mais tarde, toque em **Mais** no pedido em **Em rota** e depois em **Desfazer saída**.",
+    "O pedido volta para **Prontos para sair**, com o mesmo motoboy.",
+    "Confira o **Troco levado (R$)** antes de registrar a saída de novo.",
+  ], wrong: "Se o motoboy já saiu com o pedido, não desfaça. Use **Falhou** e depois **Registrar retorno**." },
   { id: "courier-setup", title: "Cadastrar um motoboy", at: ["delivery/Motoboys", "manager/Equipe"], any: ["delivery.couriers"], words: "entregador novo login celular", steps: [
     "Se ele vai usar o celular, crie a conta em **Gestão → Equipe**, com uma função de motoboy. O cadastro é feito junto.",
     "Sem celular, abra **Entregas**, depois **Motoboys**.",

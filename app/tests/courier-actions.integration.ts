@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { db } from "../server/db.ts"
-import { manageCourier, dispatch } from "../server/delivery.ts"
+import { manageCourier, dispatch, dispatchMany } from "../server/delivery.ts"
 import { recordCash } from "../server/cash.ts"
 import { createApp } from "../server/http/app.ts"
 import { manage, roleByName } from "../server/manager.ts"
@@ -126,6 +126,22 @@ test("a courier's step is applied once, whatever the network does", { skip: !iso
       assert.deepEqual([late.status, late.body.code], [409, "reassigned"])
       assert.ok(!JSON.stringify(late.body).includes("rota"), "says nothing about another courier's delivery")
       assert.deepEqual(await facts(order.id), moved)
+    })
+    await t.test("a departure undone at the restaurant leaves the phone's step as a conflict", async () => {
+      const order = await onTheRoad(), body = { id: randomUUID(), action: "deliver", orderId: order.id, version: await version(order.id), tendered: "100" }
+      // Only staff who dispatch may undo it.
+      const own = await app.request("/api/delivery", { method: "POST", headers: ana.headers, body: JSON.stringify({ action: "batch", step: "undo", orders: [{ orderId: order.id, version: body.version }] }) })
+      assert.equal(own.status, 403)
+      await dispatchMany({ step: "undo", orders: [{ orderId: order.id, version: body.version }] }, audit)
+      const undone = await facts(order.id)
+      assert.deepEqual([undone.state, undone.status, undone.pay], ["assigned", "ready", null])
+      // Also after it leaves again: that step was about the earlier departure.
+      for (const again of [false, true]) {
+        if (again) await staffStep(order.id, "depart")
+        const before = await facts(order.id), late = await send(ana, body)
+        assert.deepEqual([late.status, late.body.code], [409, "stale"])
+        assert.deepEqual(await facts(order.id), before)
+      }
     })
     await t.test("cancellations and staff changes win over late steps", async () => {
       const canceled = await onTheRoad(), body = { id: randomUUID(), action: "deliver", orderId: canceled.id, version: await version(canceled.id), tendered: "100" }

@@ -42,7 +42,7 @@ const delivery = z.discriminatedUnion("action", [
   z.object({ action: z.literal("login"), courierId: key, login: z.string().max(60) }),
   z.object({ action: z.literal("deliver"), ...job, tendered: z.union([money, z.literal("")]).optional() }),
   z.object({ action: z.enum(["fail", "return"]), ...job, reason: z.string() }),
-  z.object({ action: z.literal("batch"), step: z.enum(["assign", "depart"]), courierId: key.optional(),
+  z.object({ action: z.literal("batch"), step: z.enum(["assign", "depart", "undo"]), courierId: key.optional(),
     orders: z.array(z.object({ ...job, changeFloat: z.union([money, z.literal("")]).optional() })).min(1).max(20) }),
 ])
 

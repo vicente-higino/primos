@@ -168,10 +168,10 @@ export function dispatch(body: Record<string, unknown>, audit: Actor, own?: stri
   })
 }
 
-/** Assign or dispatch several orders together; one refusal changes none of them. */
+/** Assign, dispatch or undo the departure of several orders together; one refusal changes none of them. */
 export async function dispatchMany(body: Record<string, unknown>, audit: Actor) {
   const { step, orders, courierId } = body
-  if ((step !== "assign" && step !== "depart") || !Array.isArray(orders) || !orders.length || orders.length > 20
+  if ((step !== "assign" && step !== "depart" && step !== "undo") || !Array.isArray(orders) || !orders.length || orders.length > 20
     || new Set(orders.map(o => o?.orderId)).size !== orders.length) throw new DeliveryError("Seleção inválida.")
   return db.$transaction(async tx => {
     // A fixed lock order keeps two overlapping batches from deadlocking.
@@ -234,7 +234,7 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
   let tendered = job.tendered
   let changeFloat = job.changeFloat
   let courierPay = job.courierPay
-  const reason = typeof body.reason === "string" ? body.reason.trim() : ""
+  let reason = typeof body.reason === "string" ? body.reason.trim() : ""
   if (reason.length > 240) throw new DeliveryError("Use até 240 caracteres para o motivo.")
   const prepaid = job.collection === "prepaid"
   if (action === "assign" && ["waiting", "assigned", "returned"].includes(job.state)) {
@@ -253,6 +253,13 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
       changeFloat = units ? new Prisma.Decimal(units).div(100) : null
     }
     state = "dispatched"
+  } else if (action === "undo" && job.state === "dispatched") {
+    // Recorded by mistake: the order never left. Both events stay in the history. The version moves on, so a step
+    // the courier's phone sends for that departure becomes a conflict there. Customer notices still waiting drop
+    // themselves, and for iFood, which has no way back, a later departure is the same dispatch.
+    state = "assigned"
+    changeFloat = null
+    reason = "Saída desfeita"
   } else if (action === "deliver" && job.state === "dispatched") {
     if (job.collection === "cash") {
       const units = cents(body.tendered)

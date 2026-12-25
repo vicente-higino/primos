@@ -110,6 +110,25 @@ test("batch assignment and departure change every order or none", { skip: !isola
     assert.equal((await db.delivery.findUniqueOrThrow({ where: { orderId: b.id } })).changeFloat, null)
     assert.deepEqual((await db.delivery.findMany({ where: { orderId: { in: [a.id, b.id] } } })).map(d => d.state), ["dispatched", "dispatched"])
     await assert.rejects(dispatchMany({ step: "depart", orders: [] }, audit), /Seleção/)
+
+    // Undone by mistake or not at all: one stale order keeps both on the road.
+    const slips = await db.printJob.count({ where: { orderId: { in: [a.id, b.id] }, kind: "delivery" } })
+    await assert.rejects(dispatchMany({ step: "undo", orders: (await versions()).map((o, i) => i ? { ...o, version: o.version - 1 } : o) }, audit), /alterada/)
+    assert.equal(await db.delivery.count({ where: { courierId: duda.id, state: "dispatched" } }), 2)
+    const old = await versions()
+    await dispatchMany({ step: "undo", orders: old }, audit)
+    for (const { id } of [a, b]) {
+      const job = await db.delivery.findUniqueOrThrow({ where: { orderId: id }, include: { events: { orderBy: { id: "asc" } }, order: true } })
+      assert.deepEqual([job.state, job.courierId, job.changeFloat, job.order.status], ["assigned", duda.id, null, "ready"])
+      assert.deepEqual(job.events.map(e => e.state), ["waiting", "assigned", "dispatched", "assigned"].slice(-job.events.length))
+      assert.equal(job.events.at(-1)!.reason, "Saída desfeita")
+      assert.equal(job.events.at(-1)!.actor, audit.actor)
+    }
+    assert.equal(await db.printJob.count({ where: { orderId: { in: [a.id, b.id] }, kind: "delivery" } }), slips)
+    // Nothing left to undo, and what the phone recorded for that departure no longer applies.
+    await assert.rejects(dispatchMany({ step: "undo", orders: await versions() }, audit), /etapa/)
+    await assert.rejects(dispatch({ ...old[0], action: "deliver", tendered: "100" }, audit), /alterada/)
+    await dispatchMany({ step: "depart", orders: (await versions()).map(o => ({ ...o, changeFloat: o.orderId === a.id ? "7,50" : "" })) }, audit)
   } finally { await db.$disconnect() }
 })
 
@@ -158,7 +177,7 @@ test("a courier's own screen acts only on their deliveries and sees no other cus
     await step(other.id, "assign", { courierId: gil.id })
     const version = async (orderId: string) => (await db.delivery.findUniqueOrThrow({ where: { orderId } })).version
     // Departure stays with the dispatcher; another courier's order is refused.
-    await assert.rejects(dispatch({ orderId: mine.id, version: await version(mine.id), action: "depart" }, audit, audit.actor), /não permitida/)
+    for (const action of ["depart", "undo"]) await assert.rejects(dispatch({ orderId: mine.id, version: await version(mine.id), action }, audit, audit.actor), /não permitida/)
     await step(mine.id, "depart")
     await step(other.id, "depart")
     await assert.rejects(dispatch({ orderId: other.id, version: await version(other.id), action: "deliver", tendered: "999" }, audit, audit.actor), /outro motoboy/)

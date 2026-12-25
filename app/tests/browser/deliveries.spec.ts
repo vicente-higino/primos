@@ -66,7 +66,15 @@ test("Entregas records a failure, and reassigns from Mais", async ({ page, hasTo
   await expect.poll(() => sent.at(-1)).toMatchObject({ orderId: "d11", version: 1, action: "fail", reason: "Cliente ausente" })
   await expect(page.getByText("Falha de #11 registrada")).toBeVisible()
 
+  await activate(road.getByRole("button", { name: "Mais ações de #11" }))
+  await activate(road.getByRole("button", { name: "Desfazer saída" }))
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "batch", step: "undo", orders: [{ orderId: "d11", version: 1 }] })
+  await expect(page.getByText("Saída de #11 desfeita")).toBeVisible()
+
   const ready = page.getByRole("article").filter({ hasText: "#14" })
+  await activate(ready.getByRole("button", { name: "Mais ações de #14" }))
+  await expect(ready.getByRole("button", { name: "Desfazer saída" })).toHaveCount(0)
+  await activate(ready.getByRole("button", { name: "Mais ações de #14" }))
   await activate(ready.getByRole("button", { name: "Mais ações de #14" }))
   await activate(ready.getByRole("button", { name: "Reatribuir" }))
   await expect(ready.getByRole("button", { name: /^Bruno Teste/ })).toHaveCount(0)

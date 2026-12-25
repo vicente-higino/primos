@@ -218,11 +218,18 @@ function GroupDeparture({ name, orders, float, disabled, send }: { name: string;
   </div>
 }
 
+/** The orders never left: they go back to Prontos para sair with the same courier. */
+const undoDeparture = (orders: Job[]): DeliveryCommand => ({ action: "batch", step: "undo", orders: orders.map(o => ({ orderId: o.id, version: o.delivery.version })) })
+const undone = (orders: Job[]) => (orders.length === 1 ? `Saída de #${orders[0].number} desfeita` : orders.length + " saídas desfeitas")
+  + (orders.some(o => o.marketplace) ? ". O iFood pode já ter avisado o cliente." : "")
+
 type RowProps = Pick<Props, "couriers" | "receive" | "here" | "access" | "correct"> & {
   order: Job; online: boolean; clock: number; loads: (id: number) => string
   /** Troco levado, kept by the list so that leaving alone or with the group uses the same value. */
   float: string; setFloat: (value: string) => void
-  picked: boolean; toggle?: () => void; done: (message: string) => void
+  picked: boolean; toggle?: () => void
+  /** ids: orders that just left, so the message offers to undo it. */
+  done: (message: string, ids?: string[]) => void
 }
 
 /** Minutes left as a short label: 4 min, −8 min, 1 h 20, 2 d. */
@@ -274,7 +281,7 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
   const assignable = !closed && dispatcher && canAssign(job.state) && available.length > 0
   // Orders with nobody show the couriers at once; the others on request.
   const choice = assignable && (choosing || step === "assign")
-  const run = async (command: DeliveryCommand, message: string) => { if (await save(command)) done(message) }
+  const run = async (command: DeliveryCommand, message: string, ids?: string[]) => { if (await save(command)) done(message, ids) }
   const start = (next: typeof mode) => { setMode(next); setOpen(false) }
 
   const left = job.state === "dispatched" ? departedAt(job) : undefined
@@ -324,7 +331,7 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
           {cash && <Field className="w-[118px] flex-none [&>label]:text-[.875rem] [&>label]:font-normal" label="Troco levado (R$)" value={float} disabled={off} onChange={e => setFloat(e.target.value)}
             input={{ inputMode: "decimal", maxLength: 15 }} error={floatInvalid} hint={floatInvalid && "Confira o valor."} />}
           <Button variant="contained" color="primary" disabled={off || (cash && floatInvalid)}
-            onClick={() => void run({ ...base, action: "depart", ...cash ? { changeFloat: float } : {} }, `Saída de #${order.number} registrada`)}>Registrar saída</Button>
+            onClick={() => void run({ ...base, action: "depart", ...cash ? { changeFloat: float } : {} }, `Saída de #${order.number} registrada`, [order.id])}>Registrar saída</Button>
         </>}
         {dispatcher && !closed && job.state === "dispatched" && !mode && <>
           <Button color="error" className="mr-4" disabled={off} onClick={() => start("fail")}>Falhou</Button>
@@ -361,6 +368,7 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
       {canEditOrder(order, access) && <Button disabled={off} onClick={() => correct(order, "edit")}>Editar pedido</Button>}
       <ThermalPrint order={order} dispatch />
       {assignable && !choice && job.state === "assigned" && <Button disabled={off} onClick={() => { setChoosing(true); setOpen(false) }}>Reatribuir</Button>}
+      {dispatcher && !closed && job.state === "dispatched" && <Button disabled={off} onClick={() => void run(undoDeparture([order]), undone([order]))}>Desfazer saída</Button>}
       {mayRequestCancel(access) && canCancelOrder(order) &&
         <Button color="error" className="ml-auto max-[560px]:mt-6 max-[560px]:basis-full" disabled={off} onClick={() => correct(order, "cancel")}>Cancelar pedido</Button>}
       <div className="basis-full">
@@ -383,6 +391,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
   const [filter, setFilter] = useState("")
   const [lateOnly, setLateOnly] = useState(false)
   const [message, setMessage] = useState("")
+  const [gone, setGone] = useState<string[]>([])
   const status = useRef<HTMLParagraphElement>(null)
   const jobs = orders.filter((order): order is Job => Boolean(order.delivery))
   const active = jobs.filter(o => o.status !== "completed")
@@ -409,9 +418,11 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
   const courierName = (id: number | null) => couriers.find(c => c.id === id)?.name ?? ""
   const loads = (id: number) => courierLoad(active, id)
   // The order moves to another group, so the keyboard goes to the message above the list.
-  const done = (text: string) => { setMessage(text); status.current?.focus({ preventScroll: true }) }
-  const send = async (command: DeliveryCommand, text: string) => { if (await batch.save(command)) { setPicked([]); setTarget(""); done(text) } }
-  const open = (next: DeliveryTab) => { setTab(next); setMessage(""); setLateOnly(false) }
+  const done = (text: string, ids: string[] = []) => { setMessage(text); setGone(ids); status.current?.focus({ preventScroll: true }) }
+  const send = async (command: DeliveryCommand, text: string, ids?: string[]) => { if (await batch.save(command)) { setPicked([]); setTarget(""); done(text, ids) } }
+  // Offered while every order of that departure is still on the road.
+  const left = active.filter(o => gone.includes(o.id) && o.delivery.state === "dispatched")
+  const open = (next: DeliveryTab) => { setTab(next); setMessage(""); setGone([]); setLateOnly(false) }
   const shown = couriers.filter(c => (c.active && !c.archived) || active.some(o => o.delivery.courierId === c.id) || String(c.id) === filter)
   const pinned = active.filter(o => o.delivery.state !== "delivered" && typeof o.delivery.latitude === "number" && typeof o.delivery.longitude === "number")
   const listed = tab !== "Motoboys" && tab !== "Áreas" && tab !== "Mapa"
@@ -432,7 +443,11 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
       {listed && shown.length > 0 && <ChoiceGroup className={`min-w-48 max-[660px]:w-full min-[661px]:[&_button]:flex-none! ${hiddenLabel}`} label="Motoboy" value={filter} change={setFilter} maxButtons={6}
         options={[["", "Todos"], ...shown.map(c => [String(c.id), c.name] as const)]} />}
     </div>
-    {listed && <p ref={status} role="status" tabIndex={-1} className="min-h-6 font-semibold text-ok">{message}</p>}
+    {listed && <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1">
+      <p ref={status} role="status" tabIndex={-1} className="font-semibold text-ok">{message}</p>
+      {dispatcher && gone.length > 0 && left.length === gone.length &&
+        <Button disabled={!online || batch.busy} onClick={() => void send(undoDeparture(left), undone(left))}>Desfazer</Button>}
+    </div>}
     {tab === "Mapa" ? <section aria-label="Mapa das entregas em aberto" className="grid max-w-[960px] gap-3">
       <LocalMap mode="overview" areas={plan.areas} points={[]} mark={() => {}} stops={pinned.map(o => ({
         id: o.id, point: { lat: o.delivery.latitude!, lng: o.delivery.longitude! }, late: isLate(o),
@@ -458,7 +473,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
                 const own = group.filter(o => o.delivery.courierId === id)
                 return <Fragment key={id}>
                   {dispatcher && own.length > 1 && <GroupDeparture name={courierName(id)} orders={own} float={float} disabled={!online || batch.busy}
-                    send={command => void send(command, `${own.length} saídas registradas · ${courierName(id)}`)} />}
+                    send={command => void send(command, `${own.length} saídas registradas · ${courierName(id)}`, own.map(o => o.id))} />}
                   {own.map(show)}
                 </Fragment>
               })}
