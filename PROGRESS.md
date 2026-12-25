@@ -14,7 +14,7 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
-## Undo a departure, not released
+## Undo a departure, in 0.9.12
 
 Built 2026-12-25 (owner request). **Desfazer** beside the message after **Registrar saída** or **Registrar saída de todos**, and **Mais → Desfazer saída** while an order is on the road, put it back in **Prontos para sair** with the same courier. No migration.
 
@@ -25,7 +25,7 @@ Built 2026-12-25 (owner request). **Desfazer** beside the message after **Regist
 
 Checked with fictional data: the affected suites (`npm test -- changed --low`, on top of the Caixa rework), with undoing one departure and a group from both buttons with a mouse and emulated touch. **Not checked:** a real phone, or a courier's phone without signal at the moment of the undo.
 
-## Caixa rework, unreleased
+## Caixa rework, in 0.9.12
 
 Built 2026-12-25 (owner request, from an approved prototype).
 
@@ -39,7 +39,7 @@ Built 2026-12-25 (owner request, from an approved prototype).
 
 Checked 2026-12-25 with the suites `changed` picks for it (102 of 167), run with `--low`, with mouse and emulated touch. **Not checked:** the full set, physical devices, and the migration on the restaurant's data.
 
-## Compact Entregas list, not released
+## Compact Entregas list, in 0.9.12
 
 Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows the open deliveries in groups by what comes next, from **Sem motoboy** to **Para acerto**, with the minutes left first. No server change.
 
@@ -51,7 +51,7 @@ Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows th
 
 Checked with fictional data: the affected suites (`npm test -- changed --low`), and the list with a mouse and emulated touch at desktop and phone sizes. `changed` now also picks `script:editing`, which edits a delivery. `live desktop 3` failed once because port 5313 was still taken, and passed alone. **Not checked:** a real phone, tablet or cashier screen.
 
-## Caixa list and orders without a name, unreleased
+## Caixa list and orders without a name, in 0.9.12
 
 Built 2026-12-25 (owner request). Long lists in the Caixa scroll instead of squeezing their rows over each other. Orders without a name, deliveries included, are saved with none and show only their number. The old texts "Mesa sem identificação" and "Cliente" stay in saved orders but are no longer shown, printed or exported. Checked with `npm test -- changed`, with mouse and emulated touch. Not checked: physical devices and paper.
 
