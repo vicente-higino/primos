@@ -21,6 +21,8 @@ Built 2026-12-24 (owner request). **Gestão → Integrações** was one long pag
 - On the installed version, opening the page waited each time for Windows to list this computer's addresses: 1.7 to 2.8 seconds on the owner's PC. The settings now come at once, and only **Telas na rede (HTTPS)** asks for the addresses, without holding the page.
 - **Loja online** inside Integrações is now called **Endereço da loja online**. No setting, permission or saved value changed.
 
+Checked with `npm test -- changed`, with mouse and emulated touch. Not checked: physical devices, and the time to open on the installed version.
+
 ## Help for the staff, in 0.9.9
 
 Built 2026-12-24 (owner request). A **?** beside each screen's title opens short guides for that screen, and **Ajuda** in the account menu lists and searches all of them. Six dialogs where a mistake is costly have their own **?**. [Guide](docs/using-primos.md#help-inside-the-app).

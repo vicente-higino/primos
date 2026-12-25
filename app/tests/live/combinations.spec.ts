@@ -48,9 +48,9 @@ async function reload(page: Page) {
   // Closing Novo pedido takes a step back in the browser history. A reload during that step is aborted.
   await expect(page.getByRole("dialog", { name: "Novo pedido" })).toHaveCount(0)
   await page.waitForFunction(() => !history.state?.overlays?.length)
-  const read = page.waitForResponse("**/api/menu/frequent")
-  await page.reload()
-  await (await read).finished()
+  // Listen only once the new page took over: an answer to the old one is cut off by the reload and never finishes.
+  await page.reload({ waitUntil: "commit" })
+  await (await page.waitForResponse("**/api/menu/frequent")).finished()
 }
 async function send(page: Page, tap: () => Promise<void>): Promise<RestaurantOrder> {
   const answer = page.waitForResponse(r => r.url().endsWith("/api/orders") && r.request().method() === "POST")
