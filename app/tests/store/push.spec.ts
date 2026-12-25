@@ -60,6 +60,24 @@ test("explains on an iPhone that the app has to be installed first", async ({ br
   await order(page, small(page) ? "21977003333" : "21977004444"); await expect(page.getByText(/instale o app da loja e faça o próximo pedido por ele/)).toBeVisible(); await expect(page.getByRole("button", { name: "Receber avisos do pedido" })).toHaveCount(0)
   await phone.close()
 })
+test("invites to install on the home page, and never again once closed", async ({ page, browser, baseURL }) => {
+  const tap = press(page), invite = page.getByRole("region", { name: "App da loja" }), title = page.getByRole("heading", { level: 1, name: "Primos Teste" })
+  const offer = () => page.evaluate(() => { dispatchEvent(Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt: async () => { document.body.dataset.asked = "1" } })) })
+  await page.goto("/"); await expect(title).toBeVisible(); await expect(invite).toHaveCount(0)
+  await offer(); await expect(invite).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const button of await invite.getByRole("button").all()) { const box = (await button.boundingBox())!; expect(Math.min(box.height, box.width)).toBeGreaterThanOrEqual(48) }
+  await page.screenshot({ path: test.info().outputPath("invite.png") })
+  await tap(invite.getByRole("button", { name: "Instalar", exact: true })); await expect(page.locator("body")).toHaveAttribute("data-asked", "1"); await expect(invite).toHaveCount(0)
+  await page.reload(); await expect(title).toBeVisible(); await offer(); await tap(invite.getByRole("button", { name: "Fechar o convite para instalar" })); await expect(invite).toHaveCount(0)
+  await page.reload(); await expect(title).toBeVisible(); await offer(); await page.goto("/conta"); await page.goto("/"); await expect(title).toBeVisible(); await offer(); await expect(invite).toHaveCount(0)
+  // Closing it takes nothing from Minha conta.
+  await tap(page.getByRole("link", { name: "Minha conta e pedidos" })); await expect(page.getByRole("button", { name: "Instalar neste aparelho" })).toBeVisible()
+  const context = await browser.newContext({ baseURL, viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true, locale: "pt-BR", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1" }), phone = await context.newPage(), hint = phone.getByRole("region", { name: "App da loja" })
+  await phone.goto("/"); await expect(hint).toContainText("Adicionar à Tela de Início"); await expect(hint.getByRole("button")).toHaveCount(1); expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await phone.screenshot({ path: test.info().outputPath("invite-iphone.png") })
+  // Opened from its icon, there is nothing left to install.
+  await phone.addInitScript(() => Object.defineProperty(navigator, "standalone", { get: () => true })); await phone.reload(); await expect(phone.getByRole("heading", { level: 1, name: "Primos Teste" })).toBeVisible(); await expect(hint).toHaveCount(0)
+  await context.close()
+})
 test("offers the installation when the browser allows it, and opens without signal after one visit", async ({ page, context }) => {
   const tap = press(page)
   await page.goto("/conta"); await expect(page.getByRole("heading", { name: "Minha conta" })).toBeVisible(); await expect(page.getByRole("button", { name: "Instalar neste aparelho" })).toHaveCount(0)

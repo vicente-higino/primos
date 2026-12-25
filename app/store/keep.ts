@@ -48,6 +48,9 @@ export const loadTable = () => { const t = read<Table | null>(tab, "loja-mesa", 
 export const saveTable = (value: Table | null) => write(tab, "loja-mesa", value)
 export const loadDraft = (id: string) => read<{ changes: Record<string, string>; quantity: number; notes: string } | null>(tab, "loja-escolha-" + id, d => !!d && typeof d.changes === "object", null)
 export const saveDraft = (id: string, value: object | null) => write(tab, "loja-escolha-" + id, value)
+/** The invitation to install was closed on this device. It does not come back. */
+export const loadInviteClosed = () => read<boolean>(local, "loja-convite", v => v === true, false)
+export const closeInvite = () => write(local, "loja-convite", true)
 export const loadLiked = () => read<string[]>(local, "loja-favoritos", Array.isArray, [])
 export const saveLiked = (ids: string[]) => write(local, "loja-favoritos", ids.length ? ids : null)
 export const loadSearches = () => read<string[]>(local, "loja-buscas", Array.isArray, [])

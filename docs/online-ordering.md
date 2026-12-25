@@ -47,7 +47,7 @@ With a WhatsApp number in **Identidade**, the customer's order page shows **Fala
 
 ## App and notices
 
-The store can be installed like an app. On Android and computers, **Instalar neste aparelho** appears in **Minha conta** and on the order's page when the browser allows it. On iPhone and iPad the customer uses **Compartilhar → Adicionar à Tela de Início**. After one visit the menu opens without signal, but ordering needs the restaurant.
+The store can be installed like an app. On Android and computers, **Instalar neste aparelho** appears in **Minha conta** and on the order's page when the browser allows it. The home page also invites to install, until the customer closes it on that device; never at a table or inside the app. On iPhone and iPad the customer uses **Compartilhar → Adicionar à Tela de Início**. After one visit the menu opens without signal, but ordering needs the restaurant.
 
 On the page of an order in progress, **Receber avisos do pedido** turns on notices for that device, also with the page closed. The next orders from it have them too, until **Desligar**. There is nothing to set up in Gestão.
 

@@ -18,6 +18,10 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Install banner in the online store, unreleased
+
+Built 2026-12-25 (owner request). The store's home page invites to install the app: a button where the browser offers it, the steps on iPhone and iPad, where only the installed app receives notices. Closing it is remembered on that device. It does not appear at a table, without connection or inside the app. Checked in an emulated Android, iPhone and desktop. **Not checked:** real phones.
+
 ## Cloudflare page in Integrações, in 0.9.13
 
 Built 2026-12-25 (owner request). The token moved from **Telas na rede (HTTPS)** to **Integrações → Cloudflare**, since the screens, couriers, managers and store all use it. A token already saved stays, and no migration is needed.

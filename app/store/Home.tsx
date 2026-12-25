@@ -5,6 +5,7 @@ import { openWindow } from "../src/store/hours.ts"
 import { slug } from "../src/store/slug.ts"
 import type { StoreItem } from "../src/store/model.ts"
 import { tally } from "./api.ts"
+import { InstallInvite } from "./Install.tsx"
 import { addSearch, loadSearches } from "./keep.ts"
 import { Link, Notice, Photo } from "./parts.tsx"
 import { money, startingPrice, statusText, useStore } from "./store.ts"
@@ -34,7 +35,7 @@ export function KindSwitch() {
 
 const noFilter = { offers: false, now: false, max: 0, label: "" }
 export default function Home({ category }: { category?: string }) {
-  const { view, now, kind, liked, account, kept } = useStore(), [query, setQuery] = useState(""), [filter, setFilter] = useState(noFilter), [showFilters, setShowFilters] = useState(false), field = useRef<HTMLInputElement>(null)
+  const { view, now, kind, liked, account, kept, table } = useStore(), [query, setQuery] = useState(""), [filter, setFilter] = useState(noFilter), [showFilters, setShowFilters] = useState(false), field = useRef<HTMLInputElement>(null)
   const status = statusText(view, now, kept), shown = useMemo(() => view.items.filter(i => !i.inside), [view])
   const searchable = useMemo(() => shown.map(i => ({ ...i, category: [i.category, i.aliases, i.description].filter(Boolean).join(" ") })), [shown])
   const passes = (i: StoreItem) => (!filter.now || (!outOfStock(i) && servedNow(i, now) && !(kind && i.not?.includes(kind)))) && (!filter.max || startingPrice(i).cents <= filter.max) && (!filter.label || i.labels?.includes(filter.label))
@@ -67,6 +68,7 @@ export default function Home({ category }: { category?: string }) {
       <p className="status" data-open={status.open}><b>{status.text}</b> {status.detail} <Link to="/sobre">Horários e contato</Link></p>
     </header>
     {view.announcement && <Notice>{view.announcement}</Notice>}
+    {!table && !kept && <InstallInvite />}
     <KindSwitch />
     {kind === "delivery" && view.feeCents && <p className="fees">Entrega {view.feeCents[0] === view.feeCents[1] ? view.feeCents[0] ? money(view.feeCents[0]) : "grátis" : `de ${money(view.feeCents[0])} a ${money(view.feeCents[1])}, conforme o endereço`}{view.minimumCents > 0 && ` · pedido mínimo ${money(view.minimumCents)}`}</p>}
     {view.offers.length > 0 && <section className="offers" aria-label="Promoções">{view.offers.map(o => <p key={o.name}><b>{o.name}</b> {o.text}</p>)}</section>}
