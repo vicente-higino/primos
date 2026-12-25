@@ -28,6 +28,18 @@ Built 2026-12-25 (owner request, from an approved prototype).
 
 Checked 2026-12-25 with the suites `changed` picks for it (102 of 167), run with `--low`, with mouse and emulated touch. **Not checked:** the full set, physical devices, and the migration on the restaurant's data.
 
+## Compact Entregas list, not released
+
+Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows the open deliveries in groups by what comes next, from **Sem motoboy** to **Para acerto**, with the minutes left first. No server change.
+
+- One order takes about a third of the height it did on a computer. **Mais** has the phone, **Editar pedido**, **Imprimir entrega**, **Reatribuir**, the history and **Cancelar pedido**.
+- **fora do prazo** at the top lists only the late orders. Orders turn amber from 5 minutes.
+- **Troco levado** is typed once, on the order, and **Registrar saída de todos** uses it. That button covers only the orders the search and filters show.
+- Each courier's button shows what they already have, such as "1 em rota".
+- Open for the owner: undoing a departure recorded by mistake, taking a courier off an order without choosing another, and assigning with one tap.
+
+Checked with fictional data: the affected suites (`npm test -- changed --low`), and the list with a mouse and emulated touch at desktop and phone sizes. `changed` now also picks `script:editing`, which edits a delivery. `live desktop 3` failed once because port 5313 was still taken, and passed alone. **Not checked:** a real phone, tablet or cashier screen.
+
 ## Caixa list and orders without a name, unreleased
 
 Built 2026-12-25 (owner request). Long lists in the Caixa scroll instead of squeezing their rows over each other. Orders without a name, deliveries included, are saved with none and show only their number. The old texts "Mesa sem identificação" and "Cliente" stay in saved orders but are no longer shown, printed or exported. Checked with `npm test -- changed`, with mouse and emulated touch. Not checked: physical devices and paper.

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { article, browserTest } from "./browser.ts"
+import { article, browserTest, moreActions } from "./browser.ts"
 import { audit, sale } from "./operations.ts"
 import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
@@ -87,6 +87,7 @@ await browserTest(async ({screen, button, fit}) => {
     await p.close()
   }
   const other = await screen(390,844,"Delivery")
+  await moreActions(article(other,"Jornalista Geraldo Rocha").first())
   await article(other,"Jornalista Geraldo Rocha").first().getByText("Editar pedido").tap()
   await button(other,"Dados").tap()
   await other.locator(".maplibregl-marker").waitFor()

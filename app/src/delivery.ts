@@ -103,6 +103,31 @@ export function byNextStep<T extends Job>(a: T, b: T) {
   return nextStep(a) - nextStep(b) || Date.parse(a.delivery.arrival) - Date.parse(b.delivery.arrival)
 }
 
+/** The dispatcher's groups, in the order of byNextStep. */
+export const stages = [
+  ["assign", "Sem motoboy"], ["leave", "Prontos para sair"], ["failed", "Tentativa falhou"], ["payment", "Aguardam pagamento"],
+  ["kitchen", "Na cozinha"], ["road", "Em rota"], ["settle", "Para acerto"],
+] as const
+
+export function stageOf(job: Job): typeof stages[number][0] {
+  // Packed and assigned, but a prepaid order still needs its payment.
+  if (nextStep(job) === 3) return job.status === "ready" ? "payment" : "kitchen"
+  return (["assign", "leave", "failed", "kitchen", "road", "settle"] as const)[nextStep(job)]
+}
+
+/** A courier can be chosen, or changed, until the order leaves. */
+export function canAssign(state: DispatchState) {
+  return state === "waiting" || state === "assigned" || state === "returned"
+}
+
+/** What a courier already has, as a short label for choosing between them. */
+export function courierLoad(orders: { status: string; delivery: Pick<Delivery, "state" | "courierId"> }[], courierId: number) {
+  const own = orders.filter(o => o.status !== "completed" && o.delivery.courierId === courierId).map(o => o.delivery.state)
+  const road = own.filter(state => state === "dispatched" || state === "failed").length
+  const ready = own.filter(state => state === "assigned").length
+  return road ? road + " em rota" : ready ? ready + " para sair" : "livre"
+}
+
 /** When the courier last left with the order. */
 export function departedAt(job: Pick<Delivery, "events">) {
   return job.events.findLast(event => event.state === "dispatched")?.createdAt

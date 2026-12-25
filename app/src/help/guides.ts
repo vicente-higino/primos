@@ -160,14 +160,20 @@ const list = [
 
   // Entregas
   { id: "dispatch", title: "Mandar um pedido com o motoboy", at: ["delivery"], any: ["delivery.dispatch"], words: "saída despachar atribuir entregador", steps: [
-    "Em **Em aberto**, escolha o motoboy e toque em **Atribuir**.",
-    "Espere o pedido ficar pronto.",
-    "Se for em dinheiro, informe o **Troco levado (R$)**.",
-    "Toque em **Registrar saída**. Com dois ou mais prontos, use **Registrar saída de todos**.",
-  ], wrong: "Em **Aguarda pagamento**, receba o pedido no caixa antes da saída." },
+    "Em **Sem motoboy**, toque no motoboy e em **Atribuir**. Para vários pedidos, marque a caixa de cada um.",
+    "Se o pedido ainda está em **Na cozinha**, toque em **Escolher motoboy** ou espere ficar pronto.",
+    "Em **Prontos para sair**, confira o **Troco levado (R$)** dos pedidos em dinheiro.",
+    "Toque em **Registrar saída**. Com dois ou mais do mesmo motoboy, use **Registrar saída de todos**.",
+  ], wrong: "Para trocar o motoboy antes da saída, toque em **Mais** e em **Reatribuir**. Em **Aguardam pagamento**, receba o pedido no caixa antes da saída." },
+  { id: "delivery-late", title: "Ver as entregas atrasadas", at: ["delivery"], any: ["delivery.dispatch"], words: "atraso prazo tempo telefone cliente ligar", steps: [
+    "Cada pedido mostra quanto falta para o prazo. Faltando 5 minutos ou menos fica amarelo, e atrasado fica vermelho.",
+    "Toque em **fora do prazo**, no alto da tela, para ver só os atrasados.",
+    "Para ligar ao cliente, toque em **Mais** no pedido e depois no telefone.",
+    "Toque em **Limpar filtros** para voltar à lista toda.",
+  ] },
   { id: "delivery-result", title: "Registrar entrega, falha ou retorno", at: ["delivery"], any: ["delivery.dispatch"], words: "voltou cliente ausente entregue", steps: [
     "Depois da saída, toque em **Registrar entrega** quando o motoboy confirmar.",
-    "Se não deu certo, toque em **Tentativa falhou** e escolha o motivo.",
+    "Se não deu certo, toque em **Falhou** e escolha o motivo.",
     "Quando o pedido voltar à loja, toque em **Registrar retorno**.",
     "Um pedido que voltou pode sair de novo ou ser cancelado.",
   ] },

@@ -52,6 +52,21 @@ test("open deliveries list the dispatcher's next action first", async () => {
   assert.equal(departedAt({ events: [] }), undefined)
 })
 
+test("open deliveries are grouped by stage, and couriers show what they already have", async () => {
+  const { stageOf, stages, courierLoad } = await import("../src/delivery.ts")
+  const job = (state: Delivery["state"], status = "ready", extra: object = {}) =>
+    ({ status, paid: false, delivery: { state, courierId: 1, collection: "cash" as "cash" | "prepaid", arrival: "", events: [], ...extra } })
+  assert.deepEqual([job("waiting"), job("returned"), job("assigned"), job("failed"), job("assigned", "ready", { collection: "prepaid" }),
+    job("assigned", "preparing"), job("waiting", "new"), job("dispatched"), job("delivered")].map(stageOf),
+    ["assign", "assign", "leave", "failed", "payment", "kitchen", "kitchen", "road", "settle"])
+  assert.equal(stageOf({ ...job("assigned", "ready", { collection: "prepaid" }), paid: true }), "leave")
+  assert.equal(new Set(stages.map(([id]) => id)).size, 7)
+  assert.equal(courierLoad([job("dispatched"), job("failed"), job("assigned"), job("dispatched", "ready", { courierId: 2 })], 1), "2 em rota")
+  assert.equal(courierLoad([job("assigned"), job("assigned", "preparing")], 1), "2 para sair")
+  // Delivered and closed work, or work of someone else, does not keep a courier busy.
+  assert.equal(courierLoad([job("delivered"), job("dispatched", "completed"), job("dispatched", "ready", { courierId: 2 })], 1), "livre")
+})
+
 test("courier settlement lists only that courier's delivered, unpaid collections", async () => {
   const { courierSettlement } = await import("../src/delivery.ts")
   const o = (id: string, courierId: number, state: Delivery["state"], extra: object = {}, collection = "cash") =>
