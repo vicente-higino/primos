@@ -54,15 +54,26 @@ Staff app ── /api/online/* on the existing listeners, behind staff login
 | Customer login | `StoreAccount`, `StorePasskey`, `StoreEmailCode`, `StoreSession`. Nothing shared with `Staff` or `Device` |
 | Sign-in codes | `server/store/emailCodes.ts`, sent through the `Sender` in `mail.ts`, today Resend |
 | Notices to the browser | `server/store/notices.ts` decides what is told and when, `push.ts` encrypts and sends by Web Push. `store/public/sw.js` shows them. Rows of `StorePush` last as long as the order |
+| The menu while the computer is off | `server/store/copy.ts` sends the public copy, `edge.js` runs in Cloudflare and answers with it. Off by default |
 | Payment provider callbacks | `POST /api/store/notices/mercado-pago` in `public.ts`. Its signature only says which charge to look up; `server/store/charges.ts` asks Mercado Pago and decides |
 
 ## Why a listener here and not a relay
 
 A hosted relay would keep the store's pages up while the restaurant is offline. It would also hold customer data outside the restaurant, need hosting and credentials, and create a second place where an order can be waiting. The default for a restaurant that cannot be reached is to refuse new orders, so a relay would add risk without adding sales.
 
-With the door, an acknowledged submission is already in the restaurant's own database. There is no window where an order was received and the restaurant does not have it. The cost is that the page does not open while the restaurant's internet is down, except for the menu a returning customer's browser kept, which cannot send orders.
+With the door, an acknowledged submission is already in the restaurant's own database. There is no window where an order was received and the restaurant does not have it. The cost is that the page does not open while the restaurant's internet is down, except for the menu a returning customer's browser kept, which cannot send orders, or with the copy below.
 
-If the owner later wants the page up during outages, a relay can serve the published menu, which is already a versioned snapshot, and nothing else. Orders would still go to the door.
+## The menu while the computer is off
+
+Optional (owner request, 2026-12-25). A Worker in the owner's Cloudflare account stands in front of the tunnel and holds only what any visitor can see: the page, its files, the menu and one size of each published photo.
+
+- **The restaurant answers first.** The Worker uses its copy only after no answer in 10 seconds or a status of 500 or more. A disconnected tunnel gives 530.
+- **Orders never pass through it.** `/api/*` has a route without a Worker, so orders, accounts, tracking and payments go straight to the tunnel. Only `/api/store/menu` and `/api/store/images/*` are routed back to it.
+- **A copy says so.** It carries `x-store-kept: 1`. The page then shows its time, says orders are unavailable and keeps the cart in the browser. The page itself is sent with status 503, so search engines come back later. The service worker never stores a copy over what came from the restaurant.
+- **Nothing is queued.** An order made for a closed computer could reach the kitchen hours later.
+- **Changes go out within about five minutes**, only what is new. Everything is checked at each start and every six hours, and what was deleted in the panel is made again.
+- **It waits for the tunnel.** Until the tunnel answers at the address, the name may be someone's website, so no route is made. A route to another Worker is never changed.
+- **Turning it off removes** the routes, the Worker and the copy. That needs the internet: with the connection down, the copy stays up until it returns.
 
 ## Signing in without a password
 

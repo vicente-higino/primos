@@ -19,3 +19,5 @@ export type TunnelStatus = {
   origin: string | null
   problem: string
 }
+/** The store's public copy in Cloudflare. at: when it was last found up to date. */
+export type CopyStatus = { phase: "off" | "working" | "ready" | "failed"; problem: string; at: string | null }

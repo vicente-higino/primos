@@ -29,7 +29,20 @@ Go through the [launch list](online-ordering.md#before-the-real-launch) first: s
 
 The tunnel is separate from the couriers' one: other credentials, other program, and it knows only the store's listener. The same name cannot be used for both. A DNS record Primos did not create is never changed. A visit without HTTPS is sent to the secure address.
 
-**Loja desligada** takes the store off the internet at once and keeps the name for later. Clearing the address also removes the DNS record. The empty tunnel stays in the account for the next time.
+**Loja desligada** takes the store off the internet at once, and its copy too when there is internet, and keeps the name for later. Clearing the address also removes the DNS record. The empty tunnel stays in the account for the next time.
+
+### The menu while the computer is off
+
+Optional. Without it, new visitors get Cloudflare's error page while this computer or its internet is off.
+
+1. In Cloudflare, edit the token saved in Primos and add **Account → Workers Scripts → Edit**, **Account → Workers KV Storage → Edit** and **Zone → Workers Routes → Edit**.
+2. In **Endereço da loja online**, choose **Mostrar o cardápio** and save. The store must be published and its address working.
+3. Wait for **Cópia do cardápio conferida em**. The first copy can take a few minutes on a slow uplink.
+4. Test outside opening hours: stop the Primos service, open the address on a phone over mobile data, then start it again.
+
+When this was written, [Workers' free plan](https://developers.cloudflare.com/workers/platform/limits/) allowed 100,000 requests a day, and [its storage](https://developers.cloudflare.com/kv/platform/limits/) 1,000 writes a day and 1 GB. Primos sends the menu at most about 288 times a day. Past the request limit Cloudflare can refuse visits, also with the computer on. In the Worker's routes, choose **Fail open**, so visits then go straight to the restaurant.
+
+Uninstalling Primos does not remove the copy. Choose **Loja não abre** first, or delete the Worker whose name starts with `primos-loja-` and the KV namespace of the same name.
 
 ### Codes by e-mail
 
@@ -77,6 +90,6 @@ Costs: check Cloudflare's current plans and the domain's yearly price. None is q
 | Data | Everything is in the restaurant's database. Cloudflare carries the traffic and sees it decrypted, so mention that in the privacy notice |
 | Another computer | The address and the switch belong to one computer. A restored copy never brings them |
 
-## A relay instead
+## Why orders are not taken while offline
 
-Hosting a relay would keep the menu up while the restaurant is offline. It would need hosting, its own credentials and a rule for data kept outside. It was not built: with the door, an order the customer sees as received is already in the restaurant's database. See [why](storefront-architecture.md#why-a-listener-here-and-not-a-relay).
+[The menu can stay up](#the-menu-while-the-computer-is-off), but orders cannot. With the door, an order the customer sees as received is already in the restaurant's database. See [why](storefront-architecture.md#why-a-listener-here-and-not-a-relay).

@@ -6,7 +6,7 @@ import { request } from "./api"
 import { serviceState, settingAreas, settingField, settingGroups, type ServiceId, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
 import { card, Entry } from "./ManagementHome"
 import { Notice } from "./Shell"
-import type { NetworkStatus, TunnelStatus } from "./network"
+import type { CopyStatus, NetworkStatus, TunnelStatus } from "./network"
 import { managementPanel, managementRow, reviewContent, stack } from "./styles"
 import { ChoiceGroup, Field, Modal, Loading } from "./ui"
 
@@ -108,6 +108,7 @@ function Group({ group, view, online, seeking, update }: {
       {view.remote && (group.id === "managers" || group.id === "network") && <Notice severity="warning">Você está usando o endereço da gerência. Uma mudança errada aqui fecha o seu acesso, e só o computador do servidor o abre de novo.</Notice>}
       {group.id === "mercado-pago" && <><span>O Mercado Pago recebe o valor, o código do pedido e o e-mail do restaurante. Nenhum dado do cliente. O cartão é digitado só na página dele, nunca no Primos.</span>
         {view.fields.STORE_DOMAIN?.value && <span className="[overflow-wrap:anywhere]">Endereço para os avisos, evento Order: <b>https://{view.fields.STORE_DOMAIN.value}/api/store/notices/mercado-pago</b></span>}</>}
+      {group.id === "store" && (draft.STORE_COPY ?? view.fields.STORE_COPY?.value) === "on" && <span>O cardápio e as fotos ficam copiados na Cloudflare. Pedidos só com este computador ligado. O token salvo em Telas na rede (HTTPS) precisa também de Conta → Workers Scripts → Editar, Conta → Workers KV Storage → Editar e Zona → Workers Routes → Editar.</span>}
       {group.id === "email" && <span>O e-mail do cliente e o código passam pela Resend.</span>}
       {group.id === "store-map" && <span>O Google recebe o endereço de internet do cliente e o trecho que ele vê no mapa. Use uma chave só para isto, limitada ao endereço da loja.</span>}
       {result?.text && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice>}
@@ -142,6 +143,10 @@ function Group({ group, view, online, seeking, update }: {
       return ""
     })} />}
     {group.id === "store" && <TunnelState open="Endereço dos clientes" tunnel={view.storeTunnel} local={view.local} retry={() => void run(async () => {
+      update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
+      return ""
+    })} />}
+    {group.id === "store" && <CopyState copy={view.storeCopy} local={view.local} retry={() => void run(async () => {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
     })} />}
@@ -190,6 +195,16 @@ function TunnelState({ tunnel, local, open, retry }: { tunnel: TunnelStatus; loc
   </div>
 }
 
+/** The copy of the menu for when this computer is off. */
+function CopyState({ copy, local, retry }: { copy: CopyStatus; local: boolean; retry: () => void }) {
+  if (copy.phase === "off" && !copy.problem) return null
+  return <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3">
+    {copy.phase === "working" && <Loading row>Copiando o cardápio para a Cloudflare…</Loading>}
+    {copy.problem && <Notice severity={copy.at ? "warning" : "error"} action={local && <Button onClick={retry}>Tentar de novo</Button>}>{copy.problem}</Notice>}
+    {copy.at && <div className={managementRow}><span>Cópia do cardápio conferida em</span><b>{when(copy.at)}</b></div>}
+  </div>
+}
+
 /** Every service this computer has, by purpose, with where each one stands. */
 function Services({ view, open }: { view: SettingsView; open: (service: ServiceId) => void }) {
   const areas = settingAreas.map(area => ({ name: area.name, services: settingGroups.filter(g => area.services.some(s => s.id === g.id) && g.fields.every(name => view.fields[name])) })).filter(area => area.services.length)
@@ -230,11 +245,11 @@ export default function SettingsPanel({ service, open, online, refresh }: { serv
     return () => controller.abort()
   }, [listing, refresh])
   // The certificate takes about a minute. Follow it without another tap.
-  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working" || view?.managerTunnel.phase === "working" || view?.storeTunnel.phase === "working")
+  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working" || view?.managerTunnel.phase === "working" || view?.storeTunnel.phase === "working" || view?.storeCopy.phase === "working")
   useEffect(() => {
     if (!working) return
     const timer = window.setInterval(() => {
-      void request<SettingsView>(endpoint).then(({ network, tunnel, managerTunnel, storeTunnel }) => setView(current => current && { ...current, network, tunnel, managerTunnel, storeTunnel })).catch(() => {})
+      void request<SettingsView>(endpoint).then(({ network, tunnel, managerTunnel, storeTunnel, storeCopy }) => setView(current => current && { ...current, network, tunnel, managerTunnel, storeTunnel, storeCopy })).catch(() => {})
     }, 3000)
     return () => window.clearInterval(timer)
   }, [working])

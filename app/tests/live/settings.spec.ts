@@ -174,7 +174,7 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
       fields.CLOUDFLARE_TOKEN = { state: "saved", updatedAt: new Date().toISOString() }
       network.phase = "working"
     }
-    return route.fulfill({ json: { local: true, fields, network, remote: false, tunnel, managerTunnel: tunnel, storeTunnel: tunnel } })
+    return route.fulfill({ json: { local: true, fields, network, remote: false, tunnel, managerTunnel: tunnel, storeTunnel: tunnel, storeCopy: { phase: "off", problem: "", at: null } } })
   })
   // Windows is slow to list the addresses. The page must not wait for it.
   let answer = () => {}
@@ -182,7 +182,7 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
   await page.route("**/api/settings/network", async route => { await asked; await route.fulfill({ json: { ways: [{ name: "Ethernet", address: "192.168.0.10" }, { name: "sing-box", address: "172.19.0.1" }] } }) })
   await page.route("**/api/settings/network/retry", route => {
     Object.assign(network, { phase: "ready", origin: "https://caixa.exemplo.com.br", expiresAt: "2027-03-20T12:00:00Z", problem: "" })
-    return route.fulfill({ json: { local: true, fields, network, remote: false, tunnel, managerTunnel: tunnel, storeTunnel: tunnel } })
+    return route.fulfill({ json: { local: true, fields, network, remote: false, tunnel, managerTunnel: tunnel, storeTunnel: tunnel, storeCopy: { phase: "off", problem: "", at: null } } })
   })
   const button = (name: string, scope: Locator = page.locator("body")) => scope.getByRole("button", { name, exact: true })
   await openView(page, "Gestão", tap)
@@ -225,8 +225,9 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
 test("the store's internet address says where it stands", async ({ page, hasTouch }, info) => {
   await signIn(page)
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  let storeCopy = { phase: "off", problem: "", at: null as string | null }
   const storeTunnel = { phase: "working", origin: null as string | null, problem: "" }
-  await page.route("**/api/settings", async route => { if (route.request().method() !== "GET") return route.continue(); const reply = await route.fetch(); await route.fulfill({ response: reply, json: { ...await reply.json(), storeTunnel } }) })
+  await page.route("**/api/settings", async route => { if (route.request().method() !== "GET") return route.continue(); const reply = await route.fetch(); await route.fulfill({ response: reply, json: { ...await reply.json(), storeTunnel, storeCopy } }) })
   await openView(page, "Gestão", tap); await openSection(page, "Integrações", tap)
   await expect(service(page, "Endereço da loja online")).toContainText("Conectando…")
   await tap(service(page, "Endereço da loja online"))
@@ -235,6 +236,10 @@ test("the store's internet address says where it stands", async ({ page, hasTouc
   Object.assign(storeTunnel, { phase: "ready", origin: "https://pedidos.exemplo.com.br" })
   await expect(group.getByText("https://pedidos.exemplo.com.br")).toBeVisible(); await expect(group.getByText(/entregador/)).toHaveCount(0)
   await group.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("store-ready.png") })
+  // The copy of the menu for when this computer is off.
+  await tap(group.getByRole("button", { name: "Mostrar o cardápio" })); await expect(group.getByText(/Workers KV Storage → Editar/)).toBeVisible()
+  storeCopy = { phase: "ready", problem: "", at: new Date().toISOString() }; await page.reload(); await expect(group.getByText("Cópia do cardápio conferida em")).toBeVisible()
+  await group.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("store-copy.png"), fullPage: true })
   Object.assign(storeTunnel, { phase: "failed", origin: null, problem: "O token também precisa da permissão Conta → Cloudflare Tunnel → Editar." })
   await page.reload(); await expect(group.getByRole("alert")).toContainText("Cloudflare Tunnel → Editar")
   expect((await group.getByRole("button", { name: "Tentar de novo" }).boundingBox())!.height).toBeGreaterThanOrEqual(48)
@@ -254,7 +259,7 @@ test("managers' address: what it needs, a warning from outside and a visit that 
       fields.MANAGER_AUDIENCE = saved(sent.MANAGER_AUDIENCE)
       managerTunnel = { phase: "ready", origin: "https://gestao.exemplo.com.br", problem: "" }
     }
-    return route.fulfill({ json: { local: true, remote: true, fields, network: { ...off, lan: null, ways: [], expiresAt: null }, tunnel: off, managerTunnel, storeTunnel: off } })
+    return route.fulfill({ json: { local: true, remote: true, fields, network: { ...off, lan: null, ways: [], expiresAt: null }, tunnel: off, managerTunnel, storeTunnel: off, storeCopy: { phase: "off", problem: "", at: null } } })
   })
   await openView(page, "Gestão", tap); await openSection(page, "Integrações", tap)
   await expect(service(page, "Gerência fora do restaurante")).toContainText("Com problema")

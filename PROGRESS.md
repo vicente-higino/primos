@@ -16,6 +16,16 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Store menu while the computer is off, unreleased
+
+Built 2026-12-25 (owner request). Two parts, no migration.
+
+- **Fixed:** a returning customer saw Cloudflare's error page instead of the menu kept in the browser, because the service worker took any answer as the restaurant's.
+- **New, off by default:** **Endereço da loja online → Com este computador desligado → Mostrar o cardápio**. A Worker in the owner's Cloudflare account shows a copy of the page, menu and photos to everyone. Customers can fill the cart; orders need the computer on. See [how it works](docs/storefront-architecture.md#the-menu-while-the-computer-is-off).
+- Mine, not the owner's: the 10 seconds of waiting, changes sent every five minutes, and never queueing orders.
+
+Checked with fictional data: the suites `changed` picks, with the real Worker file running in Node against a stand-in for Cloudflare, and in a browser with mouse and emulated touch. **Not checked:** a real Cloudflare account, the token's new permissions, the free plan's limits in use, and a real phone. Nothing was installed or published. **Next:** the owner adds the permissions to the token after the next release and tests with the service stopped.
+
 ## Entregador instead of motoboy, in 0.9.12
 
 Built 2026-12-25 (owner request). Screens, messages, guides, exports and printed slips say **entregador**. Searching "motoboy" still finds the same places.

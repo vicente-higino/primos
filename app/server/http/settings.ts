@@ -4,6 +4,7 @@ import { ordersChanged } from "../live.ts"
 import { managerTunnelStatus, syncManagerTunnel } from "../managerTunnel.ts"
 import { syncTunnel, tunnelStatus } from "../tunnel.ts"
 import { syncProvider } from "../store/charges.ts"
+import { storeCopyStatus, syncStoreCopy } from "../store/copy.ts"
 import { syncStoreDoor } from "../store/door.ts"
 import { storeTunnelStatus, syncStoreTunnel } from "../store/tunnel.ts"
 import { networkStatus, refreshWays, syncNetwork } from "../network.ts"
@@ -28,7 +29,7 @@ function localOperator(c: RequestContext) {
 }
 
 export function registerSettings(app: Api, demo: boolean) {
-  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: trusted(c), remote: !!outside(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), managerTunnel: managerTunnelStatus(), storeTunnel: storeTunnelStatus() })
+  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: trusted(c), remote: !!outside(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), managerTunnel: managerTunnelStatus(), storeTunnel: storeTunnelStatus(), storeCopy: storeCopyStatus() })
   app.get("/api/settings", async c => {
     operator(c, "settings.manage", true)
     return c.json(await view(c))
@@ -67,6 +68,7 @@ export function registerSettings(app: Api, demo: boolean) {
     if (["MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE", "CLOUDFLARE_TOKEN"].some(name => name in values)) void syncManagerTunnel()
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values) await syncStoreDoor()
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncStoreTunnel()
+    if (["STORE_COPY", "STORE_LISTENER", "STORE_DOMAIN", "CLOUDFLARE_TOKEN"].some(name => name in values)) void syncStoreCopy()
     if (Object.keys(values).some(name => name.startsWith("MERCADO_PAGO"))) await syncProvider()
     ordersChanged()
     return c.json(await view(c))
@@ -77,6 +79,7 @@ export function registerSettings(app: Api, demo: boolean) {
     void syncTunnel()
     void syncManagerTunnel()
     void syncStoreTunnel()
+    void syncStoreCopy()
     return c.json(await view(c))
   })
   // Reads the account of the saved key. Runs only when the operator asks.

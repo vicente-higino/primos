@@ -64,7 +64,7 @@ export const subjects = {
   customers: "crm-access crm-people customers remember live:customers-crm script:customers",
   crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
-  store: "store-cards store-charges store-email store-orders store-pix store-push store-security store-tunnel store:*",
+  store: "store-cards store-charges store-copy store-email store-orders store-pix store-push store-security store-tunnel store:*",
   messaging: "ai guide messaging notices relay live:messaging",
   management: "fixtures live:data live:feature-search live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
   // Most screens of the staff's app once, without the longest suites.
@@ -96,7 +96,7 @@ const areas: { files: RegExp; suites: RegExp }[] = [
     suites: /^(fixtures|print-.*|stations|health|hono|shift|live:(printers|health|settings|loading))$/ },
   { files: /^app\/(server\/http\/ifood\.ts|src\/IfoodBoard\.tsx)$/, suites: /^(fixtures|ifood|hono|live:(ifood|loading))$/ },
   { files: /^app\/(server\/http\/(messaging|relay)\.ts|src\/(MessageAssist|AiDashboard)\.tsx)$/, suites: /^(messaging|relay|ai|guide|hono|live:(messaging|settings|loading|order-entry))$/ },
-  { files: /^app\/(server\/(tunnel|managerTunnel|cloudflareAccess|tunnelEngine|network|cloudflare)\.ts|src\/network\.ts)$/, suites: /^(tunnel|manager-tunnel|store-(tunnel|security|email)|network|settings|hono|print-.*|package-recovery|live:(settings|loading))$/ },
+  { files: /^app\/(server\/(tunnel|managerTunnel|cloudflareAccess|tunnelEngine|network|cloudflare)\.ts|src\/network\.ts)$/, suites: /^(tunnel|manager-tunnel|store-(copy|tunnel|security|email)|network|settings|hono|print-.*|package-recovery|live:(settings|loading))$/ },
   { files: /^app\/(server\/(backups|restore|partial|outside|copyData)\.ts|server\/http\/data\.ts|src\/(DataPanel\.tsx|backups\.ts))$/,
     suites: /^(data|partial|health|hono|financial-backup|crm-(access|people)|store-(charges|email|pix|security)|package|package-recovery|update-recovery|live:(data|health|loading|settings))$/ },
   { files: /^app\/src\/TimesPanel\.tsx$/, suites: /^(times|live:(times|loading))$/ },
@@ -129,7 +129,7 @@ const shared: typeof areas = [
   { files: /^app\/src\/(AccessPanel|DedicatedButton|PasswordDialog|PinDialog|RolesPanel|StaffLogin|ReasonField|StationChoices)\.tsx$/, suites: need(["core", "login"], "screen-stations live:screen-stations fixtures live:health live:couriers") },
   { files: /^app\/server\/(once|live|presence)\.ts$/, suites: need(["core"], "additions approval courier-actions health payment-credit payment-split prepaid receipts live:health") },
   { files: /^app\/(server\/http\/health\.ts|src\/(HealthPanel\.tsx|health\.ts))$/, suites: need(["management"], "health data hono") },
-  { files: /^app\/(server\/(settings\.ts|http\/settings\.ts)|src\/(settings\.ts|SettingsPanel\.tsx))$/, suites: need(["messaging"], "data hono network partial settings store-email store-tunnel manager-tunnel tunnel live:settings live:loading") },
+  { files: /^app\/(server\/(settings\.ts|http\/settings\.ts)|src\/(settings\.ts|SettingsPanel\.tsx))$/, suites: need(["messaging"], "data hono network partial settings store-copy store-email store-tunnel manager-tunnel tunnel live:settings live:loading") },
   // The staff's app around its screens.
   { files: /^app\/src\/(App\.tsx|LiveProvider\.tsx|Shell\.tsx|api\.ts|live\.ts|main\.tsx|navigation\.ts|savedView\.ts|ui\.tsx|dialog\.ts|styles\.ts|theme\.ts|index\.css|usePolling\.ts|useReport\.ts|search\.ts|FullscreenButton\.tsx|SearchField\.tsx|FeatureSearch\.tsx|features\.ts|FileButton\.tsx|help\/(Help\.tsx|context\.ts))$/, suites: need(["core", "screens"], "live:roles") },
   { files: /^app\/src\/(ManagementHome|ManagerPanel|Operations)\.tsx$|^app\/src\/management\.ts$/, suites: need(["core", "management"], "live:financeiro live:payment-methods live:roles live:times store:staff") },

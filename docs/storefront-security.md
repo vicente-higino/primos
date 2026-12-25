@@ -14,6 +14,8 @@ What protects the restaurant and its customers, for whoever maintains it. This d
 | Limits per visitor and in total; few database transactions at once | `limits.ts` |
 | No script, style or frame from elsewhere. Google's map, when on, runs in a frame with a policy of its own | `policy` in `door.ts`, `server/store/map.ts` |
 
+The optional copy in Cloudflare (`server/store/copy.ts`) has only the public page, menu and photos. The token never leaves this computer except to Cloudflare's API, and orders and accounts have a route that skips the Worker. Test it with `store-copy`.
+
 `cf-connecting-ip` only separates visitors for the limits. It never identifies or authorizes.
 
 Add a public route only when a customer screen needs it, with a limit, a strict body and an answer typed in `src/store/model.ts`. Then run `tests/store-security.integration.ts`, which asks the store for every staff route.

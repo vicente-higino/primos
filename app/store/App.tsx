@@ -14,6 +14,9 @@ import "./install.ts"
 const Checkout = lazy(() => import("./Checkout.tsx")), TrackPage = lazy(() => import("./Track.tsx")), Account = lazy(() => import("./Account.tsx"))
 const About = lazy(() => import("./Pages.tsx").then(m => ({ default: m.About }))), TablePage = lazy(() => import("./Pages.tsx").then(m => ({ default: m.TablePage })))
 
+/** "das 18:40", or the day when it is not from today. */
+const seenAt = (at: string) => { const date = new Date(at); return date.toDateString() === new Date().toDateString() ? "das " + date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "de " + date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) }
+
 export default function App() {
   const [view, setView] = useState<StoreView>(), [kept, setKept] = useState(false), [problem, setProblem] = useState<ApiError>(), [cart, setCart] = useState(loadCart), [account, setAccount] = useState<StoreAccountView | null>(), [table, setTable] = useState(loadTable), [liked, setLiked] = useState(loadLiked), [now, setNow] = useState(Date.now), [toast, setToast] = useState<{ text: string; undo?: () => void }>()
   const step = useStep(), { pathname: path, searchParams } = useMemo(() => new URL(step.path, "http://x"), [step.path])
@@ -54,7 +57,7 @@ export default function App() {
   const page = editing ? <Product key={editing.id} id={editing.productId} editing={editing} /> : product ? <Product key={product + (saved?.id ?? "")} id={product} saved={saved} /> : path.startsWith("/carrinho") ? <CartPage /> : path === "/finalizar" ? <Checkout /> : path === "/pedido" ? <TrackPage key={step.key} /> : path === "/conta" ? <Account /> : path.startsWith("/sobre") ? <About section={at(/^\/sobre\/(\w+)$/)} /> : path.startsWith("/mesa/") ? <TablePage code={path.slice(6)} /> : home ? <Home key="home" category={at(/^\/c\/([\w-]+)$/)} /> : <main className="center"><h1>Página não encontrada</h1><button type="button" className="button" onClick={() => go("/", true)}>Ver o cardápio</button></main>
   return <StoreContext value={store}><div className="app" style={{ "--brand": view.color } as CSSProperties}>
     {(wanted === "entrega" || wanted === "retirada") && <Wanted kind={wanted === "entrega" ? "delivery" : "pickup"} />}
-    {kept && home && <p className="offline" role="status">Sem conexão com o restaurante. Cardápio das {new Date(view.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}: preços e disponibilidade podem ter mudado.</p>}
+    {kept && home && <p className="offline" role="status">Sem conexão com o restaurante. Cardápio {seenAt(view.at)}: preços e disponibilidade podem ter mudado.</p>}
     <Suspense fallback={<main className="center"><Loading>Abrindo a página…</Loading></main>}>{page}</Suspense>
     {home && table && <Link to={"/mesa/" + table.table} className="tablebar">Mesa {table.table} · chamar atendente ou pedir a conta</Link>}
     {home && units > 0 && <footer className="action"><button type="button" className="button primary cartbar" onClick={() => go("/carrinho")}><span>{units} {units === 1 ? "item" : "itens"}</span><b>Ver carrinho</b><span>{money(cart.lines.reduce((n, l) => n + l.cents * l.quantity, 0))}</span></button></footer>}

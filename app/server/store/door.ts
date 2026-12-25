@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs"
-import { readFile } from "node:fs/promises"
+import { readdir, readFile } from "node:fs/promises"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import { gzipSync } from "node:zlib"
 import { extname, join, normalize, sep } from "node:path"
@@ -22,7 +22,7 @@ export const storePort = Number(process.env.PRIMOS_STORE_PORT ?? 3080)
 const folder = join(appDirectory, "dist-store")
 const types: Record<string, string> = { ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp", ".woff2": "font/woff2", ".ico": "image/x-icon" }
 const policy = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-const headers = (site: Site) => ({ "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY", "permissions-policy": "camera=(), microphone=(), payment=(), geolocation=(self), publickey-credentials-get=(self), publickey-credentials-create=(self)", "content-security-policy": policy, ...(site.secure ? { "strict-transport-security": "max-age=31536000" } : {}) })
+export const headers = (site: Site) => ({ "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY", "permissions-policy": "camera=(), microphone=(), payment=(), geolocation=(self), publickey-credentials-get=(self), publickey-credentials-create=(self)", "content-security-policy": policy, ...(site.secure ? { "strict-transport-security": "max-age=31536000" } : {}) })
 
 /** A file of the store's bundle, by an address under /loja/. Shared with the staff listener, which shows the preview. */
 export async function storeAsset(path: string) {
@@ -33,6 +33,15 @@ export async function storeAsset(path: string) {
   try { return { body: await readFile(file), type: types[extname(file)] } } catch { return null }
 }
 export const storePage = () => readFile(join(folder, "index.html"), "utf8").catch(() => null)
+/** The addresses of the files the page uses. The worker is not one of them. */
+export const storeFiles = async () => (await readdir(folder, { recursive: true }).catch(() => [])).map(name => "/loja/" + name.replaceAll("\\", "/")).filter(path => types[extname(path)] && path !== "/loja/sw.js")
+/** The page of one address, with its own title and sharing data. */
+export async function pageOf(path: string, site: Site) {
+  const page = await storePage()
+  if (!page) return null
+  const meta = await headOf(path, site)
+  return { ...meta, html: page.replace(/<title>.*?<\/title>/, () => meta.html) }
+}
 
 let domain = ""
 /** Names this listener answers for. Any other is refused, so no other site can point a name here. */
@@ -62,10 +71,9 @@ async function pages(request: IncomingMessage, response: ServerResponse, site: S
   if (path === "/robots.txt") return answer(200, "text/plain; charset=utf-8", await robots(site), "public, max-age=3600")
   if (path === "/sitemap.xml") { const map = await sitemap(site); return map ? answer(200, "application/xml; charset=utf-8", map, "public, max-age=3600") : answer(404, "text/plain", "", "no-store") }
   if (path === "/manifest.webmanifest") return answer(200, "application/manifest+json; charset=utf-8", await manifest(), "no-cache")
-  const page = await storePage()
+  const page = await pageOf(path, site)
   if (!page) return answer(503, "text/plain; charset=utf-8", "A loja não foi preparada neste computador.", "no-store")
-  const meta = await headOf(path, site)
-  return answer(meta.found ? 200 : 404, "text/html; charset=utf-8", page.replace(/<title>.*?<\/title>/, () => meta.html), "no-cache", meta.indexed ? {} : { "x-robots-tag": "noindex, nofollow" })
+  return answer(page.found ? 200 : 404, "text/html; charset=utf-8", page.html, "no-cache", page.indexed ? {} : { "x-robots-tag": "noindex, nofollow" })
 }
 
 let door: Server | undefined

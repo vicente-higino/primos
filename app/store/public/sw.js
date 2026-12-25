@@ -10,7 +10,7 @@ async function prepare() {
     const html = await page.clone().text(), cache = await caches.open(version)
     await cache.put("/", page)
     await Promise.all([...new Set(html.match(/\/loja\/assets\/[^"]+/g))].map(path => kept(files, new Request(path), 40)))
-    if (!await cache.match("/api/store/menu")) { const menu = await fetch("/api/store/menu"); if (menu.ok) await cache.put("/api/store/menu", menu) }
+    if (!await cache.match("/api/store/menu")) { const menu = await fetch("/api/store/menu"); if (menu.ok && !menu.headers.has("x-store-kept")) await cache.put("/api/store/menu", menu) }
   } catch { /* The next visit keeps them. */ }
 }
 // The new worker takes over at once. The pages it finds open keep working: files keep their names, and old ones stay here.
@@ -24,23 +24,23 @@ async function kept(name, request, limit) {
   const cache = await caches.open(name), found = await cache.match(request)
   if (found) return found
   const response = await fetch(request)
-  if (response.ok) { await cache.put(request, response.clone()); void trim(name, limit) }
+  if (response.ok && !response.headers.has("x-store-kept")) { await cache.put(request, response.clone()); void trim(name, limit) }
   return response
 }
 async function fresh(request, key) {
   const cache = await caches.open(version)
-  try {
-    const response = await fetch(request)
-    if (response.ok) await cache.put(key, response.clone())
-    return response
-  } catch (error) {
-    const saved = await cache.match(key)
-    if (!saved) throw error
-    // The page says that this copy may be old.
-    const headers = new Headers(saved.headers)
-    headers.set("x-store-kept", "1")
-    return new Response(await saved.blob(), { status: 200, headers })
-  }
+  let response, problem
+  try { response = await fetch(request) } catch (error) { problem = error }
+  // A copy from Cloudflare is shown, never kept over what came from the restaurant.
+  if (response?.ok) { if (!response.headers.has("x-store-kept")) await cache.put(key, response.clone()); return response }
+  // With the restaurant's computer off, Cloudflare still answers, with an error page of its own.
+  if (response && response.status < 500) return response
+  const saved = await cache.match(key)
+  if (!saved) { if (response) return response; throw problem }
+  // The page says that this copy may be old.
+  const headers = new Headers(saved.headers)
+  headers.set("x-store-kept", "1")
+  return new Response(await saved.blob(), { status: 200, headers })
 }
 self.addEventListener("fetch", event => {
   const { request } = event, url = new URL(request.url)

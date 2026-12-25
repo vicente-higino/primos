@@ -6,20 +6,27 @@ const cloudflare = process.env.PRIMOS_CLOUDFLARE_URL ?? "https://api.cloudflare.
 export const mark = "Primos: servidor do restaurante"
 
 /** A problem the operator can act on. Its message goes to the screen. */
-export class NetworkError extends Error {}
+export class NetworkError extends Error {
+  /** Cloudflare's answer, when that was the problem. */
+  status?: number
+  constructor(message: string, status?: number) { super(message); this.status = status }
+}
 
 export const recordShape = z.object({ id: z.string(), type: z.string(), content: z.string().optional(), comment: z.string().nullish(), proxied: z.boolean().optional() })
 export async function cloud<T>(token: string, path: string, shape: z.ZodType<T>, method = "GET", body?: object,
-  denied = "A Cloudflare recusou o token. Confira o token e as permissões dele."): Promise<T> {
+  denied = "A Cloudflare recusou o token. Confira o token e as permissões dele.",
+  { refused = "", timeout = 20_000 } = {}): Promise<T> {
   let response
   try {
-    response = await fetch(cloudflare + path, { method, signal: AbortSignal.timeout(20_000), body: body && JSON.stringify(body),
-      headers: { authorization: "Bearer " + token, "content-type": "application/json" } })
+    response = await fetch(cloudflare + path, { method, signal: AbortSignal.timeout(timeout), body: body instanceof FormData ? body : body && JSON.stringify(body),
+      headers: { authorization: "Bearer " + token, ...(body instanceof FormData ? {} : { "content-type": "application/json" }) } })
   } catch { throw new NetworkError("Sem resposta da Cloudflare. Confira a internet.") }
   // Cloudflare also answers 400 to a malformed token, but only for a read is that the likely reason.
-  if ([401, 403].includes(response.status) || (response.status === 400 && method === "GET")) throw new NetworkError(denied)
-  if (!response.ok) throw new NetworkError("A Cloudflare não aceitou a alteração do domínio (erro " + response.status + "). Confira os registros deste nome.")
-  return z.object({ result: shape }).parse(await response.json()).result
+  if ([401, 403].includes(response.status) || (response.status === 400 && method === "GET")) throw new NetworkError(denied, response.status)
+  if (!response.ok) throw new NetworkError(refused ? `${refused} (erro ${response.status}).` : "A Cloudflare não aceitou a alteração do domínio (erro " + response.status + "). Confira os registros deste nome.", response.status)
+  // Some deletions are answered with nothing.
+  const text = await response.text()
+  return z.object({ result: shape }).parse(text ? JSON.parse(text) : { result: null }).result
 }
 
 const zoneShape = z.array(z.object({ id: z.string(), name: z.string(), account: z.object({ id: z.string() }) }))
@@ -27,7 +34,7 @@ export async function findZone(token: string, host: string) {
   const parts = host.split(".")
   for (let i = 0; i < parts.length - 1; i++) {
     const [zone] = await cloud(token, "/zones?name=" + parts.slice(i).join("."), zoneShape)
-    if (zone) return { name: zone.name, account: zone.account.id, records: "/zones/" + zone.id + "/dns_records" }
+    if (zone) return { id: zone.id, name: zone.name, account: zone.account.id, records: "/zones/" + zone.id + "/dns_records" }
   }
   throw new NetworkError("O token não dá acesso a este domínio.")
 }

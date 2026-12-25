@@ -4,7 +4,7 @@ import { serviceState, settingFields, settingGroups, type SettingsView } from ".
 
 const off = { phase: "off", origin: null, problem: "" } as const
 const view = (fields: SettingsView["fields"] = {}, more: Partial<SettingsView> = {}): SettingsView =>
-  ({ local: true, fields, network: { ...off, lan: null, ways: [], expiresAt: null }, remote: false, tunnel: off, managerTunnel: off, storeTunnel: off, ...more })
+  ({ local: true, fields, network: { ...off, lan: null, ways: [], expiresAt: null }, remote: false, tunnel: off, managerTunnel: off, storeTunnel: off, storeCopy: { phase: "off", problem: "", at: null }, ...more })
 const saved = { state: "saved" } as const
 
 test("every setting is on exactly one page", () => {
@@ -26,6 +26,7 @@ test("addresses say whether they answer, not only that they are saved", () => {
   assert.equal(serviceState("store", view(on)).text, "Ligada neste computador")
   assert.equal(serviceState("store", view(on, { storeTunnel: { phase: "working", origin: null, problem: "" } })).text, "Conectando…")
   assert.equal(serviceState("store", view(on, { storeTunnel: { phase: "ready", origin: "https://pedidos.exemplo.com.br", problem: "" } })).text, "Funcionando")
+  assert.deepEqual(serviceState("store", view(on, { storeTunnel: { phase: "ready", origin: "https://pedidos.exemplo.com.br", problem: "" }, storeCopy: { phase: "failed", problem: "Falhou", at: null } })), { text: "Com problema", warn: true })
   // One that still answers but could not renew needs attention too.
   assert.deepEqual(serviceState("couriers", view({}, { tunnel: { phase: "ready", origin: "https://entregas.exemplo.com.br", problem: "Falhou" } })), { text: "Com problema", warn: true })
 })

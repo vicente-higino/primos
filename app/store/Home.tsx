@@ -25,17 +25,17 @@ export function Row({ item, level = 3 }: { item: StoreItem; level?: 3 | 4 }) {
 }
 
 export function KindSwitch() {
-  const { view, kind, change, table } = useStore(), kinds = (["delivery", "pickup"] as OrderKind[]).filter(k => view.kinds[k])
+  const { view, kind, change, table, kept } = useStore(), kinds = (["delivery", "pickup"] as OrderKind[]).filter(k => view.kinds[k])
   if (table) return <p className="where"><b>Mesa {table.table}</b></p>
   if (kinds.length < 2) return null
   return <div className="switch" role="radiogroup" aria-label="Como você quer receber">{kinds.map(k => { const [low, high] = k === "delivery" ? view.estimate.delivery ?? [0, 0] : [view.estimate.pickup, view.estimate.pickup]
-    return <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => change({ kind: k })}><b>{kindLabels[k]}</b><small>{!view.kinds[k]!.now ? "indisponível agora" : (low === high ? low : low + "–" + high) + " min"}</small></button> })}</div>
+    return <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => change({ kind: k })}><b>{kindLabels[k]}</b><small>{kept || !view.kinds[k]!.now ? "indisponível agora" : (low === high ? low : low + "–" + high) + " min"}</small></button> })}</div>
 }
 
 const noFilter = { offers: false, now: false, max: 0, label: "" }
 export default function Home({ category }: { category?: string }) {
-  const { view, now, kind, liked, account } = useStore(), [query, setQuery] = useState(""), [filter, setFilter] = useState(noFilter), [showFilters, setShowFilters] = useState(false), field = useRef<HTMLInputElement>(null)
-  const status = statusText(view, now), shown = useMemo(() => view.items.filter(i => !i.inside), [view])
+  const { view, now, kind, liked, account, kept } = useStore(), [query, setQuery] = useState(""), [filter, setFilter] = useState(noFilter), [showFilters, setShowFilters] = useState(false), field = useRef<HTMLInputElement>(null)
+  const status = statusText(view, now, kept), shown = useMemo(() => view.items.filter(i => !i.inside), [view])
   const searchable = useMemo(() => shown.map(i => ({ ...i, category: [i.category, i.aliases, i.description].filter(Boolean).join(" ") })), [shown])
   const passes = (i: StoreItem) => (!filter.now || (!outOfStock(i) && servedNow(i, now) && !(kind && i.not?.includes(kind)))) && (!filter.max || startingPrice(i).cents <= filter.max) && (!filter.label || i.labels?.includes(filter.label))
   const found = query.trim().length > 1 ? findProducts(searchable, query).flatMap(f => { const item = shown.find(i => i.id === f.item.id)!; return passes(item) ? [item] : [] }) : null

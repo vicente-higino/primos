@@ -28,7 +28,9 @@ export function startingPrice(item: StoreItem) {
 export const defaultKind = (view: StoreView, table: Table | null): OrderKind | null => table && view.kinds.table ? "table" : (["delivery", "pickup"] as const).find(k => view.kinds[k]?.now) ?? (["delivery", "pickup"] as const).find(k => view.kinds[k]) ?? null
 
 /** One line about whether the store takes orders, from the hours it published. */
-export function statusText(view: StoreView, now: number): { open: boolean; text: string; detail: string } {
+export function statusText(view: StoreView, now: number, kept = false): { open: boolean; text: string; detail: string } {
+  // What a copy says about being open is from another moment.
+  if (kept) return { open: false, text: "Pedidos indisponíveis agora", detail: "" }
   if (!view.accepting) return { open: false, text: "Só consulta", detail: "Pedidos pela internet estão desligados no momento." }
   const states = Object.entries(view.kinds).filter(([k]) => k !== "table") as [OrderKind, KindState][], open = states.filter(([, s]) => s.now)
   if (open.length === states.length && open.length) return { open: true, text: "Aberto agora", detail: closing(open.map(([, s]) => s)) }

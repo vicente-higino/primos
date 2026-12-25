@@ -376,6 +376,12 @@ export const officeGuides = [
     "Peça a quem está no restaurante para abrir **Gestão → Dispositivos** e tocar em **Aprovar**.",
     "Toque em **Entrar** de novo.",
   ], wrong: "Se o código não chegar, seu e-mail não está na lista da Cloudflare. Se perder o telefone, peça para tocar em **Revogar tela** em **Dispositivos**." },
+  { id: "store-copy", title: "Manter o cardápio no ar com o computador desligado", at: ["manager/integrations/store"], any: ["settings.manage"], words: "loja online cópia fora do ar offline cloudflare internet caiu", steps: [
+    "Na Cloudflare, edite o token usado pelo Primos e inclua Workers Scripts, Workers KV Storage e Workers Routes, todos para editar.",
+    "Abra **Gestão → Integrações → Endereço da loja online**.",
+    "Em **Com este computador desligado**, escolha **Mostrar o cardápio** e toque em **Salvar**.",
+    "Espere aparecer **Cópia do cardápio conferida em**, com a data e a hora.",
+  ], wrong: "O cliente vê o cardápio e guarda o carrinho, mas só envia o pedido com o computador ligado. Para tirar a loja do ar, escolha **Loja desligada** com a internet funcionando." },
   { id: "store-payment", title: "Receber Pix ou cartão na loja online", at: ["manager/store/pix", "manager/store/card"], any: ["payments.manage"], words: "mercado pago pagar antes antecipado", steps: [
     "Em **Integrações**, abra **Mercado Pago** e preencha os dados. O cartão só funciona com eles.",
     "Em **Loja online**, abra **Pix agora** ou **Cartão agora** e ligue a opção.",

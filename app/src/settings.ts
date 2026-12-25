@@ -1,4 +1,4 @@
-import type { NetworkStatus, TunnelStatus } from "./network.ts"
+import type { CopyStatus, NetworkStatus, TunnelStatus } from "./network.ts"
 
 // Integration settings edited in Gestão → Integrações. The server validates with the same patterns.
 
@@ -30,6 +30,7 @@ export const settingFields = {
   MANAGER_AUDIENCE: { label: "Código AUD do aplicativo", pattern: /^[\da-f]{64}$/, invalid: "Copie o Application Audience (AUD) Tag: 64 letras e números." },
   STORE_LISTENER: { label: "Loja online neste computador", pattern: /^(on|off)$/, invalid: "Escolha uma opção.", initial: "off", choices: [["off", "Loja desligada"], ["on", "Loja ligada"]] },
   STORE_DOMAIN: { label: "Endereço da loja na internet", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como pedidos.seudominio.com.br, sem https://.", inputMode: "url" },
+  STORE_COPY: { label: "Com este computador desligado", pattern: /^(on|off)$/, invalid: "Escolha uma opção.", initial: "off", choices: [["off", "Loja não abre"], ["on", "Mostrar o cardápio"]] },
   RESEND_API_KEY: { label: "Chave da API", secret: true, pattern: /^re_[\w-]{8,200}$/, invalid: "A chave começa com re_." },
   STORE_EMAIL_FROM: { label: "E-mail que envia os códigos", pattern: /^(?=.{6,200}$)[\w.+-]{1,64}@([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um e-mail do domínio confirmado na Resend, como loja@seudominio.com.br." },
   // Below the 100 a day of Resend's free plan. The store counts any 24 hours, so no way of counting days passes it.
@@ -57,7 +58,7 @@ export const settingFields = {
 
 export type SettingName = keyof typeof settingFields
 /** These point the owner's domain, or the account that charges and refunds, at one computer, so a restore never takes them from a copy. */
-export const connectionSettings: readonly SettingName[] = ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE", "STORE_LISTENER", "STORE_DOMAIN",
+export const connectionSettings: readonly SettingName[] = ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE", "STORE_LISTENER", "STORE_DOMAIN", "STORE_COPY",
   "MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET"]
 export const settingNames = Object.keys(settingFields) as SettingName[]
 export const settingField = (name: SettingName): Field => settingFields[name]
@@ -73,7 +74,7 @@ export const settingAreas = [
     { id: "managers", title: "Gerência fora do restaurante", installed: true, fields: ["MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE"], needs: ["MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE"] },
   ] },
   { name: "Loja online", services: [
-    { id: "store", title: "Endereço da loja online", fields: ["STORE_LISTENER", "STORE_DOMAIN"], needs: [] },
+    { id: "store", title: "Endereço da loja online", fields: ["STORE_LISTENER", "STORE_DOMAIN", "STORE_COPY"], needs: [] },
     { id: "mercado-pago", title: "Mercado Pago", fields: ["MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET"], needs: ["MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL"] },
     { id: "email", title: "Códigos por e-mail da loja (Resend)", fields: ["RESEND_API_KEY", "STORE_EMAIL_FROM", "STORE_EMAIL_DAILY_LIMIT"], needs: ["RESEND_API_KEY", "STORE_EMAIL_FROM"] },
     { id: "store-map", title: "Mapa da loja (Google)", fields: ["STORE_MAPS_KEY", "STORE_MAPS_DAILY_LIMIT"], needs: ["STORE_MAPS_KEY"] },
@@ -103,6 +104,7 @@ export type SettingsView = {
   tunnel: TunnelStatus
   managerTunnel: TunnelStatus
   storeTunnel: TunnelStatus
+  storeCopy: CopyStatus
 }
 /** null removes the saved value. */
 export type SettingChanges = Partial<Record<SettingName, string | null>>
@@ -112,7 +114,7 @@ export function serviceState(id: ServiceId, view: SettingsView): { text: string;
   const { fields, needs } = settingGroups.find(group => group.id === id)!, state = (name: SettingName) => view.fields[name]?.state ?? "empty"
   if (fields.some(name => state(name) === "unreadable")) return { text: "Informe novamente", warn: true }
   const link = id === "network" ? view.network : id === "couriers" ? view.tunnel : id === "managers" ? view.managerTunnel : id === "store" ? view.storeTunnel : undefined
-  if (link?.problem) return { text: "Com problema", warn: true }
+  if (link?.problem || (id === "store" && view.storeCopy.problem)) return { text: "Com problema", warn: true }
   if (link?.phase === "working") return { text: "Conectando…" }
   if (link?.origin) return { text: "Funcionando" }
   if (id === "store") return { text: view.fields.STORE_LISTENER?.value === "on" ? "Ligada neste computador" : "Desligada" }
