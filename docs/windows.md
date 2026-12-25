@@ -64,7 +64,7 @@ Couriers can open **Minhas entregas** from anywhere at a second name, such as `h
 
 ### Online store
 
-The package carries the store's files beside the staff app's. Its listener starts with the service only when **Loja online** is on in Integrações, on `127.0.0.1:3080`. The setup, firewall and couriers' tunnel do not change. Saving an address there makes Primos create a tunnel of its own and run a second copy of `primos-tunnel.exe`. [Steps](storefront-deployment.md).
+The package carries the store's files beside the staff app's. Its listener starts with the service only when the store is on in **Integrações → Endereço da loja online**, on `127.0.0.1:3080`. The setup, firewall and couriers' tunnel do not change. Saving an address there makes Primos create a tunnel of its own and run a second copy of `primos-tunnel.exe`. [Steps](storefront-deployment.md).
 
 ## Moving the current restaurant data
 
@@ -114,7 +114,7 @@ Copies include the store: configuration, photos, requests, accounts and feedback
 
 ## Integration settings
 
-Gerente, or a role with **Gerenciar integrações**, manages service keys and limits in **Gestão → Integrações**. Changes are accepted only from a browser on the server PC, so keys do not cross the restaurant network. Saved keys are never shown again: enter a new one to replace it, or choose **Remover**. Each change is recorded in Registro without the value. The OpenAI simulation and the WhatsApp test connection appear only on demo databases.
+Gerente, or a role with **Gerenciar integrações**, manages service keys and limits in **Gestão → Integrações**. The page lists the services by purpose with the state of each one, and each opens on its own page. Changes are accepted only from a browser on the server PC, so keys do not cross the restaurant network. Saved keys are never shown again: enter a new one to replace it, or choose **Remover**. Each change is recorded in Registro without the value. The OpenAI simulation and the WhatsApp test connection appear only on demo databases.
 
 Values are stored in PostgreSQL, encrypted with `app/data/settings.key`, which the server creates on first use. Database backups do not contain that file. After restoring on another computer, copy the file privately or enter the keys again (**Ilegível neste computador**).
 

@@ -57,6 +57,8 @@ test("integration settings are encrypted, audited, local and never returned", { 
     const account = await (await send("manager", staff, { action: "add", login: "caixa", roleId: await roleByName("Caixa") })).json()
     const cashier = await login("caixa", account.secret)
     assert.equal((await send("settings", cashier)).status, 403)
+    assert.equal((await send("settings/network", cashier)).status, 403)
+    assert.deepEqual(await (await send("settings/network", staff)).json(), { ways: [] })
     assert.equal((await send("settings", cashier, { values: { GOOGLE_MAPS_API_KEY: null } })).status, 403)
 
     for (const path of ["settings/ai/usage", "settings/ai/reviews"]) {

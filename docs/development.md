@@ -78,7 +78,7 @@ Heartbeats run every 15 seconds and check for revoked devices. Screens confirm e
 
 `app/store` is a separate client, built into `dist-store` by `npm run build` or `npm run build:store`. The server gives it to customers from its own listener and to managers as a preview under `/loja/`. It may import from `app/src` only what has no staff code: today the price rules, search, map style and `app/src/store`.
 
-To open it from source, build, turn on **Loja online** in Gestão → Integrações and open `http://localhost:3080`. `PRIMOS_STORE_PORT` changes the port.
+To open it from source, build, turn on the store in **Gestão → Integrações → Endereço da loja online** and open `http://localhost:3080`. `PRIMOS_STORE_PORT` changes the port.
 
 `npm run demo:store` opens a fictional store at `http://localhost:5490` to try by hand, with codes by e-mail shown in the terminal instead of sent. It needs PostgreSQL 17 on PATH, makes a database of its own in the temporary folder and deletes it on Ctrl+C.
 

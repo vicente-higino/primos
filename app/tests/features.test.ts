@@ -36,6 +36,8 @@ test("finds by name, place and other names, ignoring accents and order", () => {
   assert.equal(first("lgpd"), "customers/contact")
   assert.equal(first("motoboys"), "delivery/Motoboys")
   assert.equal(first("horarios loja"), "manager/store/hours")
+  assert.equal(first("mercado pago"), "manager/integrations/mercado-pago")
+  assert.equal(first("cloudflare"), "manager/Integrações")
   assert.deepEqual(findFeatures(everything, "xyzxyz"), [])
 })
 

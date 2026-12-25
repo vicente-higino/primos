@@ -14,7 +14,7 @@ test("pays a Pix first, and staff see it paid, accept one and refuse another", a
     await tap(page.getByRole("radio", { name: /^Pix agora/ })); await tap(page.getByRole("button", { name: "Pagar com Pix" })); await expect(page.getByRole("heading", { name: "Falta pagar o Pix" })).toBeVisible({ timeout: 15_000 })
   }
   try {
-    await signIn(till); await till.goto(staff + "/#/gestao"); await openSection(till, "Integrações", tap2)
+    await signIn(till); await till.goto(staff + "/#/gestao"); await openSection(till, "Integrações", tap2); await tap2(till.getByRole("group", { name: "Integrações" }).getByRole("button", { name: "Mercado Pago" }))
     const group = till.getByRole("region", { name: "Mercado Pago" }), save = group.getByRole("button", { name: "Salvar", exact: true })
     await tap2(group.getByRole("button", { name: "Confirmado pelo Mercado Pago" })); await tap2(save); await expect(group.getByText(/Para ligar, salve o access token/)).toBeVisible()
     await group.getByLabel("Access token", { exact: true }).fill("APP_USR-ficticio-0000000000000000"); await group.getByLabel("E-mail do restaurante nas cobranças").fill("pix@exemplo.test"); await tap2(save); await expect(group.getByText("Configuração salva.")).toBeVisible()

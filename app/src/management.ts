@@ -1,5 +1,6 @@
 import type { Access, Permission } from "./permissions.ts"
 import { permissionList } from "./permissions.ts"
+import { settingGroups, type ServiceId } from "./settings.ts"
 
 /** Sections of Gestão. Any one of the permissions opens it. */
 const needs = {
@@ -50,11 +51,12 @@ const storeTabs: Record<StoreTab, { label: string; any: readonly Permission[] }>
 export const storeLabel = (tab: StoreTab) => storeTabs[tab].label
 export const openStoreTabs = (access: Access) => storeGroups.flatMap(g => g.tabs as readonly StoreTab[]).filter(tab => storeTabs[tab].any.some(p => access[p]))
 
-/** Where Gestão is: its home page, an area (phones), a section, or a part of Loja online. Kept in the browser history. */
-export type Place = "home" | `area/${string}` | `store/${StoreTab}` | ManagementPage
+/** Where Gestão is: its home page, an area (phones), a section, a part of Loja online or a service of Integrações. Kept in the browser history. */
+export type Place = "home" | `area/${string}` | `store/${StoreTab}` | `integrations/${ServiceId}` | ManagementPage
 /** Every place this access may open. */
 export function openPlaces(access: Access): Place[] {
   const pages = openPages(access)
   return ["home", ...managementAreas.filter(a => a.pages.some(p => pages.includes(p))).map(a => `area/${a.name}` as const),
-    ...pages, ...(pages.includes("Loja online") ? openStoreTabs(access).map(tab => `store/${tab}` as const) : [])]
+    ...pages, ...(pages.includes("Loja online") ? openStoreTabs(access).map(tab => `store/${tab}` as const) : []),
+    ...(pages.includes("Integrações") ? settingGroups.map(({ id }) => `integrations/${id}` as const) : [])]
 }

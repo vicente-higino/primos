@@ -12,11 +12,11 @@ import { managementPanel } from "./styles"
 import { money } from "./ticketLabels"
 import { usePolling } from "./usePolling"
 
-const card = "min-w-0 border-0 border-t-2 border-solid border-current bg-white p-2 pb-2.5 pt-4"
+export const card = "min-w-0 border-0 border-t-2 border-solid border-current bg-white p-2 pb-2.5 pt-4"
 const row = "w-full justify-between gap-3 text-left"
 
 /** One line that opens a section, with what needs attention there. */
-function Entry({ label, detail, note, open, className = "" }: { label: string; detail?: string; note?: string; open: () => void; className?: string }) {
+export function Entry({ label, detail, note, open, className = "" }: { label: string; detail?: string; note?: string; open: () => void; className?: string }) {
   const id = useId()
   return <Button variant="text" className={`${row} ${className}`} onClick={open} aria-labelledby={id} aria-describedby={detail || note ? `${id}-more` : undefined}>
     <span className="min-w-0">

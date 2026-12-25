@@ -58,20 +58,33 @@ export const connectionSettings: readonly SettingName[] = ["NETWORK_DOMAIN", "NE
 export const settingNames = Object.keys(settingFields) as SettingName[]
 export const settingField = (name: SettingName): Field => settingFields[name]
 
-export const settingGroups: { id: string; title: string; demo?: boolean; installed?: boolean; fields: SettingName[] }[] = [
+/** needs: what must be saved before the service can work. */
+type Service = { id: string; title: string; demo?: boolean; installed?: boolean; fields: readonly SettingName[]; needs: readonly SettingName[] }
+/** How Integrações lists the services. Each one opens on its own page. */
+export const settingAreas = [
   // Only the Windows package opens the network listener.
-  { id: "network", title: "Telas na rede (HTTPS)", installed: true, fields: ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN"] },
-  { id: "couriers", title: "Motoboys fora do restaurante", installed: true, fields: ["COURIER_DOMAIN"] },
-  { id: "store", title: "Loja online", fields: ["STORE_LISTENER", "STORE_DOMAIN"] },
-  { id: "mercado-pago", title: "Mercado Pago", fields: ["MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET"] },
-  { id: "email", title: "Códigos por e-mail da loja (Resend)", fields: ["RESEND_API_KEY", "STORE_EMAIL_FROM", "STORE_EMAIL_DAILY_LIMIT"] },
-  { id: "store-map", title: "Mapa da loja (Google)", fields: ["STORE_MAPS_KEY", "STORE_MAPS_DAILY_LIMIT"] },
-  { id: "google", title: "Google Maps (demonstração)", fields: ["GOOGLE_MAPS_API_KEY", "GOOGLE_GEOCODER_DAILY_LIMIT"] },
+  { name: "Acesso às telas", services: [
+    { id: "network", title: "Telas na rede (HTTPS)", installed: true, fields: ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN"], needs: ["NETWORK_DOMAIN", "CLOUDFLARE_TOKEN"] },
+    { id: "couriers", title: "Motoboys fora do restaurante", installed: true, fields: ["COURIER_DOMAIN"], needs: ["COURIER_DOMAIN"] },
+  ] },
+  { name: "Loja online", services: [
+    { id: "store", title: "Endereço da loja online", fields: ["STORE_LISTENER", "STORE_DOMAIN"], needs: [] },
+    { id: "mercado-pago", title: "Mercado Pago", fields: ["MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET"], needs: ["MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL"] },
+    { id: "email", title: "Códigos por e-mail da loja (Resend)", fields: ["RESEND_API_KEY", "STORE_EMAIL_FROM", "STORE_EMAIL_DAILY_LIMIT"], needs: ["RESEND_API_KEY", "STORE_EMAIL_FROM"] },
+    { id: "store-map", title: "Mapa da loja (Google)", fields: ["STORE_MAPS_KEY", "STORE_MAPS_DAILY_LIMIT"], needs: ["STORE_MAPS_KEY"] },
+  ] },
+  { name: "Entregas", services: [
+    { id: "google", title: "Google Maps (demonstração)", fields: ["GOOGLE_MAPS_API_KEY", "GOOGLE_GEOCODER_DAILY_LIMIT"], needs: ["GOOGLE_MAPS_API_KEY"] },
+  ] },
   // Simulated assistance and the receive-only trial work only on demo databases.
-  { id: "ai", title: "OpenAI (simulação)", demo: true, fields: ["PRIMOS_AI_MODE", "PRIMOS_AI_BUDGET_USD"] },
-  { id: "whatsapp", title: "WhatsApp · teste de conexão", demo: true, fields: ["ACTION_CONNECT_KEY", "ACTION_PROFILE", "ACTION_ACCOUNT",
-    "ACTION_TEST_PHONE", "ACTION_WEBHOOK_SECRET", "WA_RELAY_URL", "WA_RELAY_KEY", "WA_RELAY_TOKEN"] },
-]
+  { name: "Testes", services: [
+    { id: "ai", title: "OpenAI (simulação)", demo: true, fields: ["PRIMOS_AI_MODE", "PRIMOS_AI_BUDGET_USD"], needs: [] },
+    { id: "whatsapp", title: "WhatsApp · teste de conexão", demo: true, fields: ["ACTION_CONNECT_KEY", "ACTION_PROFILE", "ACTION_ACCOUNT",
+      "ACTION_TEST_PHONE", "ACTION_WEBHOOK_SECRET", "WA_RELAY_URL", "WA_RELAY_KEY", "WA_RELAY_TOKEN"], needs: ["ACTION_CONNECT_KEY", "ACTION_PROFILE", "ACTION_ACCOUNT"] },
+  ] },
+] as const satisfies readonly { name: string; services: readonly Service[] }[]
+export type ServiceId = typeof settingAreas[number]["services"][number]["id"]
+export const settingGroups: readonly (Service & { id: ServiceId })[] = settingAreas.flatMap(area => area.services as readonly (Service & { id: ServiceId })[])
 
 /** unreadable: saved, but encrypted with another computer's key file, so it must be entered again. */
 export type SettingState = { state: "empty" | "saved" | "unreadable"; value?: string; updatedAt?: string }
@@ -85,3 +98,17 @@ export type SettingsView = {
 }
 /** null removes the saved value. */
 export type SettingChanges = Partial<Record<SettingName, string | null>>
+
+/** Where a service stands, in a few words. warn: someone has to act on it. */
+export function serviceState(id: ServiceId, view: SettingsView): { text: string; warn?: boolean } {
+  const { fields, needs } = settingGroups.find(group => group.id === id)!, state = (name: SettingName) => view.fields[name]?.state ?? "empty"
+  if (fields.some(name => state(name) === "unreadable")) return { text: "Informe novamente", warn: true }
+  const link = id === "network" ? view.network : id === "couriers" ? view.tunnel : id === "store" ? view.storeTunnel : undefined
+  if (link?.problem) return { text: "Com problema", warn: true }
+  if (link?.phase === "working") return { text: "Conectando…" }
+  if (link?.origin) return { text: "Funcionando" }
+  if (id === "store") return { text: view.fields.STORE_LISTENER?.value === "on" ? "Ligada neste computador" : "Desligada" }
+  if (id === "ai") return { text: view.fields.PRIMOS_AI_MODE?.value === "off" ? "Desligada" : "Simulada" }
+  const saved = needs.filter(name => state(name) === "saved").length
+  return saved === needs.length ? { text: "Configurado" } : saved ? { text: "Incompleto", warn: true } : { text: "Não configurado" }
+}
