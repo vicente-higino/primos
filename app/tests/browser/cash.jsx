@@ -26,7 +26,7 @@ const receipts = [receipt(11, "old", "cash", 42.5, "Ana Teste"), receipt(12, "ol
   receipt(13, "old3", "card", 9, "Ana Teste", { actor: "gerente", reason: "Teste", at: new Date(clock).toISOString() }), receipt(14, "old4", "cash", 12)]
 const drawer = { id: 7, openedBy: "caixa", openedAt: new Date(clock).toISOString(), opening: 100, totals: { cash: 0, pix: 0, card: 0 }, repaid: 0,
   methods: Object.keys(names).map(method => ({ method, name: names[method], category: method, amount: 0, count: 0 })),
-  expected: 100, refunds: [], receipts, correctionCount: 0, movements: [], deposits: 0, withdrawals: 0, closedAt: null, closedBy: null, counted: null, difference: null }
+  expected: 100, refunds: [], receipts, correctionCount: 0, movements: [], deposits: 0, withdrawals: 0, closedAt: null, closedBy: null, counted: null, difference: null, kept: null, differenceReason: null, differenceBy: null }
 window.drawer = drawer
 // ?operator: may run their own drawer but not see every shift.
 const staff = { login: "caixa", role: { id: 1, name: "Gerente" },
@@ -38,6 +38,8 @@ const sale = { ...fixture[0], id: "c30", number: "30", customer: "Cliente 30", o
 const paidSale = { ...sale, paid: true, receipt: { id: 30, method: "pix", name: "Pix", remaining: 12 } }
 function Caixa() {
   const [paid, setPaid] = useState(false)
+  const [shift, setShift] = useState(drawer)
+  useEffect(() => { window.setShift = change => setShift(now => ({ ...now, ...change })) }, [])
   useEffect(() => {
     if (!query.has("counter")) return
     window.payElsewhere = () => setPaid(true)
@@ -53,15 +55,15 @@ function Caixa() {
   // ?refunds: more completed orders than fit in the list, from tables without a name.
   const finished = query.has("refunds") ? Array.from({ length: 12 }, (_, i) => ({ ...paidSale, id: "f" + i, number: String(50 + i), orderType: "Dine in",
     customer: i % 2 ? "" : "Cliente fictício com um nome bem comprido", status: "completed" })) : []
-  return <CashBoard couriers={couriers} orders={counter ? [paid ? paidSale : sale] : orders} finished={finished} staff={staff} correct={() => {}}
-    drawer={paid ? { ...drawer, receipts: [receipt(30, "c30", "pix", 12)] } : drawer} initialOrder={counter ? "" : query.get("order") ?? "d22"} />
+  return <CashBoard couriers={couriers} orders={counter ? [paid ? paidSale : sale] : orders} finished={finished} staff={staff} correct={(order, action) => { window.corrected = [order.id, action] }}
+    drawer={paid ? { ...drawer, receipts: [receipt(30, "c30", "pix", 12)] } : shift} initialOrder={counter ? "" : query.get("order") ?? "d22"} />
 }
 
 createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
     <ThemeProvider theme={theme}>
-      <LiveContext.Provider value={{ online: true, clock, couriers }}>
+      <LiveContext.Provider value={{ online: true, clock, couriers, left: query.has("left") ? { shiftId: 6, amount: 200, by: "ana", at: new Date(clock).toISOString() } : null }}>
         <Caixa />
       </LiveContext.Provider>
     </ThemeProvider>

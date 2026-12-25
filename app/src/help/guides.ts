@@ -64,7 +64,7 @@ const list = [
   ], wrong: "Se a tela pedir aprovação, chame alguém com permissão para digitar o próprio usuário e PIN." },
   { id: "refund", title: "Reembolsar um pedido", at: ["orders", "cash"], any: ["orders.refund", "orders.editOpen"], words: "devolver dinheiro estorno reembolso", steps: [
     "O caixa precisa estar aberto.",
-    "Em Pedidos, toque em **Histórico**, abra o pedido e toque em **Reembolsar**. No Caixa, use **Reembolsar pedido concluído**.",
+    "Em Pedidos, toque em **Histórico**, abra o pedido e toque em **Reembolsar**. No Caixa, use **Reembolsar pedido** e escolha o pedido.",
     "Confira o valor e informe o motivo.",
     "Devolva o dinheiro ao cliente na forma em que ele pagou.",
     "Marque que já devolveu e toque em **Registrar reembolso**.",
@@ -120,6 +120,7 @@ const list = [
   { id: "open-shift", title: "Abrir o caixa", at: ["cash"], any: ["cash.operate", "cash.allShifts"], words: "começar turno troco", steps: [
     "Conte o dinheiro que está na gaveta.",
     "Digite o valor em **Fundo inicial (R$)**.",
+    "Se aparecer o valor deixado no último turno, compare com o que você contou. A tela mostra se falta ou sobra.",
     "Toque em **Abrir caixa**.",
   ] },
   { id: "receive", title: "Receber um pagamento", at: ["cash", "delivery"], any: ["cash.operate", "cash.allShifts"], words: "cobrar pagar pix cartão dinheiro troco dividir conta", steps: [
@@ -134,12 +135,12 @@ const list = [
     "Confira as entregas da lista.",
     "Conte o dinheiro com o motoboy, com o troco que ele levou.",
     "Confira também os comprovantes de Pix e cartão.",
-    "Toque em **Confirmar acerto**.",
+    "Toque em **Acertar todas**. Para acertar uma só, toque nela e depois em **Confirmar acerto**.",
   ], wrong: "Se o cliente pagou de outro jeito, mude a forma antes de confirmar." },
   { id: "cash-movement", title: "Registrar sangria ou suprimento", at: ["cash"], any: ["cash.correct"], words: "retirar colocar dinheiro gaveta", steps: [
     "Com o caixa aberto, toque em **Sangria ou suprimento**.",
     "Escolha **Sangria** para retirar ou **Suprimento** para colocar dinheiro.",
-    "Digite o valor e o motivo.",
+    "Digite o valor e toque em um motivo, ou escreva outro.",
     "Confirme.",
   ] },
   { id: "wrong-method", title: "Corrigir a forma de pagamento", at: ["cash"], any: ["cash.correct"], words: "errado estornar pix cartão trocar", steps: [
@@ -149,12 +150,13 @@ const list = [
     "Toque em **Confirmar correção**.",
   ], wrong: "Se o pagamento não existiu, use **Estornar recebimento**. Turnos fechados não podem ser corrigidos." },
   { id: "close-shift", title: "Fechar o caixa", at: ["cash"], any: ["cash.operate", "cash.allShifts"], words: "encerrar turno contar gaveta diferença", steps: [
-    "Resolva antes os **Acertos pendentes**, se puder.",
-    "Toque em **Fechar caixa**.",
+    "Resolva antes os **Acertos pendentes**, se puder. Depois toque em **Fechar caixa**.",
     "Conte só o dinheiro da gaveta, sem Pix nem cartão.",
     "Digite em **Dinheiro contado (R$)** e toque em **Conferir valor**.",
     "Se estiver certo, toque em **Confirmar fechamento**. A diferença aparece depois.",
-  ], wrong: "O fechamento não pode ser desfeito. Errou ao digitar? Toque em **Corrigir valor** antes de confirmar. Pedidos a receber ficam para o próximo turno." },
+    "Se houver diferença, toque no motivo. Em **Fica na gaveta (R$)**, digite o que fica para o próximo turno.",
+    "Toque em **Salvar**. Com **Agora não**, dá para voltar depois em **Completar fechamento**.",
+  ], wrong: "O fechamento não pode ser desfeito. Errou ao digitar? Toque em **Corrigir valor** antes de confirmar. Se entrar um recebimento durante a contagem, confira o valor de novo. Pedidos a receber ficam para o próximo turno." },
 
   // Entregas
   { id: "dispatch", title: "Mandar um pedido com o motoboy", at: ["delivery"], any: ["delivery.dispatch"], words: "saída despachar atribuir entregador", steps: [

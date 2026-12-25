@@ -39,6 +39,8 @@ export type CashCommand =
   /** Money for a Fiado debt. Never another sale. */
   | { action: "repay"; shiftId: number; customerId: number; amountCents: number; expectedDebtCents: number; tendered?: string } & PaidWith
   | { action: "close"; shiftId: number; counted: string; paymentCount: number; correctionCount?: number }
+  /** After closing: the cash left for the next shift and why the count differed. Each is recorded once. */
+  | { action: "follow"; shiftId: number; kept?: string; reason?: string }
 
 /**
  * R$ 200,00 or more in change. The largest note is R$ 200, so nobody hands over that much extra: it is almost
@@ -122,11 +124,29 @@ export type Drawer = {
   closedAt: string | null
   counted: number | null
   difference: number | null
+  /** Cash left in the drawer for the next shift, and why the count differed. Null until someone says. */
+  kept: number | null
+  differenceReason: string | null
+  differenceBy: string | null
 }
 
+/** Something about this closed shift is still unsaid. */
+export const unfinished = (drawer: Drawer) => !!drawer.closedAt && (drawer.kept === null || (!!drawer.difference && !drawer.differenceReason))
+
+/** Cash the last shift left in the drawer, to compare with the next opening count. */
+export type LeftCash = { shiftId: number; amount: number; by: string; at: string }
+
+export type ShiftFilter = { who?: string; from?: string; to?: string; difference?: boolean }
+
+/** A difference in words: money missing or money over. */
+export const differenceName = (value: number) => value < 0 ? "Falta" : value > 0 ? "Sobra" : "Diferença"
+
 // Inputs use reais. Convert directly to integer centavos without floating-point parsing.
+// Dots separate thousands only when centavos follow, as in 1.234,50: 1.234 alone could be either.
 export function cents(value: unknown) {
-  if (typeof value !== "string" || !/^\d{1,12}([.,]\d{1,2})?$/.test(value)) return null
-  const [whole, fraction = ""] = value.split(/[.,]/)
+  if (typeof value !== "string") return null
+  if (/^\d{1,3}(\.\d{3}){1,3},\d{1,2}$/.test(value)) value = value.replaceAll(".", "")
+  if (!/^\d{1,12}([.,]\d{1,2})?$/.test(value as string)) return null
+  const [whole, fraction = ""] = (value as string).split(/[.,]/)
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
 }

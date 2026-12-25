@@ -7,7 +7,7 @@ import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
 import { normalize } from "./search"
 import { canCollect, courierSettlement, type Courier } from "./delivery"
-import { Statement, History } from "./ShiftStatement"
+import { FollowDialog, History, MoveDialog, Statement } from "./ShiftStatement"
 import { useState, type FormEvent } from "react"
 import { useHistoryState } from "./navigation"
 import { ApiError } from "./api"
@@ -18,7 +18,7 @@ import { TerminalChoice, withTerminal } from "./PaymentFields"
 import { usePayments } from "./usePayments"
 import PendingPayment from "./PendingPayment"
 import { sendCash, unresolved, usePendingCash } from "./pendingCash"
-import { amountDue, cents, type CashCommand, type Drawer } from "./cash"
+import { amountDue, cents, type CashCommand, type Drawer, type LeftCash } from "./cash"
 import type { RestaurantOrder } from "./domain"
 import { orderTitle } from "./orderDetails"
 import { canOperateShift, canReceive, permissions, type Employee } from "./staff"
@@ -53,17 +53,18 @@ function Payment({ order, shiftId, submit, couriers, finishing, unpaid }: { cour
   return <CounterPayment order={order} shiftId={shiftId} submit={submit} finishing={finishing} />
 }
 
-function CourierPayment({ order, job, courierId, shiftId, submit, couriers, unpaid }: {
-  order: RestaurantOrder; job: NonNullable<RestaurantOrder["delivery"]>; courierId: number; shiftId: number; submit: Submit; couriers: Courier[]; unpaid: RestaurantOrder[]
+function CourierPayment({ order, job, courierId, shiftId, submit, couriers, unpaid, choose }: {
+  /** The delivery opened by itself. Without one, only the whole settlement shows, and each delivery opens its own. */
+  order?: RestaurantOrder; job?: NonNullable<RestaurantOrder["delivery"]>; choose?: (id: string) => void; courierId: number; shiftId: number; submit: Submit; couriers: Courier[]; unpaid: RestaurantOrder[]
 }) {
   const { config, methodName } = usePayments()
   const [other, setOther] = useState(false)
   const [terminals, setTerminals] = useState<Record<string, string>>({})
   const [confirmed, setConfirmed] = useState(false)
-  const { collection } = job
+  const collection = job?.collection ?? ""
   // Parts already settled leave only the balance, and their change was given at the door.
-  const due = amountDue(order)
-  const tendered = order.receipt ? null : job.tendered
+  const due = order ? amountDue(order) : 0
+  const tendered = order?.receipt ? null : job?.tendered ?? null
   const batch = courierSettlement(unpaid, courierId)
   const totals = plannedTotals(batch, methodName)
   const total = totals.reduce((sum, t) => sum + t.total, 0) / 100
@@ -77,36 +78,42 @@ function CourierPayment({ order, job, courierId, shiftId, submit, couriers, unpa
     o.receipt ? "Já recebido " + money(o.receipt.remaining) : o.delivery!.tendered != null && "Recebido " + money(o.delivery!.tendered) + " · Troco " + money(o.delivery!.tendered - o.total),
     !!o.delivery!.changeFloat && "Troco levado " + money(o.delivery!.changeFloat),
   ].filter(Boolean).join(" · ")
-  if (other) return <div className="grid gap-4">
+  if (other && order) return <div className="grid gap-4">
     <div className={ledgerLine}><span>Combinado para a entrega</span><b>{methodName(collection)}</b></div>
     <CounterPayment order={order} shiftId={shiftId} submit={submit} settling={{ courierId, planned: collection }} />
     <Button type="button" onClick={() => setOther(false)}>Voltar ao combinado</Button>
   </div>
-  const single = <Button type="submit" variant={batch.length > 1 ? "outlined" : "contained"} color="primary" disabled={!ready([collection])}>
-    {batch.length > 1 ? "Acertar só #" + order.number : "Confirmar acerto"} · {money(due)}</Button>
+  const several = batch.length > 1 || !order
+  const single = order && <Button type="submit" variant={several ? "outlined" : "contained"} color="primary" disabled={!ready([collection])}>
+    {several ? "Acertar só #" + order.number : "Confirmar acerto"} · {money(due)}</Button>
   return <form className={stack} onSubmit={e => {
     e.preventDefault()
-    if (!ready([collection])) return
+    if (!order || !ready([collection])) return
     void submit({ action: "pay", revision: order.revision, orderId: order.id, method: collection, courierId, shiftId, expectedDueCents: Math.round(due * 100),
       terminalId: withTerminal(own, terminals[collection]), confirmed: own?.confirm ? confirmed : undefined, tendered: collection === "cash" ? (tendered ?? due).toFixed(2) : undefined },
       `#${order.number} · ${methodName(collection)} ${money(due)}`)
   }}>
-    <h3 className="m-0">Acerto · {couriers.find(c => c.id === courierId)?.name}</h3>
-    <div className={ledgerLine}><b>{methodName(collection)}</b><strong>{money(due)}</strong></div>
-    {order.receipt && <p>Já recebido {money(order.receipt.remaining)} de {money(order.total)}</p>}
-    {tendered !== null && <p>Recebido {money(tendered)} · Troco {money(tendered - order.total)}</p>}
+    {order && <>
+      <h3 className="m-0">Acerto · {couriers.find(c => c.id === courierId)?.name}</h3>
+      <div className={ledgerLine}><b>{methodName(collection)}</b><strong>{money(due)}</strong></div>
+    </>}
+    {order?.receipt && <p>Já recebido {money(order.receipt.remaining)} de {money(order.total)}</p>}
+    {order && tendered !== null && <p>Recebido {money(tendered)} · Troco {money(tendered - order.total)}</p>}
     {floats > 0 && <p>Devolver troco levado · <b>{money(floats / 100)}</b> (fora do total)</p>}
     {used.map(m => <TerminalChoice key={m.id} method={m} label={"Maquininha · " + m.name} value={terminals[m.id]} change={id => setTerminals({ ...terminals, [m.id]: id })} />)}
     {used.some(m => m.confirm) && <label className="flex min-h-12 cursor-pointer items-center gap-1 font-semibold">
       <Checkbox color="success" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
       Conferi o valor em {used.filter(m => m.confirm).map(m => m.name).join(" e ")}
     </label>}
-    {batch.length > 1 ? <>
+    {several ? <>
       <div className="grid gap-1 border-0 border-t border-solid border-rule pt-3" aria-label="Entregas para acerto">
-        <b>{batch.length} entregas para acerto</b>
-        {batch.map(o => <div key={o.id} className={ledgerLine}>
-          <span>#{o.number} · {methodName(o.delivery!.collection)}{o.customer && " · " + o.customer}{handed(o) && <small className="block text-muted">{handed(o)}</small>}</span>
-          <span>{money(amountDue(o))}</span></div>)}
+        <b>{batch.length} {batch.length === 1 ? "entrega" : "entregas"} para acerto</b>
+        {batch.map(o => {
+          const row = <><span>#{o.number} · {methodName(o.delivery!.collection)}{o.customer && " · " + o.customer}{handed(o) && <small className="block font-normal text-muted">{handed(o)}</small>}</span>
+            <span className="whitespace-nowrap">{money(amountDue(o))}</span></>
+          return choose ? <Button key={o.id} type="button" className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere]" onClick={() => choose(o.id)}>{row}</Button>
+            : <div key={o.id} className={ledgerLine}>{row}</div>
+        })}
         {totals.map(t => <div key={t.method} className={ledgerLine}><b>{t.name}</b><b>{money(t.total / 100)}</b></div>)}
         {cash + floats > 0 && <div className={ledgerLine}><b>Dinheiro a conferir com o motoboy</b><strong>{money((cash + floats) / 100)}</strong></div>}
       </div>
@@ -115,7 +122,7 @@ function CourierPayment({ order, job, courierId, shiftId, submit, couriers, unpa
         orders: batch.map(o => ({ orderId: o.id, revision: o.revision ?? 0 })) }, `${batch.length} pedidos · ${money(total)}`)}>Acertar todas · {money(total)}</Button>
       {single}
     </> : single}
-    <Button type="button" onClick={() => setOther(true)}>Recebeu de outra forma{batch.length > 1 && " · #" + order.number}</Button>
+    {order && <Button type="button" onClick={() => setOther(true)}>Recebeu de outra forma{batch.length > 1 && " · #" + order.number}</Button>}
   </form>
 }
 
@@ -135,29 +142,51 @@ function OpenPayments({ orders, pending }: { orders: RestaurantOrder[]; pending:
   </section>
 }
 
-/** The count is confirmed before the expected cash and the difference show, so it is never adjusted to match. */
+/**
+ * The count is confirmed before the expected cash and the difference show, so it is never adjusted to match.
+ * What is recorded elsewhere meanwhile keeps the typed amount, but asks for another look.
+ */
 function CloseShift({ drawer, submit, orders, pending }: { drawer: Drawer; submit: Submit; orders: RestaurantOrder[]; pending: Pending[] }) {
   const [counted, setCounted] = useState("")
-  const [checking, setChecking] = useState(false)
+  const [start] = useState(() => ({ receipts: new Set(drawer.receipts.map(r => r.id)), corrections: drawer.correctionCount }))
+  const stamp = drawer.receipts.length + ":" + drawer.correctionCount
+  // The drawer the amount was checked against. Any change after that asks for the check again.
+  const [checked, setChecked] = useState("")
+  const checking = checked === stamp
+  const late = drawer.receipts.filter(r => !start.receipts.has(r.id))
+  const corrected = drawer.correctionCount !== start.corrections
   const value = cents(counted)
   return <form className={stack} onSubmit={e => {
     e.preventDefault()
-    if (!checking) { setChecking(true); return }
+    if (!checking) { setChecked(stamp); return }
     void submit({ action: "close", counted, shiftId: drawer.id, paymentCount: drawer.receipts.length, correctionCount: drawer.correctionCount },
       "Dinheiro contado " + money((value ?? 0) / 100))
   }}>
-    <div className="flex items-center gap-1"><Typography variant="h2">Fechar caixa #{drawer.id}</Typography><HelpButton guide="close-shift" /></div>
+    {(late.length > 0 || corrected) && <section role="alert" className="grid gap-1 border-0 border-s-4 border-solid border-warning bg-amber-50 p-3.5">
+      <b>{late.length ? "Entrou recebimento durante a contagem" : "O caixa mudou durante a contagem"}</b>
+      {late.map(r => <div key={r.id} className={ledgerLine}><span>{r.orderId ? "#" + r.number : "Fiado"} · {r.methodName}</span><b>{money(r.amount)}</b></div>)}
+      {corrected && <span>Houve sangria, suprimento, estorno ou reembolso.</span>}
+    </section>}
     <OpenPayments orders={orders} pending={pending} />
     {checking && value !== null ? <>
       <div role="status" className={`${ledgerLine} text-[1.25rem]`}><b>Dinheiro contado</b><strong>{money(value / 100)}</strong></div>
       <p>O fechamento não pode ser desfeito.</p>
-      <Button key="edit" type="button" autoFocus onClick={() => setChecking(false)}>Corrigir valor</Button>
+      <Button key="edit" type="button" autoFocus onClick={() => setChecked("")}>Corrigir valor</Button>
       <Button key="confirm" type="submit" variant="contained" color="primary">Confirmar fechamento</Button>
     </> : <>
       <Amount label="Dinheiro contado (R$)" value={counted} update={setCounted} autoFocus={!!counted} />
       <Button key="check" type="submit" variant="contained" color="primary" disabled={value === null}>Conferir valor</Button>
     </>}
   </form>
+}
+
+/** Cash the last shift left, beside the opening count. Never filled in: whoever opens counts the drawer. */
+function Left({ left, value }: { left: LeftCash; value: string }) {
+  const units = cents(value), gap = units === null ? 0 : units - Math.round(left.amount * 100)
+  return <div>
+    <div className={ledgerLine}><span>Deixado no turno #{left.shiftId}<small className="block text-muted">{left.by} · {new Date(left.at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</small></span><b>{money(left.amount)}</b></div>
+    {gap !== 0 && <div role="status" className={`${ledgerLine} text-danger`}><b>{gap < 0 ? "Falta" : "Sobra"}</b><b>{money(Math.abs(gap) / 100)}</b></div>}
+  </div>
 }
 
 /** The order's items with choices and kitchen notes, scrolling when long. */
@@ -250,6 +279,8 @@ function Overtaken({ order }: { order?: RestaurantOrder }) {
   </div>
 }
 
+const showNotice = (element: HTMLElement | null) => element?.scrollIntoView({ block: "nearest" })
+
 /** Sends one operation at a time and reports only a known result: an unconfirmed one is left to PendingPayment. */
 function useCashSubmit(login: string, online: boolean) {
   const [busy, setBusy] = useState(false)
@@ -330,13 +361,20 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
   finished: RestaurantOrder[]
   dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; staff: Employee; initialOrder: string
 }) {
-  const { online } = useLive()
+  const { online, left } = useLive()
   // Histórico de turnos is a history step: Back returns to the Caixa, and a reload keeps the list open.
   const [history, setHistory] = useHistoryState("caixa", false, (value): value is boolean => typeof value === "boolean")
   const [search, setSearch] = useState("")
   const [selected, setSelected] = useState(initialOrder)
   const [opening, setOpening] = useState("")
   const [closing, setClosing] = useState<number>()
+  const [moving, setMoving] = useState(false)
+  const [refunding, setRefunding] = useState(false)
+  const [refundSearch, setRefundSearch] = useState("")
+  /** The courier whose whole settlement is open. */
+  const [settling, setSettling] = useState<number>()
+  /** The shift just closed, whose difference and remaining cash are asked about. */
+  const [following, setFollowing] = useState<number>()
   const { busy, error, setError, send } = useCashSubmit(staff.login, online)
   const waiting = unresolved(usePendingCash(staff.login))
   const [notice, setNotice] = useState("")
@@ -349,13 +387,19 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
   const [paidId, setPaidId] = useState("")
   const settled = [...orders, ...finished].find(order => order.id === paidId && order.paid)
   const unpaid = orders.filter(order => !order.paid && canCollect(order.delivery))
-  const matches = unpaid.filter(order => normalize("#" + order.number + " " + order.customer).includes(normalize(search)))
   const current = unpaid.find(order => order.id === selected)
   // An order that was open for payment here and no longer is, unless this screen is the one recording it.
   const [collecting, setCollecting] = useState("")
   if (current && collecting !== current.id) setCollecting(current.id)
   const overtaken = !current && !busy && !waiting && !!selected && collecting === selected
   const pending = pendingSettlements(unpaid, couriers)
+  const wanted = (text: string) => normalize(text).includes(normalize(search))
+  const found = (order: RestaurantOrder) => wanted("#" + order.number + " " + order.customer)
+  // A delivery to settle shows once, under its courier.
+  const inBatch = new Set(pending.flatMap(p => p.batch.map(o => o.id)))
+  const settlements = pending.filter(p => wanted(p.name) || p.batch.some(found))
+  const matches = unpaid.filter(order => !inBatch.has(order.id) && found(order))
+  const settlement = pending.find(p => p.courierId === settling)
   const active = drawer && !drawer.closedAt ? drawer : null
   const access = permissions(staff)
   const canOperate = active && canOperateShift(staff, active.openedBy)
@@ -364,17 +408,22 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
   const [otherId, setOtherId] = useState("")
   const refundable = mayRequestRefund(access) ? finished.filter(canRefundOrder) : []
   const other = otherOrders.find(order => order.id === otherId)
+  const clear = () => { setNotice(""); setPart(""); setError("") }
+  const choose = (id: string) => { clear(); setSettling(undefined); setOtherId(""); setSelected(id) }
+  const canFollow = !!drawer?.closedAt && canOperateShift(staff, drawer.openedBy)
+  const canMove = active && canOperate && access["cash.correct"]
   const submit: Submit = async (command, summary) => {
     setNotice("")
     setPart("")
     setPaidId("")
     const result = await send(command, summary)
     // The notice about it takes over. Keep no form open that could charge again.
-    if (result === "unconfirmed") { setSelected(""); setClosing(undefined) }
+    if (result === "unconfirmed") { setSelected(""); setSettling(undefined); setClosing(undefined); setMoving(false); setFollowing(undefined) }
     if (result !== "recorded") return false
     setClosing(undefined)
     if (command.action === "settle") {
       setNotice("Acerto registrado · " + summary)
+      setSettling(undefined)
       setSearch("")
       setSelected("")
     } else if (command.action === "pay" && command.amountCents !== undefined) {
@@ -392,13 +441,17 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
       if (paid && current && command.orderId === afterPay?.id) await paid(current.id, afterPay.finish && finishable(current), summary)
     } else if (command.action === "reverse") setNotice("Estorno registrado · " + summary)
     else if (command.action === "replace") setNotice("Pagamento corrigido · " + summary)
-    else if (command.action === "move") setNotice("Movimentação registrada.")
+    else if (command.action === "move") setNotice(summary.replace(" · ", " registrad" + (command.kind === "withdrawal" ? "a" : "o") + " · "))
+    else if (command.action === "follow") setNotice("Fechamento completo · " + summary)
     else {
       setOpening("")
       setNotice(command.action === "open" ? "Caixa aberto." : "Caixa fechado.")
+      if (command.action === "close") setFollowing(command.shiftId)
     }
     return true
   }
+  const locked = busy || !online || waiting
+  const edit = { submit, disabled: locked, error, clearError: () => setError("") }
   function open(event: FormEvent) {
     event.preventDefault()
     void submit({ action: "open", opening }, "Fundo inicial " + money((cents(opening) ?? 0) / 100))
@@ -410,14 +463,20 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
   </>
   return <>
     <PageHeading title="Caixa" help={<HelpButton place="cash" />}><strong>{active ? "Aberto · " + active.openedBy : "Fechado"}</strong>
+      {canMove && <Button className="hidden max-[760px]:inline-flex" disabled={locked} onClick={() => { clear(); setMoving(true) }}>Sangria ou suprimento</Button>}
       <Button disabled={busy || !online} onClick={() => { setHistory(true); setClosing(undefined) }}>Histórico de turnos</Button>
+      {active && canOperate && <Button color="error" className="ml-4" disabled={locked} onClick={() => { clear(); setSelected(""); setClosing(active.id) }}>Fechar caixa</Button>}
     </PageHeading>
     <PendingPayment login={staff.login} />
+    {notice && <div key={notice} ref={showNotice} className="clear-both mb-4 flex scroll-mt-3 flex-wrap items-center justify-between gap-3 border-0 border-s-4 border-solid border-ok bg-green-50 p-3.5 [overflow-wrap:anywhere]">
+      <strong role="status">{notice}</strong>
+      {settled && <ThermalPrint order={settled} />}
+    </div>}
     <div className={cashLayout} onKeyDown={event => {
       if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
     }}>
       <section className={panel}>
-        <fieldset className={stack} disabled={!online || busy || waiting}>
+        <fieldset className={stack} disabled={locked}>
           {overtaken && <Modal aria-labelledby="overtaken-title" onCancel={() => setSelected("")}>
             <div className="grid gap-4">
               <div className={modalHeading}>
@@ -431,32 +490,40 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
           {!active ? <form className={stack} onSubmit={open}>
             <Typography variant="h2">Abrir caixa</Typography>
             <Amount label="Fundo inicial (R$)" value={opening} update={setOpening} />
+            {left && <Left left={left} value={opening} />}
             <Button type="submit" variant="contained" color="primary" disabled={cents(opening) === null}>Abrir caixa</Button>
           </form> : <>
-            {closing === active.id ? <CloseShift key={active.receipts.length + ":" + active.correctionCount} drawer={active} submit={submit} orders={orders} pending={pending} />
-              : canOperate ? <>
+            {canOperate ? <>
                 <Typography variant="h2">Receber pedido</Typography>
                 {!unpaid.length ? <p>Nenhum recebimento disponível no caixa.</p> : <>
-                  {pending.length > 0 && <div className="grid gap-1.5">
+                  {(dedicated || search || unpaid.length > 5) && <SearchField label="Buscar por número ou nome" value={search}
+                    update={value => { setSearch(value); setSelected(""); setNotice(""); setError("") }} />}
+                  {settlements.length > 0 && <div className="grid gap-1.5">
                     <p className="text-[.94rem] font-semibold">Acertos pendentes</p>
                     <div role="group" aria-label="Acertos pendentes" className="grid gap-1.5">
-                      {pending.map(p => <Button type="button" key={p.courierId}
+                      {settlements.map(p => <Button type="button" key={p.courierId}
                         className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere]"
-                        onClick={() => { setSelected(p.batch[0].id); setPart(""); setOtherId(""); setNotice(""); setError("") }}>
+                        onClick={() => { if (p.batch.length === 1) choose(p.batch[0].id); else { choose(""); setSettling(p.courierId) } }}>
                         <span>{p.name} · {p.batch.length} {p.batch.length === 1 ? "entrega" : "entregas"}
                           <small className="block font-normal opacity-80">{plannedTotals(p.batch, methodName).map(t => t.name + " " + money(t.total / 100)).join(" · ")}</small></span>
                         <strong className="whitespace-nowrap">{money(p.total / 100)}</strong>
                       </Button>)}
                     </div>
                   </div>}
-                  {(dedicated || search || unpaid.length > 5) && <SearchField label="Buscar por número ou nome" value={search}
-                    update={value => { setSearch(value); setSelected(""); setNotice(""); setError("") }} />}
-                  {matches.some(o => o.pix?.saidAt) && <OrderList label="Pix para conferir" orders={matches.filter(o => o.pix?.saidAt)} selected={current?.id} amount={amountDue} detail={o => o.pix!.code + " · avisou às " + clockTime(o.pix!.saidAt!)}
-                    choose={id => { setSelected(id); setPart(""); setOtherId(""); setNotice(""); setError("") }} />}
-                  <OrderList label="Pedidos a receber" orders={matches.filter(o => !o.pix?.saidAt)} selected={current?.id} amount={amountDue}
-                    detail={o => o.pix ? "Aguardando Pix · " + o.pix.code : o.delivery?.courierId && o.delivery.collection !== "prepaid"
-                      ? "Acerto · " + (couriers.find(c => c.id === o.delivery!.courierId)?.name ?? "motoboy") : ""}
-                    choose={id => { setSelected(id); setPart(""); setOtherId(""); setNotice(""); setError("") }} />
+                  {matches.some(o => o.pix?.saidAt) && <OrderList label="Pix para conferir" orders={matches.filter(o => o.pix?.saidAt)} selected={current?.id} amount={amountDue} detail={o => o.pix!.code + " · avisou às " + clockTime(o.pix!.saidAt!)} choose={choose} />}
+                  {(matches.length > 0 || !settlements.length) && <OrderList label="Pedidos a receber" orders={matches.filter(o => !o.pix?.saidAt)} selected={current?.id} amount={amountDue}
+                    detail={o => o.pix ? "Aguardando Pix · " + o.pix.code : ""} choose={choose} />}
+                  {settlement && <Modal className="scroll-pb-24" aria-labelledby="settle-title" onCancel={e => busy ? e.preventDefault() : setSettling(undefined)}>
+                    <div className="grid gap-4">
+                      <div className={modalHeading}>
+                        <Typography variant="h2" id="settle-title">Acerto · {settlement.name}</Typography>
+                        <HelpButton guide="settle" className="ml-auto" />
+                        <CloseButton disabled={busy} onClick={() => setSettling(undefined)} />
+                      </div>
+                      <CourierPayment key={settlement.batch.map(o => o.id + o.revision).join()} courierId={settlement.courierId} shiftId={active.id} submit={submit} couriers={couriers} unpaid={unpaid} choose={choose} />
+                      {error && <p className="text-danger" role="alert">{error}</p>}
+                    </div>
+                  </Modal>}
                   {current && <Modal className="scroll-pb-24" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>
                     <div className="grid gap-4">
                       <div className={modalHeading}>
@@ -478,7 +545,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
                 {access["credit.view"] && config.methods.some(m => m.category === "customerCredit") && <Button type="button" className="justify-self-start" onClick={() => { setRepaying(true); setNotice(""); setError("") }}>Receber fiado</Button>}
               </> : <p>Peça a {active.openedBy} ou a um gerente para registrar o pagamento.</p>}
           </>}
-          {(!active || closing !== active.id) && otherOrders.length > 0 && <>
+          {otherOrders.length > 0 && <>
             <OrderList label={canOperate ? "Outros pedidos em andamento" : "Pedidos em andamento"} orders={otherOrders} selected={other?.id}
               detail={o => o.paid ? "Pago" : "A receber"} choose={id => { setOtherId(id); setSelected(""); setNotice(""); setError("") }} />
             {other && <Modal aria-labelledby="other-title" onCancel={() => setOtherId("")}>
@@ -494,27 +561,42 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
               </div>
             </Modal>}
           </>}
-          {(!active || closing !== active.id) && refundable.length > 0 && <div className="grid gap-2 border-0 border-t border-solid border-rule pt-3">
-            <OrderList label="Reembolsar pedido concluído" orders={refundable}
-              amount={o => o.receipt?.remaining ?? 0} detail={() => "Até este valor, na forma original"}
-              choose={id => { const order = refundable.find(o => o.id === id); if (order) correct(order, "refund") }} />
-            {!active && <small className="text-muted">Abra o caixa para registrar reembolsos.</small>}
-          </div>}
-          {active && canOperate && <Button color={closing === active.id ? "inherit" : "error"} className="mt-2.5 justify-self-start" onClick={() => {
-              setClosing(closing === active.id ? undefined : active.id)
-              setError("")
-              setNotice("")
-            }}>{closing === active.id ? "Cancelar" : "Fechar caixa"}</Button>}
+          {refundable.length > 0 && <Button type="button" className="justify-self-start" onClick={() => { clear(); setRefundSearch(""); setRefunding(true) }}>Reembolsar pedido</Button>}
         </fieldset>
         {repaying && active && <RepaymentDialog shiftId={active.id} submit={submit} busy={busy} error={error} close={() => setRepaying(false)} />}
         {gift && <CourtesyDialog order={gift} allowed={access["orders.courtesy"]} close={message => { setGift(undefined); if (message) setNotice(message) }} />}
-        {notice && <p className="mt-2.5 text-ok" role="status">{notice}</p>}
-        {notice && settled && <div className="mt-2.5"><ThermalPrint order={settled} /></div>}
         {error && <p className="mt-2.5 text-danger" role="alert">{error}</p>}
         <small className="mt-5 block text-muted">Registro manual. Sem cobrança automática ou emissão fiscal.</small>
       </section>
       {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount + ":" + waiting} drawer={drawer} orders={[...orders, ...finished]} blind={!access["cash.allShifts"] || closing === active?.id}
-        edit={active && canOperate && access["cash.correct"] && closing !== active.id ? { submit, disabled: busy || !online || waiting, error, clearError: () => setError("") } : undefined} />}
+        move={canMove ? () => { clear(); setMoving(true) } : undefined} follow={canFollow && !locked ? () => { clear(); setFollowing(drawer.id) } : undefined}
+        edit={canMove && closing !== active.id ? edit : undefined} />}
+      {active && canOperate && closing === active.id && <Modal className="scroll-pb-24" aria-labelledby="close-title" onCancel={e => busy ? e.preventDefault() : setClosing(undefined)}>
+        <div className="grid gap-4">
+          <div className={modalHeading}>
+            <Typography variant="h2" id="close-title">Fechar caixa #{active.id}</Typography>
+            <HelpButton guide="close-shift" className="ml-auto" />
+            <CloseButton disabled={busy} onClick={() => setClosing(undefined)} />
+          </div>
+          <fieldset className={stack} disabled={locked}><CloseShift drawer={active} submit={submit} orders={orders} pending={pending} /></fieldset>
+          {error && <p className="text-danger" role="alert">{error}</p>}
+        </div>
+      </Modal>}
+      {canMove && moving && <MoveDialog drawer={active} edit={edit} blind={!access["cash.allShifts"]} close={() => setMoving(false)} />}
+      {canFollow && following === drawer.id && <FollowDialog key={drawer.id} drawer={drawer} edit={edit} close={() => setFollowing(undefined)} />}
+      {refunding && <Modal aria-labelledby="refund-title" onCancel={() => setRefunding(false)}>
+        <div className="grid gap-4">
+          <div className={modalHeading}>
+            <Typography variant="h2" id="refund-title">Reembolsar pedido</Typography>
+            <CloseButton onClick={() => setRefunding(false)} />
+          </div>
+          {!active && <p>Abra o caixa para registrar reembolsos.</p>}
+          {(refundable.length > 5 || refundSearch) && <SearchField label="Buscar por número ou nome" value={refundSearch} update={setRefundSearch} />}
+          <OrderList label="Pedidos concluídos" orders={refundable.filter(o => normalize("#" + o.number + " " + o.customer).includes(normalize(refundSearch)))}
+            amount={o => o.receipt?.remaining ?? 0} detail={() => "Até este valor, na forma original"}
+            choose={id => { const order = refundable.find(o => o.id === id); if (order) { setRefunding(false); correct(order, "refund") } }} />
+        </div>
+      </Modal>}
     </div>
   </>
 }

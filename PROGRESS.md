@@ -25,6 +25,20 @@ Built 2026-12-25 (owner request). **Desfazer** beside the message after **Regist
 
 CHECKS
 
+## Caixa rework, unreleased
+
+Built 2026-12-25 (owner request, from an approved prototype).
+
+- The result of each operation and its print button show at the top. **Fechar caixa** is in the header, **Sangria ou suprimento** starts the summary (in the header on phones), and refunds have their own button.
+- A courier's deliveries show once, under **Acertos pendentes**. Their window lists them all, and each opens alone.
+- A payment recorded elsewhere during the count keeps the typed amount and asks for another check.
+- Amounts accept `1.234,50`. Common reasons for sangria and suprimento are buttons. Differences read **Falta** or **Sobra**.
+- After closing, the Caixa asks for the reason of a difference and the cash that stays. The next opening shows it beside the count. Migration `202612250010_shift_follow_up`.
+- **Histórico de turnos** filters by who opened, days and **Com diferença**, also in Gestão.
+- The owner left out counting by notes. Mine, not the owner's: both answers are optional and written once, the opening is never filled in, and the suggested reasons.
+
+Checked 2026-12-25 with the suites `changed` picks for it (102 of 167), run with `--low`, with mouse and emulated touch. **Not checked:** the full set, physical devices, and the migration on the restaurant's data.
+
 ## Compact Entregas list, not released
 
 Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows the open deliveries in groups by what comes next, from **Sem motoboy** to **Para acerto**, with the minutes left first. No server change.
