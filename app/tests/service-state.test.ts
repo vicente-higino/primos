@@ -20,6 +20,15 @@ test("a service is ready only with everything it needs", () => {
   assert.deepEqual(serviceState("google", view({ GOOGLE_GEOCODER_DAILY_LIMIT: saved })), { text: "Não configurado" })
 })
 
+test("the Cloudflare token has a page of its own, and each address answers for itself", () => {
+  assert.deepEqual(settingGroups.find(g => g.id === "cloudflare")!.fields, ["CLOUDFLARE_TOKEN"])
+  assert.equal(serviceState("cloudflare", view()).text, "Não configurado")
+  assert.equal(serviceState("cloudflare", view({ CLOUDFLARE_TOKEN: saved })).text, "Configurado")
+  // Who uses the token only for the couriers did not leave the screens' address half done.
+  assert.deepEqual(serviceState("network", view({ CLOUDFLARE_TOKEN: saved })), { text: "Não configurado" })
+  assert.deepEqual(serviceState("cloudflare", view({ CLOUDFLARE_TOKEN: { state: "unreadable" } })), { text: "Informe novamente", warn: true })
+})
+
 test("addresses say whether they answer, not only that they are saved", () => {
   const on = { STORE_LISTENER: { ...saved, value: "on" } }
   assert.equal(serviceState("store", view()).text, "Desligada")

@@ -16,6 +16,15 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Cloudflare page in Integrações, unreleased
+
+Built 2026-12-25 (owner request). The token moved from **Telas na rede (HTTPS)** to **Integrações → Cloudflare**, since the screens, couriers, managers and store all use it. A token already saved stays, and no migration is needed.
+
+- The page lists the permissions by feature and marks the ones in use, from what is saved in Primos. It does not ask Cloudflare which permissions the token really has; a missing one still appears as an error on the feature that needs it.
+- The pages that use the token lead there while it is missing.
+
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** the installed version with a real token.
+
 ## Store menu while the computer is off, unreleased
 
 Built 2026-12-25 (owner request). Two parts, no migration.

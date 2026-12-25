@@ -38,7 +38,7 @@ The installed Primos answers other screens at a name of a domain you keep in Clo
 
 1. On the router, reserve a fixed address for the server PC.
 2. In Cloudflare, create an API token with **Zone → DNS → Edit** and **Zone → Zone → Read**, limited to that one domain. The token can change every DNS record of the domain, so a separate domain is safer when the main one carries a website or email.
-3. On the server PC, open **Gestão → Integrações → Telas na rede (HTTPS)**, enter the name and the token and save. Primos creates the address, gets a Let's Encrypt certificate and shows the address to open, usually within a minute.
+3. On the server PC, open **Gestão → Integrações → Cloudflare** and save the token. That page lists the permissions each feature needs. Then enter the name in **Telas na rede (HTTPS)** and save. Primos creates the address, gets a Let's Encrypt certificate and shows the address to open, usually within a minute.
 4. Open that address on each screen and sign in. Screens and print agents registered at an older address must be registered again.
 
 - **Endereço deste computador na rede** starts on Automático, which uses the network card connected to the router and shows its address. If the PC has a VPN or several networks and the choice is wrong, tap the address that begins like the router's. Primos remembers the card, so a new address on the same card is followed.
@@ -70,7 +70,7 @@ Managers can open the whole staff app from anywhere at another name, such as `ht
 2. In **Integrations → Identity providers**, add **One-time PIN**.
 3. In **Access controls → Applications**, add a **Self-hosted** application with the public hostname `gestao.seudominio.com.br`, the whole address and no path. Give it one policy, **Allow**, that includes only the e-mails of the people who may enter. A session of 24 hours asks for the code about once a day.
 4. Open the application again and copy its **Application Audience (AUD) Tag**.
-5. The token of **Telas na rede (HTTPS)** needs **Account → Cloudflare Tunnel → Edit**, as for the couriers.
+5. The token in **Integrações → Cloudflare** needs **Account → Cloudflare Tunnel → Edit**, as for the couriers.
 6. On the server PC, open **Gestão → Integrações → Gerência fora do restaurante**. Enter the address, the team as `restaurante.cloudflareaccess.com` and the AUD, and save. Without the last two the address stays closed.
 7. **Gerente** can already enter from outside. For other roles mark **Usar o Primos fora do restaurante** in **Gestão → Funções**.
 8. Open the address on the phone, enter the code and sign in. Approve the phone in **Gestão → Dispositivos**, then tap **Entrar** again.

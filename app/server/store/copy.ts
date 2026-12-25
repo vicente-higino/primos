@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import type { CopyStatus } from "../../src/network.ts"
+import { permissionsFor, tokenMissing } from "../../src/settings.ts"
 import { cloud, findZone, NetworkError } from "../cloudflare.ts"
 import { appDirectory, dataDirectory } from "../paths.ts"
 import { settingValues } from "../settings.ts"
@@ -28,7 +29,7 @@ const read = (): Saved | null => { try { return shape.parse(JSON.parse(readFileS
 const write = (saved: Saved) => { mkdirSync(join(dataDirectory, "https"), { recursive: true }); writeFileSync(file, JSON.stringify(saved)) }
 
 const hash = (value: string | Buffer) => createHash("sha256").update(value).digest("base64url").slice(0, 22)
-const more = { denied: "O token também precisa das permissões Conta → Workers Scripts → Editar, Conta → Workers KV Storage → Editar e Zona → Workers Routes → Editar.",
+const more = { denied: "O token da Cloudflare também precisa das permissões " + permissionsFor("copy").join(", ") + ".",
   refused: "A Cloudflare não aceitou a cópia do cardápio" }
 const ask = <T>(token: string, path: string, answer: z.ZodType<T>, method = "GET", body?: object, timeout = 20_000) => cloud(token, path, answer, method, body, more.denied, { refused: more.refused, timeout })
 const gone = (error: unknown) => { if (error instanceof NetworkError && error.status === 404) return null; throw error }
@@ -140,7 +141,7 @@ async function apply(all: boolean) {
   let saved = read()
   waiting = false
   if (!host && !saved) return void Object.assign(status, { phase: "off", problem: "", at: null })
-  if (!token) throw new NetworkError("Informe o token da Cloudflare em Telas na rede (HTTPS).")
+  if (!token) throw new NetworkError(tokenMissing)
   if (saved && saved.host !== host) { await remove(token, saved); saved = null; status.at = null }
   if (!host) return void Object.assign(status, { phase: "off", problem: "", at: null })
   // The tunnel proves that the name is the store's. Until then it may be someone's website.

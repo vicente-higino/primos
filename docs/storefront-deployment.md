@@ -22,7 +22,7 @@ Requirements: a domain in the owner's Cloudflare account and a name just for the
 
 Go through the [launch list](online-ordering.md#before-the-real-launch) first: saving the address puts the store on the internet at once.
 
-1. On the installed Primos, in **Gestão → Integrações → Telas na rede (HTTPS)**, save a Cloudflare token with **Zone → DNS → Edit**, **Zone → Zone → Read** and **Account → Cloudflare Tunnel → Edit** for that domain. It is the same one the screens and couriers use.
+1. On the installed Primos, in **Gestão → Integrações → Cloudflare**, save a token with **Zone → DNS → Edit**, **Zone → Zone → Read** and **Account → Cloudflare Tunnel → Edit** for that domain. It is the same one the screens and couriers use.
 2. In **Loja online**, choose **Loja ligada**, enter a name directly below the domain in **Endereço da loja na internet** and save.
 3. Primos creates the tunnel and its DNS record, and shows the address when it answers, usually within a minute.
 4. In Cloudflare, add rate limiting for `/api/store/`. Do not cache `/api/store/`, except `/api/store/images/`.
@@ -35,7 +35,7 @@ The tunnel is separate from the couriers' one: other credentials, other program,
 
 Optional. Without it, new visitors get Cloudflare's error page while this computer or its internet is off.
 
-1. In Cloudflare, edit the token saved in Primos and add **Account → Workers Scripts → Edit**, **Account → Workers KV Storage → Edit** and **Zone → Workers Routes → Edit**.
+1. **Integrações → Cloudflare** lists what the token needs. In Cloudflare, edit it and add **Account → Workers Scripts → Edit**, **Account → Workers KV Storage → Edit** and **Zone → Workers Routes → Edit**.
 2. In **Endereço da loja online**, choose **Mostrar o cardápio** and save. The store must be published and its address working.
 3. Wait for **Cópia do cardápio conferida em**. The first copy can take a few minutes on a slow uplink.
 4. Test outside opening hours: stop the Primos service, open the address on a phone over mobile data, then start it again.

@@ -3,7 +3,7 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import AiDashboard from "./AiDashboard"
 import { request } from "./api"
-import { serviceState, settingAreas, settingField, settingGroups, type ServiceId, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
+import { cloudflareUses, serviceState, settingAreas, settingField, settingGroups, type ServiceId, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
 import { card, Entry } from "./ManagementHome"
 import { Notice } from "./Shell"
 import type { CopyStatus, NetworkStatus, TunnelStatus } from "./network"
@@ -21,8 +21,8 @@ function stateText(name: SettingName, saved: SettingState) {
   return initial ? "Padrão: " + initial : "Não configurado"
 }
 
-function Group({ group, view, online, seeking, update }: {
-  group: typeof settingGroups[number]; view: SettingsView; online: boolean; update: (view: SettingsView) => void
+function Group({ group, view, online, seeking, update, open }: {
+  group: typeof settingGroups[number]; view: SettingsView; online: boolean; update: (view: SettingsView) => void; open: (service: ServiceId) => void
   /** Still asking Windows for this computer's addresses. */
   seeking: boolean
 }) {
@@ -65,6 +65,9 @@ function Group({ group, view, online, seeking, update }: {
     })
   }
 
+  const copying = group.id === "store" && (draft.STORE_COPY ?? view.fields.STORE_COPY?.value) === "on"
+  // Only the installed version has the token. The store also works without an address, and then needs none.
+  const needsToken = view.fields.CLOUDFLARE_TOKEN && view.fields.CLOUDFLARE_TOKEN.state !== "saved" && (["network", "couriers", "managers"].includes(group.id) || (group.id === "store" && !!(draft.STORE_DOMAIN ?? view.fields.STORE_DOMAIN?.value)))
   return <section aria-label={group.title} className={managementPanel}>
     <form className={stack} onSubmit={submit} noValidate>
       {group.fields.map(name => {
@@ -103,14 +106,16 @@ function Group({ group, view, online, seeking, update }: {
             aria-label={"Remover " + field.label} onClick={() => setRemoving(name)}>Remover</Button>} />
       })}
       {group.id === "network" && <span>Ao salvar, você aceita os <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">termos do Let’s Encrypt</a>, que emite o certificado.</span>}
-      {group.id === "couriers" && <span>Nomes, telefones, endereços e valores das entregas passam pela Cloudflare. Usa o token salvo em Telas na rede (HTTPS), com a permissão Conta → Cloudflare Tunnel → Editar.</span>}
-      {group.id === "managers" && <span>Só abre depois do código por e-mail do Cloudflare Access e em telefones aprovados em <b>Dispositivos</b>. O que a pessoa vê passa pela Cloudflare. Usa o token salvo em Telas na rede (HTTPS), com a permissão Conta → Cloudflare Tunnel → Editar. O passo a passo está na ajuda desta tela.</span>}
-      {view.remote && (group.id === "managers" || group.id === "network") && <Notice severity="warning">Você está usando o endereço da gerência. Uma mudança errada aqui fecha o seu acesso, e só o computador do servidor o abre de novo.</Notice>}
+      {group.id === "couriers" && <span>Nomes, telefones, endereços e valores das entregas passam pela Cloudflare.</span>}
+      {group.id === "managers" && <span>Só abre depois do código por e-mail do Cloudflare Access e em telefones aprovados em <b>Dispositivos</b>. O que a pessoa vê passa pela Cloudflare. O passo a passo está na ajuda desta tela.</span>}
+      {view.remote && (group.id === "managers" || group.id === "network" || group.id === "cloudflare") && <Notice severity="warning">Você está usando o endereço da gerência. Uma mudança errada aqui fecha o seu acesso, e só o computador do servidor o abre de novo.</Notice>}
       {group.id === "mercado-pago" && <><span>O Mercado Pago recebe o valor, o código do pedido e o e-mail do restaurante. Nenhum dado do cliente. O cartão é digitado só na página dele, nunca no Primos.</span>
         {view.fields.STORE_DOMAIN?.value && <span className="[overflow-wrap:anywhere]">Endereço para os avisos, evento Order: <b>https://{view.fields.STORE_DOMAIN.value}/api/store/notices/mercado-pago</b></span>}</>}
-      {group.id === "store" && (draft.STORE_COPY ?? view.fields.STORE_COPY?.value) === "on" && <span>O cardápio e as fotos ficam copiados na Cloudflare. Pedidos só com este computador ligado. O token salvo em Telas na rede (HTTPS) precisa também de Conta → Workers Scripts → Editar, Conta → Workers KV Storage → Editar e Zona → Workers Routes → Editar.</span>}
+      {group.id === "store" && copying && <span>O cardápio e as fotos ficam copiados na Cloudflare. Pedidos só com este computador ligado.</span>}
       {group.id === "email" && <span>O e-mail do cliente e o código passam pela Resend.</span>}
       {group.id === "store-map" && <span>O Google recebe o endereço de internet do cliente e o trecho que ele vê no mapa. Use uma chave só para isto, limitada ao endereço da loja.</span>}
+      {needsToken ? <Notice severity="warning" action={<Button type="button" onClick={() => open("cloudflare")}>Abrir Cloudflare</Button>}>Falta o token da Cloudflare.</Notice>
+        : copying && saved("STORE_COPY").value !== "on" && view.fields.CLOUDFLARE_TOKEN && <Notice severity="info" action={<Button type="button" onClick={() => open("cloudflare")}>Ver permissões</Button>}>O token da Cloudflare precisa de mais permissões.</Notice>}
       {result?.text && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice>}
       <div className="flex flex-wrap gap-3 max-[760px]:[&_button]:flex-1">
         <Button type="submit" variant="contained" color="primary" disabled={locked || !changed}>{busy ? "Aguarde…" : "Salvar"}</Button>
@@ -124,6 +129,7 @@ function Group({ group, view, online, seeking, update }: {
         })}>Conferir conta</Button>}
       </div>
     </form>
+    {group.id === "cloudflare" && <TokenPermissions view={view} />}
     {group.id === "ai" && <AiDashboard local={view.local} refresh={view} locked={locked}
       disable={() => void run(async () => {
         await send({ PRIMOS_AI_MODE: "off" })
@@ -168,6 +174,21 @@ function Group({ group, view, online, seeking, update }: {
       </div>
     </Modal>}
   </section>
+}
+
+/** What the token must be allowed to do, and which of it this restaurant uses. */
+function TokenPermissions({ view }: { view: SettingsView }) {
+  return <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-3">
+    <Typography variant="h2" className="text-[1.2rem]">Permissões do token</Typography>
+    {cloudflareUses.map(({ id, name, permissions, settings }) => {
+      const used = settings.some(setting => { const { state, value } = view.fields[setting] ?? {}; return state === "saved" && value !== "off" })
+      return <section key={id} aria-label={name} className="border-0 border-t border-solid border-rule pt-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3"><b>{name}</b><span>{used ? "Em uso" : "Não usado"}</span></div>
+        <ul className="m-0 list-disc pt-1 pl-5">{permissions.map(permission => <li key={permission}>{permission}</li>)}</ul>
+      </section>
+    })}
+    <Button component="a" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer" className="justify-self-start">Abrir tokens na Cloudflare</Button>
+  </div>
 }
 
 function NetworkState({ network, local, retry }: { network: NetworkStatus; local: boolean; retry: () => void }) {
@@ -259,7 +280,7 @@ export default function SettingsPanel({ service, open, online, refresh }: { serv
     {!view && !failed && online && <Loading page>Carregando integrações…</Loading>}
     {view && !view.local && <Notice severity="warning">Altere as integrações no computador do servidor.</Notice>}
     {view && !service && <Services view={view} open={open} />}
-    {view && group && <Group key={group.id} group={group} view={view} online={online} seeking={listing && asked !== refresh} update={setView} />}
+    {view && group && <Group key={group.id} group={group} view={view} online={online} seeking={listing && asked !== refresh} update={setView} open={open} />}
     {view && service && !group && <Notice severity="info">Este serviço não existe neste computador.</Notice>}
   </div>
 }

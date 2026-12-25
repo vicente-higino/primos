@@ -10,6 +10,7 @@ import acme from "acme-client"
 import { z } from "zod"
 import { cloud, findZone, mark, NetworkError, pointName, recordShape, removeOwn } from "./cloudflare.ts"
 import type { NetworkStatus } from "../src/network.ts"
+import { tokenMissing } from "../src/settings.ts"
 import { lanWays } from "./lan.ts"
 import { dataDirectory } from "./paths.ts"
 import { settingValues } from "./settings.ts"
@@ -182,7 +183,7 @@ async function apply(urgent: boolean) {
     stopServing()
     Object.assign(status, { phase: "working", problem: "" })
   }
-  if (!token) throw new NetworkError("Informe o token da Cloudflare.")
+  if (!token) throw new NetworkError(tokenMissing)
   // Keep the published address: the cable may be out for a minute, and another adapter would be the wrong place.
   if (!status.lan && adapter !== "auto") throw new NetworkError(`A placa ${adapter} não está conectada. Escolha outro endereço.`)
   if (!status.lan) throw new NetworkError("Este computador não está conectado à rede do restaurante.")

@@ -67,9 +67,13 @@ export const settingField = (name: SettingName): Field => settingFields[name]
 type Service = { id: string; title: string; demo?: boolean; installed?: boolean; fields: readonly SettingName[]; needs: readonly SettingName[] }
 /** How Integrações lists the services. Each one opens on its own page. */
 export const settingAreas = [
+  // Used by the addresses below and by the online store.
+  { name: "Contas", services: [
+    { id: "cloudflare", title: "Cloudflare", installed: true, fields: ["CLOUDFLARE_TOKEN"], needs: ["CLOUDFLARE_TOKEN"] },
+  ] },
   // Only the Windows package opens the network listener.
   { name: "Acesso às telas", services: [
-    { id: "network", title: "Telas na rede (HTTPS)", installed: true, fields: ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN"], needs: ["NETWORK_DOMAIN", "CLOUDFLARE_TOKEN"] },
+    { id: "network", title: "Telas na rede (HTTPS)", installed: true, fields: ["NETWORK_DOMAIN", "NETWORK_ADAPTER"], needs: ["NETWORK_DOMAIN"] },
     { id: "couriers", title: "Entregadores fora do restaurante", installed: true, fields: ["COURIER_DOMAIN"], needs: ["COURIER_DOMAIN"] },
     { id: "managers", title: "Gerência fora do restaurante", installed: true, fields: ["MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE"], needs: ["MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE"] },
   ] },
@@ -91,6 +95,15 @@ export const settingAreas = [
 ] as const satisfies readonly { name: string; services: readonly Service[] }[]
 export type ServiceId = typeof settingAreas[number]["services"][number]["id"]
 export const settingGroups: readonly (Service & { id: ServiceId })[] = settingAreas.flatMap(area => area.services as readonly (Service & { id: ServiceId })[])
+
+/** What the Cloudflare token must be allowed to do, by what uses it. The screen and the refusals read it from here. */
+export const cloudflareUses = [
+  { id: "names", name: "Todos os endereços", permissions: ["Zona → Zona → Ler", "Zona → DNS → Editar"], settings: ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN"] },
+  { id: "tunnels", name: "Entregadores, gerência e loja online", permissions: ["Conta → Cloudflare Tunnel → Editar"], settings: ["COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN"] },
+  { id: "copy", name: "Cardápio com este computador desligado", permissions: ["Conta → Workers Scripts → Editar", "Conta → Workers KV Storage → Editar", "Zona → Workers Routes → Editar"], settings: ["STORE_COPY"] },
+] as const satisfies readonly { id: string; name: string; permissions: readonly string[]; settings: readonly SettingName[] }[]
+export const permissionsFor = (id: typeof cloudflareUses[number]["id"]) => cloudflareUses.find(use => use.id === id)!.permissions
+export const tokenMissing = "Informe o token em Integrações → Cloudflare."
 
 /** unreadable: saved, but encrypted with another computer's key file, so it must be entered again. */
 export type SettingState = { state: "empty" | "saved" | "unreadable"; value?: string; updatedAt?: string }

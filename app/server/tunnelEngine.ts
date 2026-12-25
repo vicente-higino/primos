@@ -5,6 +5,7 @@ import { createServer as createSocketServer, type AddressInfo } from "node:net"
 import { join } from "node:path"
 import { z } from "zod"
 import type { TunnelStatus } from "../src/network.ts"
+import { permissionsFor, tokenMissing } from "../src/settings.ts"
 import { cloud, findZone, NetworkError, pointName, removeOwn } from "./cloudflare.ts"
 import { appDirectory, dataDirectory } from "./paths.ts"
 
@@ -43,7 +44,7 @@ export function createTunnel({ files, label, example, failed, target, door }: Tu
   }
   const save = (tunnel: Tunnel) => { mkdirSync(folder, { recursive: true }); writeFileSync(tunnelFile, JSON.stringify(tunnel)) }
 
-  const denied = "O token também precisa da permissão Conta → Cloudflare Tunnel → Editar."
+  const denied = "O token da Cloudflare também precisa da permissão " + permissionsFor("tunnels")[0] + "."
   async function prepareTunnel(token: string, account: string, host: string): Promise<Tunnel> {
     const path = "/accounts/" + account + "/cfd_tunnel"
     const saved = savedTunnel()
@@ -154,7 +155,7 @@ export function createTunnel({ files, label, example, failed, target, door }: Tu
     const port = await door.open().catch(error => { shut(); throw error })
     // Prepared before: works again after a restart even if the Cloudflare panel does not answer.
     if (saved?.host === host) await runProgram(saved, port, mine)
-    if (!token) throw new NetworkError("Informe o token da Cloudflare em Telas na rede (HTTPS).")
+    if (!token) throw new NetworkError(tokenMissing)
     const zone = await findZone(token, host)
     if (host.split(".").length !== zone.name.split(".").length + 1) throw new NetworkError(`Use um nome logo abaixo do domínio, como ${example}.${zone.name}.`)
     if (over(mine)) return

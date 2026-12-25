@@ -170,9 +170,8 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
   await page.route("**/api/settings", async route => {
     if (route.request().method() === "POST") {
       sent = route.request().postDataJSON().values
-      fields.NETWORK_DOMAIN = { state: "saved", value: sent.NETWORK_DOMAIN, updatedAt: new Date().toISOString() }
-      fields.CLOUDFLARE_TOKEN = { state: "saved", updatedAt: new Date().toISOString() }
-      network.phase = "working"
+      if (sent.CLOUDFLARE_TOKEN) fields.CLOUDFLARE_TOKEN = { state: "saved", updatedAt: new Date().toISOString() }
+      else { fields.NETWORK_DOMAIN = { state: "saved", value: sent.NETWORK_DOMAIN, updatedAt: new Date().toISOString() }; network.phase = "working" }
     }
     return route.fulfill({ json: { local: true, fields, network, remote: false, tunnel, managerTunnel: tunnel, storeTunnel: tunnel, storeCopy: { phase: "off", problem: "", at: null } } })
   })
@@ -190,8 +189,22 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
   await expect(service(page, "Telas na rede (HTTPS)")).toContainText("Não configurado")
   await tap(service(page, "Telas na rede (HTTPS)"))
   const group = page.getByRole("region", { name: "Telas na rede (HTTPS)" })
+  // The token is on a page of its own, and the address leads there while it is missing.
+  await expect(group.getByLabel("Token da Cloudflare", { exact: true })).toHaveCount(0)
+  await tap(button("Abrir Cloudflare", group))
+  const cloudflare = page.getByRole("region", { name: "Cloudflare", exact: true })
+  for (const permission of ["Zona → DNS → Editar", "Conta → Cloudflare Tunnel → Editar", "Zona → Workers Routes → Editar"]) await expect(cloudflare.getByText(permission)).toBeVisible()
+  await expect(cloudflare.getByText("Em uso")).toHaveCount(0)
+  await cloudflare.getByLabel("Token da Cloudflare", { exact: true }).fill("token-ficticio-de-teste-1234567890")
+  await tap(button("Salvar", cloudflare)); await expect(cloudflare.getByText("Configuração salva.")).toBeVisible()
+  expect(sent).toEqual({ CLOUDFLARE_TOKEN: "token-ficticio-de-teste-1234567890" })
+  for (const target of [...await cloudflare.getByRole("button").all(), cloudflare.getByRole("link")]) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("cloudflare.png"), fullPage: true })
+  await tap(button("Voltar para Integrações")); await expect(service(page, "Cloudflare")).toContainText("Configurado")
+  await page.screenshot({ path: info.outputPath("services.png"), fullPage: true })
+  await tap(service(page, "Telas na rede (HTTPS)")); await expect(group.getByText("Falta o token da Cloudflare.")).toHaveCount(0)
   await group.getByLabel("Endereço das telas").fill("https://caixa.exemplo.com.br")
-  await group.getByLabel("Token da Cloudflare", { exact: true }).fill("token-ficticio-de-teste-1234567890")
   await tap(button("Salvar", group))
   await expect(group.getByText(/sem https/)).toBeVisible()
   const addresses = group.getByRole("group", { name: "Endereço deste computador na rede" })
@@ -210,7 +223,9 @@ test("set up the address other screens use", async ({ page, hasTouch }, info) =>
   await group.getByLabel("Endereço das telas").fill("caixa.exemplo.com.br")
   await tap(button("Salvar", group))
   await expect(group.getByText(/Preparando o endereço/)).toBeVisible()
-  expect(sent).toEqual({ NETWORK_DOMAIN: "caixa.exemplo.com.br", NETWORK_ADAPTER: "Ethernet", CLOUDFLARE_TOKEN: "token-ficticio-de-teste-1234567890" })
+  expect(sent).toEqual({ NETWORK_DOMAIN: "caixa.exemplo.com.br", NETWORK_ADAPTER: "Ethernet" })
+  await tap(button("Voltar para Integrações")); await tap(service(page, "Cloudflare")); await expect(cloudflare.getByRole("region", { name: "Todos os endereços" }).getByText("Em uso")).toBeVisible(); await expect(cloudflare.getByText("Não usado")).toHaveCount(2)
+  await tap(button("Voltar para Integrações")); await tap(service(page, "Telas na rede (HTTPS)"))
   Object.assign(network, { phase: "failed", problem: "O token não dá acesso a este domínio." })
   await expect(group.getByRole("alert")).toContainText("não dá acesso")
   await page.screenshot({ path: info.outputPath("network-failed.png"), fullPage: true })
@@ -237,7 +252,7 @@ test("the store's internet address says where it stands", async ({ page, hasTouc
   await expect(group.getByText("https://pedidos.exemplo.com.br")).toBeVisible(); await expect(group.getByText(/entregador/)).toHaveCount(0)
   await group.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("store-ready.png") })
   // The copy of the menu for when this computer is off.
-  await tap(group.getByRole("button", { name: "Mostrar o cardápio" })); await expect(group.getByText(/Workers KV Storage → Editar/)).toBeVisible()
+  await tap(group.getByRole("button", { name: "Mostrar o cardápio" })); await expect(group.getByText(/Pedidos só com este computador ligado/)).toBeVisible()
   storeCopy = { phase: "ready", problem: "", at: new Date().toISOString() }; await page.reload(); await expect(group.getByText("Cópia do cardápio conferida em")).toBeVisible()
   await group.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("store-copy.png"), fullPage: true })
   Object.assign(storeTunnel, { phase: "failed", origin: null, problem: "O token também precisa da permissão Conta → Cloudflare Tunnel → Editar." })

@@ -361,6 +361,12 @@ export const officeGuides = [
     "Toque em **Salvar**.",
     "Volte para **Integrações** e confira a situação do serviço na lista.",
   ], wrong: "Trate a chave como uma senha: não envie por mensagem. Se ela vazar, troque no serviço e aqui." },
+  { id: "cloudflare-token", title: "Informar ou trocar o token da Cloudflare", at: ["manager/Integrações"], any: ["settings.manage"], words: "permissão domínio endereço https entregador gerência loja chave api", steps: [
+    "Em **Gestão → Integrações**, toque em **Cloudflare** e veja as **Permissões do token**.",
+    "Toque em **Abrir tokens na Cloudflare** e crie um token só para o seu domínio, com as permissões do que você usa.",
+    "Copie o token, cole em **Token da Cloudflare** e toque em **Salvar**.",
+    "Volte para **Integrações** e confira se os endereços continuam **Funcionando**.",
+  ], wrong: "Se um endereço disser que falta uma permissão, edite o mesmo token na Cloudflare e toque em **Tentar de novo**. Não precisa criar outro." },
   { id: "remote-setup", title: "Abrir o Primos para a gerência fora do restaurante", at: ["manager/Integrações"], any: ["settings.manage"], words: "casa remoto internet cloudflare access endereço gerente", steps: [
     "Na Cloudflare, em Zero Trust, adicione o login por código (One-time PIN) e crie um aplicativo “Self-hosted” com o endereço, como gestao.seudominio.com.br.",
     "Na regra do aplicativo, escolha “Allow” e só os e-mails de quem pode entrar.",
@@ -377,7 +383,7 @@ export const officeGuides = [
     "Toque em **Entrar** de novo.",
   ], wrong: "Se o código não chegar, seu e-mail não está na lista da Cloudflare. Se perder o telefone, peça para tocar em **Revogar tela** em **Dispositivos**." },
   { id: "store-copy", title: "Manter o cardápio no ar com o computador desligado", at: ["manager/integrations/store"], any: ["settings.manage"], words: "loja online cópia fora do ar offline cloudflare internet caiu", steps: [
-    "Na Cloudflare, edite o token usado pelo Primos e inclua Workers Scripts, Workers KV Storage e Workers Routes, todos para editar.",
+    "Em **Integrações**, toque em **Cloudflare**, veja as permissões que faltam e inclua no seu token.",
     "Abra **Gestão → Integrações → Endereço da loja online**.",
     "Em **Com este computador desligado**, escolha **Mostrar o cardápio** e toque em **Salvar**.",
     "Espere aparecer **Cópia do cardápio conferida em**, com a data e a hora.",
