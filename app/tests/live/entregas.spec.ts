@@ -69,7 +69,7 @@ test("a departure recorded by mistake is undone from the message and from Mais",
     expect(response.ok(), path + " " + await response.text()).toBe(true)
     return response.json()
   }
-  const name = "Motoboy Engano " + info.project.name
+  const name = "Entregador Engano " + info.project.name
   await send("/api/delivery", { action: "add", name })
   const { couriers } = await (await page.request.get("/api/queue", { headers })).json()
   const courierId = couriers.find((c: { name: string }) => c.name === name).id

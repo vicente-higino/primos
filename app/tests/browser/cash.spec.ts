@@ -52,11 +52,11 @@ test("Caixa lists pending settlements per courier and receipt details load outsi
   await activate(dialog.getByRole("button", { name: "Fechar" }))
   await activate(pending)
   await expect(dialog.getByLabel("Entregas para acerto")).toContainText("Recebido R$ 50,00 · Troco R$ 10,00")
-  await expect(dialog.getByText("Dinheiro a conferir com o motoboy")).toBeVisible()
+  await expect(dialog.getByText("Dinheiro a conferir com o entregador")).toBeVisible()
   await activate(dialog.getByRole("button", { name: "Fechar" }))
 
   // Settled receipts: reversed ones stay out of the courier total; tapping the courier filters the list.
-  const settled = page.getByRole("group", { name: "Filtrar recebimentos por motoboy" }).getByRole("button")
+  const settled = page.getByRole("group", { name: "Filtrar recebimentos por entregador" }).getByRole("button")
   await expect(settled).toContainText("Ana Teste · 2 entregas")
   await expect(settled).toContainText("Dinheiro R$ 42,50 · Pix R$ 18,00")
   await expect(settled).toContainText("R$ 60,50")

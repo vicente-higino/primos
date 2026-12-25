@@ -41,7 +41,7 @@ test("a manager opens any section from the search", async ({ page }, info) => {
   await field(page).press("Enter")
   await expect(title(page)).toHaveText("Financeiro")
   await expect(page.getByRole("navigation", { name: "Dinheiro" }).getByRole("button", { name: "Fluxo de caixa" })).toHaveAttribute("aria-current", "page")
-  for (const [text, heading, tab] of [["contagem", "Estoque", "Contagem"], ["movimentos", "Estoque", "Movimentos"], ["motoboys", "Entregas", "Motoboys"], ["cardapio grupos", "Cardápio", "Grupos"]]) {
+  for (const [text, heading, tab] of [["contagem", "Estoque", "Contagem"], ["movimentos", "Estoque", "Movimentos"], ["entregadores", "Entregas", "Entregadores"], ["cardapio grupos", "Cardápio", "Grupos"]]) {
     await search(text)
     await field(page).press("Enter")
     await expect(title(page)).toHaveText(heading)

@@ -69,7 +69,7 @@ const duplicates = new Map([
   ["/api/financial", "Registro já existente. Atualize a tela."],
   ["/api/crm", "Registro já existente. Atualize a tela."],
   ["/api/online", "Registro já existente. Atualize a tela."],
-  ["/api/delivery", "Motoboy já cadastrado."],
+  ["/api/delivery", "Entregador já cadastrado."],
   ["/api/manager", "Este cadastro já existe. Atualize a tela."],
   ["/api/printers/agents", "Já existe um computador com este nome."],
   ["/api/printers", "Nome de impressora ou solicitação já registrada."],

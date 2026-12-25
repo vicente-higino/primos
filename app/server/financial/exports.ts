@@ -80,7 +80,7 @@ const build: Record<ReportName, (from: string, to: string, who: Operator, by: Di
   },
   async margins(from, to, _who, by) {
     const r = await inSnapshot(tx => marginReport(from, to, null, by, tx))
-    return { columns: [col(dimensions[by]), col("Pedidos", "number"), col("Vendas", "money"), col("Devoluções", "money"), col("Ingredientes", "money"), col("Taxas", "money"), col("Motoboys", "money"), col("Contribuição", "money"), col("Contribuição %", "percent"), col("Pedidos sem custo completo", "number")],
+    return { columns: [col(dimensions[by]), col("Pedidos", "number"), col("Vendas", "money"), col("Devoluções", "money"), col("Ingredientes", "money"), col("Taxas", "money"), col("Entregadores", "money"), col("Contribuição", "money"), col("Contribuição %", "percent"), col("Pedidos sem custo completo", "number")],
       rows: r.rows.map(m => [m.name, m.orders, m.gross, m.refunds, m.ingredients, m.fees, m.couriers, m.contribution, m.gross - m.refunds > 0 ? Math.round(m.contribution / (m.gross - m.refunds) * 1000) / 10 : null, m.missing]), sum: [1, 2, 3, 4, 5, 6, 7, 9], notes: ["Despesas fixas não são rateadas entre pedidos.", ...(r.more ? ["Só as 500 primeiras linhas."] : [])] }
   },
   async products(from, to) {
@@ -105,13 +105,13 @@ const build: Record<ReportName, (from: string, to: string, who: Operator, by: Di
   },
 }
 const br = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\u00a0/g, " ")
-const gapNotes = (g: Partial<import("../../src/financial/reports.ts").ResultGaps>) => [g.openPeriod && "O período ainda não terminou.", g.withoutStock && `${g.withoutStock} pedidos sem consumo no estoque.`, g.uncosted && `${g.uncosted} movimentos de estoque sem custo.`, g.unrated && `${g.unrated} entregas sem valor de motoboy.`, g.unknownFees && `${g.unknownFees} recebimentos sem taxa cadastrada.`,
+const gapNotes = (g: Partial<import("../../src/financial/reports.ts").ResultGaps>) => [g.openPeriod && "O período ainda não terminou.", g.withoutStock && `${g.withoutStock} pedidos sem consumo no estoque.`, g.uncosted && `${g.uncosted} movimentos de estoque sem custo.`, g.unrated && `${g.unrated} entregas sem valor de entregador.`, g.unknownFees && `${g.unknownFees} recebimentos sem taxa cadastrada.`,
   g.estimatedBills && `${g.estimatedBills} contas com valor estimado.`, g.unbilled && `${g.unbilled} compras sem conta a pagar.`, g.untracked && `${g.untracked} ingredientes sem controle de estoque.`, g.personnel && "Despesas com pessoal não incluídas: sem permissão."].filter(n => typeof n === "string")
 
 async function bySplit(from: string, to: string, who: Operator, receivable: boolean): Promise<Built> {
   const rows = await db.bill.findMany({ where: { receivable, canceledAt: null, competenceOn: { gte: date(from), lte: date(to) }, ...(who.access["finance.personnel"] ? {} : { restricted: false }) }, orderBy: [{ competenceOn: "asc" }, { id: "asc" }], take: max, include: { supplier: true, customer: true, courier: true, splits: { orderBy: { position: "asc" }, include: { costCenter: true } } } })
   return { columns: [col("Competência", "date"), col("Descrição"), col(receivable ? "Pagador ou forma" : "Beneficiário"), col("Categoria"), col("Centro de custo"), col("Classificação"), col("Valor", "money")], rows: rows.flatMap(b => b.splits.map(s => [dayOf(b.competenceOn), b.description, b.supplier?.name ?? b.customer?.name ?? b.courier?.name ?? b.party, s.categoryName, s.costCenter?.name ?? "", resultLines[s.line], units(s.amount)])), sum: [6],
-    notes: receivable ? [] : ["Por competência, pagas ou não.", "Taxas, motoboys por entrega e consumo do estoque são calculados no DRE e não estão aqui."] }
+    notes: receivable ? [] : ["Por competência, pagas ou não.", "Taxas, entregadores por entrega e consumo do estoque são calculados no DRE e não estão aqui."] }
 }
 async function open(filter: BillFilter, who: Operator): Promise<Built> {
   const { rows, hidden } = await installmentPage(filter, who.access["finance.personnel"], max)

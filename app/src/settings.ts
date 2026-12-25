@@ -23,7 +23,7 @@ export const settingFields = {
   // The adapter, not its number: the router may give this computer another address. The options come from the server.
   NETWORK_ADAPTER: { label: "Endereço deste computador na rede", pattern: /^[^\p{Cc}]{1,150}$/u, invalid: "Escolha uma opção.", initial: "auto" },
   CLOUDFLARE_TOKEN: { label: "Token da Cloudflare", secret: true, pattern: /^[\w-]{30,200}$/, invalid: "Confira o token: só letras, números, _ e -." },
-  COURIER_DOMAIN: { label: "Endereço dos motoboys", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como entregas.seudominio.com.br, sem https://.", inputMode: "url" },
+  COURIER_DOMAIN: { label: "Endereço dos entregadores", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como entregas.seudominio.com.br, sem https://.", inputMode: "url" },
   MANAGER_DOMAIN: { label: "Endereço da gerência", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como gestao.seudominio.com.br, sem https://.", inputMode: "url" },
   // Both come from Cloudflare Access. Neither is a secret: they say whose signature to accept.
   MANAGER_TEAM: { label: "Equipe do Cloudflare Access", pattern: /^[a-z\d]([a-z\d-]{0,61}[a-z\d])?\.cloudflareaccess\.com$/, invalid: "Use o nome como restaurante.cloudflareaccess.com, sem https://.", inputMode: "url" },
@@ -69,7 +69,7 @@ export const settingAreas = [
   // Only the Windows package opens the network listener.
   { name: "Acesso às telas", services: [
     { id: "network", title: "Telas na rede (HTTPS)", installed: true, fields: ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN"], needs: ["NETWORK_DOMAIN", "CLOUDFLARE_TOKEN"] },
-    { id: "couriers", title: "Motoboys fora do restaurante", installed: true, fields: ["COURIER_DOMAIN"], needs: ["COURIER_DOMAIN"] },
+    { id: "couriers", title: "Entregadores fora do restaurante", installed: true, fields: ["COURIER_DOMAIN"], needs: ["COURIER_DOMAIN"] },
     { id: "managers", title: "Gerência fora do restaurante", installed: true, fields: ["MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE"], needs: ["MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE"] },
   ] },
   { name: "Loja online", services: [

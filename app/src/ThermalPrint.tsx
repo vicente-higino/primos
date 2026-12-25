@@ -46,7 +46,7 @@ function DeliverySlip({ order, delivery }: { order: RestaurantOrder; delivery: N
     <p><b>{delivery.address}</b></p>
     {delivery.reference && <p>Referência · {delivery.reference}</p>}
     <p>Até {new Date(delivery.arrival).toLocaleString("pt-BR")}</p>
-    {courier && <p>Motoboy · {courier.name}</p>}
+    {courier && <p>Entregador · {courier.name}</p>}
   </section>
 }
 

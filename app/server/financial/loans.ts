@@ -79,7 +79,7 @@ export async function payCourier(tx: Tx, who: Operator, input: { courierId: numb
   const debt = (await courierDebts(tx)).find(d => d.id === input.courierId)
   check(debt && debt.open === input.expectedCents, "O valor devido mudou. Confira.")
   check(input.cents > 0 && input.cents <= debt.open, "O valor passa do devido, " + money(debt.open / 100) + ". Registre diárias e extras como despesa.")
-  await postEntry(tx, who, { kind: "courier", courierId: input.courierId, on: input.on, cents: input.cents, from: input.account, description: "Motoboy · " + debt.name, note: input.note, restricted: true, cashMovementId: input.cashMovementId })
-  await record(tx, who, "Pagamento a motoboy", debt.name, [money(input.cents / 100), br(input.on)].join(" · "), true)
+  await postEntry(tx, who, { kind: "courier", courierId: input.courierId, on: input.on, cents: input.cents, from: input.account, description: "Entregador · " + debt.name, note: input.note, restricted: true, cashMovementId: input.cashMovementId })
+  await record(tx, who, "Pagamento a entregador", debt.name, [money(input.cents / 100), br(input.on)].join(" · "), true)
 }
 export { cashOf, drawerAccount }

@@ -70,7 +70,7 @@ export async function completeDelivery(tx: Tx, orderId: string, audit: Actor) {
 
 function courierKey(value: unknown) {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 2147483647)
-    throw new DeliveryError("Escolha um motoboy.")
+    throw new DeliveryError("Escolha um entregador.")
   return value
 }
 
@@ -94,16 +94,16 @@ export async function manageCourier(body: Record<string, unknown>, audit: Actor)
       let detail = ""
       if (body.action === "add") {
         courier = await tx.courier.create({ data: { name: courierName(body.name) } })
-        action = "Motoboy cadastrado"
+        action = "Entregador cadastrado"
       } else {
         const id = courierKey(body.courierId)
         await tx.$queryRaw`SELECT id FROM "Courier" WHERE id = ${id} FOR UPDATE`
         const current = await tx.courier.findUnique({ where: { id } })
-        if (!current) throw new DeliveryError("Motoboy não encontrado.")
+        if (!current) throw new DeliveryError("Entregador não encontrado.")
         if (body.action === "rename") {
           const name = courierName(body.name)
           courier = await tx.courier.update({ where: { id }, data: { name } })
-          action = "Motoboy renomeado"
+          action = "Entregador renomeado"
           detail = current.name + " → " + name
         } else if (body.action === "pay") {
           const units = body.amount === "" ? null : cents(body.amount)
@@ -116,29 +116,29 @@ export async function manageCourier(body: Record<string, unknown>, audit: Actor)
           const login = typeof body.login === "string" ? body.login.trim() : ""
           if (login && !await tx.staff.findUnique({ where: { login } })) throw new DeliveryError("Login da equipe não encontrado.")
           courier = await tx.courier.update({ where: { id }, data: { login: login || null } })
-          action = "Login do motoboy"
+          action = "Login do entregador"
           detail = login || "Sem login"
         } else if (body.action === "archive") {
           if (typeof body.archived !== "boolean") throw new DeliveryError("Operação inválida.")
           if (body.archived && await tx.delivery.count({ where: openWork(id) }))
-            throw new DeliveryError("Conclua e acerte as entregas deste motoboy antes de arquivar.")
+            throw new DeliveryError("Conclua e acerte as entregas deste entregador antes de arquivar.")
           courier = await tx.courier.update({ where: { id }, data: body.archived ? { archivedAt: new Date(), active: false } : { archivedAt: null } })
-          action = body.archived ? "Motoboy arquivado" : "Motoboy restaurado"
+          action = body.archived ? "Entregador arquivado" : "Entregador restaurado"
         } else {
           const active = body.active
           if (typeof active !== "boolean") throw new DeliveryError("Disponibilidade inválida.")
-          if (active && current.archivedAt) throw new DeliveryError("Restaure o motoboy antes de marcá-lo disponível.")
+          if (active && current.archivedAt) throw new DeliveryError("Restaure o entregador antes de marcá-lo disponível.")
           if (!active && await tx.delivery.count({ where: { courierId: id, state: { in: ["assigned", "dispatched", "failed"] } } }))
-            throw new DeliveryError("Reatribua ou conclua as entregas deste motoboy primeiro.")
+            throw new DeliveryError("Reatribua ou conclua as entregas deste entregador primeiro.")
           courier = await tx.courier.update({ where: { id }, data: { active } })
-          action = active ? "Motoboy disponível" : "Motoboy indisponível"
+          action = active ? "Entregador disponível" : "Entregador indisponível"
         }
       }
-      await tx.managementEvent.create({ data: { ...audit, target: courier.name, detail: detail || "Motoboy #" + courier.id, action } })
+      await tx.managementEvent.create({ data: { ...audit, target: courier.name, detail: detail || "Entregador #" + courier.id, action } })
     })
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
-      throw new DeliveryError(body.action === "login" ? "Este login já está ligado a outro motoboy." : "Já existe um motoboy com este nome.")
+      throw new DeliveryError(body.action === "login" ? "Este login já está ligado a outro entregador." : "Já existe um entregador com este nome.")
     throw error
   }
 }
@@ -154,16 +154,16 @@ export async function freeCourierLogins() {
 export function dispatch(body: Record<string, unknown>, audit: Actor, own?: string) {
   return db.$transaction(async tx => {
     if (own !== undefined) {
-      if (!["deliver", "fail", "return"].includes(String(body.action))) throw new DeliveryError("Ação não permitida na tela do motoboy.")
+      if (!["deliver", "fail", "return"].includes(String(body.action))) throw new DeliveryError("Ação não permitida na tela do entregador.")
       const courier = await tx.courier.findUnique({ where: { login: own } })
       const job = typeof body.orderId === "string" ? await tx.delivery.findUnique({ where: { orderId: body.orderId } }) : null
-      if (!courier || courier.archivedAt || !job || job.courierId !== courier.id) throw new DeliveryError("Entrega de outro motoboy ou indisponível.")
+      if (!courier || courier.archivedAt || !job || job.courierId !== courier.id) throw new DeliveryError("Entrega de outro entregador ou indisponível.")
     }
     await dispatchStep(tx, body, audit)
     // Recheck under the order lock: the delivery may have been reassigned meanwhile.
     if (own !== undefined) {
       const job = await tx.delivery.findUniqueOrThrow({ where: { orderId: String(body.orderId) }, include: { courier: true } })
-      if (job.courier?.login !== own) throw new DeliveryError("Entrega de outro motoboy ou indisponível.")
+      if (job.courier?.login !== own) throw new DeliveryError("Entrega de outro entregador ou indisponível.")
     }
   })
 }
@@ -241,7 +241,7 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
     courierId = courierKey(body.courierId)
     const [courier] = await tx.$queryRaw<{ active: boolean }[]>`SELECT active FROM "Courier" WHERE id = ${courierId} FOR UPDATE`
     if (!courier?.active || (job.state === "assigned" && courierId === job.courierId))
-      throw new DeliveryError("Escolha outro motoboy disponível.")
+      throw new DeliveryError("Escolha outro entregador disponível.")
     state = "assigned"
   } else if (action === "depart" && job.state === "assigned") {
     if (order.status !== "ready") throw new DeliveryError("Aguarde o preparo.")
@@ -287,6 +287,6 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
         prepaid ? "PAGO" : "Cobrar · " + (planned?.receiptName ?? job.collection),
         ...(job.collection === "cash" && tendered ? ["Dinheiro " + money(tendered.toNumber()),
           "Troco " + money(tendered.minus(order.total).toNumber())] : []),
-        ...(courier ? ["Motoboy · " + courier.name] : [])] }])
+        ...(courier ? ["Entregador · " + courier.name] : [])] }])
   }
 }

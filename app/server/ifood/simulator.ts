@@ -17,7 +17,7 @@ const confirmMinutes = 8
 // Invented for the simulation. The real deadline comes with each dispute.
 const disputeMinutes = 5
 const cancelReasons: CancelReason[] = [
-  { code: "item", label: "Item indisponível" }, { code: "courier", label: "Sem motoboy" },
+  { code: "item", label: "Item indisponível" }, { code: "courier", label: "Sem entregador" },
   { code: "area", label: "Fora da área" }, { code: "internal", label: "Problema na loja" },
 ]
 

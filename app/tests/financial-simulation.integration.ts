@@ -45,7 +45,7 @@ test("ninety days of a fictional restaurant agree with independent totals", { sk
     for (const [methodId, c] of Object.entries(cards)) await set({ action: "addFee", methodId, terminalId: null, effectiveFrom: first, rule: { percent: String(c.percent / 10_000).replace(".", ","), fixed: "0", settlementDays: c.days, businessDays: true, refundable: false } })
     const customer = await db.customer.create({ data: { name: "Cliente Fictício", searchName: "cliente ficticio", phone: "21988880000", addresses: [], actor: "teste" } })
     await db.creditAccount.create({ data: { customerId: customer.id, limit: 5000, dueDays: 30 } })
-    await manageCourier({ action: "add", name: "Motoboy Fictício" }, audit)
+    await manageCourier({ action: "add", name: "Entregador Fictício" }, audit)
     const courier = await db.courier.findFirstOrThrow()
     await manageCourier({ action: "pay", courierId: courier.id, amount: "6,00" }, audit)
 

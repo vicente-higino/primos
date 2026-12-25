@@ -35,7 +35,7 @@ function amounts(input: Pick<BillInput, "splits" | "installments">) {
 async function parties(tx: Tx, input: BillInput) {
   if (input.supplierId) check(await tx.supplier.count({ where: { id: input.supplierId } }), "Fornecedor não encontrado.")
   if (input.customerId) check(await tx.customer.count({ where: { id: input.customerId } }), "Cliente não encontrado.")
-  if (input.courierId) check(await tx.courier.count({ where: { id: input.courierId } }), "Motoboy não encontrado.")
+  if (input.courierId) check(await tx.courier.count({ where: { id: input.courierId } }), "Entregador não encontrado.")
 }
 const texts = (input: BillInput) => ({ description: text(input.description).slice(0, 160), party: text(input.party).slice(0, 120), document: text(input.document).slice(0, 60), invoice: text(input.invoice).slice(0, 60), notes: input.notes.trim().slice(0, 1000) })
 

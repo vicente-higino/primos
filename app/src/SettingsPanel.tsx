@@ -133,7 +133,7 @@ function Group({ group, view, online, seeking, update }: {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
     })} />}
-    {group.id === "couriers" && <TunnelState open="Abra no telefone do motoboy" tunnel={view.tunnel} local={view.local} retry={() => void run(async () => {
+    {group.id === "couriers" && <TunnelState open="Abra no telefone do entregador" tunnel={view.tunnel} local={view.local} retry={() => void run(async () => {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
     })} />}

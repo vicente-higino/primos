@@ -86,7 +86,7 @@ export async function statement(from: string, to: string, access: Access, center
       (SELECT round(coalesce(sum(amount), 0) * 100)::float8 FROM "SupplierCredit" WHERE "returnId" IS NULL AND "paymentId" IS NULL AND "entryId" IS NULL AND "on" BETWEEN ${from}::date AND ${to}::date) AS credits`
   const seesFees = access["payments.fees"] || access["finance.results"] || access["finance.close"]
   const variable = [...(sums.fees && seesFees ? [row("taxas-cartao", "Taxas de pagamento", sums.fees, { view: "deposits" })] : []), ...(drawer?.shortfall ? [row("repasses", "Repasses recebidos a menos", drawer.shortfall, { view: "deposits" })] : []),
-    ...(sums.couriers ? [row("motoboys-entrega", "Motoboys por entrega", sums.couriers, { view: "couriers" })] : []), ...of("variable")]
+    ...(sums.couriers ? [row("motoboys-entrega", "Entregadores por entrega", sums.couriers, { view: "couriers" })] : []), ...of("variable")]
   const fixed = [...of("fixed"), ...(drawer?.difference ? [row("diferencas-caixa", "Diferenças de caixa", drawer.difference, { view: "cash" })] : [])], personnel = of("personnel")
 
   // Interest, fines and discounts belong to the day of the payment, not to the expense they came with.

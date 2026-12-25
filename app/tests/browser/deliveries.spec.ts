@@ -9,7 +9,7 @@ test("Entregas lists the next action first and filters by courier with buttons",
   await expect(page.getByRole("button", { name: /Para acerto/ })).toContainText("1")
   await expect(rows.nth(4)).toContainText(/saiu há 2[12]\s*min/)
   await expect(rows.nth(4)).toContainText("atrasado")
-  for (const [name, count] of [["Sem motoboy", 1], ["Prontos para sair", 2], ["Na cozinha", 1], ["Em rota", 1], ["Para acerto", 1]] as const)
+  for (const [name, count] of [["Sem entregador", 1], ["Prontos para sair", 2], ["Na cozinha", 1], ["Em rota", 1], ["Para acerto", 1]] as const)
     await expect(page.getByRole("region", { name, exact: true }).getByRole("article")).toHaveCount(count)
   await expect(rows.filter({ hasText: "#16" })).toContainText("Paga com R$ 50,00 · Troco R$ 10,00")
   await expect(rows.first().getByRole("button", { name: /^Ana Teste/ })).toContainText("1 em rota")
@@ -27,7 +27,7 @@ test("Entregas lists the next action first and filters by courier with buttons",
   await expect(phone).toHaveAttribute("href", "tel:21999990015")
   expect((await phone.boundingBox())!.height).toBeGreaterThanOrEqual(48)
 
-  const filter = page.getByRole("group", { name: "Motoboy", exact: true })
+  const filter = page.getByRole("group", { name: "Entregador", exact: true })
   await expect(filter.getByRole("button")).toHaveText(["Todos", "Ana Teste", "Bruno Teste"])
   await expect(page.getByRole("combobox")).toHaveCount(0)
   await activate(filter.getByRole("button", { name: "Bruno Teste" }))
@@ -83,13 +83,13 @@ test("Entregas records a failure, and reassigns from Mais", async ({ page, hasTo
   await expect.poll(() => sent.at(-1)).toEqual({ orderId: "d14", version: 1, action: "assign", courierId: 1 })
 
   const kitchen = page.getByRole("article").filter({ hasText: "#12" })
-  await activate(kitchen.getByRole("button", { name: "Escolher motoboy" }))
+  await activate(kitchen.getByRole("button", { name: "Escolher entregador" }))
   await activate(kitchen.getByRole("button", { name: /^Bruno Teste/ }))
   await activate(kitchen.getByRole("button", { name: "Atribuir" }))
   await expect.poll(() => sent.at(-1)).toEqual({ orderId: "d12", version: 1, action: "assign", courierId: 2 })
 })
 
-test("Motoboys renames, archives and restores couriers away from frequent actions", async ({ page, hasTouch }) => {
+test("Entregadores renames, archives and restores couriers away from frequent actions", async ({ page, hasTouch }) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   const sent: Record<string, unknown>[] = []
   await page.route("**/api/delivery", async route => {
@@ -97,8 +97,8 @@ test("Motoboys renames, archives and restores couriers away from frequent action
     await route.fulfill({ json: { ok: true } })
   })
   await page.goto("/tests/browser/deliveries.html")
-  await expect(page.getByRole("group", { name: "Motoboy", exact: true }).getByRole("button")).toHaveText(["Todos", "Ana Teste", "Bruno Teste"])
-  await activate(page.getByRole("button", { name: "Motoboys" }))
+  await expect(page.getByRole("group", { name: "Entregador", exact: true }).getByRole("button")).toHaveText(["Todos", "Ana Teste", "Bruno Teste"])
+  await activate(page.getByRole("button", { name: "Entregadores" }))
   await expect(page.getByText("Dora Arquivada")).toBeHidden()
 
   // Caio is unavailable with no open work: Arquivar shows, below a rule. Ana has work: no Arquivar.
@@ -183,7 +183,7 @@ test("Entregas records the change float at departure and shows courier pay for t
   await expect.poll(() => sent.at(-1)).toEqual({ orderId: "d16", version: 4, action: "depart", changeFloat: "12,50" })
   await expect(page.getByRole("article").filter({ hasText: "#13" })).toContainText("Troco levado R$ 10,00")
 
-  await activate(page.getByRole("button", { name: "Motoboys" }))
+  await activate(page.getByRole("button", { name: "Entregadores" }))
   const bruno = page.getByRole("group", { name: "Bruno Teste" })
   await expect(bruno).toContainText("Hoje · 1 entrega · a pagar R$ 6,00")
   await expect(bruno).toContainText("Troco levado · R$ 10,00")
@@ -208,7 +208,7 @@ test("Mapa pins open deliveries and a pin opens that order", async ({ page, hasT
   await expect(page.getByRole("article").getByRole("heading")).toHaveText(/^#15/)
 })
 
-test("Motoboys links a courier account with a tap", async ({ page, hasTouch }, info) => {
+test("Entregadores links a courier account with a tap", async ({ page, hasTouch }, info) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   let sent: unknown, free = ["ana.teste", "bruno.teste"], fail = true
   await page.route("**/api/delivery", async route => {
@@ -217,7 +217,7 @@ test("Motoboys links a courier account with a tap", async ({ page, hasTouch }, i
   })
   await page.route("**/api/delivery/logins", route => fail ? route.fulfill({ status: 503, json: { error: "x" } }) : route.fulfill({ json: free }))
   await page.goto("/tests/browser/deliveries.html")
-  await activate(page.getByRole("button", { name: "Motoboys" }))
+  await activate(page.getByRole("button", { name: "Entregadores" }))
   const ana = page.getByRole("group", { name: "Ana Teste", exact: true })
   await activate(ana.getByRole("button", { name: "Login no celular" }))
   await expect(ana.getByRole("alert")).toHaveText("Não foi possível carregar as contas.")
@@ -234,7 +234,7 @@ test("Motoboys links a courier account with a tap", async ({ page, hasTouch }, i
 
   free = []
   await activate(ana.getByRole("button", { name: "Login no celular" }))
-  await expect(ana.getByText("Nenhuma conta de motoboy livre. Crie em Gestão → Equipe.")).toBeVisible()
+  await expect(ana.getByText("Nenhuma conta de entregador livre. Crie em Gestão → Equipe.")).toBeVisible()
   await expect(ana.getByRole("button", { name: "Salvar login" })).toHaveCount(0)
 
   // Bruno already has a login: it can be removed.

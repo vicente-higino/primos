@@ -68,7 +68,7 @@ test("a hundred and eighty days of offers and loyalty agree with independent acc
     await x.set({ action: "methodState", id: "fiado", version: 0, state: "active" })
     const fee = { percent: 30_000 }
     await x.set({ action: "addFee", methodId: "credit", terminalId: null, effectiveFrom: first, rule: { percent: "3", fixed: "0", settlementDays: 30, businessDays: false, refundable: false } })
-    await manageCourier({ action: "add", name: "Motoboy Fictício" }, audit)
+    await manageCourier({ action: "add", name: "Entregador Fictício" }, audit)
     const courier = await db.courier.findFirstOrThrow(), need = new Map<number, number>()
     const recipe = (i: number) => plain[i].parts.filter(p => p.amount && p.ingredientId).map(p => [p.ingredientId!, Math.round(p.amount * 1000)] as const)
     for (const id of new Set([...recipe(0), ...recipe(1)].map(([id]) => id))) await changeInventory({ action: "opening", id, quantity: "900000", minimum: "0", cost: "0.01" }, audit)

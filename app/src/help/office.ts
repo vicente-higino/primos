@@ -55,9 +55,9 @@ export const officeGuides = [
     "Se o valor muda todo mês, marque **Valor estimado, até chegar a fatura**.",
     "Toque em **Criar recorrência**. As próximas contas aparecem em **Contas**.",
   ], wrong: "Quando a fatura chegar, abra a conta e use **Informar valor da fatura**. Para mudar as próximas, use **Alterar as próximas**." },
-  { id: "pay-staff", title: "Pagar funcionários e motoboys", at: ["finance/staff"], any: ["finance.pay", "finance.record"], words: "salário folha adiantamento diária", steps: [
+  { id: "pay-staff", title: "Pagar funcionários e entregadores", at: ["finance/staff"], any: ["finance.pay", "finance.record"], words: "salário folha adiantamento diária motoboy", steps: [
     "Abra **A pagar**, depois **Pessoal**.",
-    "Motoboys: em **Motoboys por entrega**, toque em **Pagar** e confira o valor devido.",
+    "Entregadores: em **Entregadores por entrega**, toque em **Pagar** e confira o valor devido.",
     "Para um valor por dia, toque em **Diária ou extra**.",
     "Salários e adiantamentos: use **Nova despesa** e escolha a categoria.",
     "O pagamento é feito no banco ou em dinheiro. Aqui fica só o registro.",
@@ -153,7 +153,7 @@ export const officeGuides = [
   { id: "profitability", title: "Ver o que mais dá retorno", at: ["finance/margins"], words: "rentabilidade contribuição margem canal", steps: [
     "Em **Rentabilidade**, escolha o período.",
     "Escolha como agrupar os pedidos, por exemplo por canal.",
-    "Compare a **Contribuição**: é o que sobra depois de ingredientes, taxas e motoboys.",
+    "Compare a **Contribuição**: é o que sobra depois de ingredientes, taxas e entregadores.",
     "Vender muito com contribuição baixa pode render menos do que parece.",
   ] },
   { id: "break-even", title: "Saber quanto é preciso vender", at: ["finance/breakeven"], words: "ponto de equilíbrio meta despesas fixas simular", steps: [

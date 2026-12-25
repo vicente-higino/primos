@@ -310,7 +310,7 @@ test("live operations counts orders once and links to the relevant work", async 
   await activate(day.getByRole("button", { name: "Ver o dia" }))
   const panel = page.getByRole("region", { name: "Operação agora" })
   for (const text of ["Cozinha · 3 na fila", "1 em preparo", "Em atraso · 1", "Prazo em até 5 min · 1",
-    "#100", "#101", "Sem motoboy · 1", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Saúde do sistema · 4 avisos"]) {
+    "#100", "#101", "Sem entregador · 1", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Saúde do sistema · 4 avisos"]) {
     await expect(panel).toContainText(text)
   }
   await expect(panel).not.toContainText("#102")

@@ -115,7 +115,7 @@ function CourierPayment({ order, job, courierId, shiftId, submit, couriers, unpa
             : <div key={o.id} className={ledgerLine}>{row}</div>
         })}
         {totals.map(t => <div key={t.method} className={ledgerLine}><b>{t.name}</b><b>{money(t.total / 100)}</b></div>)}
-        {cash + floats > 0 && <div className={ledgerLine}><b>Dinheiro a conferir com o motoboy</b><strong>{money((cash + floats) / 100)}</strong></div>}
+        {cash + floats > 0 && <div className={ledgerLine}><b>Dinheiro a conferir com o entregador</b><strong>{money((cash + floats) / 100)}</strong></div>}
       </div>
       <Button type="button" variant="contained" color="primary" disabled={!ready(totals.map(t => t.method))} onClick={() => void submit({ action: "settle", shiftId, courierId, confirmed: confirmed || undefined,
         ...(machines.length ? { terminals: Object.fromEntries(machines) } : {}),
@@ -204,7 +204,7 @@ function pendingSettlements(unpaid: RestaurantOrder[], couriers: Courier[]): Pen
   const ids = new Set(unpaid.flatMap(o => o.delivery?.courierId ? [o.delivery.courierId] : []))
   return [...ids].map(courierId => {
     const batch = courierSettlement(unpaid, courierId)
-    return { courierId, batch, name: couriers.find(c => c.id === courierId)?.name ?? "Motoboy " + courierId,
+    return { courierId, batch, name: couriers.find(c => c.id === courierId)?.name ?? "Entregador " + courierId,
       total: batch.reduce((sum, o) => sum + Math.round(amountDue(o) * 100), 0) }
   }).filter(p => p.batch.length).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"))
 }

@@ -62,7 +62,7 @@ test("split payments, fees, provider deposits and closing", { skip: !isolated },
       assert.equal((await find(order.id)).paid, true)
     })
     await t.test("a courier can bring another method, or several, only when it is said", async () => {
-      await manageCourier({ action: "add", name: "Motoboy Teste" }, audit)
+      await manageCourier({ action: "add", name: "Entregador Teste" }, audit)
       const courierId = (await db.courier.findFirstOrThrow()).id
       const deliver = async () => {
         const order = await saveOrder({ ...await sale(), orderType: "Delivery", source: "Phone", delivery: { phone: "(21) 97777-0003", address: "Rua Fictícia, 30", reference: "", fee: "5.00", minutes: 30, collection: "pix", tendered: "" } }, audit, false)

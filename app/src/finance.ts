@@ -71,7 +71,7 @@ export function financeCsv(days: FinanceDay[], names: Record<string, string> = {
   const methods = [...Object.keys(names).filter(id => used.has(id)), ...[...used].filter(id => !(id in names))]
   const fees = days.every(d => d.fees !== null)
   const cell = (text: string | number) => /[;"\n]/.test(String(text)) ? '"' + String(text).replaceAll('"', '""') + '"' : text
-  const title = ["Data", "Recebimentos", "Bruto", "Devoluções", "Líquido", ...methods.map(id => names[id] ?? id), "Insumos", "Perdas", "Motoboys", "Resultado parcial",
+  const title = ["Data", "Recebimentos", "Bruto", "Devoluções", "Líquido", ...methods.map(id => names[id] ?? id), "Insumos", "Perdas", "Entregadores", "Resultado parcial",
     "Pedidos sem consumo", "Movimentos sem custo", "Entregas sem valor", "Vendido no fiado", "Fiado recebido", "Cortesias", ...(fees ? ["Taxas de pagamento", "Recebimentos sem taxa cadastrada"] : [])]
   const money = (n: number) => (n / 100).toFixed(2).replace(".", ",")
   const rows = days.map(d => [dateLabel(d.day), d.receipts, ...[d.gross, d.refunds, net(d), ...methods.map(id => d.methods[id] ?? 0),

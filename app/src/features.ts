@@ -17,7 +17,7 @@ export type StockTab = typeof stockTabs[number]
 export const openStockTabs = (access: Access) => stockTabs.filter(tab => tab !== "Fornecedores" || !access["finance.suppliers"])
 export const menuTabs = ["Produtos", "Grupos", "Ingredientes"] as const
 export type MenuTab = typeof menuTabs[number]
-export const deliveryTabs = ["Em aberto", "Para acerto", "Concluídas", "Motoboys", "Mapa", "Áreas"] as const
+export const deliveryTabs = ["Em aberto", "Para acerto", "Concluídas", "Entregadores", "Mapa", "Áreas"] as const
 export type DeliveryTab = typeof deliveryTabs[number]
 
 export type Feature = {
@@ -35,7 +35,7 @@ export type Feature = {
 }
 
 const viewWords: Partial<Record<View, string>> = {
-  orders: "comandas fila venda", online: "loja site", kitchen: "kds preparo produção", delivery: "motoboy entregador despacho",
+  orders: "comandas fila venda", online: "loja site", kitchen: "kds preparo produção", delivery: "entregador motoboy despacho",
   cash: "receber pagamento sangria suprimento abrir fechar turno", menu: "preço produto pizza sabor adicional combo", stock: "ingrediente inventário",
   finance: "dinheiro despesa", customers: "crm cadastro", promotions: "oferta desconto", manager: "configurações administração painel gerente",
 }
@@ -54,7 +54,7 @@ const serviceWords: Partial<Record<ServiceId, string>> = {
   store: "site domínio ligar desligar internet", "mercado-pago": "pix cartão access token webhook cobrança", email: "resend login código", "store-map": "chave api google", google: "chave api endereço número cep",
 }
 const financeWords: Record<string, string> = {
-  pay: "despesa boleto vencida pagar", series: "aluguel mensal fixa", staff: "salário folha adiantamento funcionário motoboy", loans: "financiamento parcela retirada aporte lucro", receive: "receita",
+  pay: "despesa boleto vencida pagar", series: "aluguel mensal fixa", staff: "salário folha adiantamento funcionário entregador motoboy", loans: "financiamento parcela retirada aporte lucro", receive: "receita",
   deposits: "cartão operadora", credit: "dívida", accounts: "banco saldo transferência", movements: "extrato lançamento", flow: "previsão entradas saídas", reconcile: "extrato banco ofx",
   orders: "compra mercadoria lista recebimento", suppliers: "preço", result: "resultado lucro prejuízo", cmv: "custo mercadoria ingrediente", margins: "lucro margem produto", budget: "orçamento limite",
   forecast: "futuro", sales: "faturamento relatório", closing: "fechar reabrir mensal", reports: "exportar csv excel", history: "auditoria", setup: "categoria centro de custo",
@@ -67,7 +67,7 @@ const crmWords: Record<string, string> = {
 const tabWords: Record<string, string> = {
   "stock/Saldos": "quantidade perda ingrediente validade vencendo", "stock/Contagem": "inventário conferir contar", "stock/Produção": "receita massa lote", "stock/Comprar em breve": "previsão falta mínimo reposição", "stock/Compras": "entrada nota mercadoria",
   "stock/Movimentos": "histórico perda ajuste", "stock/Custos": "preço", "menu/Produtos": "preço esgotado planilha combo", "menu/Grupos": "opções adicionais sabores", "menu/Ingredientes": "falta esgotado disponível",
-  "delivery/Motoboys": "entregador", "delivery/Para acerto": "dinheiro troco", "delivery/Áreas": "bairro taxa entrega raio", "delivery/Mapa": "localização",
+  "delivery/Entregadores": "motoboys", "delivery/Para acerto": "dinheiro troco", "delivery/Áreas": "bairro taxa entrega raio", "delivery/Mapa": "localização",
 }
 
 /** The features this person may open, in the order of the menus. `views` are the views of the main menu. */

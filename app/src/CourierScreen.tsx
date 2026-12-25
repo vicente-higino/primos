@@ -168,7 +168,7 @@ export default function CourierScreen({ orders }: { orders: RestaurantOrder[] })
     .sort((a, b) => (rank[a.delivery.state] ?? 2) - (rank[b.delivery.state] ?? 2) || Date.parse(a.delivery.arrival) - Date.parse(b.delivery.arrival))
   return <>
     <PageHeading title={couriers[0] ? "Entregas · " + couriers[0].name : "Minhas entregas"} help={<HelpButton place="courier" />}><b>{jobs.length} em aberto</b></PageHeading>
-    {!couriers[0] && <p>Seu login não está ligado a um motoboy. Peça ao gerente em Entregas → Motoboys.</p>}
+    {!couriers[0] && <p>Seu login não está ligado a um entregador. Peça ao gerente em Entregas → Entregadores.</p>}
     {unavailable && <Notice severity="warning">Este navegador não guarda registros. Sem conexão, não será possível registrar entregas.</Notice>}
     <Steps steps={steps} send={send} />
     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-4">

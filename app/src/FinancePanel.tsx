@@ -81,7 +81,7 @@ function Results({ report }: { report: FinanceReport }) {
       {incomplete && <Notice severity="warning">Custos incompletos. O resultado pode estar acima do real.
         {all.withoutStock > 0 && <div>Pedidos sem consumo no estoque (soma diária) · {all.withoutStock}</div>}
         {all.uncosted > 0 && <div>Movimentos com custo zero · {all.uncosted}</div>}
-        {all.unrated > 0 && <div>Entregas sem valor de motoboy · {all.unrated}</div>}
+        {all.unrated > 0 && <div>Entregas sem valor de entregador · {all.unrated}</div>}
       </Notice>}
       <div className="grid gap-4 min-[761px]:grid-cols-2">
         <section className={managementPanel}>
@@ -106,7 +106,7 @@ function Results({ report }: { report: FinanceReport }) {
           {margin && <small>Margem parcial · {margin}</small>}
           <Amount label="Consumo menos retornos" value={all.ingredients} />
           <Amount label="Desperdício e perdas" value={all.waste} />
-          <Amount label="Motoboys" value={all.couriers} />
+          <Amount label="Entregadores" value={all.couriers} />
           <Amount label="Total de custos registrados" value={costs(all)} />
           {after !== null && (all.fees !== 0 || all.unknownFees > 0) && <>
             <Amount label="Taxas de pagamento" value={all.fees!} />
@@ -118,8 +118,8 @@ function Results({ report }: { report: FinanceReport }) {
         </section>
       </div>
       {report.payments && <Breakdown report={report.payments} />}
-      {couriers.length > 0 && <section className={managementPanel + " mt-4"} aria-label="Pagamento por motoboy">
-        <Typography variant="h2">Pagamento por motoboy</Typography>
+      {couriers.length > 0 && <section className={managementPanel + " mt-4"} aria-label="Pagamento por entregador">
+        <Typography variant="h2">Pagamento por entregador</Typography>
         {couriers.map(c => <div key={c.id} className={managementRow}>
           <span className="[overflow-wrap:anywhere]">{c.name} · {c.deliveries} {c.deliveries === 1 ? "entrega" : "entregas"}
             {c.unrated > 0 && <small className="block text-danger">{c.unrated} sem valor por entrega</small>}</span>

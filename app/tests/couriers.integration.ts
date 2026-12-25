@@ -31,11 +31,13 @@ test("couriers can be renamed and archived only without open work", { skip: !iso
     await manageCourier({ action: "add", name: "Ana Fictícia" }, audit)
     await manageCourier({ action: "add", name: "Beto Fictício" }, audit)
     const ana = await db.courier.findUniqueOrThrow({ where: { name: "Ana Fictícia" } })
+    // The word on the screens changed; the ID that entries point to did not.
+    assert.equal((await db.financeCategory.findUniqueOrThrow({ where: { id: "motoboys" } })).name, "Entregadores · diárias e extras")
     await assert.rejects(manageCourier({ action: "add", name: "Beto  Fictício" }, audit), /Já existe/)
     await assert.rejects(manageCourier({ action: "rename", courierId: ana.id, name: "Beto Fictício" }, audit), /Já existe/)
     await manageCourier({ action: "rename", courierId: ana.id, name: "Ana  Renomeada" }, audit)
     assert.equal((await db.courier.findUniqueOrThrow({ where: { id: ana.id } })).name, "Ana Renomeada")
-    assert.equal((await db.managementEvent.findFirstOrThrow({ where: { action: "Motoboy renomeado" } })).detail, "Ana Fictícia → Ana Renomeada")
+    assert.equal((await db.managementEvent.findFirstOrThrow({ where: { action: "Entregador renomeado" } })).detail, "Ana Fictícia → Ana Renomeada")
 
     // Delivered but unsettled work keeps the courier on the roster.
     const order = await packedDelivery()
@@ -54,7 +56,7 @@ test("couriers can be renamed and archived only without open work", { skip: !iso
     row = await db.courier.findUniqueOrThrow({ where: { id: ana.id } })
     assert.equal(row.archivedAt, null)
     assert.equal(row.active, false)
-    assert.equal(await db.managementEvent.count({ where: { action: { in: ["Motoboy arquivado", "Motoboy restaurado"] } } }), 2)
+    assert.equal(await db.managementEvent.count({ where: { action: { in: ["Entregador arquivado", "Entregador restaurado"] } } }), 2)
   } finally { await db.$disconnect() }
 })
 
@@ -180,7 +182,7 @@ test("a courier's own screen acts only on their deliveries and sees no other cus
     for (const action of ["depart", "undo"]) await assert.rejects(dispatch({ orderId: mine.id, version: await version(mine.id), action }, audit, audit.actor), /não permitida/)
     await step(mine.id, "depart")
     await step(other.id, "depart")
-    await assert.rejects(dispatch({ orderId: other.id, version: await version(other.id), action: "deliver", tendered: "999" }, audit, audit.actor), /outro motoboy/)
+    await assert.rejects(dispatch({ orderId: other.id, version: await version(other.id), action: "deliver", tendered: "999" }, audit, audit.actor), /outro entregador/)
     await dispatch({ orderId: mine.id, version: await version(mine.id), action: "fail", reason: "Portão fechado" }, audit, audit.actor)
     assert.equal((await db.delivery.findUniqueOrThrow({ where: { orderId: mine.id } })).state, "failed")
     const view = courierView((await listOrders(false)).find(o => o.id === mine.id)!)
@@ -193,14 +195,14 @@ test("a courier account and its place on the roster are created together", { ski
     await setup()
     const { manage, managerData, roleByName } = await import("../server/manager.ts")
     const { freeCourierLogins } = await import("../server/delivery.ts")
-    await manage({ action: "createRole", name: "Motoboy", permissions: ["delivery.own"] }, "terminal")
-    const roleId = await roleByName("Motoboy"), cook = await roleByName("Cozinha")
+    await manage({ action: "createRole", name: "Entregador", permissions: ["delivery.own"] }, "terminal")
+    const roleId = await roleByName("Entregador"), cook = await roleByName("Cozinha")
     const add = (login: string, courier?: unknown, role = roleId) => manage({ action: "add", login, roleId: role, courier }, "terminal")
     const linked = async (login: string) => (await db.courier.findUnique({ where: { login } }))?.name
 
     await add("hugo", { name: "  Hugo   Fictício " })
     assert.equal(await linked("hugo"), "Hugo Fictício")
-    assert.equal(await db.managementEvent.count({ where: { action: "Motoboy cadastrado", target: "Hugo Fictício", detail: "hugo" } }), 1)
+    assert.equal(await db.managementEvent.count({ where: { action: "Entregador cadastrado", target: "Hugo Fictício", detail: "hugo" } }), 1)
 
     // Someone already on the roster keeps the same record.
     await manageCourier({ action: "add", name: "Iara Fictícia" }, audit)
@@ -217,7 +219,7 @@ test("a courier account and its place on the roster are created together", { ski
 
     await assert.rejects(add("joana", { id: iara.id }), /indisponível/)
     await assert.rejects(add("joana", { name: "Hugo Fictício" }), /outro login/)
-    await assert.rejects(add("joana", { name: " " }), /nome do motoboy/)
+    await assert.rejects(add("joana", { name: " " }), /nome do entregador/)
     await assert.rejects(add("joana", { name: "Joana Fictícia" }, cook), /não usa a tela/)
     await manageCourier({ action: "add", name: "Kátia Fictícia" }, audit)
     const katia = await db.courier.findUniqueOrThrow({ where: { name: "Kátia Fictícia" } })
@@ -233,7 +235,7 @@ test("a courier account and its place on the roster are created together", { ski
     await manage({ action: "role", login: "joana", roleId, courier: { name: "Joana Fictícia" } }, "terminal")
     assert.equal(await linked("joana"), "Joana Fictícia")
 
-    // The CLI and older screens send no courier. Motoboys then offers the login.
+    // The CLI and older screens send no courier. Entregadores then offers the login.
     await add("lia")
     await add("davi", undefined, cook)
     assert.deepEqual(await freeCourierLogins(), ["lia"])

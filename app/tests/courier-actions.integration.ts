@@ -19,8 +19,8 @@ test("a courier's step is applied once, whatever the network does", { skip: !iso
   try {
     await setup()
     const app = createApp({ demo: true, tls: false, checkDatabase: async () => ({}) })
-    await manage({ action: "createRole", name: "Motoboy", permissions: ["delivery.own"] }, "terminal")
-    const roleId = await roleByName("Motoboy")
+    await manage({ action: "createRole", name: "Entregador", permissions: ["delivery.own"] }, "terminal")
+    const roleId = await roleByName("Entregador")
     async function enter(login: string, secret: string, bearer?: string) {
       const response = await app.request("/api/session", { method: "POST", headers: bearer ? { authorization: bearer } : {}, body: JSON.stringify({ login, secret }) })
       assert.equal(response.status, 200)

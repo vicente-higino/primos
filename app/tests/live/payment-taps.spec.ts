@@ -71,7 +71,7 @@ test("everyday payments stay a few taps away", async ({ page, hasTouch }, info) 
     expect((await page.request.patch(`/api/orders/${job.id}/stations/${station}`, { headers, data: { status, revision: 0 } })).ok()).toBe(true)
   for (const [version, action] of ["assign", "depart", "deliver"].entries()) await api("delivery", { action, orderId: job.id, version, courierId })
   await caixa()
-  await measure("Acerto do motoboy", 2, async () => { await tap(page.getByRole("group", { name: "Acertos pendentes" }).getByRole("button", { name: new RegExp(name) })); await tap(button(dialog, /^Confirmar acerto/)); await recorded("#" + job.number) })
+  await measure("Acerto do entregador", 2, async () => { await tap(page.getByRole("group", { name: "Acertos pendentes" }).getByRole("button", { name: new RegExp(name) })); await tap(button(dialog, /^Confirmar acerto/)); await recorded("#" + job.number) })
   await measure("Fechar caixa (sem confirmar)", 2, async () => {
     await tap(button(page, "Fechar caixa"))
     await page.getByLabel("Dinheiro contado (R$)").fill("100")

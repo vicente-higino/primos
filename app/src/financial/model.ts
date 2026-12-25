@@ -32,7 +32,7 @@ export type AccountsView = { today: string; accounts: Account[]; funds: number; 
 
 export const movementKinds = { opening: "Saldo inicial", payment: "Recebimento de cliente", refund: "Devolução a cliente", settlement: "Repasse de operadora", settleAdjust: "Ajuste de repasse",
   cash: "Sangria ou suprimento", closing: "Diferença de fechamento", float: "Diferença na abertura", transfer: "Transferência", adjustment: "Ajuste de saldo", bill: "Conta paga ou recebida",
-  supplier: "Devolução de fornecedor", loan: "Empréstimo", owner: "Sócios", courier: "Pagamento a motoboy" } as const
+  supplier: "Devolução de fornecedor", loan: "Empréstimo", owner: "Sócios", courier: "Pagamento a entregador" } as const
 export type MovementKind = keyof typeof movementKinds
 export type Movement = { ref: string; on: string; at: string; kind: MovementKind; amount: number; description: string; accountId: string; account: string
   reconciled: boolean; entryId: number | null; reversed: boolean; reversal: boolean; billId: number | null; actor: string }

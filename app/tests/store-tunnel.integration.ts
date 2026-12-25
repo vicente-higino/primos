@@ -95,7 +95,7 @@ test("the store reaches the internet by a tunnel of its own", { skip: !isolated,
       const save = (values: object) => s.app.request("/api/settings", { method: "POST", headers: s.boss, body: JSON.stringify({ values }) }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } })
       for (const values of [{ STORE_DOMAIN: riders }, { COURIER_DOMAIN: shop }, { NETWORK_DOMAIN: shop }]) { const reply = await save(values); assert.equal(reply.status, 400, JSON.stringify(values)); assert.match((await reply.json()).error, /já é usado por outro endereço/) }
       // Even written past the screen's own check, neither takes the other's name.
-      await put({ STORE_DOMAIN: riders }); assert.match((await settle(shopTunnel)).problem, /endereço dos motoboys/)
+      await put({ STORE_DOMAIN: riders }); assert.match((await settle(shopTunnel)).problem, /endereço dos entregadores/)
       assert.equal(world.records.find(r => r.name === riders)?.content, file("tunnel.json").id + ".cfargotunnel.com");
       await put({ STORE_DOMAIN: shop }); assert.equal((await settle(shopTunnel)).phase, "ready"); assert.equal((await settle(riderTunnel)).phase, "ready")
     })

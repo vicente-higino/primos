@@ -173,24 +173,24 @@ export async function manage(body: Record<string, unknown>, operator: Operator |
     async function linkCourier(login: string, role: { permissions: string[]; system: boolean }) {
       const choice = body.courier
       if (choice === undefined) return
-      if (!isCourierRole(resolvePermissions(role.permissions, role.system))) throw new ManagementError("Esta função não usa a tela do motoboy. Atualize a tela.")
-      if (await tx.courier.findUnique({ where: { login } })) throw new ManagementError("Esta conta já está ligada a um motoboy.")
+      if (!isCourierRole(resolvePermissions(role.permissions, role.system))) throw new ManagementError("Esta função não usa a tela do entregador. Atualize a tela.")
+      if (await tx.courier.findUnique({ where: { login } })) throw new ManagementError("Esta conta já está ligada a um entregador.")
       const { id, name: input } = (choice ?? {}) as Record<string, unknown>
       if (typeof id === "number") {
         // The condition also settles a race with another screen linking or archiving the same courier.
         const { count } = await tx.courier.updateMany({ where: { id, login: null, archivedAt: null }, data: { login } })
-        if (!count) throw new ManagementError("Motoboy indisponível. Atualize a tela.")
+        if (!count) throw new ManagementError("Entregador indisponível. Atualize a tela.")
         const { name } = await tx.courier.findUniqueOrThrow({ where: { id } })
-        await log("Login do motoboy", name, login)
+        await log("Login do entregador", name, login)
         return
       }
       const name = typeof input === "string" ? input.trim().replace(/\s+/g, " ") : ""
-      if (!name || name.length > 60) throw new ManagementError("Informe o nome do motoboy, com até 60 caracteres.")
+      if (!name || name.length > 60) throw new ManagementError("Informe o nome do entregador, com até 60 caracteres.")
       const same = await tx.courier.findFirst({ where: { name: { equals: name, mode: "insensitive" } } })
-      if (same) throw new ManagementError(same.archivedAt ? "Este motoboy está arquivado. Restaure em Entregas → Motoboys."
-        : same.login ? "Já existe um motoboy com este nome e outro login." : "Este motoboy já está cadastrado. Escolha o nome na lista.")
+      if (same) throw new ManagementError(same.archivedAt ? "Este entregador está arquivado. Restaure em Entregas → Entregadores."
+        : same.login ? "Já existe um entregador com este nome e outro login." : "Este entregador já está cadastrado. Escolha o nome na lista.")
       await tx.courier.create({ data: { name, login } })
-      await log("Motoboy cadastrado", name, login)
+      await log("Entregador cadastrado", name, login)
     }
 
     if (roleActions.has(action)) {

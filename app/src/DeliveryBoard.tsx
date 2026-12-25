@@ -95,7 +95,7 @@ function LoginForm({ courier, online, busy, save, close }: { courier: Courier; o
     {names.length > 0 && <ChoiceGroup label="Login no celular" value={login} change={setLogin} disabled={busy} maxButtons={6}
       options={[...names.map(name => [name, name] as const), ...current ? [["-", "Sem login"] as const] : []]} />}
     {!free && !failed && <Loading row>Carregando contas…</Loading>}
-    {free && !names.length && <p role="status">Nenhuma conta de motoboy livre. Crie em Gestão → Equipe.</p>}
+    {free && !names.length && <p role="status">Nenhuma conta de entregador livre. Crie em Gestão → Equipe.</p>}
     {failed && <p role="alert" className="text-danger">Não foi possível carregar as contas.</p>}
     <div className="flex flex-wrap justify-end gap-2">
       <Button type="button" onClick={close}>Cancelar</Button>
@@ -175,18 +175,18 @@ function Roster({ couriers, online, access, jobs, receive, here }: Pick<Props, "
   const [name, setName] = useState("")
   const { busy, error, save } = useDispatch()
   return <section className="max-w-[960px]">
-    <Typography variant="h2">Motoboys</Typography>
+    <Typography variant="h2">Entregadores</Typography>
     {manage && <form className="my-4 flex flex-wrap items-end gap-2" onSubmit={async e => {
       e.preventDefault()
       if (await save({ action: "add", name })) { setName(""); setQuery("") }
     }}>
-      <Field className="min-w-0 flex-1 max-[560px]:basis-full" label="Nome do motoboy" value={name} onChange={e => setName(e.target.value)} required input={{ maxLength: 60 }} />
-      <Button type="submit" variant="contained" color="primary" className="max-[560px]:w-full" disabled={!online || busy || !name.trim()}>Cadastrar motoboy</Button>
+      <Field className="min-w-0 flex-1 max-[560px]:basis-full" label="Nome do entregador" value={name} onChange={e => setName(e.target.value)} required input={{ maxLength: 60 }} />
+      <Button type="submit" variant="contained" color="primary" className="max-[560px]:w-full" disabled={!online || busy || !name.trim()}>Cadastrar entregador</Button>
     </form>}
     {error && <Notice severity="error">{error}</Notice>}
-    {!current.length && <p>Nenhum motoboy cadastrado.</p>}
-    {(current.length > 4 || query) && <SearchField className={searchClass} label="Buscar motoboy" value={query} update={setQuery} />}
-    {query && !visible.length && <p role="status">Nenhum motoboy encontrado.</p>}
+    {!current.length && <p>Nenhum entregador cadastrado.</p>}
+    {(current.length > 4 || query) && <SearchField className={searchClass} label="Buscar entregador" value={query} update={setQuery} />}
+    {query && !visible.length && <p role="status">Nenhum entregador encontrado.</p>}
     {visible.map(courier => <CourierRow key={courier.id + courier.name} courier={courier} jobs={jobs} manage={manage} online={online} receive={receive} here={here} />)}
     {archived.length > 0 && <details className="mt-6"><summary className={summaryClass}>Arquivados · {archived.length}</summary>
       {archived.map(courier => <div key={courier.id} className={`${row} grid-cols-[minmax(0,1fr)_auto] items-center`}>
@@ -322,11 +322,11 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
           e.preventDefault()
           void run({ ...base, action: "assign", courierId: Number(selected) }, `#${order.number} atribuído a ${name(Number(selected))}`)
         }}>
-          <ChoiceGroup className={`flex-[1_1_280px] ${hiddenLabel}`} label="Escolher motoboy" value={selected} change={setSelected} maxButtons={6} disabled={off}
-            placeholder="Escolher motoboy" options={available.map(c => [String(c.id), c.name, { detail: loads(c.id) }] as const)} />
+          <ChoiceGroup className={`flex-[1_1_280px] ${hiddenLabel}`} label="Escolher entregador" value={selected} change={setSelected} maxButtons={6} disabled={off}
+            placeholder="Escolher entregador" options={available.map(c => [String(c.id), c.name, { detail: loads(c.id) }] as const)} />
           <Button type="submit" disabled={off || !available.some(c => c.id === Number(selected))}>{job.state === "assigned" ? "Reatribuir" : "Atribuir"}</Button>
         </form>}
-        {!choice && assignable && step === "kitchen" && job.state !== "assigned" && <Button disabled={off} onClick={() => setChoosing(true)}>Escolher motoboy</Button>}
+        {!choice && assignable && step === "kitchen" && job.state !== "assigned" && <Button disabled={off} onClick={() => setChoosing(true)}>Escolher entregador</Button>}
         {!choice && dispatcher && step === "leave" && <>
           {cash && <Field className="w-[118px] flex-none [&>label]:text-[.875rem] [&>label]:font-normal" label="Troco levado (R$)" value={float} disabled={off} onChange={e => setFloat(e.target.value)}
             input={{ inputMode: "decimal", maxLength: 15 }} error={floatInvalid} hint={floatInvalid && "Confira o valor."} />}
@@ -352,7 +352,7 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
           reasons={mode === "fail" ? failReasons : returnReasons} value={reason} change={setReason} />
         : cash ? <Field className="w-full" label="Dinheiro recebido (R$)" required value={amount} input={{ inputMode: "decimal" }}
           onChange={e => setAmount(e.target.value)} error={change < 0 || unusual} hint={change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."} />
-        : <p className="w-full">{prepaid ? "Confirmar entrega e finalizar pedido?" : "Confira o pagamento em " + methodName(job.collection) + " com o motoboy."}</p>}
+        : <p className="w-full">{prepaid ? "Confirmar entrega e finalizar pedido?" : "Confira o pagamento em " + methodName(job.collection) + " com o entregador."}</p>}
       {mode === "deliver" && cash && unusual && <label className="flex min-h-12 w-full cursor-pointer items-center gap-1 font-semibold text-danger">
         <Checkbox color="error" checked={checked === amount} onChange={e => setChecked(e.target.checked ? amount : "")} />
         Troco alto. Confirmo {money((cents(amount) ?? 0) / 100)} recebidos em dinheiro.
@@ -425,7 +425,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
   const open = (next: DeliveryTab) => { setTab(next); setMessage(""); setGone([]); setLateOnly(false) }
   const shown = couriers.filter(c => (c.active && !c.archived) || active.some(o => o.delivery.courierId === c.id) || String(c.id) === filter)
   const pinned = active.filter(o => o.delivery.state !== "delivered" && typeof o.delivery.latitude === "number" && typeof o.delivery.longitude === "number")
-  const listed = tab !== "Motoboys" && tab !== "Áreas" && tab !== "Mapa"
+  const listed = tab !== "Entregadores" && tab !== "Áreas" && tab !== "Mapa"
   const show = (order: Job) => <DeliveryRow key={floatKey(order)} order={order} couriers={couriers} clock={clock} online={online} receive={receive} here={here} correct={correct} access={access}
     loads={loads} float={float(order)} setFloat={value => setFloats(all => ({ ...all, [floatKey(order)]: value }))} done={done}
     picked={picked.includes(order.id)} toggle={selectable(order) ? () => setPicked(list => list.includes(order.id) ? list.filter(id => id !== order.id) : [...list, order.id]) : undefined} />
@@ -437,10 +437,10 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
     </PageHeading>
     <div className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <FilterGroup label="Listas">
-        {([...["Em aberto", "Para acerto", "Concluídas", "Motoboys", "Mapa"] as const, ...areas ? ["Áreas"] as const : []]).map(label =>
+        {([...["Em aberto", "Para acerto", "Concluídas", "Entregadores", "Mapa"] as const, ...areas ? ["Áreas"] as const : []]).map(label =>
           <FilterButton key={label} pressed={tab === label} count={counts[label]} onClick={() => open(label)}>{label}</FilterButton>)}
       </FilterGroup>
-      {listed && shown.length > 0 && <ChoiceGroup className={`min-w-48 max-[660px]:w-full min-[661px]:[&_button]:flex-none! ${hiddenLabel}`} label="Motoboy" value={filter} change={setFilter} maxButtons={6}
+      {listed && shown.length > 0 && <ChoiceGroup className={`min-w-48 max-[660px]:w-full min-[661px]:[&_button]:flex-none! ${hiddenLabel}`} label="Entregador" value={filter} change={setFilter} maxButtons={6}
         options={[["", "Todos"], ...shown.map(c => [String(c.id), c.name] as const)]} />}
     </div>
     {listed && <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1">
@@ -455,12 +455,12 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
         pick: () => { setSearch("#" + o.number); setFilter(""); open("Em aberto") },
       }))} />
       <b>{pinned.length} no mapa{active.length > pinned.length && " · " + (active.length - pinned.length) + " sem ponto"}</b>
-    </section> : tab === "Áreas" && areas ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Motoboys" ? <Roster couriers={couriers} online={online} access={access} jobs={jobs} receive={receive} here={here} /> : <>
+    </section> : tab === "Áreas" && areas ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Entregadores" ? <Roster couriers={couriers} online={online} access={access} jobs={jobs} receive={receive} here={here} /> : <>
       {(filter || search || onlyLate) && <div className="mb-1 flex items-center justify-between gap-3">
         <span>{visible.length} {visible.length === 1 ? "entrega" : "entregas"}</span>
         <Button onClick={() => { setSearch(""); setFilter(""); setLateOnly(false) }}>Limpar filtros</Button>
       </div>}
-      {tab === "Em aberto" && !couriers.some(c => c.active) && <Notice severity="warning">Nenhum motoboy disponível. Confira a aba Motoboys.</Notice>}
+      {tab === "Em aberto" && !couriers.some(c => c.active) && <Notice severity="warning">Nenhum entregador disponível. Confira a aba Entregadores.</Notice>}
       {batch.error && <Notice severity="error">{batch.error}</Notice>}
       {tab === "Concluídas" ? visible.length > 0 && <div className={list}>{visible.map(show)}</div>
         : stages.map(([step, title]) => {
@@ -486,7 +486,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
           (chosen.length === 1 ? `#${chosen[0].number} atribuído a ` : chosen.length + " pedidos atribuídos a ") + courierName(Number(target)))
       }}>
         <b>{chosen.length} {chosen.length === 1 ? "pedido selecionado" : "pedidos selecionados"}</b>
-        <ChoiceGroup label="Atribuir a" value={target} change={setTarget} maxButtons={6} placeholder="Escolher motoboy"
+        <ChoiceGroup label="Atribuir a" value={target} change={setTarget} maxButtons={6} placeholder="Escolher entregador"
           options={couriers.filter(c => c.active && !c.archived).map(c => [String(c.id), c.name, { detail: loads(c.id) }] as const)} />
         <div className="flex flex-wrap gap-2">
           <Button type="button" onClick={() => setPicked([])}>Limpar seleção</Button>

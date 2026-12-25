@@ -258,7 +258,7 @@ export async function recordCash(body: CashRequest, staff: Employee, deviceId: s
       for (const { orderId, revision } of orders) {
         const job = await tx.delivery.findUnique({ where: { orderId }, include: { order: { select: { total: true, payments: activeReceipts } } } })
         if (!job || job.collection === "prepaid" || job.courierId !== courierId)
-          throw new CashError("A lista de acerto mudou. Confira as entregas do motoboy.")
+          throw new CashError("A lista de acerto mudou. Confira as entregas do entregador.")
         // What is left after parts already settled one by one. Its change was already given at the door.
         const due = job.order.total.minus(receiptSummary(job.order.payments).collected)
         const tendered = job.order.payments.length ? due : job.tendered
@@ -314,14 +314,14 @@ async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employe
     const collection = job && job.collection !== "prepaid"
     // The plan and what happened may differ. Then the request must say so, naming the plan it replaces.
     if (collection && (job.state !== "delivered" || body.courierId !== job.courierId || (body.method !== job.collection && body.planned !== job.collection)))
-      throw new CashError("Confirme a entrega e o recebimento do motoboy antes do acerto.")
+      throw new CashError("Confirme a entrega e o recebimento do entregador antes do acerto.")
     const asPlanned = !!collection && body.method === job.collection
     const chosen = await chooseMethod(tx, body, { login: staff.login, planned: asPlanned, sale: { source: order.source, orderType: order.orderType as RestaurantOrder["orderType"] } })
     // A price that holds for one method needs that method. At the door the money already changed hands, so the case only goes to review.
     const other = await totalWith(tx, orderId, body.method)
     if (other !== null && !collection) throw new CashError(`O desconto deste pedido não vale para ${chosen.row.name}. Em ${chosen.row.name} o total é ${money(other / 100)}. Ajuste em Benefícios antes de receber.`)
     const tendered = body.method === "cash" ? tenderedAmount(body.tendered) : amount
-    if (asPlanned && job.tendered && !order.payments.length && amount.equals(due) && !tendered.equals(job.tendered)) throw new CashError("Valor diferente do registrado pelo motoboy.")
+    if (asPlanned && job.tendered && !order.payments.length && amount.equals(due) && !tendered.equals(job.tendered)) throw new CashError("Valor diferente do registrado pelo entregador.")
     if (tendered.lt(amount)) throw new CashError("Valor recebido menor que o saldo.")
     const payment = await recordPayment(tx, { orderId, customer: order.customerId }, chosen, { shiftId: id, amount, tendered, deviceId, actor: staff.login })
     if (other !== null) await flagMethod(tx, orderId, body.method)

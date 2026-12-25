@@ -87,11 +87,11 @@ export default function Operations({ staff, orders, open, refresh, section }: Pr
       {access["orders.view"] && <div>
         <div className={managementRow}>
           <div><b>Entregas prontas · {waiting.length + assigned.length}</b>
-            <small>{assigned.length} com motoboy</small>
+            <small>{assigned.length} com entregador</small>
           </div>
           <Button onClick={() => open("delivery")}>Ver entregas</Button>
         </div>
-        <b className={waiting.length ? "text-warning" : ""}>Sem motoboy · {waiting.length}</b>
+        <b className={waiting.length ? "text-warning" : ""}>Sem entregador · {waiting.length}</b>
         {waiting.length > 0 && <small>{waiting.slice(0, 5).map(order => "#" + order.number).join(", ")}{waiting.length > 5 && "…"}</small>}
       </div>}
     </div>}

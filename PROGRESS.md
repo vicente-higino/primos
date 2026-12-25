@@ -14,6 +14,15 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Entregador instead of motoboy, not released
+
+Built 2026-12-25 (owner request). Screens, messages, guides, exports and printed slips say **entregador**. Searching "motoboy" still finds the same places.
+
+- Migration `202612250020_entregador` renames one expense category, only while it has its original name.
+- Not changed: roles the restaurant named "Motoboy", past entries and audit events, and the internal IDs `motoboys` and `motoboys-entrega`.
+
+Checked with fictional data: the affected suites (`npm test -- changed --low`) and the browser screens at desktop and phone sizes. **Not checked:** the migration on the restaurant's own database.
+
 ## Undo a departure, in 0.9.12
 
 Built 2026-12-25 (owner request). **Desfazer** beside the message after **Registrar saída** or **Registrar saída de todos**, and **Mais → Desfazer saída** while an order is on the road, put it back in **Prontos para sair** with the same courier. No migration.
@@ -41,7 +50,7 @@ Checked 2026-12-25 with the suites `changed` picks for it (102 of 167), run with
 
 ## Compact Entregas list, in 0.9.12
 
-Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows the open deliveries in groups by what comes next, from **Sem motoboy** to **Para acerto**, with the minutes left first. No server change.
+Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows the open deliveries in groups by what comes next, from **Sem entregador** to **Para acerto**, with the minutes left first. No server change.
 
 - One order takes about a third of the height it did on a computer. **Mais** has the phone, **Editar pedido**, **Imprimir entrega**, **Reatribuir**, the history and **Cancelar pedido**.
 - **fora do prazo** at the top lists only the late orders. Orders turn amber from 5 minutes.

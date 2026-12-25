@@ -79,7 +79,7 @@ test("managers work from the internet behind three locks", { skip: !isolated, ti
   try {
     const session = await (await app.request("/api/session", { method: "POST", body: JSON.stringify({ login: "gerente", secret: managerSecret }) })).json()
     desk = { authorization: "Bearer " + session.deviceToken, "x-staff-session": session.token }
-    const roles = { chefe: ["orders.view", "menu.edit", "settings.manage", "remote.access"], balcao: ["orders.view", "menu.edit"], motoboy: ["delivery.own"] }
+    const roles = { chefe: ["orders.view", "menu.edit", "settings.manage", "remote.access"], balcao: ["orders.view", "menu.edit"], entregador: ["delivery.own"] }
     const secrets: Record<string, string> = {}, ids: Record<string, number> = {}
     for (const [name, permissions] of Object.entries(roles)) {
       ids[name] = (await db.role.create({ data: { name, nameKey: name, permissions } })).id
@@ -119,7 +119,7 @@ test("managers work from the internet behind three locks", { skip: !isolated, ti
     })
     await t.test("only roles allowed outside may ask, and all others look like a wrong password", async () => {
       const wrong = await enter("ninguem", "errada")
-      for (const [login, secret] of [["balcao", secrets.balcao], ["motoboy", secrets.motoboy], ["chefe", "errada"]]) {
+      for (const [login, secret] of [["balcao", secrets.balcao], ["entregador", secrets.entregador], ["chefe", "errada"]]) {
         const answer = await enter(login, secret, { "cf-connecting-ip": "203.0.113." + login.length })
         assert.deepEqual([answer.status, answer.body], [403, wrong.body], login)
       }

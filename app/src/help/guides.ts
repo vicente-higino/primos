@@ -130,10 +130,10 @@ const list = [
     "Para mais de uma forma, toque em **Dividir pagamento** e registre uma parte de cada vez.",
     "Toque em registrar.",
   ], wrong: "Se aparecer que o pagamento não foi confirmado, não cobre de novo. Toque em **Verificar agora**." },
-  { id: "settle", title: "Acertar com o motoboy", at: ["cash", "delivery/Para acerto", "delivery/Motoboys"], any: ["cash.operate", "cash.allShifts"], words: "entregador prestação contas dinheiro troco", steps: [
-    "No Caixa, toque no motoboy em **Acertos pendentes**. Em Entregas, use **Para acerto**.",
+  { id: "settle", title: "Acertar com o entregador", at: ["cash", "delivery/Para acerto", "delivery/Entregadores"], any: ["cash.operate", "cash.allShifts"], words: "motoboy entregador prestação contas dinheiro troco", steps: [
+    "No Caixa, toque no entregador em **Acertos pendentes**. Em Entregas, use **Para acerto**.",
     "Confira as entregas da lista.",
-    "Conte o dinheiro com o motoboy, com o troco que ele levou.",
+    "Conte o dinheiro com o entregador, com o troco que ele levou.",
     "Confira também os comprovantes de Pix e cartão.",
     "Toque em **Acertar todas**. Para acertar uma só, toque nela e depois em **Confirmar acerto**.",
   ], wrong: "Se o cliente pagou de outro jeito, mude a forma antes de confirmar." },
@@ -159,12 +159,12 @@ const list = [
   ], wrong: "O fechamento não pode ser desfeito. Errou ao digitar? Toque em **Corrigir valor** antes de confirmar. Se entrar um recebimento durante a contagem, confira o valor de novo. Pedidos a receber ficam para o próximo turno." },
 
   // Entregas
-  { id: "dispatch", title: "Mandar um pedido com o motoboy", at: ["delivery"], any: ["delivery.dispatch"], words: "saída despachar atribuir entregador", steps: [
-    "Em **Sem motoboy**, toque no motoboy e em **Atribuir**. Para vários pedidos, marque a caixa de cada um.",
-    "Se o pedido ainda está em **Na cozinha**, toque em **Escolher motoboy** ou espere ficar pronto.",
+  { id: "dispatch", title: "Mandar um pedido com o entregador", at: ["delivery"], any: ["delivery.dispatch"], words: "saída despachar atribuir motoboy entregador", steps: [
+    "Em **Sem entregador**, toque no entregador e em **Atribuir**. Para vários pedidos, marque a caixa de cada um.",
+    "Se o pedido ainda está em **Na cozinha**, toque em **Escolher entregador** ou espere ficar pronto.",
     "Em **Prontos para sair**, confira o **Troco levado (R$)** dos pedidos em dinheiro.",
-    "Toque em **Registrar saída**. Com dois ou mais do mesmo motoboy, use **Registrar saída de todos**.",
-  ], wrong: "Para trocar o motoboy antes da saída, toque em **Mais** e em **Reatribuir**. Em **Aguardam pagamento**, receba o pedido no caixa antes da saída." },
+    "Toque em **Registrar saída**. Com dois ou mais do mesmo entregador, use **Registrar saída de todos**.",
+  ], wrong: "Para trocar o entregador antes da saída, toque em **Mais** e em **Reatribuir**. Em **Aguardam pagamento**, receba o pedido no caixa antes da saída." },
   { id: "delivery-late", title: "Ver as entregas atrasadas", at: ["delivery"], any: ["delivery.dispatch"], words: "atraso prazo tempo telefone cliente ligar", steps: [
     "Cada pedido mostra quanto falta para o prazo. Faltando 5 minutos ou menos fica amarelo, e atrasado fica vermelho.",
     "Toque em **fora do prazo**, no alto da tela, para ver só os atrasados.",
@@ -172,7 +172,7 @@ const list = [
     "Toque em **Limpar filtros** para voltar à lista toda.",
   ] },
   { id: "delivery-result", title: "Registrar entrega, falha ou retorno", at: ["delivery"], any: ["delivery.dispatch"], words: "voltou cliente ausente entregue", steps: [
-    "Depois da saída, toque em **Registrar entrega** quando o motoboy confirmar.",
+    "Depois da saída, toque em **Registrar entrega** quando o entregador confirmar.",
     "Se não deu certo, toque em **Falhou** e escolha o motivo.",
     "Quando o pedido voltar à loja, toque em **Registrar retorno**.",
     "Um pedido que voltou pode sair de novo ou ser cancelado.",
@@ -180,13 +180,13 @@ const list = [
   { id: "undo-departure", title: "Desfazer uma saída registrada por engano", at: ["delivery"], any: ["delivery.dispatch"], words: "errado voltar cancelar saiu motoboy", steps: [
     "Logo depois de registrar a saída, toque em **Desfazer**, ao lado da mensagem no alto da lista.",
     "Mais tarde, toque em **Mais** no pedido em **Em rota** e depois em **Desfazer saída**.",
-    "O pedido volta para **Prontos para sair**, com o mesmo motoboy.",
+    "O pedido volta para **Prontos para sair**, com o mesmo entregador.",
     "Confira o **Troco levado (R$)** antes de registrar a saída de novo.",
-  ], wrong: "Se o motoboy já saiu com o pedido, não desfaça. Use **Falhou** e depois **Registrar retorno**." },
-  { id: "courier-setup", title: "Cadastrar um motoboy", at: ["delivery/Motoboys", "manager/Equipe"], any: ["delivery.couriers"], words: "entregador novo login celular", steps: [
-    "Se ele vai usar o celular, crie a conta em **Gestão → Equipe**, com uma função de motoboy. O cadastro é feito junto.",
-    "Sem celular, abra **Entregas**, depois **Motoboys**.",
-    "Digite o nome e toque em **Cadastrar motoboy**.",
+  ], wrong: "Se o entregador já saiu com o pedido, não desfaça. Use **Falhou** e depois **Registrar retorno**." },
+  { id: "courier-setup", title: "Cadastrar um entregador", at: ["delivery/Entregadores", "manager/Equipe"], any: ["delivery.couriers"], words: "motoboy entregador novo login celular", steps: [
+    "Se ele vai usar o celular, crie a conta em **Gestão → Equipe**, com uma função de entregador. O cadastro é feito junto.",
+    "Sem celular, abra **Entregas**, depois **Entregadores**.",
+    "Digite o nome e toque em **Cadastrar entregador**.",
     "Use **Marcar indisponível** quando ele não estiver trabalhando.",
   ] },
   { id: "courier-deliver", title: "Fazer uma entrega", at: ["courier"], words: "rota mapa cobrar", steps: [

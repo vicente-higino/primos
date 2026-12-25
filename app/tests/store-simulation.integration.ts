@@ -38,7 +38,7 @@ test("five hundred online orders agree with independent accounts", { skip: !isol
   const coupon = await s.offer("promotion", "Cupom", promotion({ kind: "percent", percent: 1_000, of: everyItem }, { trigger: "code" })); await s.run("createCoupons", { offerId: coupon, code: "NOITE10", count: 1, prefix: "", batch: "", maxUses: 60 })
   await s.offer("promotion", "Entrega grátis", promotion({ kind: "delivery", mode: "free", value: 0 }, { rules: when({ kind: "subtotal", min: 12_000 }, { kind: "type", in: ["Delivery"] }) }))
   await s.offer("points", "Pontos", points())
-  await manageCourier({ action: "add", name: "Motoboy Fictício" }, audit); const courier = await db.courier.findFirstOrThrow(); await manageCourier({ action: "pay", courierId: courier.id, amount: "6,00" }, audit)
+  await manageCourier({ action: "add", name: "Entregador Fictício" }, audit); const courier = await db.courier.findFirstOrThrow(); await manageCourier({ action: "pay", courierId: courier.id, amount: "6,00" }, audit)
   // ---- Customers
   const linked = [] as { who: ReturnType<typeof s.browser>; customerId: number }[]
   for (let i = 0; i < 6; i++) { const customerId = await s.person("Cliente Fiel " + i), { id } = await db.storeAccount.create({ data: { name: "Fiel " + i, customerId } }), who = s.browser(); who.cookie = "primos_loja=" + await accounts.openSession(id, "Test"); linked.push({ who, customerId }) }

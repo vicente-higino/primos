@@ -128,7 +128,7 @@ export function registerAccess(app: Api) {
     // Read on every request, so a changed role or a withdrawn approval applies at once.
     const door = outside(c)
     if (door && !(staff && mayEnter(door, staff.permissions) && c.var.device.outside === "approved" && c.var.device.outsideLogin === staff.login))
-      return c.json({ error: door === "manager" ? "Entre com uma conta liberada para uso fora do restaurante." : "Entre com sua conta de motoboy." }, 428)
+      return c.json({ error: door === "manager" ? "Entre com uma conta liberada para uso fora do restaurante." : "Entre com sua conta de entregador." }, 428)
     const { method, path } = c.req
     if (terminal && !terminalAllows(terminal, method, path)) forbidden()
     // KDS screens may also mark ingredients Esgotado; the route refuses edits without a staff login. A batch needs a cook's PIN.

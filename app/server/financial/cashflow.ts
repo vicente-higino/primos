@@ -50,7 +50,7 @@ export async function commitments(tx: Tx, until: string, filter: FlowFilter): Pr
       before = Math.max(before, until1)
     }
   }
-  for (const debt of await courierDebts(tx)) if (debt.open > 0) items.push({ on: now, due: now, cents: -debt.open, label: "Motoboys · entregas a pagar", kind: "courier", id: null, estimated: false, scheduled: false })
+  for (const debt of await courierDebts(tx)) if (debt.open > 0) items.push({ on: now, due: now, cents: -debt.open, label: "Entregadores · entregas a pagar", kind: "courier", id: null, estimated: false, scheduled: false })
   // Ordered and not delivered. The bill comes with the goods.
   for (const order of await tx.purchaseOrder.findMany({ where: { status: "ordered" }, include: { supplier: { select: { name: true } }, lines: { select: { landed: true, received: true, packs: true, perPack: true, closed: true } } } })) {
     const left = order.lines.reduce((sum, l) => sum + (l.closed || !l.landed ? 0 : Math.round(units(l.landed) * (1 - l.received.div(l.packs.mul(l.perPack)).toNumber()))), 0)
@@ -63,7 +63,7 @@ export async function commitments(tx: Tx, until: string, filter: FlowFilter): Pr
 
 const labels: Record<string, [string, CashClass]> = { payment: ["Recebido de clientes", "operating"], refund: ["Devolvido a clientes", "operating"], settlement: ["Repasses de operadoras", "operating"], settleAdjust: ["Ajustes de repasses", "operating"], cash: ["Sangrias e suprimentos sem destino", "operating"],
   closing: ["Diferenças de caixa", "operating"], float: ["Diferenças na abertura do caixa", "operating"], transfer: ["Transferências com contas fora do consolidado", "operating"], adjustment: ["Ajustes de saldo", "operating"], supplier: ["Devolvido por fornecedores", "operating"],
-  loan: ["Empréstimos recebidos", "financing"], owner: ["Sócios", "financing"], courier: ["Motoboys", "operating"] }
+  loan: ["Empréstimos recebidos", "financing"], owner: ["Sócios", "financing"], courier: ["Entregadores", "operating"] }
 
 /** Confirmed days from the ledger, then commitments from today on. The sales forecast is a separate line and never enters the balance. */
 export async function cashFlow(from: string, to: string, filter: FlowFilter, tx: Tx, sees = true): Promise<CashFlow> {

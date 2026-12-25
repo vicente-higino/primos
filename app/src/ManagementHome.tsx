@@ -46,7 +46,7 @@ function Day({ data, orders, access, open }: { data?: ManagerData; orders: Resta
     <Figure label="Vendas do dia" value={data?.report ? money(data.report.total) : data?.blind ? "Após fechar o caixa" : "…"} tone={data?.report ? "text-ok" : ""} />
     {access["orders.view"] && <>
       <Figure label="Na cozinha" value={kitchen.length + (kitchen.length === 1 ? " pedido" : " pedidos")} note={late ? late + " em atraso" : undefined} />
-      <Figure label="Sem motoboy" value={waiting + (waiting === 1 ? " entrega" : " entregas")} tone={waiting ? "text-warning" : ""} />
+      <Figure label="Sem entregador" value={waiting + (waiting === 1 ? " entrega" : " entregas")} tone={waiting ? "text-warning" : ""} />
     </>}
     <div><Button onClick={open}>Ver o dia</Button></div>
   </section>

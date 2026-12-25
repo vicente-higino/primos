@@ -17,9 +17,9 @@ const post = async (request: APIRequestContext, headers: Headers, path: string, 
 async function desk(request: APIRequestContext, id: string) {
   const { deviceToken, token } = await post(request, {}, "/api/session", { login: session.login, secret: session.secret })
   const headers = { authorization: "Bearer " + deviceToken, "x-staff-session": token }
-  await post(request, headers, "/api/manager", { action: "createRole", name: "Motoboy " + id, permissions: ["delivery.own"] })
+  await post(request, headers, "/api/manager", { action: "createRole", name: "Entregador " + id, permissions: ["delivery.own"] })
   const { roles } = await (await request.get("/api/manager", { headers })).json()
-  const roleId = roles.find((role: { name: string }) => role.name === "Motoboy " + id).id
+  const roleId = roles.find((role: { name: string }) => role.name === "Entregador " + id).id
   const accounts = await Promise.all(["ana", "bia"].map(async name => {
     const login = name + "." + id
     const { secret } = await post(request, headers, "/api/manager", { action: "add", login, roleId, courier: { name: login } })

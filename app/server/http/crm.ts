@@ -321,6 +321,6 @@ export function registerCrm(app: Api) {
     await blind(c, q.to)
     const r = await results(q.from, q.to, q.by, null, operator.access), reais = (v: number | null) => v === null ? null : v / 100
     await db.$transaction(tx => record(tx, operator, "Resultados exportados", `${q.from} a ${q.to}`))
-    return file(c, [["Oferta", "Pedidos", "Clientes", "Novos clientes", "Itens sem desconto", "Descontos", "Desconto na entrega", "Recebido", "Ingredientes", "Taxas", "Motoboys", "Contribuição", "Cashback usado", "Cashback dado", "Pontos usados", "Pontos dados"], ...r.rows.map(x => [x.name, x.orders, x.customers, x.newCustomers, reais(x.grossCents), reais(x.discountCents), reais(x.deliveryCents), reais(x.netCents), reais(x.ingredientsCents), reais(x.feesCents), reais(x.couriersCents), reais(x.contributionCents), reais(x.cashbackUsed), reais(x.cashbackGiven), x.pointsUsed, x.pointsGiven])], q.format)
+    return file(c, [["Oferta", "Pedidos", "Clientes", "Novos clientes", "Itens sem desconto", "Descontos", "Desconto na entrega", "Recebido", "Ingredientes", "Taxas", "Entregadores", "Contribuição", "Cashback usado", "Cashback dado", "Pontos usados", "Pontos dados"], ...r.rows.map(x => [x.name, x.orders, x.customers, x.newCustomers, reais(x.grossCents), reais(x.discountCents), reais(x.deliveryCents), reais(x.netCents), reais(x.ingredientsCents), reais(x.feesCents), reais(x.couriersCents), reais(x.contributionCents), reais(x.cashbackUsed), reais(x.cashbackGiven), x.pointsUsed, x.pointsGiven])], q.format)
   })
 }

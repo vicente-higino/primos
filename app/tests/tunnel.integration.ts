@@ -13,7 +13,7 @@ const host = "entregas.exemplo-primos.com.br", token = "token-ficticio-de-teste-
 async function text(incoming: IncomingMessage) { let body = ""; for await (const chunk of incoming) body += chunk; return body }
 
 test("couriers reach only their own deliveries from the internet", { skip: !isolated, timeout: 90_000 }, async t => {
-  const home = mkdtempSync(join(tmpdir(), "primos-motoboy-"))
+  const home = mkdtempSync(join(tmpdir(), "primos-entregador-"))
   type Dns = { id: string; type: string; name: string; content: string; comment?: string; proxied?: boolean }
   const world = { records: [] as Dns[], tunnels: [] as string[], allowTunnel: false }
   const cloud = createServer(async (incoming, response) => {
@@ -83,8 +83,8 @@ test("couriers reach only their own deliveries from the internet", { skip: !isol
   }
   const stop = startTunnel()
   try {
-    const role = await db.role.create({ data: { name: "Motoboy", nameKey: "motoboy", permissions: ["delivery.own"] } })
-    const wide = await db.role.create({ data: { name: "Motoboy e balcão", nameKey: "motoboy e balcão", permissions: ["delivery.own", "orders.view"] } })
+    const role = await db.role.create({ data: { name: "Entregador", nameKey: "entregador", permissions: ["delivery.own"] } })
+    const wide = await db.role.create({ data: { name: "Entregador e balcão", nameKey: "entregador e balcão", permissions: ["delivery.own", "orders.view"] } })
     const secrets: Record<string, string> = {}
     for (const [login, roleId] of [["joao", role.id], ["rita", role.id], ["bia", wide.id]] as const) secrets[login] = (await manage({ action: "add", login, roleId }, "terminal")).secret!
     const [joao, rita] = await Promise.all(["joao", "rita"].map(login => db.courier.create({ data: { name: login, login } })))

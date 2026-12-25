@@ -233,7 +233,7 @@ test("the store's internet address says where it stands", async ({ page, hasTouc
   const group = page.getByRole("region", { name: "Endereço da loja online" })
   await expect(group.getByText("Conectando à Cloudflare…")).toBeVisible()
   Object.assign(storeTunnel, { phase: "ready", origin: "https://pedidos.exemplo.com.br" })
-  await expect(group.getByText("https://pedidos.exemplo.com.br")).toBeVisible(); await expect(group.getByText(/motoboy/)).toHaveCount(0)
+  await expect(group.getByText("https://pedidos.exemplo.com.br")).toBeVisible(); await expect(group.getByText(/entregador/)).toHaveCount(0)
   await group.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("store-ready.png") })
   Object.assign(storeTunnel, { phase: "failed", origin: null, problem: "O token também precisa da permissão Conta → Cloudflare Tunnel → Editar." })
   await page.reload(); await expect(group.getByRole("alert")).toContainText("Cloudflare Tunnel → Editar")

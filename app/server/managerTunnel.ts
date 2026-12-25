@@ -62,7 +62,7 @@ function closeDoor() {
 const tunnel = createTunnel({ files: "manager-tunnel", label: "Manager tunnel", example: "gestao", failed: "Não foi possível preparar o acesso da gerência.",
   target: async () => {
     const { MANAGER_DOMAIN: host, MANAGER_TEAM: team, MANAGER_AUDIENCE: audience, NETWORK_DOMAIN: screens, COURIER_DOMAIN: couriers, STORE_DOMAIN: store, CLOUDFLARE_TOKEN: token } = await settingValues()
-    const clash = !host ? undefined : host === screens ? "Use um nome diferente do endereço das telas." : host === couriers ? "Use um nome diferente do endereço dos motoboys."
+    const clash = !host ? undefined : host === screens ? "Use um nome diferente do endereço das telas." : host === couriers ? "Use um nome diferente do endereço dos entregadores."
       : host === store ? "Use um nome diferente do endereço da loja." : !team || !audience ? "Informe a equipe e o código AUD do Cloudflare Access. Sem eles o endereço fica fechado." : undefined
     return { host, on: true, token, clash }
   },

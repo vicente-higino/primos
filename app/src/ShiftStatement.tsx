@@ -246,8 +246,8 @@ export function Statement({ drawer, edit, move, follow, historical, blind: count
       <div>#{r.number} · {r.name} · {r.reason}<small className={note}>{r.actor} · {time(r.at)}</small></div><b>− {money(r.amount)}</b>
     </div>)}
     {couriers.length > 0 && <>
-      <h3>Acertos por motoboy</h3>
-      <div role="group" aria-label="Filtrar recebimentos por motoboy" className="grid gap-1.5">
+      <h3>Acertos por entregador</h3>
+      <div role="group" aria-label="Filtrar recebimentos por entregador" className="grid gap-1.5">
         {couriers.map(row => <Button key={row.courier} type="button" aria-pressed={row.courier === courier}
           className="flex min-h-14 items-center justify-between gap-3 text-left [overflow-wrap:anywhere] aria-pressed:border-ok aria-pressed:bg-ok aria-pressed:text-white"
           onClick={() => setCourier(row.courier === courier ? undefined : row.courier)}>

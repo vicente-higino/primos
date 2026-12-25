@@ -2,7 +2,7 @@ import { cepPattern } from "./addresses.ts"
 import { cents, type Method } from "./cash.ts"
 
 export const states = {
-  waiting: "Sem motoboy", assigned: "Atribuído", dispatched: "Em rota",
+  waiting: "Sem entregador", assigned: "Atribuído", dispatched: "Em rota",
   failed: "Tentativa falhou", returned: "Retornou", delivered: "Entregue",
 }
 export type DispatchState = keyof typeof states
@@ -105,7 +105,7 @@ export function byNextStep<T extends Job>(a: T, b: T) {
 
 /** The dispatcher's groups, in the order of byNextStep. */
 export const stages = [
-  ["assign", "Sem motoboy"], ["leave", "Prontos para sair"], ["failed", "Tentativa falhou"], ["payment", "Aguardam pagamento"],
+  ["assign", "Sem entregador"], ["leave", "Prontos para sair"], ["failed", "Tentativa falhou"], ["payment", "Aguardam pagamento"],
   ["kitchen", "Na cozinha"], ["road", "Em rota"], ["settle", "Para acerto"],
 ] as const
 

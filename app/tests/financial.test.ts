@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs"
 import assert from "node:assert/strict"
 import test from "node:test"
 import { addMonths, adjusted, creditDays, documentIssue, equalParts, installmentState, monthEnd, occurrence, type Rule } from "../src/financial/model.ts"
@@ -112,4 +113,14 @@ test("documents are recognized by content", () => {
   for (const [name, data] of [["a.pdf", "MZ\x90"], ["a.csv", "MZ;x"], ["a.txt", "<script>1</script>"], ["a.csv", "a\0b"], ["a.svg", "<svg/>"], ["a.html", "oi"], ["a.txt", "#!/bin/sh"]]) assert.equal(fileType(name, Buffer.from(data)), null, name)
   assert.equal(safeName("..\\..\\etc/nota fiscal\u0000.exe", "application/pdf"), "nota fiscal.pdf")
   assert.equal(safeName("foto.JPEG", "image/jpeg"), "foto.JPEG")
+})
+
+test("every category a screen or the server names is one the database starts with", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8")
+  const seeded = read("../prisma/migrations/202612220050_financial/migration.sql")
+  const files = ["../src/", "../server/"].flatMap(folder => readdirSync(new URL(folder, import.meta.url), { recursive: true, encoding: "utf8" })
+    .filter(name => /\.tsx?$/.test(name)).map(name => folder + name.replaceAll("\\", "/")))
+  const named = files.flatMap(file => [...read(file).matchAll(/categoryId: ?"([^"]+)"/g)].map(([, id]) => id))
+  assert.ok(named.includes("motoboys"))
+  for (const id of named) assert.ok(seeded.includes(`('${id}', `), id)
 })

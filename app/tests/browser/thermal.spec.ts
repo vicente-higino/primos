@@ -47,7 +47,7 @@ test("Entregas prints a courier slip with the address and what to collect", asyn
   await tap(button)
   const modal = page.getByRole("dialog", { name: "Impressão térmica" })
   const slip = modal.frameLocator("iframe").locator("main")
-  for (const text of ["Entrega", "Cliente 16", "(21) 99999-0016", "Rua Fictícia, 16", "Motoboy · Bruno Teste", "Cobrar · Dinheiro", "Dinheiro · R$ 50,00", "SEM VALOR FISCAL"])
+  for (const text of ["Entrega", "Cliente 16", "(21) 99999-0016", "Rua Fictícia, 16", "Entregador · Bruno Teste", "Cobrar · Dinheiro", "Dinheiro · R$ 50,00", "SEM VALOR FISCAL"])
     await expect(slip).toContainText(text)
   for (const width of ["80", "58"]) {
     await tap(modal.getByRole("button", { name: width + " mm" }))

@@ -40,7 +40,7 @@ function closeDoor() {
   door = undefined
 }
 
-const tunnel = createTunnel({ files: "tunnel", label: "Tunnel", example: "entregas", failed: "Não foi possível preparar o acesso dos motoboys.",
+const tunnel = createTunnel({ files: "tunnel", label: "Tunnel", example: "entregas", failed: "Não foi possível preparar o acesso dos entregadores.",
   target: async () => {
     const { COURIER_DOMAIN: host, NETWORK_DOMAIN: screens, STORE_DOMAIN: store, MANAGER_DOMAIN: managers, CLOUDFLARE_TOKEN: token } = await settingValues()
     return { host, on: true, token, clash: host && host === screens ? "Use um nome diferente do endereço das telas." : host && host === store ? "Use um nome diferente do endereço da loja." : host && host === managers ? "Use um nome diferente do endereço da gerência." : undefined }

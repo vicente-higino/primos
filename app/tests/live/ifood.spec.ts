@@ -61,7 +61,7 @@ test("iFood demo: accept, match an unknown item, refuse and recover from an outa
   await expect(refused).toContainText("Cancelamento · enviado")
 
   await tap(button("Cancelar pedido", paid))
-  await tap(button("Sem motoboy", paid))
+  await tap(button("Sem entregador", paid))
   await tap(button("Cancelar pedido", paid))
   await expect(paid).toContainText("Cancelado")
   expect(await fits()).toBe(true)
@@ -75,7 +75,7 @@ test("iFood demo: accept, match an unknown item, refuse and recover from an outa
   await tap(button("Recusar próximo cancelamento"))
   await expect(button("Recusar próximo cancelamento")).toHaveAttribute("aria-pressed", "true")
   await tap(button("Cancelar pedido", kept))
-  await tap(button("Sem motoboy", kept))
+  await tap(button("Sem entregador", kept))
   await tap(button("Cancelar pedido", kept))
   await expect(kept).toContainText("O iFood recusou o cancelamento")
   await page.screenshot({ path: info.outputPath("reopened.png"), fullPage: true })

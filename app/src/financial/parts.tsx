@@ -115,7 +115,7 @@ export function PeriodPicker({ value, change, options = ["month", "last", "quart
 export function Gaps({ gaps }: { gaps: Partial<ResultGaps> }) {
   const plural = (n: number | undefined, one: string, many: string) => n ? `${n.toLocaleString("pt-BR")} ${n === 1 ? one : many}` : ""
   const list = [gaps.personnel && "Despesas com pessoal fora da conta: sem permissão", plural(gaps.withoutStock, "pedido sem consumo no estoque", "pedidos sem consumo no estoque"), plural(gaps.uncosted, "movimento de estoque sem custo", "movimentos de estoque sem custo"), plural(gaps.untracked, "ingrediente sem controle de estoque", "ingredientes sem controle de estoque"),
-    plural(gaps.unrated, "entrega sem valor de motoboy", "entregas sem valor de motoboy"), plural(gaps.unknownFees, "recebimento sem taxa cadastrada", "recebimentos sem taxa cadastrada"), plural(gaps.estimatedBills, "conta com valor estimado", "contas com valor estimado"), plural(gaps.unbilled, "compra sem conta a pagar", "compras sem conta a pagar"),
+    plural(gaps.unrated, "entrega sem valor de entregador", "entregas sem valor de entregador"), plural(gaps.unknownFees, "recebimento sem taxa cadastrada", "recebimentos sem taxa cadastrada"), plural(gaps.estimatedBills, "conta com valor estimado", "contas com valor estimado"), plural(gaps.unbilled, "compra sem conta a pagar", "compras sem conta a pagar"),
     gaps.online?.orders ? `${gaps.online.orders} pedidos pagos no iFood fora da receita · ${reais(gaps.online.total)}` : ""].filter(Boolean)
   if (!list.length && !gaps.openPeriod) return null
   return <Notice severity="warning">{list.length ? "Dados incompletos. Este não é o lucro definitivo." : "Período em andamento."}

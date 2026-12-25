@@ -35,7 +35,7 @@ function Confirmation({ prompt, online, refresh, close, roles, accounts, courier
   const [secret, setSecret] = useState("")
   const [visible, setVisible] = useState(false)
   const [generated, setGenerated] = useState(false)
-  // A courier account also needs its entry in Entregas → Motoboys: a new one, or one registered there without a login.
+  // A courier account also needs its entry in Entregas → Entregadores: a new one, or one registered there without a login.
   const [courier, setCourier] = useState("new")
   const [courierName, setCourierName] = useState("")
   const role = command.action === "add" || command.action === "role" ? roles.find(({ id }) => id === command.roleId) : undefined
@@ -76,9 +76,9 @@ function Confirmation({ prompt, online, refresh, close, roles, accounts, courier
         {roles.filter(role => !role.archived || role.id === command.roleId).map(role =>
           <option key={role.id} value={role.id} disabled={role.archived}>{role.name}{role.system ? " · todas as permissões" : ""}</option>)}
       </SelectField>}
-      {needsCourier && !sameRole && couriers.length > 0 && <ChoiceGroup label="Motoboy" value={courier} change={setCourier} disabled={busy} maxButtons={6}
-        options={[["new", "Novo motoboy"], ...couriers.map(({ id, name }) => [String(id), name] as const)]} />}
-      {needsCourier && !sameRole && courier === "new" && <Field label="Nome do motoboy" autoComplete="off" value={courierName} required disabled={busy}
+      {needsCourier && !sameRole && couriers.length > 0 && <ChoiceGroup label="Entregador" value={courier} change={setCourier} disabled={busy} maxButtons={6}
+        options={[["new", "Novo entregador"], ...couriers.map(({ id, name }) => [String(id), name] as const)]} />}
+      {needsCourier && !sameRole && courier === "new" && <Field label="Nome do entregador" autoComplete="off" value={courierName} required disabled={busy}
         input={{ maxLength: 60 }} onChange={e => setCourierName(e.target.value)} />}
       {(command.action === "add" || command.action === "reset") && <div className="grid gap-2">
         <Field label="Nova senha" id="new-password" type={visible ? "text" : "password"} autoComplete="new-password" disabled={busy}
@@ -145,10 +145,10 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
     {waiting.length > 0 && <fieldset className={managementPanel + " mb-5"} disabled={!online}>
       <Typography variant="h2">Telefones aguardando aprovação</Typography>
       {waiting.map(device => <div key={device.id} className={`${managementRow} border-t`}>
-        <div><b>{device.outsideLogin}</b><small>{device.manager ? "Gerência" : "Motoboy"} · Pedido em {when(device.createdAt)} · {device.id.slice(0, 8)}</small></div>
+        <div><b>{device.outsideLogin}</b><small>{device.manager ? "Gerência" : "Entregador"} · Pedido em {when(device.createdAt)} · {device.id.slice(0, 8)}</small></div>
         <div className={rowActions}>
           <Button variant="contained" color="primary" onClick={() => ask({ title: "Aprovar o telefone de " + device.outsideLogin + "?",
-            description: device.manager ? "Aprove só se a pessoa confirmar que está entrando agora. O telefone abrirá pela internet tudo o que a função dela permite." : "Aprove só com o motoboy presente. Ele verá as próprias entregas pela internet.",
+            description: device.manager ? "Aprove só se a pessoa confirmar que está entrando agora. O telefone abrirá pela internet tudo o que a função dela permite." : "Aprove só com o entregador presente. Ele verá as próprias entregas pela internet.",
             command: { action: "approveOutside", id: device.id, login: device.outsideLogin! } })}>Aprovar</Button>
           <Button color="error" className="ms-2 max-[760px]:ms-0 max-[760px]:mt-1.5" onClick={() => ask({ title: "Recusar o telefone de " + device.outsideLogin + "?",
             description: "", command: { action: "revokeDevice", id: device.id } })}>Recusar</Button>
@@ -167,7 +167,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         {accounts.map(account => <div className={`${managementRow} border-t`} key={account.login}>
           <div><b>{account.login}{login === account.login && " · Você"}</b>
             <small>{account.role.name} · {account.enabled ? "Ativa" : "Desativada"}{account.pin && (account.pinLocked ? " · PIN bloqueado" : " · Com PIN de aprovação")}
-              {account.courier ? " · Motoboy " + account.courier : isCourierRole(roles.find(({ id }) => id === account.role.id)?.permissions ?? []) && " · Sem motoboy ligado"}</small>
+              {account.courier ? " · Entregador " + account.courier : isCourierRole(roles.find(({ id }) => id === account.role.id)?.permissions ?? []) && " · Sem entregador ligado"}</small>
           </div>
           {account.login !== login && <div className={rowActions}>
             <Button onClick={() => ask({ title: "Alterar função de " + account.login, description: "As sessões atuais serão encerradas.",
@@ -188,7 +188,7 @@ export default function AccessPanel({ page, data, login, online, refresh }: Prop
         {devices.filter(device => device.outside !== "pending").map(device => <div key={device.id} className="border-0 border-t border-solid border-rule py-3.5">
           <div className={managementRow}>
             <div><b>{device.name}{device.current && " · Esta tela"}</b>
-              <small>{device.station ? "KDS · " + screenName(device) : device.terminal ? terminalLabels[device.terminal] : device.outside ? (device.manager ? "Gerência" : "Motoboy") + " · " + device.outsideLogin : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
+              <small>{device.station ? "KDS · " + screenName(device) : device.terminal ? terminalLabels[device.terminal] : device.outside ? (device.manager ? "Gerência" : "Entregador") + " · " + device.outsideLogin : "Painel geral"} · {when(device.createdAt)} · {device.id.slice(0, 8)}</small>
             </div>
             <div className={rowActions}>
               <Button onClick={() => ask({ title: "Renomear dispositivo", description: "",

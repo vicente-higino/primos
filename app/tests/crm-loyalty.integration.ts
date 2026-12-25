@@ -254,7 +254,7 @@ test("tiers, referrals, dates, campaigns, limits and every way an order can end"
     })
 
     await t.test("a delivery that fails and returns gives everything back when canceled", async () => {
-      await manageCourier({ action: "add", name: "Motoboy Fictício" }, audit)
+      await manageCourier({ action: "add", name: "Entregador Fictício" }, audit)
       const courier = await db.courier.findFirstOrThrow(), prize = await offer("reward", "Desconto na entrega", reward(amount(200), { points: 5 })), id = await person("Olga Entrega")
       await run("adjust", { customerId: id, currency: "points", amount: 5, reason: "Teste" })
       const { phone } = await profile(id), plan = await db.deliveryPlan.findFirst({ orderBy: { version: "desc" } })
