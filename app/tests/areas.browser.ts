@@ -58,7 +58,7 @@ await browserTest(async ({screen,button,fit}) => {
   await page.getByText(/Jardim · Desativada/).waitFor()
   await page.getByRole("button",{name:/^Em aberto/}).tap()
   const row = article(page,"Rua de teste")
-  await row.locator("summary").tap()
+  await row.getByRole("button",{name:/^Mais ações/}).tap()
   await row.getByText(/Jardim · Taxa incluída · .*6,25 · 35 min/).waitFor()
   console.log("Chrome: polygon, publishing, offline selection, price, disable and historical snapshot passed")
 })

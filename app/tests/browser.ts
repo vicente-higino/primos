@@ -14,6 +14,9 @@ type Page = import("playwright").Page
 /** Orders, tickets, deliveries and stock rows are all articles; `text` picks one, such as "#1052". */
 export const article = (page: Page, text: string) => page.getByRole("article").filter({ hasText: text })
 
+/** Opens the other actions of a delivery in Entregas: phone, edit, print, history and cancel. */
+export const moreActions = (row: Locator) => row.getByRole("button", { name: /^Mais ações/ }).click()
+
 /** Opens an order from Pedidos. The whole row is the target, so aim at the corner without other buttons. */
 export async function openDetails(page: Page, number: string, touch = true) {
   const row = page.getByRole("button", { name: "Detalhes do pedido " + number, exact: true })

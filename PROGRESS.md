@@ -14,6 +14,18 @@ Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so 
 
 The restaurant still runs the source copy over plain HTTP.
 
+## Compact Entregas list, not released
+
+Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows the open deliveries in groups by what comes next, from **Sem motoboy** to **Para acerto**, with the minutes left first. No server change.
+
+- One order takes about a third of the height it did on a computer. **Mais** has the phone, **Editar pedido**, **Imprimir entrega**, **Reatribuir**, the history and **Cancelar pedido**.
+- **fora do prazo** at the top lists only the late orders. Orders turn amber from 5 minutes.
+- **Troco levado** is typed once, on the order, and **Registrar saída de todos** uses it. That button covers only the orders the search and filters show.
+- Each courier's button shows what they already have, such as "1 em rota".
+- Open for the owner: undoing a departure recorded by mistake, taking a courier off an order without choosing another, and assigning with one tap.
+
+Checked with fictional data: the affected suites (`npm test -- changed --low`), and the list with a mouse and emulated touch at desktop and phone sizes. `changed` now also picks `script:editing`, which edits a delivery. `live desktop 3` failed once because port 5313 was still taken, and passed alone. **Not checked:** a real phone, tablet or cashier screen.
+
 ## Online store as an app, with notices, in 0.9.11
 
 Built 2026-12-24 (owner request). Customers can install the store, open its menu without signal after one visit, and turn on Web Push notices of their own order. [Guide](docs/online-ordering.md#app-and-notices).

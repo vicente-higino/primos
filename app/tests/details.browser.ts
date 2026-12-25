@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
-import { article, browserTest, openDetails } from "./browser.ts"
+import { article, browserTest, moreActions, openDetails } from "./browser.ts"
 import { audit, sale } from "./operations.ts"
 import { saveOrder, changeOrder } from "../server/orders.ts"
 import { publishAreas } from "../server/areas.ts"
@@ -31,6 +31,7 @@ await browserTest(async ({screen,button,fit}) => {
     await button(page,"Salvar correção").tap()
     await page.locator("dialog").waitFor({state:"detached"})
   }
+  await moreActions(job)
   await job.getByText("Editar pedido").tap()
   await button(phone,"Dados").tap()
   await phone.getByLabel("Nome ou identificação").fill("Cliente teste")
@@ -46,9 +47,10 @@ await browserTest(async ({screen,button,fit}) => {
   await choose(phone,"Recebimento",/^Pix/)
   await fit(phone,"details-phone")
   await save(phone)
-  await job.getByText("Pix na entrega",{exact:false}).waitFor()
+  await job.getByText(" · Pix",{exact:false}).waitFor()
   await job.getByText("Pedido pronto").waitFor()
   await phone.reload()
+  await moreActions(job)
   for (const text of ["Cliente teste","Rua B, 22","21900000000","Portão verde","28,50"]) await job.getByText(text,{exact:false}).first().waitFor()
   const saved = await db.delivery.findUniqueOrThrow({where:{orderId:order.id}})
   assert.equal(saved.tendered,null)

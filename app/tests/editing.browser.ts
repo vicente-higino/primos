@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type { Page } from "playwright"
-import { article, browserTest, openDetails } from "./browser.ts"
+import { article, browserTest, moreActions, openDetails } from "./browser.ts"
 import { audit, manager, sale } from "./operations.ts"
 import { changeOrder, saveOrder } from "../server/orders.ts"
 import { currentMenu } from "../server/menu.ts"
@@ -74,6 +74,7 @@ await browserTest(async ({screen, button, fit}) => {
   await cash.getByLabel(/Observação ·/).fill("Cortar em quatro")
   await save(cash,"Ajuste no caixa")
   await ticket(grill).getByText("Cortar em quatro").waitFor()
+  await moreActions(job)
   await job.getByText("Editar pedido").tap()
   await button(dispatch,"Aumentar X-tudo").tap()
   await fit(dispatch,"edit-phone")
@@ -86,6 +87,7 @@ await browserTest(async ({screen, button, fit}) => {
   assert.equal(saved.delivery?.tendered?.toNumber(),46)
   assert.equal(saved.delivery?.fee.toNumber(),4)
   await button(board,"Entregas").click()
+  await moreActions(article(board,"#"+delivery.number))
   await article(board,"#"+delivery.number).getByText("Editar pedido").click()
   await button(board,"Remover X-tudo").click()
   await save(board,"Retirar uma unidade")

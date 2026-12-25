@@ -38,6 +38,8 @@ test("Entregas prints a courier slip with the address and what to collect", asyn
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
   await page.goto("/tests/browser/deliveries.html")
   const row = page.getByRole("article").filter({ hasText: "#16" })
+  const more = row.getByRole("button", { name: /^Mais ações/ })
+  await (hasTouch ? more.tap() : more.click())
   const button = row.getByRole("button", { name: "Imprimir entrega" })
   expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48)
   await button.scrollIntoViewIfNeeded()
