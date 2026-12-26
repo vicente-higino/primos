@@ -114,7 +114,7 @@ export function piecesOf(parts: Drawable["parts"], config: DrawingConfig, remova
   return [...out, ...each.filter(p => isMark(p.look.as)).map(p => ({ ...p.look, ...p.name }))]
 }
 /** What lies along a hot dog, from the bottom up, while nobody chose the order. */
-export const along: readonly Look["as"][] = ["sheet", "melt", "wavy", "rounds", "strips", "egg", "drop", "ring", "leaf", "dot", "grains", "shreds", "crumbs"]
+export const along: readonly Look["as"][] = ["sheet", "melt", "wavy", "crumbs", "rounds", "dot", "grains", "ring", "leaf", "egg", "shreds", "strips", "drop"]
 /** One layer a manager can move. It only changes places with its neighbours of the same `level`. */
 export type LayerRow = { id: number; name: string; level: number; piece: Piece }
 /** Stands in a saved order for what the customer chooses. */

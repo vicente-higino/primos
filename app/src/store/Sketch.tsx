@@ -8,7 +8,7 @@ import { HotDog } from "./HotDog.tsx"
 /** `pieces` and `halves` are what the customer chose; without them, the product as it comes. */
 export function Drawing({ drawing, pieces = drawing.pieces, halves, room }: { drawing: Shape; pieces?: readonly Piece[]; halves?: readonly (readonly Look[] | undefined)[]; room?: number }) {
   if (drawing.figure === "stack") return <Stack pieces={pieces} color={drawing.color} room={room} />
-  if (drawing.figure === "hotdog") return <HotDog pieces={pieces} color={drawing.color} room={room} ordered={drawing.ordered} />
+  if (drawing.figure === "hotdog") return <HotDog pieces={pieces} home={drawing.pieces} color={drawing.color} room={room} ordered={drawing.ordered} />
   if (drawing.figure === "disc") return <Pizza halves={halves ?? (pieces.length ? [pieces, pieces] : [undefined, undefined])} color={drawing.color} scale={drawing.scale} />
   return <Plain drawing={drawing} pieces={pieces} />
 }

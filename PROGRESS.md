@@ -90,6 +90,12 @@ Built 2026-12-26 (owner request: a customer who closed the last screen lost the 
 
 Checked with fictional data, with mouse and emulated touch. **Not checked:** the page opened from a real phone through the store's address, a printed ticket (no printer at the Totem yet), and the real Totem screen.
 
+## Hot dog from the side in the store's drawings, unreleased
+
+Built 2026-12-26 (owner decision, between proposals by Claude and Codex: Codex's side view with a loose pile of straw potatoes). The ten usual toppings no longer hide each other. Each has its own place, and leaving one out moves nothing else. The two sausages, the long linguiça and half and half are easy to tell apart. No migration.
+
+Checked with fictional data, with mouse and emulated touch. **Not checked:** the restaurant's own menu and real phones or tablets.
+
 ## The online store's look and QR payment on the Totem, in 0.9.18
 
 Built 2026-12-26 (owner request). The Totem shows the store's pages, with the same photos, drawings, colour and product screens, and takes Pix and cards by a QR code on the screen. **Pagar no caixa** stays.
