@@ -30,6 +30,12 @@ test("choose products, review a bulk change and publish it", async ({ page, hasT
   await page.screenshot({ path: info.outputPath("select.png") })
   await tap(button("Alterar", bar))
   const form = page.getByRole("dialog", { name: "Alterar 2 produtos" })
+  // One tap takes the products' own category, another leaves it unchanged.
+  const own = form.getByRole("group", { name: "Usar do cardápio" }).getByRole("button").first(), field = form.getByLabel("Categoria", { exact: true })
+  await tap(own)
+  await expect(field).toHaveValue(await own.innerText())
+  await tap(own)
+  await expect(field).toHaveValue("")
   await expect(button("Conferir alterações", form)).toBeDisabled()
   await tap(button("Percentual", form))
   await form.getByLabel("Percentual (%)").fill("10,x")

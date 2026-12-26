@@ -11,6 +11,7 @@ import type { SearchResult } from "./customers"
 import { dateLabel } from "./finance"
 import { useLive } from "./live"
 import { MethodDetails, MethodPicker, paidWith, payingIssue } from "./PaymentFields"
+import ReasonField from "./ReasonField"
 import SearchField from "./SearchField"
 import { Notice } from "./Shell"
 import { permissions } from "./staff"
@@ -34,6 +35,8 @@ function Balance({ account }: { account: CreditAccount }) {
     <div className={ledgerLine}><span>Prazo</span><b>{account.dueDays} dias</b></div>
   </div>
 }
+
+const adjustReasons = { less: ["Acordo com o cliente", "Lançado por engano", "Desconto"], more: ["Dívida antiga", "Lançado por engano"] }
 
 /** Limit, due days, block, adjustments and history of one customer. The balance only changes through entries. */
 export function CreditDetails({ customerId, name }: { customerId: number; name: string }) {
@@ -84,7 +87,9 @@ export function CreditDetails({ customerId, name }: { customerId: number; name: 
       if (limitUnits !== null && dueDays !== null) void send({ action: "terms", customerId, version: account?.version, limit, dueDays })
     }}>
       <Field label="Limite (R$)" required autoFocus value={limit} placeholder="0,00" input={{ inputMode: "decimal", maxLength: 15 }} error={!!limit && limitUnits === null} onChange={e => setLimit(e.target.value)} />
+      <QuickFill label="Preencher valor" options={["100,00", "200,00", "300,00", "500,00"].map(v => [v, "R$ " + v.slice(0, 3)] as const)} value={limit} choose={setLimit} />
       <Field label="Prazo para pagar (dias)" required value={days} input={{ inputMode: "numeric", maxLength: 3 }} error={dueDays === null} onChange={e => setDays(e.target.value)} />
+      <QuickFill label="Preencher dias" options={[["7", "7 dias"], ["15", "15 dias"], ["30", "30 dias"]]} value={days} choose={setDays} />
       {error && <p role="alert" className="text-danger">{error}</p>}
       <div className={rowActions}><Button type="button" disabled={busy} onClick={() => setForm(undefined)}>Voltar</Button>
         <Button type="submit" variant="contained" color="primary" disabled={busy || limitUnits === null || dueDays === null}>{account ? "Salvar limite e prazo" : "Abrir conta"}</Button></div>
@@ -93,9 +98,9 @@ export function CreditDetails({ customerId, name }: { customerId: number; name: 
       e.preventDefault()
       if (units) void send({ action: "adjust", customerId, amountCents: side === "less" ? -units : units, expectedDebtCents: account.balance, reason })
     }}>
-      <ChoiceGroup label="Ajuste" value={side} change={setSide} options={[["less", "Diminuir a dívida"], ["more", "Aumentar a dívida"]]} />
+      <ChoiceGroup label="Ajuste" value={side} change={next => { setSide(next); if (adjustReasons[side].includes(reason)) setReason("") }} options={[["less", "Diminuir a dívida"], ["more", "Aumentar a dívida"]]} />
       <Field label="Valor (R$)" required value={amount} placeholder="0,00" input={{ inputMode: "decimal", maxLength: 15 }} error={!!amount && !units} onChange={e => setAmount(e.target.value)} />
-      <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+      <ReasonField reasons={adjustReasons[side]} value={reason} change={setReason} />
       {!!units && <div className={ledgerLine}><span>Dívida após o ajuste</span><b>{reais(account.balance + (side === "less" ? -units : units))}</b></div>}
       <p>{account.balance < 0 ? "Se devolver o crédito em dinheiro, registre também uma sangria no Caixa." : "Um ajuste não é dinheiro recebido. Pagamentos são registrados no Caixa."}</p>
       {error && <p role="alert" className="text-danger">{error}</p>}

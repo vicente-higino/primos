@@ -5,6 +5,7 @@ import Typography from "@mui/material/Typography"
 import { quantityText } from "./forecast"
 import { amountText, costToday, parseAmount, priceOf, type Inventory, type Production, type StockItem } from "./stock"
 import ProduceForm from "./ProduceForm"
+import ReasonField from "./ReasonField"
 import { Field, StockForm, type Operation } from "./StockDialog"
 import { card, metrics, summaryClass } from "./styles"
 import { money } from "./ticketLabels"
@@ -80,7 +81,7 @@ function UndoForm({ production, data, online, close }: FormProps & { production:
     close={() => close()} save={() => send({ action: "undoProduction", id: production.id, reason })}>
     <strong>{item && quantityText(production.quantity, item.unit)} · {item?.name}</strong>
     <p>Sai do estoque, e os ingredientes voltam.</p>
-    <Field label="Motivo" value={reason} update={setReason} />
+    <ReasonField reasons={["Lançada por engano", "Quantidade errada", "Receita errada"]} limit={160} value={reason} change={setReason} />
   </StockForm>
 }
 

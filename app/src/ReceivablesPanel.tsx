@@ -10,10 +10,13 @@ import { noAccount, receivableViews, type Receivable, type ReceivableFilter, typ
 import { Notice } from "./Shell"
 import { ledgerLine, managementPanel, managementRow, modalHeading, rowActions, summaryClass } from "./styles"
 import { money } from "./ticketLabels"
+import { RecentDays } from "./QuickFill"
+import ReasonField from "./ReasonField"
 import { ChoiceGroup, CloseButton, Field, Modal, SelectField, Loading } from "./ui"
 import { useReport } from "./useReport"
 
 const reais = (units: number) => money(units / 100)
+const adjustReasons = { in: ["Taxa devolvida", "Chegou depois"], out: ["Tarifa cobrada depois", "Contestação do cliente"] }
 const typed = (units: number) => (units / 100).toFixed(2).replace(".", ",")
 const query = (values: Record<string, string | number | undefined>) => new URLSearchParams(Object.entries(values).flatMap(([k, v]) => v === undefined || v === "" ? [] : [[k, String(v)]])).toString()
 
@@ -53,8 +56,10 @@ function SettleDialog({ rows, today, close, done }: { rows: Receivable[]; today:
       </div>
       <Field label="Valor que entrou na conta (R$)" required value={received} input={{ inputMode: "decimal", maxLength: 15 }} error={units === null} onChange={e => setReceived(e.target.value)} />
       <Field type="date" label="Data do depósito" required value={on} input={{ max: today }} onChange={e => setOn(e.target.value)} />
+      <RecentDays today={today} value={on} choose={setOn} />
       {units !== null && difference !== 0 && <div role="status" className={ledgerLine + " text-danger"}><b>Diferença</b><strong>{reais(difference)}</strong></div>}
-      <Field label={difference ? "Explique a diferença" : "Observação (opcional)"} required={!!difference} value={note} input={{ maxLength: 240 }} onChange={e => setNote(e.target.value)} />
+      {difference ? <ReasonField label="Explique a diferença" reasons={["Taxa diferente", "Tarifa do banco", "Falta um recebimento"]} value={note} change={setNote} />
+        : <Field label="Observação (opcional)" value={note} input={{ maxLength: 240 }} onChange={e => setNote(e.target.value)} />}
       {error && <p role="alert" className="text-danger">{error}</p>}
       <Button type="submit" variant="contained" color="primary" disabled={busy || units === null || !on || on > today || (difference !== 0 && !note.trim())}>{busy ? "Registrando…" : "Confirmar repasse" + (units === null ? "" : " · " + reais(units))}</Button>
     </form>
@@ -145,11 +150,12 @@ function Settled({ row, today, changed }: { row: SettlementRow; today: string; c
         else if (units) void send({ action: "adjust", id: row.id, amountCents: side === "in" ? units : -units, on, reason })
       }}>
         {form === "adjust" ? <>
-          <ChoiceGroup label="Ajuste" value={side} change={setSide} options={[["in", "Entrou mais dinheiro"], ["out", "Operadora descontou"]]} />
+          <ChoiceGroup label="Ajuste" value={side} change={next => { setSide(next); if (adjustReasons[side].includes(reason)) setReason("") }} options={[["in", "Entrou mais dinheiro"], ["out", "Operadora descontou"]]} />
           <Field label="Valor (R$)" required value={amount} input={{ inputMode: "decimal", maxLength: 15 }} error={!!amount && !units} onChange={e => setAmount(e.target.value)} />
           <Field type="date" label="Data" value={on} input={{ max: today }} onChange={e => setOn(e.target.value)} />
+          <RecentDays today={today} value={on} choose={setOn} />
         </> : <p>Os recebimentos voltam para a lista de repasses a confirmar.</p>}
-        <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+        <ReasonField reasons={form === "cancel" ? ["Confirmado por engano", "Valor errado", "Conta errada"] : adjustReasons[side]} value={reason} change={setReason} />
         {error && <p role="alert" className="!text-danger">{error}</p>}
         <div className={rowActions}><Button type="button" disabled={busy} onClick={() => setForm(undefined)}>Voltar</Button>
           <Button type="submit" variant="contained" color={form === "cancel" ? "error" : "primary"} disabled={busy || !reason.trim() || (form === "adjust" && (!units || !on || on > today))}>{form === "cancel" ? "Desfazer" : "Registrar ajuste"}</Button></div>

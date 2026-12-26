@@ -61,7 +61,14 @@ A second group, built the same day (owner request), with `QuickFill.tsx` and `ph
 - **Chegou tudo**, **Não chegou** and **Recusar tudo** per item of a purchase in Financeiro, with common reasons to refuse.
 - Mine, not the owner's: the phrases, twelve tables, the quantities and the days.
 
-**Next:** the office forms. Showing who can approve as buttons would reveal usernames on shared screens, so it needs the owner's decision.
+A third group, built 2026-12-26 (owner request), for the office:
+
+- Common reasons in every remaining correction, cancellation and adjustment of Financeiro, Estoque, Fiado, Repasses and Clientes. `ReasonForm` now asks for its list.
+- **Hoje**, **Ontem** and **Anteontem** for when money moved, and **Hoje**, 7, 15 or 30 days for a due date. Installments, supplier terms, delivery time, Fiado limit and term, and the days a machine takes to pay are buttons too.
+- The menu's own categories when editing one product or several, and the unit of a new ingredient.
+- Mine, not the owner's: the reasons, days and amounts. The type of a financial account keeps its list: it has eight options and rarely changes.
+
+**Next:** showing who can approve as buttons would reveal usernames on shared screens, so it needs the owner's decision.
 
 ## Kitchen losses on the KDS and expiry dates in Hoje, unreleased
 

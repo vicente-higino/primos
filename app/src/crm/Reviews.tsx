@@ -18,7 +18,7 @@ export default function Reviews() {
         {r.customerId !== null && access["customers.view"] && <Button onClick={() => open("people", { customer: r.customerId! })}>Ver {r.customer}</Button>}
         {!r.closedAt && (r.kind === "Indicação" ? <Button onClick={() => open("referrals")}>Decidir em Indicações</Button> : closing !== r.id && <Button onClick={() => setClosing(r.id)}>Marcar como conferido</Button>)}
       </div>
-      {closing === r.id && <div className="w-full"><ReasonForm label="O que foi conferido" action="Concluir caso" danger={false} busy={busy} blocked={blocked} error={error} back={() => setClosing(undefined)} send={note => void send("closeReview", { id: r.id, note }, () => setClosing(undefined), "Caso conferido.")} /></div>}
+      {closing === r.id && <div className="w-full"><ReasonForm reasons={["Compras conferidas", "Cliente confirmou", "Nada errado"]} label="O que foi conferido" action="Concluir caso" danger={false} busy={busy} blocked={blocked} error={error} back={() => setClosing(undefined)} send={note => void send("closeReview", { id: r.id, note }, () => setClosing(undefined), "Caso conferido.")} /></div>}
     </li>)}</ul> : <Empty>{closed ? "Nenhum caso conferido." : "Nenhum caso aberto."}</Empty>}</Loaded>
   </Panel>
 }

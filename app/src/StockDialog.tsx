@@ -5,6 +5,7 @@ import Typography from "@mui/material/Typography"
 import { ChoiceGroup, Field as TextField, Modal, SelectField } from "./ui"
 import { checkLabel, formRow } from "./styles"
 
+import ReasonField from "./ReasonField"
 import { ExpiryDays } from "./QuickFill"
 import { money } from "./ticketLabels"
 import type { CatalogIngredient } from "./catalog"
@@ -115,7 +116,10 @@ export default function StockDialog({data,operation,options,online,close}:{
   </div>
   const expiryField = <><TextField type="date" label="Validade (opcional)" value={expiresOn} onChange={e=>setExpiresOn(e.target.value)}/><ExpiryDays value={expiresOn} choose={setExpiresOn}/></>
   const referenceField = <Field optional label="Nota, lote ou referência (opcional)" value={reference} update={setReference} />
-  const reasonField = <Field optional={action === "count"} label={"Motivo ou observação"+(action === "count" ? " (opcional)" : "")} value={reason} update={setReason}/>
+  const common = action === "closePurchase" ? ["Fornecedor não tem", "Comprado em outro lugar", "Pedido errado"]
+    : action === "movement" && kind === "add" ? ["Achado na contagem", "Entrada esquecida"] : action === "movement" && kind === "remove" ? ["Uso não registrado", "Consumo da equipe", "Erro de registro"] : []
+  const reasonField = common.length ? <ReasonField label="Motivo ou observação" reasons={common} limit={160} value={reason} change={setReason}/>
+    : <Field optional={action === "count"} label={"Motivo ou observação"+(action === "count" ? " (opcional)" : "")} value={reason} update={setReason}/>
   const amountField = <Field numeric label={(action === "count" ? "Contagem" : action === "opening" ? "Saldo inicial" :
     action === "receipt" ? "Quantidade recebida" : "Quantidade")+" ("+typing+")"} value={quantity} update={setQuantity}/>
   let body: ReactNode
@@ -129,9 +133,7 @@ export default function StockDialog({data,operation,options,online,close}:{
     </SelectField>
     {!source && <>
       <Field label="Nome do ingrediente" value={name} update={setName}/>
-      <SelectField label="Unidade" value={unit} onChange={e=>setUnit(e.target.value as string)}>
-        {units.map(u=><option key={u}>{u}</option>)}
-      </SelectField>
+      <ChoiceGroup compact label="Unidade" value={unit} options={units.map(u=>[u,u] as const)} change={setUnit}/>
     </>}
     {unitChoice}
     <p>Saldo físico, com as reservas.</p>
