@@ -22,6 +22,8 @@ export type ProductShow = {
   suggest?: string[]
   /** How it is drawn without a photo. Missing follows the category, then the recipe. */
   drawing?: FigureChoice
+  /** Ingredient ids of its drawing's layers, from the bottom up. Missing follows the recipe. */
+  layers?: number[]
 }
 export type CategoryShow = { name: string; hidden?: boolean; description?: string; picture?: Picture; drawing?: FigureChoice }
 export type Dated = { startsOn: string; endsOn: string }

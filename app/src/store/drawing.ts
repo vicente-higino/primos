@@ -8,7 +8,7 @@ import { normalize } from "../search.ts"
  */
 
 /** Drawn inside the sandwich, one over the other. */
-export const layers = { bread: "Pão", long: "Pão comprido", thick: "Carne", sheet: "Fatia", strips: "Tiras", egg: "Ovo", crumbs: "Palha" } as const
+export const layers = { bread: "Pão", long: "Pão comprido", thick: "Carne", links: "Salsicha", sheet: "Fatia", strips: "Tiras", egg: "Ovo", crumbs: "Palha" } as const
 /** Too small or too spread to draw as a layer: shown beside it. */
 export const marks = { drop: "Molho", grains: "Grãos", ring: "Rodelas", shreds: "Ralado", leaf: "Folha", dot: "Outro" } as const
 export type Layer = keyof typeof layers
@@ -19,6 +19,8 @@ export type ShownLook = Look & { short?: true }
 export const isLayer = (as: Look["as"]): as is Layer => as in layers
 /** Holds the rest: it is under and over it, never one more layer. */
 export const isBread = (as: Look["as"]) => as === "bread" || as === "long"
+/** Sausages lie under everything else in a hot dog: `links` are two short ones, one for each half of the bread, and `thick` is a long one. */
+export const isMeat = (as: Look["as"]) => as === "thick" || as === "links"
 export const isMark = (as: Look["as"]): as is Mark => as in marks
 
 export const figures = { stack: "Sanduíche", hotdog: "Cachorro-quente", disc: "Pizza", box: "Porção", can: "Lata", bottle: "Garrafa", cup: "Copo", sweet: "Doce", plate: "Prato", none: "Sem desenho" } as const
@@ -30,7 +32,7 @@ export const colourless = (figure: Figure) => fromRecipe(figure) || figure === "
 
 /** Everything a customer's browser gets. No amounts, codes or stations; a name only for what may be left out. */
 export type Piece = ShownLook & { name?: string }
-export type Drawing = { figure: Exclude<Figure, "none">; color: string; /** Against the largest of its kind, up to 1. */ scale: number; pieces: Piece[] }
+export type Drawing = { figure: Exclude<Figure, "none">; color: string; /** Against the largest of its kind, up to 1. */ scale: number; pieces: Piece[]; /** The restaurant chose the order of the pieces. */ ordered?: true }
 
 export type DrawingConfig = { on: boolean; /** By ingredient id, so a new name keeps its look. */ looks: Record<string, Look> }
 export type Drawable = {
@@ -44,7 +46,7 @@ const words: [RegExp, Look["as"], string][] = [
   [/pao (de |para )?(cachorro|hot ?dog)|bisnaga|baguete/, "long", "#d98e3a"], [/\bpao\b|brioche/, "bread", "#d98e3a"], [/\bralad[oa]|parmesao/, "shreds", "#e9c65a"], [/batata palha|\bpalha\b|\bdoritos\b/, "crumbs", "#ebb43c"],
   [/cheddar/, "sheet", "#f58a1f"], [/catupiry|requeijao|cream cheese/, "sheet", "#f3e6c0"], [/queijo|mussarela|mucarela|provolone/, "sheet", "#ffc629"],
   [/presunto|peito de peru|\blombo/, "sheet", "#ee9aa2"], [/bacon/, "strips", "#a3312a"], [/\bovos?\b/, "egg", "#ffffff"],
-  [/salsicha/, "thick", "#c9583f"], [/linguica|calabresa/, "thick", "#a8432f"], [/frango/, "thick", "#d9a55b"], [/hamburg|\bcarne|picanha|contrafile|costela|\bfile\b/, "thick", "#5b3220"],
+  [/salsicha/, "links", "#c9583f"], [/linguica|calabresa/, "thick", "#a8432f"], [/frango/, "thick", "#d9a55b"], [/hamburg|\bcarne|picanha|contrafile|costela|\bfile\b/, "thick", "#5b3220"],
   [/alface|rucula/, "sheet", "#7da843"], [/tomate/, "sheet", "#de4632"], [/cebola/, "sheet", "#d9bde0"],
   [/ketchup|molho de tomate/, "drop", "#c8281e"], [/mostarda/, "drop", "#e0a800"], [/maionese|molho/, "drop", "#e8d9a8"],
   [/milho/, "grains", "#f0b91f"], [/ervilha/, "grains", "#6d9a3a"], [/pimentao|azeitona/, "ring", "#3f8f4f"], [/oregano|manjericao|cheiro verde|salsinha/, "leaf", "#4d8a3c"], [/alho/, "grains", "#e6dcc0"],
@@ -73,19 +75,61 @@ export const centimetres = (name: string) => Number(/(\d{2})\s*cm\b/i.exec(name)
 /** The look of one part of a recipe or an option, as the customer gets it. */
 export const shownLook = (part: { name: string; amount: number; unit: string; ingredientId?: number }, config: DrawingConfig): ShownLook => ({ ...lookOf(part, config), ...(part.unit === "un" && part.amount > 0 && part.amount < 1 ? { short: true as const } : {}) })
 
-/** Two hamburgers are two layers. Grams and servings are one, and nobody needs more than four to understand. */
-const times = (part: { amount: number; unit: string }) => part.unit === "un" ? Math.min(4, Math.max(1, Math.round(part.amount))) : 1
+/** Two hamburgers are two layers, and two short sausages are one, end to end. Grams and servings are one, and nobody needs more than four to understand. */
+const times = (part: { amount: number; unit: string }, as: Look["as"]) => part.unit === "un" ? Math.min(4, Math.max(1, Math.round(as === "links" ? part.amount / 2 : part.amount))) : 1
 /** From the bottom up. A double sandwich repeats its layers instead of piling up equal ones, and what comes once goes on top. */
 export function piecesOf(parts: Drawable["parts"], config: DrawingConfig, removable: readonly string[]): Piece[] {
-  const each = parts.map(part => ({ look: shownLook(part, config), n: times(part), name: removable.includes(part.name) ? { name: part.name } : {} })).filter(p => p.look.as !== "none")
+  const each = parts.map(part => ({ look: shownLook(part, config), n: times(part, lookOf(part, config).as), name: removable.includes(part.name) ? { name: part.name } : {} })).filter(p => p.look.as !== "none")
   const most = Math.max(1, ...each.filter(p => isLayer(p.look.as) && !isBread(p.look.as)).map(p => p.n)), out: Piece[] = each.filter(p => isBread(p.look.as)).slice(0, 1).map(p => ({ ...p.look, ...p.name }))
   for (let round = most; round > 0; round--) out.push(...each.filter(p => isLayer(p.look.as) && !isBread(p.look.as) && p.n >= round).map(p => ({ ...p.look, ...p.name })))
   return [...out, ...each.filter(p => isMark(p.look.as)).map(p => ({ ...p.look, ...p.name }))]
 }
-export function drawingOf(item: Drawable, config: DrawingConfig, chosen: FigureChoice | undefined, largest = 0): Drawing | undefined {
+/** What lies along a hot dog, from the bottom up, while nobody chose the order. */
+export const along: readonly Look["as"][] = ["sheet", "strips", "egg", "drop", "ring", "leaf", "dot", "grains", "shreds", "crumbs"]
+/** One layer a manager can move. It only changes places with its neighbours of the same `level`. */
+export type LayerRow = { id: number; name: string; level: number; piece: Piece }
+/**
+ * The layers of a sandwich or a hot dog, from the bottom up. `order` holds ingredient ids, repeated for doubles. The recipe
+ * still decides what is there: what left it is skipped, and what is new goes on top.
+ */
+export function layersOf(item: Pick<Drawable, "parts" | "removable">, config: DrawingConfig, figure: Figure, order: readonly number[] = []): LayerRow[] {
+  const long = figure === "hotdog", level = (look: ShownLook) => !long ? 0 : !isMeat(look.as) ? 2 : look.short ? 0 : 1
+  const each = item.parts.map(part => ({ part, look: shownLook(part, config) })).filter(({ look }) => look.as !== "none" && !isBread(look.as) && (long || isLayer(look.as)))
+    .map(({ part, look }) => ({ n: long && !isMeat(look.as) ? 1 : times(part, look.as), row: { id: part.ingredientId ?? 0, name: part.name, level: level(look), piece: { ...look, ...(item.removable.includes(part.name) ? { name: part.name } : {}) } } }))
+  const usual: LayerRow[] = []
+  for (let round = Math.max(1, ...each.map(e => e.n)); round > 0; round--) usual.push(...each.filter(e => e.n >= round).map(e => e.row))
+  if (long) usual.sort((a, b) => along.indexOf(a.piece.as) - along.indexOf(b.piece.as))
+  const left = [...usual], placed = order.flatMap(id => { const at = left.findIndex(r => r.id === id); return at < 0 ? [] : left.splice(at, 1) })
+  return [...placed, ...left].sort((a, b) => a.level - b.level)
+}
+/**
+ * A sandwich with what the customer added, from the bottom up. Another patty and another cheese repeat the pattern instead of
+ * piling up on top: each goes after what it already follows, away from its equal when it can. An ingredient the sandwich did
+ * not have goes over each repeated layer, or on top when nothing repeats. What was there keeps its order.
+ */
+export function withAdded(own: readonly Piece[], added: readonly Piece[]): Piece[] {
+  const kind = (p: Piece | undefined) => p ? p.as + p.color : "", layer = (p: Piece) => isLayer(p.as) && !isBread(p.as)
+  const out = own.filter(layer), start = out.map(kind), rank = (p: Piece) => { const at = start.indexOf(kind(p)); return at < 0 ? start.length : at }
+  const after = new Map<string, Set<string>>(); start.forEach((k, i) => after.set(k, (after.get(k) ?? new Set()).add(start[i - 1] ?? "")))
+  // Equal ones together, in the order of the sandwich; new ones last, when it is known what repeats.
+  const extra = added.filter(layer), firsts = extra.map(kind)
+  for (const p of extra.toSorted((a, b) => rank(a) - rank(b) || firsts.indexOf(kind(a)) - firsts.indexOf(kind(b)))) {
+    const k = kind(p), now = out.map(kind), repeated = now.findLast((x, i) => x !== k && now.indexOf(x) !== i), follows = after.get(k) ?? new Set(repeated === undefined ? [] : [repeated])
+    let best = out.length, cost = after.has(k) || repeated !== undefined ? 2 : 0
+    for (let at = out.length; at >= 0; at--) {
+      if (!follows.has(now[at - 1] ?? "") && now[at - 1] !== k) continue
+      const price = now[at - 1] === k || now[at] === k ? 1 : 0
+      if (price < cost) { best = at; cost = price }
+    }
+    out.splice(best, 0, p)
+  }
+  return [...own.filter(p => isBread(p.as)), ...out, ...[...own, ...added].filter(p => !isLayer(p.as))]
+}
+export function drawingOf(item: Drawable, config: DrawingConfig, chosen: FigureChoice | undefined, largest = 0, order?: readonly number[]): Drawing | undefined {
   if (!config.on) return undefined
   const usually = suggestedFigure(item, config), figure = chosen?.figure ?? usually.figure
   if (figure === "none") return undefined
-  const size = centimetres(item.name)
-  return { figure, color: chosen?.color ?? usually.color, scale: size && largest ? Math.max(.5, size / largest) : 1, pieces: fromRecipe(figure) ? piecesOf(item.parts, config, item.removable) : [] }
+  const size = centimetres(item.name), ordered = fromRecipe(figure) && !!order?.length
+  const pieces = () => { const all = piecesOf(item.parts, config, item.removable); return ordered ? [...all.filter(p => isBread(p.as)), ...layersOf(item, config, figure, order).map(r => r.piece), ...(figure === "stack" ? all.filter(p => isMark(p.as)) : [])] : all }
+  return { figure, color: chosen?.color ?? usually.color, scale: size && largest ? Math.max(.5, size / largest) : 1, pieces: fromRecipe(figure) ? pieces() : [], ...(ordered ? { ordered: true as const } : {}) }
 }

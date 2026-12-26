@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
 import { unfold } from "../../src/store/fold"
+import { isBread, isLayer, type Look } from "../../src/store/drawing"
 import type { Check, StoreView } from "../../src/store/model"
 import { boss, press, session, signIn, staff } from "./session"
 import { openSection } from "../management"
@@ -112,6 +113,27 @@ test("changes how an ingredient and a product are drawn", async ({ page }, info)
   // Back as it was, for the other size.
   const again = await manager.get("online/store"), products = { ...draft.products }; delete products[session.drink!.id]
   await manager.post("online/store/draft", { section: "products", draftVersion: again.draftVersion, values: { products, drawings: { on: true, looks: {} } } }); await manager.post("online/store/publish", { draftVersion: again.draftVersion + 1, note: "" })
+})
+
+test("changes the order of a product's layers", async ({ page }, info) => {
+  const tap = press(page), url = info.project.use.baseURL!; await signIn(page); await page.goto(staff + "/#/gestao"); await openSection(page, "Loja online", tap); await tap(page.getByRole("button", { name: "Produtos", exact: true }))
+  const drawn = async () => unfold(await (await page.request.get(url + "/api/store/menu")).json() as StoreView).items.find(i => i.id === session.burger.id)!
+  const inner = (pieces: { as: string }[]) => pieces.filter(p => isLayer(p.as as Look["as"]) && !isBread(p.as as Look["as"])), before = inner((await drawn()).drawing!.pieces)
+  await page.getByLabel("Buscar produto").fill(session.burger.name); await tap(page.locator("div").filter({ has: page.getByText(session.burger.name, { exact: true }) }).getByRole("button", { name: "Editar", exact: true }).first())
+  const dialog = page.getByRole("dialog", { name: session.burger.name }), list = dialog.getByRole("region", { name: "Ordem das camadas" }), rows = list.getByRole("listitem"), names = await rows.allTextContents()
+  expect(names).toHaveLength(before.length); await expect(rows.first().getByRole("button", { name: /^Subir/ })).toBeDisabled(); await expect(rows.last().getByRole("button", { name: /^Descer/ })).toBeDisabled()
+  const picture = dialog.getByRole("img", { name: "Desenho de " + session.burger.name }), was = await picture.innerHTML()
+  await tap(rows.first().getByRole("button", { name: /^Descer/ })); await expect(rows.nth(1)).toHaveText(names[0]); expect(await picture.innerHTML()).not.toBe(was)
+  const box = (await rows.first().getByRole("button", { name: /^Descer/ }).boundingBox())!; expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48)
+  await list.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}/${info.project.name}-layers.png` }); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  await tap(list.getByRole("button", { name: "Usar a ordem automática" })); await expect(rows.first()).toHaveText(names[0]); expect(await picture.innerHTML()).toBe(was)
+  await tap(rows.first().getByRole("button", { name: /^Descer/ })); await tap(dialog.getByRole("button", { name: "Aplicar" })); await tap(page.getByRole("button", { name: "Salvar no rascunho" })); await expect(page.getByText(/Salvo no rascunho/)).toBeVisible()
+  const manager = await boss(page), { draft, draftVersion } = await manager.get("online/store"); await manager.post("online/store/publish", { draftVersion, note: "Camadas" })
+  await expect.poll(async () => inner((await drawn()).drawing!.pieces)).toEqual([...before.slice(0, -2), before.at(-1), before.at(-2)]); expect(await drawn(), "ingredient codes stay inside").not.toHaveProperty("layers")
+  await page.goto(url + "/p/" + session.burger.id); await page.locator(".shown").waitFor(); await page.screenshot({ path: `${shots}/${info.project.name}-layers-store.png` })
+  // Back as it was, for the other size.
+  const again = await manager.get("online/store"), products = { ...draft.products }; delete products[session.burger.id].layers
+  await manager.post("online/store/draft", { section: "products", draftVersion: again.draftVersion, values: { products } }); await manager.post("online/store/publish", { draftVersion: again.draftVersion + 1, note: "" })
 })
 
 test("opens every section of Loja online", async ({ page }, info) => {

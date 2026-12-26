@@ -18,7 +18,9 @@ Up to 300 MB of photos. Archive the ones out of use, then delete them to free sp
 **Loja online → Desenhos** turns them on or off and says how each ingredient looks: a layer of the sandwich, an icon beside it, or nothing, with a colour. They start on.
 
 - **Sandwiches** follow the published recipe, so a double one has two hamburgers. Leaving an ingredient out, or adding one, changes the customer's drawing.
-- **Hot dogs** are drawn when the bread has the look **Pão comprido**, with the chosen sausage and the sauces along it.
+- **Hot dogs** are drawn when the bread has the look **Pão comprido**, with the chosen sausage and the sauces along it. An ingredient with the look **Salsicha** is two short sausages, one on each half of the bread, and **Carne** is a long one, as linguiça. Half and half is one half of each. In the recipe, 1 or 2 un of salsicha are the same two sausages.
+- **The order of the layers** follows the recipe until someone changes it in **Produtos**, with ↑ and ↓. An ingredient that leaves the recipe leaves the drawing, and a new one goes on top. What the customer chooses in a group stays at the bottom. In a hot dog the sausage stays under the rest.
+- **Add-ons in a sandwich** repeat its pattern: one more patty and one more cheese make patty, cheese, patty, cheese. It works for any ingredient drawn as a layer. One the sandwich did not have goes over each repeated layer, or on top when nothing repeats.
 - **Pizzas** show the chosen flavours, one on each half, and keep their sizes against each other when the name says the centimetres.
 - **Sauces, corn, peas and the like** are icons beside the sandwich.
 - **Drinks, portions and sweets** have simple figures. Choose one for a category or a product in **Produtos**.
