@@ -2,10 +2,11 @@ import { useLive } from "./live"
 import { useEffect, useRef, useState } from "react"
 import { customerOrders, request } from "./api"
 import { TicketLine } from "./Ingredients"
-import { type Address, type Customer, type ProfileInput, type SearchResult, addressLimit, profileIssue, savedAddress } from "./customers"
+import { type Address, freeLabels, type Customer, type ProfileInput, type SearchResult, addressLimit, profileIssue, savedAddress } from "./customers"
 import type { RestaurantOrder } from "./domain"
 import { CreditDetails } from "./CreditPanel"
 import { permissions } from "./staff"
+import QuickFill from "./QuickFill"
 import SearchField from "./SearchField"
 import { menuLabel, money, typeLabels } from "./ticketLabels"
 import Button from "@mui/material/Button"
@@ -115,6 +116,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
         {profile.addresses.map((a,i) => <div className={block} key={i}>
           <Field label="Identificação do endereço" placeholder="Casa ou trabalho" input={{ maxLength: 40 }}
             value={a.label} onChange={e => change(i,{label:e.target.value})} />
+          <QuickFill label="Preencher identificação" options={freeLabels(profile.addresses, i)} value={a.label} choose={label => change(i,{label})} />
           <Field label="Endereço completo" input={{ maxLength: 240 }} value={a.address} onChange={e => change(i,{address:e.target.value})} />
           <Field label="Referência" input={{ maxLength: 160 }} value={a.reference} onChange={e => change(i,{reference:e.target.value})}
             hint={a.point ? "Ponto no mapa salvo" : "Sem ponto no mapa"} />

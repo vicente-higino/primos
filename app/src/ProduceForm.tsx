@@ -3,6 +3,7 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { ApiError, request, requestId, sendOnce } from "./api"
 import { quantityText } from "./forecast"
+import QuickFill, { ExpiryDays } from "./QuickFill"
 import { Notice } from "./Shell"
 import { amountText, parseAmount, priceOf, type ProductionBoard, type ProductionItem } from "./stock"
 import { Field, StockForm } from "./StockDialog"
@@ -59,7 +60,9 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close,
       <Field numeric label="Receitas feitas" value={batches} update={setBatches} />
       <Field numeric label={"Rendeu (" + item.unit + ")"} value={made} update={setTyped} />
     </div>
+    <QuickFill label="Preencher receitas" options={[["0,5", "½ receita"], ["1", "1 receita"], ["2", "2 receitas"], ["3", "3 receitas"]]} value={batches} choose={setBatches} />
     <DateField type="date" label="Validade (opcional)" value={expiresOn} onChange={e => setExpiresOn(e.target.value)} />
+    <ExpiryDays value={expiresOn} choose={setExpiresOn} />
     {expected > 0 && valid(quantity) && quantity !== expected && <p>Previsto {quantityText(expected, item.unit)}</p>}
     <div>
       <strong>Sai do estoque</strong>

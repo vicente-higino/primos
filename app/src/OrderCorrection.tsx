@@ -3,6 +3,7 @@ import { useLive } from "./live"
 import { useRef, useState } from "react"
 import { ApiError, requestId, sendOnce } from "./api"
 import CashInput from "./CashInput"
+import { TableButtons } from "./QuickFill"
 import ReasonField from "./ReasonField"
 import type { Menu } from "./catalog"
 import { amountDue, cashSettles, cents, refundParts } from "./cash"
@@ -158,6 +159,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         detailsOnly={!itemsChanged}>
         <Field label="Nome ou identificação" value={details.customer} input={{ maxLength: 160 }}
           onChange={e => setDetails({...details,customer:e.target.value})} />
+        {order.orderType === "Dine in" && <TableButtons value={details.customer} choose={customer => setDetails({ ...details, customer })} />}
         {delivery ? <DeliveryFields plan={plan} source={order.source} original={order.delivery} paid={!!order.receipt || !!order.courtesy} value={delivery}
           total={total} update={value => setDetails({...details, delivery:value, method:value.collection === "prepaid" ? method : null})} />
           : <Field label="Telefone (opcional)" type="tel" value={details.phone} input={{ maxLength: 24 }}

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { randomUUID } from "node:crypto"
 import { signIn } from "./session"
 import { openView } from "../management"
 
@@ -87,6 +88,36 @@ test("an account, a quick expense, installments, a partial payment and the DRE",
   await page.reload()
   await expect(page.getByRole("region", { name: "DRE gerencial" })).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test("a purchase is received, and part of it refused, without typing", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page), tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click(), tag = info.project.name, dialog = page.getByRole("dialog")
+  const run = async (action: string, body: object) => {
+    const reply = await page.request.post("/api/financial", { headers, data: { action, requestId: randomUUID(), ...body } })
+    expect(reply.ok(), action + " " + await reply.text()).toBe(true)
+    return (await reply.json()).id as number
+  }
+  const supplierId = await run("supplier", { fields: { name: "Fornecedor " + tag, legalName: "", document: "", contact: "", phone: "", whatsapp: "", email: "", address: "", termDays: [30], leadDays: null, minimumCents: null, notes: "", active: true }, items: [] })
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })
+  const line = (description: string) => ({ ingredientId: null, categoryId: "limpeza", description, unit: "Unidade", packs: "3", perPack: "1", priceCents: 3_000 })
+  const id = await run("order", { state: "draft", supplierId, expectedOn: today, freightCents: 0, otherCents: 0, discountCents: 0, invoice: "", notes: "", termDays: [30], lines: [line("Detergente " + tag), line("Esponja " + tag)] })
+  await run("placeOrder", { id, version: 0, on: today })
+  await openView(page, "Financeiro", tap)
+  await tap(area(page, "Compras"))
+  await tap(page.getByRole("button", { name: new RegExp("^#" + id + " ") }).or(page.getByRole("row", { name: new RegExp("#" + id + " ") }).getByRole("button")).first())
+  await tap(dialog.getByRole("button", { name: "Receber mercadoria" }))
+  const sponge = dialog.getByRole("group", { name: "Preencher Esponja " + tag })
+  await expect(sponge.getByRole("button", { name: "Chegou tudo" })).toHaveAttribute("aria-pressed", "true")
+  await tap(sponge.getByRole("button", { name: "Recusar tudo" }))
+  await expect(dialog.getByRole("button", { name: /^Confirmar recebimento/ })).toBeDisabled()
+  await tap(dialog.getByRole("button", { name: "Embalagem danificada" }))
+  await expect(dialog.getByLabel("Motivo da recusa", { exact: true })).toHaveValue("Embalagem danificada")
+  for (const b of await dialog.getByRole("button").all()) expect((await b.boundingBox())!.height, await b.innerText()).toBeGreaterThanOrEqual(48)
+  await fits(page, "receber")
+  await page.screenshot({ path: info.outputPath("receber.png") })
+  await tap(dialog.getByRole("button", { name: /^Confirmar recebimento/ }))
+  await expect(page.getByText("Mercadoria recebida.")).toBeVisible()
+  await expect(dialog).toContainText("recusado 3")
 })
 
 test("every section opens, fits and keeps touch targets at phone, tablet, landscape and cashier sizes", async ({ page, hasTouch }, info) => {

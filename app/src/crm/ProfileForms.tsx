@@ -1,7 +1,8 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
-import { fullPhone, nextLabel, type Address } from "../customers"
+import QuickFill from "../QuickFill"
+import { freeLabels, fullPhone, nextLabel, type Address } from "../customers"
 import { Dialog, Money, read, Submit } from "../financial/parts"
 import { checkLabel, formRow } from "../styles"
 import { sourceLabels } from "../ticketLabels"
@@ -86,6 +87,7 @@ export function AddressForm({ profile, index, close }: { profile: Profile; index
   }
   return <Dialog title={old ? "Editar endereço" : "Novo endereço"} busy={busy} close={close}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); save() }}>
     <Field label="Nome do endereço" required value={a.label} input={{ maxLength: 40 }} onChange={e => set({ label: e.target.value })} />
+    <QuickFill label="Preencher nome" options={freeLabels(profile.addresses, index)} value={a.label} choose={label => set({ label })} />
     <Field label="Endereço completo" required value={a.address} input={{ maxLength: 240 }} onChange={e => set({ address: e.target.value })} />
     <Field label="Referência" value={a.reference} input={{ maxLength: 160 }} onChange={e => set({ reference: e.target.value })} />
     <Field label="Instruções de entrega" value={a.instructions ?? ""} input={{ maxLength: 240 }} onChange={e => set({ instructions: e.target.value })} />

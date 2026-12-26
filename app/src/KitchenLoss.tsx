@@ -5,9 +5,10 @@ import { request } from "./api"
 import ApprovalFields from "./crm/ApprovalFields"
 import { quantityText } from "./forecast"
 import { normalize } from "./search"
+import QuickFill from "./QuickFill"
 import SearchField from "./SearchField"
 import { Notice } from "./Shell"
-import { larger, lossReasons, parseAmount, scaled, type LossBoard } from "./stock"
+import { amountText, larger, lossReasons, parseAmount, scaled, type LossBoard } from "./stock"
 import { Field, StockForm } from "./StockDialog"
 import { ledgerLine, modalHeading } from "./styles"
 import { ChoiceGroup, CloseButton, Empty, Loading, Modal } from "./ui"
@@ -15,6 +16,8 @@ import { useStockSave } from "./useStockSave"
 
 type Item = LossBoard["items"][number]
 const reasons = [...lossReasons.waste, ...lossReasons.spoilage]
+/** Quantities one tap away, by the unit being typed. */
+const amounts: Record<string, number[]> = { un: [1, 2, 3, 5], g: [100, 200, 500, 1000], kg: [0.5, 1, 2, 5], ml: [100, 200, 500, 1000], L: [0.5, 1, 2, 5] }
 const time = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 
 /** Where nobody is signed in: the cook answers with login and PIN. The login stays for the next loss, the PIN never. */
@@ -40,6 +43,7 @@ function LossForm({ item, online, close, signer }: { signer?: Signer; item: Item
     {bigger && <ChoiceGroup compact className="max-w-[260px]" label="Digitar em" value={unit} options={[[item.unit, item.unit], [bigger, bigger]]}
       change={next => { setQuantity(scaled(quantity, next === item.unit ? 1000 : 1 / 1000, 6)); setUnit(next) }} />}
     <Field numeric label={"Quantidade (" + unit + ")"} value={quantity} update={setQuantity} />
+    <QuickFill label="Preencher quantidade" options={(amounts[unit] ?? amounts.un).filter(n => n * factor <= item.onHand).map(n => [amountText(n), amountText(n)] as const)} value={quantity} choose={setQuantity} />
     <ChoiceGroup label="Motivo" error={asked && !choice ? "Escolha o motivo." : undefined} value={choice} options={[...reasons, "Outro"].map(r => [r, r] as const)} change={setChoice} />
     {choice === "Outro" && <Field label="Qual motivo" value={typed} update={setTyped} />}
     {lost > item.onHand ? <p role="alert" className="text-danger!">Só há {quantityText(item.onHand, item.unit)}. Confira a quantidade ou avise quem cuida do estoque.</p>
