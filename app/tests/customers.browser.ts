@@ -11,7 +11,7 @@ await browserTest(async ({screen,button,fit}) => {
   await p.getByLabel("Nome do cliente").fill("José Exemplo")
   await p.getByLabel("Telefone com DDD").fill("(21) 90000-0000")
   await button(p,"Adicionar endereço").tap()
-  await p.getByLabel("Identificação do endereço").fill("Casa")
+  await button(p,"Casa").tap()
   await p.getByLabel("Endereço completo").fill("Rua de teste, 20")
   await fit(p,"customer27")
   await button(p,"Salvar cliente").tap()

@@ -57,6 +57,8 @@ import { useDrafts, type DraftLoss } from "./useDrafts"
 import { blankDelivery, blankRemember, blankSale, saleReducer, type Sale } from "./sale"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
+import { isTable } from "./phrases"
+import { TableButtons } from "./QuickFill"
 import { Brand, ChoiceGroup, Field, Modal, ScreenCard, Loading } from "./ui"
 import { actionLine, entryForm, reviewContent } from "./styles"
 import { Connection, Notice, Operator, Page, PageFooter, Screen, TerminalTitle, TopBar, ViewNav, type NavItem } from "./Shell"
@@ -738,8 +740,9 @@ function Workspace() {
           <Field label="Nome ou identificação" readOnly={!!profile} value={customer} onChange={(event) => updateSale({ customer: event.target.value })} placeholder="Ex.: Mesa 4 ou Ana Souza" />
           {!counter && !sale.chat && <ChoiceGroup label="Canal" value={source} change={source => updateSale({ source })} disabled={savingOrder}
             options={channels.filter(id => !dispatch || id !== "Kiosk").map(id => [id, sourceLabels[id]] as const)} />}
-          {!dispatch && <ChoiceGroup label="Tipo" value={orderType} change={orderType => updateSale({ orderType })} disabled={savingOrder}
+          {!dispatch && <ChoiceGroup label="Tipo" value={orderType} change={orderType => updateSale({ orderType, ...(orderType !== "Dine in" && isTable(customer) ? { customer: "" } : {}) })} disabled={savingOrder}
             options={orderTypes.filter(id => !sale.chat || id !== "Dine in").map(id => [id, typeLabels[id]] as const)} />}
+          {orderType === "Dine in" && !profile && !sale.chat && <TableButtons value={customer} disabled={savingOrder} choose={customer => updateSale({ customer })} />}
           {shipping && <DeliveryFields source={source} fixedPhone={!!sale.chat} plan={plan} value={delivery} update={delivery => updateSale({ delivery })} total={total}
             customer={profile ? <SavedAddresses title={`Endereços de ${profile.name}`} addresses={profile.addresses} disabled={savingOrder}
                 selected={a => sameAddress(a.address, delivery.address)} choose={a => linkCustomer(profile, a)}

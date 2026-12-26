@@ -84,6 +84,24 @@ test("Completar item outlines every required choice still missing", async ({ pag
   await expect(page.getByRole("button", { name: "Completar item" })).toHaveCount(0)
 })
 
+test("Phrases go into the notes and come out with a tap", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.goto("/tests/browser/picker.html?complete")
+  await activate(page.getByRole("button", { name: /^X-teste/ }))
+  for (const [group, name, label] of [["Frases para a cozinha", "Cortar ao meio", /^Observação ·/], ["Frases para o pedido", "Mandar talheres", "Observação do pedido"]] as const) {
+    const note = page.getByLabel(label), phrase = page.getByRole("group", { name: group }).getByRole("button", { name })
+    await note.fill("Sem pressa")
+    expect((await phrase.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+    await activate(phrase)
+    await expect(note).toHaveValue("Sem pressa, " + name)
+    await expect(phrase).toHaveAttribute("aria-pressed", "true")
+    await page.screenshot({ path: info.outputPath(name + ".png") })
+    await activate(phrase)
+    await expect(note).toHaveValue("Sem pressa")
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test("Observação do pedido sits below the items and counts up to 200 characters", async ({ page, hasTouch }, info) => {
   await page.goto("/tests/browser/picker.html?complete")
   const note = page.getByLabel("Observação do pedido")

@@ -96,7 +96,7 @@ export const officeGuides = [
   { id: "credit-receive", title: "Receber um pagamento de fiado", at: ["cash", "finance/credit", "manager/Fiado"], any: ["credit.view"], words: "dívida cliente pagou", steps: [
     "Com o caixa aberto, toque em **Receber fiado** no Caixa.",
     "Escolha o cliente.",
-    "Digite o valor ou deixe em branco para receber tudo.",
+    "Toque em **Tudo** ou **Metade**, ou digite o valor.",
     "Escolha a forma de pagamento e toque em **Registrar pagamento**.",
   ], wrong: "Com o Fiado desativado, **Receber fiado** só aparece enquanto algum cliente deve." },
   { id: "account-setup", title: "Cadastrar uma conta e o saldo inicial", at: ["finance/accounts"], any: ["finance.accounts"], words: "banco cofre carteira ajustar", steps: [

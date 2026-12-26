@@ -4,6 +4,8 @@ import Checkbox from "@mui/material/Checkbox"
 import { dateLabel } from "../finance"
 import type { ForecastView } from "../forecast"
 import { useLive } from "../live"
+import { ExpiryDays } from "../QuickFill"
+import ReasonField from "../ReasonField"
 import SearchField from "../SearchField"
 import { normalize } from "../search"
 import { Notice } from "../Shell"
@@ -59,16 +61,21 @@ function OrderForm({ order, start, close }: { order?: OrderView; start?: Purchas
   </form></Dialog>
 }
 
+const refusals = ["Estragado", "Vencido", "Produto errado", "Embalagem danificada"]
+const left = (l: OrderView["lines"][number]) => quantityOf(l.quantity - l.received).replaceAll(".", "")
 function Receive({ order, close }: { order: OrderView; close: () => void }) {
   const { lists } = useFinance(), { busy, blocked, error, send } = useCommand(), open = order.lines.filter(l => !l.closed)
-  const [rows, setRows] = useState(() => new Map(open.map(l => [l.id, { quantity: quantityOf(l.quantity - l.received).replaceAll(".", ""), refused: "0", reason: "", expiresOn: "" }]))), [on, setOn] = useState(lists.today), [invoice, setInvoice] = useState(order.invoice), [mode, setMode] = useState<"create" | "link" | "none">("create"), [billId, setBill] = useState("")
+  const [rows, setRows] = useState(() => new Map(open.map(l => [l.id, { quantity: left(l), refused: "0", reason: "", expiresOn: "" }]))), [on, setOn] = useState(lists.today), [invoice, setInvoice] = useState(order.invoice), [mode, setMode] = useState<"create" | "link" | "none">("create"), [billId, setBill] = useState("")
   const bills = useData<InstallmentPage>(mode === "link" ? "bills?" + query({ side: "pay", view: "all", supplier: order.supplierId }) : null).data
   const value = open.reduce((sum, l) => { const q = number(rows.get(l.id)!.quantity) ?? 0; return sum + Math.round((l.landed ?? 0) * (l.received + q) / l.quantity) - Math.round((l.landed ?? 0) * l.received / l.quantity) }, 0), dates = creditDays(on, order.termDays), parts = equalParts(value, dates.length)
   const change = (id: number, part: Partial<{ quantity: string; refused: string; reason: string; expiresOn: string }>) => setRows(new Map(rows).set(id, { ...rows.get(id)!, ...part }))
   const wrong = open.some(l => { const r = rows.get(l.id)!, q = number(r.quantity), n = number(r.refused); return q === null || n === null || l.received + q > l.quantity || (n > 0 && !r.reason.trim()) }) || !open.some(l => (number(rows.get(l.id)!.quantity) ?? 0) + (number(rows.get(l.id)!.refused) ?? 0) > 0)
   return <form className="grid gap-4 border-0 border-s-4 border-solid border-accent ps-3" onSubmit={e => { e.preventDefault(); void send("receive", { orderId: order.id, receivedOn: on, invoice, note: "", bill: mode === "link" ? { mode, billId: Number(billId) } : { mode }, lines: open.map(l => ({ lineId: l.id, ...rows.get(l.id)!, quantity: rows.get(l.id)!.quantity.trim() || "0", refused: rows.get(l.id)!.refused.trim() || "0", expiresOn: rows.get(l.id)!.expiresOn || undefined })) }, close, "Mercadoria recebida.") }}>
     {open.map(l => { const r = rows.get(l.id)!; return <div key={l.id} className="grid gap-2"><b>{l.name}<span className="font-normal text-muted"> · faltam {quantityOf(l.quantity - l.received)} {l.stockUnit}</span></b><div className="grid grid-cols-2 gap-3"><Field label={`Chegou (${l.stockUnit})`} value={r.quantity} input={{ inputMode: "decimal", maxLength: 12 }} onChange={e => change(l.id, { quantity: e.target.value })} /><Field label={`Recusado (${l.stockUnit})`} value={r.refused} input={{ inputMode: "decimal", maxLength: 12 }} onChange={e => change(l.id, { refused: e.target.value })} />{l.ingredientId && <Field type="date" label="Validade (opcional)" value={r.expiresOn} onChange={e => change(l.id, { expiresOn: e.target.value })} />}</div>
-      {(number(r.refused) ?? 0) > 0 && <Field label="Motivo da recusa" required value={r.reason} input={{ maxLength: 240 }} onChange={e => change(l.id, { reason: e.target.value })} />}</div> })}
+      <FilterGroup label={"Preencher " + l.name} className="[&>button]:min-h-12 [&>button]:flex-[1_1_7.5rem]">{([["Chegou tudo", left(l), "0"], ["Não chegou", "0", "0"], ["Recusar tudo", "0", left(l)]] as const).map(([name, quantity, refused]) =>
+        <FilterButton key={name} type="button" pressed={number(r.quantity) === number(quantity) && number(r.refused) === number(refused)} onClick={() => change(l.id, { quantity, refused })}>{name}</FilterButton>)}</FilterGroup>
+      {l.ingredientId && (number(r.quantity) ?? 0) > 0 && <ExpiryDays value={r.expiresOn} choose={expiresOn => change(l.id, { expiresOn })} />}
+      {(number(r.refused) ?? 0) > 0 && <ReasonField label="Motivo da recusa" reasons={refusals} value={r.reason} change={reason => change(l.id, { reason })} />}</div> })}
     <div className={formRow}><Field type="date" label="Recebido em" required value={on} input={{ max: lists.today }} onChange={e => setOn(e.target.value)} /><Field label="Nota fiscal" value={invoice} input={{ maxLength: 60 }} onChange={e => setInvoice(e.target.value)} /></div>
     <ChoiceGroup label="Conta a pagar" value={mode} change={setMode} options={[["create", "Criar agora"], ["link", "Já registrada"], ["none", "Sem conta"]]} />
     {mode === "create" && value > 0 && dates.map((d, i) => <Line key={d} label={"Vence em " + dateLabel(d)} value={reais(parts[i])} />)}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { request, requestId } from "./api"
+import QuickFill from "./QuickFill"
 import CashInput from "./CashInput"
 import { cashSettles, cents } from "./cash"
 import type { Submit } from "./CounterPayment"
@@ -225,6 +226,8 @@ export function RepaymentDialog({ shiftId, submit, busy, error, close }: { shift
           <Field label="Valor recebido da dívida (R$)" placeholder="Em branco para a dívida toda" value={part} input={{ inputMode: "decimal", maxLength: 15 }} error={!!part && amount === null}
             hint={part && (amount === null ? "Informe até " + reais(account.balance) + "." : "Continua devendo " + reais(account.balance - amount))}
             onChange={e => { setPart(e.target.value); setReceived({ value: "", confirmed: false }) }} />
+          <QuickFill label="Preencher pagamento" options={[["", "Tudo"], ...(account.balance > 1 ? [[(Math.ceil(account.balance / 2) / 100).toFixed(2).replace(".", ","), "Metade"] as const] : [])]} value={part}
+            choose={value => { setPart(value); setReceived({ value: "", confirmed: false }) }} />
           <MethodPicker label="Forma de pagamento" methods={methods} value={method?.id ?? ""} change={id => { setMethod(id); setPaying({}) }} />
           {method?.category === "cash" && amount !== null && <CashInput label="Dinheiro entregue (R$)" due={amount} entry={received} update={setReceived} />}
           {method && <MethodDetails method={method} value={paying} update={setPaying} />}

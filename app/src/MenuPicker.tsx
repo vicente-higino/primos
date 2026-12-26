@@ -7,6 +7,8 @@ import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type R
 import type { Group, MenuItem, Option, Product } from "./catalog"
 import { componentChoices, halfKeys, initialChoices, removableNames, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, tapOption, type Choices, type Draft } from "./recipes"
 import { duplicateLine, lineLimit, plainLine, replaceLine, restoreLine, type RemovedLine } from "./cart"
+import { itemPhrases, orderPhrases } from "./phrases"
+import { Phrases } from "./QuickFill"
 import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
@@ -208,6 +210,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
         {line.notes && <small className="font-normal tabular-nums text-muted">{line.notes.length}/140</small>}</span>}
       input={{ "aria-label": "Observação · " + line.name, maxLength: 140, enterKeyHint: "done" }}
       value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} />}
+    {!child && !hideNotes && expanded && <Phrases label="Frases para a cozinha" phrases={itemPhrases(preview.stations)} limit={140} value={line.notes ?? ""} change={notes => update({ ...line, notes })} />}
   </div>
 }
 
@@ -505,6 +508,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
           label={<span className="flex items-baseline justify-between gap-2">Observação do pedido
             {note.value && <small className="font-normal tabular-nums text-muted">{note.value.length}/200</small>}</span>}
           input={{ maxLength: 200, enterKeyHint: "done" }} value={note.value} onChange={event => note.change(event.target.value)} />}
+        {note && lines.length > 0 && !kiosk && <div className="mt-2"><Phrases label="Frases para o pedido" phrases={orderPhrases} limit={200} value={note.value} change={note.change} /></div>}
         {lines.length > 0 && benefits}
         {/* Keeps the space of Fixar combinação while it does not apply, so a first choice near the end never moves the list. */}
         <div className={`mt-3 flex flex-wrap items-center justify-between gap-2 empty:hidden ${combinations?.pin && lines.length ? "min-h-12" : ""}`}>

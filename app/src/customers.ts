@@ -82,3 +82,7 @@ export function profileIssue(profile: ProfileInput) {
   }
   return ""
 }
+
+/** The usual address names that no other address of the customer has. `index` is the one being named. */
+export const freeLabels = (addresses: readonly { label: string }[], index: number | null) => ["Casa", "Trabalho"]
+  .filter(name => !addresses.some((a, i) => i !== index && a.label.trim().toLowerCase() === name.toLowerCase())).map(name => [name, name] as const)

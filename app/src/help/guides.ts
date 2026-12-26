@@ -25,8 +25,8 @@ const list = [
   // Pedidos
   { id: "new-order", title: "Fazer um pedido", at: ["orders", "cash"], any: ["orders.create"], words: "novo venda mesa balcão retirada comanda", steps: [
     "Toque em **Novo pedido**.",
-    "Toque nos produtos e escolha as opções.",
-    "Em **Dados**, escolha o **Tipo** e informe o nome ou a mesa.",
+    "Toque nos produtos e escolha as opções. Para a cozinha, toque em uma frase ou escreva a observação.",
+    "Em **Dados**, escolha o **Tipo** e toque no número da mesa, ou escreva o nome.",
     "Confira os itens e o total em **Pedido**.",
     "Toque em **Adicionar à fila** para cobrar depois. Se aparecer **Pagar**, ele salva o pedido e já abre o recebimento.",
   ], wrong: "Se aparecer **Completar item**, falta uma escolha. Se a conexão cair no envio, tente de novo: o pedido não será duplicado." },
@@ -113,12 +113,12 @@ const list = [
   { id: "loss", title: "Registrar uma perda", at: ["kitchen"], any: ["stock.waste", "stock.manage"], words: "queimou caiu venceu desperdício lixo", steps: [
     "Toque em **Perdas**.",
     "Escolha o ingrediente.",
-    "Digite a quantidade e toque no motivo.",
+    "Toque na quantidade, ou digite outra, e no motivo.",
     "Toque em **Registrar perda**. Na tela fixa da cozinha, digite antes o seu usuário e PIN.",
   ], wrong: "Para corrigir uma perda errada, peça a quem cuida do estoque." },
   { id: "batch", title: "Registrar massa, molho ou outro preparo", at: ["kitchen", "stock/Produção"], any: ["stock.produce", "stock.manage"], words: "produção receita lote", steps: [
     "Toque em **Produção** e escolha o que foi feito.",
-    "Informe quantas receitas foram feitas.",
+    "Toque em quantas receitas foram feitas, ou digite. Se quiser, toque nos dias de **Validade**.",
     "Corrija o rendimento para o que saiu de verdade.",
     "Toque em **Registrar produção**. Na tela fixa da cozinha, digite antes o seu usuário e PIN.",
   ], wrong: "Se faltar saldo de um ingrediente, peça para contar o estoque dele." },
@@ -243,7 +243,7 @@ const list = [
   { id: "stock-receive", title: "Receber mercadoria", at: ["stock/Compras", "finance/orders"], any: ["stock.manage", "finance.purchases"], words: "compra chegou fornecedor nota entrada", steps: [
     "Em **Compras**, ache a compra. Se ela não existir, crie em **Nova compra**.",
     "No Estoque, toque em **Receber compra**. No Financeiro, em **Receber mercadoria**.",
-    "Digite o que chegou de verdade, mesmo que seja só uma parte.",
+    "Digite o que chegou de verdade, mesmo que seja só uma parte. No Financeiro, use **Chegou tudo**, **Não chegou** ou **Recusar tudo**.",
     "Toque em **Confirmar recebimento**. O saldo aumenta na hora.",
   ] },
   { id: "stock-adjust", title: "Dar baixa ou corrigir um saldo", at: ["stock/Saldos"], words: "perda desperdício ajuste vencido movimentar", steps: [

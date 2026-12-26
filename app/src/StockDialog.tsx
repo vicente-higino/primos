@@ -5,6 +5,7 @@ import Typography from "@mui/material/Typography"
 import { ChoiceGroup, Field as TextField, Modal, SelectField } from "./ui"
 import { checkLabel, formRow } from "./styles"
 
+import { ExpiryDays } from "./QuickFill"
 import { money } from "./ticketLabels"
 import type { CatalogIngredient } from "./catalog"
 import { useStockSave } from "./useStockSave"
@@ -112,7 +113,7 @@ export default function StockDialog({data,operation,options,online,close}:{
     <Field numeric label={"Custo por "+typing+" (R$)"} value={cost} update={setCost}/>
     <Field numeric label={"Estoque mínimo ("+typing+")"} value={minimum} update={setMinimum}/>
   </div>
-  const expiryField = <TextField type="date" label="Validade (opcional)" value={expiresOn} onChange={e=>setExpiresOn(e.target.value)}/>
+  const expiryField = <><TextField type="date" label="Validade (opcional)" value={expiresOn} onChange={e=>setExpiresOn(e.target.value)}/><ExpiryDays value={expiresOn} choose={setExpiresOn}/></>
   const referenceField = <Field optional label="Nota, lote ou referência (opcional)" value={reference} update={setReference} />
   const reasonField = <Field optional={action === "count"} label={"Motivo ou observação"+(action === "count" ? " (opcional)" : "")} value={reason} update={setReason}/>
   const amountField = <Field numeric label={(action === "count" ? "Contagem" : action === "opening" ? "Saldo inicial" :

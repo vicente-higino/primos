@@ -26,6 +26,8 @@ async function begin(page: Page, headers: Headers, customer: string) {
   await tap(button(page, "Novo pedido"))
   await tap(button(dialog, "Adicionar X-duplo"))
   await tap(button(dialog, "Dados"))
+  await tap(button(dialog, "Mesa 4"))
+  await expect(dialog.getByLabel("Nome ou identificação")).toHaveValue("Mesa 4")
   await dialog.getByLabel("Nome ou identificação").fill(customer)
   await expect.poll(async () => (await drafts(page, headers)).length).toBe(count + 1)
   return dialog
@@ -54,6 +56,8 @@ test("A refresh keeps the whole order, half-made choices included", async ({ pag
   await tap(button(dialog, "Adicionar Pizza Gigante 45cm"))
   await tap(button(dialog, "Meio a meio"))
   await tap(dialog.getByRole("group", { name: "1ª metade" }).getByRole("button", { name: /^Calabresa(?! com)/ }))
+  await tap(button(dialog, "Mandar talheres"))
+  await expect(dialog.getByLabel("Observação do pedido")).toHaveValue("Mandar talheres")
   await dialog.getByLabel("Observação do pedido").fill("Mesa do fundo")
   // At once: the last change goes out as the page leaves.
   await page.reload()

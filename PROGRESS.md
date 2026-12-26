@@ -53,7 +53,15 @@ Built 2026-12-25 (owner request). Common answers are buttons, and typing another
 
 Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** real phones or tablets.
 
-**Next:** kitchen notes, stock quantities, expiry dates and purchases, and the office forms. Showing who can approve as buttons would reveal usernames on shared screens, so it needs the owner's decision.
+A second group, built the same day (owner request), with `QuickFill.tsx` and `phrases.ts`:
+
+- Phrases for the kitchen by station, and for the whole order. A tap adds one to the note, another takes it out. The Totem has none.
+- **Mesa** 1 to 12 for **Agora** orders. Choosing another **Tipo** clears a table's name.
+- Quantities in **Perdas**, ½ to 3 batches, 3, 5, 7 or 30 days for an expiry date, **Tudo** and **Metade** for a Fiado payment, **Casa** and **Trabalho** for an address.
+- **Chegou tudo**, **Não chegou** and **Recusar tudo** per item of a purchase in Financeiro, with common reasons to refuse.
+- Mine, not the owner's: the phrases, twelve tables, the quantities and the days.
+
+**Next:** the office forms. Showing who can approve as buttons would reveal usernames on shared screens, so it needs the owner's decision.
 
 ## Kitchen losses on the KDS and expiry dates in Hoje, unreleased
 
