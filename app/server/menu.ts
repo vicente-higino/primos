@@ -5,6 +5,7 @@ import type { Prisma } from "../generated/prisma/client.ts"
 import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group } from "../src/catalog.ts"
 import { ingredientKey } from "../src/stock.ts"
 import { allowsDefault, linkedRules } from "../src/groupRules.ts"
+import { carryOptions, type SizeValues } from "../src/flavours.ts"
 import type { OrderSource, Station } from "../src/domain.ts"
 import { applyChanges, describe, type MenuReview, type ProductChange, type ReviewProblem } from "../src/menuChanges.ts"
 import type { StationInfo } from "../src/stations.ts"
@@ -246,12 +247,14 @@ function positive(item: Pick<MenuItem, "base" | "prices" | "groups">) {
 /**
  * Carries the published product's linked groups to every other product in the same link, or to the unlinked group
  * whose options it took. Options and recipes follow the source. Each product keeps its quantity rules and prices,
- * except for links in `samePrices`, where the source's prices and quantity rules apply to all.
+ * except for links in `samePrices`, where the source's prices and quantity rules apply to all. A halves group is shared
+ * by sizes of a pizza, so each product also keeps its ingredient quantities. New ingredients come in proportion to
+ * what the menu had (`before`), and new flavours need `sizes`, with every price and quantity of this product.
  */
-function relink(item: MenuItem, source: MenuItem, sync: Set<string>, edit?: QuantityEdit): MenuItem {
+function relink(item: MenuItem, source: MenuItem, before: MenuItem | undefined, sync: Set<string>, edit?: QuantityEdit, sizes?: SizeEdit): MenuItem {
   let changed = false
   const groups = item.groups.map(group => {
-    const origin = source.groups.find(g => g.linkId && (g.linkId === group.linkId
+    const origin = source.groups.find(g => g.linkId && (g.linkId === group.linkId || (sizes?.linkId === g.linkId && !!group.halves)
       || (group.linkId === undefined && g.options.some(o => group.options.some(m => m.id === o.id)))))
     if (!origin) return group
     const { linkId, label, halves } = origin
@@ -262,9 +265,18 @@ function relink(item: MenuItem, source: MenuItem, sync: Set<string>, edit?: Quan
     const { min, max, extraPrice, defaultLabel } = same ? origin : linkedRules(origin, target)
     check(extraPrice !== undefined || (max ?? 1) <= origin.options.length,
       `O grupo ${label} de ${item.name} precisa de pelo menos ${max} opções distintas.`)
+    function options() {
+      if (same) return origin!.options
+      if (!halves) return origin!.options.map(o => ({ ...o, price: group.options.find(m => m.id === o.id)?.price ?? o.price }))
+      if (sizes?.linkId === linkId) return origin!.options.map((o, i) => ({ ...o, price: sizes!.options[i].price,
+        parts: o.parts.map((p, j) => ({ ...p, amount: sizes!.options[i].amounts[j] })) }))
+      const added = origin!.options.find(o => !group.options.some(m => m.id === o.id))
+      check(!added, `Informe o preço de ${added?.label} em cada tamanho: abra o grupo ${label} em Grupos.`)
+      return carryOptions(origin!.options, before?.groups.find(g => g.linkId === linkId || g.halves)?.options ?? [], group.options)
+    }
     const next: Group = { label, min, max, ...(extraPrice !== undefined ? { extraPrice } : {}),
       ...(defaultLabel ? { defaultLabel } : {}), ...(halves ? { halves } : {}), linkId,
-      options: origin.options.map(o => same ? o : { ...o, price: group.options.find(m => m.id === o.id)?.price ?? o.price }) }
+      options: options() }
     changed ||= JSON.stringify(next) !== JSON.stringify(group)
     return next
   })
@@ -330,13 +342,18 @@ function unique(values: string[]) {
   check(new Set(values.map(v => v.toLowerCase())).size === values.length, "Há nomes ou itens repetidos.")
 }
 
+function quantity(amount: unknown) {
+  check(typeof amount === "number" && amount > 0 && amount <= 100000 && Number(amount.toFixed(3)) === amount, "Quantidade inválida.")
+  return amount
+}
+
 /** `removals`: option and add-on recipes may mark parts removable; base recipes use the product's list instead. */
 function recipe(input: unknown, primary: Station, allowed: Set<Station>, removals = false) {
   const parts = list(input, 80).map((raw): Portion => {
     check(record(raw), "Ingrediente inválido.")
-    const { unit, amount } = raw
+    const { unit } = raw
+    const amount = quantity(raw.amount)
     check(unit === "porção" || unit === "un" || unit === "g" || unit === "ml", "Unidade inválida.")
-    check(typeof amount === "number" && amount > 0 && amount <= 100000 && Number(amount.toFixed(3)) === amount, "Quantidade inválida.")
     const { ingredientId } = raw
     check(ingredientId === undefined || (typeof ingredientId === "number" && Number.isInteger(ingredientId) && ingredientId > 0),
       "Ingrediente inválido.")
@@ -505,6 +522,33 @@ function quantityEdits(raw: unknown, source: MenuItem, items: MenuItem[]) {
   return edits
 }
 
+type SizeEdit = { linkId: string; options: SizeValues[] }
+
+/**
+ * Prices and quantities of the other sizes in a shared halves group, by position in the published group. A size whose
+ * halves group is not in the link yet joins it, whatever its options were.
+ */
+function sizeEdits(raw: unknown, source: MenuItem, items: MenuItem[]) {
+  const edits = new Map<string, SizeEdit>()
+  for (const entry of list(raw ?? [], items.length)) {
+    check(record(entry), "Tamanho inválido.")
+    const { linkId, productId } = entry
+    const target = items.find(i => i.id === productId)
+    const group = source.groups.find(g => g.linkId === linkId && g.halves)
+    check(typeof linkId === "string" && target && target.id !== source.id && !edits.has(target.id) && group
+      && target.groups.some(g => g.halves), "Confira os produtos que compartilham os sabores.")
+    const options = list(entry.options, 80).map((value, i): SizeValues => {
+      check(record(value), "Tamanho inválido.")
+      const amounts = list(value.amounts, 80).map(quantity)
+      check(amounts.length === group.options[i]?.parts.length, "Confira os sabores de " + target.name + ".")
+      return { price: price(value.price), amounts }
+    })
+    check(options.length === group.options.length, "Confira os sabores de " + target.name + ".")
+    edits.set(target.id, { linkId, options })
+  }
+  return edits
+}
+
 /** Combos point at individual products of the same menu. */
 function checkCombos(items: MenuItem[]) {
   for (const parent of items) {
@@ -637,8 +681,9 @@ export async function publish(input: unknown, deviceId: string) {
     check(!items.some(item => item !== previous && item.name.toLowerCase() === next.name.toLowerCase()), "Nome de produto já utilizado.")
     const sync = samePrices(product.groups)
     const quantities = quantityEdits(product.groupQuantities, next, items)
+    const sizes = sizeEdits(product.groupSizes, next, items)
     const updated = (previous ? items.map(item => item === previous ? next : item) : [...items, next])
-      .map(item => item === next ? item : relinkExtras(relink(item, next, sync, quantities.get(item.id)), next, product.extrasSamePrices === true))
+      .map(item => item === next ? item : relinkExtras(relink(item, next, previous, sync, quantities.get(item.id), sizes.get(item.id)), next, product.extrasSamePrices === true))
     checkCombos(updated)
     await tx.menuRevision.create({ data: { version: version + 1, deviceId, items: updated } })
     return { version: version + 1, items: updated }

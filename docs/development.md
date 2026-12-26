@@ -145,6 +145,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `menu-sheet` | bulk menu edits, spreadsheet round trips, refused rows and files, linked options and rollback |
 | `halves` | the pizza Sabores group and its menu upgrade |
 | `pizza-drinks` | pizza drink lines on screens and slips with created, renamed, multiple and archived stations, additions, packing and earlier orders |
+| `flavours` | pizza flavours shared by every size: joining, prices and quantities per size, new flavours and refusals |
 | `extras` | linked add-ons and removable option ingredients |
 | `roles` | manager-defined roles |
 | `access` | Caixa noturno's refused requests, permission changes in an open session, archiving, PIN approval and recovery, attempts sent at once, expired and ended sessions, revoked screens |
@@ -218,6 +219,7 @@ These scripts drive several connected screens, or change the menu and areas dire
 | `dialogs` | closing dialogs by tapping outside, dragging out, Escape, while saving and in older browsers |
 | `editing` | ready and paid orders edited from Pedidos, Caixa and Delivery, followed by Chapa and Embalagem |
 | `entrances` | entrances saved by staff and offered on other screens. Needs the map bundle |
+| `flavours` | joining pizza flavours, editing several at once and making a new size, with mouse and touch |
 | `group-board` | linked groups in Cardápio at five sizes |
 | `ingredients` | removals and add-ons without layout movement at six sizes, in orders, corrections, costs, the Totem and combos |
 | `inventory` | stock, purchases, counts and sold-out products |

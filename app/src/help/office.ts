@@ -7,8 +7,16 @@ export const officeGuides = [
     "Em **Grupos**, busque a opção, o adicional ou o produto.",
     "Toque em **Editar grupo** ou em **Editar adicionais**.",
     "Mude nomes, preços e limites. Um grupo vinculado muda em todos os produtos que o usam.",
+    "Para mudar várias opções de uma vez, toque em **Selecionar**, marque as opções e toque em **Alterar**.",
     "Toque em **Publicar alterações**.",
   ], wrong: "Se aparecer que o cardápio mudou, feche e abra o grupo de novo." },
+  { id: "shared-flavours", title: "Usar os mesmos sabores em todos os tamanhos de pizza", at: ["menu/Grupos"], words: "unir juntar vincular sabores tamanho repetido gigante família média", steps: [
+    "Em **Grupos**, toque em **Unir sabores** e deixe marcados os tamanhos que têm os mesmos sabores.",
+    "Toque em **Conferir diferenças**. Onde os tamanhos não combinam, escolha qual receita vale.",
+    "Toque em **Continuar** e preencha os preços que faltarem. Cada tamanho guarda os preços e as quantidades dele.",
+    "Toque em **Publicar alterações**.",
+    "Daí em diante, **Editar grupo** muda nome e ingredientes uma vez só, com os preços dos tamanhos lado a lado.",
+  ], wrong: "Para separar um tamanho de novo, abra o produto e toque em **Desvincular**." },
   { id: "menu-ingredients", title: "Organizar os ingredientes do cardápio", at: ["menu/Ingredientes"], words: "falta esgotado juntar repetido renomear", steps: [
     "Busque o ingrediente.",
     "Acabou: toque em **Esgotado**. Os produtos que dependem dele saem de venda.",

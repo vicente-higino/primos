@@ -2,6 +2,18 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## Shared pizza flavours, unreleased
+
+Built 2026-12-26 (owner request). A linked **Sabores** group now shares names, ingredients and stations between pizza sizes, and each size keeps its prices and quantities. No migration, and nothing changes in a menu until someone joins the lists.
+
+- **Cardápio → Grupos → Unir sabores** joins separate lists in one revision. Missing flavours and different recipes are decided one by one, and a price a size never had must be typed. The same flavour under two names is not recognized: rename one first.
+- **Editar grupo** shows every size side by side. New ingredients are suggested in the proportion the menu already has between the sizes, never from fixed numbers. A new flavour is refused without every size's price.
+- A new size made with **Duplicar produto** or **Vincular** asks how much to multiply the quantities by.
+- **Selecionar** in any list of options or add-ons changes price, station and ingredients of several at once, or deletes them. It edits the open form, so nothing is published before **Publicar alterações**.
+- Other linked groups still share their quantities.
+
+Next, the owner joins the three lists in the restaurant's own menu, which was not available to compare here.
+
 ## Archived products, in 0.9.15
 
 Built 2026-12-26 (owner request). Cardápio → Produtos hides archived products. **No cardápio** and **Arquivados** appear once one is archived, with counts that follow the search. New products from a spreadsheet still arrive archived, so they are under **Arquivados**. **Selecionar → Alterar** still cannot archive.

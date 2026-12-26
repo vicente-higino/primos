@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import type { CatalogIngredient, Group, MenuItem, Option, Portion } from "./catalog"
-import { normalize } from "./search"
 import type { Station } from "./domain"
 import { useStations } from "./useStations"
 import { usesHalves } from "./recipes"
 import { allowsDefault } from "./groupRules"
-import { copyGroup, copyLabel, copyOptions, editedDefault, groupLimits, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
+import { namePortion, published, scaled } from "./flavours"
+import OptionSelection from "./OptionBulk"
+import { catalogList, copyGroup, copyLabel, copyOptions, editedDefault, groupLimits, linkedExtras, linkedProducts, linkExtras, newLinkId } from "./menuGroups"
 import SourcePicker, { type SourceSection } from "./SourcePicker"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
@@ -43,7 +44,6 @@ function StationPicker({ value, onChange, label, className }: {
 }
 
 const Catalog = createContext<CatalogIngredient[]>([])
-const catalogList = "ingredient-catalog"
 
 /** Shares the ingredient catalog with every recipe in the product editor and offers its names while typing. */
 export function IngredientCatalog({ ingredients, children }: { ingredients: CatalogIngredient[]; children: ReactNode }) {
@@ -59,12 +59,7 @@ export function RecipeEditor({ parts, update, station, removals }: {
 }) {
   const catalog = useContext(Catalog)
   function change(index: number, fields: Partial<EditablePart>) {
-    const next = { ...parts[index], ...fields }
-    const named = catalog.filter(i => normalize(i.name) === normalize(next.name))
-    // Typing a known name adopts its unit. Choosing another unit makes a new ingredient.
-    if (fields.name !== undefined && named.length && !named.some(i => i.unit === next.unit)) next.unit = named[0].unit
-    next.ingredientId = named.find(i => i.unit === next.unit)?.id
-    update(replace(parts, index, next))
+    update(replace(parts, index, namePortion(catalog, parts[index], fields)))
   }
   return <>
     {parts.map((p, i) => <div className="grid grid-cols-[minmax(0,1fr)_95px_100px_auto] gap-2 border-0 border-t border-solid border-rule py-2 max-[660px]:grid-cols-[1fr_1fr_auto]" key={i}>
@@ -152,14 +147,15 @@ export function ExtrasFields({ item, patch, children, actions }: {
 }
 
 /** Name, limits, default and options of one group: used in the product editor and in Grupos. */
-export function GroupFields({ group, edit, primary, lockHalves }: { group: Group; edit: (fields: Partial<Group>) => void; primary: Station; lockHalves?: boolean }) {
+export function GroupFields({ group, edit, primary, lockHalves, fixed }: { group: Group; edit: (fields: Partial<Group>) => void; primary: Station; lockHalves?: boolean
+  /** Flavours shared with other sizes: new ones need every size's price, so they are added in Grupos. */ fixed?: boolean }) {
   const repeat = group.extraPrice !== undefined
   const min = group.min ?? 1, max = group.max ?? 1
   const changeLimits = (fields: Partial<Group>) => edit(allowsDefault({ ...group, ...fields }) ? fields : { ...fields, defaultLabel: undefined })
   return <>
     <Field label="Nome do grupo" required value={group.label} input={{ maxLength: 100 }} onChange={e => edit({ label: e.target.value })} />
     {/* Meio a meio: one flavour per half, prices per half. Each half is always one choice. */}
-    <label className={checkLabel}><Checkbox color="success" checked={!!group.halves} disabled={lockHalves}
+    <label className={checkLabel}><Checkbox color="success" checked={!!group.halves} disabled={lockHalves || fixed}
       onChange={e => edit(e.target.checked ? { halves: true, min: 1, max: 1, extraPrice: undefined } : { halves: undefined })} />Meio a meio · preço por metade</label>
     {!group.halves && <>
       <label className={checkLabel}><Checkbox color="success" checked={repeat}
@@ -176,9 +172,25 @@ export function GroupFields({ group, edit, primary, lockHalves }: { group: Group
       options={[["", "Nenhuma"] as const, ...[...new Set(group.options.map(o => o.label.trim()).filter(Boolean))]
         .map(label => [label, label, { detail: repeat && max > 1 ? min + "×" : undefined }] as const)]} />}
     {repeat && <strong className="mt-3 block">Acréscimo por opção, também nas unidades inclusas</strong>}
-    <OptionList primary={primary} options={group.options} update={options =>
+    <OptionList primary={primary} options={group.options} keepOne fixed={fixed} update={options =>
       edit({ options, defaultLabel: editedDefault(group.defaultLabel, group.options, options) })} />
   </>
+}
+
+/** The quantities of a new size, as a multiple of the size its flavours came from. */
+function SizeField({ options, update }: { options: Option[]; update: (options: Option[]) => void }) {
+  const [start] = useState(options)
+  const [times, setTimes] = useState("")
+  return <Field className="basis-full" label="Multiplicar as quantidades por" type="number" required value={times} input={{ inputMode: "decimal", min: "0.001", max: "100", step: "0.001" }}
+    hint="1 mantém as quantidades" onChange={event => {
+      setTimes(event.target.value)
+      const ratio = Number(event.target.value)
+      if (!(ratio > 0)) return
+      update(options.map(option => {
+        const from = start.find(o => o.id === option.id)
+        return { ...option, parts: option.parts.map(p => { const q = from?.parts.find(x => x.name === p.name); return q ? { ...p, amount: scaled(q.amount, ratio) } : p }) }
+      }))
+    }} />
 }
 
 const groupAction = "min-h-12 min-w-12"
@@ -186,11 +198,16 @@ const groupAction = "min-h-12 min-w-12"
 const actionRow = "flex flex-wrap gap-2 max-[480px]:flex-col"
 const optionCount = (count: number) => count + (count === 1 ? " opção" : " opções")
 
-function OptionList({ options, update, primary, addLabel = "+ Opção", actions }: {
-  options: Option[]; update: (options: Option[]) => void; primary: Station; addLabel?: string; actions?: ReactNode
+function OptionList({ options, update, primary, addLabel = "+ Opção", actions, keepOne, fixed }: {
+  options: Option[]; update: (options: Option[]) => void; primary: Station; addLabel?: string; actions?: ReactNode; keepOne?: boolean; fixed?: boolean
 }) {
   const { stationName } = useStations()
+  const catalog = useContext(Catalog)
+  const [selecting, setSelecting] = useState(false)
+  if (selecting) return <OptionSelection lists={[options]} start={[options]} names={[""]} catalog={catalog} primary={primary} keepOne={keepOne}
+    update={([next]) => update(published(next))} done={() => setSelecting(false)} />
   return <>
+    {options.length > 1 && <div className="mt-2 flex justify-end"><Button type="button" className="min-h-12" onClick={() => setSelecting(true)}>Selecionar</Button></div>}
     {options.map((option, i) => {
       const change = (fields: Partial<Option>) => update(replace(options, i, { ...option, ...fields }))
       const target = option.station ?? option.parts[0]?.station ?? primary
@@ -210,17 +227,17 @@ function OptionList({ options, update, primary, addLabel = "+ Opção", actions 
               change({ station, parts: option.parts.map(p => p.station === target ? { ...p, station } : p) })} />
             <RecipeEditor station={target} parts={option.parts} update={parts => change({ parts })} removals />
           </details>
-          <Button type="button" className="absolute top-0 right-0 min-h-12 min-w-[108px]" aria-label={`Duplicar opção ${i+1}`}
-            onClick={() => update(duplicateOption(options, i))}>Duplicar</Button>
+          {!fixed && <Button type="button" className="absolute top-0 right-0 min-h-12 min-w-[108px]" aria-label={`Duplicar opção ${i+1}`}
+            onClick={() => update(duplicateOption(options, i))}>Duplicar</Button>}
         </div>
       </div>
     })}
     <div className={`mt-2 ${actionRow}`}>
       {/* A new option starts where the group's first option is made, so a linked or drinks group keeps its station. */}
-      <Button type="button" className="min-h-12" onClick={() => {
+      {fixed ? <small className="text-muted">Para incluir um sabor, use Editar grupo em Grupos.</small> : <Button type="button" className="min-h-12" onClick={() => {
         const first = options[0], station = first && (first.station ?? first.parts[0]?.station)
         update([...options, station && station !== primary ? { ...blankOption(), station } : blankOption()])
-      }}>{addLabel}</Button>
+      }}>{addLabel}</Button>}
       {actions}
     </div>
   </>
@@ -283,6 +300,7 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
   function linkGroup(group: Group) {
     update([...groups, { ...group, linkId: group.linkId ?? newLinkId(), options: group.options.map(({ stockOut: _s, ...o }) => o) }], [...keys, freshKey()])
   }
+  const joinedAlready = (group: Group) => !!items.find(p => p.id === item.id)?.groups.some(g => g.linkId && g.linkId === group.linkId)
   const extrasShared = linkedExtras(item, items)
   function importExtras(source: MenuItem, link: boolean) {
     if (link) {
@@ -320,15 +338,17 @@ export function ChoiceEditor({ item, patch, items, focus }: Props & { items: Men
       const edit = (fields: Partial<Group>) => patch({ groups: replace(groups, index, { ...group, ...fields }) })
       const name = group.label || "Novo grupo"
       const shared = linkedProducts(group, item, items).map(link => link.product)
-      return <details key={keys[index]} data-group={keys[index]} className="my-2 scroll-mt-2 [&[open]]:pb-2.5" open={group.options.every(o => !o.id) || (focus !== undefined && group.label === focus) || undefined}>
+      return <details key={keys[index]} data-group={keys[index]} className="my-2 scroll-mt-2 [&[open]]:pb-2.5" open={group.options.every(o => !o.id) || (group.halves && shared.length > 0 && !joinedAlready(group)) || (focus !== undefined && group.label === focus) || undefined}>
         <summary className={editorSummary}>{name} · {groupLimits(group)} · {optionCount(group.options.length)}{shared.length > 0 && " · Vinculado"}</summary>
         {shared.length > 0 && <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#eef3f8] p-2.5">
           <span className="[overflow-wrap:anywhere]">Vinculado a {shared.map(p => p.name).join(", ")}</span>
           <Button type="button" className={groupAction} onClick={() => edit(copyGroup(group, item.station, item.station, []))}>Desvincular</Button>
-          <label className={`${checkLabel} basis-full`}><Checkbox color="success" checked={!!group.samePrices}
-            onChange={e => edit({ samePrices: e.target.checked || undefined })} />Mesmos preços e quantidades em todos</label>
+          {!group.halves && <label className={`${checkLabel} basis-full`}><Checkbox color="success" checked={!!group.samePrices}
+            onChange={e => edit({ samePrices: e.target.checked || undefined })} />Mesmos preços e quantidades em todos</label>}
+          {/* A new size starts with another one's quantities, which only its maker can tell how to change. */}
+          {group.halves && !joinedAlready(group) && <SizeField options={group.options} update={options => edit({ options })} />}
         </div>}
-        <GroupFields group={group} edit={edit} primary={item.station} />
+        <GroupFields group={group} edit={edit} primary={item.station} fixed={!!group.halves && shared.length > 0} />
         <div className="mt-3 mb-2 flex flex-wrap items-center gap-2 border-0 border-t border-solid border-rule pt-3">
           <Button type="button" data-move className={`${groupAction} text-[1.2rem]`} aria-label={"Subir grupo " + name} disabled={index === 0} onClick={() => swap(index, -1)}>↑</Button>
           <Button type="button" data-move className={`${groupAction} text-[1.2rem]`} aria-label={"Descer grupo " + name} disabled={index === groups.length - 1} onClick={() => swap(index, 1)}>↓</Button>

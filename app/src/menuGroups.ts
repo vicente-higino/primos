@@ -1,8 +1,12 @@
-import type { Group, MenuItem, Option, Portion } from "./catalog.ts"
+import type { Group, MenuItem, Option } from "./catalog.ts"
 import type { Station } from "./domain.ts"
 import { usesHalves } from "./recipes.ts"
 import { money } from "./ticketLabels.ts"
 import { linkedRules } from "./groupRules.ts"
+import { samePortion } from "./flavours.ts"
+
+/** The names offered while typing an ingredient, drawn once by IngredientCatalog. */
+export const catalogList = "ingredient-catalog"
 
 /** Option edits keep their position. Insertions and deletions keep the other option objects. */
 export function editedDefault(label: string | undefined, before: Option[], after: Option[]) {
@@ -77,8 +81,6 @@ export function extrasShape(item: MenuItem) {
     extras: item.extras.map(({ price: _p, stockOut: _s, parts, ...o }) => ({ ...o, parts: parts.map(({ amount: _a, ...p }) => p) })) })
 }
 
-const samePortion = (a: Portion, b: Portion) => a.ingredientId !== undefined && b.ingredientId !== undefined ? a.ingredientId === b.ingredientId : a.name === b.name
-
 /** Linked add-ons as `product` has them: its price and ingredient quantities for each add-on it already has. */
 export function ownExtras(extras: Option[], product: MenuItem): Option[] {
   return extras.map(o => {
@@ -119,8 +121,9 @@ export function confirmLinked(item: MenuItem, items: MenuItem[], quantityChanges
 
 export const optionPrices = (group: Group) => JSON.stringify(group.options.map(o => [o.id, o.price]))
 
-/** What a link shares, leaving out each product's prices. */
+/** What a link shares, leaving out each product's prices and, for pizza flavours, its quantities. */
 export function linkedShape(group: Group) {
   const { label, min, max, defaultLabel, options, halves } = group
-  return JSON.stringify({ label, min: min ?? 1, max: max ?? 1, defaultLabel, halves: !!halves, options: options.map(({ price: _p, stockOut: _s, ...o }) => o) })
+  return JSON.stringify({ label, min: min ?? 1, max: max ?? 1, defaultLabel, halves: !!halves, options: options.map(({ price: _p, stockOut: _s, ...o }) =>
+    halves ? { ...o, parts: o.parts.map(({ amount: _a, ...p }) => p) } : o) })
 }

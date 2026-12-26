@@ -215,6 +215,8 @@ On `POST /api/menu`, a group with numeric `extraPrice` (including zero) permits 
 
 For repeatable groups with `max > 1` and `min > 0`, `defaultLabel` may name one option. The cart preselects `min` units of it once when adding a new item, unless sold out. Orders still send explicit counts. Empty and partial selections must meet the same minimum as groups without defaults.
 
+A linked halves group (`halves`, the pizza flavours) shares names, ingredients and stations, and each product keeps its own prices and ingredient quantities. `product.groupSizes` sends one entry per other product with `productId`, `linkId` and `options`: a `price` and the `amounts` for each option and ingredient, in the order of the published group. A product whose halves group is not linked yet joins the link. A new flavour is refused unless every other product in the link has an entry.
+
 The group editor may also send `product.groupQuantities` with one entry per other linked product being adjusted. Each entry contains `productId`, `linkId`, `min`, `max` and `extraPrice`. Set `defaultLabel` to a choice to change that product’s default, use `null` to clear it, or omit it to retain a compatible default. The publisher verifies the link, option and limits before writing one revision. Only the resulting group fields persist.
 
 For `POST /api/orders` and corrections, groups with `max > 1` use `#<optionId>` keys in line changes with positive decimal integer strings as values. Omit zero counts. Ordinary groups still accept only `"1"`. Single choices still use the group label and selected option label.

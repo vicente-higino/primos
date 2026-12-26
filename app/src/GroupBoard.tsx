@@ -5,7 +5,10 @@ import { normalize } from "./search"
 import type { Menu, MenuItem, Option } from "./catalog"
 import GroupEditor, { type Use } from "./GroupEditor"
 import ExtrasEditor from "./ExtrasEditor"
-import { groupLimitParts, optionPrices } from "./menuGroups"
+import FlavourEditor from "./FlavourEditor"
+import FlavourJoin from "./FlavourJoin"
+import type { Lists, SizeList } from "./flavours"
+import { groupLimitParts, newLinkId, optionPrices } from "./menuGroups"
 import { usesHalves } from "./recipes"
 import type { Station } from "./domain"
 import { useStations } from "./useStations"
@@ -97,6 +100,8 @@ export default function GroupBoard({ menu, online, open }: {
   const [held, setHeld] = useState<number | null>(null)
   const setEditing = (key: string | null) => { storeEditing(key); setHeld(null) }
   const hold = () => setHeld(from => from ?? menu.version)
+  const [joining, setJoining] = useState(false)
+  const [joined, setJoined] = useState<{ sizes: SizeList[]; lists: Lists; linkId: string } | null>(null)
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<typeof filters[number][0]>("all")
   const all = (kind === "groups" ? groupEntries(items) : extraEntries(items))
@@ -112,8 +117,12 @@ export default function GroupBoard({ menu, online, open }: {
     if (!inner.length) return []
     return entry.options.filter(o => inner.some(term => normalize(o.label + " " + o.parts.map(p => p.name).join(" ")).includes(term))).map(o => o.label)
   }
+  // In menu order, so sizes read as on the menu.
+  const flavours = all.filter(entry => entry.uses && entry.halves).sort((a, b) => items.indexOf(a.products[0]) - items.indexOf(b.products[0]))
   const noun = kind === "groups" ? "grupos" : "conjuntos de adicionais"
   const editingEntry = editing === null ? undefined : all.find(entry => entry.key === editing)
+  // Pizza flavours used by several sizes are edited side by side.
+  const shared = !!editingEntry?.uses && editingEntry.halves && editingEntry.uses.length > 1
   return <>
     <ChoiceGroup compact label="Mostrar" value={kind} change={choice => { setKind(choice); setEditing(null) }} options={kinds}
       className="mb-3 max-w-[420px] [&>span:first-child]:sr-only" />
@@ -121,7 +130,8 @@ export default function GroupBoard({ menu, online, open }: {
       <SearchField label={kind === "groups" ? "Buscar grupo, opção, ingrediente ou produto" : "Buscar adicional, ingrediente ou produto"} value={search} update={setSearch} />
       <ChoiceGroup compact label="Vínculo" value={filter} change={setFilter} options={filters} className="[&>span:first-child]:sr-only" />
     </div>
-    <Summary><span role="status">{shown.length} de {all.length} {noun}</span></Summary>
+    <Summary><span role="status">{shown.length} de {all.length} {noun}</span>
+      {flavours.length > 1 && <Button type="button" className="min-h-12" disabled={!online} onClick={() => setJoining(true)}>Unir sabores</Button>}</Summary>
     {!shown.length && <p className="text-muted">Nada encontrado</p>}
     {shown.map(entry => {
       const { key, title, summary, options, linked, products, uses } = entry
@@ -161,7 +171,11 @@ export default function GroupBoard({ menu, online, open }: {
         </div>}
       </article>
     })}
-    {editingEntry?.uses && <GroupEditor key={editingEntry.key + ":" + (held ?? menu.version)} hold={hold} uses={editingEntry.uses} menu={menu} online={online} close={() => setEditing(null)} />}
+    {joining && <FlavourJoin sources={flavours.map(entry => ({ key: entry.key, sizes: entry.uses! }))} close={() => setJoining(false)}
+      join={(sizes, lists) => { setJoining(false); setJoined({ sizes, lists, linkId: sizes.find(s => s.group.linkId)?.group.linkId ?? newLinkId() }) }} />}
+    {joined && <FlavourEditor sizes={joined.sizes} joined={joined.lists} linkId={joined.linkId} menu={menu} online={online} hold={() => {}} close={() => setJoined(null)} />}
+    {shared && <FlavourEditor key={editingEntry.key + ":" + (held ?? menu.version)} sizes={editingEntry.uses!} linkId={editingEntry.uses![0].group.linkId!} hold={hold} menu={menu} online={online} close={() => setEditing(null)} />}
+    {editingEntry?.uses && !shared && <GroupEditor key={editingEntry.key + ":" + (held ?? menu.version)} hold={hold} uses={editingEntry.uses} menu={menu} online={online} close={() => setEditing(null)} />}
     {editingEntry && !editingEntry.uses && <ExtrasEditor key={editingEntry.key + ":" + (held ?? menu.version)} hold={hold} products={editingEntry.products} menu={menu} online={online} close={() => setEditing(null)} />}
   </>
 }
