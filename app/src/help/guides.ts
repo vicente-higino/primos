@@ -211,7 +211,7 @@ const list = [
     "De volta com o pedido, toque em **Registrar retorno**.",
   ] },
   { id: "courier-route", title: "Planejar a rota de entregas", at: ["courier"], words: "mapa GPS voltar restaurante google", steps: [
-    "Ainda no restaurante, com pedidos em rota, toque em **Marcar restaurante aqui** e permita a localização. O ponto só vale nesta tela.",
+    "A rota começa no ponto salvo pela gerência. Se faltar, antes de sair toque em **Marcar restaurante aqui** e permita a localização. Esse ponto temporário só vale nesta tela.",
     "Ative **Voltar ao restaurante** para incluir a volta no cálculo.",
     "Confira a sequência e os prazos. O cálculo usa linha reta e prioriza pedidos já atrasados. Sem ponto, use **Abrir rota no mapa** em cada pedido.",
     "Toque em **Abrir rota no Google Maps**. Se houver vários trechos, abra um de cada vez e confira as paradas no mapa.",

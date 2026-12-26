@@ -1,3 +1,5 @@
+import { restaurantPoint } from "../../src/settings.ts"
+import { settingValues } from "../settings.ts"
 import { onlineSummary } from "../store/inbox.ts"
 import type { RestaurantOrder } from "../../src/domain.ts"
 import { kitchenLines } from "../../src/kitchen.ts"
@@ -71,6 +73,7 @@ export function registerQueue(app: Api) {
     // Whether orders have anything to ask about offers or balances. While both are off nothing changes in Novo pedido.
     const programs = !assigned && access?.["orders.create"] ? await programsOn() : undefined
     // The courier screen keeps unsent steps apart by registration. This id opens nothing.
-    return c.json({ device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, stations: await stationList(), station: assigned, otherStations, terminal, orders, version, staff, cash, left, couriers, notices, plan, stockVersion, lowStock, load, programs })
+    const restaurant = own ? restaurantPoint((await settingValues()).RESTAURANT_POINT) : undefined
+    return c.json({ restaurant, device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, stations: await stationList(), station: assigned, otherStations, terminal, orders, version, staff, cash, left, couriers, notices, plan, stockVersion, lowStock, load, programs })
   })
 }

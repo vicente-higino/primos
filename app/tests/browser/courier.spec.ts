@@ -294,3 +294,17 @@ test("local route and optional restaurant return send only destinations", async 
   await activate(back)
   expect((await params()).destination).toBe("-22.81,-43.321")
 })
+
+test("a saved restaurant plans the trip without asking for location", async ({ page, hasTouch }) => {
+  await page.goto("/tests/browser/courier.html?pins&home")
+  const planner = page.getByRole("region", { name: "Rota sugerida" })
+  await expect(planner).toContainText("#34 → #32")
+  await expect(planner.getByRole("button", { name: "Marcar restaurante aqui" })).toHaveCount(0)
+  const back = planner.getByRole("button", { name: "Voltar ao restaurante" })
+  if (hasTouch) await back.tap()
+  else await back.click()
+  const link = new URL((await planner.getByRole("link").getAttribute("href"))!)
+  expect(link.searchParams.get("destination")).toBe("-22.81,-43.321")
+  await page.reload()
+  await expect(planner).toContainText("#34 → #32")
+})

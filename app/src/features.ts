@@ -53,6 +53,7 @@ const storeWords: Partial<Record<StoreTab, string>> = {
   hours: "feriado agendamento funcionamento", delivery: "área pedido mínimo taxa", sales: "aceite automático limite pagamento", links: "qr code mesa divulgação", indicators: "visitas conversão", feedback: "nota comentário",
 }
 const serviceWords: Partial<Record<ServiceId, string>> = {
+  restaurant: "rota entregador saída retorno mapa coordenadas endereço localização restaurante",
   store: "site domínio ligar desligar internet", "mercado-pago": "pix cartão access token webhook cobrança", email: "resend login código", "store-map": "chave api google", google: "chave api endereço número cep",
 }
 const financeWords: Record<string, string> = {

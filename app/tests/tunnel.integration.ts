@@ -161,7 +161,11 @@ test("couriers reach only their own deliveries from the internet", { skip: !isol
       assert.deepEqual(shown.devices.filter((d: { outside: string }) => d.outside).map((d: { outside: string; outsideLogin: string }) => [d.outside, d.outsideLogin]), [["approved", "joao"]])
       const session = (await enter("joao", secrets.joao, bearer)).json()
       phone = { ...bearer, "x-staff-session": session.token }
+      await saveSettings({ RESTAURANT_POINT: "-22.81, -43.321" }, by)
       const queue = (await open("/api/queue", { headers: phone })).json()
+      assert.deepEqual(queue.restaurant, { lat: -22.81, lng: -43.321 })
+      await saveSettings({ RESTAURANT_POINT: null }, by)
+      assert.equal((await open("/api/queue", { headers: phone })).json().restaurant, undefined)
       assert.deepEqual(queue.orders.map((o: { customer: string }) => o.customer), ["Cliente de joao"])
       assert.ok(!JSON.stringify(queue).includes("rita"))
       assert.equal((await open("/api/events", { headers: phone })).status, 200)

@@ -170,18 +170,28 @@ function pin(job: Job) {
   if (validPoint(point)) return point
 }
 
-function RoutePlanner({ jobs, clock }: { jobs: Job[]; clock: number }) {
-  const [home, setHome] = useState<Point>()
+const stopKey = (job: Job) => job.id + ":" + job.delivery.version
+
+function planTrip(jobs: Job[], clock: number, start: Point, home?: Point) {
+  const points = jobs.map(job => pin(job)!)
+  const late = jobs.filter(job => Date.parse(job.delivery.arrival) < clock).length
+  const path = (end?: Point) => sequence(points, start, end, late).map(i => stopKey(jobs[i]))
+  return { outward: path(), round: path(home) }
+}
+
+function RoutePlanner({ jobs, clock, restaurant }: { jobs: Job[]; clock: number; restaurant?: Point }) {
+  const [home, setHome] = useState<Point | undefined>(restaurant)
   const [back, setBack] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   // Keep the sequence as stops disappear. Never restart the remaining trip at the restaurant.
   const [plan, setPlan] = useState<{ outward: string[]; round: string[] }>()
   const missing = jobs.filter(job => !pin(job))
-  const key = (job: Job) => job.id + ":" + job.delivery.version
   const ids = back ? plan?.round : plan?.outward
-  const ready = ids && jobs.every(job => ids.includes(key(job)))
-  const ordered = ready ? [...jobs].sort((a, b) => ids.indexOf(key(a)) - ids.indexOf(key(b))) : jobs
+  const ready = ids && jobs.every(job => ids.includes(stopKey(job)))
+  // Plan a new dispatch from the saved restaurant. A completed stop only shortens the existing trip.
+  if (restaurant && jobs.length && !missing.length && !ready) setPlan(planTrip(jobs, clock, restaurant, restaurant))
+  const ordered = ready ? [...jobs].sort((a, b) => ids.indexOf(stopKey(a)) - ids.indexOf(stopKey(b))) : jobs
   const stops = ordered.map(job => ({ label: "#" + job.number, point: pin(job) }))
   if (back && home) stops.push({ label: "Restaurante", point: home })
   const links = missing.length ? [] : mapLegs(stops.map(stop => stop.point!))
@@ -203,14 +213,11 @@ function RoutePlanner({ jobs, clock }: { jobs: Job[]; clock: number }) {
       }
       if (mark) setHome(start)
       if (missing.length) { setPlan(undefined); return }
-      const points = jobs.map(job => pin(job)!)
-      const late = jobs.filter(job => Date.parse(job.delivery.arrival) < clock).length
-      const path = (end?: Point) => sequence(points, start, end, late).map(i => key(jobs[i]))
-      setPlan({ outward: path(), round: path(mark ? start : home) })
+      setPlan(planTrip(jobs, clock, start, mark ? start : home))
     }, fail, { enableHighAccuracy: true, timeout: 10000 })
   }
 
-  if (!jobs.length && !home) return null
+  if (!jobs.length && (!home || !back)) return null
   return <section aria-label="Rota sugerida" className={card + " mb-4 gap-3"}>
     <Typography variant="h2" className="text-[1.15rem]">Rota sugerida</Typography>
     {!home && <p className="m-0">Antes de sair, marque o restaurante pelo GPS do celular. O ponto vale enquanto esta tela estiver aberta.</p>}
@@ -237,7 +244,7 @@ function RoutePlanner({ jobs, clock }: { jobs: Job[]; clock: number }) {
 
 /** Phone screen for a courier signed in with delivery.own: the server sends only their own open deliveries. */
 export default function CourierScreen({ orders }: { orders: RestaurantOrder[] }) {
-  const { online, clock, couriers, staff, device, seenAt, retry } = useLive()
+  const { online, clock, couriers, staff, device, seenAt, retry, restaurant } = useLive()
   const { steps, unavailable, send, record } = useOutbox(staff?.login, device, online, retry)
   const rank = { dispatched: 0, failed: 1 } as Record<string, number | undefined>
   const jobs = orders.filter((o): o is Job => !!o.delivery)
@@ -246,7 +253,7 @@ export default function CourierScreen({ orders }: { orders: RestaurantOrder[] })
     <PageHeading title={couriers[0] ? "Entregas · " + couriers[0].name : "Minhas entregas"} help={<HelpButton place="courier" />}><b>{jobs.length} em aberto</b></PageHeading>
     {!couriers[0] && <p>Seu login não está ligado a um entregador. Peça ao gerente em Entregas → Entregadores.</p>}
     {unavailable && <Notice severity="warning">Este navegador não guarda registros. Sem conexão, não será possível registrar entregas.</Notice>}
-    <RoutePlanner key={staff?.login} clock={clock} jobs={jobs.filter(job => job.delivery.state === "dispatched" && job.delivery.address &&
+    <RoutePlanner key={[staff?.login, restaurant?.lat, restaurant?.lng].join(":")} restaurant={restaurant} clock={clock} jobs={jobs.filter(job => job.delivery.state === "dispatched" && job.delivery.address &&
       afterSteps(job.delivery, steps.filter(step => !step.stranded && step.orderId === job.id), seenAt).state === "dispatched")} />
     <Steps steps={steps} send={send} />
     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-4">

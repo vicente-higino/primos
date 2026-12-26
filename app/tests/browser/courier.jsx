@@ -28,7 +28,7 @@ createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
     <ThemeProvider theme={theme}>
-      <LiveContext.Provider value={{ online: true, retry() {}, device: who.get("device") ?? "d1", staff: { login: who.get("login") ?? "ana" }, clock, couriers: [{ id: 1, name: "Ana Teste", active: true }] }}>
+      <LiveContext.Provider value={{ restaurant: who.has("home") ? { lat: -22.81, lng: -43.321 } : undefined, online: true, retry() {}, device: who.get("device") ?? "d1", staff: { login: who.get("login") ?? "ana" }, clock, couriers: [{ id: 1, name: "Ana Teste", active: true }] }}>
         <Page><CourierScreen orders={orders} /></Page>
       </LiveContext.Provider>
     </ThemeProvider>
