@@ -84,6 +84,12 @@ const list = [
     "Se aparecer **Já pago**, o cliente pagou pela internet: não cobre de novo.",
     "Para não aceitar, toque em **Recusar** e escreva o motivo. O cliente vai ler.",
   ], wrong: "Responda antes do prazo: um pedido sem resposta vence sozinho. Se ele já estava pago, recusar ou deixar vencer devolve o valor ao cliente." },
+  { id: "online-find", title: "Ver um pedido da loja online", at: ["online"], any: ["orders.view"], words: "abrir antigo concluído recusado vencido histórico", steps: [
+    "Os pedidos em andamento ficam em **Aceitos**. Toque em **Abrir pedido** para ver tudo e receber, corrigir ou imprimir.",
+    "Para um já concluído ou de outro dia, toque em **Histórico**. Ele guarda os últimos 30 dias.",
+    "Escolha **Aceitos** ou **Recusados e vencidos** e toque no código do pedido.",
+    "Para voltar, toque em **Voltar aos pedidos**.",
+  ] },
   { id: "online-return", title: "Devolver um pagamento da loja online", at: ["online"], any: ["orders.refund"], words: "reembolso pix cartão mercado pago pago duas vezes contestação", steps: [
     "Em Pedidos online, veja a lista **Pagamentos para devolver**. Ela só aparece quando há algum.",
     "Leia o motivo e confira o pedido.",

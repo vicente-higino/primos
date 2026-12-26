@@ -2,6 +2,10 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## Orders opened from Pedidos online, unreleased
+
+Built 2026-12-26 (owner request). **Abrir pedido** opens the order over Pedidos online instead of only switching to Pedidos. **Aceitos** keeps only orders in progress, and refused requests leave after the service day. **Histórico** shows the last 30 days, with every detail behind a tap. No migration.
+
 ## Shared pizza flavours, in 0.9.16
 
 Built 2026-12-26 (owner request). A linked **Sabores** group now shares names, ingredients and stations between pizza sizes, and each size keeps its prices and quantities. No migration, and nothing changes in a menu until someone joins the lists.

@@ -82,8 +82,8 @@ function DeliveryDetails({ delivery, order }: { delivery: NonNullable<Restaurant
   </section>
 }
 
-function OrderRow({ order, online, clock, dated, finish, receive, access, correct, reorder, openDelivery, leftovers }: Actions & { order: RestaurantOrder; online: boolean; clock: number; /** Show the day it was placed: rows of several days. */ dated?: boolean }) {
-  const { methodName } = usePayments()
+/** What a row of the queue and the dialog of the order both show. */
+function useOrderView({ order, online, clock, finish, receive, access }: Pick<Actions, "finish" | "receive" | "access"> & { order: RestaurantOrder; online: boolean; clock: number }, close: () => void) {
   const { stationName } = useStations()
   const [saving, setSaving] = useState(false)
   const closed = order.canceled || order.status === "completed"
@@ -96,11 +96,6 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
   const cold = waited !== undefined && waited >= readyWaitAlert
   // Completing an order needs orders.create on the server.
   const handoff = !!finish && awaitsCounterHandoff(order) && access["orders.create"]
-  const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-  const count = order.lines.reduce((total, line) => total + line.quantity, 0)
-  const [expanded, setExpanded] = useState(false)
-  const [boxing, setBoxing] = useState(false)
-  const close = () => setExpanded(false)
   const title = [`#${order.number}`, identification(order)].filter(Boolean).join(" ")
   const channel = <>{sourceLabels[order.source]}{order.marketplace && " #" + order.marketplace.displayId} · {typeLabels[order.orderType]}</>
   const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
@@ -134,6 +129,95 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
       try { await finish?.(order.id) } finally { setSaving(false) }
     }}>{saving ? "Finalizando…" : "Finalizar pedido"}</Button>}
   </>
+  return { title, channel, status, paymentLabel, stations, paymentActions, saving, closed, ready, late, cold }
+}
+
+function OrderPanel({ order, online, view, access, correct, reorder, leftovers, box, close }: Pick<Actions, "access" | "correct" | "reorder" | "leftovers"> & { order: RestaurantOrder; online: boolean; view: ReturnType<typeof useOrderView>; box: () => void; close: () => void }) {
+  const { methodName } = usePayments()
+  const { title, channel, status, paymentLabel, stations, paymentActions, saving, closed } = view
+  return <Modal aria-label={`Pedido ${order.number}`} onClose={close} onCancel={close} variant="panel"
+    className="max-h-[94dvh] w-[min(540px,95vw)] [overflow-wrap:anywhere]">
+    <header className="sticky top-0 flex items-center justify-between gap-3 border-b border-rule bg-white px-4 py-2">
+      <Typography variant="h2">{title}</Typography>
+      <CloseButton onClick={close} />
+    </header>
+    <div className="grid gap-3 p-4">
+      <div>{status}<small className={detail}>{channel}</small></div>
+      <div>
+        <p>Entrada · {new Date(order.createdAt).toLocaleString("pt-BR")}</p>
+        <p>Prazo de preparo · {new Date(order.promisedAt).toLocaleString("pt-BR")}</p>
+        {order.contactPhone && <p>Telefone · {order.contactPhone}</p>}
+      </div>
+      <ul className="border-y border-rule pt-3 pb-1">{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
+      <OrderNote notes={order.notes} />
+      <div>
+        <BenefitLines benefits={order.benefits} />
+        <strong>Total · {money(order.total)}</strong>
+        {order.receipt && (order.receipt.parts ?? [order.receipt]).map(part =>
+          <p key={part.id}>Recebido · {part.name}{part.terminal && " · " + part.terminal} · {money(part.remaining)}</p>)}
+        {!!order.courtesy && <p>Cortesia · {money(order.courtesy)}</p>}
+        <p>{paymentLabel}</p>
+        {!order.receipt && order.preferredMethod && <p>Pagamento previsto · {methodName(order.preferredMethod)}</p>}
+      </div>
+      {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas.</p>}
+      {order.delivery && <DeliveryDetails order={order} delivery={order.delivery} />}
+      {stations.length > 0 && <div className="border-t border-rule pt-2">{stations}</div>}
+      {order.corrections?.map((c, i) => <p key={c.at + ":" + i}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
+        {c.refund > 0 && " · Devolvido " + money(c.refund)}{c.approvedBy && " · aprovado por " + c.approvedBy}</p>)}
+      <ThermalPrint order={order} />
+      <div className={actionLine}>
+        {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "cancel") }}>Cancelar pedido</Button>}
+        {leftovers && order.orderType === "Dine in" && !order.canceled && access["orders.create"] && <Button disabled={!online} onClick={box}>Embalar sobras</Button>}
+        {closed && access["orders.create"] && <Button disabled={!online} onClick={() => { close(); reorder(order) }}>Repetir pedido</Button>}
+        {mayRequestRefund(access) && canRefundOrder(order) &&
+          <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "refund") }}>Reembolsar</Button>}
+      </div>
+    </div>
+    <footer className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-rule bg-white px-4 py-3 empty:hidden [&_button]:min-h-[52px] [&_button]:min-w-[min(140px,100%)] max-[540px]:[&_button]:flex-1 max-[540px]:[&_button]:px-1.5">
+      {canEditOrder(order, access) && <Button disabled={!online || saving} onClick={() => { close(); correct(order, "edit") }}>Editar pedido</Button>}
+      {paymentActions}
+    </footer>
+  </Modal>
+}
+
+/** One order opened from another screen, as Pedidos shows it. Closed orders of earlier days are not in the live list and load by number. */
+export function OrderDialog({ id, number, close, ...actions }: Omit<Actions, "openDelivery" | "started"> & { id: string; number: string; close: () => void }) {
+  const { orders, online, clock } = useLive()
+  const live = orders.find(o => o.id === id)
+  const [past, setPast] = useState<RestaurantOrder>()
+  const [error, setError] = useState("")
+  useEffect(() => {
+    if (live || !online) return
+    const controller = new AbortController()
+    searchOrders(number, 0, controller.signal)
+      .then(found => { if (controller.signal.aborted) return; const order = found.orders.find(o => o.id === id); setPast(order); setError(order ? "" : "Pedido não encontrado.") })
+      .catch((e: Error) => { if (!controller.signal.aborted) setError(e.message) })
+    return () => controller.abort()
+    // The live list changes with every correction, which may be of this order.
+  }, [live, orders, online, id, number])
+  const order = live ?? past
+  if (order) return <OpenedOrder order={order} online={online} clock={clock} close={close} {...actions} />
+  return <Modal aria-label={"Pedido " + number} onClose={close} onCancel={close} variant="panel" className="w-[min(540px,95vw)]">
+    <header className="flex items-center justify-between gap-3 border-b border-rule bg-white px-4 py-2"><Typography variant="h2">#{number}</Typography><CloseButton onClick={close} /></header>
+    <div className="p-4">{error || !online ? <Empty>{error || "Sem conexão"}</Empty> : <Loading>Carregando pedido…</Loading>}</div>
+  </Modal>
+}
+
+function OpenedOrder({ order, online, clock, close, ...actions }: Omit<Actions, "openDelivery" | "started"> & { order: RestaurantOrder; online: boolean; clock: number; close: () => void }) {
+  const [boxing, setBoxing] = useState(false)
+  const view = useOrderView({ order, online, clock, ...actions }, close)
+  return boxing ? <LeftoverBox order={order} online={online} close={close} />
+    : <OrderPanel order={order} online={online} view={view} box={() => setBoxing(true)} close={close} {...actions} />
+}
+
+function OrderRow({ order, online, clock, dated, finish, receive, access, correct, reorder, openDelivery, leftovers }: Actions & { order: RestaurantOrder; online: boolean; clock: number; /** Show the day it was placed: rows of several days. */ dated?: boolean }) {
+  const [expanded, setExpanded] = useState(false)
+  const [boxing, setBoxing] = useState(false)
+  const close = () => setExpanded(false)
+  const view = useOrderView({ order, online, clock, finish, receive, access }, close)
+  const { title, channel, status, paymentLabel, stations, paymentActions, closed, ready, late, cold } = view
+  const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+  const count = order.lines.reduce((total, line) => total + line.quantity, 0)
   return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
     data-new={order.status === "new" && !closed && !late || undefined}
     data-preparing={order.status === "preparing" && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_190px_120px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
@@ -165,49 +249,8 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
     <div className="text-right text-[1.14rem] max-[1000px]:self-center"><strong>{money(order.total)}</strong><small className={detail}>{paymentLabel}</small></div>
     <button type="button" aria-haspopup="dialog" aria-label={`Detalhes do pedido ${order.number}`} onClick={() => setExpanded(true)}
       className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2" />
-    {expanded && <Modal aria-label={`Pedido ${order.number}`} onClose={close} onCancel={close} variant="panel"
-      className="max-h-[94dvh] w-[min(540px,95vw)] [overflow-wrap:anywhere]">
-      <header className="sticky top-0 flex items-center justify-between gap-3 border-b border-rule bg-white px-4 py-2">
-        <Typography variant="h2">{title}</Typography>
-        <CloseButton onClick={close} />
-      </header>
-      <div className="grid gap-3 p-4">
-        <div>{status}<small className={detail}>{channel}</small></div>
-        <div>
-          <p>Entrada · {new Date(order.createdAt).toLocaleString("pt-BR")}</p>
-          <p>Prazo de preparo · {new Date(order.promisedAt).toLocaleString("pt-BR")}</p>
-          {order.contactPhone && <p>Telefone · {order.contactPhone}</p>}
-        </div>
-        <ul className="border-y border-rule pt-3 pb-1">{order.lines.map(line => <TicketLine key={line.id} line={line} demo={order.id.startsWith("demo-")} />)}</ul>
-        <OrderNote notes={order.notes} />
-        <div>
-          <BenefitLines benefits={order.benefits} />
-          <strong>Total · {money(order.total)}</strong>
-          {order.receipt && (order.receipt.parts ?? [order.receipt]).map(part =>
-            <p key={part.id}>Recebido · {part.name}{part.terminal && " · " + part.terminal} · {money(part.remaining)}</p>)}
-          {!!order.courtesy && <p>Cortesia · {money(order.courtesy)}</p>}
-          <p>{paymentLabel}</p>
-          {!order.receipt && order.preferredMethod && <p>Pagamento previsto · {methodName(order.preferredMethod)}</p>}
-        </div>
-        {!order.delivery && order.orderType === "Delivery" && <p>Pedido anterior ao controle de entregas.</p>}
-        {order.delivery && <DeliveryDetails order={order} delivery={order.delivery} />}
-        {stations.length > 0 && <div className="border-t border-rule pt-2">{stations}</div>}
-        {order.corrections?.map((c, i) => <p key={c.at + ":" + i}>{new Date(c.at).toLocaleString("pt-BR")} · {c.actor} · {c.reason} · {money(c.beforeTotal)} → {money(c.afterTotal)}
-          {c.refund > 0 && " · Devolvido " + money(c.refund)}{c.approvedBy && " · aprovado por " + c.approvedBy}</p>)}
-        <ThermalPrint order={order} />
-        <div className={actionLine}>
-          {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "cancel") }}>Cancelar pedido</Button>}
-          {leftovers && order.orderType === "Dine in" && !order.canceled && access["orders.create"] && <Button disabled={!online} onClick={() => { close(); setBoxing(true) }}>Embalar sobras</Button>}
-          {closed && access["orders.create"] && <Button disabled={!online} onClick={() => { close(); reorder(order) }}>Repetir pedido</Button>}
-          {mayRequestRefund(access) && canRefundOrder(order) &&
-            <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "refund") }}>Reembolsar</Button>}
-        </div>
-      </div>
-      <footer className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-rule bg-white px-4 py-3 empty:hidden [&_button]:min-h-[52px] [&_button]:min-w-[min(140px,100%)] max-[540px]:[&_button]:flex-1 max-[540px]:[&_button]:px-1.5">
-        {canEditOrder(order, access) && <Button disabled={!online || saving} onClick={() => { close(); correct(order, "edit") }}>Editar pedido</Button>}
-        {paymentActions}
-      </footer>
-    </Modal>}
+    {expanded && <OrderPanel order={order} online={online} view={view} access={access} correct={correct} reorder={reorder} leftovers={leftovers}
+      box={() => { close(); setBoxing(true) }} close={close} />}
     {boxing && <LeftoverBox order={order} online={online} close={() => setBoxing(false)} />}
   </article>
 }
