@@ -2,13 +2,13 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
-## Archived products, unreleased
+## Archived products, in 0.9.15
 
 Built 2026-12-26 (owner request). Cardápio → Produtos hides archived products. **No cardápio** and **Arquivados** appear once one is archived, with counts that follow the search. New products from a spreadsheet still arrive archived, so they are under **Arquivados**. **Selecionar → Alterar** still cannot archive.
 
 All 40 selected suites passed with fictional data, with desktop mouse and emulated phone touch. One phone group hit an occupied port and passed on retry.
 
-## Packaging, unreleased
+## Packaging, in 0.9.15
 
 Built 2026-12-26 (owner request). Pizza boxes and other packaging have their own list on each product, **Embalagem para levar e entrega** in Cardápio. No migration.
 
@@ -18,7 +18,7 @@ Built 2026-12-26 (owner request). Pizza boxes and other packaging have their own
 - Mine, not the owner's: a box cannot be in the recipe and the packaging of one product, and the cost in Custos includes the packaging.
 - Orders accepted before the packaging was published take none.
 
-## Entregas → Rota sugerida, unreleased
+## Entregas → Rota sugerida, in 0.9.15
 
 The restaurant's position is saved once in **Gestão → Integrações → Entregas → Localização do restaurante**, by tapping the local map or pasting coordinates (owner request, 2026-12-25). Every courier's route starts there and can include the return, or be recalculated from the road. Without a saved point, couriers mark it with the phone GPS as before, and that point lasts only while the screen stays open. No migration. The local planner puts overdue deliveries first and minimizes straight-line distance within that constraint for up to ten stops, then uses insertion for larger runs. It has no road or traffic data. Until GPS is available the list follows deadlines. A missing pin leaves navigation on the individual tickets. Each Google Maps link carries at most four destinations, coordinates only. No provider, database or delivery status changes.
 
@@ -26,13 +26,13 @@ All 40 selected suites passed with fictional data, including desktop mouse and e
 
 Next on site, check GPS accuracy at the door and motorcycle navigation with several stops on the couriers’ phones. Some Maps clients may omit intermediate stops.
 
-## Gestão → Diagnóstico, unreleased
+## Gestão → Diagnóstico, in 0.9.15
 
 Replaces Saúde do sistema. Warnings come first, with the time of the reading and a shortcut to investigate each one. Closed general browsers are grouped separately from dedicated terminals. The same roles keep access. Within that group, store.publish adds local store and tunnel status, and settings.manage adds Mercado Pago configuration. No provider probe, public reachability test or migration. The next milestone is the on-site recovery check below.
 
 Checked with fictional data. All 43 suites selected by `npm test -- changed` passed after fixing a test that matched a hidden browser too. Playwright covered desktop mouse and emulated phone touch, including store and payment shortcuts. Physical devices and external connections remain unchecked.
 
-## Backup verification and recovery, unreleased
+## Backup verification and recovery, in 0.9.15
 
 Primos reads every new and imported archive in full before saving it. **Gestão → Dados → Salvar e testar cópia** makes a fresh copy and restores it in a disposable local PostgreSQL cluster without running the app there. It compares order and customer counts and checks for one service state. Daily copies do this automatically on the first run and then weekly, trying again the next day after failure. Dados and Diagnóstico show the result and last success. A rehearsal needs twice the database size plus 5 GiB free. Imported files are never executed by the rehearsal. Fixed imports that could display the upload time instead of the archive time. No migration.
 
@@ -58,7 +58,7 @@ The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
-## Tap buttons instead of typing, unreleased
+## Tap buttons instead of typing, in 0.9.15
 
 Built 2026-12-25 (owner request). Common answers are buttons, and typing another stays possible. No migration.
 
@@ -86,7 +86,7 @@ A third group, built 2026-12-26 (owner request), for the office:
 
 **Quem aprova** shows who can approve a cancellation, refund, courtesy or discount as buttons (owner decision, 2026-12-26), from `/api/approvers`: only logins of people with a PIN and the permission. The PIN is still typed. Fixed kitchen screens, where nobody is signed in, still ask for the login.
 
-## Kitchen losses on the KDS and expiry dates in Hoje, unreleased
+## Kitchen losses on the KDS and expiry dates in Hoje, in 0.9.15
 
 Built 2026-12-25 (owner request). No migration.
 
@@ -95,7 +95,7 @@ Built 2026-12-25 (owner request). No migration.
 
 Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** a physical kitchen tablet.
 
-## Couriers with one tap and the time at the door, unreleased
+## Couriers with one tap and the time at the door, in 0.9.15
 
 Built 2026-12-25 (owner request). No migration.
 
@@ -105,11 +105,11 @@ Built 2026-12-25 (owner request). No migration.
 
 Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** a real phone without signal.
 
-## Receber fiado with Fiado off, unreleased
+## Receber fiado with Fiado off, in 0.9.15
 
 The Caixa showed **Receber fiado** even with Fiado off. It now shows only while Fiado is on, someone still owes, or the debts could not be checked. The notice in **Fiado** says the same.
 
-## Order of the drawing's layers in the online store, unreleased
+## Order of the drawing's layers in the online store, in 0.9.15
 
 Built 2026-12-25 (owner request). **Loja online → Produtos → Editar** lists the layers of a sandwich or hot dog, with ↑ and ↓ beside the drawing, and **Usar a ordem automática** to undo. No migration: the order is in the product's published configuration, as ingredient ids that customers never receive. What the customer chooses in a group stays at the bottom. Pizzas have no order.
 
@@ -119,7 +119,7 @@ Hot dogs are longer and follow the restaurant's (owner request): two short sausa
 
 Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** the restaurant's own menu and real phones or tablets.
 
-## Payment choice and empty pages in the online store, unreleased
+## Payment choice and empty pages in the online store, in 0.9.15
 
 Built 2026-12-25 (owner request). The ways to pay are tap buttons side by side, under **Pagar agora** and **Pagar na entrega** or **na retirada** when both exist. The change for cash uses the same buttons. An empty cart, no orders and a product no longer sold show a centred message with **Ver o cardápio**. On wide screens the title and the bottom bar line up with the page. The store's icons are the favicon of primoslanches.com (owner request, 2026-12-25), with square versions for phones, and its P is the notice badge.
 
