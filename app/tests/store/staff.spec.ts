@@ -101,7 +101,7 @@ test("changes how an ingredient and a product are drawn", async ({ page }, info)
   const view = async () => unfold(await (await page.request.get(url + "/api/store/menu")).json() as StoreView), drawn = async () => (await view()).items.find(i => i.id === session.burger.id)!.drawing!
   const name = session.burger.removable[0], before = (await drawn()).pieces.find(p => p.name === name)!, color = n(page) === "1" ? "#123456" : "#654321"
   await page.getByLabel("Buscar ingrediente").fill(name); await tap(page.getByRole("button", { name: "Editar " + name, exact: true }))
-  const dialog = page.getByRole("dialog"); await tap(dialog.getByRole("button", { name: "Tiras" })); await dialog.getByLabel("Cor").fill(color); await page.screenshot({ path: `${shots}/${info.project.name}-look.png` })
+  const dialog = page.getByRole("dialog"); await tap(dialog.getByRole("group", { name: "No sanduíche, como camada" }).getByRole("button", { name: "Tiras" })); await tap(dialog.getByRole("group", { name: "Na pizza" }).getByRole("button", { name: "Espiral" })); await dialog.getByLabel("Cor").fill(color); await page.screenshot({ path: `${shots}/${info.project.name}-look.png` })
   await tap(dialog.getByRole("button", { name: "Aplicar" })); await expect(page.getByText("Camada · Tiras").first()).toBeVisible(); await page.screenshot({ path: `${shots}/${info.project.name}-drawings.png` })
   await tap(page.getByRole("button", { name: "Salvar no rascunho" })); await expect(page.getByText(/Salvo no rascunho/)).toBeVisible(); expect((await drawn()).pieces).toContainEqual(before)
   // A product without a recipe to follow gets its drawing by hand.

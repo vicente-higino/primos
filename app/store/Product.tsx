@@ -7,6 +7,7 @@ import { isMark, suggestedLook, type Look } from "../src/store/drawing.ts"
 import type { DrawnOption, StoreItem } from "../src/store/model.ts"
 import { api, preview, tally } from "./api.ts"
 import { loadDraft, saveDraft, type KeptLine } from "./keep.ts"
+import { Motion } from "../src/store/Motion.tsx"
 import { hasLayers, ItemDrawing, piecesFor, telling } from "./Drawn.tsx"
 import { Row } from "./Home.tsx"
 import { outOfStock, servedNow } from "./menu.ts"
@@ -127,11 +128,13 @@ export default function Product({ id, editing, saved }: { id: string; editing?: 
 /** What is being ordered, kept in sight while it is changed: the photo, or the drawing with each choice made so far. */
 function Shown({ item, changes, shot, setShot, face, setFace }: { item: StoreItem; changes: Choices; shot: number; setShot: (n: number) => void; face: "photo" | "drawing"; setFace: (f: "photo" | "drawing") => void }) {
   const photos = item.pictures ?? [], live = hasLayers(item) || !!item.components?.length, small = face === "drawing" && item.drawing?.figure === "stack" ? piecesFor(item, changes).filter(p => isMark(p.as)) : []
-  return <figure className="shown" data-live={live || undefined}>
+  const [seen, setSeen] = useState(false)
+  useEffect(() => { const later = setTimeout(() => setSeen(true)); return () => clearTimeout(later) }, [])
+  return <Motion value={seen}><figure className="shown" data-live={live || undefined}>
     {face === "photo" ? <Photo picture={photos[Math.min(shot, photos.length - 1)]} sizes="(min-width: 900px) 540px, 100vw" eager /> : <div className="tile"><ItemDrawing item={item} changes={changes} />{small.length > 0 && <span className="around" aria-hidden="true">{small.slice(0, 10).map((p, i) => <Icon key={i} look={p} />)}</span>}</div>}
     <div className="faces">{photos.length > 0 && item.drawing && live && <div role="group" aria-label="Como ver">{([["photo", "Foto"], ["drawing", "Desenho"]] as const).map(([f, label]) => <button key={f} type="button" aria-pressed={face === f} onClick={() => setFace(f)}>{label}</button>)}</div>}
       {face === "photo" && photos.length > 1 && <div role="group" aria-label="Fotos">{photos.map((p, i) => <button key={p.id} type="button" aria-pressed={shot === i} aria-label={"Foto " + (i + 1)} onClick={() => setShot(i)}>{i + 1}</button>)}</div>}</div>
-  </figure>
+  </figure></Motion>
 }
 function Suggested({ items }: { items: StoreItem[] }) {
   useEffect(() => { tally("suggest", "", true) }, [])

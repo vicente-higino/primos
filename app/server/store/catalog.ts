@@ -5,7 +5,7 @@ import { kitchenDelay } from "../../src/times.ts"
 import { hoursOf, inDates, kindType, orderKinds, type OrderKind, type StoreConfig } from "../../src/store/config.ts"
 import { dayOf } from "../../src/store/hours.ts"
 import { stateOf } from "../../src/store/status.ts"
-import { centimetres, drawingOf, shownLook, type Drawable } from "../../src/store/drawing.ts"
+import { centimetres, drawingOf, shownLook, toppedLook, type Drawable } from "../../src/store/drawing.ts"
 import { cardProblem } from "../../src/store/card.ts"
 import { pixProblem } from "../../src/store/pix.ts"
 import { cardsReady, pixReady } from "./ahead.ts"
@@ -21,13 +21,15 @@ import { busyNow } from "./capacity.ts"
 import { mailReady } from "./mail.ts"
 import { draftOf, offered, pausedNow, publishedConfig, readState, todayOf, type Tx } from "./state.ts"
 
-const cleanOption = ({ id, label, price, stockOut, parts }: Option, drawings?: StoreConfig["drawings"]): DrawnOption => ({ id, label, price, ...(stockOut ? { stockOut } : {}),
+const cleanOption = ({ id, label, price, stockOut, parts }: Option, drawings?: StoreConfig["drawings"], pizza = false): DrawnOption => ({ id, label, price, ...(stockOut ? { stockOut } : {}),
   // Only what may be left out has a name here. Amounts, stations and ingredient ids stay inside.
   parts: parts.filter(p => p.removable).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "", removable: true })),
-  ...(drawings?.on && parts.length ? { look: parts.map(p => shownLook(p, drawings)).filter(l => l.as !== "none").slice(0, 8) } : {}) })
+  ...(drawings?.on && parts.length ? { look: parts.map(p => (pizza ? toppedLook : shownLook)(p, drawings)).filter(l => l.as !== "none").slice(0, pizza ? 16 : 8) } : {}) })
 
 export const drawable = (item: MenuItem): Drawable => ({ id: item.id, name: item.name, category: item.category, removable: item.removable, halves: item.groups.some(g => g.halves),
-  parts: item.parts.map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })) })
+  parts: item.parts.map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })),
+  choices: item.groups.filter(g => !g.halves).map(g => { const usual = g.options.find(o => o.label === g.defaultLabel) ?? g.options.find(o => !o.stockOut) ?? g.options[0]; return { label: g.label, units: (g.max ?? 1) > 1 ? g.min ?? 1 : 1, parts: (usual?.parts ?? []).map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })) } }),
+  ...(item.groups.some(g => g.halves) ? { sample: item.groups.find(g => g.halves)!.options.toSorted((a, b) => b.parts.length - a.parts.length)[0]?.parts.map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })) } : {}) })
 
 /** The product without recipe, stock, station, preparation time or the prices of other channels. */
 export function storeItem(item: MenuItem, config: StoreConfig, inside = false, largest = 0): StoreItem {
@@ -36,9 +38,9 @@ export function storeItem(item: MenuItem, config: StoreConfig, inside = false, l
   const not = item.packagingOut ? orderKinds.filter(k => show.not?.includes(k) || takesPackaging(kindType[k])) : show.not
   return { ...show, ...(not ? { not } : {}), id: item.id, name: item.name, category: item.category, availability: item.availability, base: item.prices.Online ?? item.base, prices: {}, minutes: null, station: "",
     parts: item.parts.filter(p => item.removable.includes(p.name)).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "" })), removable: item.removable, limit: item.limit,
-    groups: item.groups.map(({ min, max, label, options, defaultLabel, extraPrice, halves }) => ({ label, options: options.map(o => cleanOption(o, config.drawings)),
+    groups: item.groups.map(({ min, max, label, options, defaultLabel, extraPrice, halves }) => ({ label, options: options.map(o => cleanOption(o, config.drawings, drawing?.figure === "disc")),
       ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), ...(defaultLabel === undefined ? {} : { defaultLabel }), ...(extraPrice === undefined ? {} : { extraPrice }), ...(halves ? { halves } : {}) })),
-    extras: item.extras.map(o => cleanOption(o, config.drawings)), ...(item.halfExtras === undefined ? {} : { halfExtras: item.halfExtras }), ...(item.components?.length ? { components: item.components } : {}),
+    extras: item.extras.map(o => cleanOption(o, config.drawings, drawing?.figure === "disc")), ...(item.halfExtras === undefined ? {} : { halfExtras: item.halfExtras }), ...(item.components?.length ? { components: item.components } : {}),
     ...(item.stockOut ? { stockOut: true } : {}), ...(item.missing?.length ? { missing: item.missing } : {}), ...(inside ? { inside: true } : {}), ...(drawing ? { drawing } : {}) }
 }
 export const hiddenOnline = (item: Pick<MenuItem, "id" | "category" | "availability">, config: StoreConfig) =>

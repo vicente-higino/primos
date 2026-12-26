@@ -425,11 +425,11 @@ export const officeGuides = [
   ] },
   { id: "store-drawings", title: "Mudar os desenhos da loja online", at: ["manager/store/drawings"], any: ["store.products"], words: "ingrediente camada ordem reordenar ícone cor sanduíche pizza sem foto visual", steps: [
     "Em **Desenhos**, confira os exemplos no alto. Eles seguem a receita publicada em **Cardápio**.",
-    "Toque em **Editar** no ingrediente e escolha a camada ou o ícone e a **Cor**. Toque em **Aplicar**.",
-    "Para bebidas, porções e doces, abra o produto em **Produtos** e escolha o **Desenho**.",
+    "Toque em **Editar** no ingrediente e escolha a camada ou o ícone, a forma em **Na pizza** e a **Cor**. Toque em **Aplicar**.",
+    "Para bebidas, porções e doces, abra o produto em **Produtos** e escolha o **Desenho**. O tamanho segue os ml, litros ou gramas do nome.",
     "Para mudar a ordem das camadas de um sanduíche ou cachorro-quente, abra o produto em **Produtos** e use **↑** e **↓** em **Camadas, de cima para baixo**. Toque em **Aplicar**.",
     "Toque em **Salvar no rascunho** e publique em **Situação**.",
-  ], wrong: "Um ingrediente novo ganha um desenho automático pelo nome. Se ficar estranho, edite. Um produto com foto mostra a foto primeiro. Para desfazer a ordem, use **Usar a ordem automática**." },
+  ], wrong: "Um ingrediente novo ganha um desenho automático pelo nome. Se ficar estranho, edite. Um produto com foto mostra a foto primeiro. O que o cliente escolhe, como a carne, também aparece nas camadas. Para desfazer a ordem, use **Usar a ordem automática**." },
   { id: "store-links", title: "Divulgar a loja com link e QR code", at: ["manager/store/links"], words: "qr code instagram panfleto mesa imprimir", steps: [
     "Em **Links e QR**, toque no que o código deve abrir.",
     "Baixe a imagem ou toque em **Imprimir**. Teste com a câmera do celular.",
