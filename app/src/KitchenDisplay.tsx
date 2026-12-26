@@ -16,6 +16,7 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Connection, Notice } from "./Shell"
 import { useLive } from "./live"
+import { LossButton } from "./KitchenLoss"
 import { ProductionButton } from "./ProduceForm"
 import { Empty, Summary } from "./ui"
 import { card } from "./styles"
@@ -135,6 +136,7 @@ export default function KitchenDisplay({ notices, screen, orders, stockVersion }
       </div>
       <div className="max-[540px]:order-3 max-[540px]:w-full"><Connection state={connection} /></div>
       <ProductionButton online={online} sign />
+      <LossButton online={online} sign />
       <SoundButton sound={sound} />
       <FullscreenButton />
     </header>

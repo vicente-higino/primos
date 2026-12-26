@@ -108,6 +108,8 @@ export type ForecastView = {
   /** The next day with service: today until the last order usually arrives. */
   next: string | null
   items: Forecast[]
+  /** Dated goods still in stock, oldest first. */
+  expiries: { id: number; name: string; on: string }[]
   /** Left out of every estimate, by name. */
   gaps: { untracked: string[]; withoutRecipe: string[] }
 }

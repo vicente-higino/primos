@@ -114,7 +114,7 @@ const list = [
     "Toque em **Perdas**.",
     "Escolha o ingrediente.",
     "Digite a quantidade e toque no motivo.",
-    "Toque em **Registrar perda**.",
+    "Toque em **Registrar perda**. Na tela fixa da cozinha, digite antes o seu usuário e PIN.",
   ], wrong: "Para corrigir uma perda errada, peça a quem cuida do estoque." },
   { id: "batch", title: "Registrar massa, molho ou outro preparo", at: ["kitchen", "stock/Produção"], any: ["stock.produce", "stock.manage"], words: "produção receita lote", steps: [
     "Toque em **Produção** e escolha o que foi feito.",
@@ -312,11 +312,11 @@ const list = [
     "Digite a senha atual e a nova duas vezes.",
     "Toque em **Salvar senha**. Suas outras telas serão desconectadas.",
   ], wrong: "Se esqueceu a senha atual, peça uma nova a quem gerencia a equipe." },
-  { id: "pin", title: "Criar o seu PIN", at: ["account"], any: ["orders.cancel", "orders.refund", "orders.courtesy", "stock.produce"], words: "aprovação aprovar produção", steps: [
+  { id: "pin", title: "Criar o seu PIN", at: ["account"], any: ["orders.cancel", "orders.refund", "orders.courtesy", "stock.produce", "stock.waste"], words: "aprovação aprovar produção perda", steps: [
     "Toque no seu nome, no alto da tela, e depois em **PIN**.",
     "Digite a sua senha e um PIN de 4 a 8 números.",
     "Toque em **Salvar PIN**.",
-    "Use o PIN para aprovar um pedido no balcão ou registrar produção na tela da cozinha.",
+    "Use o PIN para aprovar um pedido no balcão ou registrar produção e perdas na tela da cozinha.",
   ], wrong: "O botão não aparece nas telas fixas. Entre em uma tela geral." },
 ] as const satisfies readonly Guide[]
 

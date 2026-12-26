@@ -43,7 +43,7 @@ Managers define roles in **Gestão → Funções** ([details below](#manager-def
 An employee whose role lacks **Cancelar pedidos** or **Registrar reembolsos** can still start the action from **Pedidos**. The review asks someone who holds that permission to type their own login and approval PIN on the same screen. Only that single action is approved. The order history shows who approved, and **Registro** lists every approval.
 
 - Change your own password with **Senha** in the account menu, on any screen with a staff login and on couriers' phones. Enter the current password, then a new one of 8 to 128 characters. This screen stays signed in and your other screens are signed out. Five wrong attempts pause it for 10 minutes. If you forgot the password, ask someone who manages the team to use **Redefinir senha**.
-- Set or change your PIN with **PIN** beside **Sair** on a general screen. Re-enter your password, then use 4 to 8 digits that are not repeated or sequential. Only roles that can cancel or refund can set a PIN.
+- Set or change your PIN with **PIN** beside **Sair** on a general screen. Re-enter your password, then use 4 to 8 digits that are not repeated or sequential. Only roles that can cancel or refund orders, grant Cortesia, or record batches or losses can set a PIN.
 - Five wrong PINs lock that approver for 15 minutes. Ten failures on one screen pause attempts there for 10 minutes. In **Gestão → Equipe**, **Limpar PIN** removes and unlocks a PIN; the owner sets a new one.
 - Dedicated Caixa and Delivery terminals offer **Cancelar pedido** next to **Editar pedido**, with the same permission or approval. Delivery terminals cancel delivery orders only and never touch the drawer, so cancel paid deliveries from Caixa. Refunds of completed orders start from **Pedidos → Histórico** on a general screen or from **Caixa → Reembolsar pedido concluído**, including on the dedicated Caixa terminal. They need an open drawer.
 
@@ -326,11 +326,11 @@ Service can go on. Each line remembers the balance of the moment it was counted,
 
 ### Losses recorded by the kitchen
 
-**Cozinha → Perdas**: choose the ingredient, type the quantity and tap the reason. It shows balances but no costs, and needs **Registrar perdas**, which roles that record batches already have. Correct a mistake in **Estoque → Movimentar → Ajuste de entrada**.
+**Cozinha → Perdas**: choose the ingredient, type the quantity and tap the reason. It shows balances but no costs, and needs **Registrar perdas**, which roles that record batches already have. Correct a mistake in **Estoque → Movimentar → Ajuste de entrada**. On a dedicated KDS, **Perdas** asks for the user and PIN of someone with that permission with each loss, as **Produção** does.
 
 ### Expiry dates
 
-**Validade** is optional when you register an ingredient, receive goods or record a batch. Leave it empty and nothing changes. With a date, Saldos shows when it expires, in amber from three days before, and **Vencendo** filters those ingredients. Primos does not know which package was opened, so it takes the oldest as used first and the quantity is an estimate. Throw expired goods away in **Movimentar → Validade / perda**, which clears the oldest date. Correct a date in **Mais → Validades**.
+**Validade** is optional when you register an ingredient, receive goods or record a batch. Leave it empty and nothing changes. With a date, Saldos shows when it expires, in amber from three days before, and **Vencendo** filters those ingredients. Gestão → Hoje lists them under **Validade**, for accounts with `stock.manage` and `orders.view`. Primos does not know which package was opened, so it takes the oldest as used first and the quantity is an estimate. Throw expired goods away in **Movimentar → Validade / perda**, which clears the oldest date. Correct a date in **Mais → Validades**.
 
 ### Ingredients made in the restaurant
 

@@ -20,6 +20,25 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Kitchen losses on the KDS and expiry dates in Hoje, unreleased
+
+Built 2026-12-25 (owner request). No migration.
+
+- A dedicated KDS has **Perdas** beside **Produção**. Each loss needs the user and PIN of someone with **Registrar perdas**, and is recorded in their name. That permission now also allows setting a PIN.
+- **Gestão → Hoje** shows **Validade** when something with a date expires within three days or already did. **Ver validades** opens Estoque with **Vencendo** on. Without dates there is no line.
+
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** a physical kitchen tablet.
+
+## Couriers with one tap and the time at the door, unreleased
+
+Built 2026-12-25 (owner request). No migration.
+
+- In **Entregas**, one tap on a courier assigns the order, and **Desfazer** beside the message takes it back. **Mais → Tirar entregador** leaves an order without a courier before it goes out. An order that had come back shows **Retornou** again.
+- A step a courier recorded without signal counts from when they confirmed it, in the history, in Tempos and for the day of their pay. The phone sends how long the step waited, so a wrong clock changes nothing. Steps already recorded keep their times.
+- Mine, not the owner's: with more than six couriers the list keeps **Atribuir**, several selected orders still need it too, taps within 0.6 s of a choice are ignored, and a late step in a closed month counts from when it arrived.
+
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** a real phone without signal.
+
 ## Order of the drawing's layers in the online store, unreleased
 
 Built 2026-12-25 (owner request). **Loja online → Produtos → Editar** lists the layers of a sandwich or hot dog, with ↑ and ↓ beside the drawing, and **Usar a ordem automática** to undo. No migration: the order is in the product's published configuration, as ingredient ids that customers never receive. What the customer chooses in a group stays at the bottom. Pizzas have no order.
@@ -197,7 +216,7 @@ Built 2026-12-24 (owner request).
 - **Cozinha → Perdas** records what burned, fell or spoiled, with quantities and no costs, through the new permission **Registrar perdas**. Migration `202612240031_kitchen_losses` gives it to the roles that already record batches or manage the stock.
 - **Validade** is optional (owner decision) when registering an ingredient, receiving goods or recording a batch. With a date, Saldos warns three days before and has a **Vencendo** filter. Primos takes the oldest goods as used first, so the quantity is an estimate. Without dates nothing changes on screen. Migration `202612240032_expiry` adds one empty column.
 
-Checked in emulated phone and desktop browsers with fictional data. Not checked: physical phones, and a count with several people at once. Open: a dedicated KDS cannot record losses, since nobody is signed in there. Expiry dates do not reach Gestão → Hoje.
+Checked in emulated phone and desktop browsers with fictional data. Not checked: physical phones, and a count with several people at once.
 
 ## Production on the kitchen screen, in 0.9.7
 

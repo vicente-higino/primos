@@ -6,6 +6,8 @@ import { useLive } from "./live"
 import type { ManagerProps } from "./ManagerPanel"
 import { Notice } from "./Shell"
 import { permissions } from "./staff"
+import { financialDate } from "./finance"
+import { daysUntil, expirySoonDays, expiryText } from "./stock"
 import { managementPanel, managementRow, summaryClass } from "./styles"
 import { timeUntil, warningMinutes } from "./ticketLabels"
 import { usePolling } from "./usePolling"
@@ -26,6 +28,20 @@ function StockForecast({ view, failed, open }: { view?: ForecastView; failed: bo
       {!failed && unknown > 0 && <small>{unknown} sem previsão</small>}
     </div>
     <Button onClick={open}>Ver previsão</Button>
+  </div>
+}
+
+/** Goods with a date close or past. Dates are optional, so without one there is no line. */
+function Expiring({ view, today, open }: { view?: ForecastView; today: string; open: () => void }) {
+  // One line for each ingredient, with its oldest date.
+  const soon = (view?.expiries ?? []).filter((e, at, all) => daysUntil(e.on, today) <= expirySoonDays && all.findIndex(other => other.id === e.id) === at)
+  if (!soon.length) return null
+  const past = soon.some(e => daysUntil(e.on, today) <= 0)
+  return <div className={managementRow}>
+    <div><span className={"font-semibold " + (past ? "text-danger" : "text-warning")}>Validade · {soon.length} {soon.length === 1 ? "ingrediente vencendo" : "ingredientes vencendo"}</span>
+      <small>{soon.slice(0, 3).map(e => e.name + " · " + expiryText(e.on, today).toLowerCase()).join(", ")}{soon.length > 3 && " e mais " + (soon.length - 3)}</small>
+    </div>
+    <Button onClick={open}>Ver validades</Button>
   </div>
 }
 
@@ -100,6 +116,7 @@ export default function Operations({ staff, orders, open, refresh, section }: Pr
       {access["stock.manage"] && <Button onClick={() => open("stock")}>Ver estoque</Button>}
     </div>}
     {access["orders.view"] && access["stock.manage"] && <StockForecast view={forecast.data} failed={forecast.failed || !online} open={() => open("stock", "Comprar em breve")} />}
+    {access["orders.view"] && access["stock.manage"] && !forecast.failed && <Expiring view={forecast.data} today={financialDate(clock)} open={() => open("stock", "Vencendo")} />}
     {canHealth && <div className={managementRow}>
       <span className={unavailable || warnings?.length ? "font-semibold text-warning" : ""}>Saúde do sistema · {unavailable ? "Indisponível" : !warnings ? "Consultando…"
         : !warnings.length ? "Nenhum aviso" : warnings.length === 1 ? warnings[0].text : warnings.length + " avisos"}</span>

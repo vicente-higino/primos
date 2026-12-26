@@ -42,7 +42,7 @@ export function Field({label,value,update,numeric,optional=false,limit=160}:{
 /** Heading, scrolling content and actions of every Estoque dialog. */
 export function StockForm({title,submit,danger,disabled,online,busy,error,close,save,children}:{
   title:string; submit:string; danger?:boolean; disabled?:boolean; online:boolean; busy:boolean; error:string
-  close:()=>void; save:()=>Promise<void>; children:ReactNode
+  close:()=>void; save: () => Promise<unknown>; children:ReactNode
 }) {
   const edge = "border-0 border-solid border-rule px-[18px] short:px-3 short:py-1.5"
   return <Modal variant="panel" className="max-h-[min(var(--visible-height,100dvh),94dvh)] w-[min(540px,100vw)] overflow-hidden" aria-labelledby="stock-title" onCancel={e=>busy ? e.preventDefault() : close()}>

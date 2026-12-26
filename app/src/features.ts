@@ -13,6 +13,8 @@ export type View = keyof typeof viewPaths
 
 export const stockTabs = ["Saldos", "Contagem", "Produção", "Comprar em breve", "Compras", "Fornecedores", "Movimentos", "Custos"] as const
 export type StockTab = typeof stockTabs[number]
+/** Vencendo is Saldos with that filter on. */
+export type StockStart = StockTab | "Vencendo"
 /** Whoever manages suppliers in Financeiro has them only there. */
 export const openStockTabs = (access: Access) => stockTabs.filter(tab => tab !== "Fornecedores" || !access["finance.suppliers"])
 export const menuTabs = ["Produtos", "Grupos", "Ingredientes"] as const
