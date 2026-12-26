@@ -82,6 +82,17 @@ export async function approve(input: { login: string; pin: string }, needed: Per
   return staff.login
 }
 
+/**
+ * Who could approve something that takes these permissions, for the buttons on staff screens (owner decision, 2026-12-26).
+ * Only logins, and only of people with a PIN. `approve` still checks everything.
+ */
+export async function approvers(needed: Permission[], requester: string) {
+  const rows = await db.staff.findMany({ where: { enabled: true, approvalPinHash: { not: null }, login: { not: requester } }, orderBy: { login: "asc" },
+    select: { login: true, pinLockedUntil: true, role: { select: { permissions: true, system: true } } } })
+  return rows.filter(row => { const has = resolvePermissions(row.role.permissions, row.role.system); return needed.every(p => has.includes(p)) })
+    .map(row => ({ login: row.login, locked: !!row.pinLockedUntil && row.pinLockedUntil.getTime() > Date.now() }))
+}
+
 /** Set the signed-in employee's own PIN after re-entering their password. */
 export async function setPin(login: string, secret: string, pin: string, deviceId: string) {
   if (deviceBlocked(deviceId)) throw new ApprovalError(tooMany, 429)

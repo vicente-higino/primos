@@ -61,7 +61,7 @@ const list = [
     "Se o pedido já foi pago, confira o valor a devolver.",
     "Em **Devolver ao estoque**, marque só o que voltou intacto.",
     "Toque em **Confirmar cancelamento**.",
-  ], wrong: "Se a tela pedir aprovação, chame alguém com permissão para digitar o próprio usuário e PIN." },
+  ], wrong: "Se a tela pedir aprovação, toque em **Quem aprova** no nome da pessoa e peça para ela digitar o PIN. Só aparece quem já criou um PIN." },
   { id: "leftovers", title: "Embalar as sobras de uma mesa", at: ["orders"], any: ["orders.create"], words: "caixa levar resto embalagem viagem", steps: [
     "Em Pedidos, abra o pedido da mesa. Se já terminou, ele está no **Histórico**.",
     "Toque em **Embalar sobras**.",
@@ -343,7 +343,7 @@ const list = [
     "Toque no seu nome, no alto da tela, e depois em **PIN**.",
     "Digite a sua senha e um PIN de 4 a 8 números.",
     "Toque em **Salvar PIN**.",
-    "Use o PIN para aprovar um pedido no balcão ou registrar produção e perdas na tela da cozinha.",
+    "Quem pode aprovar aparece pelo nome nas telas do balcão. Use o PIN para aprovar um pedido ou registrar produção e perdas na tela da cozinha.",
   ], wrong: "O botão não aparece nas telas fixas. Entre em uma tela geral." },
 ] as const satisfies readonly Guide[]
 

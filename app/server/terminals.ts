@@ -15,6 +15,7 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   // Earlier orders of the customer being served, to repeat one.
   if (method === "GET" && /^\/api\/customers\/\d+\/orders$/.test(path)) return true
   if (method === "POST" && path === "/api/corrections") return true
+  if (method === "GET" && path === "/api/approvers") return true
   // Where the Pix is looked for: what to do when it did not come.
   if (method === "POST" && path === "/api/online/charge-later") return true
   // Prices with offers and balances, for the order being keyed in or corrected there.

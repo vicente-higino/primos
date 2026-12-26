@@ -7,6 +7,7 @@ import type { RestaurantOrder } from "./domain"
 import { useLive } from "./live"
 import { ledgerLine, modalHeading } from "./styles"
 import { money } from "./ticketLabels"
+import ApproverField from "./ApproverField"
 import ReasonField from "./ReasonField"
 import { CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
 
@@ -67,7 +68,7 @@ export default function CourtesyDialog({ order, allowed, close }: { order: Resta
       <ReasonField reasons={undo ? undoReasons : giftReasons} value={reason} change={setReason} />
       {!allowed && <fieldset className="m-0 grid min-w-0 gap-3 border-0 border-t border-solid border-rule p-0 pt-3">
         <legend className="float-left mb-1 w-full font-bold">Aprovação no balcão</legend>
-        <Field label="Usuário de quem aprova" autoComplete="off" value={approver} input={{ autoCapitalize: "none", spellCheck: false, maxLength: 32 }} onChange={e => setApprover(e.target.value)} />
+        <ApproverField needs={["orders.courtesy"]} value={approver} change={setApprover} />
         <Field label="PIN" type="password" autoComplete="off" value={pin} input={{ inputMode: "numeric", pattern: "[0-9]*", maxLength: 8 }}
           onChange={e => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))} />
       </fieldset>}

@@ -84,7 +84,7 @@ A third group, built 2026-12-26 (owner request), for the office:
 - The menu's own categories when editing one product or several, and the unit of a new ingredient.
 - Mine, not the owner's: the reasons, days and amounts. The type of a financial account keeps its list: it has eight options and rarely changes.
 
-**Next:** showing who can approve as buttons would reveal usernames on shared screens, so it needs the owner's decision.
+**Quem aprova** shows who can approve a cancellation, refund, courtesy or discount as buttons (owner decision, 2026-12-26), from `/api/approvers`: only logins of people with a PIN and the permission. The PIN is still typed. Fixed kitchen screens, where nobody is signed in, still ask for the login.
 
 ## Kitchen losses on the KDS and expiry dates in Hoje, unreleased
 

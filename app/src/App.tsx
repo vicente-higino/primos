@@ -64,7 +64,7 @@ import { actionLine, entryForm, reviewContent } from "./styles"
 import { Connection, Notice, Operator, Page, PageFooter, Screen, TerminalTitle, TopBar, ViewNav, type NavItem } from "./Shell"
 import KitchenDisplay from "./KitchenDisplay"
 import OrderBenefits from "./crm/OrderBenefits"
-import ApprovalFields from "./crm/ApprovalFields"
+import ApprovalFields, { discountNeeds } from "./crm/ApprovalFields"
 import BenefitsDialog from "./crm/BenefitsDialog"
 import { quoteLines, type QuoteBody } from "./crm/quoteBody"
 import useQuote from "./crm/useQuote"
@@ -728,7 +728,7 @@ function Workspace() {
               action={<Button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</Button>}>O cardápio mudou. Confira o total após atualizar.</Notice>}
             {!!unpacked.length && !unconfirmed && <p className="mb-2 text-danger" role="alert">Sem embalagem para {orderType === "Delivery" ? "entrega" : "levar"}: {unpacked.join(", ")}. Retire do pedido ou confira o estoque.</p>}
             {apiError && <p className="mb-2 text-danger" role="alert">{apiError}</p>}
-            {approval && benefits.manual && <ApprovalFields value={approval} change={setApproval} />}
+            {approval && benefits.manual && <ApprovalFields needs={discountNeeds(access)} value={approval} change={setApproval} />}
           </>}>
           {sale.chat && <div className="grid gap-2 [overflow-wrap:anywhere]">
             <strong>WhatsApp · Simulação · {sale.chat.phone}</strong>

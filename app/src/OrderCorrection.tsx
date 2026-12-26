@@ -2,6 +2,7 @@ import { HelpButton } from "./help/Help"
 import { useLive } from "./live"
 import { useRef, useState } from "react"
 import { ApiError, requestId, sendOnce } from "./api"
+import ApproverField from "./ApproverField"
 import CashInput from "./CashInput"
 import { TableButtons } from "./QuickFill"
 import ReasonField from "./ReasonField"
@@ -244,9 +245,8 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
       </fieldset>}
       {needsApproval && <fieldset className="m-0 grid min-w-0 gap-3 border-0 border-t border-solid border-rule p-0 pt-3">
         <legend className="float-left mb-1 w-full font-bold">Aprovação no balcão</legend>
-        <p className="text-muted">Sua função não permite esta ação. Peça aprovação com usuário e PIN.</p>
-        <Field label="Usuário de quem aprova" autoComplete="off" value={approver}
-          input={{ autoCapitalize: "none", spellCheck: false, maxLength: 32 }} onChange={e => setApprover(e.target.value)} />
+        <p className="text-muted">Sua função não permite esta ação. Peça aprovação com PIN.</p>
+        <ApproverField needs={action === "refund" ? ["orders.refund"] : (order.receipt?.parts ?? [order.receipt]).some(part => part?.online) ? ["orders.cancel", "orders.refund"] : ["orders.cancel"]} value={approver} change={setApprover} />
         <Field label="PIN" type="password" autoComplete="off" value={pin} inputRef={pinField}
           input={{ inputMode: "numeric", pattern: "[0-9]*", maxLength: 8, enterKeyHint: "done" }}
           onChange={e => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))} />

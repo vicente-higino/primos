@@ -48,7 +48,7 @@ function LossForm({ item, online, close, signer }: { signer?: Signer; item: Item
     {choice === "Outro" && <Field label="Qual motivo" value={typed} update={setTyped} />}
     {lost > item.onHand ? <p role="alert" className="text-danger!">Só há {quantityText(item.onHand, item.unit)}. Confira a quantidade ou avise quem cuida do estoque.</p>
       : lost > 0 && <p role="status">Fica {quantityText(Math.round((item.onHand - lost) * 1000) / 1000, item.unit)}</p>}
-    {signer && <ApprovalFields title="Quem registra" who="Usuário" value={{ login: signer.login, pin }} change={next => { setPin(next.pin); if (next.login !== signer.login) signer.change(next.login) }} />}
+    {signer && <ApprovalFields title="Quem registra" value={{ login: signer.login, pin }} change={next => { setPin(next.pin); if (next.login !== signer.login) signer.change(next.login) }} />}
   </StockForm>
 }
 
