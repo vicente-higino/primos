@@ -6,7 +6,8 @@ import { managementRow, rowActions } from "../styles"
 import { ChoiceGroup, Empty, Field } from "../ui"
 import { Pizza } from "./Pizza"
 import { Stack } from "./Sandwich"
-import { Drawing, HotDog, Icon } from "./Sketch"
+import { HotDog } from "./HotDog"
+import { Drawing, Icon } from "./Sketch"
 import { colourless, drawingOf, figures, isBread, isLayer, layers, layersOf, lookOf, marks, suggestedFigure, topOf, toppedLook, tops, type Drawable, type DrawingConfig, type Figure, type FigureChoice, type Look, type Top, fromRecipe } from "./drawing"
 import { SaveBar, Tick, useEdit, type SectionProps } from "./StorePanel"
 
@@ -51,7 +52,7 @@ function LookForm({ name, start, usual, top, save, close }: { name: string; /** 
     <ChoiceGroup label="Ao lado, como ícone" compact value={look.as in marks ? look.as as keyof typeof marks : ""} change={as => set({ as })} options={(Object.keys(marks) as (keyof typeof marks)[]).map(k => [k, marks[k]] as const)} />
     {top && <ChoiceGroup label="Na pizza" compact value={look.top ?? top} change={t => set({ top: t })} options={(Object.keys(tops) as Top[]).map(k => [k, tops[k]] as const)} />}
     <ChoiceGroup label="Na loja" value={look.as === "none" ? "none" : "shown"} change={v => set({ as: v === "none" ? "none" : usual.as === "none" ? "dot" : usual.as })} options={[["shown", "Aparece"], ["none", "Não aparece"]]} />
-    <div className="flex flex-wrap items-end gap-4"><div className={tile} aria-hidden="true">{look.as === "long" ? <HotDog color={look.color} pieces={[look, { as: "links", color: "#c9583f" }]} /> : isLayer(look.as) ? <Stack color="#d98e3a" room={70} pieces={isBread(look.as) ? [look] : [look, look]} /> : <span className="grid h-full w-full place-items-center [&_svg]:h-16 [&_svg]:w-16"><Icon look={look} /></span>}</div>{top && look.as !== "none" && <div className={tile} aria-hidden="true"><Pizza color="#d98e3a" scale={1} halves={example({ ...look, top: look.top ?? top })} /></div>}<Color label="Cor" value={look.color} change={color => set({ color })} /></div>
+    <div className="flex flex-wrap items-end gap-4"><div className={tile} aria-hidden="true">{look.as === "long" ? <HotDog color={look.color} pieces={[look, { as: "links", color: "#c9583f" }]} /> : isLayer(look.as) ? <Stack color="#f29a38" room={70} pieces={isBread(look.as) ? [look] : [look, look]} /> : <span className="grid h-full w-full place-items-center [&_svg]:h-16 [&_svg]:w-16"><Icon look={look} /></span>}</div>{top && look.as !== "none" && <div className={tile} aria-hidden="true"><Pizza color="#f29a38" scale={1} halves={example({ ...look, top: look.top ?? top })} /></div>}<Color label="Cor" value={look.color} change={color => set({ color })} /></div>
     <div className={rowActions}><Button onClick={close}>Voltar</Button>{own && <Button onClick={() => setOwn(undefined)}>Usar o automático</Button>}<Button variant="contained" color="primary" onClick={() => save(own)}>Aplicar</Button></div></div></Dialog>
 }
 export function DrawingsPanel({ data, save, busy, error }: SectionProps) {
