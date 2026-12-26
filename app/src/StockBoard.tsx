@@ -6,7 +6,7 @@ import type { Menu } from "./catalog"
 import { availableQuantity, daysUntil, expirySoonDays, expiryText, movementLabels, perUnit, recipeIngredients, unitPrice, type Inventory } from "./stock"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
-import { openStockTabs, type StockTab } from "./features"
+import { openStockTabs, type StockStart, type StockTab } from "./features"
 import { money } from "./ticketLabels"
 import StockDialog, { type Operation } from "./StockDialog"
 import StockProduction, { ProductionDialog } from "./StockProduction"
@@ -36,9 +36,9 @@ const date = (value:string) => new Date(value).toLocaleString("pt-BR",{dateStyle
 const signed = (n:number) => (n > 0 ? "+" : "") + qty(n)
 
 /** `start` opens a section asked for by another screen; `leave` runs on the way out, so the next visit starts at Saldos. */
-export default function StockBoard({menu,start="Saldos",leave,access,finance}:{menu:Menu; start?:StockTab; leave?:()=>void; access:Access; finance:(section:Section,focus?:Focus)=>void}) {
+export default function StockBoard({menu,start="Saldos",leave,access,finance}:{menu:Menu; start?:StockStart; leave?:()=>void; access:Access; finance:(section:Section,focus?:Focus)=>void}) {
   const { online, clock } = useLive()
-  const [tab,setTab] = useState<StockTab>(start)
+  const [tab,setTab] = useState<StockTab>(start==="Vencendo" ? "Saldos" : start)
   const [data,setData] = useState<Inventory>()
   const [loadedUrl,setLoadedUrl] = useState("")
   const [operation,setOperation] = useState<Operation>()
@@ -47,7 +47,7 @@ export default function StockBoard({menu,start="Saldos",leave,access,finance}:{m
   const [filter,setFilter] = useState("")
   const [before,setBefore] = useState<number[]>([])
   const [low,setLow] = useState(false)
-  const [expiring,setExpiring] = useState(false)
+  const [expiring,setExpiring] = useState(start==="Vencendo")
   const [closed,setClosed] = useState(false)
   const [retry,setRetry] = useState(0)
   const [error,setError] = useState("")
@@ -121,7 +121,7 @@ export default function StockBoard({menu,start="Saldos",leave,access,finance}:{m
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <SearchField className="max-w-[480px] flex-[1_1_270px]" label="Buscar ingrediente" value={query} update={setQuery}/>
         <FilterButton className="max-[650px]:flex-[1_1_160px]" pressed={low} onClick={()=>{setLow(!low);setExpiring(false)}}>Estoque baixo ({below.length})</FilterButton>
-        {data.expiries.length>0 && <FilterButton className="max-[650px]:flex-[1_1_160px]" pressed={expiring} onClick={()=>{setExpiring(!expiring);setLow(false)}}>Vencendo ({items.filter(i=>urgent(i.id)).length})</FilterButton>}
+        {(data.expiries.length>0 || expiring) && <FilterButton className="max-[650px]:flex-[1_1_160px]" pressed={expiring} onClick={()=>{setExpiring(!expiring);setLow(false)}}>Vencendo ({items.filter(i=>urgent(i.id)).length})</FilterButton>}
       </div>
       <p>{options.length ? options.length+" ingredientes de receitas sem controle." : "Todos os ingredientes das receitas estão cadastrados."}</p>
       {!list.length && <Empty>{items.length?"Nenhum ingrediente neste filtro.":"Cadastre o saldo físico do primeiro ingrediente."}</Empty>}

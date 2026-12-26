@@ -325,7 +325,7 @@ export const officeGuides = [
   ] },
   { id: "today", title: "Acompanhar o dia", at: ["manager/Hoje"], words: "painel resumo atraso alerta", steps: [
     "Em **Operação agora**, veja pedidos, atrasos e avisos.",
-    "Toque no botão de um aviso para ir direto ao que precisa de atenção.",
+    "Toque no botão de um aviso para ir direto ao que precisa de atenção. **Ver validades** mostra o que vence em até 3 dias.",
     "Mais abaixo ficam as vendas do dia por forma de pagamento.",
     "Os números mudam sozinhos. Se houver falha, toque em **Atualizar**.",
   ] },

@@ -5,6 +5,7 @@ import { finance, today } from "./financial-tools.ts"
 import { audit, isolated } from "./operations.ts"
 import { db } from "../server/db.ts"
 import { addDays } from "../src/forecast.ts"
+import { stockForecast } from "../server/forecast.ts"
 import { changeInventory, inventory } from "../server/inventory.ts"
 import { recordProduction, undoProduction } from "../server/production.ts"
 import { daysUntil, expiryText } from "../src/stock.ts"
@@ -53,6 +54,7 @@ test("the kitchen records losses without costs, and optional dates follow the ol
       await receive("200")
       // 850 had no date, then 500, 300 and 200 more.
       assert.deepEqual(await dates(id), [[near, 500], [far, 300]])
+      assert.deepEqual((await stockForecast()).expiries, [{ id, name: "Queijo", on: near }, { id, name: "Queijo", on: far }], "what Gestão → Hoje reads")
       await stock({ action: "remove", id, quantity: "1000", reason: "Uso" })
       assert.deepEqual(await dates(id), [[near, 350], [far, 300]])
       await stock({ action: "spoilage", id, quantity: "350", reason: "Venceu" })

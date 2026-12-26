@@ -79,14 +79,27 @@ test("Entregas records a failure, and reassigns from Mais", async ({ page, hasTo
   await activate(ready.getByRole("button", { name: "Reatribuir" }))
   await expect(ready.getByRole("button", { name: /^Bruno Teste/ })).toHaveCount(0)
   await activate(ready.getByRole("button", { name: /^Ana Teste/ }))
-  await activate(ready.getByRole("button", { name: "Reatribuir" }))
   await expect.poll(() => sent.at(-1)).toEqual({ orderId: "d14", version: 1, action: "assign", courierId: 1 })
+  await expect(page.getByText("#14 atribuído a Ana Teste")).toBeVisible()
+
+  await activate(ready.getByRole("button", { name: "Mais ações de #14" }))
+  await activate(ready.getByRole("button", { name: "Tirar entregador" }))
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "batch", step: "unassign", orders: [{ orderId: "d14", version: 1 }] })
+  await expect(page.getByText("#14 sem entregador")).toBeVisible()
 
   const kitchen = page.getByRole("article").filter({ hasText: "#12" })
   await activate(kitchen.getByRole("button", { name: "Escolher entregador" }))
-  await activate(kitchen.getByRole("button", { name: /^Bruno Teste/ }))
-  await activate(kitchen.getByRole("button", { name: "Atribuir" }))
+  // Past the pause that follows each choice.
+  await page.waitForTimeout(650)
+  const bruno = kitchen.getByRole("button", { name: /^Bruno Teste/ })
+  expect((await bruno.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await activate(bruno)
   await expect.poll(() => sent.at(-1)).toEqual({ orderId: "d12", version: 1, action: "assign", courierId: 2 })
+  // A second tap in the same moment, after the list moved, assigns nothing else.
+  const count = sent.length
+  await page.getByRole("article").filter({ hasText: "#15" }).getByRole("button", { name: /^Ana Teste/ }).evaluate((b: HTMLButtonElement) => b.click())
+  await page.waitForTimeout(150)
+  expect(sent).toHaveLength(count)
 })
 
 test("Entregadores renames, archives and restores couriers away from frequent actions", async ({ page, hasTouch }) => {

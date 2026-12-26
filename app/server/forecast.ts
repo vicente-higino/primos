@@ -4,6 +4,7 @@ import { serviceDate, serviceDayHour } from "../src/orderQueue.ts"
 import { ingredientKey, recipeIngredients, type Unit } from "../src/stock.ts"
 import { db } from "./db.ts"
 import { currentMenu } from "./menu.ts"
+import { expiries } from "./stock.ts"
 import { serviceDay } from "./orders.ts"
 
 const local = (column: Prisma.Sql) => Prisma.sql`(${column} AT TIME ZONE 'America/Sao_Paulo') - make_interval(hours => ${serviceDayHour})`
@@ -80,6 +81,7 @@ export async function stockForecast(now = new Date()): Promise<ForecastView> {
     for (const id of inRecipes) for (const part of byId.get(id)?.recipe ?? []) inRecipes.add(part.ingredientId)
     const untracked = rows.filter(row => !row.tracked && inRecipes.has(row.id))
     const tracked = rows.filter(row => row.tracked && row.mergedIntoId === null)
+    const dated = await expiries(tx)
     return {
       version: stockVersion, coverage: stockCoverage, today, next: nextService(calendar),
       items: tracked.map(row => forecast({
@@ -89,6 +91,10 @@ export async function stockForecast(now = new Date()): Promise<ForecastView> {
         inRecipes: inRecipes.has(row.id), recipeYield: row.recipeYield?.toNumber() ?? null, supplier: sellerOf(row.id),
         otherUnits: untracked.filter(other => ingredientKey(other.name, "") === ingredientKey(row.name, "")).map(other => other.unit as Unit),
       }, calendar, stockCoverage)),
+      expiries: dated.flatMap(e => {
+        const item = tracked.find(row => row.id === e.ingredientId)
+        return item && item.archivedAt === null ? [{ id: item.id, name: item.name, on: e.on }] : []
+      }),
       gaps: { untracked: untracked.map(row => row.name + " (" + row.unit + ")"),
         withoutRecipe: selling.filter(item => !item.components?.length && !recipeIngredients([item]).size).map(item => item.name) },
     }

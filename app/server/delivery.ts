@@ -13,6 +13,8 @@ import type { NewRestaurantOrder } from "../src/domain.ts"
 import { isCourierRole, resolvePermissions } from "../src/permissions.ts"
 import { db } from "./db.ts"
 import { syncOrder } from "./crm/settle.ts"
+import { isClosed } from "./financial/common.ts"
+import { financialDate } from "../src/finance.ts"
 import { addressParts, partsOf } from "./entrances.ts"
 
 export class DeliveryError extends Error {}
@@ -168,10 +170,10 @@ export function dispatch(body: Record<string, unknown>, audit: Actor, own?: stri
   })
 }
 
-/** Assign, dispatch or undo the departure of several orders together; one refusal changes none of them. */
+/** Assign, take the courier off, dispatch or undo the departure of several orders together; one refusal changes none of them. */
 export async function dispatchMany(body: Record<string, unknown>, audit: Actor) {
   const { step, orders, courierId } = body
-  if ((step !== "assign" && step !== "depart" && step !== "undo") || !Array.isArray(orders) || !orders.length || orders.length > 20
+  if ((step !== "assign" && step !== "unassign" && step !== "depart" && step !== "undo") || !Array.isArray(orders) || !orders.length || orders.length > 20
     || new Set(orders.map(o => o?.orderId)).size !== orders.length) throw new DeliveryError("Seleção inválida.")
   return db.$transaction(async tx => {
     // A fixed lock order keeps two overlapping batches from deadlocking.
@@ -182,6 +184,18 @@ export async function dispatchMany(body: Record<string, unknown>, audit: Actor) 
 }
 
 type Step = Omit<CourierStep, "id" | "owner">
+
+/**
+ * When a step of the courier's phone happened, which may be long before it arrived. Never before the delivery's previous
+ * step nor after now, whatever the phone says. A month someone already closed keeps its figures: the step then counts from now.
+ */
+async function happenedAt(tx: Tx, orderId: string, age = 0) {
+  const now = new Date()
+  const last = await tx.deliveryEvent.aggregate({ where: { orderId }, _max: { createdAt: true } })
+  const at = new Date(Math.min(now.getTime(), Math.max(now.getTime() - age, last._max.createdAt?.getTime() ?? 0)))
+  const day = financialDate(at.getTime())
+  return day !== financialDate(now.getTime()) && await isClosed(tx, day) ? now : at
+}
 
 function digest({ action, orderId, version, tendered, reason }: Step) {
   return createHash("sha256").update(JSON.stringify([action, orderId, version, cents(tendered), reason ?? ""])).digest("hex")
@@ -211,7 +225,7 @@ export async function courierStep(id: string, step: Step, audit: Actor) {
     if (job.order.canceledAt) throw new DeliveryConflict("canceled", "O restaurante cancelou este pedido.")
     if (job.version !== step.version || job.order.status === "completed")
       throw new DeliveryConflict("stale", "O restaurante alterou esta entrega. Situação atual: " + states[job.state] + ".")
-    try { await dispatchStep(tx, step, audit) } catch (error) {
+    try { await dispatchStep(tx, step, audit, await happenedAt(tx, orderId, step.age)) } catch (error) {
       if (error instanceof DeliveryError) throw new DeliveryConflict("refused", error.message)
       throw error
     }
@@ -221,7 +235,7 @@ export async function courierStep(id: string, step: Step, audit: Actor) {
   })
 }
 
-async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor) {
+async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor, at?: Date) {
   const { orderId, action } = body
   if (typeof orderId !== "string") throw new DeliveryError("Pedido inválido.")
   await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
@@ -243,6 +257,13 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
     if (!courier?.active || (job.state === "assigned" && courierId === job.courierId))
       throw new DeliveryError("Escolha outro entregador disponível.")
     state = "assigned"
+  } else if (action === "unassign" && job.state === "assigned") {
+    // Back to where it was before anyone was chosen: without a courier, or returned by the one who brought it back.
+    const before = await tx.deliveryEvent.findFirst({ where: { orderId, state: { in: ["waiting", "returned"] } }, orderBy: { id: "desc" } })
+    state = before?.state === "returned" && before.courierId ? "returned" : "waiting"
+    courierId = state === "returned" ? before!.courierId : null
+    changeFloat = null
+    reason = "Entregador retirado"
   } else if (action === "depart" && job.state === "assigned") {
     if (order.status !== "ready") throw new DeliveryError("Aguarde o preparo.")
     if (prepaid && !await fullyPaid(tx, orderId, order.total))
@@ -275,7 +296,7 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor)
     state = "returned"
   } else throw new DeliveryError("Confira a etapa da entrega e o motivo da ocorrência.")
   await tx.delivery.update({ where: { orderId }, data: { state, courierId, tendered, changeFloat, courierPay, version: { increment: 1 },
-    events: { create: { state, courierId, ...audit, reason: reason || null } } } })
+    events: { create: { state, courierId, ...audit, reason: reason || null, createdAt: at } } } })
   if (state === "dispatched") {
     if (order.chatMessageId) await queueNotice(tx, orderId, "departed", job.version)
     await tellMarketplace(tx, orderId, "dispatch")

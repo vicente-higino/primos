@@ -60,7 +60,7 @@ export const subjects = {
   kitchen: "fixtures order-notes packing pizza-drinks print-events screen-stations stations times live:handoff live:interface live:packing live:screen-stations live:stations live:times script:ingredients script:quantities",
   delivery: "fixtures areas courier-actions couriers delivery-payments ifood notices pins prepaid remember tunnel live:courier-offline live:couriers live:delivery-payments live:entregas script:areas",
   menu: "additions catalog extras frequent guide halves links menu-sheet pizza-drinks shortcuts stations live:combinations live:menu-sheet script:editing script:group-board script:ingredients script:quantities",
-  stock: "catalog extras financial-purchases forecast production profit returns shortcuts stock-count stock-losses live:forecast live:production live:stock script:ingredients script:inventory",
+  stock: "catalog extras financial-purchases forecast production profit returns screen-production shortcuts stock-count stock-losses live:forecast live:production live:screen-production live:stock script:ingredients script:inventory",
   customers: "crm-access crm-people customers remember live:customers-crm script:customers",
   crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",

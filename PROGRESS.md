@@ -26,6 +26,25 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Kitchen losses on the KDS and expiry dates in Hoje, unreleased
+
+Built 2026-12-25 (owner request). No migration.
+
+- A dedicated KDS has **Perdas** beside **Produção**. Each loss needs the user and PIN of someone with **Registrar perdas**, and is recorded in their name. That permission now also allows setting a PIN.
+- **Gestão → Hoje** shows **Validade** when something with a date expires within three days or already did. **Ver validades** opens Estoque with **Vencendo** on. Without dates there is no line.
+
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** a physical kitchen tablet.
+
+## Couriers with one tap and the time at the door, unreleased
+
+Built 2026-12-25 (owner request). No migration.
+
+- In **Entregas**, one tap on a courier assigns the order, and **Desfazer** beside the message takes it back. **Mais → Tirar entregador** leaves an order without a courier before it goes out. An order that had come back shows **Retornou** again.
+- A step a courier recorded without signal counts from when they confirmed it, in the history, in Tempos and for the day of their pay. The phone sends how long the step waited, so a wrong clock changes nothing. Steps already recorded keep their times.
+- Mine, not the owner's: with more than six couriers the list keeps **Atribuir**, several selected orders still need it too, taps within 0.6 s of a choice are ignored, and a late step in a closed month counts from when it arrived.
+
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** a real phone without signal.
+
 ## Receber fiado with Fiado off, unreleased
 
 The Caixa showed **Receber fiado** even with Fiado off. It now shows only while Fiado is on, someone still owes, or the debts could not be checked. The notice in **Fiado** says the same.
@@ -132,7 +151,6 @@ Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows th
 - **fora do prazo** at the top lists only the late orders. Orders turn amber from 5 minutes.
 - **Troco levado** is typed once, on the order, and **Registrar saída de todos** uses it. That button covers only the orders the search and filters show.
 - Each courier's button shows what they already have, such as "1 em rota".
-- Open for the owner: taking a courier off an order without choosing another, and assigning with one tap.
 
 Checked with fictional data: the affected suites (`npm test -- changed --low`), and the list with a mouse and emulated touch at desktop and phone sizes. `changed` now also picks `script:editing`, which edits a delivery. `live desktop 3` failed once because port 5313 was still taken, and passed alone. **Not checked:** a real phone, tablet or cashier screen.
 
@@ -207,7 +225,7 @@ Built 2026-12-24 (owner request).
 - **Cozinha → Perdas** records what burned, fell or spoiled, with quantities and no costs, through the new permission **Registrar perdas**. Migration `202612240031_kitchen_losses` gives it to the roles that already record batches or manage the stock.
 - **Validade** is optional (owner decision) when registering an ingredient, receiving goods or recording a batch. With a date, Saldos warns three days before and has a **Vencendo** filter. Primos takes the oldest goods as used first, so the quantity is an estimate. Without dates nothing changes on screen. Migration `202612240032_expiry` adds one empty column.
 
-Checked in emulated phone and desktop browsers with fictional data. Not checked: physical phones, and a count with several people at once. Open: a dedicated KDS cannot record losses, since nobody is signed in there. Expiry dates do not reach Gestão → Hoje.
+Checked in emulated phone and desktop browsers with fictional data. Not checked: physical phones, and a count with several people at once.
 
 ## Production on the kitchen screen, in 0.9.7
 
@@ -501,7 +519,7 @@ The simulation also found that many simultaneous carts could block the database 
 - Every station's median work time was 0 min on the restaurant database (2026-12-19), because staff tap **Iniciar preparo** and **Pronto** together. Load-aware deadlines stay off until that changes. Checked again on 2026-12-22 (read only, 28 days): 2 of 119 finished tickets can be measured, and the load is off at every station. The owner chose a one-week trial first (see Decisions in force).
 - Pizza's short drink line ("Com …") needs a pizza with a Sabores (halves) group and exactly one whole-unit item at the other station. Two different drinks, or a pizza inside a combo, keep the full ticket. Moving the drink products to a new station does not move the drink options inside pizzas; those are edited in the pizza.
 - Menu spreadsheets do not carry recipes, group names or the fee per extra unit. New products arrive archived with a one-item recipe.
-- A courier's step sent late keeps the time it reached the server, not the time at the door. Trip times in Tempos and the day of the courier's pay follow it.
+- A courier's step sent late keeps the time at the door, except in a month already closed in Financeiro. The completion of a prepaid order still has the time it reached the server.
 - A courier page reloaded without signal shows order numbers and amounts, but no name, phone or address. Reloading without signal needs HTTPS; over plain HTTP the page must stay open, though recorded steps are kept either way.
 
 ## Open work by area
