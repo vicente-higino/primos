@@ -1,8 +1,8 @@
 import type { MenuItem, Option } from "../../src/catalog.ts"
 import { conditionsOf, type Promotion } from "../../src/crm/offers.ts"
-import { available, prepMinutes } from "../../src/recipes.ts"
+import { available, prepMinutes, takesPackaging } from "../../src/recipes.ts"
 import { kitchenDelay } from "../../src/times.ts"
-import { hoursOf, inDates, orderKinds, type OrderKind, type StoreConfig } from "../../src/store/config.ts"
+import { hoursOf, inDates, kindType, orderKinds, type OrderKind, type StoreConfig } from "../../src/store/config.ts"
 import { dayOf } from "../../src/store/hours.ts"
 import { stateOf } from "../../src/store/status.ts"
 import { centimetres, drawingOf, shownLook, type Drawable } from "../../src/store/drawing.ts"
@@ -32,7 +32,9 @@ export const drawable = (item: MenuItem): Drawable => ({ id: item.id, name: item
 /** The product without recipe, stock, station, preparation time or the prices of other channels. */
 export function storeItem(item: MenuItem, config: StoreConfig, inside = false, largest = 0): StoreItem {
   const { hidden: _h, position: _p, drawing: own, layers, ...show } = config.products[item.id] ?? {}, drawing = drawingOf(drawable(item), config.drawings, own ?? config.categories.find(c => c.name === item.category)?.drawing, largest, layers)
-  return { ...show, id: item.id, name: item.name, category: item.category, availability: item.availability, base: item.prices.Online ?? item.base, prices: {}, minutes: null, station: "",
+  // Without packaging it is served only at the table.
+  const not = item.packagingOut ? orderKinds.filter(k => show.not?.includes(k) || takesPackaging(kindType[k])) : show.not
+  return { ...show, ...(not ? { not } : {}), id: item.id, name: item.name, category: item.category, availability: item.availability, base: item.prices.Online ?? item.base, prices: {}, minutes: null, station: "",
     parts: item.parts.filter(p => item.removable.includes(p.name)).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "" })), removable: item.removable, limit: item.limit,
     groups: item.groups.map(({ min, max, label, options, defaultLabel, extraPrice, halves }) => ({ label, options: options.map(o => cleanOption(o, config.drawings)),
       ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), ...(defaultLabel === undefined ? {} : { defaultLabel }), ...(extraPrice === undefined ? {} : { extraPrice }), ...(halves ? { halves } : {}) })),

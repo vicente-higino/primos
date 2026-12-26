@@ -1,5 +1,6 @@
 import { HelpButton } from "./help/Help"
 import ThermalPrint from "./ThermalPrint"
+import LeftoverBox from "./LeftoverBox"
 import { useLive } from "./live"
 import type { Correct } from "./OrderCorrection"
 import { canCancelOrder, canEditOrder, canRefundOrder, mayRequestCancel, mayRequestRefund } from "./review"
@@ -54,6 +55,8 @@ type Actions = {
   /** Opens the Caixa on this order; with finish, a ready counter order is completed once paid. */
   receive?: (id: string, finish?: boolean) => void
   openDelivery?: () => void
+  /** Some product has packaging, so a box for leftovers can be recorded. */
+  leftovers?: boolean
   /** An unfinished order waits in Novo pedido. */
   started?: boolean
 }
@@ -79,7 +82,7 @@ function DeliveryDetails({ delivery, order }: { delivery: NonNullable<Restaurant
   </section>
 }
 
-function OrderRow({ order, online, clock, dated, finish, receive, access, correct, reorder, openDelivery }: Actions & { order: RestaurantOrder; online: boolean; clock: number; /** Show the day it was placed: rows of several days. */ dated?: boolean }) {
+function OrderRow({ order, online, clock, dated, finish, receive, access, correct, reorder, openDelivery, leftovers }: Actions & { order: RestaurantOrder; online: boolean; clock: number; /** Show the day it was placed: rows of several days. */ dated?: boolean }) {
   const { methodName } = usePayments()
   const { stationName } = useStations()
   const [saving, setSaving] = useState(false)
@@ -96,6 +99,7 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
   const count = order.lines.reduce((total, line) => total + line.quantity, 0)
   const [expanded, setExpanded] = useState(false)
+  const [boxing, setBoxing] = useState(false)
   const close = () => setExpanded(false)
   const title = [`#${order.number}`, identification(order)].filter(Boolean).join(" ")
   const channel = <>{sourceLabels[order.source]}{order.marketplace && " #" + order.marketplace.displayId} · {typeLabels[order.orderType]}</>
@@ -193,6 +197,7 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
         <ThermalPrint order={order} />
         <div className={actionLine}>
           {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "cancel") }}>Cancelar pedido</Button>}
+          {leftovers && order.orderType === "Dine in" && !order.canceled && access["orders.create"] && <Button disabled={!online} onClick={() => { close(); setBoxing(true) }}>Embalar sobras</Button>}
           {closed && access["orders.create"] && <Button disabled={!online} onClick={() => { close(); reorder(order) }}>Repetir pedido</Button>}
           {mayRequestRefund(access) && canRefundOrder(order) &&
             <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "refund") }}>Reembolsar</Button>}
@@ -203,6 +208,7 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
         {paymentActions}
       </footer>
     </Modal>}
+    {boxing && <LeftoverBox order={order} online={online} close={() => setBoxing(false)} />}
   </article>
 }
 

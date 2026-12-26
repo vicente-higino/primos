@@ -8,7 +8,7 @@ import { phoneKey } from "../../src/customers.ts"
 import type { DeliveryInput } from "../../src/delivery.ts"
 import type { NewRestaurantOrder } from "../../src/domain.ts"
 import { ticketStations } from "../../src/kitchen.ts"
-import { available, prepare, withRemovals } from "../../src/recipes.ts"
+import { available, prepare, takesPackaging, withRemovals } from "../../src/recipes.ts"
 import { missingRemovals, usesOut } from "../../src/stock.ts"
 import { defaultConfig, hoursOf, kindLabels, kindType, pauses, rejections, type OrderKind, type Rejection, type StoreConfig } from "../../src/store/config.ts"
 import { dayOf, openWindow, slotsOf, timeText, whenText } from "../../src/store/hours.ts"
@@ -96,6 +96,7 @@ export async function evaluateCart(tx: Tx, input: CheckInput, who: Visitor, now:
       if (!available(item, menu.items)) bad(item.name + " está em falta hoje.")
       else if (short) bad(item.name + ": " + short.name + " em falta. Escolha outra opção.")
       else if (chosenOut(item, changes)) bad(item.name + ": " + chosenOut(item, changes) + " em falta. Escolha outra opção.")
+      else if (item.packagingOut && takesPackaging(kindType[kind])) bad(item.name + " não está disponível para " + kindLabels[kind].toLowerCase() + " hoje.")
       else if (show?.not?.includes(kind)) bad(item.name + " não é vendido para " + kindLabels[kind].toLowerCase() + ".")
       else if (show?.hours?.length && !openWindow({ periods: show.hours, special: [] }, input.slot ? Date.parse(input.slot) : now)) bad(item.name + " não é servido neste horário.")
     } catch { bad("Confira as opções de " + item.name + ".") }
@@ -253,12 +254,13 @@ const money = (cents: number) => (cents / 100).toFixed(2)
 const cut = (text: string, size: number) => text.length > size ? text.slice(0, size - 1) + "…" : text
 
 /** What today's kitchen cannot make of an order agreed earlier. `without`: it can still go out without that. */
-export function shortages(lines: CheckedLine[], items: MenuItem[], out: Set<number>): { text: string; without: boolean }[] {
+export function shortages(lines: CheckedLine[], items: MenuItem[], out: Set<number>, kind: Details["kind"]): { text: string; without: boolean }[] {
   const never = (text: string) => [{ text, without: false }]
   return lines.flatMap(line => {
     const item = items.find(i => i.id === line.productId)
     if (!item || item.availability !== "active") return never(line.name + " saiu do cardápio")
     if (item.stockOut) return never(line.name + " em falta")
+    if (item.packagingOut && takesPackaging(kindType[kind])) return never(line.name + " sem embalagem")
     const missing = missingRemovals(item, out).filter(name => !line.changes["-" + name])
     try {
       const short = prepare(item, withRemovals(line.changes, missing), false, items).parts.find(p => usesOut(p, out))
@@ -279,7 +281,7 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
     // Late answers never start a kitchen on something the customer gave up on.
     check(+row.deadline > now, "O prazo para aceitar terminou.", "done")
     const revision = await tx.menuRevision.findUniqueOrThrow({ where: { version: row.menuVersion } }), menu = { version: revision.version, items: revision.items as unknown as MenuItem[] }
-    const today = await stockMenu(tx), out = await unavailableIngredients(tx), short = shortages(d.lines, today.items, out), said = short.map(x => x.text).join(" · ")
+    const today = await stockMenu(tx), out = await unavailableIngredients(tx), short = shortages(d.lines, today.items, out, d.kind), said = short.map(x => x.text).join(" · ")
     // Going without something is a choice for people. A product that left the menu is not.
     if (short.length && !(input.agreed && short.every(x => x.without))) throw new StoreError(said, "short")
     const planRow = await tx.deliveryPlan.findUnique({ where: { version: row.areaVersion } })

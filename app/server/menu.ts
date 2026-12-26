@@ -65,7 +65,7 @@ export async function ensurePizzaFlavours() {
 }
 
 const lists = (item: Product) =>
-  [item.parts, ...item.groups.map(g => g.options.map(o => o.parts)).flat(), ...item.extras.map(e => e.parts)]
+  [item.parts, item.packaging ?? [], ...item.groups.map(g => g.options.map(o => o.parts)).flat(), ...item.extras.map(e => e.parts)]
 
 /**
  * Point every portion at a catalog ingredient. A known ID wins and its name and unit replace the
@@ -174,7 +174,7 @@ export async function mergeIngredient(input: { id: number; into: number; menuVer
       else list.push({ ...p })
       return list
     }, [])
-    const moved = items.map(item => ({ ...item, parts: move(item.parts),
+    const moved = items.map(item => ({ ...item, parts: move(item.parts), ...(item.packaging ? { packaging: move(item.packaging) } : {}),
       groups: item.groups.map(g => ({ ...g, options: g.options.map(o => ({ ...o, parts: move(o.parts) })) })),
       extras: item.extras.map(o => ({ ...o, parts: move(o.parts) })) }))
     const resolved = (await resolveIngredients(tx, moved)).map(item => ({ ...item,
@@ -193,7 +193,7 @@ export async function mergeIngredient(input: { id: number; into: number; menuVer
 function mapPortions(item: MenuItem, change: (p: Portion) => Portion): MenuItem {
   const parts = item.parts.map(change)
   const option = (o: Option) => ({ ...o, parts: o.parts.map(change) })
-  return { ...item, parts, groups: item.groups.map(g => ({ ...g, options: g.options.map(option) })),
+  return { ...item, parts, ...(item.packaging ? { packaging: item.packaging.map(change) } : {}), groups: item.groups.map(g => ({ ...g, options: g.options.map(option) })),
     extras: item.extras.map(option),
     removable: item.removable.map(label => parts[item.parts.findIndex(p => p.name === label)]?.name ?? label) }
 }
@@ -432,6 +432,11 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
   const halfExtras = input.halfExtras === undefined ? usesHalves(item) : input.halfExtras
   check(typeof halfExtras === "boolean", "Formato de adicionais inválido.")
   const limit = extras.length ? bounded(input.limit ?? item.limit, 1, 30) : 0
+  // It leaves with the product, so it has no station of its own.
+  const packaging = recipe(list(input.packaging ?? item.packaging ?? [], 20).map(raw => record(raw) ? { ...raw, station } : raw), station, allowed)
+  const cooked = new Set([parts, ...[...extras, ...groups.flatMap(g => g.options)].map(o => o.parts)].flat().map(p => ingredientKey(p.name, p.unit)))
+  const twice = packaging.find(p => cooked.has(ingredientKey(p.name, p.unit)))
+  check(!twice, (twice?.name ?? "") + " está na receita e na embalagem. Tire da receita, senão sai do estoque duas vezes.")
   const routes = list(input.routes ?? [], allowed.size).map(value => destination(value, allowed))
   unique(routes)
   const components = list(input.components ?? [], 20).map(raw => {
@@ -444,6 +449,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
   check(positive({ base, prices, groups }), "O preço final deve ser positivo em todos os canais.")
   // Only combos carry components; an empty list is left out so "is a combo" checks read true only for combos.
   return { ...item, name, category, station, availability, minutes, base, prices, parts, removable, groups, extras,
+    packaging: packaging.length ? packaging : undefined,
     components: components.length ? components : undefined, routes, limit, halfExtras, extrasLinkId }
 }
 
@@ -580,7 +586,7 @@ export async function importMenu(tx: Prisma.TransactionClient, copy: MenuItem[],
   const linked = (await resolveIngredients(tx, moved)).map(item => {
     const joined = (o: Option) => ({ ...o, parts: joinPortions(o.parts) })
     const parts = joinPortions(item.parts)
-    return { ...item, parts, groups: item.groups.map(g => ({ ...g, options: g.options.map(joined) })), extras: item.extras.map(joined),
+    return { ...item, parts, ...(item.packaging ? { packaging: joinPortions(item.packaging) } : {}), groups: item.groups.map(g => ({ ...g, options: g.options.map(joined) })), extras: item.extras.map(joined),
       removable: [...new Set(item.removable)].filter(label => parts.some(p => p.name === label)) }
   })
   const allowed = new Set((await tx.station.findMany({ where: { archivedAt: null }, select: { id: true } })).map(s => s.id))

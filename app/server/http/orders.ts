@@ -10,6 +10,7 @@ import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
 import { authorizeDiscount, benefitRequest, discountApproval, withCodes } from "./crm.ts"
 import { approve } from "../approval.ts"
+import { leftoverBoard, recordLeftover } from "../packaging.ts"
 import { paidOnline, pixSoon } from "../store/charges.ts"
 
 const orderId = z.string().min(1).max(100)
@@ -63,6 +64,7 @@ const correction = z.discriminatedUnion("action", [
 const orderPath = z.object({ id: orderId })
 const stationPath = orderPath.extend({ station })
 const orderUpdate = z.object({ status, revision: version.optional() })
+const leftover = z.strictObject({ requestId: z.uuid(), id: key, quantity: z.int().min(1).max(100) })
 const ticketUpdate = orderUpdate.extend({ status: z.enum(["preparing", "ready"]) })
 const historyQuery = z.object({
   day: z.iso.date().refine(day => day >= "2020-01-01" && Date.parse(day) <= Date.now(), "out of range"),
@@ -126,6 +128,19 @@ export function registerOrders(app: Api, demo: boolean) {
     if ("error" in result) return c.json({ error: result.error }, result.statusCode)
     ordersChanged()
     return c.json(result.order)
+  })
+
+  // A table takes the rest home. Quantities only, never costs.
+  app.get("/api/orders/:id/packaging", async c => {
+    operator(c, "orders.create", true)
+    return c.json(await leftoverBoard(parse(orderPath, c.req.param(), "Pedido inválido.").id))
+  })
+  app.post("/api/orders/:id/packaging", async c => {
+    const { actor, deviceId } = operator(c, "orders.create", true)
+    const { id } = parse(orderPath, c.req.param(), "Pedido inválido.")
+    await recordLeftover(id, parse(leftover, await readJson(c), "Confira a quantidade."), { actor, deviceId })
+    ordersChanged()
+    return c.json({ ok: true })
   })
 
   app.patch("/api/orders/:id/stations/:station", async c => {

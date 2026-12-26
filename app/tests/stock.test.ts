@@ -2,6 +2,9 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { costToday, estimateCost, ingredientKey, requirements, withAvailability, type StockItem } from "../src/stock.ts"
 import { menuItems, type MenuItem } from "../src/catalog.ts"
+import { demand, packagingFor, withoutPackaging } from "../src/recipes.ts"
+import { ticketStations } from "../src/kitchen.ts"
+import type { RestaurantOrder } from "../src/domain.ts"
 
 const menu:MenuItem[] = menuItems.map((i,n)=>({...i,id:String(n),prices:{},availability:"active",minutes:null}))
 const item = menu.find(i=>i.name==="X-tudo")!
@@ -31,4 +34,20 @@ test("the cost of what is made here follows its ingredients through every recipe
   assert.equal(costToday(disc,[flour,dough,disc]).cost,2.5)
   assert.deepEqual(costToday({...dough,recipe:{yield:10,parts:[{id:1,quantity:10},{id:2,quantity:5}]}},[flour,salt]),{cost:0.005,missing:["Sal"]})
   assert.deepEqual(costToday(flour,[]),{cost:0.005,missing:[]})
+})
+test("packaging blocks only what leaves, counts in combos and costs, and is never kitchen work", () => {
+  const box = {name:"Caixa",unit:"un" as const,amount:1,station:"Grill"}, boxKey = ingredientKey("Caixa","un")
+  const boxed = {...item,packaging:[box]}, combo = {...item,id:"combo",station:"Packing",parts:[],groups:[],extras:[],removable:[],components:[{productId:item.id,quantity:2}],packaging:[{...box,name:"Sacola"}]}
+  const all = [boxed,combo]
+  assert.deepEqual(packagingFor(combo,all).map(p=>[p.name,p.amount,p.packaging]),[["Sacola",1,true],["Caixa",2,true]])
+  assert.deepEqual(packagingFor(item,all),[])
+  const flags = (left:number) => withAvailability(all,new Map([[boxKey,left]])).map(i=>[!!i.stockOut,!!i.packagingOut])
+  assert.deepEqual([flags(2),flags(1),flags(0)],[[[false,false],[false,false]],[[false,false],[false,true]],[[false,true],[false,true]]])
+  assert.deepEqual(withoutPackaging([{productId:item.id},{productId:item.id}],withAvailability(all,new Map([[boxKey,0]]))),[item.name])
+  const stock:StockItem[] = [{key:boxKey,id:1,version:1,minimum:0,name:"Caixa",unit:"un",unitCost:2,onHand:5,reserved:0}]
+  assert.equal(estimateCost(boxed,all,stock).cost,2)
+  const line = {id:"1",name:"X",quantity:1,stations:["Grill","Packing"],parts:[...packagingFor(boxed,all),{...box,station:"Packing",packaging:true}]}
+  assert.deepEqual(ticketStations([line]),["Grill"])
+  const order = {status:"new",stationTasks:[],lines:[line]} as unknown as RestaurantOrder
+  assert.deepEqual(demand([order]),[])
 })

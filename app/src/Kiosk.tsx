@@ -3,7 +3,7 @@ import FullscreenButton from "./FullscreenButton"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { Menu } from "./catalog"
 import type { NewRestaurantOrder } from "./domain"
-import { draftTotal, previewLine, type Draft } from "./recipes"
+import { draftTotal, previewLine, takesPackaging, withoutPackaging, type Draft } from "./recipes"
 import { ApiError, submitKioskOrder } from "./api"
 import { noBenefits, type TotemQuote } from "./crm/model"
 import { quoteLines } from "./crm/quoteBody"
@@ -50,6 +50,7 @@ function KioskSale({ menu, online, newId, offers, initial, finish, cancel }: Pro
   const busy = useRef(false)
   const stale = menu.version !== catalog.version ||
     lines.some(l => !menu.items.some(i => i.id === l.productId))
+  const unpacked = takesPackaging(service) ? withoutPackaging(lines, menu.items) : []
   const missing = lines.some(line => { try { return previewLine(line, catalog.items).missing.length > 0 } catch { return true } })
   const priced = useQuote<TotemQuote>(offers && lines.length && !missing && !stale ? { orderType: service, lines: quoteLines(lines) } : null, online, "/api/crm/totem")
   // Only a discount the customer is seeing is asked for. Without an answer the menu's price stands.
@@ -79,7 +80,7 @@ function KioskSale({ menu, online, newId, offers, initial, finish, cancel }: Pro
 
   async function send(event: FormEvent) {
     event.preventDefault()
-    if (busy.current || !online || !lines.length || priced.pending || (stale && !retry)) return
+    if (busy.current || !online || !lines.length || (unpacked.length && !retry) || priced.pending || (stale && !retry)) return
     if (!pending.current) {
       if (lines.some(line => previewLine(line, catalog.items).missing.length)) return
       pending.current = {
@@ -115,13 +116,13 @@ function KioskSale({ menu, online, newId, offers, initial, finish, cancel }: Pro
     if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
   }}>
     <div className={entryForm} inert={blocked || saving}>
-      <MenuPicker kiosk newId={newId} menuItems={stale ? catalog.items : menu.items} lines={lines} update={update}
+      <MenuPicker kiosk packed={takesPackaging(service)} newId={newId} menuItems={stale ? catalog.items : menu.items} lines={lines} update={update}
         summary={service === "Pickup" ? "Para levar" : "Comer aqui"} saving={saving} total={total}
-        blocked={!online || blocked || priced.pending} close={() => setPrompt("cancel")} fee={null} issue=""
+        blocked={!online || blocked || priced.pending || !!unpacked.length} close={() => setPrompt("cancel")} fee={null} issue=""
         benefits={!!deal?.items.length && <ul aria-label="Descontos" className="m-0 grid list-none gap-1 border-0 border-t-2 border-solid border-ok p-0 pt-3 font-semibold text-ok">
           {deal.items.map((item, i) => <li key={i} className="flex justify-between gap-3"><span>{item.name}</span><span className="shrink-0">− {money(item.cents / 100)}</span></li>)}
         </ul>}
-        notice={(!online || error) && <p role="alert" className="mb-2 text-danger">{online ? error : "Sem conexão. Aguarde para confirmar."}</p>}>
+        notice={(!online || error || !!unpacked.length) && <p role="alert" className="mb-2 text-danger">{!online ? "Sem conexão. Aguarde para confirmar." : error || "Hoje só para comer aqui: " + unpacked.join(", ") + "."}</p>}>
         <Typography variant="h2">Onde vai comer?</Typography>
         <ServiceChoices choose={setService} disabled={saving} selected={service} />
       </MenuPicker>

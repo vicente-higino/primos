@@ -9,6 +9,7 @@ import { searchTerms } from "./search"
 import { matchesProduct, productHits } from "./productSearch"
 import { ChoiceEditor, Components, IngredientCatalog, RecipeEditor, Routing } from "./MenuComposition"
 import MenuBulk from "./MenuBulk"
+import PackagingEditor from "./PackagingEditor"
 import MenuSheets from "./MenuSheets"
 import { availabilityLabels, moveStation } from "./menuChanges"
 import { confirmLinked, copyLabel, copyOptions } from "./menuGroups"
@@ -138,6 +139,7 @@ function ProductEditor({ edit, menu, close, online, duplicate, hold }: {
             <RecipeEditor station={item.station} parts={parts} update={setParts} removals />
           </details>
           <ChoiceEditor item={item} patch={patch} items={menu.items} focus={edit.group} />
+          <PackagingEditor packaging={item.packaging ?? []} ingredients={menu.ingredients ?? []} station={item.station} update={packaging => patch({ packaging })} />
         </IngredientCatalog>
         {item.id && <section className="mt-2 border-0 border-t border-solid border-rule pt-3">
           <Button type="button" className="mb-3 min-h-12" disabled={saving} onClick={() => {
@@ -239,7 +241,7 @@ export default function MenuManager({ menu, start = "Produtos" }: { menu: Menu; 
     {results.map(item => {
       const shown = busy && pending?.id === item.id ? pending.availability : item.availability
       const warning = shown === "archived" ? "Arquivado · fora do cardápio" : shown !== "active" ? ""
-        : item.stockOut ? "Sem estoque" : !available({ ...item, availability: shown }, menu.items) ? "Falta componente" : ""
+        : item.stockOut ? "Sem estoque" : item.packagingOut ? "Sem embalagem" : !available({ ...item, availability: shown }, menu.items) ? "Falta componente" : ""
       const open = () => setEdit({ item, version: menu.version })
       if (selected) return <label key={item.id} className="grid min-h-16 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-0 border-b border-solid border-rule py-1 pr-2 [overflow-wrap:anywhere] has-checked:bg-[#e5f4e9]">
         <Checkbox checked={selected.has(item.id)} onChange={() => toggle(item.id)} />

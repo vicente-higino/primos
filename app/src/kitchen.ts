@@ -6,7 +6,7 @@ type Routed = Pick<OrderLine, "stations" | "parts">
 
 // Sweets, ingredients and instructions that no other station handles. Combos repeat each item's name at Embalagem.
 function packingWork({ stations, parts = [] }: Routed) {
-  return stations.every(s => s === "Packing") || parts.some(p => p.station === "Packing" && (p.amount > 0
+  return stations.every(s => s === "Packing") || parts.some(p => p.station === "Packing" && !p.packaging && (p.amount > 0
     || !!p.instruction && !parts.some(other => other.station !== "Packing"
       && other.instruction === p.instruction && other.component === p.component)))
 }
@@ -64,7 +64,7 @@ export function pizzaSide(line: OrderLine, station?: Station) {
   const { parts = [], stations } = line
   if (!station || station === packingStation || station === stations[0]) return
   if (!parts.some(isFlavor) || parts.some(p => p.component)) return
-  const own = parts.filter(p => p.station === station)
+  const own = parts.filter(p => p.station === station && !p.packaging)
   const [item, ...others] = own.filter(p => p.amount > 0)
   if (!item || others.length || item.unit !== "un" || !Number.isInteger(item.amount) || own.some(p => isFlavor(p) || isAddOn(p))) return
   // The choice itself repeats the item's name. Anything else, such as "Sem gelo", still has to be read.

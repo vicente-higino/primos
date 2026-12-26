@@ -8,7 +8,7 @@ function Modifiers({ line, station, note, pinned }: { line: OrderLine; station?:
   // Per-line totals of the ingredients this station checked for its summary.
   const totals = new Map<string, { name: string; unit: string; amount: number }>()
   if (station && pinned?.size) for (const part of partsFor(line)) {
-    if (!part.amount || (station !== "Packing" && part.station !== station) || !pinned.has(demandKey(part))) continue
+    if (!part.amount || part.packaging || (station !== "Packing" && part.station !== station) || !pinned.has(demandKey(part))) continue
     const total = totals.get(demandKey(part)) ?? { name: part.name, unit: part.unit, amount: 0 }
     total.amount += part.amount * line.quantity
     totals.set(demandKey(part), total)

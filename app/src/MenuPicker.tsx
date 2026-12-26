@@ -231,11 +231,13 @@ function LineSummary({ line, parts }: { line: Draft; parts: ReturnType<typeof pr
 
 type Page = "menu" | "cart" | "details" | "checkout"
 
-export function MenuPicker({ note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, benefits, combinations }: {
+export function MenuPicker({ packed, note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, benefits, combinations }: {
   /** Combinations offered above Mais pedidos. add puts one in the order and returns its first line. */
   combinations?: { list: ReadyShortcut[]; add: (shortcut: ReadyShortcut) => string
     /** Menu editors only: pin the items of this order, or order, rename and remove pins. */
     pin?: () => void; manage?: () => void }
+  /** The order leaves the restaurant, so products without packaging cannot be added. */
+  packed?: boolean
   /** Product ids that open the menu as Mais pedidos. */
   frequent?: string[]
   /** Lines of a repeated order to check, each until its choices change. */
@@ -333,7 +335,7 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
     } else if (event.key === "Enter" && !event.ctrlKey && !event.nativeEvent.isComposing && keyboard && query) {
       event.preventDefault()
       const [best] = sections[0].products
-      if (!best || event.repeat) return
+      if (!best || event.repeat || (packed && best.item.packagingOut)) return
       const { changes, same } = addition(best)
       if (!same && lines.length >= lineLimit) return
       add(best.item, changes, same)
@@ -450,16 +452,16 @@ export function MenuPicker({ note, title, submitLabel, lines, update, newId, men
           const { price, stations } = prepare(item, choice?.set ? { [choice.group]: choice.label } : {}, true, menuItems)
           const { changes, same } = addition(found)
           // Enter in the search adds the first result.
-          const next = keyboard && !!query && position === 0
-          return <Button type="button" key={item.id} aria-label={(same ? "Adicionar mais um " : "Adicionar ") + item.name + (choice?.set ? " · " + choice.label : "")} disabled={!same && lines.length >= lineLimit} onClick={() => add(item, changes, same)}
+          const next = keyboard && !!query && position === 0, unpacked = packed && !!item.packagingOut
+          return <Button type="button" key={item.id} aria-label={(same ? "Adicionar mais um " : "Adicionar ") + item.name + (choice?.set ? " · " + choice.label : "")} disabled={unpacked || (!same && lines.length >= lineLimit)} onClick={() => add(item, changes, same)}
             className={`grid grid-rows-[auto_1fr_auto_auto] items-start justify-start justify-items-start gap-1 p-3.5 text-left leading-tight max-[759px]:p-2.5 ${next ? "border-pressed shadow-[inset_0_0_0_1px_var(--color-pressed)]" : ""}`}>
             <strong>{item.name}{choice && <span className="block font-semibold text-ok">{choice.group} · {choice.label}</span>}</strong>
             <small className="font-normal text-muted">{!kiosk && stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationName(s)).join(" + ")}</small>
             <span className="mt-2.5">{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)
               || (group.extraPrice !== undefined && (group.max ?? 1) > (group.min ?? 1) && (group.extraPrice || group.options[0].price))) && "A partir de "}
               {money(price)}</span>
-            <small className="font-[650] text-ok">{same ? `+ Mais um · ${same.quantity} no pedido`
-              : lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}{next && " · Enter"}</small>
+            <small className={unpacked ? "font-[650] text-warning" : "font-[650] text-ok"}>{unpacked ? kiosk ? "Só para comer aqui" : "Sem embalagem" : same ? `+ Mais um · ${same.quantity} no pedido`
+              : lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}{next && !unpacked && " · Enter"}</small>
           </Button>
         })}</div></div>)}
       </section>

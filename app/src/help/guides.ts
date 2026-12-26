@@ -62,6 +62,12 @@ const list = [
     "Em **Devolver ao estoque**, marque só o que voltou intacto.",
     "Toque em **Confirmar cancelamento**.",
   ], wrong: "Se a tela pedir aprovação, chame alguém com permissão para digitar o próprio usuário e PIN." },
+  { id: "leftovers", title: "Embalar as sobras de uma mesa", at: ["orders"], any: ["orders.create"], words: "caixa levar resto embalagem viagem", steps: [
+    "Em Pedidos, abra o pedido da mesa. Se já terminou, ele está no **Histórico**.",
+    "Toque em **Embalar sobras**.",
+    "Confira a embalagem e a quantidade.",
+    "Toque em **Registrar**. A caixa sai do estoque na hora.",
+  ], wrong: "O botão só aparece em pedidos para comer aqui. Pedidos para levar e entregas já descontam a embalagem sozinhas." },
   { id: "refund", title: "Reembolsar um pedido", at: ["orders", "cash"], any: ["orders.refund", "orders.editOpen"], words: "devolver dinheiro estorno reembolso", steps: [
     "O caixa precisa estar aberto.",
     "Em Pedidos, toque em **Histórico**, abra o pedido e toque em **Reembolsar**. No Caixa, use **Reembolsar pedido** e escolha o pedido.",
@@ -231,6 +237,13 @@ const list = [
     "Quando voltar, toque em **Disponível**.",
     "Para tirar de vez, toque em **Editar** e em **Arquivar produto**.",
   ] },
+  { id: "packaging", title: "Controlar caixas de pizza e outras embalagens", at: ["menu/Produtos", "stock/Saldos"], words: "embalagem caixa pote viagem retirada entrega", steps: [
+    "Em **Produtos**, busque o produto e toque em **Editar**.",
+    "Abra **Embalagem para levar e entrega** e toque em **+ Embalagem**.",
+    "Escreva o nome, como Caixa de pizza 45 cm, e quantas cada unidade usa.",
+    "Toque em **Publicar alterações**.",
+    "Em **Estoque**, cadastre a embalagem com a quantidade, o mínimo e o custo.",
+  ], wrong: "Se a caixa já estava na receita, tire de lá. Quando a embalagem acaba, o produto só pode ser vendido para comer aqui." },
 
   // Estoque
   { id: "stock-count", title: "Contar o estoque", at: ["stock/Contagem", "stock/Saldos"], words: "inventário conferir saldo", steps: [

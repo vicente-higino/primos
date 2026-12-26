@@ -2,6 +2,16 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## Packaging, unreleased
+
+Built 2026-12-26 (owner request). Pizza boxes and other packaging have their own list on each product, **Embalagem para levar e entrega** in Cardápio. No migration.
+
+- Owner decisions: only pickups and deliveries take it, running out stops those sales while eating in goes on, and only packaging of a product is tracked. Bags and napkins per order are left out.
+- It is reserved with the order, leaves the stock when the order is ready, and counts in Comprar em breve, Custos and the results. The kitchen never sees it.
+- **Embalar sobras** on a table's order takes a box at once. There is no undo: correct it in Estoque with **Movimentar**.
+- Mine, not the owner's: a box cannot be in the recipe and the packaging of one product, and the cost in Custos includes the packaging.
+- Orders accepted before the packaging was published take none.
+
 ## Entregas → Rota sugerida, unreleased
 
 Couriers mark the restaurant with the phone GPS before leaving and can include the return or recalculate from the road. The point lasts only while the screen stays open. The local planner puts overdue deliveries first and minimizes straight-line distance within that constraint for up to ten stops, then uses insertion for larger runs. It has no road or traffic data. Until GPS is available the list follows deadlines. A missing pin leaves navigation on the individual tickets. Each Google Maps link carries at most four destinations, coordinates only. No provider, database or delivery status changes.

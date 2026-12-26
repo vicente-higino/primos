@@ -205,6 +205,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | POST drafts/:id/open | Same access, own drafts only. holder | The sale with the linked customer and WhatsApp message as they are now; that tab takes over. 409 once sent, discarded or expired |
 | DELETE drafts/:id | Same access, own drafts only | Acknowledgment |
 | PATCH orders/:id/status | orders.create, including Cashier terminals (not Delivery or Kiosk), status and revision | Updated order |
+| GET / POST orders/:id/packaging | orders.create on a general screen. Orders served in the restaurant only. POST: `requestId`, `id` of the packaging and whole `quantity` | Tracked packaging with the free balance and what this order already took for leftovers, never costs. POST takes it from the stock at once |
 | PATCH orders/:id/stations/:station | kitchen.advance or assigned KDS, status and revision | Scoped order |
 
 ### Quantity groups

@@ -45,7 +45,7 @@ import { ApiError, request, frequentProducts, logout, advanceOrder as advanceOrd
 import { MenuPicker } from "./MenuPicker"
 import { ManageShortcuts, PinShortcut } from "./ShortcutCards"
 import { addShortcut, readyShortcut, readyShortcuts, type MenuShortcuts, type ReadyShortcut } from "./shortcuts"
-import { available, draftTotal, prepMinutes, previewLine, type Draft } from "./recipes"
+import { available, draftTotal, prepMinutes, previewLine, takesPackaging, withoutPackaging, type Draft } from "./recipes"
 import { kitchenDelay } from "./times"
 import { ticketStations } from "./kitchen"
 import type { NewRestaurantOrder, RestaurantOrder } from "./domain"
@@ -501,6 +501,8 @@ function Workspace() {
   const total = quote ? quote.priced.totalCents / 100 : plainTotal
   // What the customer pays besides the fee typed in the form, which may itself be discounted.
   const paymentIssue = shipping ? unpaidChoice || collectionIssue(delivery, total - (cents(delivery.fee) ?? 0) / 100) : ""
+  // The type can change after the items are in, so the order itself is checked too.
+  const unpacked = takesPackaging(orderType) ? withoutPackaging(draft, items) : []
   const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
   // Preview of the server's rule: Preparo plus the open work at the busiest station on the order's route, capped.
   const busy = kitchenDelay(load, ticketStations(draft.flatMap(line => { try { return [previewLine(line, items)] } catch { return [] } })))
@@ -538,7 +540,7 @@ function Workspace() {
     }))
     if (issue || paymentIssue) { setApiError(issue || paymentIssue); return }
     if (quoted.pending || quoted.error) return
-    if (incomplete || savingOrder || !lines.length) return
+    if (incomplete || unpacked.length || savingOrder || !lines.length) return
 
     const now = new Date()
     const order: NewRestaurantOrder = {
@@ -684,7 +686,7 @@ function Workspace() {
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
               receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setListing(false); setActiveView("cash") }}
               openDelivery={counter ? undefined : () => { setListing(false); setActiveView("delivery") }}
-              create={startSale} finish={dispatch ? undefined : advanceOrder} />}</Fragment>
+              create={startSale} finish={dispatch ? undefined : advanceOrder} leftovers={!terminal && menu.items.some(i => i.packaging?.length)} />}</Fragment>
       </Page>}
       <PageFooter version={version}>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
         && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>
@@ -706,7 +708,7 @@ function Workspace() {
       }}><form noValidate className={entryForm} onKeyDown={event => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
       }} onSubmit={createOrder}>
-        <MenuPicker startDetails={forDelivery || !!profile || !!sale.chat} key={(cartMenu ?? menu).version + ":" + (repeated?.id ?? "")} menuItems={items} lines={draft}
+        <MenuPicker packed={takesPackaging(orderType)} startDetails={forDelivery || !!profile || !!sale.chat} key={(cartMenu ?? menu).version + ":" + (repeated?.id ?? "")} menuItems={items} lines={draft}
           update={lines => updateSale({ draft: lines, cartMenu: lines.length ? cartMenu ?? menu : null })} newId={createLocalId} total={total} fee={shipping ? (cents(delivery.fee) ?? 0) / 100 : null}
           summary={[customer.trim(), sourceLabels[source], typeLabels[orderType], shipping && delivery.paid && "Já pago", draft.length > 0 && busy > 0 && "Cozinha cheia +" + busy + " min", !shipping && draft.length > 0 && "Pronto em ~" + prep + " min", shipping && !issue && (plan.version ? area + " · " : "") + "Chegada em ~" + arrival + " min"].filter(Boolean).join(" · ")}
           note={{ value: notes, change: notes => updateSale({ notes }) }}
@@ -716,7 +718,7 @@ function Workspace() {
           benefits={asksPrice && <OrderBenefits state={quoted} asked={benefits} change={benefits => updateSale({ benefits })} disabled={savingOrder} discount={access["orders.discount"] || access["orders.editOpen"]}
             method={shipping ? undefined : { value: payMethod, options: plansFor({ source, orderType }).map(m => [m.id, m.name] as const), change: method => updateSale({ method }) }} />}
           combinations={{ list: offered, add: addCombination, ...(combinations.canPin && online ? { pin: () => setPinning("pin"), manage: () => setPinning("manage") } : {}) }}
-          issue={issue} saving={savingOrder} unconfirmed={!!unconfirmed} blocked={!online || (stale && !unconfirmed) || quoted.pending || !!quoted.error} receiveLabel={canReceiveNow ? "Pagar" : undefined}
+          issue={issue} saving={savingOrder} unconfirmed={!!unconfirmed} blocked={!online || ((stale || !!unpacked.length) && !unconfirmed) || quoted.pending || !!quoted.error} receiveLabel={canReceiveNow ? "Pagar" : undefined}
           close={() => setShowNewOrder(false)}
           checkout={shipping ? { title: "Recebimento", issue: paymentIssue, content: <Collection source={source} value={delivery}
             update={delivery => updateSale({ delivery })} total={total} takesCash={cashier} /> } : undefined}
@@ -724,6 +726,7 @@ function Workspace() {
             {unconfirmed && !savingOrder && <Notice severity="warning" role="alert">Envio não confirmado. Tente novamente: o pedido não será duplicado.</Notice>}
             {stale && !unconfirmed && <Notice severity="warning" role="alert"
               action={<Button type="button" onClick={() => reviewCart(menu)}>Atualizar pedido</Button>}>O cardápio mudou. Confira o total após atualizar.</Notice>}
+            {!!unpacked.length && !unconfirmed && <p className="mb-2 text-danger" role="alert">Sem embalagem para {orderType === "Delivery" ? "entrega" : "levar"}: {unpacked.join(", ")}. Retire do pedido ou confira o estoque.</p>}
             {apiError && <p className="mb-2 text-danger" role="alert">{apiError}</p>}
             {approval && benefits.manual && <ApprovalFields value={approval} change={setApproval} />}
           </>}>
