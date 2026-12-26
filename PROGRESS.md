@@ -20,6 +20,10 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Payment choice and empty pages in the online store, unreleased
+
+Built 2026-12-25 (owner request). The ways to pay are tap buttons side by side, under **Pagar agora** and **Pagar na entrega** or **na retirada** when both exist. The change for cash uses the same buttons. An empty cart, no orders and a product no longer sold show a centred message with **Ver o cardápio**. On wide screens the title and the bottom bar line up with the page.
+
 ## Store status and today's hours in Pedidos online, in 0.9.14
 
 Built 2026-12-25 (owner request). The top of the screen said the store was taking orders even outside its hours. It now tells what customers see: open, closing, closed, paused, full, switched off or not published, until when and when it opens again. Entrega and Retirada appear apart when they differ.

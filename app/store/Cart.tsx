@@ -7,7 +7,7 @@ import { Picture } from "./Drawn.tsx"
 import { KindSwitch, Row } from "./Home.tsx"
 import { outOfStock } from "./menu.ts"
 import type { KeptLine } from "./keep.ts"
-import { Link, Notice, Stepper, Top } from "./parts.tsx"
+import { Empty, Link, Notice, Stepper, Top } from "./parts.tsx"
 import { go } from "./route.ts"
 import { lineCents, money, newId, statusText, useStore } from "./store.ts"
 import { useCheck } from "./useCheck.ts"
@@ -66,7 +66,7 @@ export default function CartPage() {
   const input: CheckInput | null = kind ? { kind, lines: stripped(cart.lines), codes: cart.codes, rewards: cart.rewards, cashback: cart.cashback, point: null, method: null, slot: null, ...(table ? { visit: table.visit } : {}) } : null
   const { check, error } = useCheck(input, refresh), notes = changesIn(cart.lines, check)
   useEffect(() => { const again = () => { if (document.visibilityState === "visible") setRefresh(n => n + 1) }; document.addEventListener("visibilitychange", again); return () => document.removeEventListener("visibilitychange", again) }, [])
-  if (!cart.lines.length) return <><Top title="Carrinho" /><main><p>Seu carrinho está vazio.</p><button type="button" className="button primary" onClick={() => go("/")}>Ver o cardápio</button></main></>
+  if (!cart.lines.length) return <><Top title="Carrinho" /><Empty title="Seu carrinho está vazio" /></>
   const local = cart.lines.reduce((sum, l) => { const item = view.items.find(i => i.id === l.productId); return sum + (item ? lineCents(item, l.changes, view.items) ?? l.cents : l.cents) * l.quantity }, 0), subtotal = check?.itemsCents ?? local
   const problems = check?.problems.filter(p => !["area", "method", "benefit"].includes(p.code) && !p.line && !(p.code === "store" && check.slots.some(s => !s.full))) ?? [], bad = cart.lines.filter(l => check?.problems.some(p => p.line === l.id)), minimum = check?.minimumCents ?? view.minimumCents
   const remove = (line: KeptLine) => { const at = cart.lines.indexOf(line); change({ lines: cart.lines.filter(l => l !== line) }); tally("remove", line.productId); say(line.name + " saiu do carrinho", () => change(now => ({ lines: now.lines.some(l => l.id === line.id) ? now.lines : now.lines.toSpliced(at, 0, line) }))) }

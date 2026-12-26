@@ -10,8 +10,8 @@ import { loadDraft, saveDraft, type KeptLine } from "./keep.ts"
 import { hasLayers, ItemDrawing, piecesFor, telling } from "./Drawn.tsx"
 import { Row } from "./Home.tsx"
 import { outOfStock, servedNow } from "./menu.ts"
-import { Choice, Photo, Stepper, Top } from "./parts.tsx"
-import { back, go } from "./route.ts"
+import { Choice, Empty, Photo, Stepper, Top } from "./parts.tsx"
+import { back } from "./route.ts"
 import { lineCents, money, newId, useStore } from "./store.ts"
 
 /** What an option adds to the drawing, beside its name. */
@@ -89,7 +89,7 @@ export default function Product({ id, editing, saved }: { id: string; editing?: 
   const [changes, setChanges] = useState<Choices>(() => item ? { ...(start ? {} : initialChoices(item, view.items)), ...keepValid(item, start?.changes ?? {}, view.items) } : {}), [quantity, setQuantity] = useState(start?.quantity ?? 1), [notes, setNotes] = useState(start?.notes ?? ""), [tried, setTried] = useState(false), [face, setFace] = useState<"photo" | "drawing">("photo"), page = useRef<HTMLDivElement>(null), [shot, setShot] = useState(0)
   useEffect(() => { saveDraft(key, { changes, quantity, notes }) }, [key, changes, quantity, notes])
   useEffect(() => { if (item) tally("product", item.id, true) }, [item])
-  if (!item) return <><Top title="Produto não encontrado" /><main><p>Este produto saiu do cardápio.</p><button type="button" className="button" onClick={() => go("/", true)}>Ver o cardápio</button></main></>
+  if (!item) return <><Top title="Produto não encontrado" /><Empty title="Este produto saiu do cardápio" replace /></>
   const gone = (item.missing ?? []).filter(n => !changes["-" + n]), full = withRemovals(changes, item.missing), prepared = (() => { try { return prepare(item, full, true, view.items) } catch { return null } })()
   const unit = prepared ? cents(prepared.price) : 0, missing = prepared?.missing ?? [], out = outOfStock(item), blocked = out || !servedNow(item, now)
   const parts = (item.components ?? []).flatMap(c => { const child = view.items.find(i => i.id === c.productId); return child ? [{ child, quantity: c.quantity }] : [] }), editable = parts.filter(({ child }) => child.groups.length || child.extras.length || child.removable.length)

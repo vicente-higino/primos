@@ -35,6 +35,8 @@ export function Entry({ label, error, ...props }: InputHTMLAttributes<HTMLInputE
   return <div className="field" data-wrong={!!error || undefined}><label><span>{label}</span><input {...props} aria-invalid={!!error} aria-describedby={error ? id : undefined} /></label>{error && <small id={id} role="alert">{error}</small>}</div>
 }
 export const Notice = ({ tone = "info", children, action }: { tone?: "info" | "warn" | "bad"; children: ReactNode; action?: ReactNode }) => <div className={"notice " + tone} role={tone === "bad" ? "alert" : "status"}><div>{children}</div>{action}</div>
+/** A page with nothing to show yet, and the way out of it. */
+export const Empty = ({ title, replace }: { title: string; replace?: boolean }) => <main className="center"><h2>{title}</h2><button type="button" className="button primary" onClick={() => go("/", replace)}>Ver o cardápio</button></main>
 /** A turning wheel, centred, with a short line that says what is being fetched. */
 export const Loading = ({ children }: { children: ReactNode }) => <div className="loading" role="status"><span className="spin" aria-hidden="true" /><p>{children}</p></div>
 /** Marks and nudges the point of the map, for whoever cannot tap with precision. */

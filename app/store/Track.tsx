@@ -6,7 +6,7 @@ import { Help } from "./Help.tsx"
 import { keepValid } from "./Product.tsx"
 import Install from "./Install.tsx"
 import Notices from "./Notices.tsx"
-import { Loading, Notice, Top } from "./parts.tsx"
+import { Empty, Loading, Notice, Top } from "./parts.tsx"
 import { go } from "./route.ts"
 import { lineCents, money, newId, useStore } from "./store.ts"
 
@@ -88,7 +88,7 @@ export default function TrackPage() {
   // A change is said once, on screen and to screen readers, however many times it is received.
   useEffect(() => { if (!track) return; if (before.current && before.current !== track.title) { say(track.title); navigator.vibrate?.(80) } before.current = track.title }, [track, say])
   const known = loadKnown()
-  if (!token) return <><Top title="Meus pedidos" /><main>{known.length ? <ul className="orders">{known.map(k => <li key={k.token}><button type="button" onClick={() => { go("/pedido#" + k.token); setToken(k.token) }}><b>{k.code}</b><span>{new Date(k.at).toLocaleDateString("pt-BR")} às {hour.format(k.at)}</span></button></li>)}</ul> : <p>Nenhum pedido neste aparelho.</p>}</main></>
+  if (!token) return <><Top title="Meus pedidos" />{known.length ? <main><ul className="orders">{known.map(k => <li key={k.token}><button type="button" onClick={() => { go("/pedido#" + k.token); setToken(k.token) }}><b>{k.code}</b><span>{new Date(k.at).toLocaleDateString("pt-BR")} às {hour.format(k.at)}</span></button></li>)}</ul></main> : <Empty title="Nenhum pedido neste aparelho" />}</>
   if (!track) return <><Top title="Pedido" /><main className="center">{error ? error.code === "unknown" ? <><h2>Pedido não encontrado</h2><p>Confira o endereço ou fale com o restaurante.</p></> : <><h2>Sem conexão</h2><p>{error.message}</p><button type="button" className="button" onClick={retry}>Tentar de novo</button></> : <Loading>Buscando seu pedido…</Loading>}</main></>
   const done = track.steps.at(-1)?.done, over = ["rejected", "expired", "canceled"].includes(track.state)
   const cancel = async () => { setAsking(false); try { setTrack(await api<Track>("track/cancel", {}, { "x-order-token": token })); setProblem("") } catch (reason) { setProblem((reason as Error).message); retry() } }
