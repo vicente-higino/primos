@@ -235,8 +235,8 @@ type RowProps = Pick<Props, "couriers" | "receive" | "here" | "access" | "correc
   float: string; setFloat: (value: string) => void
   picked: boolean; toggle?: () => void
   done: (message: string, undo?: Undo) => void
-  /** False right after a courier was chosen: the next order may have moved under a second tap. */
-  settled: () => boolean
+  /** Claims a tap on a courier. False right after another one: the next order may have moved under a second tap. */
+  claim: () => boolean
 }
 
 /** Minutes left as a short label: 4 min, −8 min, 1 h 20, 2 d. */
@@ -261,7 +261,7 @@ function Deadline({ order, clock }: { order: Job; clock: number }) {
   </div>
 }
 
-function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, picked, toggle, done, settled, receive, here, access, correct }: RowProps) {
+function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, picked, toggle, done, claim, receive, here, access, correct }: RowProps) {
   const { stationName } = useStations()
   const { methodName } = usePayments()
   const { busy, error, save } = useDispatch()
@@ -290,7 +290,7 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
   const choice = assignable && (choosing || step === "assign")
   const run = async (command: DeliveryCommand, message: string, undo?: Undo) => { if (await save(command)) done(message, undo) }
   const assign = (id: number) => {
-    if (!id || !settled()) return
+    if (!id || !claim()) return
     void run({ ...base, action: "assign", courierId: id }, `#${order.number} atribuído a ${name(id)}`,
       { ids: [order.id], chosen: { to: id, from: job.state === "assigned" ? job.courierId : null } })
   }
@@ -408,7 +408,13 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
   const [lateOnly, setLateOnly] = useState(false)
   const [message, setMessage] = useState("")
   const [last, setLast] = useState<Undo>()
+  // Counted from the tap and again from the answer, when the list moves.
   const chosenAt = useRef(-Infinity)
+  const claim = () => {
+    if (performance.now() - chosenAt.current <= 600) return false
+    chosenAt.current = performance.now()
+    return true
+  }
   const status = useRef<HTMLParagraphElement>(null)
   const jobs = orders.filter((order): order is Job => Boolean(order.delivery))
   const active = jobs.filter(o => o.status !== "completed")
@@ -453,7 +459,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
   const pinned = active.filter(o => o.delivery.state !== "delivered" && typeof o.delivery.latitude === "number" && typeof o.delivery.longitude === "number")
   const listed = tab !== "Entregadores" && tab !== "Áreas" && tab !== "Mapa"
   const show = (order: Job) => <DeliveryRow key={floatKey(order)} order={order} couriers={couriers} clock={clock} online={online} receive={receive} here={here} correct={correct} access={access}
-    loads={loads} float={float(order)} setFloat={value => setFloats(all => ({ ...all, [floatKey(order)]: value }))} done={done} settled={() => performance.now() - chosenAt.current > 600}
+    loads={loads} float={float(order)} setFloat={value => setFloats(all => ({ ...all, [floatKey(order)]: value }))} done={done} claim={claim}
     picked={picked.includes(order.id)} toggle={selectable(order) ? () => setPicked(list => list.includes(order.id) ? list.filter(id => id !== order.id) : [...list, order.id]) : undefined} />
   return <>
     <PageHeading title="Entregas" help={<HelpButton place={"delivery/" + tab} />} className="mb-3! [&>[data-title]]:mr-3">
