@@ -12,6 +12,7 @@ import { db } from "../server/db.ts"
 import { stationQueue } from "../server/orders.ts"
 import { saveSettings } from "../server/settings.ts"
 import { pixReturns, pixStep } from "../server/store/charges.ts"
+import { setSite } from "../server/store/origin.ts"
 import { expireDue } from "../server/store/orders.ts"
 import { indicators } from "../server/store/reports.ts"
 import { everyItem } from "../src/crm/offers.ts"
@@ -19,7 +20,7 @@ import type { TotemQuote } from "../src/crm/model.ts"
 import type { StoreConfig } from "../src/store/config.ts"
 import { dayOf } from "../src/store/hours.ts"
 import type { StoreView } from "../src/store/model.ts"
-import type { TotemPayInput, TotemPayment } from "../src/totem/model.ts"
+import type { TotemPayInput, TotemPayment, TotemRecent } from "../src/totem/model.ts"
 
 const minute = 60_000
 test("the Totem is paid by QR code with the online store's payments", { skip: !isolated, timeout: 110_000 }, async t => {
@@ -37,7 +38,7 @@ test("the Totem is paid by QR code with the online store's payments", { skip: !i
   const input = async (more: Partial<TotemPayInput> = {}): Promise<TotemPayInput> => {
     const lines = more.lines ?? s.lines([[0, 2]]).map(({ id, productId, quantity, changes }) => ({ id, productId, quantity, changes, notes: "" })), orderType = more.orderType ?? "Pickup"
     const { data } = await call<TotemQuote>("POST", "crm/totem", totem, { orderType, lines: lines.map(({ notes: _, ...l }) => ({ ...l, name: "x" })) })
-    return { id: randomUUID(), orderType, card: false, lines, menuVersion: s.menu ? (await view()).menuVersion : 0, expectedCents: data.totalCents, ...more }
+    return { id: randomUUID(), orderType, card: false, name: "", lines, menuVersion: s.menu ? (await view()).menuVersion : 0, expectedCents: data.totalCents, ...more }
   }
   const send = (body: TotemPayInput, who = totem) => call<TotemPayment>("POST", "totem/payments", who, body)
   const open = async (more: Partial<TotemPayInput> = {}) => { const body = await input(more), reply = await send(body); assert.equal(reply.status, 201, reply.error); return { body, pay: reply.data, charge: (await row(body.id)).charges[0] } }
@@ -109,6 +110,23 @@ test("the Totem is paid by QR code with the online store's payments", { skip: !i
     assert.deepEqual((await view()).offers, [{ name: "Dez no Totem", text: "10% no Totem" }]); assert.equal((await send(await input({ expectedCents: full }))).status, 409)
     const { body, charge } = await open(); assert.ok(body.expectedCents < full); bank.pay(charge.id); await soon(); const { order } = await row(body.id); assert.equal(Math.round(+order!.total * 100), body.expectedCents); assert.ok(+order!.discount > 0)
     assert.equal((await send(await input({ menuVersion: 9_999 }))).status, 409); assert.equal((await send({ ...await input(), lines: [] })).status, 400)
+  })
+
+  await t.test("the customer is called by name and finds the order again, on the Totem and on the phone", async () => {
+    const recent = async () => (await call<TotemRecent[]>("GET", "totem/orders", totem)).data, atCounter = async (customer: string) => { const now = new Date().toISOString(), body = { id: randomUUID(), source: "Kiosk", customer, status: "new", orderType: "Pickup", createdAt: now, promisedAt: now, total: 0, menuVersion: (await view()).menuVersion, lines: s.lines([[0, 2], [1, 1]]) }; return { body, send: () => call<{ number: string; total: number; follow: string | null }>("POST", "orders", totem, body) } }
+    // Without the store on the internet there is no page to send the phone to.
+    const plain = (await (await atCounter("  ")).send()).data; assert.equal(plain.follow, null); assert.equal((await recent())[0].name, ""); assert.equal(await db.onlineOrder.count({ where: { order: { number: plain.number } } }), 0)
+    setSite({ domain: "loja.exemplo.test", open: true })
+    const token = (follow: string | null) => { const [, found] = /^https:\/\/loja\.exemplo\.test\/pedido#([\w-]{43})$/.exec(follow ?? "") ?? []; assert.ok(found); return found }
+    const inboxed = (await s.inbox()).rows.length, { send, body } = await atCounter(" Ana <Maria>  Souza "), first = (await send()).data, secret = token(first.follow); assert.deepEqual((await send()).data, first, "the same request again is the same order and page")
+    const order = await db.order.findFirstOrThrow({ where: { id: body.id } }); assert.equal(order.customer, "Ana Maria Souza"); const seen = await s.track(secret)
+    assert.equal(seen.code, first.number); assert.equal(seen.number, first.number); assert.equal(seen.totem, true); assert.equal(seen.state, "accepted"); assert.equal(seen.paid, false); assert.equal(seen.totalCents, Math.round(first.total * 100)); assert.equal(seen.lines.length, 2); assert.ok(!seen.canCancel && !seen.canRate && !seen.canRepeat); assert.doesNotMatch(JSON.stringify(seen), /Ana|Souza/)
+    // It cannot be canceled from the phone, since nobody would see the request.
+    assert.equal((await s.guest.send("POST", "track/cancel", {}, { "x-order-token": secret })).status, 409); assert.equal((await db.onlineOrder.findUniqueOrThrow({ where: { id: body.id } })).cancelAskedAt, null); assert.equal((await s.inbox()).rows.length, inboxed)
+    const { body: bought, charge } = await open({ name: "Bruno Lima" }); bank.pay(charge.id); await soon(); const done = await state(bought.id), paid = await s.track(token(done.follow)); assert.equal(paid.code, done.number); assert.equal(paid.paid, true); assert.equal((await row(bought.id)).order!.customer, "Bruno Lima")
+    const list = await recent(); assert.deepEqual(list.filter(o => o.name).slice(0, 2).map(o => [o.number, o.name]), [[done.number, "Bruno"], [first.number, "Ana"]]); assert.match(list.find(o => o.number === first.number)!.items, /^2× .+ e mais 1$/); assert.doesNotMatch(JSON.stringify(list), /Lima|Souza|total|R\$/)
+    await db.order.update({ where: { id: body.id }, data: { createdAt: new Date(Date.now() - 16 * minute) } }); assert.ok(!(await recent()).some(o => o.number === first.number)); assert.ok([403, 428].includes((await call("GET", "totem/orders", boss)).status))
+    setSite({ domain: "", open: false })
   })
 
   await t.test("canceling the paid order sends the money back through the provider", async () => {

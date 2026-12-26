@@ -5,9 +5,10 @@ import Home, { KindSwitch, Row } from "../../store/Home"
 import { emptyCart, type Cart, type KeptLine } from "../../store/keep"
 import { outOfStock } from "../../store/menu"
 import { Empty, Loading, Notice, Photo, Stepper, Top } from "../../store/parts"
+import { Code } from "../../store/Pix"
 import Product from "../../store/Product"
 import { go, restart, useScroll, useStep } from "../../store/route"
-import { lineCents, money, serviceLabels, StoreContext, type Store } from "../../store/store"
+import { lineCents, money, newId, serviceLabels, StoreContext, type Store } from "../../store/store"
 import { ApiError, submitKioskOrder } from "../api"
 import { noBenefits, type TotemQuote } from "../crm/model"
 import { quoteLines } from "../crm/quoteBody"
@@ -18,8 +19,10 @@ import type { KioskProps } from "../Kiosk"
 import { useLive } from "../live"
 import { prepare } from "../recipes"
 import type { StoreItem, StoreView } from "../store/model"
-import type { TotemPayInput, TotemPayment, TotemService } from "./model"
+import { cleanName, type TotemPayInput, type TotemPayment, type TotemService } from "./model"
+import Name from "./Name"
 import Payment, { openPayment } from "./Payment"
+import Recent from "./Recent"
 import { useView } from "./useView"
 
 type Kind = keyof typeof serviceLabels
@@ -41,6 +44,7 @@ function Dialog({ title, children, close }: { title: string; children: ReactNode
 
 /** Where to eat, over the food of the house. */
 function Welcome({ view, online, choose }: { view: StoreView; online: boolean; choose: (kind: Kind) => void }) {
+  const [listing, setListing] = useState(false), close = useCallback(() => setListing(false), [])
   const fine = view.items.filter(i => !i.inside && !outOfStock(i)), drawn = fine.filter(i => i.pictures?.length || hasLayers(i))
   // One of each kind, starting with what the restaurant puts forward.
   const ranked = [...drawn.filter(i => i.featured), ...view.popular.flatMap(id => drawn.find(i => i.id === id) ?? []), ...drawn], stars = [...new Map(ranked.map(i => [i.category, ranked.find(o => o.category === i.category)!])).values()].slice(0, 3)
@@ -50,32 +54,35 @@ function Welcome({ view, online, choose }: { view: StoreView; online: boolean; c
     <h2 className="mb-0! text-[clamp(2rem,6vw,3.4rem)]!">Onde vai comer?</h2>
     <div className="grid w-full max-w-[900px] grid-cols-[repeat(auto-fit,minmax(min(235px,100%),1fr))] gap-4">{(["table", "pickup"] as const).map(k => <button key={k} type="button" className="button primary min-h-[clamp(72px,14dvh,150px)]! text-[clamp(1.3rem,3vw,2rem)]!" disabled={!online || !fine.length} onClick={() => choose(k)}>{serviceLabels[k]}</button>)}</div>
     {(!online || !fine.length) && <p role="status">{online ? "Cardápio indisponível. Procure o caixa." : "Aguardando conexão com o restaurante…"}</p>}
+    <button type="button" className="button min-h-14! px-6!" disabled={!online} onClick={() => setListing(true)}>Últimos pedidos</button>
     <div className="flex flex-wrap items-center justify-center gap-3"><small className="text-[#55606e]">Autoatendimento · Protótipo local</small><FullscreenButton enterOnly /></div>
+    {listing && <Dialog title="Últimos pedidos" close={close}><Recent close={close} /></Dialog>}
   </main>
 }
 
-type Done = { number: string | null; cents: number; paid: boolean; /** Paid and not made: the money goes back. */ returned?: string }
+type Done = { number: string | null; cents: number; paid: boolean; name: string; /** Page that follows it on the customer's phone. */ follow: string | null; /** Paid and not made: the money goes back. */ returned?: string }
 function Receipt({ done, close }: { done: Done; close: () => void }) {
   const failed = done.returned !== undefined
-  useEffect(() => { const timer = setTimeout(close, failed ? 60_000 : 20_000); return () => clearTimeout(timer) }, [close, failed])
+  useEffect(() => { const timer = setTimeout(close, failed ? 60_000 : 45_000); return () => clearTimeout(timer) }, [close, failed])
   return <main className="center first gap-6! p-4">
     {failed ? <><h1 role="alert" className="text-[clamp(1.7rem,5vw,2.6rem)]!">Não foi possível fazer o pedido</h1>{done.returned && <p>{done.returned}</p>}<p className="text-[1.2rem]">{money(done.cents)} serão devolvidos pelo Mercado Pago.</p></>
-      : <><h1 role="status" className="text-[clamp(2rem,6vw,3.4rem)]!">Pedido <strong className="block text-[2em] text-[#17613f]">#{done.number}</strong></h1>
-        <p className="text-[clamp(1.2rem,3vw,1.6rem)]">{done.paid ? <><b>Pago</b> · {money(done.cents)}</> : <>Informe o número no caixa e pague <b>{money(done.cents)}</b>.</>}</p></>}
-    <button type="button" autoFocus className={"button primary " + big} onClick={close}>Concluir</button>
+      : <><h1 role="status" className="text-[clamp(2rem,6vw,3.4rem)]!">{done.name ? done.name + ", seu pedido é o" : "Pedido"} <strong className="block text-[2em] text-[#17613f]">#{done.number}</strong></h1>
+        <p className="text-[clamp(1.2rem,3vw,1.6rem)]">{done.paid ? <><b>Pago</b> · {money(done.cents)}</> : <>Informe o número no caixa e pague <b>{money(done.cents)}</b>.</>}</p>
+        {done.follow && <div className="grid justify-items-center gap-2"><div className="w-[min(56vw,30dvh,240px)]"><Code text={done.follow} label="QR code para acompanhar o pedido" /></div><p className="text-[1.1rem]">Acompanhe pelo celular</p></div>}</>}
+    <button type="button" autoFocus className={"button primary " + big} onClick={close}>{failed ? "Voltar ao início" : "Já anotei o número"}</button>
   </main>
 }
 
 type Phase = { at: "welcome" } | { at: "menu" } | { at: "paying"; id: string; input?: TotemPayInput } | { at: "done"; done: Done }
-export default function Totem({ menu, newId, offers }: KioskProps) {
+export default function Totem({ menu, offers }: KioskProps) {
   const { online } = useLive(), [visit, setVisit] = useState(0), view = useView([menu.version, menu.stockVersion, offers, visit].join(), online)
   const [phase, setPhase] = useState<Phase>(() => { const id = openPayment(); return id ? { at: "paying", id } : { at: "welcome" } })
-  const [cart, setCart] = useState<Cart>(emptyCart), [error, setError] = useState(""), [saving, setSaving] = useState(false), [retry, setRetry] = useState(false), [prompt, setPrompt] = useState<"cancel" | "idle" | null>(null), [now, setNow] = useState(Date.now), [toast, setToast] = useState<{ text: string; undo?: () => void }>()
+  const [cart, setCart] = useState<Cart>(emptyCart), [error, setError] = useState(""), [saving, setSaving] = useState(false), [retry, setRetry] = useState(false), [prompt, setPrompt] = useState<"cancel" | "idle" | null>(null), [name, setName] = useState(""), [now, setNow] = useState(Date.now), [toast, setToast] = useState<{ text: string; undo?: () => void }>()
   const pending = useRef<NewRestaurantOrder | null>(null), busy = useRef(false), toasting = useRef(0), step = useStep(), path = step.path
   useScroll(step.key)
   const kind: Kind = cart.kind === "pickup" ? "pickup" : "table"
 
-  const clear = useCallback(() => { setCart(emptyCart); setError(""); setRetry(false); setPrompt(null); setToast(undefined); pending.current = null; restart(); setVisit(n => n + 1) }, [])
+  const clear = useCallback(() => { setCart(emptyCart); setName(""); setError(""); setRetry(false); setPrompt(null); setToast(undefined); pending.current = null; restart(); setVisit(n => n + 1) }, [])
   const leave = useCallback(() => { clear(); setPhase({ at: "welcome" }) }, [clear])
   const finish = useCallback((done: Done) => { clear(); setPhase({ at: "done", done }) }, [clear])
   const change = useCallback((next: Partial<Cart> | ((cart: Cart) => Partial<Cart>)) => { setError(""); setCart(c => ({ ...c, ...(typeof next === "function" ? next(c) : next) })) }, [])
@@ -99,7 +106,7 @@ export default function Totem({ menu, newId, offers }: KioskProps) {
   // Only a discount the customer is seeing is asked for. Without an answer the menu's price stands.
   const deal = priced.pending ? undefined : priced.quote, full = lines.reduce((sum, l) => sum + (l.now ?? l.cents) * l.quantity, 0), cents = deal?.totalCents ?? full
 
-  const paidOut = useCallback((p: TotemPayment) => finish({ number: p.number, cents: p.cents, paid: true, ...(p.state === "returned" ? { returned: p.message } : {}) }), [finish])
+  const paidOut = useCallback((p: TotemPayment) => finish({ number: p.number, cents: p.cents, paid: true, name: cleanName(name), follow: p.follow, ...(p.state === "returned" ? { returned: p.message } : {}) }), [finish, name])
   const empty = !cart.lines.length, again = priced.again
   const goBack = useCallback((reason: string) => { if (empty) return leave(); again(); setError(reason); setPhase({ at: "menu" }) }, [empty, leave, again])
 
@@ -111,16 +118,16 @@ export default function Totem({ menu, newId, offers }: KioskProps) {
   const payOnline = (card: boolean) => {
     if (blocked) return
     const id = newId()
-    setError(""); setPhase({ at: "paying", id, input: { id, orderType: services[kind], card, menuVersion: view.menuVersion, expectedCents: cents, lines: cart.lines.map(({ id: line, productId, quantity, changes, notes }) => ({ id: line, productId, quantity, changes, notes })) } })
+    setError(""); setPhase({ at: "paying", id, input: { id, orderType: services[kind], card, name: cleanName(name), menuVersion: view.menuVersion, expectedCents: cents, lines: cart.lines.map(({ id: line, productId, quantity, changes, notes }) => ({ id: line, productId, quantity, changes, notes })) } })
   }
-  const payAtCounter = async () => {
+  const payAtCounter = async (called = cleanName(name)) => {
     if (busy.current || (!pending.current && blocked)) return
     // Kept until there is an answer, so trying again never makes a second order.
-    pending.current ??= { id: newId(), source: "Kiosk", customer: "Totem", status: "new", orderType: services[kind], createdAt: new Date().toISOString(), promisedAt: new Date(Date.now() + 1_200_000).toISOString(),
+    pending.current ??= { id: newId(), source: "Kiosk", customer: called || "Totem", status: "new", orderType: services[kind], createdAt: new Date().toISOString(), promisedAt: new Date(Date.now() + 1_200_000).toISOString(),
       total: cents / 100, menuVersion: view.menuVersion, ...(deal ? { benefits: { ...noBenefits, expectedCents: deal.totalCents } } : {}),
       lines: cart.lines.map(({ id, productId, name, quantity, changes, notes }) => ({ id, productId, name, quantity, changes, ...(notes ? { notes } : {}), stations: ["Packing"] })) }
     busy.current = true; setSaving(true); setError("")
-    try { const { number, total } = await submitKioskOrder(pending.current); finish({ number, cents: Math.round(total * 100), paid: false }) } catch (reason) {
+    try { const { number, total, follow } = await submitKioskOrder(pending.current); finish({ number, cents: Math.round(total * 100), paid: false, name: called, follow }) } catch (reason) {
       if (reason instanceof ApiError && reason.status < 500) { pending.current = null; setRetry(false); priced.again(); setError(reason.message) } else setRetry(true)
     } finally { busy.current = false; setSaving(false) }
   }
@@ -131,7 +138,7 @@ export default function Totem({ menu, newId, offers }: KioskProps) {
     add: line => change(c => { const twin = c.lines.find(l => same(l, line) && l.quantity + line.quantity <= 99); return { lines: twin ? c.lines.map(l => l === twin ? { ...l, quantity: l.quantity + line.quantity } : l) : [...c.lines, line].slice(0, 60) } }) }
   if (phase.at === "welcome") return <StoreContext value={store}><Page view={view}><Welcome view={view} online={online} choose={k => { change({ kind: k }); setPhase({ at: "menu" }) }} /></Page></StoreContext>
 
-  const at = (pattern: RegExp) => pattern.exec(path)?.[1], editing = cart.lines.find(l => l.id === at(/^\/carrinho\/([\w-]+)$/)), product = at(/^\/p\/([\w-]+)$/), units = cart.lines.reduce((n, l) => n + l.quantity, 0), home = !editing && !product && !path.startsWith("/carrinho") && path !== "/pagar"
+  const at = (pattern: RegExp) => pattern.exec(path)?.[1], editing = cart.lines.find(l => l.id === at(/^\/carrinho\/([\w-]+)$/)), product = at(/^\/p\/([\w-]+)$/), units = cart.lines.reduce((n, l) => n + l.quantity, 0), home = !editing && !product && !path.startsWith("/carrinho") && path !== "/pagar" && path !== "/nome"
   const totals = <dl className="totals">{deal && deal.items.length > 0 && <><div><dt>Itens</dt><dd>{money(full)}</dd></div>{deal.items.map((d, i) => <div key={i} className="off"><dt>{d.name}</dt><dd>− {money(d.cents)}</dd></div>)}</>}<div className="total"><dt>Total</dt><dd>{money(cents)}</dd></div></dl>
   const problems = <>{!online && <Notice tone="bad">Sem conexão. Aguarde para confirmar.</Notice>}{error && <Notice tone="bad">{error}</Notice>}</>
   const remove = (line: KeptLine) => { const index = cart.lines.indexOf(line); change({ lines: cart.lines.filter(l => l !== line) }); say(line.name + " saiu do pedido", () => change(c => ({ lines: c.lines.some(l => l.id === line.id) ? c.lines : c.lines.toSpliced(index, 0, line) }))) }
@@ -148,10 +155,13 @@ export default function Totem({ menu, newId, offers }: KioskProps) {
         {line.item && line.now !== null && <button type="button" className="plain" aria-label={"Alterar " + line.name} onClick={() => go("/carrinho/" + line.id)}>Alterar</button>}<button type="button" className="plain danger" aria-label={"Retirar " + line.name} onClick={() => remove(cart.lines[i])}>Retirar</button></div></div></li>)}</ul>
     {suggested.length > 0 && <section><h2>Falta alguma coisa?</h2>{suggested.map(i => <Row key={i.id} item={i} />)}</section>}
     {totals}</main>
-    <footer className="action"><button type="button" className={"button primary " + big} disabled={blocked} onClick={() => ahead.length && cents > 0 ? go("/pagar") : void payAtCounter()}>{bad ? "Ajuste os itens marcados" : moved.length ? "Confira as mudanças" : saving ? "Enviando…" : ahead.length && cents > 0 ? "Ir para o pagamento" : "Confirmar e pagar no caixa"} · {money(cents)}</button></footer></>
+    <footer className="action"><button type="button" className={"button primary " + big} disabled={blocked} onClick={() => go("/nome")}>{bad ? "Ajuste os itens marcados" : moved.length ? "Confira as mudanças" : "Continuar"} · {money(cents)}</button></footer></>
 
-  const payment = <><Top title="Pagamento" fallback="/carrinho" /><main>{problems}
-    {!ready && <Notice tone="warn" action={<button type="button" className="button" onClick={() => go("/carrinho", true)}>Ver o pedido</button>}>O cardápio mudou. Confira o pedido.</Notice>}
+  const outdated = !ready && <Notice tone="warn" action={<button type="button" className="button" onClick={() => go("/carrinho", true)}>Ver o pedido</button>}>O cardápio mudou. Confira o pedido.</Notice>
+  const byCode = ahead.length > 0 && cents > 0
+  const naming = <><Top title="Seu nome" fallback="/carrinho" /><main>{problems}{outdated}
+    <Name value={name} change={setName} blocked={blocked} label={byCode ? "Continuar" : saving ? "Enviando…" : "Confirmar e pagar no caixa"} next={called => { if (byCode) go("/pagar"); else void payAtCounter(called) }} /></main></>
+  const payment = <><Top title="Pagamento" fallback="/carrinho" /><main>{problems}{outdated}
     {totals}
     <h2 className="mt-8!">Como quer pagar?</h2>
     <div className="grid gap-4">
@@ -161,7 +171,7 @@ export default function Totem({ menu, newId, offers }: KioskProps) {
 
   const blocking = !!prompt || retry
   return <StoreContext value={store}><Page view={view} inert={blocking || saving}>
-      {editing ? <Product key={editing.id} id={editing.productId} editing={editing} /> : product ? <Product key={product} id={product} /> : path === "/pagar" && !empty ? payment : !home ? order : <Home key="home" />}
+      {editing ? <Product key={editing.id} id={editing.productId} editing={editing} /> : product ? <Product key={product} id={product} /> : path === "/nome" && !empty ? naming : path === "/pagar" && !empty ? payment : !home ? order : <Home key="home" />}
       {home && units > 0 && <footer className="action"><button type="button" className={"button primary cartbar " + big} onClick={() => go("/carrinho")}><span>{units} {units === 1 ? "item" : "itens"}</span><b>Ver pedido</b><span>{money(cents)}</span></button></footer>}
       <div className="toast" role="status" aria-live="polite" data-on={!!toast || undefined}>{toast && <><span>{toast.text}</span>{toast.undo && <button type="button" onClick={() => { toast.undo?.(); setToast(undefined) }}>Desfazer</button>}</>}</div>
     </Page><div style={brand(view)}>

@@ -12,6 +12,8 @@ import { authorizeDiscount, benefitRequest, discountApproval, withCodes } from "
 import { approve } from "../approval.ts"
 import { leftoverBoard, recordLeftover } from "../packaging.ts"
 import { paidOnline, pixSoon } from "../store/charges.ts"
+import { saveTotemOrder } from "../store/totem.ts"
+import { cleanName } from "../../src/totem/model.ts"
 
 const orderId = z.string().min(1).max(100)
 const timestamp = z.string().refine(value => Number.isFinite(Date.parse(value)))
@@ -111,13 +113,13 @@ export function registerOrders(app: Api, demo: boolean) {
     // Pix and card can be recorded by anyone who takes orders. Cash puts money in the drawer, so it needs drawer access.
     if (sale.payment?.method === "cash" && !access?.["cash.operate"] && !access?.["cash.allShifts"]) forbidden()
     if (kiosk) {
-      sale.customer = "Totem"
+      sale.customer = cleanName(sale.customer) || "Totem"
       sale.createdAt = new Date().toISOString()
     }
     const { approvedBy, unlimited } = await authorizeDiscount(c, sale.benefits?.manual, pin)
-    const saved = await withCodes(c, sale.benefits?.codes, () => saveOrder({ ...sale, discountApproval: approvedBy, discountUnlimited: unlimited }, audit, kiosk, access ?? undefined, undefined, terminal))
+    const saved = await withCodes(c, sale.benefits?.codes, () => kiosk ? saveTotemOrder(sale, audit) : saveOrder({ ...sale, discountApproval: approvedBy, discountUnlimited: unlimited }, audit, false, access ?? undefined, undefined, terminal))
     ordersChanged()
-    return c.json(kiosk ? { number: saved.number, total: saved.total } : saved, 201)
+    return c.json(kiosk ? { number: saved.number, total: saved.total, follow: "follow" in saved ? saved.follow : null } : saved, 201)
   })
 
   app.patch("/api/orders/:id/status", async c => {

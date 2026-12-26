@@ -64,9 +64,12 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | --- | --- | --- |
 | GET / | None | The store's menu with the Totem's prices and the ways to pay by QR code. No stock, costs or recipes |
 | GET images/:id | Photo of the published store | The photo, 404 for any other |
-| POST payments | id made by the Totem, orderType, card, lines, menuVersion, expectedCents | 201 with the state and what the QR code says. The same request again is the same payment. 409 when the menu, the price or the stock changed |
-| GET payments/:id | Only the Totem that made it, otherwise 409 | The state, time left and, once paid, the order's number |
+| GET orders | None | Orders of the last 15 minutes made at a Totem: number, first name, first item, time |
+| POST payments | id made by the Totem, orderType, card, name, lines, menuVersion, expectedCents | 201 with the state and what the QR code says. The same request again is the same payment. 409 when the menu, the price or the stock changed |
+| GET payments/:id | Only the Totem that made it, otherwise 409 | The state, time left and, once paid, the order's number and `follow`, the store's page for the customer's phone, or null |
 | POST payments/:id/cancel | The same | Asks the provider once more, then ends it. The answer may still be `paid` |
+
+A Totem's `POST /api/orders` keeps `customer` as the name to call, or "Totem" when empty, and answers `{ number, total, follow }`.
 
 ## Restaurant API
 

@@ -8,7 +8,7 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if (method === "POST" && path === "/api/orders") return true
   // Its own quote: prices and offer names only, never customers, coupons or balances. The rest is its menu and payments.
   if (terminal === "Kiosk") return (method === "POST" && (path === "/api/crm/totem" || path === "/api/totem/payments" || /^\/api\/totem\/payments\/[^/]+\/cancel$/.test(path)))
-    || (method === "GET" && (path === "/api/totem" || /^\/api\/totem\/(images|payments)\/[^/]+$/.test(path)))
+    || (method === "GET" && (path === "/api/totem" || path === "/api/totem/orders" || /^\/api\/totem\/(images|payments)\/[^/]+$/.test(path)))
   if (method === "POST" && path === "/api/session/renew") return true
   if (method === "POST" && path === "/api/password") return true
   if (method === "POST" && path === "/api/addresses") return true

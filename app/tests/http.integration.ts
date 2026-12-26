@@ -67,7 +67,7 @@ test("listener contracts, terminal isolation, concurrent writes and SSE", { skip
     const confirmation = await api("orders", kiosk, selfService)
     assert.equal(confirmation.status, 201)
     const summary = await confirmation.json()
-    assert.deepEqual(Object.keys(summary).sort(), ["number", "total"])
+    assert.deepEqual(Object.keys(summary).sort(), ["follow", "number", "total"])
     assert.ok(summary.total > 0)
     assert.deepEqual(await (await api("orders", kiosk, selfService)).json(), summary)
     const subscribe = async () => {

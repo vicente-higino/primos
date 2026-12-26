@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { Track } from "../src/store/model.ts"
 import { api, ApiError } from "./api.ts"
-import { loadKnown, loadLeft, saveLeft, tokenOf, type KeptLine } from "./keep.ts"
+import { addKnown, loadKnown, loadLeft, saveLeft, tokenOf, type KeptLine } from "./keep.ts"
 import { Help } from "./Help.tsx"
 import { keepValid } from "./Product.tsx"
 import Install from "./Install.tsx"
@@ -87,6 +87,9 @@ export default function TrackPage() {
     void api<Track>("track/back", {}, { "x-order-token": token }).then(setTrack, () => { /* The page keeps asking by itself. */ }) }, [token, setTrack])
   // A change is said once, on screen and to screen readers, however many times it is received.
   useEffect(() => { if (!track) return; if (before.current && before.current !== track.title) { say(track.title); navigator.vibrate?.(80) } before.current = track.title }, [track, say])
+  // Read from the Totem's screen, so this phone does not have it yet. A notice finds it here.
+  const found = track?.totem && track.code, since = track?.createdAt
+  useEffect(() => { if (found && since && !loadKnown().some(k => k.token === token)) addKnown({ token, code: found, at: Date.parse(since) }) }, [found, since, token])
   const known = loadKnown()
   if (!token) return <><Top title="Meus pedidos" />{known.length ? <main><ul className="orders">{known.map(k => <li key={k.token}><button type="button" onClick={() => { go("/pedido#" + k.token); setToken(k.token) }}><b>{k.code}</b><span>{new Date(k.at).toLocaleDateString("pt-BR")} às {hour.format(k.at)}</span></button></li>)}</ul></main> : <Empty title="Nenhum pedido neste aparelho" />}</>
   if (!track) return <><Top title="Pedido" /><main className="center">{error ? error.code === "unknown" ? <><h2>Pedido não encontrado</h2><p>Confira o endereço ou fale com o restaurante.</p></> : <><h2>Sem conexão</h2><p>{error.message}</p><button type="button" className="button" onClick={retry}>Tentar de novo</button></> : <Loading>Buscando seu pedido…</Loading>}</main></>
@@ -94,7 +97,7 @@ export default function TrackPage() {
   const cancel = async () => { setAsking(false); try { setTrack(await api<Track>("track/cancel", {}, { "x-order-token": token })); setProblem("") } catch (reason) { setProblem((reason as Error).message); retry() } }
   const again = () => { const { notes: found, added } = repeat(track.lines, new Map(track.lines.map(l => [l.productId, { name: l.name, cents: l.cents }]))); if (added && !found.length) go("/carrinho"); else setNotes(found) }
   return <><Top title={"Pedido " + track.code} /><main className="tracking">
-    <section className="now" data-state={track.state} aria-live="polite"><h2>{track.title}</h2>{track.detail && <p>{track.detail}</p>}{track.number && !over && <p className="number">Número <b>{track.number}</b></p>}{track.cancelAsked && <p>Você pediu o cancelamento. O restaurante vai responder.</p>}</section>
+    <section className="now" data-state={track.state} aria-live="polite"><h2>{track.title}</h2>{track.detail && <p>{track.detail}</p>}{track.number && !over && !track.totem && <p className="number">Número <b>{track.number}</b></p>}{track.cancelAsked && <p>Você pediu o cancelamento. O restaurante vai responder.</p>}</section>
     {error && <Notice tone="warn">Sem conexão. Mostrando o último andamento, das {at(track.updatedAt)}.</Notice>}
     {track.pix && <Suspense fallback={<Loading>Carregando o pagamento…</Loading>}><Pix pix={track.pix} code={track.code} token={token} update={setTrack} refresh={retry} /></Suspense>}
     {!over && <ol className="steps">{track.steps.map(s => <li key={s.key} data-done={s.done || undefined}><span>{s.label}</span>{s.at && <time dateTime={s.at}>{at(s.at)}</time>}<span className="hidden">{s.done ? "feito" : "ainda não"}</span></li>)}</ol>}
@@ -104,7 +107,7 @@ export default function TrackPage() {
     <Help track={track} />
     <section><h2>Resumo</h2><ul className="review">{track.lines.map((l, i) => <li key={i}><div className="line"><b>{l.quantity}× {l.name}</b><span className="dots" aria-hidden="true" /><span className="price">{money(l.cents)}</span></div>{l.about.map(t => <small key={t}>{t}</small>)}{l.notes && <small>“{l.notes}”</small>}</li>)}</ul>
       <dl className="totals">{track.offers.map((o, i) => <div key={i} className="off"><dt>{o.name}</dt><dd>− {money(o.cents)}</dd></div>)}{track.kind === "delivery" && <div><dt>Entrega</dt><dd>{track.feeCents ? money(track.feeCents) : "Grátis"}</dd></div>}<div className="total"><dt>Total</dt><dd>{money(track.totalCents)}</dd></div></dl>
-      <p>{track.payment}{!over && ` · ${track.paid ? "pagamento confirmado" : track.pix?.said ? "em conferência" : "a pagar"}`}</p>{track.address && <p>Entrega em {track.address}</p>}{track.kind === "pickup" && !over && view.address && <p>Retire em {view.address}. {view.texts.pickup}</p>}</section>
+      <p>{track.payment}{!over && ` · ${track.paid ? "pagamento confirmado" : track.pix?.said ? "em conferência" : "a pagar"}`}</p>{track.address && <p>Entrega em {track.address}</p>}{track.kind === "pickup" && !over && !track.totem && view.address && <p>Retire em {view.address}. {view.texts.pickup}</p>}</section>
     {notes.length > 0 && <Notice tone="warn" action={<button type="button" className="button" onClick={() => go("/carrinho")}>Ver carrinho</button>}>{notes.map(n => <p key={n}>{n}</p>)}</Notice>}
     {track.canRepeat && <div className="buttons"><button type="button" className="button primary" onClick={again}>Pedir de novo</button></div>}
     <Install />

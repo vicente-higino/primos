@@ -5,7 +5,7 @@ import type { Menu } from "./catalog"
 
 const Totem = lazy(() => import("./totem/Totem"))
 
-export type KioskProps = { menu: Menu; newId: () => string; /** Some promotion is in force: ask the server for the price. */ offers: boolean }
+export type KioskProps = { menu: Menu; /** Some promotion is in force: ask the server for the price. */ offers: boolean }
 /** The dedicated Totem, with the pages, photos and drawings of the online store. */
 export default function Kiosk(props: KioskProps) {
   const [styled, setStyled] = useState(false), show = () => setStyled(true)

@@ -370,6 +370,8 @@ export async function extend(id: string, minutes: number, who: By) {
 export async function cancelByCustomer(id: string) {
   return db.$transaction(async tx => {
     const row = await lockRow(tx, id), who = { actor: customerActor, deviceId: machine.deviceId }
+    // Staff would not see it: these are not in Pedidos online.
+    check(!row.totem, "Para cancelar, fale com o caixa.")
     if (row.state === "submitted" || row.state === "paying") {
       await returnUnaccepted(tx, id, who)
       await tx.onlineOrder.update({ where: { id }, data: { state: "canceled", issue: null, decidedAt: new Date(), decidedBy: customerActor } })
