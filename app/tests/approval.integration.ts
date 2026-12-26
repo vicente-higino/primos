@@ -36,6 +36,12 @@ test("a second employee approves one cancellation with a throttled PIN", { skip:
       action: "cancel", orderId: order.id, revision: order.revision ?? 0, status: "new", paymentId: null, deliveryVersion: null,
       reason: "Cliente desistiu", approval })
 
+    // The names offered: other people with a PIN and every permission asked for, and only to who may ask.
+    const names = async (headers: Headers, needed = "orders.cancel") => (await app.request("/api/approvers?for=" + needed, { headers }))
+    assert.deepEqual(await (await names(bia)).json(), [], "nobody has a PIN yet")
+    assert.equal((await names(await enroll())).status, 428, "nobody signed in")
+    assert.equal((await names(bia, "staff.manage")).status, 400)
+
     // Without the permission and without approval, the server refuses.
     await expect(await cancel(), 403)
     // Only employees who can cancel or refund set a PIN, after re-entering their password. Weak PINs are refused.
@@ -47,6 +53,9 @@ test("a second employee approves one cancellation with a throttled PIN", { skip:
     const stored = await db.staff.findUniqueOrThrow({ where: { login: manager.login } })
     assert.ok(stored.approvalPinHash && !stored.approvalPinHash.includes("2580"), "PIN stored only as a hash")
 
+    assert.deepEqual(await (await names(bia, "orders.cancel,orders.refund")).json(), [{ login: manager.login, locked: false }])
+    assert.deepEqual(await (await names(gerente)).json(), [], "never the person asking")
+
     // Self-approval, an approver without the permission and malformed PINs are refused without detail.
     await expect(await cancel({ login: "bia", pin: "2580" }), 403, /outra pessoa/)
     await expect(await cancel({ login: "leo", pin: "2580" }), 403, /Aprovação recusada/)
@@ -55,6 +64,7 @@ test("a second employee approves one cancellation with a throttled PIN", { skip:
     // Five wrong PINs lock the approver; the correct PIN is then refused until the PIN is cleared.
     for (let i = 0; i < 5; i++) await expect(await cancel({ login: manager.login, pin: "0000" }), 403, /Aprovação recusada/)
     await expect(await cancel({ login: manager.login, pin: "2580" }), 429, /bloqueado/)
+    assert.deepEqual(await (await names(bia)).json(), [{ login: manager.login, locked: true }])
     assert.equal((await db.order.findUniqueOrThrow({ where: { id: order.id } })).canceledAt, null)
     await manage({ action: "clearPin", login: manager.login }, "terminal")
     await expect(await cancel({ login: manager.login, pin: "2580" }), 403, /Aprovação recusada/)

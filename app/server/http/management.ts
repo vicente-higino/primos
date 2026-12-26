@@ -10,7 +10,7 @@ import { changeStockCount, stockCount } from "../stockCount.ts"
 import { lossBoard, recordLoss } from "../losses.ts"
 import { ordersChanged } from "../live.ts"
 import { manage, managerData } from "../manager.ts"
-import { approve, setPin } from "../approval.ts"
+import { approve, approvers, setPin } from "../approval.ts"
 import { fullReport } from "../finance.ts"
 import { counting, refuseWhileCounting } from "../cash.ts"
 import { financialDate, validPeriod } from "../../src/finance.ts"
@@ -24,6 +24,7 @@ import { cursor, key, station, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api, type RequestContext } from "./context.ts"
 
 const login = z.string()
+const approversQuery = z.object({ for: z.string().max(80).transform(v => v.split(",")).pipe(z.array(z.enum(["orders.cancel", "orders.refund", "orders.courtesy", "orders.discount", "promotions.override"])).min(1).max(5)) })
 const password = z.string().optional()
 const roleId = key
 const roleName = z.string().max(80)
@@ -158,6 +159,12 @@ export function registerManagement(app: Api, demo: boolean) {
     await setPin(actor, body.secret, body.pin, deviceId)
     ordersChanged()
     return c.json({ ok: true })
+  })
+  // Whoever may ask for an approval sees who can give it. Never the PIN, the role or the other permissions.
+  app.get("/api/approvers", async c => {
+    const { actor } = operator(c, ["orders.create", "orders.editOpen", "orders.editAny", "orders.cancel", "orders.refund", "cash.operate", "cash.allShifts"])
+    const { for: needed } = parse(approversQuery, c.req.query(), "Escolha o que precisa de aprovação.")
+    return c.json(await approvers(needed, actor))
   })
   app.get("/api/inventory", async c => {
     operator(c, "stock.manage", true)
