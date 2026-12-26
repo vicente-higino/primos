@@ -74,6 +74,15 @@ The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Style "Forno" for the store's drawings, unreleased
+
+Built 2026-12-26 (owner decision: direction A of the proposal by Codex, over the drawings that already worked). Every drawing has volume and baked colours, with shades worked out in `app/src/store/art.tsx` from each ingredient's own colour. The patterns, half and half, add-ons, sizes and the choices in **Desenhos** are the same. New figure: **Bolo**. No migration.
+
+- Changed from the proposal: toppings are never cut at the middle, halves have a line between them, the hot dog is longer, and bottles carry a mark of no brand.
+- **Na pizza**: **Espiral** is now **Raios** and **Zigue-zague** is **Ondas**.
+
+Checked with fictional data, with mouse and emulated touch. **Not checked:** the restaurant's own menu and real phones or tablets.
+
 ## More detail in the store's drawings, unreleased
 
 Built 2026-12-26 (owner request, the rest of a list of ideas). No migration.

@@ -2,33 +2,9 @@ import type { Drawing as Shape, Look, Piece } from "./drawing.ts"
 import { Pizza } from "./Pizza.tsx"
 import { Plain } from "./Plain.tsx"
 import { Stack } from "./Sandwich.tsx"
-import { sausages } from "./sausages.ts"
-import { along, isBread, isMeat } from "./drawing.ts"
+import { HotDog } from "./HotDog.tsx"
 
 // The drawings themselves, for the store and for Gestão. They always say nothing to a screen reader: the words beside them do.
-/** What lies along a hot dog, over the sausage. Each kind keeps places of its own, so leaving one out moves nothing else. */
-function Along({ look, at, y }: { look: Look; at: number; y: number }) {
-  const c = look.color, xs = [0, 1, 2, 3, 4, 5, 6].map(k => 18 + (at * 11 + k * 18) % 126), up = y - (at % 3) * 2.5
-  if (look.as === "drop") return <path d={`M12 ${y + 5 - at % 3 * 2.6}` + Array.from({ length: 11 }, (_, i) => `q6 ${(i + at) % 2 ? 6.5 : -6.5} 12 0`).join("")} fill="none" stroke={c} strokeWidth="3.6" strokeLinecap="round" />
-  if (look.as === "crumbs") return <g stroke={c} strokeWidth="2.2" strokeLinecap="round">{Array.from({ length: 18 }, (_, i) => <path key={i} d={`M${14 + i * 7.4} ${up - 1 + i % 3}l${i % 2 ? 7 : -5} ${i % 3 ? -5 : -8}`} />)}</g>
-  if (look.as === "grains" || look.as === "dot") return <g fill={c}>{xs.map(x => <circle key={x} cx={x} cy={up} r="2.9" />)}</g>
-  if (look.as === "ring") return <g fill="none" stroke={c} strokeWidth="2.2">{xs.slice(0, 6).map(x => <circle key={x} cx={x} cy={up} r="3.4" />)}</g>
-  if (look.as === "egg") return <g>{xs.slice(0, 4).map(x => <g key={x}><circle cx={x} cy={up} r="5" fill="#fff" stroke="#ccd4dc" /><circle cx={x} cy={up} r="2.2" fill="#ffb400" /></g>)}</g>
-  if (look.as === "shreds" || look.as === "strips") return <g stroke={c} strokeWidth={look.as === "strips" ? 4 : 2.2} strokeLinecap="round">{xs.map((x, i) => <path key={x} d={`M${x - 4} ${up + (i % 2 ? 2 : -2)}l8 ${i % 2 ? -4 : 4}`} />)}</g>
-  return <g fill={c}>{xs.map((x, i) => <rect key={x} x={x - 4} y={up - 3} width="8" height="6" rx="1.6" transform={`rotate(${i % 2 ? 16 : -14} ${x} ${up})`} />)}</g>
-}
-/** A long bun open at the top, twice the length of a common one. The sausages reach a little past it. */
-export function HotDog({ pieces, color, room = 112, ordered }: { pieces: readonly Piece[]; color: string; room?: number; /** Keep the pieces in the order they come. */ ordered?: boolean }) {
-  const bread = pieces.find(p => isBread(p.as))?.color ?? color, rows = sausages(pieces)
-  const over = pieces.filter(p => !isBread(p.as) && !isMeat(p.as) && p.as !== "none").filter((p, i, all) => all.findIndex(x => x.as === p.as && x.color === p.color) === i).slice(0, 12)
-  const box = Math.max(Math.min(room, 82), 70 + rows.length * 9), bun = box - 36, first = bun - 5, top = first - Math.max(0, rows.length - 1) * 9
-  return <svg className="drawing" viewBox={`0 0 160 ${box}`} preserveAspectRatio="xMidYMax meet" aria-hidden="true">
-    <rect x="12" y={top - 8} width="136" height={box - top} rx="17" fill={bread} /><rect x="12" y={top - 8} width="136" height={box - top} rx="17" fill="#000" opacity=".12" />
-    {rows.toReversed().map((row, i) => <g key={i}>{row.map(s => <rect key={s.x} x={s.x} y={top + i * 9} width={s.width} height="15" rx="7.5" fill={s.color} />)}</g>)}
-    {(ordered ? over : over.toSorted((a, b) => along.indexOf(a.as) - along.indexOf(b.as))).map((p, i) => <Along key={p.as + p.color} look={p} at={i} y={top + 2} />)}
-    <rect x="9" y={bun + 4} width="142" height="32" rx="15" fill={bread} /><path d={`M24 ${bun + 12}h80`} stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".35" />
-  </svg>
-}
 /** `pieces` and `halves` are what the customer chose; without them, the product as it comes. */
 export function Drawing({ drawing, pieces = drawing.pieces, halves, room }: { drawing: Shape; pieces?: readonly Piece[]; halves?: readonly (readonly Look[] | undefined)[]; room?: number }) {
   if (drawing.figure === "stack") return <Stack pieces={pieces} color={drawing.color} room={room} />

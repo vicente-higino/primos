@@ -14,7 +14,7 @@ export const marks = { drop: "Molho", grains: "Grãos", ring: "Rodelas", shreds:
 export type Layer = keyof typeof layers
 export type Mark = keyof typeof marks
 /** The same ingredient on a pizza, where a sausage is in slices and not a layer. */
-export const tops = { cover: "Queijo de base", sauce: "Molho de base", slices: "Rodelas", tomato: "Tomate", squares: "Fatias", egg: "Ovo", dollops: "Gotas", swirl: "Espiral", zigzag: "Zigue-zague", strips: "Tiras", arcs: "Cebola", rings: "Anéis", olives: "Azeitona", leaves: "Folhas", grains: "Grãos", shreds: "Desfiado", grated: "Ralado", powder: "Pitadas" } as const
+export const tops = { cover: "Queijo de base", sauce: "Molho de base", slices: "Rodelas", tomato: "Tomate", squares: "Fatias", egg: "Ovo", dollops: "Gotas", swirl: "Raios", zigzag: "Ondas", strips: "Tiras", arcs: "Cebola", rings: "Anéis", olives: "Azeitona", leaves: "Folhas", grains: "Grãos", shreds: "Desfiado", grated: "Ralado", powder: "Pitadas" } as const
 export type Top = keyof typeof tops
 /** `top` missing: suggested from the name, then from `as`. */
 export type Look = { as: Layer | Mark | "none"; color: string; top?: Top }
@@ -27,11 +27,11 @@ export const isBread = (as: Look["as"]) => as === "bread" || as === "smooth" || 
 export const isMeat = (as: Look["as"]) => as === "thick" || as === "links"
 export const isMark = (as: Look["as"]): as is Mark => as in marks
 
-export const figures = { stack: "Sanduíche", hotdog: "Cachorro-quente", disc: "Pizza", box: "Porção", nuggets: "Nuggets", onions: "Anéis de cebola", can: "Lata", bottle: "Garrafa", cup: "Copo", juice: "Suco", coffee: "Café", bowl: "Tigela", sweet: "Doce", plate: "Prato", none: "Sem desenho" } as const
+export const figures = { stack: "Sanduíche", hotdog: "Cachorro-quente", disc: "Pizza", box: "Porção", nuggets: "Nuggets", onions: "Anéis de cebola", can: "Lata", bottle: "Garrafa", cup: "Copo", juice: "Suco", coffee: "Café", bowl: "Tigela", sweet: "Doce", cake: "Bolo", plate: "Prato", none: "Sem desenho" } as const
 export type Figure = keyof typeof figures
 export type FigureChoice = { figure: Figure; /** Not used by what is drawn from its ingredients. */ color?: string }
 /** Newer figures, and the one a page opened before them knows. */
-const stands: Partial<Record<Figure, Exclude<Figure, "none">>> = { nuggets: "box", onions: "box", juice: "cup", coffee: "cup", bowl: "cup" }
+const stands: Partial<Record<Figure, Exclude<Figure, "none">>> = { nuggets: "box", onions: "box", juice: "cup", coffee: "cup", bowl: "cup", cake: "sweet" }
 /** Drawn from what goes in it, so it has no colour of its own to choose. */
 export const fromRecipe = (figure: Figure) => figure === "stack" || figure === "hotdog"
 export const colourless = (figure: Figure) => fromRecipe(figure) || figure === "disc" || figure === "none"
@@ -51,10 +51,10 @@ export type Drawable = {
 
 /** Common words of a snack bar and the look each one starts with. The first that fits wins, so the narrower come first. */
 const words: [RegExp, Look["as"], string][] = [
-  [/pao (de |para )?(cachorro|hot ?dog)|bisnaga|baguete/, "long", "#d98e3a"], [/\bpao.*\b(forma|integral)\b/, "sliced", "#d9a66a"], [/\bpao.*\bfrances\b|ciabatta/, "french", "#dda050"], [/brioche|australiano|\bpao.*\bbatata\b/, "smooth", "#c9782b"], [/\bpao\b/, "bread", "#d98e3a"], [/\bralad[oa]|parmesao/, "shreds", "#e9c65a"], [/batata palha|\bpalha\b|\bdoritos\b/, "crumbs", "#ebb43c"],
+  [/pao (de |para )?(cachorro|hot ?dog)|bisnaga|baguete/, "long", "#f29a38"], [/\bpao.*\b(forma|integral)\b/, "sliced", "#d9a66a"], [/\bpao.*\bfrances\b|ciabatta/, "french", "#dda050"], [/brioche|australiano|\bpao.*\bbatata\b/, "smooth", "#c9782b"], [/\bpao\b/, "bread", "#f29a38"], [/\bralad[oa]|parmesao/, "shreds", "#e9c65a"], [/batata palha|\bpalha\b|\bdoritos\b/, "crumbs", "#ebb43c"],
   [/cheddar/, "melt", "#f58a1f"], [/catupiry|requeijao|cream cheese/, "melt", "#f3e6c0"], [/queijo|mussarela|mucarela|provolone/, "melt", "#ffc629"],
   [/presunto|peito de peru|\blombo/, "sheet", "#ee9aa2"], [/bacon/, "strips", "#a3312a"], [/\bovos?\b/, "egg", "#ffffff"],
-  [/salsicha/, "links", "#c9583f"], [/linguica|calabresa/, "thick", "#a8432f"], [/frango/, "thick", "#d9a55b"], [/hamburg|\bcarne|picanha|contrafile|costela|\bfile\b/, "thick", "#5b3220"],
+  [/salsicha/, "links", "#e2502f"], [/linguica|calabresa/, "thick", "#cf4327"], [/frango/, "thick", "#d9a55b"], [/hamburg|\bcarne|picanha|contrafile|costela|\bfile\b/, "thick", "#7a3a20"],
   [/atum|sardinha/, "thick", "#c9a184"], [/camarao/, "thick", "#f0956e"], [/alface|rucula/, "wavy", "#7da843"], [/ketchup|molho de tomate|^molho$/, "drop", "#c8281e"], [/tomate/, "rounds", "#de4632"], [/cebola/, "rounds", "#d9bde0"],
   [/leite condensado|doce de leite/, "drop", "#fff1cf"], [/chocolate|nutella|brigadeiro/, "drop", "#5a3020"], [/mostarda/, "drop", "#e0a800"], [/maionese|molho/, "drop", "#e8d9a8"],
   [/milho/, "grains", "#f0b91f"], [/ervilha/, "grains", "#6d9a3a"], [/pimentao/, "ring", "#3f8f4f"], [/azeitona/, "ring", "#5d6b35"], [/palmito/, "ring", "#f1e3bd"], [/cogumelo|champignon/, "ring", "#e6d5bb"], [/banana/, "ring", "#fbe7a2"], [/morango/, "dot", "#d8343f"], [/abacaxi/, "dot", "#f2cf4a"], [/canela/, "grains", "#8a4b1f"], [/\bcoco\b/, "shreds", "#ffffff"], [/granulado|confeito/, "grains", "#5a3020"], [/oregano|manjericao|cheiro verde|salsinha/, "leaf", "#4d8a3c"], [/alho/, "grains", "#e6dcc0"],
@@ -71,20 +71,21 @@ const topWords: [RegExp, Top][] = [
   [/presunto|peito de peru|\blombo|abacaxi/, "squares"], [/bacon/, "strips"], [/\bovos?\b/, "egg"], [/linguica|calabresa|salsicha|pepperoni|salame|palmito|cogumelo|champignon|banana|morango/, "slices"], [/frango|atum|sardinha|hamburg|\bcarne|costela/, "shreds"],
   [/alface|rucula|manjericao|brocoli|espinafre/, "leaves"], [/tomate/, "tomato"], [/cebola|camarao/, "arcs"], [/pimentao/, "rings"], [/azeitona/, "olives"], [/milho|ervilha|alho/, "grains"], [/oregano|canela|cheiro verde|salsinha/, "powder"], [/leite condensado|doce de leite|mostarda|maionese|molho/, "zigzag"],
 ]
-const topFor: Partial<Record<Look["as"], Top>> = { thick: "slices", links: "slices", melt: "cover", wavy: "leaves", rounds: "slices", sheet: "squares", strips: "strips", egg: "egg", crumbs: "grated", drop: "zigzag", grains: "grains", ring: "olives", shreds: "grated", leaf: "leaves", dot: "grains" }
+/** What a layer or an icon becomes where it lies in pieces. */
+export const topFor: Partial<Record<Look["as"], Top>> = { thick: "slices", links: "slices", melt: "cover", wavy: "leaves", rounds: "slices", sheet: "squares", strips: "strips", egg: "egg", crumbs: "grated", drop: "zigzag", grains: "grains", ring: "olives", shreds: "grated", leaf: "leaves", dot: "grains" }
 export const topOf = (part: { name: string; ingredientId?: number }, config: DrawingConfig): Top | undefined => { const look = lookOf(part, config), name = normalize(part.name); return look.top ?? (/\bpao\b|^disco\b|^massa\b/.test(name) ? undefined : topWords.find(([pattern]) => pattern.test(name))?.[1] ?? topFor[look.as]) }
 export const lookOf = (part: { name: string; ingredientId?: number }, config: DrawingConfig): Look => config.looks[String(part.ingredientId)] ?? suggestedLook(part.name)
 
 const usual: [RegExp, Exclude<Figure, "none">, string][] = [
   [/nugget/, "nuggets", "#c3261b"], [/onion|aneis de cebola/, "onions", "#c3261b"], [/batata|porcao|\bfritas?\b|mandioca/, "box", "#c3261b"], [/\blata\b/, "can", "#c3261b"], [/\bagua\b/, "bottle", "#5b9bc8"], [/garrafa|refrigerante|guarana|\bcoca\b|pepsi|\bfanta\b|sprite|cerveja|h2oh|guaraviton|\b\d+([.,]\d+)? ?l\b/, "bottle", "#2e7d4f"],
-  [/\bcafe\b|cappuccino|expresso/, "coffee", "#5a3020"], [/acai|sorvete/, "bowl", "#5b2a5e"], [/suco|limonada|vitamina|milk ?shake/, "juice", "#f0a020"], [/copo|guaravita/, "cup", "#e3a32b"], [/doce|sobremesa|chocolate|bala|chiclete|bombom/, "sweet", "#8c4a86"],
+  [/\bcafe\b|cappuccino|expresso/, "coffee", "#5a3020"], [/acai|sorvete/, "bowl", "#5b2a5e"], [/suco|limonada|vitamina|milk ?shake/, "juice", "#f0a020"], [/copo|guaravita/, "cup", "#e3a32b"], [/\bbolo\b|\btorta\b|brownie|pudim/, "cake", "#7a3a1e"], [/doce|sobremesa|chocolate|bala|chiclete|bombom/, "sweet", "#8c4a86"],
 ]
 /** What is drawn while nobody chose it. A recipe or flavours say more than any name, and the product more than its category. */
 export function suggestedFigure(item: Drawable, config: DrawingConfig): Required<FigureChoice> {
-  if (item.halves) return { figure: "disc", color: "#d98e3a" }
+  if (item.halves) return { figure: "disc", color: "#f29a38" }
   const seen = item.parts.map(p => lookOf(p, config))
-  if (seen.some(l => l.as === "long")) return { figure: "hotdog", color: "#d98e3a" }
-  if (seen.filter(l => isLayer(l.as) && l.as !== "crumbs").length > 1) return { figure: "stack", color: "#d98e3a" }
+  if (seen.some(l => l.as === "long")) return { figure: "hotdog", color: "#f29a38" }
+  if (seen.filter(l => isLayer(l.as) && l.as !== "crumbs").length > 1) return { figure: "stack", color: "#f29a38" }
   const found = usual.find(([pattern]) => pattern.test(normalize(item.name))) ?? usual.find(([pattern]) => pattern.test(normalize(item.category)))
   return found ? { figure: found[1], color: found[2] } : { figure: "plate", color: "#8795a3" }
 }

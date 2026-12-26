@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { fold, unfold } from "../src/store/fold.ts"
-import { halfPlan, type Topped } from "../src/store/toppings.ts"
+import { halfPlan, melted, type Topped } from "../src/store/toppings.ts"
 import { sausages } from "../src/store/sausages.ts"
 import type { StoreView } from "../src/store/model.ts"
 import test from "node:test"
@@ -82,11 +82,12 @@ test("an ingredient has a shape of its own on a pizza, suggested or chosen", () 
   assert.equal(shownLook(part("Calabresa", 1, 3), own).top, undefined, "sandwiches do not send it"); assert.deepEqual(toppedLook(part("Calabresa", 1, 3), own), { as: "thick", color: "#112233", top: "strips" })
 })
 test("each half of a pizza shows all its toppings, inside itself", () => {
-  const looks = ["Molho", "Mussarela", "Calabresa", "Cebola", "Tomate", "Pimentão", "Milho", "Ervilha", "Ovo", "Presunto", "Azeitona", "Catupiry"].map(n => toppedLook(part(n), auto) as Topped), kinds = new Set(looks.slice(2, -1).map(l => l.top + l.color))
+  const looks = ["Molho", "Mussarela", "Calabresa", "Cebola", "Tomate", "Pimentão", "Milho", "Ervilha", "Ovo", "Presunto", "Azeitona", "Catupiry", "Leite condensado"].map(n => toppedLook(part(n), auto) as Topped), kinds = new Set(looks.slice(2, -1).map(l => l.top + l.color))
   for (const side of [-1, 1] as const) { const { bits, streams, cover, sauce } = halfPlan(looks, side); assert.deepEqual(new Set(bits.map(b => b.top + b.color)), kinds); assert.ok(bits.every(b => b.x * side > 0 && Math.hypot(b.x, b.y) < 44)); assert.equal(streams.length, 1); assert.equal(cover, "#ffc629"); assert.equal(sauce, "#c8281e") }
   const count = (more: Topped[]) => halfPlan([...looks.slice(0, 3), ...more], -1).bits.filter(b => b.top === "slices").length; assert.ok(count([looks[2]]) > count([]), "asking for more shows more")
   assert.deepEqual(halfPlan([looks[1], { as: "sheet", color: "#ffffff", top: "cover" }], -1).bits.map(b => b.top)[0], "dollops", "a second cheese is still seen")
   assert.equal(halfPlan([], 1).sauce, undefined)
+  for (const side of [-1, 1] as const) { const xs = [...(halfPlan(looks, side).streams[0].path + melted(side)).matchAll(/[ML](-?[\d.]+) /g)].map(m => Number(m[1])); assert.ok(xs.length > 60 && xs.every(x => x * side >= -1), "what is poured and the cheese stop at the middle too") }
 })
 test("a ready pizza is drawn from its recipe, and one with flavours is not", () => {
   const ready = item({ name: "Brotinho", removable: ["Cebola"], parts: [part("Disco 20cm"), part("Mussarela"), part("Cebola")] })
