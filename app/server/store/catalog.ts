@@ -62,7 +62,7 @@ const popularDays = 60, minimumOrders = 5
 type Ranking = { at: number; popular: string[]; pairs: Map<string, string[]> }
 let ranking: Ranking | undefined
 /** From real finished orders only. A product appears after a few orders, and no number is ever shown. */
-async function rankings(): Promise<Ranking> {
+export async function rankings(): Promise<Ranking> {
   if (ranking && Date.now() - ranking.at < 60 * 60_000) return ranking
   const since = new Date(Date.now() - popularDays * 86_400_000)
   const popular = await db.$queryRaw<{ id: string }[]>`SELECT l."productId" AS id FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
@@ -78,10 +78,12 @@ async function rankings(): Promise<Ranking> {
 export const forgetRankings = () => { ranking = undefined }
 
 /** Promotions anyone can see. Those for certain customers, or by code, are never announced. */
-async function announced(day: string) {
-  const personal = new Set(["identified", "tag", "segment", "tier", "first", "purchases", "spent", "away", "birthday", "anniversary"])
+export async function announced(day: string, source: "Online" | "Kiosk" = "Online") {
+  // The Totem applies nothing that depends on how the customer pays, and delivers nothing.
+  const here = source === "Kiosk", never = (def: Promotion) => here && (def.benefits.every(b => b.kind === "delivery") || conditionsOf(def.rules).some(c => c.kind === "type" && !c.not && !c.in.some(t => t !== "Delivery")))
+  const personal = new Set([...here ? ["method"] : [], "identified", "tag", "segment", "tier", "first", "purchases", "spent", "away", "birthday", "anniversary"])
   return (await liveOffers(db, ["promotion"])).filter(o => { const def = o.definition as Promotion, rules = conditionsOf(def.rules)
-    return def.trigger === "auto" && !!def.text.trim() && inPeriod(def, day) && !rules.some(c => personal.has(c.kind) || (c.kind === "source" && c.in.includes("Online") === !!c.not)) })
+    return def.trigger === "auto" && !never(def) && !!def.text.trim() && inPeriod(def, day) && !rules.some(c => personal.has(c.kind) || (c.kind === "source" && c.in.includes(source) === !!c.not)) })
     .map(o => ({ name: o.name, text: (o.definition as Promotion).text }))
 }
 
@@ -94,6 +96,14 @@ export function kindState(config: StoreConfig, state: StoreState, kind: OrderKin
 export async function preparation(tx: Tx | typeof db, config: StoreConfig, state: StoreState, lines: { productId?: string }[], items: MenuItem[], stations: string[] = []) {
   const load = kitchenDelay(await kitchenLoad(tx as Tx), stations)
   return (config.prepMinutes ?? prepMinutes(lines, items)) + load + state.extraPrep
+}
+
+/** Categories on display, in the managers' order, then the ones they have not placed yet. */
+export const shelves = (config: StoreConfig, items: StoreItem[]) => [...config.categories.filter(c => !c.hidden), ...[...new Set(items.filter(i => !i.inside).map(i => i.category))].filter(name => !config.categories.some(c => c.name === name)).map(name => ({ name }))]
+  .filter(c => items.some(i => !i.inside && i.category === c.name))
+export function withSuggestions(config: StoreConfig, items: StoreItem[], ranks: Ranking) {
+  const visible = new Set(items.filter(i => !i.inside).map(i => i.id))
+  return items.map(i => config.recommend.on && !i.inside ? { ...i, suggest: [...new Set([...i.suggest ?? [], ...config.recommend.history ? ranks.pairs.get(i.id) ?? [] : []])].filter(id => visible.has(id) && id !== i.id).slice(0, 4) } : { ...i, suggest: undefined })
 }
 
 let kept: { ahead: string; key: string; at: number; view: StoreView } | undefined
@@ -109,8 +119,6 @@ export async function storeView(preview = false): Promise<StoreView | null> {
   const areas = plan.areas.filter(a => a.active && !config.areas[a.id]?.off), flat = !plan.areas.some(a => a.active) && !config.areas.default?.off
   const fees = areas.length ? areas.map(a => a.feeCents ?? plan.feeCents) : flat ? [plan.feeCents] : [], travel = areas.length ? areas.map(a => a.minutes ?? plan.minutes) : flat ? [plan.minutes] : []
   const range = (list: number[], more = 0): [number, number] | null => list.length ? [Math.min(...list) + more, Math.max(...list) + more] : null
-  const shown = config.categories.filter(c => !c.hidden), categories = [...shown, ...[...new Set(items.filter(i => !i.inside).map(i => i.category))].filter(name => !config.categories.some(c => c.name === name)).map(name => ({ name }))]
-    .filter(c => items.some(i => !i.inside && i.category === c.name))
   const view: StoreView = { version, menuVersion: menu.version, ...(preview ? { preview: true } : {}),
     name: config.name, description: config.description, legalName: config.legalName, document: config.document, phone: config.phone, whatsapp: config.whatsapp, email: config.email, address: config.address, instagram: config.instagram, facebook: config.facebook,
     color: config.color, logo: config.logo, cover: config.cover, announcement: config.announcement && inDates(config.announcement, day) ? config.announcement.text : "", banners: config.banners.filter(b => inDates(b, day)),
@@ -119,8 +127,8 @@ export async function storeView(preview = false): Promise<StoreView | null> {
     hours: { delivery: hoursOf(config, "delivery", todayOf(state)), pickup: hoursOf(config, "pickup", todayOf(state)) },
     estimate: { pickup: prep, delivery: range(travel, prep + state.extraTravel) }, schedule: config.schedule.on, minimumCents: config.minimumCents, feeCents: range(fees),
     methods: Object.fromEntries(orderKinds.filter(k => config.kinds[k]).map(k => [k, methodsFor(config, k, methods)])),
-    offers: await announced(day), categories, popular: ranks.popular.filter(id => visible.has(id)),
-    items: items.map(i => config.recommend.on && !i.inside ? { ...i, suggest: [...new Set([...i.suggest ?? [], ...config.recommend.history ? ranks.pairs.get(i.id) ?? [] : []])].filter(id => visible.has(id) && id !== i.id).slice(0, 4) } : { ...i, suggest: undefined }),
+    offers: await announced(day), categories: shelves(config, items), popular: ranks.popular.filter(id => visible.has(id)),
+    items: withSuggestions(config, items, ranks),
     feedback: config.feedback, accounts: true, emailCodes: await mailReady(), at: new Date(now).toISOString() }
   if (!preview) kept = { ahead: [cardsReady(), pixReady()].join(), key, at: Date.now(), view }
   return view

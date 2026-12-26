@@ -85,7 +85,7 @@ export function keepValid(item: StoreItem, changes: Choices, items: StoreItem[])
 }
 
 export default function Product({ id, editing, saved }: { id: string; editing?: KeptLine; saved?: { changes: Choices; notes: string } }) {
-  const { view, now, kind, change, add, say, liked, like, account, setAccount } = useStore(), item = view.items.find(i => i.id === id && !i.inside), key = editing ? "linha-" + editing.id : id
+  const { view, now, kind, change, add, say, liked, like, account, setAccount, totem } = useStore(), item = view.items.find(i => i.id === id && !i.inside), key = editing ? "linha-" + editing.id : id
   const [draft] = useState(() => loadDraft(key)), start = draft ?? editing ?? (saved && { ...saved, quantity: 1 })
   const [changes, setChanges] = useState<Choices>(() => item ? { ...(start ? {} : initialChoices(item, view.items)), ...keepValid(item, start?.changes ?? {}, view.items) } : {}), [quantity, setQuantity] = useState(start?.quantity ?? 1), [notes, setNotes] = useState(start?.notes ?? ""), [tried, setTried] = useState(false), [face, setFace] = useState<"photo" | "drawing">("photo"), page = useRef<HTMLDivElement>(null), [shot, setShot] = useState(0)
   useEffect(() => { saveDraft(key, { changes, quantity, notes }) }, [key, changes, quantity, notes])
@@ -99,7 +99,7 @@ export default function Product({ id, editing, saved }: { id: string; editing?: 
     if (missing.length) { setTried(true); requestAnimationFrame(() => { const first = page.current?.querySelector("[data-missing]")?.closest("[data-group]"); first?.scrollIntoView({ block: "center" }); first?.querySelector<HTMLElement>("button:not(:disabled), input")?.focus({ preventScroll: true }) }); return }
     const line: KeptLine = { id: editing?.id ?? newId(), productId: item.id, name: item.name, quantity, changes: full, notes: notes.trim(), cents: unit }
     saveDraft(key, null)
-    if (editing) { change(cart => ({ lines: cart.lines.map(l => l.id === line.id ? line : l) })); back("/carrinho") } else { add(line); tally("add", item.id); say(item.name + " no carrinho"); back() }
+    if (editing) { change(cart => ({ lines: cart.lines.map(l => l.id === line.id ? line : l) })); back("/carrinho") } else { add(line); tally("add", item.id); say(item.name + (totem ? " no pedido" : " no carrinho")); back() }
   }
   // From the first change on, the drawing shows what the photo cannot.
   const alter = (next: Choices) => { setChanges(next); setFace("drawing") }
@@ -107,14 +107,14 @@ export default function Product({ id, editing, saved }: { id: string; editing?: 
   const keep = async () => { if (!account) return; try { setAccount(await api("account/save", { favorites: [{ id: newId(), productId: item.id, name: item.name, changes: full, notes: notes.trim() }, ...account.favorites].slice(0, 60) })); say("Combinação salva na sua conta") } catch (error) { say((error as Error).message) } }
   const suggestions = editing ? [] : (item.suggest ?? []).flatMap(s => view.items.find(i => i.id === s && !outOfStock(i)) ?? [])
   return <div ref={page} className="product">
-    <Top title={item.name}><button type="button" className="icon" aria-pressed={favorite} aria-label="Favorito" onClick={() => like(item.id)}><svg viewBox="0 0 24 24" aria-hidden="true" data-fill={favorite || undefined}><path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z" /></svg></button></Top>
+    <Top title={item.name}>{!totem && <button type="button" className="icon" aria-pressed={favorite} aria-label="Favorito" onClick={() => like(item.id)}><svg viewBox="0 0 24 24" aria-hidden="true" data-fill={favorite || undefined}><path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z" /></svg></button>}</Top>
     <div className="sides">
       {(!!item.pictures?.length || item.drawing) && <Shown item={item} changes={full} shot={shot} setShot={setShot} face={item.pictures?.length ? item.drawing ? face : "photo" : "drawing"} setFace={setFace} />}
     <main>
       {item.description && <p className="lead">{item.description}</p>}
       {!!item.labels?.length && <p className="tags">{item.labels.map(l => <span key={l}>{l}</span>)}</p>}
       {gone.length > 0 && <p className="notice warn">Hoje vai sem {gone.join(", ").toLowerCase()}, que está em falta.</p>}
-      {out && <p className="notice bad">Em falta hoje.</p>}{!out && blocked && <p className="notice warn">Este item não é servido agora.</p>}{kind && item.not?.includes(kind) && <p className="notice warn">Não é vendido para {kind === "delivery" ? "entrega" : "retirada"}.</p>}
+      {out && <p className="notice bad">Em falta hoje.</p>}{!out && blocked && <p className="notice warn">Este item não é servido agora.</p>}{kind && item.not?.includes(kind) && <p className="notice warn">{totem ? "Só para comer aqui." : `Não é vendido para ${kind === "delivery" ? "entrega" : "retirada"}.`}</p>}
       {parts.length > 0 && <><h2>O combo leva</h2><ol className="parts">{parts.map(({ child, quantity: n }) => { const pending = missing.filter(m => m.startsWith(child.name + " · ")).length; return <li key={child.id}><span>{n > 1 && n + "× "}{child.name}</span>{editable.some(e => e.child === child) && <span data-missing={pending || undefined}>{pending ? `${pending} ${pending === 1 ? "escolha" : "escolhas"}` : "Pronto"}</span>}</li> })}</ol></>}
       <Editor item={item} edit={{ changes, change: alter, prefix: "" }} lacking={lacking()} />
       {editable.map(({ child }) => <section key={child.id} className="part"><h2>{child.name}</h2><Editor item={child} edit={{ changes, change: alter, prefix: "@" + child.id + ":" }} lacking={lacking(child.name)} /></section>)}
@@ -122,7 +122,7 @@ export default function Product({ id, editing, saved }: { id: string; editing?: 
       {account && !preview && Object.keys(changes).length > 0 && <button type="button" className="plain" onClick={() => void keep()}>Salvar esta combinação na minha conta</button>}
       {suggestions.length > 0 && <Suggested items={suggestions} />}
     </main></div>
-    <footer className="action"><Stepper name={item.name} value={quantity} change={setQuantity} /><button type="button" className="button primary" disabled={blocked || !prepared} onClick={finish}>{editing ? "Salvar" : "Adicionar ao carrinho"} · {money(unit * quantity)}</button></footer>
+    <footer className="action"><Stepper name={item.name} value={quantity} change={setQuantity} /><button type="button" className="button primary" disabled={blocked || !prepared} onClick={finish}>{editing ? "Salvar" : totem ? "Adicionar ao pedido" : "Adicionar ao carrinho"} · {money(unit * quantity)}</button></footer>
   </div>
 }
 /** What is being ordered, kept in sight while it is changed: the photo, or the drawing with each choice made so far. */

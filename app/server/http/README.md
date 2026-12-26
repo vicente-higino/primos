@@ -58,6 +58,16 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | images…, links, indicators, feedback | store.images, store.links, store.analytics, store.feedback. Money waits for whoever counts a drawer |
 | POST customers/code, customers/unlink | store.customers |
 
+**Totem** ([totem.ts](totem.ts)), on the usual listeners and only for a dedicated Totem, where nobody is signed in.
+
+| Endpoint under /api/totem | Input | Response |
+| --- | --- | --- |
+| GET / | None | The store's menu with the Totem's prices and the ways to pay by QR code. No stock, costs or recipes |
+| GET images/:id | Photo of the published store | The photo, 404 for any other |
+| POST payments | id made by the Totem, orderType, card, lines, menuVersion, expectedCents | 201 with the state and what the QR code says. The same request again is the same payment. 409 when the menu, the price or the stock changed |
+| GET payments/:id | Only the Totem that made it, otherwise 409 | The state, time left and, once paid, the order's number |
+| POST payments/:id/cancel | The same | Asks the provider once more, then ends it. The answer may still be `paid` |
+
 ## Restaurant API
 
 Below, "loopback" means the server computer or a phone approved for the managers' address, as `trusted` in [context.ts](context.ts) decides.

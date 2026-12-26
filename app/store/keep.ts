@@ -1,3 +1,4 @@
+import { totem } from "./api.ts"
 import type { AskedReward } from "./types.ts"
 import type { OrderKind } from "../src/store/config.ts"
 import type { CartLine, Place, SubmitInput } from "../src/store/model.ts"
@@ -12,9 +13,11 @@ export type Sending = { id: string; token: string; at: number }
 export type Known = { token: string; code: string; at: number }
 
 const read = <T>(where: () => Storage, key: string, valid: (value: T) => boolean, fallback: T): T => {
+  // The next person at the Totem is someone else.
+  if (totem) return fallback
   try { const value = JSON.parse(where().getItem(key) ?? "null") as T; return value && valid(value) ? value : fallback } catch { return fallback }
 }
-const write = (where: () => Storage, key: string, value: unknown) => { try { if (value === null) where().removeItem(key); else where().setItem(key, JSON.stringify(value)) } catch { /* Blocked storage: it lasts while the page is open. */ } }
+const write = (where: () => Storage, key: string, value: unknown) => { if (totem) return; try { if (value === null) where().removeItem(key); else where().setItem(key, JSON.stringify(value)) } catch { /* Blocked storage: it lasts while the page is open. */ } }
 const local = () => localStorage, tab = () => sessionStorage
 const line = (l: KeptLine) => typeof l?.id === "string" && typeof l.productId === "string" && Number.isInteger(l.quantity) && l.quantity > 0 && !!l.changes && typeof l.changes === "object" && typeof l.name === "string"
 

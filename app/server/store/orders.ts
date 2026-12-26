@@ -31,6 +31,7 @@ import { hiddenOnline, kindState, methodsFor, preparation } from "./catalog.ts"
 import { check, digest, lockStore, offered, publishedConfig, readState, todayOf, StoreError, type By, type Tx } from "./state.ts"
 
 export const machine: By = { actor: "Loja online", deviceId: "loja-online" }
+export const totem: By = { actor: "Totem", deviceId: "totem" }
 export const customerActor = "Cliente"
 const minute = 60_000
 
@@ -191,7 +192,7 @@ export async function submit(input: SubmitInput, who: Visitor, now = Date.now())
       check(saved.tokenHash === tokenHash && saved.digest === content, "Este pedido já foi usado. Comece um novo.", "used")
       return { state: saved.state, code: saved.code, repeated: true }
     }
-    check(await tx.onlineOrder.count({ where: { OR: [{ state: "submitted" }, { state: "paying", payBy: { gt: new Date(now) } }] } }) < maximumPending, "Muitos pedidos esperando resposta. Tente em alguns minutos.", "busy")
+    check(await tx.onlineOrder.count({ where: { totem: false, OR: [{ state: "submitted" }, { state: "paying", payBy: { gt: new Date(now) } }] } }) < maximumPending, "Muitos pedidos esperando resposta. Tente em alguns minutos.", "busy")
     const work = await evaluateCart(tx, input, who, now), { check: result, config } = work, { kind } = input
     if (result.problems.length) throw new StoreError(result.problems[0].text, "changed")
     if (result.menuVersion !== input.menuVersion || result.totalCents !== input.expectedCents || result.lines.some(l => l.without.length))
@@ -242,7 +243,7 @@ export async function toRestaurant(tx: Tx, row: OnlineOrder, now: number) {
   const { prep, travel } = detailsOf(row), config = (await publishedConfig(await readState(tx), tx))?.config ?? defaultConfig
   await tx.onlineOrder.update({ where: { id: row.id }, data: { state: "submitted", deadline: answerBy(config, row.slot && +row.slot, prep + travel, now), ...(row.slot ? {} : { promisedAt: new Date(now + (prep + travel) * minute) }) } })
 }
-async function lockRow(tx: Tx, id: string) {
+export async function lockRow(tx: Tx, id: string) {
   await tx.$queryRaw`SELECT id FROM "OnlineOrder" WHERE id = ${id} FOR UPDATE`
   const row = await tx.onlineOrder.findUnique({ where: { id }, include: { account: { select: { customerId: true } } } })
   check(row, "Pedido online não encontrado.")
@@ -302,9 +303,9 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
     const delivery: DeliveryInput | undefined = place && d.area ? { areaId: d.area.id, areaVersion: row.areaVersion, ...(place.point ? { point: place.point } : {}), phone: d.phone,
       address: cut(addressText({ street: place.street.trim(), district: place.district.trim(), city: place.city.trim() }, place.number, place.complement, place.cep), 240), reference: cut([place.reference, place.instructions].map(t => t.trim()).filter(Boolean).join(" · "), 160),
       fee: money(d.feeCents), minutes: d.area.minutes, collection: ahead ? "prepaid" : method!, tendered: d.tenderedCents === null ? "" : money(d.tenderedCents) } : undefined
-    const sale: NewRestaurantOrder = { id: randomUUID(), source: "Online", orderType: kindType[d.kind], status: "new", customer: known?.name ?? (d.name || "Mesa " + d.table), ...(known ? { customerId: known.id, customerVersion: known.version } : {}),
+    const sale: NewRestaurantOrder = { id: randomUUID(), source: row.totem ? "Kiosk" : "Online", orderType: kindType[d.kind], status: "new", customer: known?.name ?? (d.name || "Mesa " + d.table), ...(known ? { customerId: known.id, customerVersion: known.version } : {}),
       menuVersion: menu.version, createdAt: new Date(now).toISOString(), promisedAt: new Date(readyAt).toISOString(), total: d.totalCents / 100, ...(about ? { notes: cut(about, 200) } : {}),
-      ...(delivery ? { delivery } : {}), ...(method && (!delivery || ahead) ? { preferredMethod: method } : {}), benefits: { ...d.asked, choices: [], expectedCents: d.totalCents },
+      ...(delivery ? { delivery } : {}), ...(method && !row.totem && (!delivery || ahead) ? { preferredMethod: method } : {}), benefits: { ...d.asked, choices: [], expectedCents: d.totalCents },
       lines: d.lines.map(l => ({ id: randomUUID(), productId: l.productId, name: l.name, quantity: l.quantity, changes: l.changes, ...(l.notes ? { notes: l.notes } : {}), stations: [] })) }
     const order = await createOrder(tx, sale, who, false, undefined, undefined, null, { menu, plan, at: +row.createdAt, readyAt: new Date(readyAt), arrival: delivery ? new Date(arrivalAt) : null, heldUntil, awaitingPix: prepay, contactPhone: delivery ? undefined : d.phone || undefined })
     check(Math.round(order.total * 100) === d.totalCents, "O total mudou. Recuse e peça para o cliente enviar de novo.")
@@ -319,12 +320,24 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
 export const explained = (error: unknown) => error instanceof StoreError || error instanceof MenuInvalid || error instanceof CrmError || error instanceof PaymentError || error instanceof DeliveryError
 /** The automatic rule. A request it cannot accept waits for a person, with the reason. */
 export async function acceptAutomatically(id: string, now = Date.now()) {
+  if (await db.onlineOrder.count({ where: { id, totem: true } })) return acceptTotem(id, now)
   const state = await readState(), published = await publishedConfig(state)
   if (!published?.config.acceptance.automatic || (state.manualUntil && +state.manualUntil > now)) return false
   try { await accept(id, {}, machine, now); return true } catch (error) {
     if (!explained(error)) throw error
     await db.onlineOrder.updateMany({ where: { id, state: "submitted" }, data: { issue: (error as Error).message.slice(0, 300) } })
     return false
+  }
+}
+
+/** Paid at the Totem, so it cooks at once. What cannot be made goes back whole while the customer is still there. */
+async function acceptTotem(id: string, now: number) {
+  try { await accept(id, {}, totem, now); return true } catch (error) {
+    // Tried again at the next round, until its time to be answered ends and the money goes back.
+    if (!explained(error)) { console.error("Totem order:", error instanceof Error ? error.name : ""); return false }
+    if (error instanceof StoreError && error.code === "done") return false
+    // Someone else may have ended it meanwhile.
+    try { await reject(id, "unavailable", (error as Error).message.slice(0, 300), "", totem); return true } catch (again) { if (again instanceof StoreError) return false; throw again }
   }
 }
 

@@ -49,6 +49,7 @@ import { registerSettings } from "./settings.ts"
 import { registerSettlement } from "./settlement.ts"
 import { registerStations } from "./stations.ts"
 import { registerStore } from "./store.ts"
+import { registerTotem } from "./totem.ts"
 import { StoreError } from "../store/state.ts"
 import { startStoreWorker, startStore, stopStoreWorker } from "../store/worker.ts"
 
@@ -185,6 +186,7 @@ export function createApp(options: {
   registerFinancial(app)
   registerCrm(app)
   registerStore(app)
+  registerTotem(app)
   registerHealth(app, options.demo)
   registerSettings(app, options.demo)
   registerData(app, options.demo, workers)

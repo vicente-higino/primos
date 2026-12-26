@@ -6,8 +6,9 @@ import type { Terminal } from "../src/terminals.ts"
 export function terminalAllows(terminal: Terminal, method: string | undefined, path: string) {
   if (method === "GET" && ["/api/events", "/api/queue", "/api/menu"].includes(path)) return true
   if (method === "POST" && path === "/api/orders") return true
-  // Its own quote: prices and offer names only, never customers, coupons or balances.
-  if (terminal === "Kiosk") return method === "POST" && path === "/api/crm/totem"
+  // Its own quote: prices and offer names only, never customers, coupons or balances. The rest is its menu and payments.
+  if (terminal === "Kiosk") return (method === "POST" && (path === "/api/crm/totem" || path === "/api/totem/payments" || /^\/api\/totem\/payments\/[^/]+\/cancel$/.test(path)))
+    || (method === "GET" && (path === "/api/totem" || /^\/api\/totem\/(images|payments)\/[^/]+$/.test(path)))
   if (method === "POST" && path === "/api/session/renew") return true
   if (method === "POST" && path === "/api/password") return true
   if (method === "POST" && path === "/api/addresses") return true

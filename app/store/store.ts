@@ -13,6 +13,8 @@ export type Store = {
   account: StoreAccountView | null | undefined; setAccount: (view: StoreAccountView | null) => void
   table: Table | null; setTable: (table: Table | null) => void
   liked: string[]; like: (id: string) => void; reload: () => Promise<void>
+  /** On the restaurant's Totem: nobody signs in, nothing is delivered and the next customer is another person. */
+  totem?: { leave: () => void }
 }
 export const StoreContext = createContext<Store | null>(null)
 export function useStore() { const value = useContext(StoreContext); if (!value) throw new Error("Outside the store"); return value }
@@ -25,6 +27,7 @@ export function startingPrice(item: StoreItem) {
   const from = Math.round((item.base + item.groups.reduce((sum, g) => sum + minimumCharge(g), 0)) * 100)
   return { cents: from, varies: item.groups.some(g => (g.min ?? 1) > 0 && new Set(g.options.map(o => o.price)).size > 1) }
 }
+export const serviceLabels = { table: "Comer aqui", pickup: "Para levar" } as const
 export const defaultKind = (view: StoreView, table: Table | null): OrderKind | null => table && view.kinds.table ? "table" : (["delivery", "pickup"] as const).find(k => view.kinds[k]?.now) ?? (["delivery", "pickup"] as const).find(k => view.kinds[k]) ?? null
 
 const hoursNow = (view: StoreView) => (["delivery", "pickup"] as const).filter(k => view.kinds[k]).map(k => view.hours[k])

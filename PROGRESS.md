@@ -76,6 +76,18 @@ The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## The online store's look and QR payment on the Totem, unreleased
+
+Built 2026-12-26 (owner request). The Totem shows the store's pages, with the same photos, drawings, colour and product screens, and takes Pix and cards by a QR code on the screen. **Pagar no caixa** stays.
+
+- Paid by QR code, the order goes to the kitchen already paid and stays out of the drawer. What cannot be made is refunded by itself.
+- It needs Mercado Pago in **Integrações** and **Pix agora** or **Cartão agora** in the published store. **Gestão → Pagamentos** has the **Totem** mark of each method, on by default, so both appear by themselves after the update where the store already takes them.
+- It works with the store closed, and sells what the store hides. When a price changes during an order, the Totem asks to confirm it instead of starting over.
+- One new column (`202612260010_totem_payment`), false for every request saved before.
+- Mine, not the owner's: 5 minutes for a Pix and 10 for a card, products out of stock shown instead of hidden, and no switch of its own.
+
+Checked with fictional data and a stand-in of Mercado Pago, with mouse and emulated touch. **Not checked:** a real Pix or card, reading the codes with real phones, a real Totem screen and its on-screen keyboard, and photos on it.
+
 ## Ingredients left out of a pizza leave its drawing, unreleased
 
 Fixed 2026-12-26 (reported by the owner on 0.9.17). In the online store, **Vem com** on a pizza changed the order but not the drawing. The same held for ingredients of a choice or an add-on in other products. Without its cheese a pizza shows the sauce. The order, price, slips and stock were already right.

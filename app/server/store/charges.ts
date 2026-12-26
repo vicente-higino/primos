@@ -102,8 +102,9 @@ async function apply({ id, onlineId }: Pick<PixCharge, "id" | "onlineId">, answe
     const starting = row.state === "creating"
     /** The code or page was not made. A card can be tried again; a Pix has the restaurant's own key. */
     const notMade = async () => {
-      await event(tx, row.onlineId, row.card ? "Página do cartão não criada" : "Código Pix não criado", row.card ? "O cliente pode tentar de novo" : "O Pix vai para a chave do restaurante, depois do aceite")
-      if (!row.card && row.online.state === "paying") { await withoutProvider(tx, row.online); await toRestaurant(tx, row.online, now) }
+      await event(tx, row.onlineId, row.card ? "Página do cartão não criada" : "Código Pix não criado", row.card || row.online.totem ? "O cliente pode tentar de novo" : "O Pix vai para a chave do restaurante, depois do aceite")
+      // At the Totem the customer chooses again, or pays at the counter.
+      if (!row.card && !row.online.totem && row.online.state === "paying") { await withoutProvider(tx, row.online); await toRestaurant(tx, row.online, now) }
     }
     // An answer about another amount or operation says nothing about this one.
     const sure = answer && answer.state !== "unknown" && answer.key === id && answer.amountCents === cents(row.amount) ? answer : null
@@ -175,13 +176,13 @@ export async function recordAhead(tx: Tx, order: { id: string; customerId?: numb
 
 async function ask({ provider, notices }: Link, now: number) {
   let changed = false
-  for (const row of await db.pixCharge.findMany({ where: { checkAt: { lte: new Date(now) } }, orderBy: { checkAt: "asc" }, take: 20, include: { online: { select: { code: true, storeVersion: true } } } })) {
+  for (const row of await db.pixCharge.findMany({ where: { checkAt: { lte: new Date(now) } }, orderBy: { checkAt: "asc" }, take: 20, include: { online: { select: { code: true, storeVersion: true, totem: true } } } })) {
     const { id } = row, external = row.externalId ?? undefined
     let answer: Charge | null = null
     try {
       if (row.state === "creating") {
         // The terms of the version the customer agreed to, so a repeat of the same request never differs.
-        const installments = row.card ? complete((await db.storeVersion.findUnique({ where: { version: row.online.storeVersion } }))?.config).card.installments : 1, origin = publicOrigin()
+        const installments = row.card ? complete((await db.storeVersion.findUnique({ where: { version: row.online.storeVersion } }))?.config).card.installments : 1, origin = row.online.totem ? null : publicOrigin()
         answer = await chargeOnce(provider, { key: id, orderNumber: row.online.code, amountCents: cents(row.amount), method: row.card ? "card" : "pix", minutes: (+row.expiresAt - +row.createdAt) / minute, ...(row.card ? { card: { installments, ...(origin ? { back: origin + "/pedido?volta=1" } : {}) } } : {}) })
       } else {
         answer = await provider.find(id, external)
@@ -236,9 +237,13 @@ export async function pixStep(now?: number): Promise<boolean> {
     const link = await connection()
     if (!link) return false
     const at = now ?? Date.now()
+    let finished = false
     await giveUp(at)
-    const asked = await ask(link, at), returned = await giveBack(link, at)
-    return asked || returned
+    const asked = await ask(link, at)
+    // Paid at the Totem and not yet an order, after a fault or a power cut.
+    for (const { id } of await db.onlineOrder.findMany({ where: { totem: true, state: "submitted", deadline: { gt: new Date(at) } }, select: { id: true } })) finished = await acceptAutomatically(id, at) || finished
+    const returned = await giveBack(link, at)
+    return asked || finished || returned
   })()
   try { return await current } finally { current = undefined }
 }
@@ -258,6 +263,12 @@ export async function cameBack(onlineId: string) {
   const { count } = await db.pixCharge.updateMany({ where: { onlineId, state: { in: ["waiting", "refused"] }, checkAt: { not: null } }, data: { checkAt: new Date() } })
   if (count) await pixStep()
   return count > 0
+}
+
+/** Someone is standing at the Totem: asked every few seconds instead of at the usual pace. */
+export async function hurry(onlineId: string, now = Date.now()) {
+  const { count } = await db.pixCharge.updateMany({ where: { onlineId, state: { in: ["waiting", "refused"] }, checkAt: { gt: new Date(now) }, updatedAt: { lt: new Date(now - 4 * second) } }, data: { checkAt: new Date(now) } })
+  if (count) pixSoon()
 }
 
 /** Whether money for this order would go back through the provider. */

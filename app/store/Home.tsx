@@ -10,17 +10,17 @@ import { InstallInvite } from "./Install.tsx"
 import { addSearch, loadSearches } from "./keep.ts"
 import { outOfStock, servedNow } from "./menu.ts"
 import { Link, Notice, Photo } from "./parts.tsx"
-import { money, startingPrice, statusText, useStore } from "./store.ts"
+import { money, serviceLabels, startingPrice, statusText, useStore } from "./store.ts"
 
 const shown = (item: StoreItem) => !!item.pictures?.length || !!item.drawing
 /** What a customer reads about a product, the same in a line and in a card. */
 function Words({ item, level }: { item: StoreItem; level: 3 | 4 }) {
-  const { now, kind, liked } = useStore(), { cents, varies } = startingPrice(item), out = outOfStock(item), later = !servedNow(item, now), not = kind && item.not?.includes(kind), Name = level === 3 ? "h3" : "h4"
+  const { now, kind, liked, totem } = useStore(), { cents, varies } = startingPrice(item), out = outOfStock(item), later = !servedNow(item, now), not = kind && item.not?.includes(kind), Name = level === 3 ? "h3" : "h4"
   // Without a description, what the customer may leave out says what is in it.
   const about = item.description || (item.drawing && fromRecipe(item.drawing.figure) ? [...new Set(item.drawing.pieces.flatMap(p => p.name && isLayer(p.as) ? [p.name.toLowerCase()] : []))].slice(0, 5).join(", ").replace(/, ([^,]*)$/, " e $1").replace(/^./, c => c.toUpperCase()) : "")
   return <span className="text"><span className="line"><Name>{item.name}{liked.includes(item.id) && <span className="heart" aria-label="favorito"> ♥</span>}</Name><span className="dots" aria-hidden="true" /><span className="price">{varies && <small>a partir de </small>}{money(cents)}</span></span>
     {about && <span className="about">{about}</span>}
-    {(out || later || not || item.labels?.length) ? <span className="tags">{out ? <b>Em falta hoje</b> : later ? <b>Fora do horário deste item</b> : not ? <b>Não vai para {kindLabels[kind].toLowerCase()}</b> : null}{item.labels?.map(l => <span key={l}>{l}</span>)}</span> : null}</span>
+    {(out || later || not || item.labels?.length) ? <span className="tags">{out ? <b>Em falta hoje</b> : later ? <b>Fora do horário deste item</b> : not ? <b>{totem ? "Só para comer aqui" : "Não vai para " + kindLabels[kind].toLowerCase()}</b> : null}{item.labels?.map(l => <span key={l}>{l}</span>)}</span> : null}</span>
 }
 /** One line of the menu. Without a photo or a drawing, name and price meet over a dotted rule, as on paper. */
 export function Row({ item, level = 3 }: { item: StoreItem; level?: 3 | 4 }) {
@@ -46,7 +46,9 @@ function Hero({ item }: { item: StoreItem | undefined }) {
 }
 
 export function KindSwitch() {
-  const { view, kind, change, table, kept } = useStore(), kinds = (["delivery", "pickup"] as OrderKind[]).filter(k => view.kinds[k])
+  const { view, kind, change, table, kept, totem } = useStore()
+  if (totem) return <div className="switch" role="radiogroup" aria-label="Onde vai comer">{(["table", "pickup"] as const).map(k => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => change({ kind: k })}><b>{serviceLabels[k]}</b></button>)}</div>
+  const kinds = (["delivery", "pickup"] as OrderKind[]).filter(k => view.kinds[k])
   if (table) return <p className="where"><b>Mesa {table.table}</b></p>
   if (kinds.length < 2) return null
   return <div className="switch" role="radiogroup" aria-label="Como você quer receber">{kinds.map(k => { const [low, high] = k === "delivery" ? view.estimate.delivery ?? [0, 0] : [view.estimate.pickup, view.estimate.pickup]
@@ -55,7 +57,7 @@ export function KindSwitch() {
 
 const noFilter = { offers: false, now: false, max: 0, label: "" }
 export default function Home({ category }: { category?: string }) {
-  const { view, now, kind, liked, account, kept, table } = useStore(), [query, setQuery] = useState(""), [filter, setFilter] = useState(noFilter), [showFilters, setShowFilters] = useState(false), field = useRef<HTMLInputElement>(null)
+  const { view, now, kind, liked, account, kept, table, totem } = useStore(), [query, setQuery] = useState(""), [filter, setFilter] = useState(noFilter), [showFilters, setShowFilters] = useState(false), field = useRef<HTMLInputElement>(null)
   const status = statusText(view, now, kept), listed = useMemo(() => view.items.filter(i => !i.inside), [view])
   const searchable = useMemo(() => listed.map(i => ({ ...i, category: [i.category, i.aliases, i.description].filter(Boolean).join(" ") })), [listed])
   const passes = (i: StoreItem) => (!filter.now || (!outOfStock(i) && servedNow(i, now) && !(kind && i.not?.includes(kind)))) && (!filter.max || startingPrice(i).cents <= filter.max) && (!filter.label || i.labels?.includes(filter.label))
@@ -84,12 +86,12 @@ export default function Home({ category }: { category?: string }) {
   const recent = loadSearches()
   return <>
     <header className="masthead">
-      <div className="identity">{view.logo && <Photo picture={view.logo} sizes="72px" eager className="logo" />}<div><h1>{view.name}</h1>{view.description && <p>{view.description}</p>}</div><Link to="/conta" className="icon" aria-label="Minha conta e pedidos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-5 4-7 8-7s7 2 8 7" /></svg></Link></div>
-      <p className="status" data-open={status.open}><b>{status.text}</b> {status.detail} <Link to="/sobre">Horários e contato</Link></p>
+      <div className="identity">{view.logo && <Photo picture={view.logo} sizes="72px" eager className="logo" />}<div><h1>{view.name}</h1>{view.description && <p>{view.description}</p>}</div>{totem ? <button type="button" className="button" onClick={totem.leave}>Cancelar</button> : <Link to="/conta" className="icon" aria-label="Minha conta e pedidos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-5 4-7 8-7s7 2 8 7" /></svg></Link>}</div>
+      {!totem && <p className="status" data-open={status.open}><b>{status.text}</b> {status.detail} <Link to="/sobre">Horários e contato</Link></p>}
     </header>
     {!found && !category && <Hero item={star} />}
     {view.announcement && <Notice>{view.announcement}</Notice>}
-    {!table && !kept && <InstallInvite />}
+    {!table && !kept && !totem && <InstallInvite />}
     <KindSwitch />
     {kind === "delivery" && view.feeCents && <p className="fees">Entrega {view.feeCents[0] === view.feeCents[1] ? view.feeCents[0] ? money(view.feeCents[0]) : "grátis" : `de ${money(view.feeCents[0])} a ${money(view.feeCents[1])}, conforme o endereço`}{view.minimumCents > 0 && ` · pedido mínimo ${money(view.minimumCents)}`}</p>}
     {view.offers.length > 0 && <section className="offers" aria-label="Promoções">{view.offers.map(o => <p key={o.name}><b>{o.name}</b> {o.text}</p>)}</section>}

@@ -8,9 +8,9 @@ import { money } from "./store.ts"
 
 const hour = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })
 /** Drawn here, without any outside service. */
-function Code({ text }: { text: string }) {
+export function Code({ text, label = "QR code do Pix" }: { text: string; label?: string }) {
   const { path, size } = useMemo(() => { const grid = encodeQR(text, "raw", { ecc: "medium", border: 4 }); return { size: grid.length, path: grid.flatMap((row, y) => row.map((on, x) => on ? `M${x} ${y}h1v1h-1z` : "")).join("") } }, [text])
-  return <svg className="qr" role="img" aria-label="QR code do Pix" viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges"><rect width="100%" height="100%" fill="#fff" /><path d={path} fill="#000" /></svg>
+  return <svg className="qr" role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges"><rect width="100%" height="100%" fill="#fff" /><path d={path} fill="#000" /></svg>
 }
 
 /** The code to pay. With a provider the page changes by itself; otherwise the customer says it was paid and the restaurant confirms. */

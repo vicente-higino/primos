@@ -5,7 +5,7 @@ import { createServer } from "node:http"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { store } from "../store-tools.ts"
 import { folder, ports, sessionFile } from "./ports.ts"
-import { audit } from "../operations.ts"
+import { audit, enroll } from "../operations.ts"
 import { fakeMercadoPago } from "../fake-mercado-pago.ts"
 import { currentMenu, publish } from "../../server/menu.ts"
 import { saveSettings } from "../../server/settings.ts"
@@ -34,7 +34,7 @@ await s.offer("promotion", "Entrega grátis", { text: "Entrega grátis", interna
 await saveSettings({ STORE_LISTENER: "on", RESEND_API_KEY: "re_ficticia_123456789", STORE_EMAIL_FROM: "loja@exemplo.test" }, audit)
 mkdirSync(folder, { recursive: true })
 // Credentials of this disposable database only; the folder is ignored by Git.
-writeFileSync(sessionFile, JSON.stringify({ login: audit.actor, secret: s.secret, burger, pizza, meats, combo, drink, table: { code: table.code, pin: visit.pin }, customerId }))
+writeFileSync(sessionFile, JSON.stringify({ login: audit.actor, secret: s.secret, burger, pizza, meats, combo, drink, table: { code: table.code, pin: visit.pin }, customerId, totem: (await enroll({ terminal: "Kiosk" })).authorization.slice(7) }))
 await s.close()
 await fakeMercadoPago(ports.bank)
 // Stands in for the e-mail provider. The tests read the last message for an address with GET /?to=

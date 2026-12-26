@@ -2630,6 +2630,8 @@ model OnlineOrder {
   visitId       String?
   visit         TableVisit?    @relation(fields: [visitId], references: [id], onDelete: SetNull)
   link          String         @default("")
+  /// Paid at the Totem by a QR code. It becomes an order of the Totem, never one of the online store.
+  totem         Boolean        @default(false)
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
   decidedAt     DateTime?      @db.Timestamptz(3)
   decidedBy     String?
