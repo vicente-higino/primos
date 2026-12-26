@@ -4,9 +4,9 @@ import Typography from "@mui/material/Typography"
 import { changeStations, getStations } from "./api"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
-import { packingStation, type ManagedStation, type StationCommand } from "./stations"
+import { packingStation, type ManagedStation, type StationCommand, type StationsView } from "./stations"
 import { managementPanel, managementRow, modalHeading } from "./styles"
-import { CloseButton, Field, Modal, Loading } from "./ui"
+import { ChoiceGroup, CloseButton, Field, Modal, Loading } from "./ui"
 
 const count = (n: number, one: string, many: string) => n > 0 && n + " " + (n === 1 ? one : many)
 
@@ -78,7 +78,8 @@ function NameDialog({ station, busy, online, error, close, run }: {
 export default function StationsPanel({ online, refresh }: { online: boolean; refresh: number }) {
   // Each live snapshot can change what is in use.
   const { orders } = useLive()
-  const [list, setList] = useState<ManagedStation[]>()
+  const [view, setView] = useState<StationsView>()
+  const list = view?.stations
   const [editing, setEditing] = useState<{ station?: ManagedStation }>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -86,9 +87,9 @@ export default function StationsPanel({ online, refresh }: { online: boolean; re
   useEffect(() => {
     if (!online || busy) return
     const controller = new AbortController()
-    getStations(controller.signal).then(({ stations }) => {
+    getStations(controller.signal).then(latest => {
       if (controller.signal.aborted) return
-      setList(stations)
+      setView(latest)
       setFailed(false)
     }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
     return () => controller.abort()
@@ -99,7 +100,7 @@ export default function StationsPanel({ online, refresh }: { online: boolean; re
     setBusy(true)
     setError("")
     try {
-      setList((await changeStations(command)).stations)
+      setView(await changeStations(command))
       return true
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível salvar a estação.")
@@ -117,6 +118,13 @@ export default function StationsPanel({ online, refresh }: { online: boolean; re
     void run({ action: "reorder", ids })
   }
   return <section className={managementPanel}>
+    {view && <div className="mb-6 grid gap-3">
+      <Typography variant="h2">Acompanhamento da cozinha</Typography>
+      <ChoiceGroup label="Como a cozinha recebe os pedidos" value={view.paper ? "paper" : "screens"} disabled={disabled} className="max-w-[560px]"
+        change={value => void run({ action: "paper", paper: value === "paper" })}
+        options={[["screens", "Telas", { detail: "Iniciar e Pronto em cada estação" }], ["paper", "Só comandas", { detail: "Um Pronto por pedido" }]]} />
+      {view.paper && view.unprinted.length > 0 && <Notice severity="warning">Sem impressora de papel para comandas: {view.unprinted.join(", ")}.</Notice>}
+    </div>}
     <div className={managementRow}>
       <Typography variant="h2">Estações da cozinha</Typography>
       <Button variant="contained" color="primary" className="min-h-12" disabled={disabled || !list} onClick={() => show()}>Nova estação</Button>

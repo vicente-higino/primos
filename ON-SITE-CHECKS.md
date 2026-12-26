@@ -46,6 +46,7 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 
 ## Devices and network (Milestones 12, 21, 23, 38 and the pre-rollout check)
 
+- [ ] Without KDS: on **Gestão → Estações**, choose **Só comandas** and see no printer warning. Send a table, a pickup and a delivery, and check every kitchen and packing slip on paper. Switch a printer off, send an order, and print the lost slip again from Pedidos.
 - [ ] With the internet unplugged and restaurant Wi-Fi only: take an order on the cashier screen, see it on each KDS, mark it ready, and hand it off.
 - [ ] On each physical screen: buttons are comfortable to tap, the on-screen keyboard doesn't hide the field or the main button, and portrait and landscape both work.
 - [ ] Phone sizes on live data: Entregas, Estoque, Gestão, delivery address with the map, the customer book and order corrections (M38).

@@ -18,7 +18,7 @@ function measured({ days, part, week }: TimesFilter, back = 0) {
     period AS (
       SELECT o.id, o."createdAt", o."promisedAt", o."canceledAt",
         (SELECT min(e."changedAt") FROM "StationTaskEvent" e WHERE e."orderId" = o.id AND e."toStatus" = 'preparing') AS started,
-        (SELECT min(e."changedAt") FROM "OrderEvent" e WHERE e."orderId" = o.id AND e."toStatus" = 'ready') AS ready
+        (SELECT min(e."changedAt") FROM "OrderEvent" e WHERE e."orderId" = o.id AND e."toStatus" = 'ready' AND e."fromStatus" IS NOT NULL) AS ready
       FROM "Order" o, bounds b
       WHERE o."createdAt" >= (b.first_day::timestamp AT TIME ZONE ${zone})
         AND o."createdAt" < ((b.first_day + ${days}::int)::timestamp AT TIME ZONE ${zone})

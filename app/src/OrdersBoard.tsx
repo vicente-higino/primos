@@ -10,8 +10,10 @@ import { usePayments } from "./usePayments"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
-import { awaitsCounterHandoff, byUrgency, historyPage, isLate, newestFirst, readyMinutes, readyWaitAlert, searchPage, serviceDate } from "./orderQueue"
+import { awaitsCounterHandoff, byUrgency, cookingOnPaper, historyPage, isLate, newestFirst, readyMinutes, readyWaitAlert, searchPage, serviceDate } from "./orderQueue"
 import { ordersOnDay, searchOrders } from "./api"
+import ReadyButton from "./ReadyButton"
+import SlipAlerts from "./SlipAlerts"
 import { useHistoryState } from "./navigation"
 import { useEffect, useState } from "react"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
@@ -85,23 +87,26 @@ function DeliveryDetails({ delivery, order }: { delivery: NonNullable<Restaurant
 /** What a row of the queue and the dialog of the order both show. */
 function useOrderView({ order, online, clock, finish, receive, access }: Pick<Actions, "finish" | "receive" | "access"> & { order: RestaurantOrder; online: boolean; clock: number }, close: () => void) {
   const { stationName } = useStations()
+  const { paper } = useLive()
   const [saving, setSaving] = useState(false)
   const closed = order.canceled || order.status === "completed"
   const ready = order.status === "ready"
   const late = isLate(order, clock)
   const waited = readyMinutes(order, clock)
   const held = !closed && order.heldUntil
-  const since = held ? undefined : order.status === "new" ? order.createdAt : order.status === "preparing" ? order.preparingAt : undefined
+  const cooking = cookingOnPaper(order, paper)
+  const label = cooking ? "Na cozinha" : statusLabels[order.status]
+  const since = held ? undefined : cooking ? order.createdAt : order.status === "new" ? order.createdAt : order.status === "preparing" ? order.preparingAt : undefined
   const minutes = since ? elapsedMinutes(since, clock) : waited
   const cold = waited !== undefined && waited >= readyWaitAlert
   // Completing an order needs orders.create on the server.
-  const handoff = !!finish && awaitsCounterHandoff(order) && access["orders.create"]
+  const handoff = !!finish && awaitsCounterHandoff(order, paper) && access["orders.create"]
   const title = [`#${order.number}`, identification(order)].filter(Boolean).join(" ")
   const channel = <>{sourceLabels[order.source]}{order.marketplace && " #" + order.marketplace.displayId} · {typeLabels[order.orderType]}</>
   const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
   const status = <>
-    <strong className={order.status === "new" && !closed ? "text-new" : stateTone[order.status]}>
-      {order.canceled ? "Cancelado" : held ? order.pix ? "Aguardando Pix" : "Agendado" : minutes ? `${statusLabels[order.status]} (${minutes}\u00a0min)` : dispatch ?? statusLabels[order.status]}
+    <strong className={cooking ? stateTone.preparing : order.status === "new" && !closed ? "text-new" : stateTone[order.status]}>
+      {order.canceled ? "Cancelado" : held ? order.pix ? "Aguardando Pix" : "Agendado" : minutes ? `${label} (${minutes}\u00a0min)` : dispatch ?? label}
     </strong>
     {held && order.pix && <small className={detail}>{order.pix.saidAt ? "Cliente avisou às " + clockTime(order.pix.saidAt) : (Date.parse(order.pix.payBy) > clock ? "Prazo até " : "Prazo vencido às ") + clockTime(order.pix.payBy)}</small>}
     {held && !order.pix && <small className={detail}>Cozinha às {new Date(held).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small>}
@@ -115,21 +120,25 @@ function useOrderView({ order, online, clock, finish, receive, access }: Pick<Ac
     : <span className={`inline-block rounded px-2 py-0.5 font-bold ${order.paid ? "bg-green-100 text-ok" : "bg-amber-100 text-warning"}`}>
       {order.onlinePaid ? "Pago no iFood" : order.paid ? "Pago" : order.receipt ? "A receber " + money(amountDue(order)) : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}
     </span>
-  const stations = order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
+  // Nobody taps the stations on paper, so their states would say nothing.
+  const stations = paper ? [] : order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
     {stationName(item.station)} <span>{taskStatusLabels[item.status]}</span>
   </div>)
+  // A table usually pays when it leaves; whoever takes the food away often pays before it is ready.
+  const collectOnly = cooking && order.orderType !== "Dine in"
   const paymentActions = <>
-    {!handoff && !closed && !order.paid && canCollect(order.delivery) && receive &&
-      <Button variant="contained" color="success" disabled={!online} onClick={() => { close(); receive(order.id) }}>Receber</Button>}
-    {handoff && !order.paid && receive && <Button variant="contained" color="success" disabled={!online}
+    {cooking && <ReadyButton order={order} online={online} access={access} />}
+    {(!handoff || collectOnly) && !closed && !order.paid && canCollect(order.delivery) && receive &&
+      <Button variant={cooking ? "outlined" : "contained"} color="success" disabled={!online} onClick={() => { close(); receive(order.id) }}>Receber</Button>}
+    {handoff && !collectOnly && !order.paid && receive && <Button variant={cooking ? "outlined" : "contained"} color="success" disabled={!online}
       onClick={() => { close(); receive(order.id, true) }}>Receber e finalizar</Button>}
-    {handoff && order.paid && <Button variant="contained" color="primary" disabled={!online || saving} onClick={async () => {
+    {handoff && order.paid && <Button variant={cooking ? "outlined" : "contained"} color="primary" disabled={!online || saving} onClick={async () => {
       close()
       setSaving(true)
       try { await finish?.(order.id) } finally { setSaving(false) }
     }}>{saving ? "Finalizando…" : "Finalizar pedido"}</Button>}
   </>
-  return { title, channel, status, paymentLabel, stations, paymentActions, saving, closed, ready, late, cold }
+  return { title, channel, status, paymentLabel, stations, paymentActions, saving, closed, ready, late, cold, cooking }
 }
 
 function OrderPanel({ order, online, view, access, correct, reorder, leftovers, box, close }: Pick<Actions, "access" | "correct" | "reorder" | "leftovers"> & { order: RestaurantOrder; online: boolean; view: ReturnType<typeof useOrderView>; box: () => void; close: () => void }) {
@@ -215,12 +224,12 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
   const [boxing, setBoxing] = useState(false)
   const close = () => setExpanded(false)
   const view = useOrderView({ order, online, clock, finish, receive, access }, close)
-  const { title, channel, status, paymentLabel, stations, paymentActions, closed, ready, late, cold } = view
+  const { title, channel, status, paymentLabel, stations, paymentActions, closed, ready, late, cold, cooking } = view
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
   const count = order.lines.reduce((total, line) => total + line.quantity, 0)
   return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
-    data-new={order.status === "new" && !closed && !late || undefined}
-    data-preparing={order.status === "preparing" && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_190px_120px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
+    data-new={order.status === "new" && !cooking && !closed && !late || undefined}
+    data-preparing={(cooking || order.status === "preparing") && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_190px_120px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
     data-new:border-l-[6px] data-new:border-l-new data-new:pl-[14px] max-[1000px]:data-new:pl-2
     data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
@@ -239,10 +248,10 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
       </small>}
       {order.delivery && <small className={detail}>Entrega até {new Date(order.delivery.arrival).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}
     </div>
-    {!ready && <div className="text-[.9em] text-muted max-[1000px]:col-span-full border-0 border-dashed max-[1000px]:border-t max-[1000px]:border-rule max-[1000px]:pt-1.5">
+    {!ready && !cooking && <div className="text-[.9em] text-muted max-[1000px]:col-span-full border-0 border-dashed max-[1000px]:border-t max-[1000px]:border-rule max-[1000px]:pt-1.5">
       {!closed && stations}
     </div>}
-    <div className="grid w-full max-w-[190px] justify-self-end gap-2 [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5">
+    <div className={`grid w-full gap-2 ${cooking ? "min-[1000px]:col-span-2 min-[1000px]:grid-cols-2 max-[1000px]:max-w-[190px]" : "max-w-[190px]"} justify-self-end [&_button]:z-10 [&_button]:min-h-[52px] max-[1000px]:[&_button]:px-1.5`}>
       {paymentActions}
       {!closed && ready && order.delivery && openDelivery && <Button onClick={openDelivery}>Ver em Entregas</Button>}
     </div>
@@ -309,11 +318,13 @@ const isFilters = (value: unknown): value is Filters => !!value && typeof value 
   && "day" in value && (value.day === everyDay || isDate(value.day)) && "field" in value && isDate(value.field)
 
 export default function OrdersBoard({ customers, orders, history, create, ...actions }: Actions & { customers: () => void; history: RestaurantOrder[]; orders: RestaurantOrder[]; create: () => void }) {
-  const { online, clock } = useLive()
+  const { online, clock, paper } = useLive()
   // Histórico, status and day are history steps (Back undoes them); the search text stays out of history.
   // An empty day follows the current service day; the live list already holds it. field is the date picked in Outro dia.
   const [filters, filter] = useHistoryState("pedidos", noFilters, isFilters)
-  const { closed, status, day } = filters
+  const { closed, day } = filters
+  // On paper an order is only in the kitchen or ready, so both earlier filters are one.
+  const status = paper && filters.status === "new" ? "preparing" : filters.status
   const [query, setQuery] = useState("")
   // What the date field shows, kept apart from the day so a date still being typed is never reset.
   // Back and Forward bring the field back to the date of their step.
@@ -333,7 +344,7 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
   const past = every ? found : byDay
   const loading = closed && chosen !== today && !past.orders && (!every || !!search)
   const shown = !closed ? orders : chosen === today ? history : past.orders ?? []
-  const fits = (order: RestaurantOrder, value: typeof status) => !value || (value === "late" ? isLate(order, clock) : order.status === value)
+  const fits = (order: RestaurantOrder, value: typeof status) => !value || (value === "late" ? isLate(order, clock) : order.status === value || (paper && value === "preparing" && order.status === "new"))
   const lateCount = orders.filter(order => isLate(order, clock)).length
   // The server already searched every day.
   const matching = every ? shown : shown.filter(order => fits(order, status)
@@ -347,14 +358,15 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
         {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={!online} onClick={create}>{actions.started ? "Continuar pedido" : "Novo pedido"}</Button>}
       </div>
     </PageHeading>
+    {!closed && <SlipAlerts access={actions.access} />}
     <div className={`mb-[18px] flex flex-wrap gap-2.5 ${closed ? "items-end" : ""}`}>
       <SearchField className="flex-[1_1_280px] max-w-[460px] max-[540px]:max-w-none" label="Buscar pedido" placeholder="Número, nome, mesa ou telefone" value={query} update={setQuery} />
-      {!closed && <FilterGroup label="Situação do pedido" className="max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2 max-[540px]:[&>:last-child]:col-span-full">
-        {statusFilters.map(value =>
+      {!closed && <FilterGroup label="Situação do pedido" className={`max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2 ${paper ? "" : "max-[540px]:[&>:last-child]:col-span-full"}`}>
+        {statusFilters.filter(value => !paper || value !== "new").map(value =>
           <FilterButton key={value} pressed={status === value} onClick={() => filter({ ...filters, status: value })}
             tone={filterTone[value].tone} className={`min-h-[52px] ${filterTone[value].className}`}
             count={value === "late" ? lateCount : orders.filter(o => fits(o, value)).length}>
-            {value === "late" ? "Atrasados" : value ? statusLabels[value] : "Todos"}
+            {value === "late" ? "Atrasados" : paper && value === "preparing" ? "Na cozinha" : value ? statusLabels[value] : "Todos"}
           </FilterButton>)}
       </FilterGroup>}
       {closed && <div className="flex flex-wrap items-end gap-2.5 max-[540px]:grid max-[540px]:w-full max-[540px]:grid-cols-2">

@@ -10,7 +10,8 @@ import { drawer, leftCash } from "../cash.ts"
 import { paymentConfig } from "../payments/config.ts"
 import { db } from "../db.ts"
 import { listOrders, stationQueue } from "../orders.ts"
-import { stationList } from "../stations.ts"
+import { failedSlips } from "../printing/slips.ts"
+import { paperKitchen, stationList } from "../stations.ts"
 import { summary } from "../ifood/intake.ts"
 import { programsOn } from "../crm/quote.ts"
 import type { Api } from "./context.ts"
@@ -74,6 +75,9 @@ export function registerQueue(app: Api) {
     const programs = !assigned && access?.["orders.create"] ? await programsOn() : undefined
     // The courier screen keeps unsent steps apart by registration. This id opens nothing.
     const restaurant = own ? restaurantPoint((await settingValues()).RESTAURANT_POINT) : undefined
-    return c.json({ restaurant, device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, stations: await stationList(), station: assigned, otherStations, terminal, orders, version, staff, cash, left, couriers, notices, plan, stockVersion, lowStock, load, programs })
+    // Without kitchen screens a lost slip is an order nobody makes, so everyone who follows orders is told.
+    const paper = await paperKitchen()
+    const slips = paper && !assigned && access?.["orders.view"] ? await failedSlips() : undefined
+    return c.json({ paper, slips, restaurant, device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, stations: await stationList(), station: assigned, otherStations, terminal, orders, version, staff, cash, left, couriers, notices, plan, stockVersion, lowStock, load, programs })
   })
 }

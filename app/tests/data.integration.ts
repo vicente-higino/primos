@@ -265,6 +265,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await sql('DROP TABLE "RecipePart", "Production"')
       await sql('DROP TABLE "PixRefund", "PixCharge"')
       await sql('DROP TYPE "PixRefundState"')
+      await sql('ALTER TABLE "ServiceState" DROP COLUMN "paperKitchen"')
       await sql('DROP TYPE "PixChargeState"')
       await sql('DROP TABLE "StockCountLine", "StockCount"')
       await sql('ALTER TABLE "StockMovement" DROP COLUMN "expiresOn"')

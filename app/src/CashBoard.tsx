@@ -361,7 +361,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
   finished: RestaurantOrder[]
   dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; staff: Employee; initialOrder: string
 }) {
-  const { online, left } = useLive()
+  const { online, left, paper } = useLive()
   // Histórico de turnos is a history step: Back returns to the Caixa, and a reload keeps the list open.
   const [history, setHistory] = useHistoryState("caixa", false, (value): value is boolean => typeof value === "boolean")
   const [search, setSearch] = useState("")
@@ -438,7 +438,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
       setSearch("")
       setSelected("")
       // Back to Pedidos. If completing fails, App shows the error and the row keeps Finalizar pedido.
-      if (paid && current && command.orderId === afterPay?.id) await paid(current.id, afterPay.finish && finishable(current), summary)
+      if (paid && current && command.orderId === afterPay?.id) await paid(current.id, afterPay.finish && finishable(current, paper), summary)
     } else if (command.action === "reverse") setNotice("Estorno registrado · " + summary)
     else if (command.action === "replace") setNotice("Pagamento corrigido · " + summary)
     else if (command.action === "move") setNotice(summary.replace(" · ", " registrad" + (command.kind === "withdrawal" ? "a" : "o") + " · "))
@@ -535,7 +535,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
                       {part && <p role="status" className="text-ok">{part}</p>}
                       {current.pix && <PixCheck order={current} changed={message => { setSelected(""); setNotice(message) }} />}
                       <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision + ":" + amountDue(current)} order={current} shiftId={active.id} submit={submit}
-                        finishing={!!afterPay?.finish && current.id === afterPay.id && finishable(current)} />
+                        finishing={!!afterPay?.finish && current.id === afterPay.id && finishable(current, paper)} />
                       {error && <p className="text-danger" role="alert">{error}</p>}
                       <ThermalPrint order={current} />
                       <OrderActions order={current} access={access} disabled={busy} benefits={benefits && (() => { setSelected(""); benefits(current) })} courtesy={() => { setSelected(""); setGift(current) }} open={action => { setSelected(""); correct(current, action) }} />

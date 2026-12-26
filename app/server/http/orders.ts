@@ -2,12 +2,14 @@ import { z } from "zod"
 import { addressParts } from "../entrances.ts"
 import { inboxAccess } from "./messaging.ts"
 import { acceptsOrder } from "../../src/terminals.ts"
+import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { changeOrder, correctOrder, customerOrders, ordersOnDay, saveOrder, searchOrders, stationView } from "../orders.ts"
 import { screenStations } from "../../src/stations.ts"
 import { key, method, money, paidWith, point, source, station, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 import { kitchenView } from "./queue.ts"
+import { settleSlip } from "../printing/slips.ts"
 import { authorizeDiscount, benefitRequest, discountApproval, withCodes } from "./crm.ts"
 import { approve } from "../approval.ts"
 import { leftoverBoard, recordLeftover } from "../packaging.ts"
@@ -68,6 +70,7 @@ const stationPath = orderPath.extend({ station })
 const orderUpdate = z.object({ status, revision: version.optional() })
 const leftover = z.strictObject({ requestId: z.uuid(), id: key, quantity: z.int().min(1).max(100) })
 const ticketUpdate = orderUpdate.extend({ status: z.enum(["preparing", "ready"]) })
+const slip = z.strictObject({ id: key, action: z.enum(["again", "printed"]) })
 const historyQuery = z.object({
   day: z.iso.date().refine(day => day >= "2020-01-01" && Date.parse(day) <= Date.now(), "out of range"),
   offset: z.coerce.number().int().nonnegative().max(1_000_000).optional(),
@@ -123,13 +126,24 @@ export function registerOrders(app: Api, demo: boolean) {
   })
 
   app.patch("/api/orders/:id/status", async c => {
-    if (!c.var.access?.["orders.create"]) forbidden()
+    const { access, device: { terminal } } = c.var
     const { id } = parse(orderPath, c.req.param(), "Pedido inválido.")
     const { status, revision } = parse(orderUpdate, await readJson(c), "Situação do pedido inválida.")
+    // Pronto for the whole order, in a kitchen without screens, also belongs to whoever sends the deliveries.
+    if (!access?.["orders.create"] && !(status === "ready" && access?.["delivery.dispatch"])) forbidden()
+    if (terminal === "Delivery" && (status !== "ready" || !await db.delivery.count({ where: { orderId: id } }))) forbidden()
     const result = await changeOrder(id, { status }, c.var.audit, revision)
     if ("error" in result) return c.json({ error: result.error }, result.statusCode)
     ordersChanged()
-    return c.json(result.order)
+    return c.json(access["orders.create"] || access["orders.view"] ? result.order : kitchenView(result.order))
+  })
+
+  // A kitchen slip that did not come out, for a kitchen without screens.
+  app.post("/api/slips", async c => {
+    const { actor, deviceId } = operator(c, "orders.create")
+    await settleSlip(parse(slip, await readJson(c), "Comanda inválida."), { actor, deviceId })
+    ordersChanged()
+    return c.json({ ok: true })
   })
 
   // A table takes the rest home. Quantities only, never costs.

@@ -3,7 +3,7 @@ import type { RestaurantOrder, Station, OrderLine } from "../../src/domain.ts"
 import { printLabels, type Trigger } from "../../src/printing.ts"
 import { menuLabel, typeLabels, money } from "../../src/ticketLabels.ts"
 import { itemBlocks, kitchenLines, pizzaSide } from "../../src/kitchen.ts"
-import { stationNames } from "../stations.ts"
+import { paperKitchen, stationNames } from "../stations.ts"
 import { config, rootOf } from "../crm/common.ts"
 import { expected, read } from "../crm/pricing.ts"
 import { balance } from "../crm/wallet.ts"
@@ -71,8 +71,11 @@ function difference(next: OrderLine[], previous: OrderLine[]) {
 
 export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: RestaurantOrder) {
   const tickets: Ticket[] = []
+  const paper = await paperKitchen(tx)
   const { id: orderId, number, revision = 0 } = order
   const stations = new Set([...order.stationTasks, ...before?.stationTasks ?? []].map(t => t.station))
+  // On paper whoever packs has every order's slip, so a cancellation must reach them too.
+  if (paper && order.canceled) stations.add("Packing")
   for (const station of stations) {
     const base = { station, number, orderId, token: revision }
     if (order.canceled) {
@@ -106,6 +109,13 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
     data: { status: "obsolete", note: "Substituído pela revisão " + revision },
   })
   await enqueue(tx, tickets)
+  // With screens this slip comes out when the order is ready. On paper it goes with the others, to pack by.
+  if (!paper || order.canceled) return
+  const revised = before && (difference(order.lines, before.lines).length > 0 || difference(before.lines, order.lines).length > 0 || order.notes !== before.notes)
+  if (before && !revised) return
+  if (before) await tx.printJob.updateMany({ where: { orderId, kind: "packing", status: { in: ["pending", "retry", "failed"] } },
+    data: { status: "obsolete", note: "Substituído pela revisão " + revision } })
+  await packingTicket(tx, order, !!before)
 }
 
 /** The online store at the end of a slip, as set in Loja online → Links e QR. Never on iFood orders, whose customers are iFood's. */
@@ -114,10 +124,10 @@ async function storeCode(tx: Tx, order: RestaurantOrder, kind: "receipt" | "pack
   return { qr, line: qr ? ["Peça online · " + new URL(qr).host] : [] }
 }
 
-export async function packingTicket(tx: Tx, order: RestaurantOrder) {
+export async function packingTicket(tx: Tx, order: RestaurantOrder, replaces = false) {
   const { qr, line } = await storeCode(tx, order, "packing")
   return enqueue(tx, [{ kind: "packing", orderId: order.id, number: order.number, token: order.revision ?? 0, station: "Packing", qr,
-    lines: [...header(order), "CONFERIR · NÃO PREPARAR", ...itemLines(order.lines), ...line] }])
+    lines: [...header(order), ...(replaces ? ["SUBSTITUI A CONFERÊNCIA ANTERIOR"] : []), "CONFERIR · NÃO PREPARAR", ...itemLines(order.lines), ...line] }])
 }
 
 /** What was taken off, by name. Points and rewards are named without any note about the customer. */

@@ -10,6 +10,7 @@ import { kitchenQueue } from "./kitchen"
 import { Ticket } from "./KitchenDisplay"
 import { SoundButton, useOrderSound } from "./orderSound"
 import { deadlineCounts } from "./ticketLabels"
+import { Notice } from "./Shell"
 import { useStations } from "./useStations"
 import { Empty, FilterButton, FilterGroup, PageHeading, Summary } from "./ui"
 
@@ -26,7 +27,7 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, canP
   canWaste?: boolean
 }) {
   const { stations, stationName } = useStations()
-  const { online, clock } = useLive()
+  const { online, clock, paper } = useLive()
   const [chosen, setStation] = useState<Station>()
   // A station archived meanwhile falls back to the full queue.
   const station = chosen && stations.includes(chosen) ? chosen : undefined
@@ -53,6 +54,7 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, canP
       {canWaste && <LossButton online={online} />}
       <SoundButton sound={sound} />
     </PageHeading>
+    {paper && <Notice severity="info">Cozinha só com comandas. O Pronto fica em Pedidos e Entregas.</Notice>}
     <FilterGroup label="Filtrar por estação" className="max-[540px]:grid max-[540px]:grid-cols-2">
       {[undefined, ...stations].map((name, index) => <FilterButton key={name ?? "all"} pressed={station === name}
         count={name ? workload.find(item => item.name === name)?.total : queue.length} onClick={() => setStation(name)}
@@ -70,7 +72,7 @@ export default function KitchenBoard({ orders, canAdvance, canMark = false, canP
     <KitchenIngredients key={"ingredients:" + (station ?? "all")} orders={selected} station={station} online={online} ingredients={ingredients} canEdit={canMark} />
     <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,335px),1fr))] gap-4 text-[1.16rem]" aria-label="Tarefas por prazo">
       {visible.map(({ order, station }) => <Ticket key={order.id + ":" + station} order={order}
-        station={station} clock={clock} online={online} supervisor readOnly={!canAdvance} pinned={pinned.get(station)} />)}
+        station={station} clock={clock} online={online} supervisor readOnly={!canAdvance || paper} pinned={pinned.get(station)} />)}
       {!visible.length && <Empty>{online ? "Nenhuma tarefa pendente." : "Fila indisponível"}</Empty>}
     </section>
   </>

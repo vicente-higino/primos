@@ -21,6 +21,17 @@ export async function stationNames(tx: Tx | typeof db = db): Promise<(id: Statio
   return id => names.get(id) ?? id
 }
 
+/** Slips only: nobody taps each station, and one Pronto, the handoff or the departure finishes the order. */
+export async function paperKitchen(tx: Tx | typeof db = db) {
+  return (await tx.serviceState.findUnique({ where: { id: 1 }, select: { paperKitchen: true } }))?.paperKitchen ?? false
+}
+
+/** Stations in use whose slips no printer would put on paper. A virtual printer only simulates. */
+export async function unprintedStations(tx: Tx | typeof db = db): Promise<string[]> {
+  const printers = await tx.printer.findMany({ where: { enabled: true, triggers: { has: "kitchen" }, target: { not: "virtual" } }, select: { stations: true } })
+  return (await stationList(tx)).filter(s => !s.archived && !printers.some(p => p.stations.includes(s.id))).map(s => s.name)
+}
+
 /** Stations that products, screens, printers and summaries may use. */
 export async function activeStations(tx: Tx | typeof db = db) {
   return new Set((await stationList(tx)).filter(s => !s.archived).map(s => s.id))
@@ -103,6 +114,12 @@ export async function changeStations(command: StationCommand, audit: { actor: st
     const free = (name: string, id?: Station) => {
       if (rows.some(s => s.id !== id && normalize(s.name) === normalize(name)))
         throw new ManagementError("Já existe uma estação com este nome" + (rows.some(s => s.archivedAt && normalize(s.name) === normalize(name)) ? ", arquivada." : "."))
+    }
+    if (command.action === "paper") {
+      if (await paperKitchen(tx) === command.paper) return {}
+      await tx.serviceState.update({ where: { id: 1 }, data: { paperKitchen: command.paper } })
+      await record("Acompanhamento da cozinha", command.paper ? "Só comandas" : "Telas")
+      return {}
     }
     const last = Math.max(0, ...rows.filter(s => s.id !== packingStation).map(s => s.position))
 

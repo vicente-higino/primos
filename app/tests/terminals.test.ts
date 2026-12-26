@@ -38,7 +38,8 @@ test("dedicated devices narrow staff permissions even for managers", () => {
     assert.equal(terminalAllows(terminal, "GET", "/api/orders"), terminal !== "Kiosk")
     assert.equal(terminalAllows(terminal, "GET", "/api/orders/history"), terminal !== "Kiosk")
     assert.equal(terminalAllows(terminal, "POST", "/api/orders/search"), terminal !== "Kiosk")
-    assert.equal(terminalAllows(terminal, "PATCH", "/api/orders/1/status"), terminal === "Cashier")
+    // The route leaves the Delivery screen only Pronto, on deliveries (paper-kitchen.integration.ts).
+    assert.equal(terminalAllows(terminal, "PATCH", "/api/orders/1/status"), terminal !== "Kiosk")
     for (const [method, path] of [["GET", ""], ["PUT", "/a"], ["DELETE", "/a"], ["POST", "/a/open"]])
       assert.equal(terminalAllows(terminal, method, "/api/drafts" + path), terminal !== "Kiosk")
     assert.equal(terminalAllows(terminal, "GET", "/api/manager"), false)

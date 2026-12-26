@@ -4,6 +4,7 @@ import { hourText, timeText, whenText } from "../../src/store/hours.ts"
 import type { PastOrder, Step, Track } from "../../src/store/model.ts"
 import { fullyPaid } from "../receipts.ts"
 import { db } from "../db.ts"
+import { paperKitchen } from "../stations.ts"
 import { detailsOf } from "./orders.ts"
 import { payNow } from "./charges.ts"
 import { pixFor } from "./pix.ts"
@@ -51,7 +52,8 @@ export async function project(row: Row, now = Date.now()): Promise<Track> {
   const accepted = row.events.find(e => e.action === "Aceito")?.createdAt.toISOString() ?? null, held = !!order?.heldUntil && !order.canceledAt, waiting = !!order?.awaitingPix && state === "accepted"
   const pix = waiting ? await pixFor({ ...row, order }, now) : state === "paying" ? payNow(row, now) : null, money = row.charges.find(c => c.state === "confirmed" && !c.problem) ?? row.charges.find(c => c.state === "confirmed"), first = !!d.method?.first && d.totalCents > 0
   const back = money?.refunds.length ? money.refunds.every(r => r.state === "confirmed" || r.state === "manual") ? money.card ? " O valor foi devolvido ao seu cartão. O prazo na fatura depende do banco." : " Seu Pix foi devolvido." : money.card ? " O valor pago está voltando para o seu cartão." : " Seu Pix está sendo devolvido." : "", later = row.events.some(e => e.action.startsWith("Cobrar"))
-  const cooking = !!order && !held && order.status !== "new", ready = !!order && (order.status === "ready" || order.status === "completed")
+  // On paper nobody taps the start: the kitchen has the slip from the moment it is not held.
+  const cooking = !!order && !held && !waiting && (order.status !== "new" || await paperKitchen()), ready = !!order && (order.status === "ready" || order.status === "completed")
   const left = !!job && (job.state === "dispatched" || job.state === "delivered"), done = !!order && (job ? job.state === "delivered" : order.status === "completed")
   const leftAt = job?.events.findLast(e => e.state === "dispatched")?.createdAt.toISOString() ?? null, doneAt = job ? job.events.findLast(e => e.state === "delivered")?.createdAt.toISOString() ?? null : last("completed")
   const step = (key: Step, label: string, at: string | null, isDone: boolean) => ({ key, label, at: isDone ? at : null, done: isDone })

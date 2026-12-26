@@ -8,6 +8,9 @@ import { enqueue, timestamp } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
 import { cents } from "../src/cash.ts"
 import { customerName } from "../src/orderDetails.ts"
+import { markReady } from "./ready.ts"
+import { paperKitchen } from "./stations.ts"
+import { lockStock } from "./stock.ts"
 import { arrivalTime, deliveryIssue, states, type ConflictCode, type CourierStep, type Delivery } from "../src/delivery.ts"
 import type { NewRestaurantOrder } from "../src/domain.ts"
 import { isCourierRole, resolvePermissions } from "../src/permissions.ts"
@@ -161,7 +164,7 @@ export function dispatch(body: Record<string, unknown>, audit: Actor, own?: stri
       const job = typeof body.orderId === "string" ? await tx.delivery.findUnique({ where: { orderId: body.orderId } }) : null
       if (!courier || courier.archivedAt || !job || job.courierId !== courier.id) throw new DeliveryError("Entrega de outro entregador ou indisponível.")
     }
-    await dispatchStep(tx, body, audit)
+    await dispatchStep(tx, body, audit, undefined, await leavesOnPaper(tx, body.action))
     // Recheck under the order lock: the delivery may have been reassigned meanwhile.
     if (own !== undefined) {
       const job = await tx.delivery.findUniqueOrThrow({ where: { orderId: String(body.orderId) }, include: { courier: true } })
@@ -176,10 +179,11 @@ export async function dispatchMany(body: Record<string, unknown>, audit: Actor) 
   if ((step !== "assign" && step !== "unassign" && step !== "depart" && step !== "undo") || !Array.isArray(orders) || !orders.length || orders.length > 20
     || new Set(orders.map(o => o?.orderId)).size !== orders.length) throw new DeliveryError("Seleção inválida.")
   return db.$transaction(async tx => {
+    const paper = await leavesOnPaper(tx, step)
     // A fixed lock order keeps two overlapping batches from deadlocking.
     const sorted = [...orders as { orderId: unknown; version: unknown; changeFloat?: unknown }[]].sort((a, b) => String(a.orderId).localeCompare(String(b.orderId)))
     for (const { orderId, version, changeFloat } of sorted)
-      await dispatchStep(tx, { action: step, orderId, version, courierId, changeFloat }, audit)
+      await dispatchStep(tx, { action: step, orderId, version, courierId, changeFloat }, audit, undefined, paper)
   })
 }
 
@@ -235,7 +239,14 @@ export async function courierStep(id: string, step: Step, audit: Actor) {
   })
 }
 
-async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor, at?: Date) {
+/** On paper a departure also marks the order ready, which uses its ingredients: the stock lock comes before any order's. */
+async function leavesOnPaper(tx: Tx, action: unknown) {
+  if (action !== "depart" || !await paperKitchen(tx)) return false
+  await lockStock(tx)
+  return true
+}
+
+async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor, at?: Date, paper = false) {
   const { orderId, action } = body
   if (typeof orderId !== "string") throw new DeliveryError("Pedido inválido.")
   await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
@@ -265,7 +276,10 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor,
     changeFloat = null
     reason = "Entregador retirado"
   } else if (action === "depart" && job.state === "assigned") {
-    if (order.status !== "ready") throw new DeliveryError("Aguarde o preparo.")
+    if (order.status !== "ready") {
+      const issue = paper ? await markReady(tx, audit, order, false) : "Aguarde o preparo."
+      if (issue) throw new DeliveryError(issue)
+    }
     if (prepaid && !await fullyPaid(tx, orderId, order.total))
       throw new DeliveryError("Registre o pagamento antes da saída.")
     if (body.changeFloat !== undefined && body.changeFloat !== "") {

@@ -28,6 +28,8 @@ import { rememberCustomer } from "./customers.ts"
 import { learn, partsOf } from "./entrances.ts"
 import { lockDraft } from "./drafts.ts"
 import { kitchenLoad } from "./load.ts"
+import { markReady } from "./ready.ts"
+import { paperKitchen } from "./stations.ts"
 import { kitchenLines, ticketStations } from "../src/kitchen.ts"
 import { kitchenDelay } from "../src/times.ts"
 import type { Access } from "../src/permissions.ts"
@@ -509,7 +511,8 @@ type Change = { status: OrderStatus } | { station: Station, status: "preparing" 
 
 export function changeOrder(id: string, change: Change, audit: Audit, revision: unknown = 0): Promise<Result> {
   return db.$transaction(async tx => {
-    if ("station" in change && change.status === "ready") await lockStock(tx)
+    const paper = !("station" in change) && await paperKitchen(tx)
+    if (paper || ("station" in change && change.status === "ready")) await lockStock(tx)
     // Lock the parent before reading tickets so parallel stations cannot miss the final ready transition.
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`
     if (!locked.length) return { error: "Pedido não encontrado. Atualize a fila.", statusCode: 404 }
@@ -517,6 +520,8 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
     if (order.canceledAt || order.revision !== revision) return { error: "Pedido alterado. Confira a fila.", statusCode: 409 }
     const paid = await fullyPaid(tx, id, order.total)
     let status = order.status
+    // What is already saved. markReady writes its own step.
+    let from = order.status
     if ("station" in change) {
       if (order.awaitingPix) return { error: "Aguardando o Pix. O Caixa confirma antes do preparo.", statusCode: 409 }
       if (order.heldUntil) return { error: "Pedido agendado. Aguarde o horário da cozinha.", statusCode: 409 }
@@ -535,18 +540,28 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
       })
       if (next === "ready" && othersReady) status = "ready"
       else if (status === "new" && next === "preparing") status = "preparing"
+    } else if (change.status === "ready") {
+      if (!paper) return { error: "Marque o preparo de cada estação na Cozinha.", statusCode: 409 }
+      const issue = await markReady(tx, audit, order, true)
+      if (issue) return { error: issue, statusCode: 409 }
+      status = from = "ready"
     } else {
-      if (status !== "ready" || change.status !== "completed")
+      // On paper, handing it over is also what says that it was ready.
+      const early = paper && (status === "new" || status === "preparing")
+      if ((status !== "ready" && !early) || change.status !== "completed")
         return { error: "Só pedidos prontos podem ser finalizados. Confira a fila.", statusCode: 409 }
       if (await tx.delivery.findUnique({ where: { orderId: id } }))
         return { error: "Finalize a entrega em Entregas e confira o acerto no caixa.", statusCode: 409 }
       if (!paid) return { error: "Registre o pagamento antes de finalizar.", statusCode: 409 }
+      const issue = early ? await markReady(tx, audit, order, false) : null
+      if (issue) return { error: issue, statusCode: 409 }
+      from = "ready"
       status = "completed"
     }
-    if (status !== order.status) {
+    if (status !== from) {
       if (status === "ready") await consume(tx,audit,id)
       await tx.order.update({ where: { id }, data: {
-        status, events: { create: { ...audit, fromStatus: order.status, toStatus: status } },
+        status, events: { create: { ...audit, fromStatus: from, toStatus: status } },
       } })
     }
     if (order.chatMessageId && status !== order.status && status !== "new")
@@ -554,8 +569,9 @@ export function changeOrder(id: string, change: Change, audit: Audit, revision: 
     if (status === "completed" && status !== order.status) await syncOrder(tx, id, { actor: audit.actor ?? "", deviceId: audit.deviceId })
     const current = present(await tx.order.findUniqueOrThrow({ where: { id }, include }), paid)
     if (status === "ready" && status !== order.status) {
-      await packingTicket(tx, current)
-      await tellMarketplace(tx, id, "ready")
+      // On paper it came out with the kitchen slips, unless the order is from before the change.
+      if (!paper || !await tx.printJob.count({ where: { orderId: id, kind: "packing" } })) await packingTicket(tx, current)
+      if (!paper) await tellMarketplace(tx, id, "ready")
     }
     return { order: current }
   })

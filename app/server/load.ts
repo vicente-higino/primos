@@ -2,6 +2,7 @@ import type { Prisma } from "../generated/prisma/client.ts"
 import { loadFilter, ticketMinutes, type KitchenLoad } from "../src/times.ts"
 import type { Station } from "../src/domain.ts"
 import { db } from "./db.ts"
+import { paperKitchen } from "./stations.ts"
 import { stationTimes } from "./times.ts"
 
 const refreshMs = 5 * 60_000
@@ -41,7 +42,8 @@ async function measure() {
  */
 export async function kitchenLoad(tx: Prisma.TransactionClient = db): Promise<KitchenLoad> {
   const work = await workMinutes()
-  if (!work.size) return {}
+  // On paper nobody says what is finished, so open orders say nothing about the queue.
+  if (!work.size || await paperKitchen(tx)) return {}
   const open = await tx.stationTask.groupBy({
     by: ["station", "status"], _count: { _all: true },
     where: { active: true, status: { in: ["pending", "preparing"] }, station: { in: [...work.keys()] },
