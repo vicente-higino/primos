@@ -368,6 +368,12 @@ export const officeGuides = [
     "Toque em **Salvar**.",
     "Volte para **Integrações** e confira a situação do serviço na lista.",
   ], wrong: "Trate a chave como uma senha: não envie por mensagem. Se ela vazar, troque no serviço e aqui." },
+  { id: "restaurant-point", title: "Marcar o restaurante para as entregas", at: ["manager/Integrações", "manager/integrations/restaurant"], any: ["settings.manage"], words: "mapa rota saída retorno coordenadas entregador", steps: [
+    "Abra **Gestão → Integrações → Localização do restaurante**.",
+    "Toque na entrada do restaurante no mapa ou cole a latitude e a longitude separadas por vírgula.",
+    "Confira o ponto e toque em **Salvar**. Ele vale para a saída e a volta de todos os entregadores.",
+    "Para remover o ponto, apague as coordenadas e toque em **Salvar**.",
+  ] },
   { id: "cloudflare-token", title: "Informar ou trocar o token da Cloudflare", at: ["manager/Integrações"], any: ["settings.manage"], words: "permissão domínio endereço https entregador gerência loja chave api", steps: [
     "Em **Gestão → Integrações**, toque em **Cloudflare** e veja as **Permissões do token**.",
     "Toque em **Abrir tokens na Cloudflare** e crie um token só para o seu domínio, com as permissões do que você usa.",

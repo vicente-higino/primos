@@ -3,7 +3,8 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import AiDashboard from "./AiDashboard"
 import { request } from "./api"
-import { cloudflareUses, serviceState, settingAreas, settingField, settingGroups, type ServiceId, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
+import { LocalMap } from "./LocalMap"
+import { restaurantPoint, cloudflareUses, serviceState, settingAreas, settingField, settingGroups, type ServiceId, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
 import { card, Entry } from "./ManagementHome"
 import { Notice } from "./Shell"
 import type { CopyStatus, NetworkStatus, TunnelStatus } from "./network"
@@ -65,11 +66,19 @@ function Group({ group, view, online, seeking, update, open }: {
     })
   }
 
+  const point = restaurantPoint(draft.RESTAURANT_POINT ?? view.fields.RESTAURANT_POINT?.value)
   const copying = group.id === "store" && (draft.STORE_COPY ?? view.fields.STORE_COPY?.value) === "on"
   // Only the installed version has the token. The store also works without an address, and then needs none.
   const needsToken = view.fields.CLOUDFLARE_TOKEN && view.fields.CLOUDFLARE_TOKEN.state !== "saved" && (["network", "couriers", "managers"].includes(group.id) || (group.id === "store" && !!(draft.STORE_DOMAIN ?? view.fields.STORE_DOMAIN?.value)))
   return <section aria-label={group.title} className={managementPanel}>
     <form className={stack} onSubmit={submit} noValidate>
+      {group.id === "restaurant" && <LocalMap areas={[]} points={point ? [point] : []} controls={!locked} mark={({ lat, lng }) => {
+        if (locked) return
+        // The map's center comes with every decimal. Six are about 10 cm.
+        setDraft({ RESTAURANT_POINT: [lat, lng].map(n => Number(n.toFixed(6))).join(", ") })
+        setErrors({})
+        setResult(undefined)
+      }} />}
       {group.fields.map(name => {
         const field = settingField(name), state = saved(name)
         if (name === "NETWORK_ADAPTER") {

@@ -3,7 +3,7 @@ import type { MarketSummary } from "./marketplace"
 import type { OnlineSummary } from "./store/admin"
 import type { KitchenLoad, TimesFilter, TimesReport } from "./times"
 import type { AddressMatch, AddressRequest } from "./addresses"
-import type { DeliveryPlan } from "./areas"
+import type { DeliveryPlan, Point } from "./areas"
 import type { Terminal } from "./terminals"
 import type { ConflictCode, Courier, CourierStep, DeliveryCommand, DispatchState } from "./delivery"
 import type { ManagerData, ManagementCommand } from "./manager"
@@ -193,6 +193,7 @@ export type QueueSnapshot = {
   onlineOrders?: OnlineSummary
   /** This phone's registration; courier screen only. */
   device?: string
+  restaurant?: Point
   /** When this browser received it. */
   seenAt?: number
 }
@@ -262,14 +263,14 @@ export function watchOrders(
         pending = frames.pop() ?? ""
         if (frames.some(frame => frame.startsWith(": heartbeat"))) confirmHeartbeat()
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number; offers?: boolean } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; onlineOrders?: OnlineSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; left?: LeftCash | null; staff: Employee | null; device?: string; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations: Station[]; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number; offers?: boolean } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; onlineOrders?: OnlineSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; left?: LeftCash | null; staff: Employee | null; device?: string; restaurant?: Point; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations: Station[]; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version || queue.stockVersion !== menu.stockVersion) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
           if (queue.terminal === "Kiosk") onSnapshot({ orders: [], station: null, menu, staff: null, cash: null, couriers: [], terminal: "Kiosk", notices: [], lowStock: 0, programs: { offers: !!queue.offers, loyalty: false } })
           else onSnapshot({ stations: queue.stations, orders: queue.orders, station: queue.station, otherStations: queue.otherStations, menu, staff: queue.staff, cash: queue.cash, left: queue.left, couriers: queue.couriers,
-            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, payments: queue.payments, programs: queue.programs, marketplace: queue.marketplace, onlineOrders: queue.onlineOrders, device: queue.device })
+            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, payments: queue.payments, programs: queue.programs, marketplace: queue.marketplace, onlineOrders: queue.onlineOrders, device: queue.device, restaurant: queue.restaurant })
         }
       }
     } catch (error) {

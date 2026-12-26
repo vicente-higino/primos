@@ -17,6 +17,11 @@ type Field = {
 }
 
 export const settingFields = {
+  RESTAURANT_POINT: {
+    label: "Latitude e longitude do restaurante",
+    pattern: /^-?(?:[0-8]?\d(?:\.\d{1,20})?|90(?:\.0{1,20})?), *-?(?:(?:\d{1,2}|1[0-7]\d)(?:\.\d{1,20})?|180(?:\.0{1,20})?)$/,
+    invalid: "Confira a latitude (−90 a 90) e a longitude (−180 a 180). Use ponto decimal e separe os valores por vírgula.",
+  },
   GOOGLE_MAPS_API_KEY: { label: "Chave da API", secret: true, pattern: /^[\w-]{20,200}$/, invalid: "Confira a chave: só letras, números, _ e -." },
   GOOGLE_GEOCODER_DAILY_LIMIT: { label: "Limite de consultas por dia", pattern: /^[1-9]\d{0,4}$/, invalid: "Use um número de 1 a 99999.", initial: "300", inputMode: "numeric" },
   NETWORK_DOMAIN: { label: "Endereço das telas", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como caixa.seudominio.com.br, sem https://.", inputMode: "url" },
@@ -56,6 +61,13 @@ export const settingFields = {
   WA_RELAY_TOKEN: { label: "Token do relay", secret: true, pattern: /^[\da-f]{64}$/, invalid: "Use 64 caracteres hexadecimais minúsculos." },
 } as const satisfies Record<string, Field>
 
+/** One setting keeps both coordinates together when a manager moves or clears the pin. */
+export function restaurantPoint(value?: string) {
+  if (!value || !settingFields.RESTAURANT_POINT.pattern.test(value)) return
+  const [lat, lng] = value.split(",").map(Number)
+  return { lat, lng }
+}
+
 export type SettingName = keyof typeof settingFields
 /** These point the owner's domain, or the account that charges and refunds, at one computer, so a restore never takes them from a copy. */
 export const connectionSettings: readonly SettingName[] = ["NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE", "STORE_LISTENER", "STORE_DOMAIN", "STORE_COPY",
@@ -84,6 +96,7 @@ export const settingAreas = [
     { id: "store-map", title: "Mapa da loja (Google)", fields: ["STORE_MAPS_KEY", "STORE_MAPS_DAILY_LIMIT"], needs: ["STORE_MAPS_KEY"] },
   ] },
   { name: "Entregas", services: [
+    { id: "restaurant", title: "Localização do restaurante", fields: ["RESTAURANT_POINT"], needs: ["RESTAURANT_POINT"] },
     { id: "google", title: "Google Maps (demonstração)", fields: ["GOOGLE_MAPS_API_KEY", "GOOGLE_GEOCODER_DAILY_LIMIT"], needs: ["GOOGLE_MAPS_API_KEY"] },
   ] },
   // Simulated assistance and the receive-only trial work only on demo databases.

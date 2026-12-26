@@ -40,7 +40,7 @@ test("integration settings are encrypted, audited, local and never returned", { 
     assert.deepEqual(await settingValues(), { GOOGLE_MAPS_API_KEY: key, GOOGLE_GEOCODER_DAILY_LIMIT: "50" })
     assert.ok(!JSON.stringify(await db.setting.findMany()).includes(key), "encrypted at rest")
 
-    for (const values of [{}, { GOOGLE_GEOCODER_DAILY_LIMIT: "0" }, { GOOGLE_MAPS_API_KEY: "" }, { DATABASE_URL: "x" }, { WA_RELAY_URL: "http://relay.test" }, { PRIMOS_AI_MODE: "live" }, { PRIMOS_AI_BUDGET_USD: "0,00" }])
+    for (const values of [{}, { RESTAURANT_POINT: "-91, 0" }, { RESTAURANT_POINT: "0, 180.1" }, { RESTAURANT_POINT: "1," }, { GOOGLE_GEOCODER_DAILY_LIMIT: "0" }, { GOOGLE_MAPS_API_KEY: "" }, { DATABASE_URL: "x" }, { WA_RELAY_URL: "http://relay.test" }, { PRIMOS_AI_MODE: "live" }, { PRIMOS_AI_BUDGET_USD: "0,00" }])
       assert.equal((await send("settings", staff, { values })).status, 400, JSON.stringify(values))
     assert.equal((await send("settings", staff, { values: { GOOGLE_MAPS_API_KEY: null } }, "192.168.1.20")).status, 403)
     assert.equal((await send("settings", staff, { values: { STORE_MAPS_KEY: key } })).status, 400, "the private key never becomes the public one")
