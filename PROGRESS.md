@@ -2,6 +2,12 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## Archived products, unreleased
+
+Built 2026-12-26 (owner request). Cardápio → Produtos hides archived products. **No cardápio** and **Arquivados** appear once one is archived, with counts that follow the search. New products from a spreadsheet still arrive archived, so they are under **Arquivados**. **Selecionar → Alterar** still cannot archive.
+
+All 40 selected suites passed with fictional data, with desktop mouse and emulated phone touch. One phone group hit an occupied port and passed on retry.
+
 ## Packaging, unreleased
 
 Built 2026-12-26 (owner request). Pizza boxes and other packaging have their own list on each product, **Embalagem para levar e entrega** in Cardápio. No migration.
