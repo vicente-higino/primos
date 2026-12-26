@@ -85,11 +85,11 @@ export const officeGuides = [
     "Abra o extrato do banco e veja quanto a operadora depositou.",
     "Em **Repasses**, marque os recebimentos daquele depósito.",
     "Toque em **Confirmar repasse**.",
-    "Informe o valor que entrou e a data. Se houver diferença, explique.",
+    "Informe o valor que entrou e toque no dia. Se houver diferença, toque no motivo ou escreva outro.",
   ], wrong: "Confirmou errado? Em **Recebidos**, abra o repasse e toque em **Desfazer conciliação**." },
   { id: "credit-account", title: "Abrir fiado para um cliente", at: ["finance/credit", "manager/Fiado"], any: ["credit.manage"], words: "limite dívida bloquear prazo", steps: [
     "Em **Fiado**, toque em **Abrir conta** e busque o cliente.",
-    "Defina o **Limite (R$)** e o **Prazo para pagar (dias)**.",
+    "Toque no **Limite (R$)** e no **Prazo para pagar (dias)**, ou digite outros.",
     "Toque em **Abrir conta** para confirmar.",
     "Para mudar depois, abra a conta e use **Alterar limite e prazo**. Para parar de vender, use **Bloquear fiado**.",
   ], wrong: "O cliente precisa ter cadastro, e a forma Fiado precisa estar ativa em **Formas de pagamento**." },
@@ -248,7 +248,7 @@ export const officeGuides = [
     "Abra o cadastro do cliente e a parte **Fidelidade**.",
     "Toque em **Ajustar saldo**.",
     "Escolha **Somar** ou **Retirar** e a quantidade.",
-    "Informe o motivo e confirme. O ajuste fica no histórico.",
+    "Toque em um motivo, ou escreva outro, e confirme. O ajuste fica no histórico.",
   ] },
   { id: "reward", title: "Criar uma recompensa", at: ["customers/rewards"], any: ["loyalty.manage"], words: "prêmio brinde troca pontos", steps: [
     "Em **Recompensas**, toque em **Nova recompensa** e escolha o tipo.",
