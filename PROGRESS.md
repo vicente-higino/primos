@@ -2,7 +2,7 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
-## Kitchen without screens, unreleased
+## Kitchen without screens, in 0.9.20
 
 Built 2026-12-26 (owner request): the first trial has no KDS and works from printed slips. **Gestão → Estações → Só comandas** replaces the taps of each station with one **Pronto** per order, and finishing an order or sending the courier works without it. Off by default. One column (`202612260020_paper_kitchen`).
 
@@ -13,7 +13,7 @@ Built 2026-12-26 (owner request): the first trial has no KDS and works from prin
 
 Next, before the trial: assign a real printer to every station, switch to **Só comandas** and follow the list in ON-SITE-CHECKS.md.
 
-## Orders opened from Pedidos online, unreleased
+## Orders opened from Pedidos online, in 0.9.20
 
 Built 2026-12-26 (owner request). **Abrir pedido** opens the order over Pedidos online instead of only switching to Pedidos. **Aceitos** keeps only orders in progress, and refused requests leave after the service day. **Histórico** shows the last 30 days, with every detail behind a tap. No migration.
 
