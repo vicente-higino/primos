@@ -141,7 +141,6 @@ Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows th
 - **fora do prazo** at the top lists only the late orders. Orders turn amber from 5 minutes.
 - **Troco levado** is typed once, on the order, and **Registrar saída de todos** uses it. That button covers only the orders the search and filters show.
 - Each courier's button shows what they already have, such as "1 em rota".
-- Open for the owner: taking a courier off an order without choosing another, and assigning with one tap.
 
 Checked with fictional data: the affected suites (`npm test -- changed --low`), and the list with a mouse and emulated touch at desktop and phone sizes. `changed` now also picks `script:editing`, which edits a delivery. `live desktop 3` failed once because port 5313 was still taken, and passed alone. **Not checked:** a real phone, tablet or cashier screen.
 
@@ -510,7 +509,7 @@ The simulation also found that many simultaneous carts could block the database 
 - Every station's median work time was 0 min on the restaurant database (2026-12-19), because staff tap **Iniciar preparo** and **Pronto** together. Load-aware deadlines stay off until that changes. Checked again on 2026-12-22 (read only, 28 days): 2 of 119 finished tickets can be measured, and the load is off at every station. The owner chose a one-week trial first (see Decisions in force).
 - Pizza's short drink line ("Com …") needs a pizza with a Sabores (halves) group and exactly one whole-unit item at the other station. Two different drinks, or a pizza inside a combo, keep the full ticket. Moving the drink products to a new station does not move the drink options inside pizzas; those are edited in the pizza.
 - Menu spreadsheets do not carry recipes, group names or the fee per extra unit. New products arrive archived with a one-item recipe.
-- A courier's step sent late keeps the time it reached the server, not the time at the door. Trip times in Tempos and the day of the courier's pay follow it.
+- A courier's step sent late keeps the time at the door, except in a month already closed in Financeiro. The completion of a prepaid order still has the time it reached the server.
 - A courier page reloaded without signal shows order numbers and amounts, but no name, phone or address. Reloading without signal needs HTTPS; over plain HTTP the page must stay open, though recorded steps are kept either way.
 
 ## Open work by area

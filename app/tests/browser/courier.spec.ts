@@ -62,7 +62,7 @@ test("courier screen records delivery and failure for the courier's own stops", 
   await expect(road.getByRole("button", { name: "Confirmar entrega" })).toBeDisabled()
   await cash.fill("50,00")
   await activate(road.getByRole("button", { name: "Confirmar entrega" }))
-  await expect.poll(() => sent.at(-1)).toEqual({ id, owner, orderId: "c32", version: 2, action: "deliver", tendered: "50,00" })
+  await expect.poll(() => sent.at(-1)).toEqual({ id, owner, age: expect.any(Number), orderId: "c32", version: 2, action: "deliver", tendered: "50,00" })
 
   const late = stops.filter({ hasText: "#34" })
   await expect(late).toContainText("6 min de atraso")
@@ -78,7 +78,7 @@ test("courier screen records delivery and failure for the courier's own stops", 
   await activate(late.getByRole("button", { name: "Tentativa falhou" }))
   await late.getByLabel("Motivo da falha", { exact: true }).fill("Ninguém atendeu")
   await activate(late.getByRole("button", { name: "Confirmar falha" }))
-  await expect.poll(() => sent.at(-1)).toEqual({ id, owner, orderId: "c34", version: 2, action: "fail", reason: "Ninguém atendeu" })
+  await expect.poll(() => sent.at(-1)).toEqual({ id, owner, age: expect.any(Number), orderId: "c34", version: 2, action: "fail", reason: "Ninguém atendeu" })
 
   const failed = stops.filter({ hasText: "#33" })
   await expect(failed).toContainText("Tentativa falhou")
@@ -87,7 +87,7 @@ test("courier screen records delivery and failure for the courier's own stops", 
   await activate(failed.getByRole("button", { name: "Registrar retorno" }))
   await failed.getByLabel("Motivo do retorno", { exact: true }).fill("Cliente ausente")
   await activate(failed.getByRole("button", { name: "Confirmar retorno" }))
-  await expect.poll(() => sent.at(-1)).toEqual({ id, owner, orderId: "c33", version: 2, action: "return", reason: "Cliente ausente" })
+  await expect.poll(() => sent.at(-1)).toEqual({ id, owner, age: expect.any(Number), orderId: "c33", version: 2, action: "return", reason: "Cliente ausente" })
 
   const waiting = stops.filter({ hasText: "#31" })
   await expect(waiting).toContainText("Aguardando saída")

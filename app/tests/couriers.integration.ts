@@ -134,6 +134,38 @@ test("batch assignment and departure change every order or none", { skip: !isola
   } finally { await db.$disconnect() }
 })
 
+test("a courier is taken off before the order leaves, which goes back to where it was", { skip: !isolated }, async () => {
+  try {
+    await setup()
+    const { dispatchMany } = await import("../server/delivery.ts")
+    await manageCourier({ action: "add", name: "Elis Fictícia" }, audit)
+    const elis = await db.courier.findUniqueOrThrow({ where: { name: "Elis Fictícia" } })
+    const { id } = await packedDelivery()
+    const now = () => db.delivery.findUniqueOrThrow({ where: { orderId: id }, include: { events: { orderBy: { id: "asc" } } } })
+    const off = async (version?: number) => dispatchMany({ step: "unassign", orders: [{ orderId: id, version: version ?? (await now()).version }] }, audit)
+    await assert.rejects(off(), /etapa/, "nobody to take off")
+    await step(id, "assign", { courierId: elis.id })
+    await assert.rejects(off((await now()).version - 1), /alterada/)
+    await off()
+    const free = await now()
+    assert.deepEqual([free.state, free.courierId, free.events.at(-1)!.reason], ["waiting", null, "Entregador retirado"])
+    // Nothing holds the courier any more.
+    await manageCourier({ action: "availability", courierId: elis.id, active: false }, audit)
+    await manageCourier({ action: "availability", courierId: elis.id, active: true }, audit)
+
+    await step(id, "assign", { courierId: elis.id })
+    await step(id, "depart")
+    await assert.rejects(off(), /etapa/, "already on the road")
+    await step(id, "fail", { reason: "Cliente ausente" })
+    await step(id, "return", { reason: "Devolvido à loja" })
+    await step(id, "assign", { courierId: elis.id })
+    await off()
+    const back = await now()
+    assert.deepEqual([back.state, back.courierId], ["returned", elis.id], "still a returned order")
+    await step(id, "assign", { courierId: elis.id })
+  } finally { await db.$disconnect() }
+})
+
 test("courier pay is copied at delivery and the change float is kept for cash orders only", { skip: !isolated }, async () => {
   try {
     await setup()

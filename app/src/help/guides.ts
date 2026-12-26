@@ -167,11 +167,11 @@ const list = [
 
   // Entregas
   { id: "dispatch", title: "Mandar um pedido com o entregador", at: ["delivery"], any: ["delivery.dispatch"], words: "saída despachar atribuir motoboy entregador", steps: [
-    "Em **Sem entregador**, toque no entregador e em **Atribuir**. Para vários pedidos, marque a caixa de cada um.",
+    "Em **Sem entregador**, toque no entregador. Para vários pedidos, marque a caixa de cada um.",
     "Se o pedido ainda está em **Na cozinha**, toque em **Escolher entregador** ou espere ficar pronto.",
     "Em **Prontos para sair**, confira o **Troco levado (R$)** dos pedidos em dinheiro.",
     "Toque em **Registrar saída**. Com dois ou mais do mesmo entregador, use **Registrar saída de todos**.",
-  ], wrong: "Para trocar o entregador antes da saída, toque em **Mais** e em **Reatribuir**. Em **Aguardam pagamento**, receba o pedido no caixa antes da saída." },
+  ], wrong: "Tocou no entregador errado? Toque em **Desfazer**, no alto da lista. Mais tarde, use **Mais** e depois **Reatribuir** ou **Tirar entregador**. Em **Aguardam pagamento**, receba o pedido no caixa antes da saída." },
   { id: "delivery-late", title: "Ver as entregas atrasadas", at: ["delivery"], any: ["delivery.dispatch"], words: "atraso prazo tempo telefone cliente ligar", steps: [
     "Cada pedido mostra quanto falta para o prazo. Faltando 5 minutos ou menos fica amarelo, e atrasado fica vermelho.",
     "Toque em **fora do prazo**, no alto da tela, para ver só os atrasados.",

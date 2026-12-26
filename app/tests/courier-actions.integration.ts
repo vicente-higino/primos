@@ -159,6 +159,32 @@ test("a courier's step is applied once, whatever the network does", { skip: !iso
       const gone = await send(ana, { id: randomUUID(), action: "deliver", orderId: "inexistente", version: 0 })
       assert.equal(gone.body.code, "reassigned")
     })
+    await t.test("a late step keeps the time at the door, never before the departure nor in a closed month", async () => {
+      const minute = 60_000, day = 24 * 60 * minute
+      /** Leaves `left` ago, and is delivered by a phone that says it happened `age` ago. Answers how long ago it counts. */
+      async function late(left: number, age: unknown) {
+        const order = await onTheRoad()
+        await db.deliveryEvent.updateMany({ where: { orderId: order.id }, data: { createdAt: new Date(Date.now() - left) } })
+        const body = { id: randomUUID(), action: "deliver", orderId: order.id, version: await version(order.id), tendered: "100", age }
+        assert.equal((await send(ana, body)).status, 200)
+        const read = async () => (await db.deliveryEvent.findFirstOrThrow({ where: { orderId: order.id, state: "delivered" } })).createdAt.getTime()
+        const at = await read()
+        // Sent again later, with another age: the same step, and the first time stays.
+        assert.equal((await send(ana, { ...body, age: 1 })).status, 200)
+        assert.equal(await read(), at)
+        return Date.now() - at
+      }
+      const near = (value: number, expected: number) => assert.ok(Math.abs(value - expected) < 20_000, value + " is not about " + expected)
+      near(await late(60 * minute, 25 * minute), 25 * minute)
+      near(await late(60 * minute, 0), 0)
+      near(await late(60 * minute, undefined), 0)
+      near(await late(60 * minute, 5 * 60 * minute), 60 * minute)
+      for (const odd of [-5, "ontem", null]) near(await late(60 * minute, odd), 0)
+      near(await late(50 * day, 45 * day), 45 * day)
+      const month = new Date(new Date(Date.now() - 45 * day).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 7) + "-01")
+      await db.financeClosing.create({ data: { month, totals: {}, warnings: [], ...audit } })
+      near(await late(50 * day, 45 * day), 0)
+    })
     await t.test("an expired session changes nothing, and the same step passes after signing in", async () => {
       const order = await onTheRoad(), body = { id: randomUUID(), action: "deliver", orderId: order.id, version: await version(order.id), tendered: "100" }
       await db.staffSession.updateMany({ where: { login: "ana" }, data: { expiresAt: new Date(Date.now() - 1000) } })

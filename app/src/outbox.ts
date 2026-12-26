@@ -134,8 +134,8 @@ async function settle(id: string, update: Partial<StoredStep>) {
 }
 
 /** Only a complete answer for this very step counts. Anything else may be a proxy or a sign-in page of some Wi-Fi. */
-export async function deliverStep({ id, owner, action, orderId, version, reason, tendered }: CourierStep) {
-  const answer = await sendCourierStep({ id, owner, action, orderId, version, reason, tendered }, AbortSignal.timeout(15_000))
+export async function deliverStep({ id, owner, action, orderId, version, reason, tendered, createdAt = Date.now() }: CourierStep & { createdAt?: number }) {
+  const answer = await sendCourierStep({ id, owner, action, orderId, version, reason, tendered, age: Math.max(0, Date.now() - createdAt) }, AbortSignal.timeout(15_000))
   if (answer?.ok !== true || answer.id !== id) throw new Error("Resposta incompleta")
 }
 
