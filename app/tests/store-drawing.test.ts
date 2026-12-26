@@ -122,7 +122,7 @@ test("a long bun makes a hot dog, whatever the product is called", () => {
   assert.deepEqual([part("Salsicha", .5), part("Linguiça", .5), part("Salsicha")].map(p => shownLook(p, auto).short), [true, true, undefined])
 })
 test("the menu travels with each look once, and arrives the same", () => {
-  const cheese = { as: "sheet", color: "#ffc629", top: "cover" }, half = { as: "thick", color: "#c9583f", short: true }, one = (id: string) => ({ id, groups: [{ label: "Recheio", options: [{ label: "Meio", price: 0, parts: [], look: [half] }, { label: "Nada", price: 0, parts: [] }] }], extras: [{ label: "Queijo", price: 6, parts: [], look: [cheese] }], drawing: { figure: "stack", color: "#d98e3a", scale: 1, pieces: [{ as: "bread", color: "#d98e3a" }, { ...cheese, name: "Queijo" }, cheese] } })
+  const cheese = { as: "sheet", color: "#ffc629", top: "cover" }, half = { as: "thick", color: "#c9583f", short: true }, one = (id: string) => ({ id, groups: [{ label: "Recheio", options: [{ label: "Meio", price: 0, parts: [], look: [{ ...half, name: "Salsicha" }] }, { label: "Nada", price: 0, parts: [] }] }], extras: [{ label: "Queijo", price: 6, parts: [], look: [cheese] }], drawing: { figure: "stack", color: "#d98e3a", scale: 1, pieces: [{ as: "bread", color: "#d98e3a" }, { ...cheese, name: "Queijo" }, cheese] } })
   const view = { name: "x", items: [one("a"), one("b"), { id: "c", groups: [], extras: [] }] } as unknown as StoreView, sent = JSON.parse(JSON.stringify(fold(view)))
   assert.equal(sent.looks.length, 3); assert.deepEqual(unfold(sent), view); assert.equal(unfold(view), view, "one from before arrives whole")
 })

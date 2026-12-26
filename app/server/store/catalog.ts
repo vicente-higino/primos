@@ -24,7 +24,7 @@ import { draftOf, offered, pausedNow, publishedConfig, readState, todayOf, type 
 const cleanOption = ({ id, label, price, stockOut, parts }: Option, drawings?: StoreConfig["drawings"], pizza = false): DrawnOption => ({ id, label, price, ...(stockOut ? { stockOut } : {}),
   // Only what may be left out has a name here. Amounts, stations and ingredient ids stay inside.
   parts: parts.filter(p => p.removable).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "", removable: true })),
-  ...(drawings?.on && parts.length ? { look: parts.map(p => (pizza ? toppedLook : shownLook)(p, drawings)).filter(l => l.as !== "none").slice(0, pizza ? 16 : 8) } : {}) })
+  ...(drawings?.on && parts.length ? { look: parts.map(p => ({ ...(pizza ? toppedLook : shownLook)(p, drawings), ...(p.removable ? { name: p.name } : {}) })).filter(l => l.as !== "none").slice(0, pizza ? 16 : 8) } : {}) })
 
 export const drawable = (item: MenuItem): Drawable => ({ id: item.id, name: item.name, category: item.category, removable: item.removable, halves: item.groups.some(g => g.halves),
   parts: item.parts.map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })),

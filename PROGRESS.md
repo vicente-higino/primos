@@ -76,6 +76,12 @@ The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Ingredients left out of a pizza leave its drawing, unreleased
+
+Fixed 2026-12-26 (reported by the owner on 0.9.17). In the online store, **Vem com** on a pizza changed the order but not the drawing. The same held for ingredients of a choice or an add-on in other products. Without its cheese a pizza shows the sauce. The order, price, slips and stock were already right.
+
+Checked with fictional data, with mouse and emulated touch. **Not checked:** the restaurant's own menu and real phones.
+
 ## Style "Forno" for the store's drawings, in 0.9.17
 
 Built 2026-12-26 (owner decision: direction A of the proposal by Codex, over the drawings that already worked). Every drawing has volume and baked colours, with shades worked out in `app/src/store/art.tsx` from each ingredient's own colour. The patterns, half and half, add-ons, sizes and the choices in **Desenhos** are the same. New figure: **Bolo**. No migration.

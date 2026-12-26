@@ -293,6 +293,18 @@ test("draws the flavours of a pizza, and what is added to one half or the whole"
   await page.screenshot({ path: info.outputPath("pizza.png") })
 })
 
+test("takes off a pizza what the customer leaves out", async ({ page }, info) => {
+  const tap = press(page), bits = page.locator(".shown svg.drawing g[transform^='translate']"), without = (name: string) => page.getByRole("checkbox", { name: "Sem " + name, exact: true })
+  await page.goto("/p/" + session.pizza.id); await tap(page.getByRole("radio", { name: "Meio a meio" }))
+  const sorts = page.getByRole("radiogroup", { name: /^Sabor da/ }); await tap(sorts.first().getByRole("radio", { name: /^Calabresa/ }).first()); await tap(sorts.last().getByRole("radio", { name: /^Marguerita/ }))
+  const full = await bits.count(), cheese = page.locator(".shown svg.drawing"), was = await cheese.innerHTML()
+  await tap(without("cebola")); await expect(without("cebola")).toBeChecked(); await expect.poll(() => bits.count()).toBeLessThan(full); const noOnion = await bits.count()
+  await tap(without("tomate")); await expect.poll(() => bits.count()).toBeLessThan(noOnion); await page.screenshot({ path: info.outputPath("without.png") })
+  await tap(without("cebola")); await tap(without("tomate")); await expect(bits).toHaveCount(full); expect(await cheese.innerHTML()).toBe(was)
+  await tap(without("mussarela")); await expect.poll(() => cheese.innerHTML()).not.toBe(was); await expect(bits).toHaveCount(full); await page.screenshot({ path: info.outputPath("no-cheese.png") })
+  await tap(page.getByRole("radio", { name: /^Sem refrigerante/ })); await tap(page.getByRole("button", { name: /Adicionar ao carrinho/ })); await expect(page).not.toHaveURL(/\/p\//); await page.goto("/carrinho"); await expect(page.getByText(/Sem mussarela/i).first()).toBeVisible()
+})
+
 test("shows the photo first, and the drawing once something changes", async ({ page }) => {
   const tap = press(page), id = "00000000-0000-4000-8000-000000000001"
   await page.addInitScript(() => { delete (Navigator.prototype as { serviceWorker?: unknown }).serviceWorker })
