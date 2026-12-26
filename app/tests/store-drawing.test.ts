@@ -3,7 +3,7 @@ import { fold, unfold } from "../src/store/fold.ts"
 import { sausages } from "../src/store/sausages.ts"
 import type { StoreView } from "../src/store/model.ts"
 import test from "node:test"
-import { drawingOf, isLayer, layersOf, lookOf, piecesOf, shownLook, suggestedFigure, suggestedLook, withAdded, type Drawable, type DrawingConfig } from "../src/store/drawing.ts"
+import { drawingOf, isLayer, layersOf, lookOf, piecesOf, shownLook, suggestedFigure, suggestedLook, withAdded, withChosen, type Drawable, type DrawingConfig } from "../src/store/drawing.ts"
 
 const auto: DrawingConfig = { on: true, looks: {} }
 const part = (name: string, amount = 1, ingredientId?: number, unit: "un" | "porção" = "un") => ({ name, amount, unit, ingredientId })
@@ -47,6 +47,14 @@ test("every list of layers starts as it is drawn, and saving it as it is changes
 test("the sausage of a hot dog stays under what lies along it", () => {
   const dog = item({ parts: [part("Pão de cachorro-quente", 1, 9), part("Batata palha", 1, 6, "porção"), part("Salsicha", 1, 7), part("Ketchup", 1, 5, "porção")] })
   assert.deepEqual(layersOf(dog, auto, "hotdog").map(r => r.id), [7, 5, 6]); assert.deepEqual(shapes(drawingOf(dog, auto, undefined, 0, [6, 5, 7])), ["long", "links", "crumbs", "drop"])
+})
+test("each chosen patty goes under its own repeat of the recipe", () => {
+  const colors = { p: "#5b3220", q: "#7a4a30", c: "#ffc629", h: "#ee9aa2", b: "#a3312a", e: "#ffffff", l: "#7da843" }, shapes = { p: "thick", q: "thick", c: "sheet", h: "sheet", b: "strips", e: "egg", l: "sheet" } as const
+  const make = (s: string) => [...s].map(x => ({ as: shapes[x as "p"], color: colors[x as "p"] })), name = (p: { color: string }) => Object.entries(colors).find(([, c]) => c === p.color)![0], read = (own: string, ...groups: string[]) => withChosen(make(own), groups.map(g => make(g).map(p => [p]))).map(name).join("")
+  assert.equal(read("chbchbel", "pp"), "pchbpchbel"); assert.equal(read("ccl", "pp"), "pcpcl"); assert.equal(read("ccl", "pq"), "pcqcl", "two kinds of meat")
+  assert.equal(read("ccl", "ppp"), "pcpcpl"); assert.equal(read("ccl", "p"), "pccl"); assert.equal(read("cl", "pp"), "ppcl", "nothing repeats"); assert.equal(read("lcc", "pp"), "plcpc"); assert.equal(read("", "pp"), "pp"); assert.equal(read("ccl"), "ccl")
+  assert.equal(withAdded(withChosen(make("ccl"), [make("pp").map(p => [p])]), make("pc")).map(name).join(""), "pcpcpcl", "and add-ons go on from there")
+  assert.deepEqual(withChosen([{ as: "bread", color: "#d98e3a" }, ...make("c"), { as: "drop", color: "#c8281e" }], [[make("p")]]).map(p => p.as), ["bread", "thick", "sheet", "drop"])
 })
 test("what the customer adds follows the pattern of the sandwich", () => {
   const looks = { p: "thick", c: "sheet", b: "strips", e: "egg", l: "sheet" } as const, colors = { p: "#5b3220", c: "#ffc629", b: "#a3312a", e: "#ffffff", l: "#7da843" }

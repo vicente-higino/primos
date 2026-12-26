@@ -74,6 +74,12 @@ The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Chosen patties in the sandwich's pattern, unreleased
+
+Built 2026-12-26 (owner request). Patties chosen in a group were drawn together at the bottom. Now each goes under its own repeat of the recipe: patty, cheese, ham, bacon, then again. With nothing repeated in the recipe they stay together at the bottom.
+
+Checked with fictional data. **Not checked:** the restaurant's own menu and real phones or tablets.
+
 ## Tap buttons instead of typing, in 0.9.15
 
 Built 2026-12-25 (owner request). Common answers are buttons, and typing another stays possible. No migration.
