@@ -84,7 +84,7 @@ test("offers the installation when the browser allows it, and opens without sign
   await page.evaluate(() => { const offer = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt: async () => { document.body.dataset.asked = "1" } }); dispatchEvent(offer) })
   await tap(page.getByRole("button", { name: "Instalar neste aparelho" })); await expect(page.locator("body")).toHaveAttribute("data-asked", "1"); await expect(page.getByRole("button", { name: "Instalar neste aparelho" })).toHaveCount(0)
   await page.evaluate(() => navigator.serviceWorker.ready)
-  const manifest = await (await page.request.get("/manifest.webmanifest")).json(); for (const icon of manifest.icons) expect((await page.request.get(icon.src)).ok(), icon.src).toBe(true); expect(manifest.icons.some((i: { purpose?: string }) => i.purpose === "maskable")).toBe(true); expect((await page.request.get("/loja/badge-96.png")).ok()).toBe(true)
+  const manifest = await (await page.request.get("/manifest.webmanifest")).json(); for (const icon of manifest.icons) expect((await page.request.get(icon.src)).ok(), icon.src).toBe(true); expect(manifest.icons.some((i: { purpose?: string }) => i.purpose === "maskable")).toBe(true); for (const name of ["badge-96", "apple-touch-icon"]) expect((await page.request.get(`/loja/${name}.png`)).ok(), name).toBe(true)
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", manifest.theme_color)
   // Never opened the menu's page while connected: the worker kept it by itself.
   await context.setOffline(true); await page.goto("/"); await expect(page.getByText(/^Sem conexão com o restaurante\.$/)).toBeVisible(); await expect(page.getByRole("heading", { level: 1, name: "Primos Teste" })).toBeVisible()

@@ -22,7 +22,7 @@ The restaurant still runs the source copy over plain HTTP.
 
 ## Payment choice and empty pages in the online store, unreleased
 
-Built 2026-12-25 (owner request). The ways to pay are tap buttons side by side, under **Pagar agora** and **Pagar na entrega** or **na retirada** when both exist. The change for cash uses the same buttons. An empty cart, no orders and a product no longer sold show a centred message with **Ver o cardápio**. On wide screens the title and the bottom bar line up with the page.
+Built 2026-12-25 (owner request). The ways to pay are tap buttons side by side, under **Pagar agora** and **Pagar na entrega** or **na retirada** when both exist. The change for cash uses the same buttons. An empty cart, no orders and a product no longer sold show a centred message with **Ver o cardápio**. On wide screens the title and the bottom bar line up with the page. The store's icons are the favicon of primoslanches.com (owner request, 2026-12-25), with square versions for phones, and its P is the notice badge.
 
 ## Store status and today's hours in Pedidos online, in 0.9.14
 

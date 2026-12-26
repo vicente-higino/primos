@@ -55,5 +55,5 @@ export async function manifest() {
   return JSON.stringify({ name: view?.name ?? "Loja online", short_name: (view?.name ?? "Loja").slice(0, 14), lang: "pt-BR", id: "/", start_url: "/", scope: "/", display: "standalone", background_color: "#ffffff", theme_color: view?.color ?? "#bb351d",
     icons: [{ src: "/loja/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/loja/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       // Android fills its icon shape with this one, so it would win over the restaurant's own logo.
-      ...(logo ? [{ src: "/api/store/images/" + logo.id + "?w=640", sizes: "any" }] : [{ src: "/loja/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }])] })
+      ...(logo ? [{ src: "/api/store/images/" + logo.id + "?w=640", sizes: "any" }] : [{ src: "/loja/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }])] })
 }
