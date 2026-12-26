@@ -90,7 +90,7 @@ The Caixa must be open to record it. If the money does not come, tap **Não pago
 
 ### Pix confirmed by Mercado Pago
 
-Optional and off by default. The customer pays the Pix while ordering, Mercado Pago confirms it, and the restaurant receives the order already paid. An order it does not accept is refunded by itself. The owner confirmed real payments and refunds made by hand on 2026-12-25. The automatic refund was tested only against a stand-in of its API, so refuse a small real order and check that the money returns before relying on it.
+Optional and off by default. The customer pays the Pix while ordering, Mercado Pago confirms it, and the restaurant receives the order already paid. An order it does not accept is refunded by itself. The owner confirmed real payments and refunds, by hand and automatic, on 2026-12-25. With another account, make a small real payment and refund first.
 
 1. In Mercado Pago's developer panel, create an application for online payments with the Orders API and copy its production access token. The account needs a Pix key registered. The test token also starts with `APP_USR-`: copy the one shown under **Produção**.
 2. On the server computer, open **Gestão → Integrações → Mercado Pago**. Save the access token and an e-mail of the restaurant, then tap **Conferir conta**. Mercado Pago requires a payer's e-mail for each charge; it gets this one, never the customer's. If it refuses the account's own e-mail, use another one of the restaurant.
@@ -110,7 +110,7 @@ Only for the Pix: if Mercado Pago refuses or does not answer within about a minu
 
 ### Cartão agora
 
-Optional and off by default. The customer pays by credit or debit card on Mercado Pago's own page while ordering. The restaurant receives the order already paid, and an order it does not accept is refunded by itself. Primos never sees the card. As with the Pix, real payments and refunds made by hand were confirmed, but the automatic refund was tested only against a stand-in, so try it first with a small real order.
+Optional and off by default. The customer pays by credit or debit card on Mercado Pago's own page while ordering. The restaurant receives the order already paid, and an order it does not accept is refunded by itself. Primos never sees the card. Real card payments were confirmed on 2026-12-25 too. With another account, make a small real purchase and refund first.
 
 1. Save the access token and the restaurant's e-mail as in steps 1 and 2 above. The switch there is only for the Pix.
 2. In Gestão → Pagamentos, create a method such as "Cartão online" in a card category, with its fee and account, for **Entrega** and **Levar**.
