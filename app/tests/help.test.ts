@@ -49,7 +49,7 @@ test("guides stay short", () => {
 })
 
 test("offers only what the person can do and open", () => {
-  assert.deepEqual(open(["courier"], ["delivery.own"]), ["courier-deliver", "courier-offline", "password"])
+  assert.deepEqual(open(["courier"], ["delivery.own"]), ["courier-deliver", "courier-route", "courier-offline", "password"])
   assert.deepEqual(open(["kitchen"], ["kitchen.view", "kitchen.advance"]), ["prepare", "password"])
   // A fixed kitchen screen has nobody signed in.
   assert.deepEqual(open(["kitchen"], ["kitchen.view", "kitchen.advance", "ingredients.availability", "stock.produce"], false), ["prepare", "out-of-ingredient", "batch"])

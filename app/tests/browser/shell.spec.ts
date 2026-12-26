@@ -314,7 +314,9 @@ test("live operations counts orders once and links to the relevant work", async 
   await page.route("**/api/manager/health", route => route.fulfill({ status: failed ? 503 : 200, json: health() }))
   const shortage = (id: number, risk: string | null, state = "estimated") => ({ id, name: "Ingrediente " + id, risk, state, available: 1, doubts: [],
     projection: state === "insufficient" ? null : { shortage: ["2026-12-22", "2026-12-23"] } })
-  await page.route("**/api/inventory/forecast", route => route.fulfill({ status: failed ? 503 : 200, json: { version: 1, coverage: 7, today: "2026-12-22", next: "2026-12-22",
+  const expiring = (days: number) => new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })
+  const expiries = [{ id: 1, name: "Queijo", on: expiring(-1) }, { id: 1, name: "Queijo", on: expiring(1) }, { id: 2, name: "Alface", on: expiring(1) }, { id: 3, name: "Bacon", on: expiring(30) }]
+  await page.route("**/api/inventory/forecast", route => route.fulfill({ status: failed ? 503 : 200, json: { version: 1, coverage: 7, today: "2026-12-22", next: "2026-12-22", expiries,
     gaps: { untracked: [], withoutRecipe: [] }, items: [shortage(1, "maybe"), shortage(2, "out"), shortage(3, "next"), shortage(4, "next"), shortage(5, "coverage"), shortage(6, null, "insufficient")] } }))
   await page.goto("/tests/browser/shell.html?manager=1&operations=1#/gestao")
   const day = page.getByRole("region", { name: "Resumo do dia" })
@@ -322,7 +324,7 @@ test("live operations counts orders once and links to the relevant work", async 
   await activate(day.getByRole("button", { name: "Ver o dia" }))
   const panel = page.getByRole("region", { name: "Operação agora" })
   for (const text of ["Cozinha · 3 na fila", "1 em preparo", "Em atraso · 1", "Prazo em até 5 min · 1",
-    "#100", "#101", "Sem entregador · 1", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Diagnóstico · 4 avisos"]) {
+    "#100", "#101", "Sem entregador · 1", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Validade · 2 ingredientes vencendo", "Queijo · venceu ontem, Alface · vence amanhã", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Diagnóstico · 4 avisos"]) {
     await expect(panel).toContainText(text)
   }
   await expect(panel).not.toContainText("#102")

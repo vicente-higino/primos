@@ -131,9 +131,9 @@ export function registerAccess(app: Api) {
       return c.json({ error: door === "manager" ? "Entre com uma conta liberada para uso fora do restaurante." : "Entre com sua conta de entregador." }, 428)
     const { method, path } = c.req
     if (terminal && !terminalAllows(terminal, method, path)) forbidden()
-    // KDS screens may also mark ingredients Esgotado; the route refuses edits without a staff login. A batch needs a cook's PIN.
-    if (station && !(method === "GET" && ["/api/events", "/api/queue", "/api/orders", "/api/ingredients", "/api/production"].includes(path))
-      && !(method === "POST" && ["/api/ingredients", "/api/production"].includes(path))
+    // KDS screens may also mark ingredients Esgotado; the route refuses edits without a staff login. A batch or a loss needs a cook's PIN.
+    if (station && !(method === "GET" && ["/api/events", "/api/queue", "/api/orders", "/api/ingredients", "/api/production", "/api/losses"].includes(path))
+      && !(method === "POST" && ["/api/ingredients", "/api/production", "/api/losses"].includes(path))
       && !(method === "PATCH" && /^\/api\/orders\/[^/]+\/stations\/[^/]+$/.test(path) && stations.some(own => path.endsWith("/" + own))))
       throw new InputError("Esta tela só pode atualizar as próprias estações.", 403)
     c.set("staff", staff)

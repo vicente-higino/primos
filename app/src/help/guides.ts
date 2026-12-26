@@ -114,7 +114,7 @@ const list = [
     "Toque em **Perdas**.",
     "Escolha o ingrediente.",
     "Digite a quantidade e toque no motivo.",
-    "Toque em **Registrar perda**.",
+    "Toque em **Registrar perda**. Na tela fixa da cozinha, digite antes o seu usuário e PIN.",
   ], wrong: "Para corrigir uma perda errada, peça a quem cuida do estoque." },
   { id: "batch", title: "Registrar massa, molho ou outro preparo", at: ["kitchen", "stock/Produção"], any: ["stock.produce", "stock.manage"], words: "produção receita lote", steps: [
     "Toque em **Produção** e escolha o que foi feito.",
@@ -167,11 +167,11 @@ const list = [
 
   // Entregas
   { id: "dispatch", title: "Mandar um pedido com o entregador", at: ["delivery"], any: ["delivery.dispatch"], words: "saída despachar atribuir motoboy entregador", steps: [
-    "Em **Sem entregador**, toque no entregador e em **Atribuir**. Para vários pedidos, marque a caixa de cada um.",
+    "Em **Sem entregador**, toque no entregador. Para vários pedidos, marque a caixa de cada um.",
     "Se o pedido ainda está em **Na cozinha**, toque em **Escolher entregador** ou espere ficar pronto.",
     "Em **Prontos para sair**, confira o **Troco levado (R$)** dos pedidos em dinheiro.",
     "Toque em **Registrar saída**. Com dois ou mais do mesmo entregador, use **Registrar saída de todos**.",
-  ], wrong: "Para trocar o entregador antes da saída, toque em **Mais** e em **Reatribuir**. Em **Aguardam pagamento**, receba o pedido no caixa antes da saída." },
+  ], wrong: "Tocou no entregador errado? Toque em **Desfazer**, no alto da lista. Mais tarde, use **Mais** e depois **Reatribuir** ou **Tirar entregador**. Em **Aguardam pagamento**, receba o pedido no caixa antes da saída." },
   { id: "delivery-late", title: "Ver as entregas atrasadas", at: ["delivery"], any: ["delivery.dispatch"], words: "atraso prazo tempo telefone cliente ligar", steps: [
     "Cada pedido mostra quanto falta para o prazo. Faltando 5 minutos ou menos fica amarelo, e atrasado fica vermelho.",
     "Toque em **fora do prazo**, no alto da tela, para ver só os atrasados.",
@@ -203,6 +203,13 @@ const list = [
     "Toque em **Confirmar entrega**.",
     "Se não conseguir entregar, toque em **Tentativa falhou**, escolha o motivo e volte à loja.",
     "De volta com o pedido, toque em **Registrar retorno**.",
+  ] },
+  { id: "courier-route", title: "Planejar a rota de entregas", at: ["courier"], words: "mapa GPS voltar restaurante google", steps: [
+    "Ainda no restaurante, com pedidos em rota, toque em **Marcar restaurante aqui** e permita a localização. O ponto só vale nesta tela.",
+    "Ative **Voltar ao restaurante** para incluir a volta no cálculo.",
+    "Confira a sequência e os prazos. O cálculo usa linha reta e prioriza pedidos já atrasados. Sem ponto, use **Abrir rota no mapa** em cada pedido.",
+    "Toque em **Abrir rota no Google Maps**. Se houver vários trechos, abra um de cada vez e confira as paradas no mapa.",
+    "Depois de registrar uma entrega, use **Recalcular daqui** para planejar as restantes a partir do celular.",
   ] },
   { id: "courier-offline", title: "Trabalhar sem sinal", at: ["courier"], words: "internet conexão offline conflito", steps: [
     "Registre a entrega normalmente, mesmo sem sinal.",
@@ -318,11 +325,11 @@ const list = [
     "Digite a senha atual e a nova duas vezes.",
     "Toque em **Salvar senha**. Suas outras telas serão desconectadas.",
   ], wrong: "Se esqueceu a senha atual, peça uma nova a quem gerencia a equipe." },
-  { id: "pin", title: "Criar o seu PIN", at: ["account"], any: ["orders.cancel", "orders.refund", "orders.courtesy", "stock.produce"], words: "aprovação aprovar produção", steps: [
+  { id: "pin", title: "Criar o seu PIN", at: ["account"], any: ["orders.cancel", "orders.refund", "orders.courtesy", "stock.produce", "stock.waste"], words: "aprovação aprovar produção perda", steps: [
     "Toque no seu nome, no alto da tela, e depois em **PIN**.",
     "Digite a sua senha e um PIN de 4 a 8 números.",
     "Toque em **Salvar PIN**.",
-    "Use o PIN para aprovar um pedido no balcão ou registrar produção na tela da cozinha.",
+    "Use o PIN para aprovar um pedido no balcão ou registrar produção e perdas na tela da cozinha.",
   ], wrong: "O botão não aparece nas telas fixas. Entre em uma tela geral." },
 ] as const satisfies readonly Guide[]
 

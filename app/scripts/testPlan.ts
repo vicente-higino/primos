@@ -60,7 +60,7 @@ export const subjects = {
   kitchen: "fixtures order-notes packing pizza-drinks print-events screen-stations stations times live:handoff live:interface live:packing live:screen-stations live:stations live:times script:ingredients script:quantities",
   delivery: "fixtures areas courier-actions couriers delivery-payments ifood notices pins prepaid remember tunnel live:courier-offline live:couriers live:delivery-payments live:entregas script:areas",
   menu: "additions catalog extras frequent guide halves links menu-sheet pizza-drinks shortcuts stations live:combinations live:menu-sheet script:editing script:group-board script:ingredients script:quantities",
-  stock: "catalog extras financial-purchases forecast production profit returns shortcuts stock-count stock-losses live:forecast live:production live:stock script:ingredients script:inventory",
+  stock: "catalog extras financial-purchases forecast production profit returns screen-production shortcuts stock-count stock-losses live:forecast live:production live:screen-production live:stock script:ingredients script:inventory",
   customers: "crm-access crm-people customers remember live:customers-crm script:customers",
   crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
@@ -147,7 +147,7 @@ const shared: typeof areas = [
   { files: /^app\/(server\/financial\/|server\/http\/financial\.ts$|src\/financial\/)/, suites: need(["core", "finance"], "live:crm-forms live:interface") },
   { files: /^app\/(server\/financial\/|src\/financial\/\w+\.ts$)/, suites: /^financial-/ },
   // Deliveries and customers.
-  { files: /^app\/(server\/(delivery|areas|entrances)\.ts|src\/(CourierScreen|DeliveryBoard|DeliveryFields)\.tsx|src\/(addresses|areas|delivery|outbox|useOutbox)\.ts)$/, suites: need(["core", "delivery"], "crm-loyalty packing payment-split shift store-pix live:drafts live:interface script:area-points script:details script:editing script:entrances script:maps") },
+  { files: /^app\/(server\/(delivery|areas|entrances)\.ts|src\/(CourierScreen|DeliveryBoard|DeliveryFields)\.tsx|src\/(addresses|areas|courierRoute|delivery|outbox|useOutbox)\.ts)$/, suites: need(["core", "delivery"], "crm-loyalty packing payment-split shift store-pix live:drafts live:interface script:area-points script:details script:editing script:entrances script:maps") },
   { files: /^app\/(server\/(customers|exports)\.ts|src\/(CustomerBook|CustomerLink)\.tsx|src\/(customers|usePhoneMatch)\.ts)$/, suites: need(["core", "customers"], "data drafts guide menu-sheet notices live:data live:interface live:messaging script:details") },
   // Clientes and Promoções.
   { files: /^app\/(server\/crm\/|server\/http\/crm\.ts$|src\/crm\/)/, suites: need(["core", "crm"], "store-security script:customers") },

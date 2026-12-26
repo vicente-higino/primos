@@ -3,7 +3,7 @@ import { expect, test, type Locator } from "@playwright/test"
 import type { Inventory } from "../../src/stock"
 import { session } from "./session"
 
-test("a cook records a batch on the kitchen screen with a PIN", async ({ page, hasTouch }, info) => {
+test("a cook records a batch and a loss on the kitchen screen with a PIN", async ({ page, hasTouch }, info) => {
   const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click(), tag = info.project.name
   const enter = async (login: string, secret: string) => { const reply = await page.request.post("/api/session", { data: { login, secret } }); expect(reply.ok(), await reply.text()).toBe(true); const s = await reply.json(); return { authorization: "Bearer " + s.deviceToken, "x-staff-session": s.token } }
   const post = async (path: string, headers: Record<string, string>, data: object) => { const reply = await page.request.post("/api/" + path, { headers, data }); expect(reply.ok(), path + " " + await reply.text()).toBe(true); return reply.json() }
@@ -38,4 +38,17 @@ test("a cook records a batch on the kitchen screen with a PIN", async ({ page, h
   // The next batch keeps who it was, never the PIN.
   await tap(dialog.getByRole("button", { name: sauce })); await expect(dialog.getByLabel("Usuário")).toHaveValue("cook"); await expect(pin).toHaveValue("")
   await page.screenshot({ path: info.outputPath("next.png") })
+
+  await tap(dialog.getByRole("button", { name: "Voltar" })); await tap(dialog.getByRole("button", { name: "Fechar" }))
+  await tap(page.getByRole("button", { name: "Perdas", exact: true }))
+  const record = dialog.getByRole("button", { name: "Registrar perda" })
+  await dialog.getByLabel("Buscar ingrediente").fill(tomato); await tap(dialog.getByRole("button", { name: new RegExp("^" + tomato) }))
+  await dialog.getByRole("textbox", { name: "Quantidade (g)" }).fill("300"); await tap(dialog.getByRole("button", { name: "Queimou" }))
+  await expect(record).toBeDisabled(); await dialog.getByLabel("Usuário").fill("cook")
+  await pin.fill("1111"); await tap(record)
+  await expect(dialog.getByRole("alert")).toContainText("Confira o usuário e o PIN"); await expect(pin).toHaveValue("")
+  await pin.fill("7391"); await page.screenshot({ path: info.outputPath("loss.png") })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await tap(record); await expect(dialog).toContainText("Perda de " + tomato + " registrada.")
+  await expect(dialog.getByText(/· cook/).first()).toBeVisible(); expect((await of(tomato)).onHand).toBe(2700)
 })
