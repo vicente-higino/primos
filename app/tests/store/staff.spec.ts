@@ -40,6 +40,35 @@ test("answers requests from any screen", async ({ page }, info) => {
   await tap(page.getByRole("button", { name: "Retomar" })); await expect(page.getByText(/^Entrega · Pausada/)).toBeHidden()
 })
 
+test("opens an order in place and keeps finished ones in the history", async ({ page }, info) => {
+  const tap = press(page); await signIn(page)
+  const sent = await customer(page, "Abrir Fictício", "2194442000" + n(page))
+  await tap(page.getByRole("button", { name: "Ver pedidos online" }))
+  const card = page.getByRole("article", { name: "Pedido online " + sent.code })
+  await tap(card.getByRole("button", { name: "Aceitar pedido" })); await expect(card).toBeHidden()
+  await tap(page.getByRole("button", { name: /^Aceitos/ })); await tap(card.getByRole("button", { name: "Abrir pedido" }))
+  const order = page.getByRole("dialog", { name: /^Pedido \d+$/ })
+  await expect(order.getByText("Loja online · Levar")).toBeVisible(); await expect(order.getByText("Capricha")).toBeVisible()
+  await page.screenshot({ path: `${shots}/${info.project.name}-opened.png` })
+  await tap(order.getByRole("button", { name: "Fechar" })); await expect(page.getByRole("heading", { name: "Pedidos online", exact: true })).toBeVisible()
+  await tap(card.getByRole("button", { name: "Abrir pedido" })); await tap(order.getByRole("button", { name: "Cancelar pedido" }))
+  const cancel = page.getByRole("dialog"); await tap(cancel.getByRole("button", { name: "Cliente desistiu" })); await tap(cancel.getByRole("button", { name: "Confirmar cancelamento" }))
+  await expect(cancel).toBeHidden(); await expect(card).toBeHidden()
+  await tap(page.getByRole("button", { name: "Histórico" }))
+  const row = page.getByRole("row").filter({ hasText: sent.code }); await expect(row).toContainText("Pedido cancelado")
+  await page.screenshot({ path: `${shots}/${info.project.name}-history.png`, fullPage: true })
+  await tap(row.getByRole("button")); const details = page.getByRole("dialog", { name: "Pedido online " + sent.code })
+  await expect(details.getByText("“Capricha”")).toBeVisible(); await page.screenshot({ path: `${shots}/${info.project.name}-details.png` })
+  await tap(details.getByRole("button", { name: "Abrir pedido" })); await expect(order.getByText("Cancelado").first()).toBeVisible()
+  await tap(order.getByRole("button", { name: "Fechar" })); await tap(page.getByRole("button", { name: "Voltar aos pedidos" }))
+  // Orders of earlier days are not in the live list and load on request.
+  await page.route("**/api/queue", async route => { const reply = await route.fetch(), body = await reply.json(); await route.fulfill({ response: reply, json: { ...body, orders: body.orders.filter((o: { customer: string }) => o.customer !== "Abrir Fictício") } }) })
+  await page.reload(); await tap(page.getByRole("button", { name: "Histórico" })); await tap(row.getByRole("button"))
+  const searched = page.waitForResponse("**/api/orders/search"); await tap(details.getByRole("button", { name: "Abrir pedido" })); await searched
+  await expect(order.getByText("Capricha")).toBeVisible(); await tap(order.getByRole("button", { name: "Fechar" })); await tap(page.getByRole("button", { name: "Voltar aos pedidos" }))
+  await expect(page.getByRole("button", { name: /^Esperam resposta/ })).toBeVisible()
+})
+
 test("changes the store by draft, preview and publication", async ({ page }, info) => {
   const tap = press(page); await signIn(page); await page.goto(staff + "/#/gestao")
   await openSection(page, "Loja online", tap); await tap(page.getByRole("button", { name: "Identidade" }))

@@ -35,7 +35,7 @@ import PasswordButton from "./PasswordDialog"
 import PinButton from "./PinDialog"
 import MenuManager from "./MenuManager"
 import type { Menu } from "./catalog"
-import OrdersBoard from "./OrdersBoard"
+import OrdersBoard, { OrderDialog } from "./OrdersBoard"
 import { money, sourceLabels, typeLabels } from "./ticketLabels"
 import KitchenBoard from "./KitchenBoard"
 import CourierScreen from "./CourierScreen"
@@ -458,6 +458,9 @@ function Workspace() {
       else startRepeat({ previous })
     } catch (error) { setApiError(error instanceof Error ? error.message : "Não foi possível consultar o cliente.") }
   }
+  // What an order's dialog can do, in Pedidos and opened from Pedidos online.
+  const orderActions = { access, correct, reorder: (previous: RestaurantOrder) => void reorder(previous), finish: dispatch ? undefined : advanceOrder, leftovers: !terminal && menu.items.some(i => i.packaging?.length),
+    receive: !cashier ? undefined : dispatch ? (id: string) => { setDoneMessage(""); setReceiving(id) } : (id: string, finish?: boolean) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setListing(false); setActiveView("cash") } }
   const repeating = repeat ? repeatOrder(repeat, repeatChannel(repeat, repeat.orderType), menu, createLocalId) : null
   const stale = cartMenu !== null && (cartMenu.version !== menu.version ||
     (cartMenu.stockVersion !== menu.stockVersion && draft.some(line =>
@@ -645,7 +648,7 @@ function Workspace() {
         {doneMessage && <Notice severity="success">{doneMessage}</Notice>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
-        <Fragment key={visit}>{activeView === "online" && !terminal ? <OnlineBoard access={access} openOrder={id => { setSelectedOrder(id); setActiveView("orders") }} />
+        <Fragment key={visit}>{activeView === "online" && !terminal ? <OnlineBoard access={access} order={(opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} />} />
         : activeView === "ifood" && demo && !terminal ? <IfoodBoard access={access} menu={menu} />
           : activeView === "messaging" && demo && !terminal && access["messaging.view"]
           ? <Messaging reply={access["messaging.reply"]} newId={createLocalId} draftId={sale.chat?.id}
@@ -681,12 +684,11 @@ function Workspace() {
               afterPay={afterPay?.id === selectedOrder ? afterPay : undefined} paid={returnAfterPay} />
           : access["kitchen.view"] && activeView === "kitchen"
           ? <KitchenBoard canWaste={!terminal && (access["stock.waste"] || access["stock.manage"])} orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} canProduce={!terminal && (access["stock.produce"] || access["stock.manage"])} stockVersion={menu?.stockVersion} />
-          : <OrdersBoard correct={correct} reorder={previous => void reorder(previous)} started={started}
-              customers={() => { if (dispatch && !started) updateSale({ source: "Phone", orderType: "Delivery" }); setBook(true) }} key={lastCreated} access={access}
+          : <OrdersBoard {...orderActions} started={started}
+              customers={() => { if (dispatch && !started) updateSale({ source: "Phone", orderType: "Delivery" }); setBook(true) }} key={lastCreated}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
-              receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : (id, finish) => { setSelectedOrder(id); setAfterPay(finish ? { id, finish } : undefined); setListing(false); setActiveView("cash") }}
               openDelivery={counter ? undefined : () => { setListing(false); setActiveView("delivery") }}
-              create={startSale} finish={dispatch ? undefined : advanceOrder} leftovers={!terminal && menu.items.some(i => i.packaging?.length)} />}</Fragment>
+              create={startSale} />}</Fragment>
       </Page>}
       <PageFooter version={version}>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
         && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>

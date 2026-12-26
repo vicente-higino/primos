@@ -1,11 +1,12 @@
 import { HelpButton } from "../help/Help"
-import { useState, type FormEvent } from "react"
+import { useState, type FormEvent, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { addressText } from "../addresses"
 import { phoneText } from "./phone"
 import { DataTable, Dialog, Line, Loaded, Panel, Submit } from "../financial/parts"
 import { useLive } from "../live"
+import { serviceDate } from "../orderQueue"
 import type { Access } from "../permissions"
 import { Notice } from "../Shell"
 import { card, rowActions } from "../styles"
@@ -22,9 +23,10 @@ import { useStoreCall } from "./useStoreCall"
 
 const reais = (cents: number) => money(cents / 100), states = { submitted: "Espera resposta", accepted: "Aceito", rejected: "Recusado", expired: "Venceu sem resposta", canceled: "Cancelado pelo cliente" } as const
 const stamp = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), at = (t: string) => stamp.format(new Date(t))
+type Opened = { id: string; number: string }
 type Ask = { kind: "reject" | "clarify" | "agreed"; row: OnlineRow }
 
-function Order({ row, access, call, ask, openOrder }: { row: OnlineRow; access: Access; call: ReturnType<typeof useStoreCall>; ask: (ask: Ask) => void; openOrder: (id: string) => void }) {
+function Order({ row, access, call, ask, openOrder }: { row: OnlineRow; access: Access; call: ReturnType<typeof useStoreCall>; ask: (ask: Ask) => void; openOrder: (order: Opened) => void }) {
   const { clock } = useLive(), { details: d } = row, waiting = row.state === "submitted" && Date.parse(row.deadline) > clock, [delay, setDelay] = useState("0"), late = waiting && Date.parse(row.deadline) - clock < 3 * 60_000
   const accept = () => row.short.length ? ask({ kind: "agreed", row }) : void call.send("accept", { id: row.id, ...(delay === "0" ? {} : { delay: Number(delay) }) })
   return <article className={`${card} gap-3 ${waiting ? "border-2! border-accent!" : ""}`} aria-label={"Pedido online " + row.code}>
@@ -42,7 +44,7 @@ function Order({ row, access, call, ask, openOrder }: { row: OnlineRow; access: 
       <div className="flex flex-wrap items-center gap-3">{access["online.accept"] && <Button variant="contained" color="primary" className="min-w-36" disabled={call.blocked || (row.short.length > 0 && !row.without)} onClick={accept}>Aceitar pedido</Button>}{access["online.accept"] && <><Button disabled={call.blocked} onClick={() => ask({ kind: "clarify", row })}>{row.issue ? "Mudar aviso" : "Falar com o cliente"}</Button><Button disabled={call.blocked} onClick={() => void call.send("extend", { id: row.id, minutes: 5 })}>+5 min para responder</Button></>}{access["online.reject"] && <Button color="error" className="ml-auto" disabled={call.blocked} onClick={() => ask({ kind: "reject", row })}>Recusar</Button>}</div></>}
     {row.order?.pix && <><Notice severity="warning">{row.order.pix.saidAt ? "Cliente avisou que pagou o Pix, " + at(row.order.pix.saidAt) + ". O Caixa confirma." : Date.parse(row.order.pix.payBy) > clock ? "Aguardando o Pix até " + at(row.order.pix.payBy) + "." : "O prazo do Pix terminou. Confira o banco e fale com o cliente."}</Notice>
       {access["online.accept"] && <div><Button disabled={call.blocked} onClick={() => void call.send("charge-later", { orderId: row.order!.id, revision: row.order!.revision })}>{d.kind === "delivery" ? "Cobrar na entrega e preparar" : "Cobrar na retirada e preparar"}</Button></div>}</>}
-    {row.order && !row.order.canceled && <div><Button onClick={() => openOrder(row.order!.id)}>Abrir em Pedidos</Button></div>}
+    {row.order && access["orders.view"] && <div><Button onClick={() => openOrder(row.order!)}>Abrir pedido</Button></div>}
     {row.message && !waiting && <p className="text-muted">Dito ao cliente: {row.message}</p>}{row.note && <p className="text-muted">Nota interna: {row.note}</p>}
     <details><summary className="min-h-12 cursor-pointer py-3 font-semibold text-ok">Histórico</summary>{row.events.map((e, i) => <p key={i} className="text-muted">{at(e.at)} · {e.action}{e.detail && " · " + e.detail} · {e.actor}</p>)}</details>
   </article>
@@ -77,20 +79,28 @@ function Returns({ rows, call, refresh }: { rows: PixReturn[]; call: ReturnType<
 
 const filters = { waiting: "Esperam resposta", attention: "Precisam de atenção", scheduled: "Agendados", accepted: "Aceitos", ended: "Recusados e vencidos" } as const
 type Filter = keyof typeof filters
-export default function OnlineBoard({ access, openOrder }: { access: Access; openOrder: (id: string) => void }) {
-  const { orders, online, clock } = useLive(), [refresh, setRefresh] = useState(0), [filter, setFilter] = useState<Filter>("waiting"), [older, setOlder] = useState(false), [ask, setAsk] = useState<Ask>()
+const current = Object.keys(filters) as Filter[], past: Filter[] = ["accepted", "ended"]
+/** Accepted and still being made or delivered. */
+const running = (r: OnlineRow) => r.state === "accepted" && !!r.order && !r.order.canceled && r.order.status !== "completed"
+const refused = (r: OnlineRow) => ["rejected", "expired", "canceled"].includes(r.state)
+const ending = (r: OnlineRow) => r.state !== "accepted" ? states[r.state] + (r.reason ? " · " + rejections[r.reason as Rejection]?.[0] : "") : r.order?.canceled ? "Pedido cancelado" : "Concluído"
+export default function OnlineBoard({ access, order }: { access: Access; /** The order's own dialog, as in Pedidos. */ order: (opened: Opened, close: () => void) => ReactNode }) {
+  const { orders, online, clock } = useLive(), [refresh, setRefresh] = useState(0), [filter, setFilter] = useState<Filter>("waiting"), [older, setOlder] = useState(false), [ask, setAsk] = useState<Ask>(), [opened, setOpened] = useState<Opened>(), [seen, setSeen] = useState("")
   const report = useReport<OnlineInbox>("/api/online" + (older ? "?mais=1" : ""), online, refresh, orders), call = useStoreCall(), again = () => setRefresh(n => n + 1), finish = () => { setAsk(undefined); again() }
-  return <div className="mx-auto max-w-[1080px]"><PageHeading title="Pedidos online" help={<HelpButton place="online" />}><Button onClick={again}>Atualizar</Button></PageHeading>
-    <Loaded what="pedidos online" {...report}>{data => { const of: Record<Filter, OnlineRow[]> = { waiting: data.rows.filter(r => r.state === "submitted").sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline)), attention: data.rows.filter(r => (r.state === "submitted" && (r.issue || r.short.length)) || (r.cancelAsked && r.order && !r.order.canceled && r.order.status !== "completed") || (r.order?.pix && (r.order.pix.saidAt || Date.parse(r.order.pix.payBy) <= clock))), scheduled: data.rows.filter(r => r.slot && r.order?.heldUntil && !r.order.canceled), accepted: data.rows.filter(r => r.state === "accepted"), ended: data.rows.filter(r => ["rejected", "expired", "canceled"].includes(r.state)) }
+  const shown = older && filter !== "ended" ? "accepted" : filter, openOrder = (o: Opened) => { setSeen(""); setOpened({ id: o.id, number: o.number }) }
+  return <div className="mx-auto max-w-[1080px]"><PageHeading title={older ? "Histórico de pedidos online" : "Pedidos online"} help={<HelpButton place="online" />}><div className="flex flex-wrap gap-3"><Button aria-pressed={older} onClick={() => { setOlder(!older); setFilter(older ? "waiting" : "accepted") }}>{older ? "Voltar aos pedidos" : "Histórico"}</Button><Button onClick={again}>Atualizar</Button></div></PageHeading>
+    <Loaded what="pedidos online" {...report}>{data => { const of: Record<Filter, OnlineRow[]> = { waiting: data.rows.filter(r => r.state === "submitted").sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline)), attention: data.rows.filter(r => (r.state === "submitted" && (r.issue || r.short.length)) || (r.cancelAsked && r.order && !r.order.canceled && r.order.status !== "completed") || (r.order?.pix && (r.order.pix.saidAt || Date.parse(r.order.pix.payBy) <= clock))), scheduled: data.rows.filter(r => r.slot && r.order?.heldUntil && !r.order.canceled), accepted: data.rows.filter(r => older ? r.state === "accepted" && !running(r) : running(r)), ended: data.rows.filter(r => refused(r) && (older || serviceDate(Date.parse(r.createdAt)) === serviceDate(clock))) }
+      const row = data.rows.find(r => r.id === seen), card = (r: OnlineRow) => <Order key={r.id} row={r} access={access} call={{ ...call, send: (path, body, done) => call.send(path, body, reply => { done?.(reply as never); again() }) }} ask={setAsk} openOrder={openOrder} />
       const overdue = of.waiting.filter(r => Date.parse(r.deadline) - clock < 3 * 60_000).length
-      return <div className="grid gap-5"><StoreStatus data={data} access={access} call={call} refresh={again} />
+      return <div className="grid gap-5">{!older && <StoreStatus data={data} access={access} call={call} refresh={again} />}
         {overdue > 0 && <Notice severity="error" role="alert">{overdue} {overdue === 1 ? "pedido vence" : "pedidos vencem"} em menos de 3 minutos.</Notice>}{call.error && !ask && <Notice severity="error" role="alert">{call.error}</Notice>}
         {data.returns.length > 0 && <Returns rows={data.returns} call={call} refresh={again} />}
-        <TableBoard access={access} live={orders} />
-        <FilterGroup label="Pedidos online">{(Object.keys(filters) as Filter[]).map(f => <FilterButton key={f} pressed={filter === f} count={of[f].length} onClick={() => setFilter(f)}>{filters[f]}</FilterButton>)}</FilterGroup>
-        {of[filter].length ? filter === "ended" || (filter === "accepted" && older) ? <DataTable label={filters[filter]} columns={[{ title: "Pedido" }, { title: "Cliente" }, { title: "Situação" }, { title: "Total", end: true }]} rows={of[filter].map(r => ({ key: r.id, cells: [r.code + (r.order ? " · #" + r.order.number : ""), (r.details.name || "Sem nome") + " · " + at(r.createdAt), states[r.state] + (r.reason ? " · " + rejections[r.reason as Rejection]?.[0] : "") + (r.note ? " · " + r.note : ""), reais(r.details.totalCents)] }))} />
-          : <div className="grid grid-cols-2 items-start gap-4 max-[860px]:grid-cols-1">{of[filter].map(r => <Order key={r.id} row={r} access={access} call={{ ...call, send: (path, body, done) => call.send(path, body, reply => { done?.(reply as never); again() }) }} ask={setAsk} openOrder={openOrder} />)}</div> : <Empty>{filter === "waiting" ? "Nenhum pedido esperando." : "Nada aqui."}</Empty>}
-        <div><Button onClick={() => setOlder(!older)}>{older ? "Só as últimas 24 horas" : "Ver 30 dias"}</Button></div></div> }}</Loaded>
+        {!older && <TableBoard access={access} live={orders} />}
+        <FilterGroup label="Pedidos online">{(older ? past : current).map(f => <FilterButton key={f} pressed={shown === f} count={of[f].length} onClick={() => setFilter(f)}>{filters[f]}</FilterButton>)}</FilterGroup>
+        {of[shown].length ? older || shown === "ended" ? <DataTable label={filters[shown]} open={key => setSeen(String(key))} columns={[{ title: "Pedido" }, { title: "Cliente" }, { title: "Situação" }, { title: "Total", end: true }]} rows={of[shown].map(r => ({ key: r.id, cells: [r.code + (r.order ? " · #" + r.order.number : ""), (r.details.name || "Sem nome") + " · " + at(r.createdAt), ending(r) + (r.note ? " · " + r.note : ""), reais(r.details.totalCents)] }))} />
+          : <div className="grid grid-cols-2 items-start gap-4 max-[860px]:grid-cols-1">{of[shown].map(card)}</div> : <Empty>{shown === "waiting" ? "Nenhum pedido esperando." : "Nada aqui."}</Empty>}
+        {row && <Dialog title={"Pedido online " + row.code} close={() => setSeen("")}>{card(row)}</Dialog>}</div> }}</Loaded>
+    {opened && order(opened, () => setOpened(undefined))}
     {ask?.kind === "reject" && <RejectForm row={ask.row} close={finish} call={call} />}{ask?.kind === "clarify" && <ClarifyForm row={ask.row} close={finish} call={call} />}
     {ask?.kind === "agreed" && <Dialog title="Falta um ingrediente" busy={call.busy} close={finish}><div className="grid gap-4"><p>{ask.row.short.join(" · ")}</p><Line label="Telefone" value={phoneText(ask.row.details.phone) || "—"} />{call.error && <p role="alert" className="text-danger">{call.error}</p>}<div className={rowActions}><Button onClick={finish}>Voltar</Button><Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.send("accept", { id: ask.row.id, agreed: true }, finish)}>Combinei com o cliente, aceitar</Button></div></div></Dialog>}
   </div>

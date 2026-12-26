@@ -31,6 +31,8 @@ Prices are the menu's. For a price only for the store, edit **Loja online** in t
 | **+5 min para responder** | More time before the request expires |
 | **Recusar** | Asks for a reason. The customer reads the message; the internal note stays here |
 
+**Aceitos** shows only orders still in progress. **Abrir pedido** opens the order right there, with the same dialog as Pedidos. Finished and canceled orders are in **Histórico**, with refused and expired requests of the last 30 days; tap one for its details.
+
 Until someone accepts, there is no order: no number, ticket, stock or sale. Without an answer in time the request expires and the customer is told.
 
 An accepted order keeps the price the customer saw, even if the menu changed meanwhile. If something ran out, **Aceitar** explains what is missing. **Combinei com o cliente** accepts without a removable ingredient; if the product itself is gone, refuse.
