@@ -27,7 +27,7 @@ await browserTest(async ({screen,button,fit}) => {
     page.getByRole("group",{name:group}).getByRole("button",{name,exact:true}).tap()
   async function save(page: Page) {
     await button(page,"Revisar correção").tap()
-    await page.getByLabel("Motivo").fill("Solicitação do cliente")
+    await page.getByLabel("Motivo", { exact: true }).fill("Solicitação do cliente")
     await button(page,"Salvar correção").tap()
     await page.locator("dialog").waitFor({state:"detached"})
   }
@@ -73,7 +73,7 @@ await browserTest(async ({screen,button,fit}) => {
   await button(pc,"Dados").click()
   await choose(pc,"Forma de pagamento","Crédito")
   await button(pc,"Revisar correção").click()
-  await pc.getByLabel("Motivo").fill("Conferência da maquininha")
+  await pc.getByLabel("Motivo", { exact: true }).fill("Conferência da maquininha")
   assert.ok(await button(pc,"Salvar correção").isDisabled())
   await pc.getByRole("checkbox",{name:/Confirmei/}).check()
   await fit(pc,"details-paid")
@@ -87,7 +87,7 @@ await browserTest(async ({screen,button,fit}) => {
   await button(pc,"Dados").click()
   await choose(pc,"Forma de pagamento","Dinheiro")
   await button(pc,"Revisar correção").click()
-  await pc.getByLabel("Motivo").fill("Conferência de dinheiro")
+  await pc.getByLabel("Motivo", { exact: true }).fill("Conferência de dinheiro")
   assert.ok(await button(pc,"Salvar correção").isDisabled())
   await pc.getByRole("textbox",{name:"Valor recebido"}).fill("50")
   await pc.getByText(/Troco.*29,00/).waitFor()

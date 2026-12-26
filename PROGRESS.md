@@ -42,6 +42,19 @@ The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Tap buttons instead of typing, unreleased
+
+Built 2026-12-25 (owner request). Common answers are buttons, and typing another stays possible. No migration.
+
+- Reasons for editing, cancelling and refunding an order, correcting or reversing a payment, staff discounts, courtesies and print jobs, all through `ReasonField`.
+- **Valor exato** and notes for **Troco para**, cash already received on a delivery order and **Dinheiro recebido** in Entregas and on the courier's screen, shared with the Caixa through `CashNotes`.
+- 5, 10, 15 and 20 for a staff discount, in % or R$. **Tudo** and **Metade** for a courtesy.
+- Mine, not the owner's: the reasons' words and the discount values.
+
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** real phones or tablets.
+
+**Next:** kitchen notes, stock quantities, expiry dates and purchases, and the office forms. Showing who can approve as buttons would reveal usernames on shared screens, so it needs the owner's decision.
+
 ## Kitchen losses on the KDS and expiry dates in Hoje, unreleased
 
 Built 2026-12-25 (owner request). No migration.

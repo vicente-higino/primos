@@ -6,6 +6,7 @@ import { moved } from "./orderDetails"
 import { quote } from "./areas"
 import type { Delivery, DeliveryInput } from "./delivery"
 import { cents, unusualChange } from "./cash"
+import { CashNotes } from "./CashInput"
 import type { OrderSource } from "./domain"
 import { MethodDetails, MethodPicker } from "./PaymentFields"
 import { usePayments } from "./usePayments"
@@ -86,6 +87,8 @@ export function Collection({ value, update, total, original, paid, takesCash, so
   const paidMethod = receiving.find(m => m.id === value.paid)
   const change = (cents(value.tendered) ?? 0) - Math.round(total * 100)
   const unusual = unusualChange(0, change)
+  // Empty means the exact amount, which keeps following the total while items change.
+  const notes = (label: string) => <CashNotes label={label} due={Math.round(total * 100)} exact="" value={value.tendered ?? ""} set={tendered => update({ ...value, tendered })} />
   return <>
     <div aria-describedby={paid ? `${id}-paid` : undefined} className="grid gap-2">
       <MethodPicker label="Recebimento" methods={doors} value={value.paid ? "" : value.collection} disabled={paid} detail={m => m.category === "cash" ? "Na entrega, com troco" : "Na entrega"}
@@ -106,8 +109,10 @@ export function Collection({ value, update, total, original, paid, takesCash, so
     {value.paid === "cash" && <Field label="Valor recebido (R$)" placeholder="Em branco para valor exato" value={value.tendered}
       input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}
       error={unusual} hint={change >= 0 && value.tendered && `Troco: ${money(change / 100)}${unusual ? ". Confira o valor recebido." : ""}`} />}
+    {value.paid === "cash" && notes("Preencher valor recebido")}
     {value.collection === "cash" && <Field label="Troco para (R$)" placeholder="Em branco para valor exato" value={value.tendered}
       input={{ inputMode: "decimal" }} onChange={e => update({ ...value, tendered: e.target.value })}
       error={unusual} hint={change >= 0 && value.tendered && `Levar ${money(change / 100)} de troco${unusual ? ". Confira o valor." : ""}`} />}
+    {value.collection === "cash" && notes("Preencher troco")}
   </>
 }

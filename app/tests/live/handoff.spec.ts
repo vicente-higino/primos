@@ -67,7 +67,7 @@ test("adding a unit after Pix preserves the receipt and charges just the additio
   await activate("Aumentar " + initial.lines[0].name)
   await activate("Revisar correção")
   await expect(dialog.getByText(/Saldo a receber/)).toBeVisible()
-  await dialog.getByLabel("Motivo").fill("Mais uma unidade")
+  await dialog.getByLabel("Motivo", { exact: true }).fill("Mais uma unidade")
   await activate("Salvar correção")
   await expect(row.getByText(/A receber R\$/)).toBeVisible()
   const revised = await read()

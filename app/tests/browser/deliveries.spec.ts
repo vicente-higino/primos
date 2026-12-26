@@ -206,6 +206,29 @@ test("Entregas records the change float at departure and shows courier pay for t
   await expect.poll(() => sent.at(-1)).toEqual({ action: "pay", courierId: 2, amount: "7" })
 })
 
+test("Entregas records the cash received at the door with one tap on a note", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: object[] = []
+  await page.route("**/api/delivery", async route => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.goto("/tests/browser/deliveries.html")
+  const row = page.getByRole("article").filter({ hasText: "#11" })
+  await activate(row.getByRole("button", { name: "Registrar entrega", exact: true }))
+  const notes = row.getByRole("group", { name: "Preencher dinheiro recebido" })
+  await activate(notes.getByRole("button", { name: "Valor exato" }))
+  await expect(row.getByLabel("Dinheiro recebido (R$)")).toHaveValue("40,00")
+  const note = notes.getByRole("button", { name: "R$ 100", exact: true })
+  expect((await note.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await activate(note)
+  await expect(row).toContainText("Troco R$ 60,00")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await row.screenshot({ path: test.info().outputPath("dinheiro.png") })
+  await activate(row.getByRole("button", { name: /^Confirmar/ }))
+  await expect.poll(() => sent.at(-1)).toMatchObject({ orderId: "d11", version: 1, action: "deliver", tendered: "100" })
+})
+
 test("Mapa pins open deliveries and a pin opens that order", async ({ page, hasTouch }) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   await page.route("**/api/map/**", route => route.fulfill({ status: 404, body: "" }))

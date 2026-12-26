@@ -40,7 +40,7 @@ await browserTest(async ({screen, button, fit}) => {
     .getByRole("button", {name:new RegExp("^#"+counter.number)})
   async function save(page: Page, reason: string) {
     await button(page, "Revisar correção").tap()
-    await page.getByLabel("Motivo").fill(reason)
+    await page.getByLabel("Motivo", { exact: true }).fill(reason)
     await button(page, "Salvar correção").tap()
     await page.locator("dialog").waitFor({state:"detached"})
   }
@@ -66,7 +66,7 @@ await browserTest(async ({screen, button, fit}) => {
   await button(cash,"Aumentar X-tudo").tap()
   await button(cash,"Revisar correção").tap()
   await cash.getByText(/Saldo a receber/).waitFor()
-  await cash.getByLabel("Motivo").fill("Mais um lanche")
+  await cash.getByLabel("Motivo", { exact: true }).fill("Mais um lanche")
   assert.ok(await button(cash,"Salvar correção").isEnabled())
   await button(cash,"Voltar").tap()
   await button(cash,"Remover X-tudo").tap()

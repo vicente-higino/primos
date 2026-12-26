@@ -2,16 +2,21 @@ import { useRef, useState } from "react"
 import { usePolling } from "./usePolling"
 import Button from "@mui/material/Button"
 import { request } from "./api"
-import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal, Loading } from "./ui"
+import { ChoiceGroup, CloseButton, FilterButton, FilterGroup, Modal, Loading } from "./ui"
 import { targetName, printStates, type PrinterConfig, type PrintPanel, type QueueEntry } from "./printing"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow } from "./styles"
+import ReasonField from "./ReasonField"
 import PrintAgents from "./PrintAgents"
 import PrinterEditor from "./PrinterEditor"
 
 const endpoint = "/api/printers"
 const actionNames = { retry: "Tentar novamente", redirect: "Redirecionar", reprint: "Imprimir 2ª via", dismiss: "Encerrar sem imprimir" }
 type Action = keyof typeof actionNames
+const reasons: Record<Action, string[]> = {
+  retry: ["Papel acabou", "Impressora desligada", "Sem conexão"], redirect: ["Impressora parada", "Destino errado"],
+  reprint: ["Não saiu", "Ilegível", "Via perdida"], dismiss: ["Já saiu", "Pedido cancelado", "Não precisa mais"],
+}
 type Preview = { text: string; captured: boolean }
 
 // randomUUID is unavailable on the private HTTP phone launcher.
@@ -31,8 +36,9 @@ function JobDialog({ job, data, busy, error, close, submit }: {
   job: QueueEntry; data: PrintPanel; busy: boolean; error: string; close: () => void; submit: (command: object) => void
 }) {
   const { data: preview, failed } = usePolling<Preview>(endpoint + "/jobs/" + job.id, true, 0)
-  const [action, choose] = useState<Action>()
+  const [action, setAction] = useState<Action>()
   const [reason, setReason] = useState("")
+  const choose = (next?: Action) => { setAction(next); setReason("") }
   const active = data.printers.filter(p => p.enabled)
   const [destination, select] = useState(active.find(p => p.id === job.printerId)?.id ?? active[0]?.id)
   const [token] = useState(requestId)
@@ -63,7 +69,7 @@ function JobDialog({ job, data, busy, error, close, submit }: {
         value={String(destination)} change={value => select(Number(value))}
         options={active.map(p => [String(p.id), p.name + " · " + targetName(p.target, data.agents)])} />
         : <Notice severity="warning">Ative uma impressora antes de continuar.</Notice>)}
-      <Field label="Motivo" value={reason} input={{ maxLength: 120 }} onChange={e => setReason(e.target.value)} />
+      <ReasonField reasons={reasons[action]} limit={120} value={reason} change={setReason} />
       {error && <Notice severity="error">{error}</Notice>}
       <Button variant="contained" color={action === "dismiss" ? "error" : "primary"}
         disabled={busy || !reason.trim() || (needsDestination && !active.some(p => p.id === destination))}

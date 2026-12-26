@@ -3,6 +3,7 @@ import { useLive } from "./live"
 import { useRef, useState } from "react"
 import { ApiError, requestId, sendOnce } from "./api"
 import CashInput from "./CashInput"
+import ReasonField from "./ReasonField"
 import type { Menu } from "./catalog"
 import { amountDue, cashSettles, cents, refundParts } from "./cash"
 import { creditMethod, fits } from "./payments"
@@ -31,6 +32,11 @@ const focusOnMount = (heading: HTMLElement | null) => heading?.focus()
 const clockTime = (time: number) => new Date(time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 
 const labels = { edit: "Editar pedido", cancel: "Cancelar pedido", refund: "Reembolsar" }
+const reasons: Record<keyof typeof labels, string[]> = {
+  edit: ["Cliente mudou o pedido", "Erro ao anotar", "Item em falta"],
+  cancel: ["Cliente desistiu", "Pedido repetido", "Item em falta", "Demorou"],
+  refund: ["Item em falta", "Pedido errado", "Demorou", "Cobrado a mais"],
+}
 export type CorrectionAction = keyof typeof labels
 export type Correct = (order: RestaurantOrder, action: CorrectionAction) => void
 
@@ -139,7 +145,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
     {order.delivery && <p>{order.delivery.address} · Taxa de entrega {money(order.delivery.fee)}</p>}
     <ul className="my-3 p-0">{order.lines.map(l => <TicketLine demo={order.id.startsWith("demo-")} key={l.id} line={l} />)}</ul>
     {initial.warnings.map((w,i) => <p className="text-danger" key={i}>{w}</p>)}</>
-  return <Modal variant={review ? "card" : "workspace"} className={review ? "scroll-pb-24" : ""} aria-labelledby={review ? "review-title" : "new-title"}
+  return <Modal variant={review ? "card" : "workspace"} className={review ? "scroll-pb-24 max-[660px]:scroll-pb-36" : ""} aria-labelledby={review ? "review-title" : "new-title"}
     onCancel={e => saving ? e.preventDefault() : close()}>
     {!review ? <form noValidate className={entryForm} onKeyDown={e => {
       if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault()
@@ -207,7 +213,7 @@ export function OrderCorrection({ action, order, menu, plan, newId, shiftId, clo
         <p>O pedido sairá das filas de preparo e entrega.</p>
       </> : <Field label={"Valor a devolver · até " + money(order.receipt?.remaining ?? 0)} value={amount} input={{ inputMode: "decimal" }}
         onChange={e => { setAmount(e.target.value); setConfirmed(false) }} />}
-      <Field label="Motivo" value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+      <ReasonField reasons={reasons[action]} value={reason} change={setReason} />
       {issue && <p role="alert" className="text-danger">{issue}</p>}
       {replacesPayment && order.receipt && method && !issue && <label className={checkAction}>
         <Checkbox color="success" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />

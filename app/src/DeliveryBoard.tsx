@@ -25,6 +25,7 @@ import Typography from "@mui/material/Typography"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading, Loading } from "./ui"
 import { Notice } from "./Shell"
 import { summaryClass } from "./styles"
+import { CashNotes } from "./CashInput"
 import ReasonField, { failReasons, returnReasons } from "./ReasonField"
 
 const row = "grid items-start gap-[18px] border-0 border-t border-solid border-rule bg-white p-5 [overflow-wrap:anywhere] max-[900px]:grid-cols-2 max-[900px]:p-3.5 max-[560px]:grid-cols-1 max-[560px]:gap-3"
@@ -363,8 +364,9 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
     }}>
       {mode !== "deliver" ? <ReasonField label={"Motivo " + (mode === "fail" ? "da falha" : "do retorno")}
           reasons={mode === "fail" ? failReasons : returnReasons} value={reason} change={setReason} />
-        : cash ? <Field className="w-full" label="Dinheiro recebido (R$)" required value={amount} input={{ inputMode: "decimal" }}
+        : cash ? <div className="grid w-full gap-2.5"><Field label="Dinheiro recebido (R$)" required value={amount} input={{ inputMode: "decimal" }}
           onChange={e => setAmount(e.target.value)} error={change < 0 || unusual} hint={change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."} />
+          <CashNotes label="Preencher dinheiro recebido" due={Math.round(order.total * 100)} value={amount} set={setAmount} /></div>
         : <p className="w-full">{prepaid ? "Confirmar entrega e finalizar pedido?" : "Confira o pagamento em " + methodName(job.collection) + " com o entregador."}</p>}
       {mode === "deliver" && cash && unusual && <label className="flex min-h-12 w-full cursor-pointer items-center gap-1 font-semibold text-danger">
         <Checkbox color="error" checked={checked === amount} onChange={e => setChecked(e.target.checked ? amount : "")} />
