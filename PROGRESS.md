@@ -167,9 +167,9 @@ Checked with `store-charges`, `store-cards`, `store:charges` and `store:cards` a
 
 First contact with the real service, 2026-12-24, with charges of R$ 1,00 (owner's account): the card page was refused because `wallet` is not a type that can be blocked, although their guide names it. Fixed in 0.9.10: the list is now `ticket`, `atm`, `bank_transfer`, `account_money` and `digital_currency`, and the stand-in now refuses any other type too. The Pix is made and fails at once (402, `processing_error`), cause unknown; a Pix key registered in the account is the first thing to check. Until it works, a Pix goes to the restaurant's own key. Mercado Pago's reason for a refusal is now written in the server's log.
 
-The owner reported on 2026-12-25 that online payments and refunds work with the real Mercado Pago. The report did not say whether that covers both Pix and card, what fixed the Pix refusal above, or which refunds were tried (by itself, or by staff after acceptance).
+The owner reported on 2026-12-25 that Pix and card payments work with the real Mercado Pago, and so do refunds made by hand. The Pix refusal above ended with the real account and a Pix key registered in it. **Not tried there:** the automatic refund of an order that is not accepted.
 
-Next: confirm those points with the owner. Charging on the Point machines from the Caixa is left for the future (owner decision, 2026-12-24). Before that, confirm the machine models, and with Mercado Pago whether an amount can still be typed by hand in integrated mode.
+Next: try that automatic refund with a small real order. Charging on the Point machines from the Caixa is left for the future (owner decision, 2026-12-24). Before that, confirm the machine models, and with Mercado Pago whether an amount can still be typed by hand in integrated mode.
 
 ## Estoque improvements, in 0.9.7
 
