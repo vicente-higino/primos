@@ -1,3 +1,5 @@
+import { mapLegs, sequence } from "./courierRoute"
+import { validPoint, type Point } from "./areas"
 import { HelpButton } from "./help/Help"
 import { useState } from "react"
 import Button from "@mui/material/Button"
@@ -161,6 +163,78 @@ function Stop({ order, steps, seenAt, record, clock }: { order: Job; steps: Show
   </article>
 }
 
+function pin(job: Job) {
+  const { latitude, longitude } = job.delivery
+  if (latitude == null || longitude == null) return
+  const point = { lat: latitude, lng: longitude }
+  if (validPoint(point)) return point
+}
+
+function RoutePlanner({ jobs, clock }: { jobs: Job[]; clock: number }) {
+  const [home, setHome] = useState<Point>()
+  const [back, setBack] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  // Keep the sequence as stops disappear. Never restart the remaining trip at the restaurant.
+  const [plan, setPlan] = useState<{ outward: string[]; round: string[] }>()
+  const missing = jobs.filter(job => !pin(job))
+  const key = (job: Job) => job.id + ":" + job.delivery.version
+  const ids = back ? plan?.round : plan?.outward
+  const ready = ids && jobs.every(job => ids.includes(key(job)))
+  const ordered = ready ? [...jobs].sort((a, b) => ids.indexOf(key(a)) - ids.indexOf(key(b))) : jobs
+  const stops = ordered.map(job => ({ label: "#" + job.number, point: pin(job) }))
+  if (back && home) stops.push({ label: "Restaurante", point: home })
+  const links = missing.length ? [] : mapLegs(stops.map(stop => stop.point!))
+
+  function locate(mark: boolean) {
+    const fail = () => {
+      setBusy(false)
+      setError("Não foi possível localizar o celular. Confira a permissão de localização e tente de novo.")
+    }
+    if (!navigator.geolocation) return fail()
+    setBusy(true)
+    setError("")
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      setBusy(false)
+      const start = { lat: coords.latitude, lng: coords.longitude }
+      if (!validPoint(start) || coords.accuracy > 100) {
+        setError("Localização imprecisa. Tente de novo ao ar livre.")
+        return
+      }
+      if (mark) setHome(start)
+      if (missing.length) { setPlan(undefined); return }
+      const points = jobs.map(job => pin(job)!)
+      const late = jobs.filter(job => Date.parse(job.delivery.arrival) < clock).length
+      const path = (end?: Point) => sequence(points, start, end, late).map(i => key(jobs[i]))
+      setPlan({ outward: path(), round: path(mark ? start : home) })
+    }, fail, { enableHighAccuracy: true, timeout: 10000 })
+  }
+
+  if (!jobs.length && !home) return null
+  return <section aria-label="Rota sugerida" className={card + " mb-4 gap-3"}>
+    <Typography variant="h2" className="text-[1.15rem]">Rota sugerida</Typography>
+    {!home && <p className="m-0">Antes de sair, marque o restaurante pelo GPS do celular. O ponto vale enquanto esta tela estiver aberta.</p>}
+    <div className="flex flex-wrap gap-2">
+      {!home && <Button disabled={busy} onClick={() => locate(true)}>Marcar restaurante aqui</Button>}
+      {!!jobs.length && !missing.length && <Button disabled={busy} onClick={() => locate(false)}>Recalcular daqui</Button>}
+      {home && <Button aria-pressed={back} variant={back ? "contained" : "outlined"} onClick={() => setBack(!back)}>
+        {back && <span aria-hidden="true" className="mr-2">✓</span>}<span>Voltar ao restaurante</span>
+      </Button>}
+    </div>
+    {busy && <span role="status">Localizando…</span>}
+    {error && <span role="alert">{error}</span>}
+    {!!jobs.length && <p className="m-0 text-muted">{missing.length
+      ? "Sem ponto no mapa: " + missing.map(job => "#" + job.number).join(", ") + ". Use a rota de cada pedido."
+      : ready ? "Distâncias em linha reta, sem trânsito. Confira os prazos." : "Por prazo de entrega. Use o GPS para calcular por distância."}</p>}
+    {links.map((link, i) => <div key={i} className="grid gap-2">
+      <b>{stops.slice(i * 4, i * 4 + 4).map(stop => stop.label).join(" → ")}</b>
+      <Button href={link} target="_blank" rel="noreferrer" variant="contained">
+        {links.length > 1 ? "Abrir trecho " + (i + 1) + " no Google Maps" : "Abrir rota no Google Maps"}
+      </Button>
+    </div>)}
+  </section>
+}
+
 /** Phone screen for a courier signed in with delivery.own: the server sends only their own open deliveries. */
 export default function CourierScreen({ orders }: { orders: RestaurantOrder[] }) {
   const { online, clock, couriers, staff, device, seenAt, retry } = useLive()
@@ -172,6 +246,8 @@ export default function CourierScreen({ orders }: { orders: RestaurantOrder[] })
     <PageHeading title={couriers[0] ? "Entregas · " + couriers[0].name : "Minhas entregas"} help={<HelpButton place="courier" />}><b>{jobs.length} em aberto</b></PageHeading>
     {!couriers[0] && <p>Seu login não está ligado a um entregador. Peça ao gerente em Entregas → Entregadores.</p>}
     {unavailable && <Notice severity="warning">Este navegador não guarda registros. Sem conexão, não será possível registrar entregas.</Notice>}
+    <RoutePlanner key={staff?.login} clock={clock} jobs={jobs.filter(job => job.delivery.state === "dispatched" && job.delivery.address &&
+      afterSteps(job.delivery, steps.filter(step => !step.stranded && step.orderId === job.id), seenAt).state === "dispatched")} />
     <Steps steps={steps} send={send} />
     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-4">
       {jobs.map(order => <Stop key={order.id + ":" + order.delivery.version} order={order} steps={steps.filter(step => step.orderId === order.id)} seenAt={seenAt} record={record} clock={clock} />)}

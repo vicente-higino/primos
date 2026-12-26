@@ -405,3 +405,28 @@ test("A long refund list scrolls without cutting its rows, and a table without a
   await list.scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath("refunds.png") })
 })
+
+test("Receber fiado shows while Fiado is on or someone still owes", async ({ page }) => {
+  let balance = 0, down = false
+  await page.route("**/api/credit", route => down ? route.fulfill({ status: 503, json: { error: "x" } })
+    : route.fulfill({ json: { enabled: false, accounts: [{ customerId: 1, name: "Cliente Teste", balance, overdue: 0 }] } }))
+  const repay = page.getByRole("button", { name: "Receber fiado" })
+  const load = async (more = "") => {
+    const answer = more ? undefined : page.waitForResponse("**/api/credit")
+    await page.goto("/tests/browser/cash.html?order=" + more)
+    await answer
+    await expect(page.getByRole("heading", { name: "Receber pedido" })).toBeVisible()
+  }
+  await load()
+  await page.waitForTimeout(300)
+  await expect(repay).toHaveCount(0)
+  balance = 1500
+  await load()
+  await expect(repay).toBeVisible()
+  // A debt that could not be checked must not be impossible to receive.
+  down = true
+  await load()
+  await expect(repay).toBeVisible()
+  await load("&fiado")
+  await expect(repay).toBeVisible()
+})

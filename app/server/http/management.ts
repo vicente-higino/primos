@@ -94,11 +94,19 @@ const count = z.discriminatedUnion("action", [
   z.object({ action: z.literal("line"), requestId, countId: key, id: key, quantity: quantity.nullable() }),
   z.object({ action: z.enum(["apply", "discard"]), requestId, countId: key, seen: version }),
 ])
-const batch = z.object({ requestId, id: key, batches: quantity, quantity, recipe, expiresOn,
-  approval: z.object({ login: z.string().max(32), pin: z.string().regex(/^\d{4,8}$/) }).optional() })
-const loss = z.object({ requestId, id: key, kind: z.enum(["waste", "spoilage"]), quantity, reason: z.string().max(160) })
+const approval = z.object({ login: z.string().max(32), pin: z.string().regex(/^\d{4,8}$/) }).optional()
+const batch = z.object({ requestId, id: key, batches: quantity, quantity, recipe, expiresOn, approval })
+const loss = z.object({ requestId, id: key, kind: z.enum(["waste", "spoilage"]), quantity, reason: z.string().max(160), approval })
 
 const sections = ["payments.manage", "payments.reconcile", "credit.view", "credit.manage", "printers.manage", "settings.manage", "data.manage", "reports.view", "staff.manage", "devices.manage", "stations.manage", "audit.view"] as const
+
+/** Nobody is signed in on a kitchen screen, so the cook answers for the record with their own PIN. */
+async function cook(c: RequestContext, needed: "stock.produce" | "stock.waste", signed: z.infer<typeof approval>) {
+  const { station, id: deviceId } = c.var.device
+  if (!station) return operator(c, [needed, "stock.manage"], true)
+  if (!signed) forbidden()
+  return { actor: await approve(signed, needed, "", deviceId, "Confira o usuário e o PIN."), deviceId }
+}
 
 function manager(c: RequestContext) {
   const { actor, deviceId, access } = operator(c, [...sections], true)
@@ -145,7 +153,7 @@ export function registerManagement(app: Api, demo: boolean) {
   })
   // Employees who can cancel or refund, or record batches on a kitchen screen, set their own PIN after re-entering their password.
   app.post("/api/pin", async c => {
-    const { actor, deviceId } = operator(c, ["orders.cancel", "orders.refund", "orders.courtesy", "stock.produce"], true)
+    const { actor, deviceId } = operator(c, ["orders.cancel", "orders.refund", "orders.courtesy", "stock.produce", "stock.waste"], true)
     const body = parse(pinInput, await readJson(c), "Use um PIN de 4 a 8 números.")
     await setPin(actor, body.secret, body.pin, deviceId)
     ordersChanged()
@@ -179,24 +187,23 @@ export function registerManagement(app: Api, demo: boolean) {
     return c.json(await productionBoard())
   })
   app.post("/api/production", async c => {
-    const { station, id: screen } = c.var.device
-    const who = station ? null : operator(c, ["stock.produce", "stock.manage"], true)
+    if (!c.var.device.station) operator(c, ["stock.produce", "stock.manage"], true)
     const { approval, ...made } = parse(batch, await readJson(c), "Confira as quantidades.", 409)
-    // Nobody is signed in on a kitchen screen, so the cook answers for the batch with their own PIN.
-    if (!who && !approval) forbidden()
-    const { actor, deviceId } = who ?? { actor: await approve(approval!, "stock.produce", "", screen, "Confira o usuário e o PIN."), deviceId: screen }
+    const { actor, deviceId } = await cook(c, "stock.produce", approval)
     await recordProduction(made, { actor, deviceId })
     ordersChanged()
     return c.json({ ok: true })
   })
   // What the kitchen lost. Quantities only, like the batches it makes.
   app.get("/api/losses", async c => {
-    operator(c, ["stock.waste", "stock.manage"], true)
+    if (!c.var.device.station) operator(c, ["stock.waste", "stock.manage"], true)
     return c.json(await lossBoard())
   })
   app.post("/api/losses", async c => {
-    const { actor, deviceId } = operator(c, ["stock.waste", "stock.manage"], true)
-    await recordLoss(parse(loss, await readJson(c), "Confira a quantidade.", 409), { actor, deviceId })
+    if (!c.var.device.station) operator(c, ["stock.waste", "stock.manage"], true)
+    const { approval, ...lost } = parse(loss, await readJson(c), "Confira a quantidade.", 409)
+    const { actor, deviceId } = await cook(c, "stock.waste", approval)
+    await recordLoss(lost, { actor, deviceId })
     ordersChanged()
     return c.json({ ok: true })
   })

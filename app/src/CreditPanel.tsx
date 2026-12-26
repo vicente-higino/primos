@@ -167,7 +167,7 @@ export default function CreditPanel({ online, refresh }: { online: boolean; refr
       <Typography variant="h2">Contas de fiado</Typography>
       {access["credit.manage"] && access["orders.create"] && <Button variant="contained" color="primary" disabled={!online} onClick={() => setAdding(true)}>Abrir conta</Button>}
     </div>
-    {!enabled && <Notice severity="info">Fiado desativado: não aparece no Caixa. Dívidas anteriores continuam aqui e podem ser recebidas.</Notice>}
+    {!enabled && <Notice severity="info">Fiado desativado para novas vendas.{sum("balance") > 0 && " As dívidas em aberto são recebidas no Caixa."}</Notice>}
     {accounts.length > 0 && <>
       <div className={managementRow}><span>Total em aberto</span><b>{reais(sum("balance"))}</b></div>
       {sum("overdue") > 0 && <div className={managementRow + " text-danger"}><span>Vencido</span><b>{reais(sum("overdue"))}</b></div>}
@@ -178,6 +178,16 @@ export default function CreditPanel({ online, refresh }: { online: boolean; refr
     {adding && <Dialog title="Abrir conta de fiado" close={() => setAdding(false)}><CustomerSearch choose={customer => { setAdding(false); setOpen(customer) }} /></Dialog>}
     {open && <Dialog title={open.name} close={() => setOpen(undefined)}><CreditDetails customerId={open.id} name={open.name} /></Dialog>}
   </section>
+}
+
+/** With Fiado off, the Caixa offers it only while someone still owes, or when that could not be checked. */
+export function RepaymentButton({ open }: { open: () => void }) {
+  const { online, orders } = useLive()
+  const { config } = usePayments()
+  const enabled = config.methods.some(m => m.category === "customerCredit" && m.active)
+  const { data, failed } = useReport<Accounts>("/api/credit", online && !enabled, 0, orders)
+  if (!enabled && !failed && !data?.accounts.some(a => a.balance > 0)) return null
+  return <Button type="button" className="justify-self-start" onClick={open}>Receber fiado</Button>
 }
 
 /** Caixa → Receber fiado: money for a debt, whole or in part, into the open drawer. */

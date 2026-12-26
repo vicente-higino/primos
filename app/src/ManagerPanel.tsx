@@ -34,7 +34,7 @@ import Typography from "@mui/material/Typography"
 import { PageHeading, Loading } from "./ui"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, summaryClass } from "./styles"
-import type { StockTab } from "./features"
+import type { StockStart } from "./features"
 
 const StorePanel = lazy(() => import("./store/StorePanel"))
 const total = "my-2 mb-2.5 block text-[clamp(1.8rem,4vw,2.4rem)] text-ok"
@@ -48,7 +48,7 @@ export type ManagerProps = {
   /** Opens Financeiro at a section. Missing where it is not offered. */
   finance?: (section: Section, focus?: Focus) => void
   crm?: (section: CustomerSection | PromotionSection) => void
-  open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockTab) => void
+  open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockStart) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
 function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: NonNullable<ManagerData["report"]> }) {
@@ -158,7 +158,7 @@ export default function ManagerPanel(props: ManagerProps) {
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
     {page === "Integrações" && <SettingsPanel service={service?.id} open={id => go(`integrations/${id}`)} online={online} refresh={retry} />}
     {page === "Dados" && <DataPanel online={online} refresh={retry} />}
-    {page === "Saúde do sistema" && <HealthPanel refresh={retry} section={go} />}
+    {page === "Diagnóstico" && <HealthPanel refresh={retry} section={go} />}
     {page === "Vendas" && <FinancePanel refresh={retry} />}
     {page === "Turnos" && <>
       {props.drawer && !props.drawer.closedAt && <details className="mb-[18px]">

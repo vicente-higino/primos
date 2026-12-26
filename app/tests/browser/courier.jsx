@@ -22,6 +22,8 @@ const stop = (number, state, collection, extra = {}) => ({
 const orders = [stop(31, "assigned", "pix", { address: "Rua Fictícia, 31, apto 2, Centro · Nova Iguaçu, CEP 26000-000", draft: { text: "Rua Fictícia", number: "31", extra: "apto 2", match: { street: "Rua Fictícia", district: "Centro", city: "Nova Iguaçu" } } }), { ...stop(32, "dispatched", "cash", { tendered: 50, changeFloat: 10, latitude: -22.805, longitude: -43.315 }), source: "WhatsApp" }, stop(33, "failed", "card", { arrival: at(-4) }),
   { ...stop(34, "dispatched", "prepaid", { arrival: at(-6), reference: "" }), source: "WhatsApp", simulatedChat: true }]
 
+if (who.has("pins")) orders[3].delivery = { ...orders[3].delivery, latitude: -22.81, longitude: -43.32, arrival: at(20) }
+
 createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />

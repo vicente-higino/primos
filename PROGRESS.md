@@ -2,6 +2,20 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## Entregas → Rota sugerida, unreleased
+
+Couriers mark the restaurant with the phone GPS before leaving and can include the return or recalculate from the road. The point lasts only while the screen stays open. The local planner puts overdue deliveries first and minimizes straight-line distance within that constraint for up to ten stops, then uses insertion for larger runs. It has no road or traffic data. Until GPS is available the list follows deadlines. A missing pin leaves navigation on the individual tickets. Each Google Maps link carries at most four destinations, coordinates only. No provider, database or delivery status changes.
+
+All 40 selected suites passed with fictional data, including desktop mouse and emulated phone touch. The guide label was fixed and three phone groups passed on retry (reload, port collision and teardown timeout). Tests inspected the links without contacting Google.
+
+Next on site, check GPS accuracy at the door and motorcycle navigation with several stops on the couriers’ phones. Some Maps clients may omit intermediate stops.
+
+## Gestão → Diagnóstico, unreleased
+
+Replaces Saúde do sistema. Warnings come first, with the time of the reading and a shortcut to investigate each one. Closed general browsers are grouped separately from dedicated terminals. The same roles keep access. Within that group, store.publish adds local store and tunnel status, and settings.manage adds Mercado Pago configuration. No provider probe, public reachability test or migration. The next milestone remains the installation and on-site checks below.
+
+Checked with fictional data. All 43 suites selected by `npm test -- changed` passed after fixing a test that matched a hidden browser too. Playwright covered desktop mouse and emulated phone touch, including store and payment shortcuts. Physical devices and external connections remain unchecked.
+
 ## Now
 
 LAN testing can opt into HTTP with `API_ALLOW_HTTP=1` on one private interface. See [development setup](docs/development.md#shared-http-phone-testing-without-certificates-windows). Use fictional data only. Physical LAN testing remains open.
@@ -25,11 +39,36 @@ The restaurant still runs the source copy over plain HTTP.
 Built 2026-12-25 (owner request). Common answers are buttons, and typing another stays possible. No migration.
 
 - Reasons for editing, cancelling and refunding an order, correcting or reversing a payment, staff discounts, courtesies and print jobs, all through `ReasonField`.
-- **Valor exato** and notes for **Troco para**, cash already received on a delivery order and the courier's **Dinheiro recebido**, shared with the Caixa through `CashNotes`.
+- **Valor exato** and notes for **Troco para**, cash already received on a delivery order and **Dinheiro recebido** in Entregas and on the courier's screen, shared with the Caixa through `CashNotes`.
 - 5, 10, 15 and 20 for a staff discount, in % or R$. **Tudo** and **Metade** for a courtesy.
 - Mine, not the owner's: the reasons' words and the discount values.
 
-**Next:** the same notes in Entregas (`DeliveryBoard.tsx`), after `claude/kitchen-courier` merges. Then kitchen notes, stock quantities, expiry dates and purchases, and the office forms. Showing who can approve as buttons would reveal usernames on shared screens, so it needs the owner's decision.
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** real phones or tablets.
+
+**Next:** kitchen notes, stock quantities, expiry dates and purchases, and the office forms. Showing who can approve as buttons would reveal usernames on shared screens, so it needs the owner's decision.
+
+## Kitchen losses on the KDS and expiry dates in Hoje, unreleased
+
+Built 2026-12-25 (owner request). No migration.
+
+- A dedicated KDS has **Perdas** beside **Produção**. Each loss needs the user and PIN of someone with **Registrar perdas**, and is recorded in their name. That permission now also allows setting a PIN.
+- **Gestão → Hoje** shows **Validade** when something with a date expires within three days or already did. **Ver validades** opens Estoque with **Vencendo** on. Without dates there is no line.
+
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** a physical kitchen tablet.
+
+## Couriers with one tap and the time at the door, unreleased
+
+Built 2026-12-25 (owner request). No migration.
+
+- In **Entregas**, one tap on a courier assigns the order, and **Desfazer** beside the message takes it back. **Mais → Tirar entregador** leaves an order without a courier before it goes out. An order that had come back shows **Retornou** again.
+- A step a courier recorded without signal counts from when they confirmed it, in the history, in Tempos and for the day of their pay. The phone sends how long the step waited, so a wrong clock changes nothing. Steps already recorded keep their times.
+- Mine, not the owner's: with more than six couriers the list keeps **Atribuir**, several selected orders still need it too, taps within 0.6 s of a choice are ignored, and a late step in a closed month counts from when it arrived.
+
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** a real phone without signal.
+
+## Receber fiado with Fiado off, unreleased
+
+The Caixa showed **Receber fiado** even with Fiado off. It now shows only while Fiado is on, someone still owes, or the debts could not be checked. The notice in **Fiado** says the same.
 
 ## Order of the drawing's layers in the online store, unreleased
 
@@ -133,7 +172,6 @@ Built 2026-12-25 (owner request, from an approved mockup). **Entregas** shows th
 - **fora do prazo** at the top lists only the late orders. Orders turn amber from 5 minutes.
 - **Troco levado** is typed once, on the order, and **Registrar saída de todos** uses it. That button covers only the orders the search and filters show.
 - Each courier's button shows what they already have, such as "1 em rota".
-- Open for the owner: taking a courier off an order without choosing another, and assigning with one tap.
 
 Checked with fictional data: the affected suites (`npm test -- changed --low`), and the list with a mouse and emulated touch at desktop and phone sizes. `changed` now also picks `script:editing`, which edits a delivery. `live desktop 3` failed once because port 5313 was still taken, and passed alone. **Not checked:** a real phone, tablet or cashier screen.
 
@@ -208,7 +246,7 @@ Built 2026-12-24 (owner request).
 - **Cozinha → Perdas** records what burned, fell or spoiled, with quantities and no costs, through the new permission **Registrar perdas**. Migration `202612240031_kitchen_losses` gives it to the roles that already record batches or manage the stock.
 - **Validade** is optional (owner decision) when registering an ingredient, receiving goods or recording a batch. With a date, Saldos warns three days before and has a **Vencendo** filter. Primos takes the oldest goods as used first, so the quantity is an estimate. Without dates nothing changes on screen. Migration `202612240032_expiry` adds one empty column.
 
-Checked in emulated phone and desktop browsers with fictional data. Not checked: physical phones, and a count with several people at once. Open: a dedicated KDS cannot record losses, since nobody is signed in there. Expiry dates do not reach Gestão → Hoje.
+Checked in emulated phone and desktop browsers with fictional data. Not checked: physical phones, and a count with several people at once.
 
 ## Production on the kitchen screen, in 0.9.7
 
@@ -502,7 +540,7 @@ The simulation also found that many simultaneous carts could block the database 
 - Every station's median work time was 0 min on the restaurant database (2026-12-19), because staff tap **Iniciar preparo** and **Pronto** together. Load-aware deadlines stay off until that changes. Checked again on 2026-12-22 (read only, 28 days): 2 of 119 finished tickets can be measured, and the load is off at every station. The owner chose a one-week trial first (see Decisions in force).
 - Pizza's short drink line ("Com …") needs a pizza with a Sabores (halves) group and exactly one whole-unit item at the other station. Two different drinks, or a pizza inside a combo, keep the full ticket. Moving the drink products to a new station does not move the drink options inside pizzas; those are edited in the pizza.
 - Menu spreadsheets do not carry recipes, group names or the fee per extra unit. New products arrive archived with a one-item recipe.
-- A courier's step sent late keeps the time it reached the server, not the time at the door. Trip times in Tempos and the day of the courier's pay follow it.
+- A courier's step sent late keeps the time at the door, except in a month already closed in Financeiro. The completion of a prepaid order still has the time it reached the server.
 - A courier page reloaded without signal shows order numbers and amounts, but no name, phone or address. Reloading without signal needs HTTPS; over plain HTTP the page must stay open, though recorded steps are kept either way.
 
 ## Open work by area

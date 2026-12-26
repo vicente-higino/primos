@@ -57,9 +57,9 @@ type Props = { access: Access; go: (place: Place) => void }
 /** First page of Gestão: the day, then every section by area. Phones list the areas and open each on its own page. */
 export default function ManagementHome({ access, go, data, orders, refresh }: Props & { data?: ManagerData; orders: RestaurantOrder[]; refresh: number }) {
   const { online } = useLive(), pages = openPages(access)
-  const health = usePolling<HealthView>("/api/manager/health", online && pages.includes("Saúde do sistema"), 15_000, refresh)
+  const health = usePolling<HealthView>("/api/manager/health", online && pages.includes("Diagnóstico"), 15_000, refresh)
   const warnings = health.data && !health.failed ? healthWarnings(health.data) : []
-  const count = (page: ManagementPage) => page === "Saúde do sistema" ? warnings.length : warnings.filter(w => w.page === page).length
+  const count = (page: ManagementPage) => page === "Diagnóstico" ? warnings.length : warnings.filter(w => w.page === page).length
   const note = (n: number) => n ? n + (n === 1 ? " aviso" : " avisos") : undefined
   const areas = managementAreas.map(a => ({ ...a, pages: a.pages.filter(p => pages.includes(p)) })).filter(a => a.pages.length)
   return <>

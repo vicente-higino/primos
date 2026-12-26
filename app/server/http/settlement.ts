@@ -44,11 +44,13 @@ const delivery = z.discriminatedUnion("action", [
   z.object({ action: z.literal("login"), courierId: key, login: z.string().max(60) }),
   z.object({ action: z.literal("deliver"), ...job, tendered: z.union([money, z.literal("")]).optional() }),
   z.object({ action: z.enum(["fail", "return"]), ...job, reason: z.string() }),
-  z.object({ action: z.literal("batch"), step: z.enum(["assign", "depart", "undo"]), courierId: key.optional(),
+  z.object({ action: z.literal("batch"), step: z.enum(["assign", "depart", "undo", "unassign"]), courierId: key.optional(),
     orders: z.array(z.object({ ...job, changeFloat: z.union([money, z.literal("")]).optional() })).min(1).max(20) }),
 ])
 
-const sent = { id: z.uuid(), owner: z.object({ login: z.string(), device: z.string() }), ...job }
+const sent = { id: z.uuid(), owner: z.object({ login: z.string(), device: z.string() }), ...job,
+  // Only tells when it happened, so an odd one is ignored instead of refusing the step.
+  age: z.number().nonnegative().optional().catch(undefined) }
 const courierInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("deliver"), ...sent, tendered: money.optional() }),
   z.object({ action: z.enum(["fail", "return"]), ...sent, reason: z.string().trim().min(1).max(240) }),

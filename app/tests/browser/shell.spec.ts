@@ -216,10 +216,11 @@ function health(changes: Partial<HealthView> = {}): HealthView {
   const at = "2026-12-20T12:00:00Z"
   const screen = { station: null, terminal: null, outsideLogin: null, lastSeenAt: at, signedOut: false }
   return {
-    now: at, startedAt: at, version: "0.7.6",
+    store: null, mercadoPago: null, now: at, startedAt: at, version: "0.7.6",
     devices: { list: [
       { ...screen, id: "1", name: "Tablet da chapa", station: "Grill", state: "disconnected" },
       { ...screen, id: "2", name: "Caixa principal", terminal: "Cashier", state: "active" },
+      { ...screen, id: "5", name: "Navegador fechado", state: "disconnected" },
       { ...screen, id: "3", name: "Notebook antigo", state: "inactive" },
     ], revoked: [{ id: "4", name: "Celular perdido", at }] },
     printing: { printers: [{ id: 1, name: "Cozinha", virtual: false, state: "ok", note: "", lastAt: at }],
@@ -235,17 +236,23 @@ test("system health separates device states, links each warning and recovers", a
   let mode: "ok" | "database" | "server" | "recovered" = "ok"
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: {} }))
   await page.route("**/api/manager/health", route => mode === "server" ? route.abort() : mode === "database" ? route.fulfill({ status: 503, json: {} })
-    : route.fulfill({ json: mode === "ok" ? health() : health({ devices: { list: [], revoked: [] }, printing: { printers: [], agents: [], failed: 0, uncertain: 0, retry: 0, pending: 0 },
+    : route.fulfill({ json: mode === "ok" ? health({ store: { local: "running", tunnel: "failed" }, mercadoPago: { credentials: true, automaticPix: false } }) : health({ devices: { list: [], revoked: [] }, printing: { printers: [], agents: [], failed: 0, uncertain: 0, retry: 0, pending: 0 },
       data: { ...health().data!, backups: { latest: "2026-12-22T12:00:00Z", daily: true, dailyFailed: false, overdue: false, outside: null } } }) }))
-  await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=devices.manage,printers.manage,data.manage#/gestao")
+  await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=devices.manage,printers.manage,data.manage,store.publish,settings.manage#/gestao")
   // The home page already counts what needs attention.
-  await expect(page.getByRole("group", { name: "Seções da gestão" }).getByText("4 avisos").filter({ visible: true })).toHaveCount(1)
-  const open = () => openSection(page, "Saúde do sistema", activate)
+  await expect(page.getByRole("group", { name: "Seções da gestão" }).getByText("5 avisos").filter({ visible: true })).toHaveCount(1)
+  const open = () => openSection(page, "Diagnóstico", activate)
   await open()
-  const summary = page.getByRole("region", { name: "Saúde do sistema" })
+  const summary = page.getByRole("region", { name: "Situação agora" })
   const devices = page.getByRole("region", { name: "Dispositivos" })
+  await expect(summary).toContainText("5 avisos")
+  await expect(page.getByRole("region", { name: "Mercado Pago" })).toContainText("não foi testada")
+  await expect(page.getByRole("region", { name: "Loja online" })).toContainText("Falhou")
   await expect(devices).toContainText("Ativos agora · 1")
-  await expect(devices.getByText("Desconectado", { exact: true })).toBeVisible()
+  await expect(devices.getByText("Desconectado", { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(devices.getByText("Navegador fechado")).toBeHidden()
+  await activate(devices.getByText("Outras telas desconectadas · 1"))
+  await expect(devices.getByText("Navegador fechado")).toBeVisible()
   await expect(devices.getByText("Notebook antigo")).toBeHidden()
   await activate(devices.getByText("Inativos há mais de 24 h · 1"))
   await expect(devices.getByText("Notebook antigo")).toBeVisible()
@@ -258,6 +265,11 @@ test("system health separates device states, links each warning and recovers", a
   for (const [warning, section] of [["Tablet da chapa · Sem conexão", "Dispositivos"], ["Impressões com falha · 1", "Impressoras"], ["Falha na cópia diária", "Dados"]]) {
     await activate(page.getByRole("button", { name: `Abrir ${section} · ${warning}` }))
     await expect(page.getByRole("heading", { level: 1, name: section, exact: true })).toBeVisible()
+    await open()
+  }
+  for (const [action, heading] of [["Abrir Loja online · Falha na conexão da loja com a internet", "Situação"], ["Ver configuração", "Mercado Pago"]]) {
+    await activate(page.getByRole("button", { name: action, exact: true }))
+    await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible()
     await open()
   }
   const reload = page.getByRole("button", { name: "Atualizar painel" })
@@ -279,16 +291,16 @@ test("system health hides what the role cannot manage", async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: {} }))
   await page.route("**/api/manager/health", route => { requested++; return route.fulfill({ json: health({ devices: null, data: null }) }) })
   await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=printers.manage#/gestao")
-  await openSection(page, "Saúde do sistema")
+  await openSection(page, "Diagnóstico")
   await expect(page.getByRole("region", { name: "Impressão" })).toBeVisible()
-  for (const name of ["Dispositivos", "Dados e versão"]) await expect(page.getByRole("region", { name })).toHaveCount(0)
+  for (const name of ["Dispositivos", "Dados e versão", "Loja online", "Mercado Pago"]) await expect(page.getByRole("region", { name })).toHaveCount(0)
   await expect(page.getByRole("list", { name: "Avisos" }).getByRole("button")).toHaveCount(2)
   requested = 0
   await page.goto("about:blank")
   await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=reports.view,audit.view#/gestao")
   const areas = page.getByRole("group", { name: "Seções da gestão" })
   await expect(areas.getByRole("button", { name: /^(Registro|Equipe e acesso)$/ })).toBeVisible()
-  await expect(areas.getByRole("button", { name: /^(Saúde do sistema|Sistema)$/ })).toHaveCount(0)
+  await expect(areas.getByRole("button", { name: /^(Diagnóstico|Sistema)$/ })).toHaveCount(0)
   expect(requested).toBe(0)
 })
 
@@ -302,7 +314,9 @@ test("live operations counts orders once and links to the relevant work", async 
   await page.route("**/api/manager/health", route => route.fulfill({ status: failed ? 503 : 200, json: health() }))
   const shortage = (id: number, risk: string | null, state = "estimated") => ({ id, name: "Ingrediente " + id, risk, state, available: 1, doubts: [],
     projection: state === "insufficient" ? null : { shortage: ["2026-12-22", "2026-12-23"] } })
-  await page.route("**/api/inventory/forecast", route => route.fulfill({ status: failed ? 503 : 200, json: { version: 1, coverage: 7, today: "2026-12-22", next: "2026-12-22",
+  const expiring = (days: number) => new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })
+  const expiries = [{ id: 1, name: "Queijo", on: expiring(-1) }, { id: 1, name: "Queijo", on: expiring(1) }, { id: 2, name: "Alface", on: expiring(1) }, { id: 3, name: "Bacon", on: expiring(30) }]
+  await page.route("**/api/inventory/forecast", route => route.fulfill({ status: failed ? 503 : 200, json: { version: 1, coverage: 7, today: "2026-12-22", next: "2026-12-22", expiries,
     gaps: { untracked: [], withoutRecipe: [] }, items: [shortage(1, "maybe"), shortage(2, "out"), shortage(3, "next"), shortage(4, "next"), shortage(5, "coverage"), shortage(6, null, "insufficient")] } }))
   await page.goto("/tests/browser/shell.html?manager=1&operations=1#/gestao")
   const day = page.getByRole("region", { name: "Resumo do dia" })
@@ -310,7 +324,7 @@ test("live operations counts orders once and links to the relevant work", async 
   await activate(day.getByRole("button", { name: "Ver o dia" }))
   const panel = page.getByRole("region", { name: "Operação agora" })
   for (const text of ["Cozinha · 3 na fila", "1 em preparo", "Em atraso · 1", "Prazo em até 5 min · 1",
-    "#100", "#101", "Sem entregador · 1", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Saúde do sistema · 4 avisos"]) {
+    "#100", "#101", "Sem entregador · 1", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Validade · 2 ingredientes vencendo", "Queijo · venceu ontem, Alface · vence amanhã", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Diagnóstico · 4 avisos"]) {
     await expect(panel).toContainText(text)
   }
   await expect(panel).not.toContainText("#102")
@@ -323,8 +337,8 @@ test("live operations counts orders once and links to the relevant work", async 
   await activate(page.getByRole("button", { name: "Atualizar painel" }))
   await expect(panel).toContainText("Impressões para conferir · Indisponível")
   await expect(panel).toContainText("Comprar em breve · Indisponível")
-  await activate(panel.getByRole("button", { name: "Ver saúde" }))
-  await expect(page.getByRole("region", { name: "Saúde do sistema" })).toBeVisible()
+  await activate(panel.getByRole("button", { name: "Ver diagnóstico" }))
+  await expect(page.getByRole("region", { name: "Situação agora" })).toBeVisible()
   await page.goBack()
   for (const [action, heading] of [["Ver cozinha", "Cozinha"], ["Ver estoque", "Estoque"], ["Ver previsão", "Estoque"], ["Ver entregas", "Entregas"]]) {
     await activate(panel.getByRole("button", { name: action }))

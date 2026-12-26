@@ -36,13 +36,15 @@ export type DeliveryCommand =
   | { action: "archive"; courierId: number; archived: boolean }
   | { action: "pay"; courierId: number; amount: string }
   | { action: "login"; courierId: number; login: string }
-  | { action: "batch"; step: "assign" | "depart" | "undo"; courierId?: number; orders: { orderId: string; version: number; changeFloat?: string }[] }
+  | { action: "batch"; step: "assign" | "depart" | "undo" | "unassign"; courierId?: number; orders: { orderId: string; version: number; changeFloat?: string }[] }
   | { action: "assign" | "depart" | "deliver" | "fail" | "return"; orderId: string; version: number;
       courierId?: number; reason?: string; tendered?: string; changeFloat?: string }
 
 /** A step from the courier's own screen. id makes sending it again safe; owner is who confirmed it, on which device. */
 export type CourierStep = { id: string; owner: { login: string; device: string }
-  action: "deliver" | "fail" | "return"; orderId: string; version: number; reason?: string; tendered?: string }
+  action: "deliver" | "fail" | "return"; orderId: string; version: number; reason?: string; tendered?: string
+  /** Milliseconds since the courier confirmed it, by the phone's own clock. A wrong clock does not matter, only what passed. */
+  age?: number }
 /** Why the server will never apply a courier's step. After any other failure it keeps waiting on the phone. */
 export type ConflictCode = "reassigned" | "canceled" | "stale" | "refused"
 

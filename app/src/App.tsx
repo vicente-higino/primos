@@ -23,7 +23,7 @@ import { arrivalTime, collectionIssue, placeIssue } from "./delivery"
 import { cents } from "./cash"
 import StockBoard from "./StockBoard"
 import FeatureSearch from "./FeatureSearch"
-import { deliveryTabs, menuTabs, stockTabs, viewPaths, type Feature, type StockTab } from "./features"
+import { deliveryTabs, menuTabs, stockTabs, viewPaths, type Feature, type StockStart } from "./features"
 import { PrinterAlert } from "./PrinterPanel"
 import type { Focus, Section } from "./financial/context"
 import ManagerPanel from "./ManagerPanel"
@@ -125,7 +125,7 @@ function Workspace() {
   const [visit, setVisit] = useState(0)
   const [found, setFound] = useState<Feature>()
   if (found && found.view !== requestedView) setFound(undefined)
-  const [stockStart, setStockStart] = useState<StockTab>()
+  const [stockStart, setStockStart] = useState<StockStart>()
   const [financeStart, setFinanceStart] = useState<{ section: Section; focus?: Focus }>()
   const [crmStart, setCrmStart] = useState<{ section: CustomerSection | PromotionSection; focus?: CrmFocus }>()
   // Someone else's login and PIN for a discount. Kept only until the order is sent.
@@ -317,7 +317,7 @@ function Workspace() {
   </ScreenCard>)
   const operator = <Operator name={staff.login} role={staff.role.name} logout={() => void leave()}>
     {choose && <Button onClick={() => setActiveView("screens")}>Trocar tela</Button>}
-    {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"] || access["stock.produce"]) && <PinButton />}
+    {!terminal && (access["orders.cancel"] || access["orders.refund"] || access["orders.courtesy"] || access["stock.produce"] || access["stock.waste"]) && <PinButton />}
     <PasswordButton />
     <HelpMenuButton place={activeView} />
   </Operator>

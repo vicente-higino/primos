@@ -148,7 +148,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `extras` | linked add-ons and removable option ingredients |
 | `roles` | manager-defined roles |
 | `access` | Caixa noturno's refused requests, permission changes in an open session, archiving, PIN approval and recovery, attempts sent at once, expired and ended sessions, revoked screens |
-| `health` | Saúde do sistema: silent, returning and revoked screens, printers, failed copies and each role's sections. Needs the PostgreSQL tools on PATH |
+| `health` | Diagnóstico: silent, returning and revoked screens, printers, failed copies and each role's sections. Needs the PostgreSQL tools on PATH |
 | `approval` | counter approval |
 | `settings` | integration settings |
 | `setup` | creating the first manager |

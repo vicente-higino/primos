@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { request } from "./api"
+import ApprovalFields from "./crm/ApprovalFields"
 import { quantityText } from "./forecast"
 import { normalize } from "./search"
 import SearchField from "./SearchField"
@@ -16,20 +17,26 @@ type Item = LossBoard["items"][number]
 const reasons = [...lossReasons.waste, ...lossReasons.spoilage]
 const time = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 
-function LossForm({ item, online, close }: { item: Item; online: boolean; close: (saved?: boolean) => void }) {
+/** Where nobody is signed in: the cook answers with login and PIN. The login stays for the next loss, the PIN never. */
+type Signer = { login: string; change: (login: string) => void }
+
+function LossForm({ item, online, close, signer }: { signer?: Signer; item: Item; online: boolean; close: (saved?: boolean) => void }) {
   const [quantity, setQuantity] = useState("")
   const [unit, setUnit] = useState<string>(item.unit)
   const [choice, setChoice] = useState("")
   const [typed, setTyped] = useState("")
   const [asked, setAsked] = useState(false)
+  const [pin, setPin] = useState("")
+  const unsigned = !!signer && (signer.login.length < 2 || pin.length < 4)
   const { busy, error, send } = useStockSave(() => close(true), "/api/losses")
   const factor = unit === item.unit ? 1 : 1000, amount = scaled(quantity, factor, 3), lost = parseAmount(amount), reason = choice === "Outro" ? typed : choice
   const bigger = larger[item.unit]
   async function save() {
     if (!choice) return setAsked(true)
-    await send({ id: item.id, kind: lossReasons.spoilage.some(r => r === choice) ? "spoilage" : "waste", quantity: amount, reason })
+    // After a lost answer the PIN stays for the second try.
+    if (await send({ id: item.id, kind: lossReasons.spoilage.some(r => r === choice) ? "spoilage" : "waste", quantity: amount, reason }, signer && { login: signer.login, pin })) setPin("")
   }
-  return <StockForm title={"Perda de " + item.name} online={online} busy={busy} error={error} submit="Registrar perda" disabled={lost > item.onHand} close={() => close()} save={save}>
+  return <StockForm title={"Perda de " + item.name} online={online} busy={busy} error={error} submit="Registrar perda" disabled={lost > item.onHand || unsigned} close={() => close()} save={save}>
     {bigger && <ChoiceGroup compact className="max-w-[260px]" label="Digitar em" value={unit} options={[[item.unit, item.unit], [bigger, bigger]]}
       change={next => { setQuantity(scaled(quantity, next === item.unit ? 1000 : 1 / 1000, 6)); setUnit(next) }} />}
     <Field numeric label={"Quantidade (" + unit + ")"} value={quantity} update={setQuantity} />
@@ -37,19 +44,21 @@ function LossForm({ item, online, close }: { item: Item; online: boolean; close:
     {choice === "Outro" && <Field label="Qual motivo" value={typed} update={setTyped} />}
     {lost > item.onHand ? <p role="alert" className="text-danger!">Só há {quantityText(item.onHand, item.unit)}. Confira a quantidade ou avise quem cuida do estoque.</p>
       : lost > 0 && <p role="status">Fica {quantityText(Math.round((item.onHand - lost) * 1000) / 1000, item.unit)}</p>}
+    {signer && <ApprovalFields title="Quem registra" who="Usuário" value={{ login: signer.login, pin }} change={next => { setPin(next.pin); if (next.login !== signer.login) signer.change(next.login) }} />}
   </StockForm>
 }
 
 /** Cozinha: what was burned, dropped or spoiled, without opening Estoque. No costs. */
-export function LossButton({ online }: { online: boolean }) {
+export function LossButton({ online, sign = false }: { online: boolean; /** Nobody is signed in here. */ sign?: boolean }) {
   const [open, setOpen] = useState(false)
+  const [login, setLogin] = useState("")
   return <>
     <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>Perdas</Button>
-    {open && <LossPicker online={online} close={() => setOpen(false)} />}
+    {open && <LossPicker online={online} signer={sign ? { login, change: setLogin } : undefined} close={() => setOpen(false)} />}
   </>
 }
 
-function LossPicker({ online, close }: { online: boolean; close: () => void }) {
+function LossPicker({ online, close, signer }: { signer?: Signer; online: boolean; close: () => void }) {
   const [board, setBoard] = useState<LossBoard>()
   const [chosen, setChosen] = useState<Item>()
   const [query, setQuery] = useState("")
@@ -63,7 +72,7 @@ function LossPicker({ online, close }: { online: boolean; close: () => void }) {
       .catch((e: Error) => { if (!signal.aborted) setError(e.message) })
     return () => controller.abort()
   }, [online, turn])
-  if (chosen) return <LossForm item={chosen} online={online} close={done => {
+  if (chosen) return <LossForm item={chosen} online={online} signer={signer} close={done => {
     if (done) { setSaved("Perda de " + chosen.name + " registrada."); setQuery("") }
     setChosen(undefined); setTurn(turn + 1)
   }} />
