@@ -176,6 +176,7 @@ test("system health follows screens, printers and copies through failure and rec
       try { await dailyBackup() } finally { process.env.PATH = PATH }
       assert.equal((await backups()).dailyFailed, true)
       await dailyBackup()
+      assert.equal((await backups()).rehearsal?.result, "passed")
       assert.equal((await backups()).dailyFailed, false)
       assert.ok((await backups()).latest)
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
+import { rehearsalLabels } from "./backups"
 import { healthWarnings, type Connection, type DeviceHealth, type HealthView, type PrinterHealth } from "./health"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
@@ -87,6 +88,9 @@ function Stored({ data: { backups, disk, update }, version, open }: { data: NonN
       <Row title="Cópia diária" detail={backups.latest ? "Última cópia local em " + when(backups.latest) : "Nenhuma cópia local"}
         state={!backups.daily ? "Desligada na demonstração" : backups.dailyFailed ? "Falhou" : backups.overdue ? "Atrasada" : "Em dia"}
         tone={!backups.daily ? "text-muted" : backups.dailyFailed || backups.overdue ? "text-danger" : "text-ok"} />
+      <Row title="Ensaio de restauração" state={backups.rehearsal ? rehearsalLabels[backups.rehearsal.result] : "Ainda não realizado"}
+        detail={backups.rehearsal?.lastSuccess && "Último sucesso em " + when(backups.rehearsal.lastSuccess)}
+        tone={!backups.rehearsal || backups.rehearsal.result === "running" ? "text-muted" : backups.rehearsal.result === "passed" ? "text-ok" : "text-danger"} />
       <Row title="Cópia externa" detail={backups.outside && (backups.outside.sentAt ? "Último envio em " + when(backups.outside.sentAt) : "Nenhum envio")}
         state={!backups.outside ? "Não configurada" : backups.outside.failed ? "Falhou" : backups.outside.late ? "Atrasada" : backups.outside.sentAt ? "Em dia" : "Aguardando"}
         tone={!backups.outside ? "text-muted" : backups.outside.failed ? "text-danger" : backups.outside.late ? "text-warning" : backups.outside.sentAt ? "text-ok" : ""} />

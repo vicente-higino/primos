@@ -6,6 +6,7 @@ import { session, signIn } from "./session"
 import { openSection, openView } from "../management"
 
 test("save, download, import and restore a copy, then sign in again", async ({ page, hasTouch }, info) => {
+  test.setTimeout(90_000)
   const headers = await signIn(page)
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
   const button = (name: string | RegExp, scope: Locator = page.locator("body")) =>
@@ -16,6 +17,10 @@ test("save, download, import and restore a copy, then sign in again", async ({ p
   const copies = page.getByRole("region", { name: "Cópias de segurança" })
   await tap(button("Salvar cópia agora", copies))
   await expect(copies.getByText("Cópia salva.")).toBeVisible()
+  await tap(button("Salvar e testar cópia", copies))
+  await expect(copies.getByText("Concluído com sucesso", { exact: true })).toBeVisible({ timeout: 45_000 })
+  await page.screenshot({ path: info.outputPath("rehearsal.png"), fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
   const [file] = await Promise.all([page.waitForEvent("download"), tap(button(/^Baixar cópia/, copies).first())])
   const path = info.outputPath("copia.dump")

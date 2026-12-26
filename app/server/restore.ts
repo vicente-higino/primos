@@ -10,6 +10,7 @@ import { includedMigrations } from "./copyData.ts"
 import { db } from "./db.ts"
 import { ordersChanged } from "./live.ts"
 import { ensureMenu } from "./menu.ts"
+import { clearRehearsals, rehearse, rehearsalDue } from "./rehearsal.ts"
 import { sendOutside } from "./outside.ts"
 import { appDirectory } from "./paths.ts"
 import { adoptSettings, keepSettings } from "./settings.ts"
@@ -201,8 +202,11 @@ export async function dailyBackup(now = Date.now()) {
   const latest = listBackups().find(copy => copy.kind === "automatic")
   if (latest && financialDate(Date.parse(latest.createdAt)) === financialDate(now)) return
   try {
-    await exclusive(() => createBackup(labels.auto))
-    failed = false
+    await exclusive(async () => {
+      const copy = await createBackup(labels.auto)
+      failed = false
+      if (rehearsalDue(now)) await rehearse(copy.file)
+    })
   } catch (error) {
     failed = true
     console.error("Daily backup failed:", error instanceof Error ? error.message : error)
@@ -213,6 +217,7 @@ export function startBackups() {
   // Test databases share the project folder and are thrown away.
   if (timer || process.env.PRIMOS_TEST === "1") return
   clearInterrupted()
+  void exclusive(clearRehearsals).catch(() => console.error("Rehearsal cleanup failed."))
   // A disconnected drive gets the newest copy at the first check after it returns.
   const check = () => void dailyBackup().then(sendOutside).catch(() => {})
   setTimeout(check, 60_000).unref()

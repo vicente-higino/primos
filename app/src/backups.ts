@@ -1,6 +1,12 @@
 export type BackupKind = "automatic" | "manual" | "update" | "safety" | "imported"
 export type BackupCopy = { name: string; kind: BackupKind; createdAt: string; size: number }
+export type Rehearsal = { at: string | null; lastSuccess: string | null; result: "running" | "passed" | "failed" | "space" | "cleanup" }
+export const rehearsalLabels = {
+  running: "Em andamento", passed: "Concluído com sucesso", failed: "Falhou ou foi interrompido",
+  space: "Sem espaço para o teste", cleanup: "Falha ao remover a base de teste",
+} satisfies Record<Rehearsal["result"], string>
 export type BackupsView = {
+  rehearsal?: Rehearsal
   /** Copies, exports and imports carry customer data, so they run only on the server computer or through the managers' address. */
   local: boolean
   copies: BackupCopy[]

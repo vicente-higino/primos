@@ -115,6 +115,12 @@ For each version, raise `version` in `app/package.json` and its lock file, commi
 
 ## Data and backups
 
+Keep an offline copy of the [recovery checklist in Portuguese](recuperacao.md).
+
+Primos reads the full archive with pg_restore before saving a new copy or accepting an import. This checks readability without running the archive. In **Gestão → Dados**, **Salvar e testar cópia** saves a fresh local backup and restores the public tables, indexes and constraints in a disposable PostgreSQL cluster on loopback. It compares order and customer counts with the archive and expects one service state. The test has a random account and password, no Primos workers and no connection to printers or providers. It never runs an upload.
+
+The first daily backup starts a rehearsal. After success the next one runs with the first daily backup at least seven São Paulo calendar days later. Failure retries with the next daily copy. A successful manual rehearsal restarts the week. Allow twice the database size plus 5 GiB free. A space warning skips the test and keeps the backup. **Dados** and **Diagnóstico** show the result and last success. Check the external file, its password, sign-in and the return to service on another computer.
+
 Gerente, or a role with the sensitive **Gerenciar dados e cópias** permission, uses **Gestão → Dados** in a browser on the server PC. Every action is recorded in Registro.
 
 - **Cópias de segurança:** the server saves a full copy once a day while it is running, except on demo databases. **Salvar cópia agora** saves another. The 30 newest daily copies and the 30 newest others are kept in `backups` inside the data folder; imported files stay until you delete them. **Baixar** saves one elsewhere, such as a USB drive. Copies are not encrypted and hold customer data and password hashes, so keep them private.
@@ -130,7 +136,7 @@ Gerente, or a role with the sensitive **Gerenciar dados e cópias** permission, 
 - **Exportar planilhas** downloads orders, receipts, customers, menu and stock as CSV for Excel.
 - **Importar clientes** reads a CSV with the columns Nome and Telefone and, optionally, Nome do endereço, Endereço, Referência, Latitude and Longitude. Use one line per address. Review the counts before saving. Phones that already have a profile are not changed.
 
-Integration keys stay encrypted in a `.dump` copy and need `settings.key` from the same data folder (see Integration settings). The server needs `pg_dump`, `pg_restore` and `psql` 17.6 or newer on PATH; the Windows package includes them.
+Integration keys stay encrypted in a `.dump` copy and need `settings.key` from the same data folder (see Integration settings). The server needs `pg_dump`, `pg_restore`, `psql`, `initdb`, `pg_ctl` and `postgres` 17.6 or newer on PATH; the Windows package includes them.
 
 Copies include the store: configuration, photos, requests, accounts and feedback. After a restore the store is closed, its customers sign in again, waiting requests end as expired, and past bookings print nothing. The store's address and switch stay with each computer.
 

@@ -299,6 +299,12 @@ const list = [
     "Se o teste sair, ache a via em **Fila de impressão**.",
     "Toque em **Tentar novamente** ou em **Redirecionar** para outra impressora.",
   ], wrong: "Se a via pedir conferência, veja antes se o papel saiu. Se não saiu, toque em **Imprimir 2ª via**." },
+  { id: "rehearsal", title: "Testar a recuperação dos dados", at: ["manager/Dados"], any: ["data.manage"], words: "ensaio backup cópia verificação desastre restauração", steps: [
+    "No computador do servidor, abra **Gestão → Dados**.",
+    "Em Cópias de segurança, toque em **Salvar e testar cópia**. O ensaio usa uma base separada.",
+    "Confira o resultado e a data. Se falhar, guarde as cópias anteriores e avise o responsável.",
+    "Para conferir também a senha e o arquivo externo, use outro computador isolado da operação.",
+  ], wrong: "Nunca toque em **Restaurar** no servidor para fazer um teste." },
   { id: "backup", title: "Salvar uma cópia dos dados", at: ["manager/Dados"], words: "backup segurança restaurar pendrive", steps: [
     "No computador do servidor, abra **Gestão → Dados**.",
     "Toque em **Salvar cópia agora**.",

@@ -95,6 +95,12 @@ export function clearInterrupted() {
   }
 }
 
+// Decode all table data, including tables the preview does not sample. Never execute the SQL.
+export async function verifyArchive(file: string) {
+  const read = await tool("pg_restore", ["--exit-on-error", "-f", "-", file])
+  if (!read.ok) throw new BackupError("Falha na leitura completa da cópia. Use outra cópia.")
+}
+
 export async function createBackup(label = "") {
   mkdirSync(backupFolder, { recursive: true })
   const name = `${databaseName()}-${stampOf(new Date())}${label ? "-" + label : ""}.dump`
@@ -103,6 +109,7 @@ export async function createBackup(label = "") {
   try {
     const result = await tool("pg_dump", ["--format=custom", "--no-owner", "--file", part], { connect: true })
     if (!result.ok) throw new Error(result.errors)
+    await verifyArchive(part)
     renameSync(part, file)
   } finally { rmSync(part, { force: true }) }
   return { name, file, size: statSync(file).size, kept: prune(label === labels.auto) }
@@ -120,7 +127,7 @@ export async function inspectBackup(file: string): Promise<Inspection> {
   let savedAt: Date | null = null
   const listed = await tool("pg_restore", ["--list", file], { line: text => {
     // Written in the local time of the computer that made the copy.
-    const at = /^; {5}Archive created at (\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/.exec(text)?.slice(1).map(Number)
+    const at = /^; +Archive created at (\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/.exec(text)?.slice(1).map(Number)
     if (at) savedAt = new Date(at[0], at[1] - 1, at[2], at[3], at[4], at[5])
     if (/^\d/.test(text) && !expected.test(text)) foreign = true
   } })
@@ -170,6 +177,7 @@ export async function importBackup(body: Readable, unlock: (file: string) => Pro
     } }), createWriteStream(part, { mode: 0o600 }))
     const key = await unlock(part)
     const { savedAt } = await inspectBackup(part)
+    await verifyArchive(part)
     const name = `${databaseName()}-${stampOf(savedAt ?? new Date())}-${labels.imported}.dump`
     const file = join(backupFolder, name)
     if (key) writeFileSync(keyBeside(file), key, { mode: 0o600 })

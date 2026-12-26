@@ -16,11 +16,12 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 
 **Owner's credentials**
 
-- [ ] HTTPS: enter the domain and the Cloudflare token in Gestão → Integrações. The certificate appears and a phone opens the address without a warning.
+- [x] The owner confirmed HTTPS and the installed version are in use. The offline test with physical screens remains below.
 - [ ] Couriers: enter the second name. On mobile data the courier screen opens, and any other account is refused.
 - [ ] Managers' address: with a real Cloudflare Access application, open it on a phone on mobile data. An e-mail outside the list gets no code, a phone not approved does not enter, and after the session ends **Tentar novamente** asks for a new code.
 - [ ] Copy outside the PC: choose the real folder and password. The Windows account `NT SERVICE\Primos` needs write access, and a network share must accept the PC's account. Check once on a USB drive and once on a synced or network folder, then unplug it and see the failure in Dados.
-- [ ] Restore rehearsal: on another PC, import the newest `.primos` file with its password and compare orders and customers. Do not enter the domain there.
+- [ ] On the installed version with this feature, run **Gestão → Dados → Salvar e testar cópia** and check the result in Diagnóstico.
+- [ ] Follow the [recovery checklist](docs/recuperacao.md) on another, disconnected PC. Check the newest external file and password, sign in, compare orders and customers and record the time needed. Keep the test PC offline.
 - [ ] Keep `release-key.pem` and the copy password outside the PC, and confirm both can be read.
 
 **Equipment**
@@ -31,7 +32,7 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 ## Before the first service
 
 - [ ] Restart the API and refresh every screen so menu revision 80 and today's changes load.
-- [x] LAN serving: plain HTTP for now (owner decision 2026-12-20). HTTPS comes with Milestone 14. Keep the Wi-Fi password private and guests off that network.
+- [x] LAN serving over HTTPS confirmed by the owner.
 - [ ] Gestão → Dispositivos: revoke screens you don't recognize.
 
 ## Menu (Milestones 48–52), on the cashier screen and one phone

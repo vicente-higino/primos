@@ -4,9 +4,17 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 ## Gestão → Diagnóstico, unreleased
 
-Replaces Saúde do sistema. Warnings come first, with the time of the reading and a shortcut to investigate each one. Closed general browsers are grouped separately from dedicated terminals. The same roles keep access. Within that group, store.publish adds local store and tunnel status, and settings.manage adds Mercado Pago configuration. No provider probe, public reachability test or migration. The next milestone remains the installation and on-site checks below.
+Replaces Saúde do sistema. Warnings come first, with the time of the reading and a shortcut to investigate each one. Closed general browsers are grouped separately from dedicated terminals. The same roles keep access. Within that group, store.publish adds local store and tunnel status, and settings.manage adds Mercado Pago configuration. No provider probe, public reachability test or migration. The next milestone is the on-site recovery check below.
 
 Checked with fictional data. All 43 suites selected by `npm test -- changed` passed after fixing a test that matched a hidden browser too. Playwright covered desktop mouse and emulated phone touch, including store and payment shortcuts. Physical devices and external connections remain unchecked.
+
+## Backup verification and recovery, unreleased
+
+Primos reads every new and imported archive in full before saving it. **Gestão → Dados → Salvar e testar cópia** makes a fresh copy and restores it in a disposable local PostgreSQL cluster without running the app there. It compares order and customer counts and checks for one service state. Daily copies do this automatically on the first run and then weekly, trying again the next day after failure. Dados and Diagnóstico show the result and last success. A rehearsal needs twice the database size plus 5 GiB free. Imported files are never executed by the rehearsal. Fixed imports that could display the upload time instead of the archive time. No migration.
+
+Checked with fictional data. All 26 selected suites passed across the changed run and targeted retries. Fixed the archive date and help checks, rebuilt the package with the new module and retried two occupied browser ports. Tested desktop mouse, emulated phone touch, the bundled PostgreSQL tools and interrupted updates. A damaged dump with a readable preview failed the full read. The packaged run preceded the final switch to asynchronous removal of temporary files, exercised on the desktop retry.
+
+Next, use the [recovery checklist](docs/recuperacao.md) to verify a real encrypted copy and its password on a second offline computer. The local rehearsal does not prove external storage, application sign-in or recovery on replacement hardware.
 
 ## Now
 
@@ -18,7 +26,7 @@ A taken database port is the likely cause, not yet confirmed in that PC's databa
 
 Up to 0.7.1, **Procurar atualizações** disappears once a version is found, so a newer one is offered only after the service restarts. A failed update also stays on screen after a newer version is installed by hand. 0.7.2 fixes both. The owner's PC went from 0.5.0 to 0.7.1 with the setup file on 2026-12-21. The first update from inside Primos to succeed there was 0.7.6 to 0.8.0, on 2026-12-22.
 
-The restaurant still runs the source copy over plain HTTP.
+The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.14** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 48 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.14) was published the same day, and its signature, checksums and every packed file were checked after downloading. It adds one empty column (`202612250030_store_today`). `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its own menu in the new store look, and physical devices.
 
@@ -476,20 +484,20 @@ The simulation also found that many simultaneous carts could block the database 
 
 **Known limits:** the page does not open while the restaurant is without internet. Tracking opens only on the device that ordered, or with its address. The only message that leaves Primos is the sign-in code, once set up. See [all limits](docs/online-ordering.md#limits).
 
-## Next: move the restaurant to the installed version
+## Next: verify disaster recovery on a second PC
 
-1. [ ] Set up HTTPS with the owner's Cloudflare domain and token (Milestone 14). [Steps](docs/windows.md#other-screens-over-https).
+1. [x] HTTPS is in use (owner confirmation). [Steps](docs/windows.md#other-screens-over-https).
 2. [ ] Set up the couriers' internet address with the same domain and test a phone on mobile data (Milestone 55). [Steps](docs/windows.md#couriers-on-mobile-data).
 3. [ ] Install on a Windows PC without development tools (Milestone 54).
 4. [ ] Choose the folder for copies outside the PC. Give the service's Windows account write access and check it on a synced and a network folder.
 5. [ ] Rehearse a restore with a copy of the restaurant data on another PC (Milestone 30).
 6. [ ] Do the [on-site checks](ON-SITE-CHECKS.md), including the printer and the internet unplugged.
-7. [ ] Move the restaurant data, then register screens and print agents again at the new address. [Steps](docs/windows.md#moving-the-current-restaurant-data).
+7. [x] The restaurant uses the installed version (owner confirmation). [Steps](docs/windows.md#moving-the-current-restaurant-data).
 8. [ ] Decide on code signing. Unsigned, Windows may warn about an unknown publisher.
 
 ## Decisions in force
 
-- **Plain HTTP on the restaurant network until HTTPS is running (2026-12-20).** The owner's uncommitted edits in `app/server/dev.ts` and `app/server/index.ts`, with `API_HOST=0.0.0.0` in `app/.env`, make this work. Do not revert or commit them. Accepted risk: passwords, device tokens and customer data cross the Wi-Fi unencrypted. Keep `npm run phone:http` for test data only.
+- **Installed version and HTTPS.** The owner confirmed both are in use. Keep `npm run phone:http` for fictional test data only.
 - **Preparation taps: one-week trial first (2026-12-22).** Chapa and Pizza keep both buttons, and cooks tap **Iniciar preparo** when the food goes on. No app change. The week starts when the owner tells the cooks; the start date is not set yet. [How to judge it](ON-SITE-CHECKS.md#after-a-week-of-real-service-milestone-46). If taps still come together, the next proposals are a single tap at quick stations (needs a rule for when cashier editing locks) and starting several tickets at once. Neither is approved.
 - **One cash drawer (2026-12-21).** The owner declined several open drawers for now. Staff with `cash.operate` can receive deliveries on the Delivery screen, whoever opened the drawer.
 - **Staff stay signed in after closing the tab (2026-12-21).** On a shared screen the last employee stays signed in until **Sair** or 12 hours without use.

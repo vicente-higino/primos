@@ -118,6 +118,7 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | GET data | General screen, data.manage | `{ local, copies, daily, dailyFailed, outside }`: name, kind, time and size of each copy, and the outside folder, last sent time and failure, never its key |
 | POST settings/mercado-pago/check | settings.manage on loopback, no body | `{ name }` of the account of the saved token. 409 when it is refused or not from Brazil |
 | POST data/backup | Same access, loopback, no body | Saves a full copy, sends it outside when configured and returns the same view. 409 while another copy or restore runs |
+| POST data/backup/rehearse | General screen, data.manage, trusted PC or managers' door. Strict empty JSON object | Saves and reads a fresh local copy, restores it in a temporary PostgreSQL cluster and compares counts. Returns the data view with rehearsal result and last success. Never accepts a filename |
 | POST data/backup/import | Same access, loopback. Raw copy file, streamed, at most 2 GB. An encrypted copy needs its password, URI-encoded, in X-Copy-Password | Checks the file and saves it beside the others. Adds `name` to the view. 409 when it is not a full Primos copy |
 | POST data/outside | Same access, loopback. Folder, and a password of 12 to 128 characters the first time | Tests writing to the folder, then sends the newest copy encrypted. 409 when it cannot write |
 | POST data/outside/send | Same access, loopback, no body | Sends the newest copy unless it is already there. 409 on failure |

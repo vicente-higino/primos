@@ -33,6 +33,8 @@ test("warnings name the section that fixes them and skip normal absences", () =>
   assert.deepEqual(pages({ store: { local: "failed", tunnel: "failed" } }), ["Loja online: Loja online indisponível no servidor"])
   const { update, backups } = calm.data!
   assert.ok(backups !== "unavailable")
+  assert.deepEqual(pages({ data: { ...calm.data!, backups: { ...backups, rehearsal: { result: "failed", at: null, lastSuccess: null } } } }),
+    ["Dados: Ensaio de restauração não concluído"])
   assert.deepEqual(pages({ data: { disk: { free: 1, total: 9, low: true }, update: { ...update, available: "1.1.0" },
     backups: { ...backups, dailyFailed: true, overdue: true, outside: { sentAt: null, failed: false, late: true } } } }),
   ["Dados: Falha na cópia diária", "Dados: Pouco espaço em disco", "Dados: Cópia externa atrasada", "Dados: Versão 1.1.0 disponível"])

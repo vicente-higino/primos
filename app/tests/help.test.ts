@@ -63,7 +63,7 @@ test("offers only what the person can do and open", () => {
 test("puts the guides of the place first", () => {
   const list = openGuides(everywhere, all, true), at = (place: string) => guidesAt(list, place).map(g => g.id)
   assert.equal(at("stock/Contagem")[0], "stock-count")
-  assert.deepEqual(at("manager/Dados"), ["backup"])
+  assert.deepEqual(at("manager/Dados"), ["rehearsal", "backup"])
   assert.deepEqual(at("manager/Tempos"), ["times"])
   assert.ok(at("manager").includes("add-staff") && at("manager").includes("backup"))
   assert.equal(at("stock/Compras")[0], "stock-receive")
