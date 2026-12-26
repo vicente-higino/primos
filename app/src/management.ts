@@ -9,7 +9,7 @@ const needs = {
   "Formas de pagamento": ["payments.manage"], Repasses: ["payments.reconcile"], Fiado: ["credit.view", "credit.manage"],
   Equipe: ["staff.manage"], Funções: ["staff.manage"], Dispositivos: ["devices.manage"], Registro: ["audit.view"],
   Estações: ["stations.manage"], Impressoras: ["printers.manage"],
-  Integrações: ["settings.manage"], Dados: ["data.manage"], "Saúde do sistema": ["devices.manage", "printers.manage", "data.manage"],
+  Integrações: ["settings.manage"], Dados: ["data.manage"], "Diagnóstico": ["devices.manage", "printers.manage", "data.manage"],
 } as const satisfies Record<string, readonly Permission[]>
 export type ManagementPage = keyof typeof needs
 
@@ -20,7 +20,7 @@ export const managementAreas: readonly { name: string; pages: readonly Managemen
   { name: "Pagamentos", pages: ["Formas de pagamento", "Repasses", "Fiado"] },
   { name: "Equipe e acesso", pages: ["Equipe", "Funções", "Dispositivos", "Registro"] },
   { name: "Cozinha e impressão", pages: ["Estações", "Impressoras"] },
-  { name: "Sistema", pages: ["Integrações", "Dados", "Saúde do sistema"] },
+  { name: "Sistema", pages: ["Integrações", "Dados", "Diagnóstico"] },
 ]
 
 export const openPages = (access: Access) => (Object.keys(needs) as ManagementPage[]).filter(name => needs[name].some(p => access[p]))

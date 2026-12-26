@@ -12,6 +12,9 @@ import { lastSeen } from "../presence.ts"
 import { agentOnline, agentsSeen } from "../printing/agents.ts"
 import { pendingStates } from "../printing/worker.ts"
 import { dailyFailed } from "../restore.ts"
+import { cardsReady, pixReady } from "../store/ahead.ts"
+import { storeDoor } from "../store/door.ts"
+import { storeTunnelStatus } from "../store/tunnel.ts"
 import { updateView } from "../updates.ts"
 import { operator, type Api } from "./context.ts"
 import { printAgents } from "./printAgents.ts"
@@ -101,14 +104,28 @@ async function data(now: number, demo: boolean): Promise<HealthView["data"]> {
     problem: phase === "idle" ? problem || (last?.from === version ? last.problem : "") : "" } }
 }
 
+async function storeHealth(): Promise<HealthView["store"]> {
+  try {
+    const door = await storeDoor()
+    return {
+      local: !door.on ? "off" : door.problem || !door.local || !door.built ? "failed" : "running",
+      tunnel: !door.origin ? "unset" : storeTunnelStatus().phase,
+    }
+  } catch {
+    return "unavailable"
+  }
+}
+
 export async function healthView(access: Access, demo: boolean): Promise<HealthView> {
   const now = Date.now()
-  const [screens, print, stored] = await Promise.all([
+  const [screens, print, stored, store] = await Promise.all([
     access["devices.manage"] ? devices(now) : null,
     access["printers.manage"] ? printing(now) : null,
     access["data.manage"] ? data(now, demo) : null,
+    access["store.publish"] ? storeHealth() : null,
   ])
-  return { now: iso(now)!, startedAt: iso(now - Math.round(process.uptime() * 1000))!, version, devices: screens, printing: print, data: stored }
+  const mercadoPago = access["settings.manage"] ? { credentials: cardsReady(), automaticPix: pixReady() } : null
+  return { store, mercadoPago, now: iso(now)!, startedAt: iso(now - Math.round(process.uptime() * 1000))!, version, devices: screens, printing: print, data: stored }
 }
 
 export function registerHealth(app: Api, demo: boolean) {

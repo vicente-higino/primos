@@ -2,6 +2,12 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## Gestão → Diagnóstico, unreleased
+
+Replaces Saúde do sistema. Warnings come first, with the time of the reading and a shortcut to investigate each one. Closed general browsers are grouped separately from dedicated terminals. The same roles keep access. Within that group, store.publish adds local store and tunnel status, and settings.manage adds Mercado Pago configuration. No provider probe, public reachability test or migration. The next milestone remains the installation and on-site checks below.
+
+Checked with fictional data. All 43 suites selected by `npm test -- changed` passed after fixing a test that matched a hidden browser too. Playwright covered desktop mouse and emulated phone touch, including store and payment shortcuts. Physical devices and external connections remain unchecked.
+
 ## Now
 
 LAN testing can opt into HTTP with `API_ALLOW_HTTP=1` on one private interface. See [development setup](docs/development.md#shared-http-phone-testing-without-certificates-windows). Use fictional data only. Physical LAN testing remains open.
@@ -38,6 +44,10 @@ Built 2026-12-25 (owner request). No migration.
 - Mine, not the owner's: with more than six couriers the list keeps **Atribuir**, several selected orders still need it too, taps within 0.6 s of a choice are ignored, and a late step in a closed month counts from when it arrived.
 
 Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** a real phone without signal.
+
+## Receber fiado with Fiado off, unreleased
+
+The Caixa showed **Receber fiado** even with Fiado off. It now shows only while Fiado is on, someone still owes, or the debts could not be checked. The notice in **Fiado** says the same.
 
 ## Order of the drawing's layers in the online store, unreleased
 

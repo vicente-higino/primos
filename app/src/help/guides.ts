@@ -293,7 +293,7 @@ const list = [
     "Dê um nome e escolha a função. Na cozinha, escolha também as estações.",
     "Toque em ativar. O aparelho passa a abrir só essa tela.",
   ], wrong: "Para mudar a função, use outro aparelho: em **Gestão → Dispositivos**, toque em **Revogar tela** e configure de novo." },
-  { id: "printer", title: "A impressora não imprime", at: ["manager/Impressoras", "manager/Saúde do sistema"], any: ["printers.manage"], words: "papel cupom via comanda falha", steps: [
+  { id: "printer", title: "A impressora não imprime", at: ["manager/Impressoras", "manager/Diagnóstico"], any: ["printers.manage"], words: "papel cupom via comanda falha", steps: [
     "Confira se ela está ligada, com papel e na rede.",
     "Abra **Gestão → Impressoras** e toque em **Testar**.",
     "Se o teste sair, ache a via em **Fila de impressão**.",

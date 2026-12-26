@@ -202,9 +202,18 @@ test("system health follows screens, printers and copies through failure and rec
         const account = "u" + roleId
         return login(account, (await manage({ action: "add", login: account, roleId }, "terminal")).secret!)
       }
+      const manager = await read()
+      assert.deepEqual(manager.store, { local: "off", tunnel: "unset" })
+      assert.deepEqual(manager.mercadoPago, { credentials: false, automaticPix: false })
+      const limited = await read(await role("Sem integrações", ["devices.manage", "store.publish"]))
+      assert.deepEqual(limited.store, manager.store)
+      assert.equal(limited.mercadoPago, null)
       const sections = ({ devices, printing, data }: HealthView) => [!!devices, !!printing, !!data]
       assert.deepEqual(sections(await read()), [true, true, true])
-      assert.deepEqual(sections(await read(await role("Só telas", ["devices.manage"]))), [true, false, false])
+      const screens = await read(await role("Só telas", ["devices.manage"]))
+      assert.deepEqual(sections(screens), [true, false, false])
+      assert.equal(screens.store, null)
+      assert.equal(screens.mercadoPago, null)
       assert.deepEqual(sections(await read(await role("Só impressão", ["printers.manage"]))), [false, true, false])
       assert.deepEqual(sections(await read(await role("Só dados", ["data.manage"]))), [false, false, true])
       const status = async (headers: Headers) => (await fetch(origin + "manager/health", { headers })).status

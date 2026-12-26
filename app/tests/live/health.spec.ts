@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 import { session, signIn } from "./session"
 import { openSection, openView } from "../management"
 
-test("Saúde do sistema follows a real screen leaving and coming back", async ({ page, browser, hasTouch }, info) => {
+test("Diagnóstico follows a real screen leaving and coming back", async ({ page, browser, hasTouch }, info) => {
   test.setTimeout(120_000)
   const headers = await signIn(page)
   const name = "Totem " + info.project.name
@@ -23,7 +23,7 @@ test("Saúde do sistema follows a real screen leaving and coming back", async ({
     return hasTouch ? target.tap() : target.click()
   }
   await openView(page, "Gestão", target => hasTouch ? target.tap() : target.click())
-  await openSection(page, "Saúde do sistema", target => hasTouch ? target.tap() : target.click())
+  await openSection(page, "Diagnóstico", target => hasTouch ? target.tap() : target.click())
   const row = page.getByRole("region", { name: "Dispositivos" }).locator("div", { has: page.getByText(name, { exact: true }) }).last().locator("..")
   await expect(row).toContainText("Ativo")
   expect((await confirmed).status()).toBe(204)

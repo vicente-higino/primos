@@ -158,7 +158,7 @@ export default function ManagerPanel(props: ManagerProps) {
     {page === "Impressoras" && <PrinterPanel online={online} refresh={retry} />}
     {page === "Integrações" && <SettingsPanel service={service?.id} open={id => go(`integrations/${id}`)} online={online} refresh={retry} />}
     {page === "Dados" && <DataPanel online={online} refresh={retry} />}
-    {page === "Saúde do sistema" && <HealthPanel refresh={retry} section={go} />}
+    {page === "Diagnóstico" && <HealthPanel refresh={retry} section={go} />}
     {page === "Vendas" && <FinancePanel refresh={retry} />}
     {page === "Turnos" && <>
       {props.drawer && !props.drawer.closedAt && <details className="mb-[18px]">

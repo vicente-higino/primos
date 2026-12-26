@@ -6,6 +6,7 @@ import "../../src/index.css"
 import { theme } from "../../src/theme"
 import CashBoard from "../../src/CashBoard"
 import { LiveContext } from "../../src/live"
+import { defaultPayments } from "../../src/payments"
 import { permissionList } from "../../src/permissions"
 import fixture from "../../shared/demo-orders.json"
 
@@ -29,6 +30,7 @@ const drawer = { id: 7, openedBy: "caixa", openedAt: new Date(clock).toISOString
   expected: 100, refunds: [], receipts, correctionCount: 0, movements: [], deposits: 0, withdrawals: 0, closedAt: null, closedBy: null, counted: null, difference: null, kept: null, differenceReason: null, differenceBy: null }
 window.drawer = drawer
 // ?operator: may run their own drawer but not see every shift.
+const payments = new URLSearchParams(location.search).has("fiado") ? { ...defaultPayments, methods: [...defaultPayments.methods, { ...defaultPayments.methods[0], id: "fiado", name: "Fiado", category: "customerCredit" }] } : defaultPayments
 const staff = { login: "caixa", role: { id: 1, name: "Gerente" },
   permissions: new URLSearchParams(location.search).has("operator") ? ["orders.view", "cash.operate"] : permissionList }
 
@@ -63,7 +65,7 @@ createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
     <ThemeProvider theme={theme}>
-      <LiveContext.Provider value={{ online: true, clock, couriers, left: query.has("left") ? { shiftId: 6, amount: 200, by: "ana", at: new Date(clock).toISOString() } : null }}>
+      <LiveContext.Provider value={{ online: true, payments, clock, couriers, left: query.has("left") ? { shiftId: 6, amount: 200, by: "ana", at: new Date(clock).toISOString() } : null }}>
         <Caixa />
       </LiveContext.Provider>
     </ThemeProvider>

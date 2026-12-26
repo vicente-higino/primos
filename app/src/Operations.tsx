@@ -45,7 +45,7 @@ function Expiring({ view, today, open }: { view?: ForecastView; today: string; o
   </div>
 }
 
-type Props = ManagerProps & { refresh: number; section: (page: "Impressoras" | "Dados" | "Saúde do sistema") => void }
+type Props = ManagerProps & { refresh: number; section: (page: "Impressoras" | "Dados" | "Diagnóstico") => void }
 
 export default function Operations({ staff, orders, open, refresh, section }: Props) {
   const { clock, online, lowStock } = useLive()
@@ -118,9 +118,9 @@ export default function Operations({ staff, orders, open, refresh, section }: Pr
     {access["orders.view"] && access["stock.manage"] && <StockForecast view={forecast.data} failed={forecast.failed || !online} open={() => open("stock", "Comprar em breve")} />}
     {access["orders.view"] && access["stock.manage"] && !forecast.failed && <Expiring view={forecast.data} today={financialDate(clock)} open={() => open("stock", "Vencendo")} />}
     {canHealth && <div className={managementRow}>
-      <span className={unavailable || warnings?.length ? "font-semibold text-warning" : ""}>Saúde do sistema · {unavailable ? "Indisponível" : !warnings ? "Consultando…"
+      <span className={unavailable || warnings?.length ? "font-semibold text-warning" : ""}>Diagnóstico · {unavailable ? "Indisponível" : !warnings ? "Consultando…"
         : !warnings.length ? "Nenhum aviso" : warnings.length === 1 ? warnings[0].text : warnings.length + " avisos"}</span>
-      <Button onClick={() => section("Saúde do sistema")}>Ver saúde</Button>
+      <Button onClick={() => section("Diagnóstico")}>Ver diagnóstico</Button>
     </div>}
     {access["printers.manage"] && <div className={managementRow}>
       <span className={health.failed || problems ? "font-semibold text-warning" : ""}>Impressões para conferir · {unavailable ? "Indisponível" : problems ?? "Consultando…"}</span>
