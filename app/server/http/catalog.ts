@@ -28,7 +28,7 @@ const publication = z.object({
   product: z.object({
     id: z.string().optional(), name: z.string(), category: z.string(), station,
     availability: z.enum(["active", "soldOut", "archived"]), minutes: z.int().nullable(),
-    base: z.number(), prices: z.partialRecord(source, z.number()), parts,
+    base: z.number(), prices: z.partialRecord(source, z.number()), parts, packaging: parts.optional(),
     removable: z.array(z.string()).optional(), routes: z.array(station).optional(),
     extras: options.optional(), halfExtras: z.boolean().optional(), limit: z.int().optional(),
     optionPrices: z.record(z.string(), z.number()).optional(),

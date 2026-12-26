@@ -290,6 +290,22 @@ export function prepare(item: Product, changes: Choices = {}, preview = false, i
   return { price: Math.round(price * 100) / 100, parts, stations, missing, extraTotal }
 }
 
+/** Orders that leave the restaurant take packaging. Eating in takes none. */
+export const takesPackaging = (orderType: RestaurantOrder["orderType"]) => orderType !== "Dine in"
+
+/** The packaging one unit leaves with, that of its combo items included. */
+export function packagingFor(item: Product, items: (Product | MenuItem)[] = []): Part[] {
+  const own = (product: Product) => (product.packaging ?? []).map((part): Part => ({ ...part, station: product.station, packaging: true }))
+  return [...own(item), ...(item.components ?? []).flatMap(c => {
+    const child = items.find(i => "id" in i && i.id === c.productId)
+    return child ? own(child).map(part => ({ ...part, amount: Math.round(part.amount * c.quantity * 1000) / 1000, component: c.productId })) : []
+  })]
+}
+
+/** Names of the products in these lines that cannot leave for lack of packaging. */
+export const withoutPackaging = (lines: { productId?: string }[], items: MenuItem[]) =>
+  [...new Set(lines.flatMap(line => items.find(i => i.id === line.productId && i.packagingOut)?.name ?? []))]
+
 /** Remove ingredients marked Esgotado where the recipe allows it, as the server does. */
 export function withRemovals(changes: Choices = {}, missing: string[] = []): Choices {
   return missing.length ? { ...changes, ...Object.fromEntries(missing.map(name => ["-" + name, "remove"])) } : changes
@@ -365,7 +381,7 @@ export function demand(orders: RestaurantOrder[], shown?: Station | Station[]) {
     if (station && finished.has(station)) continue
     for (const line of order.lines) {
       for (const part of partsFor(line)) {
-        if (several && !several.includes(part.station)) continue
+        if (part.packaging || (several && !several.includes(part.station))) continue
         if (!part.amount || (station && station !== "Packing" && part.station !== station)) continue
         // Packing checks the full contents. Production counts only unfinished work.
         if (station !== "Packing" && finished.has(part.station)) continue

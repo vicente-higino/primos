@@ -74,7 +74,7 @@ function Cost({ item, items, stock }: { item: MenuItem; items: MenuItem[]; stock
         {estimate.parts.filter(p => p.amount).map((p, i) => {
           const entry = stock.find(s => s.key === ingredientKey(p.name, p.unit))
           return <div key={i} className="flex flex-wrap items-center justify-between gap-2.5 border-0 border-b border-solid border-rule py-3">
-            <span>{p.name} · {quantityText(p.amount, p.unit)}</span>
+            <span>{p.name} · {quantityText(p.amount, p.unit)}{p.packaging && " · levar e entrega"}</span>
             {entry ? <b>{money(entry.unitCost * p.amount)}</b> : <span className="text-danger">Sem custo</span>}
           </div>
         })}

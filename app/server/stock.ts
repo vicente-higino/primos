@@ -1,7 +1,7 @@
 import { Prisma, type Ingredient } from "../generated/prisma/client.ts"
 import type { OrderLine, Station } from "../src/domain.ts"
 import { financialDate } from "../src/finance.ts"
-import { neededOf, refTargets, requirements, stockRefs, withAvailability, type Expiry, type MovementKind, type Unit } from "../src/stock.ts"
+import { neededOf, refTargets, requirements, stockRef, stockRefs, withAvailability, type Expiry, type MovementKind, type Unit } from "../src/stock.ts"
 import { currentMenu, MenuInvalid } from "./menu.ts"
 import type { IngredientEntry } from "../src/catalog.ts"
 import { db } from "./db.ts"
@@ -59,11 +59,13 @@ export async function ingredientEntries(): Promise<IngredientEntry[]> {
     const {items} = await currentMenu(tx)
     // Merged ingredients leave the list; hidden ones stay for "Ocultos".
     const rows = await tx.ingredient.findMany({where:{mergedIntoId:null},select:{id:true,name:true,unit:true,available:true,tracked:true,archivedAt:true,highlightStations:true},orderBy:{name:"asc"}})
+    // Packaging counts as use, but no station prepares it.
+    const packed = (id: number) => items.filter(item => item.packaging?.some(p => p.ingredientId === id)).map(item => item.name)
     const portions = items.map(item => ({name:item.name,parts:[...item.parts,
       ...item.groups.flatMap(g => g.options.flatMap(o => o.parts)),...item.extras.flatMap(e => e.parts)]}))
     return rows.map(({archivedAt,highlightStations,...r}) => {
       const uses = portions.map(item => ({...item,parts:item.parts.filter(p => p.ingredientId === r.id)})).filter(item => item.parts.length)
-      return {...r,hidden:!!archivedAt,unit:r.unit as Unit,highlight:highlightStations,products:uses.map(item => item.name),
+      return {...r,hidden:!!archivedAt,unit:r.unit as Unit,highlight:highlightStations,products:[...new Set([...uses.map(item => item.name),...packed(r.id)])],
         stations:[...new Set(uses.flatMap(item => item.parts.map(p => p.station)))]}
     })
   }, { isolationLevel:"RepeatableRead" })
@@ -133,12 +135,17 @@ export async function move(tx: Tx, audit: Audit, item: Ingredient, change: Delta
   return updated
 }
 
+/** Says which packaging ran out, since the product itself may still be served at a table. */
+const shortText = (item: Pick<Ingredient, "id" | "key" | "name">, lines: Pick<OrderLine, "parts">[]) =>
+  lines.some(l => l.parts?.some(p => p.packaging && stockRefs(item).includes(stockRef(p)))) ? "Acabou a embalagem: " + item.name + ". Confira o estoque."
+    : "Estoque insuficiente. Confira os itens e as quantidades."
+
 /** Preview only. Acceptance still reserves against the locked stock ledger. */
 export async function checkDraftStock(tx: Tx, lines: OrderLine[]) {
   const need = requirements(lines)
   for (const item of await tx.ingredient.findMany({ where: tracked(need) })) {
     if (item.onHand.minus(item.reserved).lt(new Prisma.Decimal(neededOf(need, item)).div(1000)))
-      throw new MenuInvalid("Estoque insuficiente. Confira os itens e as quantidades.")
+      throw new MenuInvalid(shortText(item, lines))
   }
 }
 
@@ -159,7 +166,7 @@ export async function reserve(tx: Tx, audit: Audit, orderId: string, lines: Orde
     const delta = quantity.minus(previous?.quantity ?? 0)
     if (delta.isZero()) continue
     if (delta.gt(0) && item.onHand.minus(item.reserved).lt(delta))
-      throw new MenuInvalid("Estoque insuficiente. Confira os itens e as quantidades.")
+      throw new MenuInvalid(shortText(item, lines))
     changed = true
     const key = {orderId,ingredientId:item.id}
     if (quantity.isZero()) await tx.stockReservation.delete({where:{orderId_ingredientId:key}})

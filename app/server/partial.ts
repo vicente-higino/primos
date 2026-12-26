@@ -32,7 +32,7 @@ const portion = z.object({ name: z.string(), amount: z.number(), unit: z.enum(un
 const option = z.object({ id, label: z.string(), price: z.number(), station: station.optional(), parts: z.array(portion).max(80) })
 const menuShape = z.array(z.object({
   id, name: z.string(), category: z.string(), station, base: z.number(), availability: z.enum(["active", "soldOut", "archived"]),
-  minutes: z.int().nullable(), prices: z.partialRecord(source, z.number()), parts: z.array(portion).max(80),
+  minutes: z.int().nullable(), prices: z.partialRecord(source, z.number()), parts: z.array(portion).max(80), packaging: z.array(portion).max(20).optional(),
   removable: z.array(z.string()).max(80), limit: z.int(), extras: z.array(option).max(80), halfExtras: z.boolean().optional(),
   extrasLinkId: z.string().optional(), routes: z.array(station).optional(),
   components: z.array(z.object({ productId: id, quantity: z.int() })).optional(),

@@ -1,6 +1,6 @@
 import type { CatalogIngredient, MenuItem, Portion, Option } from "./catalog.ts"
 import type { OrderLine } from "./domain.ts"
-import { cheapestOption, halfKeys, prepare, type Choices } from "./recipes.ts"
+import { cheapestOption, halfKeys, packagingFor, prepare, type Choices } from "./recipes.ts"
 import { normalize } from "./search.ts"
 import { money } from "./ticketLabels.ts"
 
@@ -41,6 +41,8 @@ export type Purchase = {
 }
 /** What the kitchen sees to record a loss: quantities, never costs. */
 export type LossBoard = { items: Pick<StockItem, "id" | "name" | "unit" | "onHand">[]; latest: { id: number; name: string; unit: Unit; quantity: number; reason: string; actor: string; createdAt: string }[] }
+/** Packaging for leftovers of a table: quantities, never costs. What the order's own products use comes first. */
+export type LeftoverBoard = { items: { id: number; name: string; free: number }[]; used: { name: string; quantity: number }[] }
 /** What entered with a date and should still be there, if the oldest is always used first. */
 export type Expiry = { id: number; ingredientId: number; on: string; left: number }
 /** Dates this close ask for attention. */
@@ -131,10 +133,10 @@ export function costToday(item: StockItem, items: StockItem[], recipe = item.rec
   return { cost:recipe.yield > 0 ? cost/recipe.yield : 0, missing:[...missing] }
 }
 
-/** Catalog IDs the menu's recipes use. */
+/** Catalog IDs the menu's recipes and packaging use. */
 export function recipeIngredients(items: MenuItem[]) {
   const ids = new Set<number>()
-  for (const i of items) for (const p of [...i.parts,...i.extras.flatMap(e => e.parts),
+  for (const i of items) for (const p of [...i.parts,...i.packaging ?? [],...i.extras.flatMap(e => e.parts),
     ...i.groups.flatMap(g => g.options.flatMap(o => o.parts))]) {
     if (p.amount && p.ingredientId !== undefined) ids.add(p.ingredientId)
   }
@@ -208,7 +210,7 @@ export function withAvailability(items: MenuItem[], balances: Map<string,number>
       if (usable.length < min) { stockOut = true; break }
       if (usable.length === min) base.push(...usable.flatMap(o => needed(o.parts)))
     }
-    return { ...item, ...(missing.length ? {missing} : {}), stockOut:stockOut || shortage(base), extras:item.extras.map(flag),
+    return { ...item, ...(missing.length ? {missing} : {}), ...(shortage(packagingFor(item,items)) ? {packagingOut:true} : {}), stockOut:stockOut || shortage(base), extras:item.extras.map(flag),
       groups:item.groups.map(g => ({...g,options:g.options.map(flag)})) }
   })
 }
@@ -238,7 +240,8 @@ export function standardChoices(item: MenuItem, items: MenuItem[]): Choices {
 }
 
 export function estimateCost(item: MenuItem, items: MenuItem[], stock: StockItem[], choices = standardChoices(item,items)) {
-  const {parts,price} = prepare(item,choices,false,items)
+  const {parts:made,price} = prepare(item,choices,false,items)
+  const parts = [...made,...packagingFor(item,items)]
   const missing = new Set<string>()
   let cost = 0
   for (const p of parts) {

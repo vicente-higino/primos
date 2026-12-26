@@ -238,6 +238,8 @@ A pinned card names what is out and adds the rest. Items with a sold-out or chan
 
 ### Combos
 
+**Embalagem para levar e entrega** lists what one unit takes to leave the restaurant, such as a pizza box. Open the same item in **Estoque** with its balance, minimum and cost. Pickups and deliveries take it, and orders eaten in do not. Without a balance, the product can be sold only to eat in. When a table takes leftovers home, open the order in **Pedidos** and use **Embalar sobras**.
+
 Choose **Novo combo**, set a selling price and select individual products in **Itens do combo**. Adjust quantities and publish. The default assembly station is Embalagem. Components keep their own preparation routes. A sold-out or archived component hides the combo from new orders until it becomes available again.
 
 The combo price includes each component’s least expensive required choices. Upgrades and extras are charged per included unit. Two identical units share the same choices. Use separate order lines for different versions of a combo. Combos cannot contain other combos. Changes never rewrite an accepted order.

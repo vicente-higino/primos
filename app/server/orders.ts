@@ -17,7 +17,7 @@ import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { arrivalTime } from "../src/delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid, Shortage } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
-import { additionalLines, correctedDeadline, prepare, prepMinutes, withRemovals, type Part } from "../src/recipes.ts"
+import { additionalLines, correctedDeadline, packagingFor, prepare, prepMinutes, takesPackaging, withRemovals, type Part } from "../src/recipes.ts"
 import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
 import type { NewRestaurantOrder, OrderLine, OrderStatus, RestaurantOrder, Station, StationTaskStatus } from "../src/domain.ts"
@@ -78,7 +78,8 @@ export function priceOrder(order: NewRestaurantOrder, items: (Product | MenuItem
     const fresh = !kept.has(id)
     const changes = fresh && out.size ? withRemovals(requested, missingRemovals(item, out)) : requested
     const base = "prices" in item ? item.prices[order.source] ?? item.base : item.base
-    const { price, parts, stations } = prepare({ ...item, base }, changes, false, items)
+    const { price, parts: made, stations } = prepare({ ...item, base }, changes, false, items)
+    const parts = takesPackaging(order.orderType) ? [...made, ...packagingFor(item, items)] : made
     const needed = fresh ? parts.find(p => usesOut(p, out)) : undefined
     if (needed) throw new Shortage(needed.name + " em falta. Escolha outra opção ou retire o item.")
     total += quantity * Math.round(price * 100)
@@ -668,7 +669,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
         const additions = additionalLines(before.lines, edit.lines)
         const out = await unavailableIngredients(tx)
         if (additions) {
-          const extra = priceOrder({ ...edit, lines: additions, source: row.source }, menu.items, false, out)
+          const extra = priceOrder({ ...edit, lines: additions, source: row.source, orderType: before.orderType }, menu.items, false, out)
           const unitOf = (line: OrderLine) => pricedLines([line], menu.items, row.source)[0].unitCents
           // Retain earlier prices, parts and routing even after a menu publication.
           const lines = before.lines.map(line => ({ ...line }))
@@ -683,7 +684,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
           priced = { lines, menuVersion: menu.version, total: (was ? asMoney(was.priced.itemsCents) : row.total.minus(row.delivery?.fee ?? 0)).plus(extra.total).toNumber() }
           if (was) gross = lines.map(line => { const old = was.lines.find(l => l.id === line.id); return old ? { ...old, units: line.quantity } : bare(pricedLines([line], menu.items, row.source))[0] })
         } else {
-          priced = priceOrder({ ...edit, source: row.source }, menu.items, false, out, new Set(row.lines.map(line => line.id)))
+          priced = priceOrder({ ...edit, source: row.source, orderType: before.orderType }, menu.items, false, out, new Set(row.lines.map(line => line.id)))
           if (was) gross = bare(pricedLines(priced.lines, menu.items, row.source))
         }
       } catch (error) {

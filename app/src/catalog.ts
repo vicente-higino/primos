@@ -11,6 +11,8 @@ export type Portion = {
   station: Station
   /** Option and add-on recipes only: staff may leave it out ("-" + name). Base recipes use the product's `removable`. */
   removable?: boolean
+  /** Order lines only: a box or wrapper that left with a pickup or delivery order. Nobody prepares it. */
+  packaging?: boolean
 }
 export type Option = { stockOut?: boolean; id?: string; station?: Station; label: string; price: number; parts: Portion[] }
 /** Linked groups share options and recipes. Option prices and quantity rules can vary by product. */
@@ -34,6 +36,8 @@ export type Product = {
   station: Station
   base: number
   parts: Portion[]
+  /** What one unit takes to leave the restaurant, such as a pizza box. Pickup and delivery only, never part of the recipe. */
+  packaging?: Portion[]
   groups: Group[]
   extras: Option[]
   limit: number
@@ -49,6 +53,8 @@ export type MenuItem = Product & {
   /** Sent on publish only: apply this product's add-on prices to every product in the link. Never stored. */
   extrasSamePrices?: boolean
   stockOut?: boolean
+  /** No packaging left: sold only to eat in. */
+  packagingOut?: boolean
   /** Removable ingredients marked Esgotado: the product goes out without them. */
   missing?: string[]
   id: string
