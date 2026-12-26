@@ -1,4 +1,5 @@
 import { db } from "../db.ts"
+import { ordersChanged } from "../live.ts"
 import { sendToPrinter, type Outcome } from "./adapters.ts"
 import { closeAgents, openAgents } from "./agents.ts"
 import type { PrintJob, Printer } from "../../generated/prisma/client.ts"
@@ -30,6 +31,8 @@ async function complete(job: PrintJob & { printer: Printer }, outcome: Outcome) 
   const where = { id: job.id, status: "sending", attempts: job.attempts }
   if (outcome.status !== "failed") {
     await db.printJob.updateMany({ where, data: outcome })
+    // Pedidos warns about slips to check while the kitchen works on paper.
+    if (outcome.status === "uncertain") ordersChanged()
     return
   }
   if (job.attempts < 3) {
@@ -47,6 +50,7 @@ async function complete(job: PrintJob & { printer: Printer }, outcome: Outcome) 
       event: "backup:" + job.id, kind, label, content, qr, station, orderId, printerId: backup.id, target: backup.target,
     } })
   })
+  ordersChanged()
 }
 
 export async function processOne(send = sendToPrinter) {
@@ -55,6 +59,7 @@ export async function processOne(send = sendToPrinter) {
   if (job.target !== job.printer.target) {
     await db.printJob.updateMany({ where: { id: job.id, status: "sending" },
       data: { status: "failed", note: "Destino alterado. Selecione a impressora novamente." } })
+    ordersChanged()
     return true
   }
   let result: Outcome
@@ -80,7 +85,7 @@ export function startPrinting() {
     try {
       if (recovery < Date.now()) {
         recovery = Date.now() + 30000
-        await recoverJobs()
+        if ((await recoverJobs()).count) ordersChanged()
       }
       if (!stopping && active < 4) {
         active++

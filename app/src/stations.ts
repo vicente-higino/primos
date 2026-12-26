@@ -29,7 +29,11 @@ export type ManagedStation = StationInfo & {
   orders: number
 }
 
+/** Gestão → Estações: the stations and how the kitchen follows orders. */
+export type StationsView = { stations: ManagedStation[]; /** No kitchen screens, slips only. */ paper: boolean; /** Stations in use without a printer that puts slips on paper. */ unprinted: string[] }
+
 export type StationCommand =
+  | { action: "paper"; paper: boolean }
   | { action: "create"; name: string }
   | { action: "rename"; id: Station; version: number; name: string }
   | { action: "archive"; id: Station; version: number; archived: boolean }

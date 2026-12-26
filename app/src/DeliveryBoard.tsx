@@ -14,6 +14,9 @@ import { Fragment, useEffect, useRef, useState } from "react"
 import { amountDue, cents, unusualChange } from "./cash"
 import { usePayments } from "./usePayments"
 import { courierLogins, deliveryCommand } from "./api"
+import ReadyButton from "./ReadyButton"
+import SlipAlerts from "./SlipAlerts"
+import { cookingOnPaper } from "./orderQueue"
 import { byNextStep, canAssign, courierLoad, courierSettlement, departedAt, stageOf, stages, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
 import { orderTitle } from "./orderDetails"
@@ -263,6 +266,7 @@ function Deadline({ order, clock }: { order: Job; clock: number }) {
 
 function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, picked, toggle, done, claim, receive, here, access, correct }: RowProps) {
   const { stationName } = useStations()
+  const { paper } = useLive()
   const { methodName } = usePayments()
   const { busy, error, save } = useDispatch()
   const dispatcher = access["delivery.dispatch"]
@@ -298,9 +302,12 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
 
   const left = job.state === "dispatched" ? departedAt(job) : undefined
   const gone = left ? Math.max(0, -timeUntil(left, clock)) : 0
+  const cooking = cookingOnPaper(order, paper)
+  // On paper the departure itself says that the food was ready.
+  const leaves = step === "leave" || (cooking && step === "kitchen" && job.state === "assigned" && !(prepaid && !order.paid))
   const waiting = order.stationTasks.filter(t => t.status !== "ready").map(t => stationName(t.station))
   const situation = [
-    closed ? states[job.state] : step === "kitchen" ? waiting.length ? "Aguarda " + waiting.join(", ") : "Aguarda preparo" : step === "assign" ? "Pedido pronto" : "",
+    closed ? states[job.state] : step === "kitchen" ? cooking ? "Na cozinha" : waiting.length ? "Aguarda " + waiting.join(", ") : "Aguarda preparo" : step === "assign" ? "Pedido pronto" : "",
     job.state === "returned" && !closed && states.returned,
     name(job.courierId),
     left && !closed && (gone > 0 ? `saiu há ${gone}\u00a0min` : "saiu agora"),
@@ -341,7 +348,8 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
           <Button type="submit" disabled={off || !available.some(c => c.id === Number(selected))}>{job.state === "assigned" ? "Reatribuir" : "Atribuir"}</Button>
         </form>}
         {!choice && assignable && step === "kitchen" && job.state !== "assigned" && <Button disabled={off} onClick={() => setChoosing(true)}>Escolher entregador</Button>}
-        {!choice && dispatcher && step === "leave" && <>
+        {cooking && !choice && <ReadyButton order={order} online={!off} access={access} quiet={leaves} />}
+        {!choice && dispatcher && leaves && <>
           {cash && <Field className="w-[118px] flex-none [&>label]:text-[.875rem] [&>label]:font-normal" label="Troco levado (R$)" value={float} disabled={off} onChange={e => setFloat(e.target.value)}
             input={{ inputMode: "decimal", maxLength: 15 }} error={floatInvalid} hint={floatInvalid && "Confira o valor."} />}
           <Button variant="contained" color="primary" disabled={off || (cash && floatInvalid)}
@@ -467,6 +475,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
       {(late.length > 0 || onlyLate) && <FilterButton tone="danger" className="ml-auto flex-none! text-danger" pressed={onlyLate}
         onClick={() => { open("Em aberto"); setLateOnly(!onlyLate) }}>{late.length} fora do prazo</FilterButton>}
     </PageHeading>
+    {listed && <SlipAlerts access={access} />}
     <div className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <FilterGroup label="Listas">
         {([...["Em aberto", "Para acerto", "Concluídas", "Entregadores", "Mapa"] as const, ...areas ? ["Áreas"] as const : []]).map(label =>

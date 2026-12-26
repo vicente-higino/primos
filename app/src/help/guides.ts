@@ -49,6 +49,12 @@ const list = [
     "Se ainda falta pagar, toque em **Receber e finalizar**.",
     "Se já está pago, toque em **Finalizar pedido**.",
   ], wrong: "Se nenhum dos dois aparecer em um pedido a receber, peça a quem opera o caixa." },
+  { id: "paper-ready", title: "Marcar um pedido como pronto sem telas na cozinha", at: ["orders", "delivery"], any: ["orders.create", "delivery.dispatch"], words: "comanda papel impressora kds finalizar sem preparar", steps: [
+    "Vale quando a cozinha trabalha **Só comandas**. As comandas saem sozinhas quando o pedido entra na fila.",
+    "Quando a comida sair, toque em **Pronto** no pedido, em Pedidos ou Entregas. Quem vai retirar é avisado nessa hora.",
+    "Na mesa, o **Pronto** é opcional: toque em **Receber e finalizar** ou, se já pagou, em **Finalizar pedido**.",
+    "Na entrega, escolha o entregador e toque em **Registrar saída**. O pedido fica pronto junto.",
+  ], wrong: "Se aparecer **Não imprimiu**, a cozinha não recebeu aquela comanda: toque em **Imprimir de novo**. Em **Confira se saiu no papel**, olhe a impressora antes; se saiu, toque em **Saiu no papel**." },
   { id: "edit-order", title: "Corrigir um pedido", at: ["orders", "cash", "delivery"], any: ["orders.editOpen", "orders.editAny"], words: "alterar mudar item acrescentar editar", steps: [
     "Abra o pedido e toque em **Editar pedido**.",
     "Mude os itens. Nome, endereço e pagamento ficam em **Dados**.",

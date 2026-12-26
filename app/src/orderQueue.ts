@@ -6,9 +6,14 @@ export function isLate(order: RestaurantOrder, clock: number) {
   return !order.canceled && order.status !== "completed" && order.status !== "ready" && timeUntil(order.promisedAt, clock) < 0
 }
 
-/** Ready orders whose next step happens in Pedidos or the Caixa, not in Entregas. */
-export function awaitsCounterHandoff(order: RestaurantOrder) {
-  return !order.canceled && order.status === "ready" && !order.delivery
+/** In a kitchen that works on paper, an order it already has: Pronto, the handoff or the departure may finish it. */
+export function cookingOnPaper(order: RestaurantOrder, paper?: boolean) {
+  return !!paper && !order.canceled && !order.heldUntil && (order.status === "new" || order.status === "preparing")
+}
+
+/** Orders whose next step happens in Pedidos or the Caixa, not in Entregas: ready ones and, on paper, any the kitchen has. */
+export function awaitsCounterHandoff(order: RestaurantOrder, paper?: boolean) {
+  return !order.canceled && !order.delivery && (order.status === "ready" || cookingOnPaper(order, paper))
 }
 
 function rank(order: RestaurantOrder, clock: number) {

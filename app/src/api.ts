@@ -66,7 +66,8 @@ export function signInAfterRestore() {
 export const dataRestored = () => sessionStorage.getItem(restoredKey) !== null
 
 import type { Menu, IngredientEntry } from "./catalog"
-import type { ManagedStation, StationCommand, StationInfo } from "./stations"
+import type { FailedSlip, SlipCommand } from "./printing"
+import type { StationCommand, StationInfo, StationsView } from "./stations"
 import type { NewRestaurantOrder, OrderLine, RestaurantOrder, OrderStatus, Station, StationTaskStatus } from "./domain"
 
 const deviceTokenKey = "primos-device-token-v1"
@@ -177,6 +178,10 @@ export function watchDevice() {
 // Native EventSource cannot send our bearer header. Keep credentials out of URLs.
 export type QueueNotice = { delivery: boolean; message: string }
 export type QueueSnapshot = {
+  /** The kitchen has no screens: slips only, and one Pronto for the whole order. */
+  paper?: boolean
+  /** Kitchen slips to print again or check; only while on paper and with orders.view. */
+  slips?: FailedSlip[]
   stations?: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations?: Station[]; menu: Menu | null; staff: Employee | null; cash: Drawer | null
   /** While no shift is open: what the last one left in the drawer. */
   left?: LeftCash | null
@@ -263,13 +268,13 @@ export function watchOrders(
         pending = frames.pop() ?? ""
         if (frames.some(frame => frame.startsWith(": heartbeat"))) confirmHeartbeat()
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number; offers?: boolean } | { stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; onlineOrders?: OnlineSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; left?: LeftCash | null; staff: Employee | null; device?: string; restaurant?: Point; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations: Station[]; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number; offers?: boolean } | { paper: boolean; slips?: FailedSlip[]; stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; onlineOrders?: OnlineSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; left?: LeftCash | null; staff: Employee | null; device?: string; restaurant?: Point; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations: Station[]; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version || queue.stockVersion !== menu.stockVersion) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
           if (queue.terminal === "Kiosk") onSnapshot({ orders: [], station: null, menu, staff: null, cash: null, couriers: [], terminal: "Kiosk", notices: [], lowStock: 0, programs: { offers: !!queue.offers, loyalty: false } })
-          else onSnapshot({ stations: queue.stations, orders: queue.orders, station: queue.station, otherStations: queue.otherStations, menu, staff: queue.staff, cash: queue.cash, left: queue.left, couriers: queue.couriers,
+          else onSnapshot({ paper: queue.paper, slips: queue.slips, stations: queue.stations, orders: queue.orders, station: queue.station, otherStations: queue.otherStations, menu, staff: queue.staff, cash: queue.cash, left: queue.left, couriers: queue.couriers,
             terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, payments: queue.payments, programs: queue.programs, marketplace: queue.marketplace, onlineOrders: queue.onlineOrders, device: queue.device, restaurant: queue.restaurant })
         }
       }
@@ -324,11 +329,15 @@ export function discardDraft(id: string) {
 }
 
 export function getStations(signal: AbortSignal) {
-  return request<{ stations: ManagedStation[] }>("/api/stations", { signal })
+  return request<StationsView>("/api/stations", { signal })
 }
 
 export function changeStations(command: StationCommand) {
-  return request<{ stations: ManagedStation[] }>("/api/stations", { method: "POST", body: JSON.stringify(command) })
+  return request<StationsView>("/api/stations", { method: "POST", body: JSON.stringify(command) })
+}
+
+export function settleSlip(command: SlipCommand) {
+  return request<{ ok: true }>("/api/slips", { method: "POST", body: JSON.stringify(command) })
 }
 
 export function updateStationTask(id: string, station: Station, status: StationTaskStatus, revision = 0): Promise<RestaurantOrder> {

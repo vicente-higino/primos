@@ -30,6 +30,9 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   if ((method === "PUT" || method === "DELETE") && /^\/api\/drafts\/[^/]+$/.test(path)) return true
   if (method === "POST" && /^\/api\/drafts\/[^/]+\/open$/.test(path)) return true
   // Delivery also receives payments; the /api/cash route refuses opening, closing and corrections there.
+  if (method === "POST" && path === "/api/slips") return true
+  // Pronto in a kitchen without screens, only for deliveries. The route refuses any other step on this screen.
+  if (terminal === "Delivery" && method === "PATCH" && /^\/api\/orders\/[^/]+\/status$/.test(path)) return true
   if (terminal === "Delivery") return (method === "POST" && (path === "/api/delivery" || path === "/api/cash"))
     || (method === "GET" && (path === "/api/delivery/logins" || /^\/api\/credit\/\d+\/available$/.test(path)))
   // Handing over a paid counter order. changeOrder refuses any other step here, and deliveries.

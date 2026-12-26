@@ -206,6 +206,17 @@ test("online orders", { skip: !isolated, timeout: 110_000 }, async t => {
     await ok("POST", "online/manual", { until: null }); await s.set({ acceptance: { automatic: false, minutes: 10 } })
   })
 
+  await t.test("on paper the customer sees the preparation without anyone tapping it", async () => {
+    await ok("POST", "stations", { action: "paper", paper: true })
+    const { input, orderId } = await s.accepted()
+    const cooking = await s.track(input.token)
+    assert.equal(cooking.title, "Em preparo"); assert.equal(cooking.steps.find(step => step.key === "ready")!.done, false)
+    const { revision } = await db.order.findUniqueOrThrow({ where: { id: orderId } })
+    await ok("PATCH", "orders/" + orderId + "/status", { status: "ready", revision })
+    assert.equal((await s.track(input.token)).title, "Pronto para retirada")
+    await ok("POST", "stations", { action: "paper", paper: false })
+  })
+
   await t.test("the kitchen, the Caixa and the customer agree to the end", async () => {
     const { input, orderId } = await s.accepted(), order = await db.order.findUniqueOrThrow({ where: { id: orderId } }), head = { "x-order-token": input.token }
     await s.settle({ id: orderId, total: +order.total })

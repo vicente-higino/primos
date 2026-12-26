@@ -48,7 +48,7 @@ function Expiring({ view, today, open }: { view?: ForecastView; today: string; o
 type Props = ManagerProps & { refresh: number; section: (page: "Impressoras" | "Dados" | "Diagnóstico") => void }
 
 export default function Operations({ staff, orders, open, refresh, section }: Props) {
-  const { clock, online, lowStock } = useLive()
+  const { clock, online, lowStock, paper } = useLive()
   const { stations, stationName } = useStations()
   const access = permissions(staff)
   const canHealth = access["devices.manage"] || access["printers.manage"] || access["data.manage"]
@@ -75,7 +75,7 @@ export default function Operations({ staff, orders, open, refresh, section }: Pr
       <div>
         <div className={managementRow}>
           <div><b>Cozinha · {kitchen.length} na fila</b>
-            <small>{kitchen.filter(order => order.status === "preparing").length} em preparo</small>
+            {!paper && <small>{kitchen.filter(order => order.status === "preparing").length} em preparo</small>}
           </div>
           <Button onClick={() => open(canKitchen ? "kitchen" : "orders")}>{canKitchen ? "Ver cozinha" : "Abrir pedidos"}</Button>
         </div>
@@ -84,11 +84,11 @@ export default function Operations({ staff, orders, open, refresh, section }: Pr
           <span className={urgent.length > late ? "text-warning" : ""}>Prazo em até {warningMinutes} min · {urgent.length - late}</span>
         </div>
         {urgent.slice(0, 3).map(({ order, minutes }) => <div key={order.id} className={managementRow}>
-          <span>#{order.number} · {order.stationTasks.filter(task => task.status !== "ready").map(task => stationName(task.station)).join(", ")}</span>
+          <span>#{order.number}{!paper && " · " + order.stationTasks.filter(task => task.status !== "ready").map(task => stationName(task.station)).join(", ")}</span>
           <b className={minutes < 0 ? "text-danger" : "text-warning"}>{minutes < 0 ? -minutes + " min de atraso" : minutes ? "Em " + minutes + " min" : "Prazo agora"}</b>
         </div>)}
         {urgent.length > 3 && <small>Mais {urgent.length - 3} com prazo próximo ou vencido</small>}
-        {late > 0 && <details>
+        {late > 0 && !paper && <details>
           <summary className={summaryClass}>Tarefas em atraso por estação</summary>
           {stations.map(station => {
             const tasks = urgent.filter(({ minutes, order }) => minutes < 0 &&

@@ -70,6 +70,8 @@ model Device {
 }
 
 model ServiceState {
+  /// No kitchen screens: slips only, and one Pronto for the whole order.
+  paperKitchen Boolean @default(false)
   /// Days a suggested purchase should last, unless the ingredient sets its own.
   stockCoverage Int @default(7)
   stockVersion Int @default(0)

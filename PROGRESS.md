@@ -2,6 +2,17 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## Kitchen without screens, unreleased
+
+Built 2026-12-26 (owner request): the first trial has no KDS and works from printed slips. **Gestão → Estações → Só comandas** replaces the taps of each station with one **Pronto** per order, and finishing an order or sending the courier works without it. Off by default. One column (`202612260020_paper_kitchen`).
+
+- Mine, not the owner's: a table's row offers **Receber e finalizar** and other rows **Receber** until the order is ready. The packing slip prints with the kitchen slips and again after an edit. Whoever takes orders can print a lost slip again.
+- Until **Pronto**, a pickup or iFood customer is not told that the order is ready. Finishing directly tells iFood at that moment.
+- Tempos counts only orders somebody marked ready by hand. The setting covers the whole kitchen, not one station.
+- Checked with fictional data, desktop mouse and emulated phone touch: 112 of the 113 parts of `npm test -- changed` passed. `data` failed because its old copy kept the new column, and passed after the test was corrected. No physical printer was used.
+
+Next, before the trial: assign a real printer to every station, switch to **Só comandas** and follow the list in ON-SITE-CHECKS.md.
+
 ## Orders opened from Pedidos online, unreleased
 
 Built 2026-12-26 (owner request). **Abrir pedido** opens the order over Pedidos online instead of only switching to Pedidos. **Aceitos** keeps only orders in progress, and refused requests leave after the service day. **Histórico** shows the last 30 days, with every detail behind a tap. No migration.

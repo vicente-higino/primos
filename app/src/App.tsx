@@ -48,6 +48,7 @@ import { addShortcut, readyShortcut, readyShortcuts, type MenuShortcuts, type Re
 import { available, draftTotal, prepMinutes, previewLine, takesPackaging, withoutPackaging, type Draft } from "./recipes"
 import { kitchenDelay } from "./times"
 import { ticketStations } from "./kitchen"
+import { awaitsCounterHandoff } from "./orderQueue"
 import type { NewRestaurantOrder, RestaurantOrder } from "./domain"
 import LiveProvider from "./LiveProvider"
 import { useLive } from "./live"
@@ -101,7 +102,7 @@ const kitchenAccess = accessFrom(["kitchen.view", "kitchen.advance", "ingredient
 
 function Workspace() {
   const { orders, station: assigned, otherStations, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load, programs, onlineOrders,
-    connection, online, error: apiError, setError: setApiError, clock, demo, version, retry } = useLive()
+    paper, connection, online, error: apiError, setError: setApiError, clock, demo, version, retry } = useLive()
   const { methodsFor, plansFor } = usePayments()
   const [sale, updateSale] = useReducer(saleReducer, blankSale)
   const { customer, profile, remember, source, orderType, delivery, draft, notes, repeated, cartMenu, benefits, method: payMethod } = sale
@@ -258,7 +259,7 @@ function Workspace() {
 
   async function advanceOrder(id: string) {
     const current = orders.find((order) => order.id === id)
-    if (current?.status !== "ready") return false
+    if (!current || !awaitsCounterHandoff(current, paper)) return false
     try {
       await advanceOrderRequest(id, "completed", current.revision)
       setApiError("")
