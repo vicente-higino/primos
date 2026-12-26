@@ -204,6 +204,13 @@ const list = [
     "Se não conseguir entregar, toque em **Tentativa falhou**, escolha o motivo e volte à loja.",
     "De volta com o pedido, toque em **Registrar retorno**.",
   ] },
+  { id: "courier-route", title: "Planejar a rota de entregas", at: ["courier"], words: "mapa GPS voltar restaurante google", steps: [
+    "Ainda no restaurante, com pedidos em rota, toque em **Marcar restaurante aqui** e permita a localização. O ponto só vale nesta tela.",
+    "Ative **Voltar ao restaurante** para incluir a volta no cálculo.",
+    "Confira a sequência e os prazos. O cálculo usa linha reta e prioriza pedidos já atrasados. Sem ponto, use **Abrir rota no mapa** em cada pedido.",
+    "Toque em **Abrir rota no Google Maps**. Se houver vários trechos, abra um de cada vez e confira as paradas no mapa.",
+    "Depois de registrar uma entrega, use **Recalcular daqui** para planejar as restantes a partir do celular.",
+  ] },
   { id: "courier-offline", title: "Trabalhar sem sinal", at: ["courier"], words: "internet conexão offline conflito", steps: [
     "Registre a entrega normalmente, mesmo sem sinal.",
     "Ela fica em **Registros neste telefone** como **Aguardando envio**.",

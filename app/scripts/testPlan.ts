@@ -147,7 +147,7 @@ const shared: typeof areas = [
   { files: /^app\/(server\/financial\/|server\/http\/financial\.ts$|src\/financial\/)/, suites: need(["core", "finance"], "live:crm-forms live:interface") },
   { files: /^app\/(server\/financial\/|src\/financial\/\w+\.ts$)/, suites: /^financial-/ },
   // Deliveries and customers.
-  { files: /^app\/(server\/(delivery|areas|entrances)\.ts|src\/(CourierScreen|DeliveryBoard|DeliveryFields)\.tsx|src\/(addresses|areas|delivery|outbox|useOutbox)\.ts)$/, suites: need(["core", "delivery"], "crm-loyalty packing payment-split shift store-pix live:drafts live:interface script:area-points script:details script:editing script:entrances script:maps") },
+  { files: /^app\/(server\/(delivery|areas|entrances)\.ts|src\/(CourierScreen|DeliveryBoard|DeliveryFields)\.tsx|src\/(addresses|areas|courierRoute|delivery|outbox|useOutbox)\.ts)$/, suites: need(["core", "delivery"], "crm-loyalty packing payment-split shift store-pix live:drafts live:interface script:area-points script:details script:editing script:entrances script:maps") },
   { files: /^app\/(server\/(customers|exports)\.ts|src\/(CustomerBook|CustomerLink)\.tsx|src\/(customers|usePhoneMatch)\.ts)$/, suites: need(["core", "customers"], "data drafts guide menu-sheet notices live:data live:interface live:messaging script:details") },
   // Clientes and Promoções.
   { files: /^app\/(server\/crm\/|server\/http\/crm\.ts$|src\/crm\/)/, suites: need(["core", "crm"], "store-security script:customers") },

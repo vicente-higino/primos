@@ -2,6 +2,14 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## Entregas → Rota sugerida, unreleased
+
+Couriers mark the restaurant with the phone GPS before leaving and can include the return or recalculate from the road. The point lasts only while the screen stays open. The local planner puts overdue deliveries first and minimizes straight-line distance within that constraint for up to ten stops, then uses insertion for larger runs. It has no road or traffic data. Until GPS is available the list follows deadlines. A missing pin leaves navigation on the individual tickets. Each Google Maps link carries at most four destinations, coordinates only. No provider, database or delivery status changes.
+
+All 40 selected suites passed with fictional data, including desktop mouse and emulated phone touch. The guide label was fixed and three phone groups passed on retry (reload, port collision and teardown timeout). Tests inspected the links without contacting Google.
+
+Next on site, check GPS accuracy at the door and motorcycle navigation with several stops on the couriers’ phones. Some Maps clients may omit intermediate stops.
+
 ## Gestão → Diagnóstico, unreleased
 
 Replaces Saúde do sistema. Warnings come first, with the time of the reading and a shortcut to investigate each one. Closed general browsers are grouped separately from dedicated terminals. The same roles keep access. Within that group, store.publish adds local store and tunnel status, and settings.manage adds Mercado Pago configuration. No provider probe, public reachability test or migration. The next milestone remains the installation and on-site checks below.
