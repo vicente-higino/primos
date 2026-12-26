@@ -1,4 +1,5 @@
 import type { Drawing as Shape, Look, Piece } from "./drawing.ts"
+import { Pizza } from "./Pizza.tsx"
 import { sausages } from "./sausages.ts"
 import { along, isBread, isLayer, isMeat } from "./drawing.ts"
 
@@ -52,15 +53,6 @@ export function HotDog({ pieces, color, room = 112, ordered }: { pieces: readonl
     <rect x="9" y={bun + 4} width="142" height="32" rx="15" fill={bread} /><path d={`M24 ${bun + 12}h80`} stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".35" />
   </svg>
 }
-const spots = [[-24, -26], [-34, 4], [-15, 12], [-28, 28], [-12, -8], [-10, 35]]
-/** One half of a pizza: what covers it, and a few pieces of what goes on top. */
-function Half({ looks, side }: { looks: readonly Look[] | undefined; side: 1 | -1 }) {
-  const base = looks?.find(l => l.as === "sheet")?.color ?? "#f4c95d", seen = new Set([base]), tops = (looks ?? []).filter(l => l.as !== "none" && !isBread(l.as) && !seen.has(l.color) && seen.add(l.color)).slice(0, 4)
-  return <g transform={side < 0 ? undefined : "matrix(-1 0 0 1 120 0)"}><path d="M60 11a49 49 0 0 0 0 98z" fill={looks ? base : "#e9edf1"} />{tops.length > 0 && spots.map(([x, y], i) => { const look = tops[i % tops.length], wideOne = isMeat(look.as) || look.as === "strips" || look.as === "sheet"; return look.as === "egg" ? <g key={i}><circle cx={60 + x} cy={60 + y} r="8" fill="#fff" /><circle cx={60 + x} cy={60 + y} r="3.6" fill="#ffb400" /></g> : <circle key={i} cx={60 + x} cy={60 + y} r={wideOne ? 7.5 : 4} fill={look.color} /> })}</g>
-}
-export function Disc({ halves, color, scale }: { halves: readonly (readonly Look[] | undefined)[]; color: string; scale: number }) {
-  return <svg className="drawing" viewBox="0 0 120 120" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><g transform={`translate(${60 - 60 * scale} ${114 - 114 * scale}) scale(${scale})`}><circle cx="60" cy="60" r="56" fill={color} /><Half looks={halves[0]} side={-1} /><Half looks={halves[1]} side={1} />{halves[0] !== halves[1] && <path d="M60 11v98" stroke="#fff" strokeWidth="1.5" />}</g></svg>
-}
 const plain = {
   box: (c: string) => <><g fill="#ffc629">{[34, 42, 50, 58, 66, 74].map((x, i) => <rect key={x} x={x} y={22 + (i * 7) % 16} width="7" height="50" rx="2" transform={`rotate(${(i * 5) % 11 - 5} ${x} 70)`} />)}</g><path d="M28 56q32 12 64 0l-8 58H36z" fill={c} /></>,
   can: (c: string) => <><path d="M43 20h34l6 9H37z" fill="#aeb9c4" /><rect x="36" y="28" width="48" height="86" rx="7" fill={c} /><path d="M36 58c18 12 30-10 48 2v18c-18-12-30 10-48-2z" fill="#fff" /></>,
@@ -70,10 +62,10 @@ const plain = {
   plate: (c: string) => <><ellipse cx="60" cy="104" rx="50" ry="9" fill="#fff" stroke={c} strokeWidth="2" /><path d="M24 98a36 34 0 0 1 72 0z" fill={c} /><circle cx="60" cy="60" r="5" fill={c} /></>,
 }
 /** `pieces` and `halves` are what the customer chose; without them, the product as it comes. */
-export function Drawing({ drawing, pieces = drawing.pieces, halves = [undefined, undefined], room }: { drawing: Shape; pieces?: readonly Piece[]; halves?: readonly (readonly Look[] | undefined)[]; room?: number }) {
+export function Drawing({ drawing, pieces = drawing.pieces, halves, room }: { drawing: Shape; pieces?: readonly Piece[]; halves?: readonly (readonly Look[] | undefined)[]; room?: number }) {
   if (drawing.figure === "stack") return <Stack pieces={pieces} color={drawing.color} room={room} />
   if (drawing.figure === "hotdog") return <HotDog pieces={pieces} color={drawing.color} room={room} ordered={drawing.ordered} />
-  if (drawing.figure === "disc") return <Disc halves={halves} color={drawing.color} scale={drawing.scale} />
+  if (drawing.figure === "disc") return <Pizza halves={halves ?? (pieces.length ? [pieces, pieces] : [undefined, undefined])} color={drawing.color} scale={drawing.scale} />
   return <svg className="drawing" viewBox="0 0 120 116" preserveAspectRatio="xMidYMax meet" aria-hidden="true">{plain[drawing.figure](drawing.color)}</svg>
 }
 /** The small picture of one ingredient, for a button or a list. A layer is shown as a piece of itself. */

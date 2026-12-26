@@ -2,7 +2,7 @@ import { z } from "zod"
 import { validPeriod } from "../../src/finance.ts"
 import type { Permission } from "../../src/permissions.ts"
 import { orderKinds, pauses, rejections, textFields, type Pause, type Rejection, type StoreConfig, type TextField } from "../../src/store/config.ts"
-import { figures, layers, marks, type Figure, type Look } from "../../src/store/drawing.ts"
+import { figures, layers, marks, tops, type Figure, type Look, type Top } from "../../src/store/drawing.ts"
 import { dayOf } from "../../src/store/hours.ts"
 import { pixKey } from "../../src/store/pix.ts"
 import { ordersChanged } from "../live.ts"
@@ -29,7 +29,7 @@ const social = (host: string) => z.union([z.literal(""), z.string().max(200).reg
 const prose = (max: number) => z.string().max(max).regex(/^[^\p{Cc}\p{Co}]*$/u).or(z.string().max(max).refine(v => !/[^\P{Cc}\n]/u.test(v)))
 const dates = { startsOn: day, endsOn: day }
 const kinds = <T extends z.ZodType>(item: T) => z.strictObject({ delivery: item, pickup: item, table: item })
-const tint = z.string().regex(/^#[\da-f]{6}$/), figure = z.strictObject({ figure: z.enum(Object.keys(figures) as [Figure, ...Figure[]]), color: tint.optional() }), look = z.strictObject({ as: z.enum(["none", ...Object.keys(layers), ...Object.keys(marks)] as [Look["as"], ...Look["as"][]]), color: tint })
+const tint = z.string().regex(/^#[\da-f]{6}$/), figure = z.strictObject({ figure: z.enum(Object.keys(figures) as [Figure, ...Figure[]]), color: tint.optional() }), look = z.strictObject({ as: z.enum(["none", ...Object.keys(layers), ...Object.keys(marks)] as [Look["as"], ...Look["as"][]]), color: tint, top: z.enum(Object.keys(tops) as [Top, ...Top[]]).optional() })
 /** Each part of the configuration. Nothing outside these shapes is saved, and none of them is ever run. */
 const parts: { [K in keyof StoreConfig]: z.ZodType<StoreConfig[K]> } = {
   name: text(60), description: text(200), legalName: text(120), document: z.union([z.literal(""), z.string().regex(/^[\d./-]{11,18}$/)]), phone: text(24), whatsapp: z.union([z.literal(""), z.string().regex(/^\d{10,13}$/)]), email: z.union([z.literal(""), z.email().max(120)]), address: text(200),

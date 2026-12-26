@@ -29,12 +29,16 @@ export function telling(options: readonly DrawnOption[], option: DrawnOption): L
   const often = (l: Look) => options.filter(o => look(o).some(x => x.as === l.as && x.color === l.color)).length
   return look(option).filter(l => !isBread(l.as)).toSorted((a, b) => often(a) - often(b))
 }
-/** The covering most flavours share, then the rest by how much it tells. */
-function covered(options: readonly DrawnOption[], option: DrawnOption): Look[] { const rest = telling(options, option), base = rest.findLast(l => l.as === "sheet"); return base ? [base, ...rest.filter(l => l !== base)] : rest }
 const flavours = (item: StoreItem): readonly DrawnOption[] => item.groups.find(g => g.halves)?.options ?? []
-const halvesFor = (item: StoreItem, changes: Choices): (Look[] | undefined)[] => halfKeys.map(k => { const option = flavours(item).find(o => o.label === changes[k]); return option && covered(flavours(item), option) })
+/** What was added on this half. On a pizza an add-on is for one half or the whole. */
+const addedOn = (item: StoreItem, changes: Choices, half: string) => item.extras.flatMap(e => { const value = changes["+" + e.label]; return value && (value === half || !halfKeys.some(k => k === value)) ? look(e) : [] })
+const halvesFor = (item: StoreItem, changes: Choices): (Look[] | undefined)[] => {
+  const picks = halfKeys.map(k => flavours(item).find(o => o.label === changes[k])), added = halfKeys.map(k => addedOn(item, changes, k)), halves = picks.map((o, i) => o && [...look(o), ...added[i]])
+  // One flavour all over is one pizza, without a line in the middle.
+  return picks[0] && picks[0] === picks[1] && JSON.stringify(added[0]) === JSON.stringify(added[1]) ? [halves[0], halves[0]] : halves
+}
 /** Shown before any choice: two flavours of the menu, so it reads as a pizza. */
-const sample = (item: StoreItem): Look[][] => flavours(item).filter(o => !o.stockOut).slice(0, 2).map(o => covered(flavours(item), o))
+const sample = (item: StoreItem): Look[][] => flavours(item).filter(o => !o.stockOut).slice(0, 2).map(o => [...look(o)])
 /** On the menu, a choice still to be made is shown by its first option: a hot dog is never drawn without its sausage. */
 const usual = (item: StoreItem): Choices => Object.fromEntries(item.groups.filter(g => !g.halves && (g.min ?? 1) > 0 && !chosen(g, {}).length).flatMap(g => { const o = g.options.find(x => !x.stockOut) ?? g.options[0]; return o ? [[(g.max ?? 1) > 1 ? "#" + o.id : g.label, (g.max ?? 1) > 1 ? String(g.min ?? 1) : o.label]] : [] }))
 
@@ -44,8 +48,8 @@ export function ItemDrawing({ item, changes, room }: { item: StoreItem; changes?
   const { view } = useStore(), parts = (item.components ?? []).flatMap(c => view.items.find(i => i.id === c.productId && i.drawing) ?? []).slice(0, 3)
   if (parts.length && item.drawing?.figure === "plate") return <span className="together">{parts.map(p => <ItemDrawing key={p.id} item={p} changes={changes && inside(changes, p.id)} room={room} />)}</span>
   if (!item.drawing) return null
-  const halves = changes ? halvesFor(item, changes) : sample(item)
-  return <Drawing drawing={item.drawing} pieces={piecesFor(item, changes ?? usual(item))} halves={halves.length === 2 ? halves : [halves[0], halves[0]]} room={room} />
+  const halves = !flavours(item).length ? undefined : changes ? halvesFor(item, changes) : sample(item)
+  return <Drawing drawing={item.drawing} pieces={piecesFor(item, changes ?? usual(item))} halves={halves && (halves.length === 2 ? halves : [halves[0], halves[0]])} room={room} />
 }
 /** The photo when there is one, the drawing when not, and nothing when the restaurant chose so. */
 export function Picture({ item, sizes, eager, changes, room }: { item: StoreItem; sizes: string; eager?: boolean; changes?: Choices; room?: number }) {

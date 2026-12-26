@@ -425,7 +425,7 @@ export const officeGuides = [
   ] },
   { id: "store-drawings", title: "Mudar os desenhos da loja online", at: ["manager/store/drawings"], any: ["store.products"], words: "ingrediente camada ordem reordenar ícone cor sanduíche pizza sem foto visual", steps: [
     "Em **Desenhos**, confira os exemplos no alto. Eles seguem a receita publicada em **Cardápio**.",
-    "Toque em **Editar** no ingrediente e escolha a camada ou o ícone e a **Cor**. Toque em **Aplicar**.",
+    "Toque em **Editar** no ingrediente e escolha a camada ou o ícone, a forma em **Na pizza** e a **Cor**. Toque em **Aplicar**.",
     "Para bebidas, porções e doces, abra o produto em **Produtos** e escolha o **Desenho**.",
     "Para mudar a ordem das camadas de um sanduíche ou cachorro-quente, abra o produto em **Produtos** e use **↑** e **↓** em **Camadas, de cima para baixo**. Toque em **Aplicar**.",
     "Toque em **Salvar no rascunho** e publique em **Situação**.",

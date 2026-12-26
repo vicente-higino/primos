@@ -22,6 +22,7 @@ Up to 300 MB of photos. Archive the ones out of use, then delete them to free sp
 - **The order of the layers** follows the recipe until someone changes it in **Produtos**, with ↑ and ↓. An ingredient that leaves the recipe leaves the drawing, and a new one goes on top. What the customer chooses in a group, such as the patties, starts at the bottom, and each unit goes under its own repeat of the recipe: two patties with cheese twice are patty, cheese, patty, cheese. In a hot dog the sausage stays under the rest.
 - **Add-ons in a sandwich** repeat its pattern: one more patty and one more cheese make patty, cheese, patty, cheese. It works for any ingredient drawn as a layer. One the sandwich did not have goes over each repeated layer, or on top when nothing repeats.
 - **Pizzas** show the chosen flavours, one on each half, and keep their sizes against each other when the name says the centimetres.
+- **On a pizza** each ingredient has a shape of its own, **Na pizza**: slices, rings, leaves, shreds, a spiral and others. It is suggested from the name until someone chooses it. Add-ons appear on the half or the whole they were asked for. A pizza sold without flavours to choose is drawn from its recipe when its **Desenho** is **Pizza**.
 - **Sauces, corn, peas and the like** are icons beside the sandwich.
 - **Drinks, portions and sweets** have simple figures. Choose one for a category or a product in **Produtos**.
 - A **combo** shows the drawings of what it takes.

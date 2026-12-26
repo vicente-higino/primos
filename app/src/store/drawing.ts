@@ -13,7 +13,11 @@ export const layers = { bread: "Pão", long: "Pão comprido", thick: "Carne", li
 export const marks = { drop: "Molho", grains: "Grãos", ring: "Rodelas", shreds: "Ralado", leaf: "Folha", dot: "Outro" } as const
 export type Layer = keyof typeof layers
 export type Mark = keyof typeof marks
-export type Look = { as: Layer | Mark | "none"; color: string }
+/** The same ingredient on a pizza, where a sausage is in slices and not a layer. */
+export const tops = { cover: "Queijo de base", sauce: "Molho de base", slices: "Rodelas", tomato: "Tomate", squares: "Fatias", egg: "Ovo", dollops: "Colheradas", swirl: "Espiral", zigzag: "Zigue-zague", strips: "Tiras", arcs: "Cebola", rings: "Pimentão", olives: "Azeitona", leaves: "Folhas", grains: "Grãos", shreds: "Desfiado", grated: "Ralado", powder: "Salpicado" } as const
+export type Top = keyof typeof tops
+/** `top` missing: suggested from the name, then from `as`. */
+export type Look = { as: Layer | Mark | "none"; color: string; top?: Top }
 /** `short`: half a unit, as in half sausage and half linguiça. */
 export type ShownLook = Look & { short?: true }
 export const isLayer = (as: Look["as"]): as is Layer => as in layers
@@ -39,6 +43,7 @@ export type Drawable = {
   id: string; name: string; category: string; removable: readonly string[]
   parts: readonly Pick<Portion, "name" | "amount" | "unit" | "ingredientId">[]
   /** Flavours chosen by half. */ halves: boolean
+  /** The flavour with most ingredients, only to show in Gestão how they look. */ sample?: readonly Pick<Portion, "name" | "amount" | "unit" | "ingredientId">[]
 }
 
 /** Common words of a snack bar and the look each one starts with. The first that fits wins, so the narrower come first. */
@@ -47,14 +52,22 @@ const words: [RegExp, Look["as"], string][] = [
   [/cheddar/, "sheet", "#f58a1f"], [/catupiry|requeijao|cream cheese/, "sheet", "#f3e6c0"], [/queijo|mussarela|mucarela|provolone/, "sheet", "#ffc629"],
   [/presunto|peito de peru|\blombo/, "sheet", "#ee9aa2"], [/bacon/, "strips", "#a3312a"], [/\bovos?\b/, "egg", "#ffffff"],
   [/salsicha/, "links", "#c9583f"], [/linguica|calabresa/, "thick", "#a8432f"], [/frango/, "thick", "#d9a55b"], [/hamburg|\bcarne|picanha|contrafile|costela|\bfile\b/, "thick", "#5b3220"],
-  [/alface|rucula/, "sheet", "#7da843"], [/tomate/, "sheet", "#de4632"], [/cebola/, "sheet", "#d9bde0"],
-  [/ketchup|molho de tomate/, "drop", "#c8281e"], [/mostarda/, "drop", "#e0a800"], [/maionese|molho/, "drop", "#e8d9a8"],
-  [/milho/, "grains", "#f0b91f"], [/ervilha/, "grains", "#6d9a3a"], [/pimentao|azeitona/, "ring", "#3f8f4f"], [/oregano|manjericao|cheiro verde|salsinha/, "leaf", "#4d8a3c"], [/alho/, "grains", "#e6dcc0"],
+  [/atum|sardinha/, "thick", "#c9a184"], [/camarao/, "thick", "#f0956e"], [/alface|rucula/, "sheet", "#7da843"], [/ketchup|molho de tomate|^molho$/, "drop", "#c8281e"], [/tomate/, "sheet", "#de4632"], [/cebola/, "sheet", "#d9bde0"],
+  [/leite condensado|doce de leite/, "drop", "#fff1cf"], [/chocolate|nutella|brigadeiro/, "drop", "#5a3020"], [/mostarda/, "drop", "#e0a800"], [/maionese|molho/, "drop", "#e8d9a8"],
+  [/milho/, "grains", "#f0b91f"], [/ervilha/, "grains", "#6d9a3a"], [/pimentao/, "ring", "#3f8f4f"], [/azeitona/, "ring", "#5d6b35"], [/palmito/, "ring", "#f1e3bd"], [/cogumelo|champignon/, "ring", "#e6d5bb"], [/banana/, "ring", "#fbe7a2"], [/morango/, "dot", "#d8343f"], [/abacaxi/, "dot", "#f2cf4a"], [/canela/, "grains", "#8a4b1f"], [/\bcoco\b/, "shreds", "#ffffff"], [/granulado|confeito/, "grains", "#5a3020"], [/oregano|manjericao|cheiro verde|salsinha/, "leaf", "#4d8a3c"], [/alho/, "grains", "#e6dcc0"],
 ]
 export function suggestedLook(name: string): Look {
   const found = words.find(([pattern]) => pattern.test(normalize(name)))
   return found ? { as: found[1], color: found[2] } : { as: "dot", color: "#8795a3" }
 }
+/** The first that fits wins, as above. */
+const topWords: [RegExp, Top][] = [
+  [/\bralad[oa]|parmesao|\bpalha\b|\bcoco\b|granulado|confeito/, "grated"], [/^molho$|molho de tomate|ketchup/, "sauce"], [/cheddar|gorgonzola|cream cheese|brigadeiro/, "dollops"], [/catupiry|requeijao/, "swirl"], [/queijo|mussarela|mucarela|provolone|chocolate|nutella/, "cover"],
+  [/presunto|peito de peru|\blombo|abacaxi/, "squares"], [/bacon/, "strips"], [/\bovos?\b/, "egg"], [/linguica|calabresa|salsicha|pepperoni|salame|palmito|cogumelo|champignon|banana|morango/, "slices"], [/frango|atum|sardinha|hamburg|\bcarne|costela/, "shreds"],
+  [/alface|rucula|manjericao|brocoli|espinafre/, "leaves"], [/tomate/, "tomato"], [/cebola|camarao/, "arcs"], [/pimentao/, "rings"], [/azeitona/, "olives"], [/milho|ervilha|alho/, "grains"], [/oregano|canela|cheiro verde|salsinha/, "powder"], [/leite condensado|doce de leite|mostarda|maionese|molho/, "zigzag"],
+]
+const topFor: Partial<Record<Look["as"], Top>> = { thick: "slices", links: "slices", sheet: "squares", strips: "strips", egg: "egg", crumbs: "grated", drop: "zigzag", grains: "grains", ring: "olives", shreds: "grated", leaf: "leaves", dot: "grains" }
+export const topOf = (part: { name: string; ingredientId?: number }, config: DrawingConfig): Top | undefined => { const look = lookOf(part, config), name = normalize(part.name); return look.top ?? (/\bpao\b|^disco\b|^massa\b/.test(name) ? undefined : topWords.find(([pattern]) => pattern.test(name))?.[1] ?? topFor[look.as]) }
 export const lookOf = (part: { name: string; ingredientId?: number }, config: DrawingConfig): Look => config.looks[String(part.ingredientId)] ?? suggestedLook(part.name)
 
 const usual: [RegExp, Exclude<Figure, "none">, string][] = [
@@ -73,7 +86,10 @@ export function suggestedFigure(item: Drawable, config: DrawingConfig): Required
 export const centimetres = (name: string) => Number(/(\d{2})\s*cm\b/i.exec(name)?.[1] ?? 0)
 
 /** The look of one part of a recipe or an option, as the customer gets it. */
-export const shownLook = (part: { name: string; amount: number; unit: string; ingredientId?: number }, config: DrawingConfig): ShownLook => ({ ...lookOf(part, config), ...(part.unit === "un" && part.amount > 0 && part.amount < 1 ? { short: true as const } : {}) })
+export const shownLook = (part: { name: string; amount: number; unit: string; ingredientId?: number }, config: DrawingConfig): ShownLook => ({ as: lookOf(part, config).as, color: lookOf(part, config).color, ...(part.unit === "un" && part.amount > 0 && part.amount < 1 ? { short: true as const } : {}) })
+
+/** The same on a pizza, as the customer gets it. */
+export const toppedLook = (part: { name: string; amount: number; unit: string; ingredientId?: number }, config: DrawingConfig): ShownLook => { const top = topOf(part, config); return { as: lookOf(part, config).as, color: lookOf(part, config).color, ...(top ? { top } : {}) } }
 
 /** Two hamburgers are two layers, and two short sausages are one, end to end. Grams and servings are one, and nobody needs more than four to understand. */
 const times = (part: { amount: number; unit: string }, as: Look["as"]) => part.unit === "un" ? Math.min(4, Math.max(1, Math.round(as === "links" ? part.amount / 2 : part.amount))) : 1
@@ -137,11 +153,13 @@ export function withAdded(own: readonly Piece[], added: readonly Piece[]): Piece
   }
   return [...own.filter(p => isBread(p.as)), ...out, ...[...own, ...added].filter(p => !isLayer(p.as))]
 }
+/** A pizza sold ready, without flavours to choose. */
+const topped = (item: Drawable, config: DrawingConfig): Piece[] => item.parts.map(part => ({ ...toppedLook(part, config), ...(item.removable.includes(part.name) ? { name: part.name } : {}) })).filter(p => p.top && p.as !== "none")
 export function drawingOf(item: Drawable, config: DrawingConfig, chosen: FigureChoice | undefined, largest = 0, order?: readonly number[]): Drawing | undefined {
   if (!config.on) return undefined
   const usually = suggestedFigure(item, config), figure = chosen?.figure ?? usually.figure
   if (figure === "none") return undefined
   const size = centimetres(item.name), ordered = fromRecipe(figure) && !!order?.length
   const pieces = () => { const all = piecesOf(item.parts, config, item.removable); return ordered ? [...all.filter(p => isBread(p.as)), ...layersOf(item, config, figure, order).map(r => r.piece), ...(figure === "stack" ? all.filter(p => isMark(p.as)) : [])] : all }
-  return { figure, color: chosen?.color ?? usually.color, scale: size && largest ? Math.max(.5, size / largest) : 1, pieces: fromRecipe(figure) ? pieces() : [], ...(ordered ? { ordered: true as const } : {}) }
+  return { figure, color: chosen?.color ?? usually.color, scale: size && largest ? Math.max(.5, size / largest) : 1, pieces: fromRecipe(figure) ? pieces() : figure === "disc" && !item.halves ? topped(item, config) : [], ...(ordered ? { ordered: true as const } : {}) }
 }

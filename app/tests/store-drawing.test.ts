@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import { fold, unfold } from "../src/store/fold.ts"
+import { halfPlan, type Topped } from "../src/store/toppings.ts"
 import { sausages } from "../src/store/sausages.ts"
 import type { StoreView } from "../src/store/model.ts"
 import test from "node:test"
-import { drawingOf, isLayer, layersOf, lookOf, piecesOf, shownLook, suggestedFigure, suggestedLook, withAdded, withChosen, type Drawable, type DrawingConfig } from "../src/store/drawing.ts"
+import { drawingOf, isLayer, layersOf, lookOf, piecesOf, shownLook, suggestedFigure, suggestedLook, topOf, toppedLook, withAdded, withChosen, type Drawable, type DrawingConfig } from "../src/store/drawing.ts"
 
 const auto: DrawingConfig = { on: true, looks: {} }
 const part = (name: string, amount = 1, ingredientId?: number, unit: "un" | "porção" = "un") => ({ name, amount, unit, ingredientId })
@@ -72,6 +73,25 @@ test("a hot dog takes two short sausages end to end, one long one, or half of ea
   const both = [[[links.color, "left", 1], [long.color, "right", 1]]]; assert.deepEqual(rows(half(links), half(long)), both); assert.deepEqual(rows(links, half(long)), both, "counted as one sausage and half a long one")
   assert.deepEqual([1, 2, 4].map(n => piecesOf([part("Salsicha", n)], auto, []).length), [1, 1, 2], "two sausages are one row")
 })
+test("an ingredient has a shape of its own on a pizza, suggested or chosen", () => {
+  const top = (name: string) => topOf({ name }, auto)
+  assert.deepEqual(["Mussarela", "Molho", "Calabresa", "Tomate", "Catupiry", "Manjericão", "Orégano", "Ovo ralado", "Frango desfiado", "Molho de tomate"].map(top), ["cover", "sauce", "slices", "tomato", "swirl", "leaves", "powder", "grated", "shreds", "sauce"])
+  assert.equal(top("Disco Gigante 45cm"), undefined, "the dough is always there"); assert.equal(top("Xpto"), "grains")
+  const own: DrawingConfig = { on: true, looks: { 2: { as: "thick", color: "#112233" }, 3: { as: "thick", color: "#112233", top: "strips" } } }
+  assert.equal(topOf({ name: "Calabresa", ingredientId: 2 }, own), "slices", "a look saved before pizzas had shapes still gets one"); assert.equal(topOf({ name: "Calabresa", ingredientId: 3 }, own), "strips")
+  assert.equal(shownLook(part("Calabresa", 1, 3), own).top, undefined, "sandwiches do not send it"); assert.deepEqual(toppedLook(part("Calabresa", 1, 3), own), { as: "thick", color: "#112233", top: "strips" })
+})
+test("each half of a pizza shows all its toppings, inside itself", () => {
+  const looks = ["Molho", "Mussarela", "Calabresa", "Cebola", "Tomate", "Pimentão", "Milho", "Ervilha", "Ovo", "Presunto", "Azeitona", "Catupiry"].map(n => toppedLook(part(n), auto) as Topped), kinds = new Set(looks.slice(2, -1).map(l => l.top + l.color))
+  for (const side of [-1, 1] as const) { const { bits, streams, cover, sauce } = halfPlan(looks, side); assert.deepEqual(new Set(bits.map(b => b.top + b.color)), kinds); assert.ok(bits.every(b => b.x * side > 0 && Math.hypot(b.x, b.y) < 44)); assert.equal(streams.length, 1); assert.equal(cover, "#ffc629"); assert.equal(sauce, "#c8281e") }
+  const count = (more: Topped[]) => halfPlan([...looks.slice(0, 3), ...more], -1).bits.filter(b => b.top === "slices").length; assert.ok(count([looks[2]]) > count([]), "asking for more shows more")
+  assert.deepEqual(halfPlan([looks[1], { as: "sheet", color: "#ffffff", top: "cover" }], -1).bits.map(b => b.top)[0], "dollops", "a second cheese is still seen")
+  assert.equal(halfPlan([], 1).sauce, undefined)
+})
+test("a ready pizza is drawn from its recipe, and one with flavours is not", () => {
+  const ready = item({ name: "Brotinho", removable: ["Cebola"], parts: [part("Disco 20cm"), part("Mussarela"), part("Cebola")] })
+  assert.deepEqual(drawingOf(ready, auto, { figure: "disc" })!.pieces.map(p => [p.top, p.name]), [["cover", undefined], ["arcs", "Cebola"]]); assert.deepEqual(drawingOf(item({ halves: true }), auto, undefined)!.pieces, [])
+})
 test("pizzas keep their sizes against each other", () => {
   const pizza = (name: string) => drawingOf(item({ name, halves: true }), auto, undefined, 45)!.scale
   assert.equal(pizza("Pizza 45cm"), 1); assert.ok(Math.abs(pizza("Pizza 30 cm") - 30 / 45) < .001); assert.equal(pizza("Pizza da casa"), 1)
@@ -84,7 +104,7 @@ test("a long bun makes a hot dog, whatever the product is called", () => {
   assert.deepEqual([part("Salsicha", .5), part("Linguiça", .5), part("Salsicha")].map(p => shownLook(p, auto).short), [true, true, undefined])
 })
 test("the menu travels with each look once, and arrives the same", () => {
-  const cheese = { as: "sheet", color: "#ffc629" }, half = { as: "thick", color: "#c9583f", short: true }, one = (id: string) => ({ id, groups: [{ label: "Recheio", options: [{ label: "Meio", price: 0, parts: [], look: [half] }, { label: "Nada", price: 0, parts: [] }] }], extras: [{ label: "Queijo", price: 6, parts: [], look: [cheese] }], drawing: { figure: "stack", color: "#d98e3a", scale: 1, pieces: [{ as: "bread", color: "#d98e3a" }, { ...cheese, name: "Queijo" }, cheese] } })
+  const cheese = { as: "sheet", color: "#ffc629", top: "cover" }, half = { as: "thick", color: "#c9583f", short: true }, one = (id: string) => ({ id, groups: [{ label: "Recheio", options: [{ label: "Meio", price: 0, parts: [], look: [half] }, { label: "Nada", price: 0, parts: [] }] }], extras: [{ label: "Queijo", price: 6, parts: [], look: [cheese] }], drawing: { figure: "stack", color: "#d98e3a", scale: 1, pieces: [{ as: "bread", color: "#d98e3a" }, { ...cheese, name: "Queijo" }, cheese] } })
   const view = { name: "x", items: [one("a"), one("b"), { id: "c", groups: [], extras: [] }] } as unknown as StoreView, sent = JSON.parse(JSON.stringify(fold(view)))
   assert.equal(sent.looks.length, 3); assert.deepEqual(unfold(sent), view); assert.equal(unfold(view), view, "one from before arrives whole")
 })

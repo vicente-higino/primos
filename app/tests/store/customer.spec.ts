@@ -285,6 +285,14 @@ test("draws one more patty and cheese in the pattern of the sandwich", async ({ 
   await expect(shapes).toHaveCount(inner.length + 4); expect(await fills()).toEqual([patty.color, cheese.color, patty.color, cheese.color]); await page.screenshot({ path: info.outputPath("pattern.png") }); await info.attach("pattern", { path: info.outputPath("pattern.png") })
 })
 
+test("draws the flavours of a pizza, and what is added to one half or the whole", async ({ page }, info) => {
+  const tap = press(page); await page.goto("/p/" + session.pizza.id); await tap(page.getByRole("radio", { name: "Meio a meio" }))
+  const bits = page.locator(".shown svg.drawing g[transform^='translate']"), sorts = page.getByRole("radiogroup", { name: /^Sabor da/ }); await tap(sorts.first().getByRole("radio").nth(1)); const one = await bits.count(); await tap(sorts.last().getByRole("radio").nth(2)); await expect.poll(() => bits.count()).toBeGreaterThan(one)
+  const two = await bits.count(), extra = session.pizza.extras.find(e => !e.stockOut && /bacon/i.test(e.label))!, where = page.getByRole("radiogroup", { name: extra.label, exact: true }); await tap(page.getByText("Adicionais", { exact: true }))
+  await tap(where.getByRole("radio", { name: "1ª metade" })); await expect.poll(() => bits.count()).toBeGreaterThan(two); const half = await bits.count(); await tap(where.getByRole("radio", { name: "inteira" })); await expect.poll(() => bits.count()).toBeGreaterThan(half)
+  await page.screenshot({ path: info.outputPath("pizza.png") })
+})
+
 test("shows the photo first, and the drawing once something changes", async ({ page }) => {
   const tap = press(page), id = "00000000-0000-4000-8000-000000000001"
   await page.addInitScript(() => { delete (Navigator.prototype as { serviceWorker?: unknown }).serviceWorker })
