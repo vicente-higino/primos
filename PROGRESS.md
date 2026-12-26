@@ -2,7 +2,7 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
-## Shared pizza flavours, unreleased
+## Shared pizza flavours, in 0.9.16
 
 Built 2026-12-26 (owner request). A linked **Sabores** group now shares names, ingredients and stations between pizza sizes, and each size keeps its prices and quantities. No migration, and nothing changes in a menu until someone joins the lists.
 
