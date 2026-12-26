@@ -53,11 +53,11 @@ const list = [
     "Abra o pedido e toque em **Editar pedido**.",
     "Mude os itens. Nome, endereço e pagamento ficam em **Dados**.",
     "Toque em **Revisar correção** e confira o novo total.",
-    "Informe o motivo e toque em **Salvar correção**.",
+    "Toque em um motivo, ou escreva outro, e em **Salvar correção**.",
   ], wrong: "Sem o botão, o pedido já começou, foi pago ou saiu para entrega. Peça a um gerente." },
   { id: "cancel-order", title: "Cancelar um pedido", at: ["orders", "cash", "delivery"], any: ["orders.cancel", "orders.editOpen"], words: "desistiu", steps: [
     "Abra o pedido e toque em **Cancelar pedido**.",
-    "Informe o motivo.",
+    "Toque em um motivo ou escreva outro.",
     "Se o pedido já foi pago, confira o valor a devolver.",
     "Em **Devolver ao estoque**, marque só o que voltou intacto.",
     "Toque em **Confirmar cancelamento**.",
@@ -65,7 +65,7 @@ const list = [
   { id: "refund", title: "Reembolsar um pedido", at: ["orders", "cash"], any: ["orders.refund", "orders.editOpen"], words: "devolver dinheiro estorno reembolso", steps: [
     "O caixa precisa estar aberto.",
     "Em Pedidos, toque em **Histórico**, abra o pedido e toque em **Reembolsar**. No Caixa, use **Reembolsar pedido** e escolha o pedido.",
-    "Confira o valor e informe o motivo.",
+    "Confira o valor e toque em um motivo, ou escreva outro.",
     "Devolva o dinheiro ao cliente na forma em que ele pagou.",
     "Marque que já devolveu e toque em **Registrar reembolso**.",
   ], wrong: "O Primos só registra: Pix e cartão são devolvidos no banco ou na maquininha. A exceção são os pagamentos da loja online pelo Mercado Pago, que têm **Devolver pelo Mercado Pago**." },
@@ -133,7 +133,7 @@ const list = [
   { id: "receive", title: "Receber um pagamento", at: ["cash", "delivery"], any: ["cash.operate", "cash.allShifts"], words: "cobrar pagar pix cartão dinheiro troco dividir conta", steps: [
     "Toque no pedido a receber.",
     "Escolha a forma de pagamento.",
-    "Em dinheiro, digite o valor recebido e confira o troco. Em Pix ou cartão, confira primeiro se o pagamento entrou.",
+    "Em dinheiro, toque na nota recebida ou digite o valor, e confira o troco. Em Pix ou cartão, confira primeiro se o pagamento entrou.",
     "Para mais de uma forma, toque em **Dividir pagamento** e registre uma parte de cada vez.",
     "Toque em registrar.",
   ], wrong: "Se aparecer que o pagamento não foi confirmado, não cobre de novo. Toque em **Verificar agora**." },
@@ -153,7 +153,7 @@ const list = [
   { id: "wrong-method", title: "Corrigir a forma de pagamento", at: ["cash"], any: ["cash.correct"], words: "errado estornar pix cartão trocar", steps: [
     "No turno aberto, toque no recebimento.",
     "Toque em **Corrigir forma de pagamento**.",
-    "Escolha a forma certa e informe o motivo.",
+    "Escolha a forma certa e toque em um motivo, ou escreva outro.",
     "Toque em **Confirmar correção**.",
   ], wrong: "Se o pagamento não existiu, use **Estornar recebimento**. Turnos fechados não podem ser corrigidos." },
   { id: "close-shift", title: "Fechar o caixa", at: ["cash"], any: ["cash.operate", "cash.allShifts"], words: "encerrar turno contar gaveta diferença", steps: [
@@ -199,7 +199,7 @@ const list = [
   { id: "courier-deliver", title: "Fazer uma entrega", at: ["courier"], words: "rota mapa cobrar", steps: [
     "Confira o endereço e quanto cobrar.",
     "Toque em **Abrir rota no mapa** para ver o caminho.",
-    "Ao entregar, toque em **Registrar entrega**. Em dinheiro, digite quanto recebeu.",
+    "Ao entregar, toque em **Registrar entrega**. Em dinheiro, toque na nota recebida ou digite o valor.",
     "Toque em **Confirmar entrega**.",
     "Se não conseguir entregar, toque em **Tentativa falhou**, escolha o motivo e volte à loja.",
     "De volta com o pedido, toque em **Registrar retorno**.",
@@ -297,7 +297,7 @@ const list = [
     "Confira se ela está ligada, com papel e na rede.",
     "Abra **Gestão → Impressoras** e toque em **Testar**.",
     "Se o teste sair, ache a via em **Fila de impressão**.",
-    "Toque em **Tentar novamente** ou em **Redirecionar** para outra impressora.",
+    "Toque em **Tentar novamente** ou em **Redirecionar** para outra impressora. Depois toque em um motivo.",
   ], wrong: "Se a via pedir conferência, veja antes se o papel saiu. Se não saiu, toque em **Imprimir 2ª via**." },
   { id: "backup", title: "Salvar uma cópia dos dados", at: ["manager/Dados"], words: "backup segurança restaurar pendrive", steps: [
     "No computador do servidor, abra **Gestão → Dados**.",

@@ -22,6 +22,8 @@ const note = "block font-normal text-muted mt-1"
 const time = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 const labels = { deposit: "Suprimento", withdrawal: "Sangria" }
 const moveReasons: Record<MovementKind, string[]> = { withdrawal: ["Depósito no banco", "Cofre", "Fornecedor"], deposit: ["Troco", "Reforço do caixa"] }
+const methodReasons = ["Forma errada", "Maquininha errada", "Cliente trocou a forma"]
+const reversalReasons = ["Valor errado", "Cobrado duas vezes", "Pagamento não entrou"]
 const differenceReasons = ["Troco errado", "Sangria não registrada", "Forma de pagamento errada", "Não sei"]
 
 const itemList = "m-0 max-h-[30dvh] overflow-auto overscroll-contain border-0 border-y border-solid border-rule p-0 py-2"
@@ -84,7 +86,7 @@ function MethodCorrection({ drawer, edit, receipt, order, cancel }: { drawer: Dr
     <MethodPicker label={`Era ${source}. Forma correta`} methods={options} value={chosen} change={id => { setChosen(id); setPaying({}) }} />
     {picked && <MethodDetails method={picked} value={paying} update={setPaying} />}
     {method === "cash" && <CashInput due={due} entry={received} update={setReceived} />}
-    <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+    <ReasonField reasons={methodReasons} value={reason} change={setReason} />
     {method && <div className={ledgerLine}><span>{source} → <b>{target}</b></span><strong>{money(receipt.amount)}</strong></div>}
     {edit.error && <p role="alert" className="text-danger">{edit.error}</p>}
     <div className="flex flex-wrap gap-3 [&_button]:flex-auto max-[760px]:[&_button]:basis-full">
@@ -128,8 +130,7 @@ function Correction({ drawer, edit, receipt, blind, cancel }: {
         input={{ inputMode: "decimal", maxLength: 15 }} onChange={e => setAmount(e.target.value)}
         error={!!amount && (!units || units < 0)} hint={!!amount && (!units || units < 0) && "Informe um valor positivo em reais."} />
     </>}
-    {receipt ? <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
-      : <ReasonField label="Motivo" reasons={moveReasons[kind]} value={reason} change={setReason} />}
+    <ReasonField reasons={receipt ? reversalReasons : moveReasons[kind]} value={reason} change={setReason} />
     {short ? <strong className="text-danger">Dinheiro insuficiente no caixa.</strong>
       : !blind && projected !== null && <div className={ledgerLine}>Dinheiro após a operação <b>{money(projected / 100)}</b></div>}
     {edit.error && <p role="alert" className="text-danger">{edit.error}</p>}

@@ -37,7 +37,7 @@ test("configure a virtual printer, inspect both copies, resolve uncertainty and 
   await expect(dialog.getByText(/Confira se a via saiu/)).toBeVisible()
   await expect(button("Tentar novamente", dialog)).toHaveCount(0)
   await tap(button("Imprimir 2ª via", dialog))
-  await dialog.getByLabel("Motivo").fill("Conferido no teste")
+  await tap(button("Não saiu", dialog))
   await tap(button("Confirmar", dialog))
   await expect(dialog).toHaveCount(0)
   const latest = async () => (await (await page.request.get("/api/printers", { headers })).json()).jobs[0]

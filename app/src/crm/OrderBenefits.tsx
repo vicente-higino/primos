@@ -4,11 +4,13 @@ import Typography from "@mui/material/Typography"
 import { cents } from "../cash"
 import { ledgerLine } from "../styles"
 import { money } from "../ticketLabels"
-import { ChoiceGroup, Field, Modal } from "../ui"
+import ReasonField from "../ReasonField"
+import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal } from "../ui"
 import { preferenceKinds, type Quote } from "./model"
 import type { AskedBenefits } from "./quoteBody"
 import type { QuoteState } from "./useQuote"
 
+const discountReasons = ["Atraso", "Erro no pedido", "Cliente fiel"]
 const reais = (units: number) => money(units / 100)
 const pointsText = (n: number) => n.toLocaleString("pt-BR") + (n === 1 ? " ponto" : " pontos")
 
@@ -52,7 +54,10 @@ function DiscountField({ asked, change, close }: { asked: AskedBenefits; change:
   return <div className="grid gap-3">
     <ChoiceGroup label="Desconto em" value={unit} change={next => { setUnit(next); setValue("") }} options={[["percent", "Porcentagem"], ["cents", "Reais"]]} />
     <Field label={unit === "percent" ? "Desconto (%)" : "Desconto (R$)"} value={value} input={{ inputMode: "decimal", maxLength: 9 }} onChange={e => setValue(e.target.value)} />
-    <Field label="Motivo" value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+    <FilterGroup label="Preencher desconto" className="grid grid-cols-4">
+      {["5", "10", "15", "20"].map(n => <FilterButton key={n} type="button" className="min-w-0 px-1.5" pressed={amount === Number(n) * 100} onClick={() => setValue(n)}>{unit === "percent" ? n + "%" : "R$ " + n}</FilterButton>)}
+    </FilterGroup>
+    <ReasonField reasons={discountReasons} value={reason} change={setReason} />
     <div className="flex flex-wrap gap-2"><Button type="button" onClick={close}>Voltar</Button>
       <Button type="button" variant="contained" color="primary" disabled={!valid} onClick={() => { change({ ...asked, manual: { [unit]: amount!, reason: reason.trim() } }); close() }}>Dar desconto</Button></div>
   </div>

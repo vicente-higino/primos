@@ -313,7 +313,7 @@ test.describe("roles, approvals and sessions", () => {
     await tap(button(till.getByRole("dialog"), "Cancelar pedido"))
     const review = till.getByRole("dialog")
     const approve = button(review, "Confirmar com aprovação")
-    await review.getByLabel("Motivo").fill("Cliente desistiu")
+    await tap(button(review, "Cliente desistiu"))
     await expect(approve).toBeDisabled()
     async function attempt(login: string, pin: string) {
       await review.getByLabel("Usuário de quem aprova").fill(login)
@@ -323,7 +323,7 @@ test.describe("roles, approvals and sessions", () => {
     await review.getByLabel("Usuário de quem aprova").fill(approver)
     await review.getByLabel("PIN", { exact: true }).fill("0000")
     await everySize(till, info, "approval", async () => {
-      await reachable(review.getByLabel("Motivo"))
+      await reachable(review.getByLabel("Motivo", { exact: true }))
       await reachable(review.getByLabel("PIN", { exact: true }))
       await reachable(approve)
     })
@@ -340,7 +340,7 @@ test.describe("roles, approvals and sessions", () => {
     }
     await attempt(approver, "4826")
     await expect(review.getByRole("alert")).toContainText("PIN bloqueado por tentativas")
-    await expect(review.getByLabel("Motivo")).toHaveValue("Cliente desistiu")
+    await expect(review.getByLabel("Motivo", { exact: true })).toHaveValue("Cliente desistiu")
 
     // Recovery: the manager sees the lock and clears it, and the approver sets a new PIN.
     await expect(account).toContainText("PIN bloqueado")

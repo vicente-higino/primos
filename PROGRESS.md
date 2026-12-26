@@ -20,6 +20,17 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Tap buttons instead of typing, unreleased
+
+Built 2026-12-25 (owner request). Common answers are buttons, and typing another stays possible. No migration.
+
+- Reasons for editing, cancelling and refunding an order, correcting or reversing a payment, staff discounts, courtesies and print jobs, all through `ReasonField`.
+- **Valor exato** and notes for **Troco para**, cash already received on a delivery order and the courier's **Dinheiro recebido**, shared with the Caixa through `CashNotes`.
+- 5, 10, 15 and 20 for a staff discount, in % or R$. **Tudo** and **Metade** for a courtesy.
+- Mine, not the owner's: the reasons' words and the discount values.
+
+**Next:** the same notes in Entregas (`DeliveryBoard.tsx`), after `claude/kitchen-courier` merges. Then kitchen notes, stock quantities, expiry dates and purchases, and the office forms. Showing who can approve as buttons would reveal usernames on shared screens, so it needs the owner's decision.
+
 ## Order of the drawing's layers in the online store, unreleased
 
 Built 2026-12-25 (owner request). **Loja online → Produtos → Editar** lists the layers of a sandwich or hot dog, with ↑ and ↓ beside the drawing, and **Usar a ordem automática** to undo. No migration: the order is in the product's published configuration, as ingredient ids that customers never receive. What the customer chooses in a group stays at the bottom. Pizzas have no order.

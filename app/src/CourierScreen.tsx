@@ -3,6 +3,7 @@ import { useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { cents } from "./cash"
+import { CashNotes } from "./CashInput"
 import { usePayments } from "./usePayments"
 import { states, type Delivery } from "./delivery"
 import type { RestaurantOrder } from "./domain"
@@ -144,8 +145,9 @@ function Stop({ order, steps, seenAt, record, clock }: { order: Job; steps: Show
       }}>
         {mode !== "deliver" ? <ReasonField label={"Motivo " + (mode === "fail" ? "da falha" : "do retorno")}
           reasons={mode === "fail" ? failReasons : returnReasons} value={reason} change={setReason} />
-          : job.collection === "cash" ? <Field label="Dinheiro recebido (R$)" required value={amount} autoFocus input={{ inputMode: "decimal", enterKeyHint: "done" }}
+          : job.collection === "cash" ? <><Field label="Dinheiro recebido (R$)" required value={amount} autoFocus input={{ inputMode: "decimal", enterKeyHint: "done" }}
             onChange={e => setAmount(e.target.value)} error={change < 0} hint={change >= 0 ? "Troco " + money(change / 100) : "Confira o valor recebido."} />
+            <CashNotes label="Preencher dinheiro recebido" due={Math.round(order.total * 100)} value={amount} set={setAmount} /></>
           : <p className="m-0 text-[1.1rem] font-bold">{job.collection === "prepaid" ? "Entregue ao cliente?" : "Recebeu " + money(order.total) + " em " + methodName(job.collection) + "?"}</p>}
         <div className="grid grid-cols-2 gap-3">
           <Button type="button" onClick={() => { setMode(undefined); setError("") }}>Voltar</Button>
