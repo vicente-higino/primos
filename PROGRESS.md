@@ -70,7 +70,7 @@ Built 2026-12-25 (owner request). No migration.
 
 - In **Entregas**, one tap on a courier assigns the order, and **Desfazer** beside the message takes it back. **Mais → Tirar entregador** leaves an order without a courier before it goes out. An order that had come back shows **Retornou** again.
 - A step a courier recorded without signal counts from when they confirmed it, in the history, in Tempos and for the day of their pay. The phone sends how long the step waited, so a wrong clock changes nothing. Steps already recorded keep their times.
-- Mine, not the owner's: with more than six couriers the list keeps **Atribuir**, several selected orders still need it too, taps within 0.6 s of a choice are ignored, and a late step in a closed month counts from when it arrived.
+- Mine, not the owner's: with more than six couriers the list keeps **Atribuir**, several selected orders still need it too, taps within 0.6 s of a choice, or of its answer, are ignored, and a late step in a closed month counts from when it arrived.
 
 Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** a real phone without signal.
 

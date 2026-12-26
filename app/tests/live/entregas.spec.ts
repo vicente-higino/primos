@@ -73,6 +73,8 @@ test("a departure recorded by mistake is undone from the message and from Mais",
   await send("/api/delivery", { action: "add", name })
   const { couriers } = await (await page.request.get("/api/queue", { headers })).json()
   const courierId = couriers.find((c: { name: string }) => c.name === name).id
+  // Other files leave couriers here, and more than six turn the buttons into a list.
+  for (const c of couriers as { id: number; active: boolean }[]) if (c.active && c.id !== courierId) await send("/api/delivery", { action: "availability", courierId: c.id, active: false })
   const numbers: string[] = []
   for (let i = 0; i < 2; i++) {
     const now = new Date().toISOString()
