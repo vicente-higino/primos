@@ -8,6 +8,7 @@ import { useLive } from "../live"
 import { Notice } from "../Shell"
 import { ledgerLine, managementPanel, modalHeading, rowActions, summaryClass } from "../styles"
 import { money } from "../ticketLabels"
+import ReasonField from "../ReasonField"
 import { ChoiceGroup, CloseButton, Empty, Field, Modal, SelectField, Loading } from "../ui"
 import { useFinance } from "./context"
 import { addMonths, drawerAccount, monthEnd, monthStart, type Category } from "./model"
@@ -57,10 +58,10 @@ export function Submit({ error, busy, disabled, children, danger, back }: { erro
       <Button type="submit" variant={danger ? "outlined" : "contained"} color={danger ? "error" : "primary"} disabled={busy || disabled}>{busy ? "Registrando…" : children}</Button></div></>
 }
 /** A reason and one button, for corrections that keep their history. */
-export function ReasonForm({ label = "Motivo", action, danger = true, busy, blocked, error, send, back }: { label?: string; action: string; danger?: boolean; busy: boolean; blocked: boolean; error: string; send: (reason: string) => void; back: () => void }) {
+export function ReasonForm({ reasons, label = "Motivo", action, danger = true, busy, blocked, error, send, back }: { /** Common answers, as buttons. */ reasons: readonly string[]; label?: string; action: string; danger?: boolean; busy: boolean; blocked: boolean; error: string; send: (reason: string) => void; back: () => void }) {
   const [reason, setReason] = useState("")
   return <form className="my-3 grid gap-3 border-0 border-s-4 border-solid border-accent ps-3" onSubmit={e => { e.preventDefault(); send(reason) }}>
-    <Field label={label} required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+    <ReasonField label={label} reasons={reasons} value={reason} change={setReason} />
     <Submit error={error} busy={busy} disabled={blocked || !reason.trim()} danger={danger} back={back}>{action}</Submit>
   </form>
 }

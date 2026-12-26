@@ -1,5 +1,6 @@
 import { HelpButton } from "./help/Help"
 import { useLive } from "./live"
+import QuickFill from "./QuickFill"
 import SearchField from "./SearchField"
 import { menuTabs, type MenuTab } from "./features"
 import IngredientBoard from "./IngredientBoard"
@@ -119,6 +120,7 @@ function ProductEditor({ edit, menu, close, online, duplicate, hold }: {
           <Field label="Preparo (min)" type="number" placeholder="Não definido" value={item.minutes ?? ""} input={{ inputMode: "numeric", min: "0", max: "1440" }}
             onChange={event => patch({ minutes: event.target.value ? Number(event.target.value) : null })} />
         </div>
+        <QuickFill label="Usar do cardápio" className="[&>button]:flex-[0_1_auto]! [&>button]:px-3!" options={categories.map(name => [name, name] as const)} value={item.category} choose={category => patch({ category })} />
         <MeasuredHint figure={measured} current={item.minutes} doubtful={doubtful} disabled={saving} apply={minutes => patch({ minutes })} />
         <Routing item={item} patch={patch} move={move} />
         <Components item={item} items={menu.items} patch={patch} />

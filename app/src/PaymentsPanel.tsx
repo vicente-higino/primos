@@ -6,6 +6,7 @@ import { request } from "./api"
 import { cents } from "./cash"
 import { dateLabel } from "./finance"
 import { useLive } from "./live"
+import QuickFill from "./QuickFill"
 import { MethodPicker } from "./PaymentFields"
 import PaymentIcon from "./PaymentIcon"
 import { addDays, categories, external, feeOf, fits, icons, openCategories, percentText, percentUnits, places, ruleInForce, settlementDay, usesTerminal,
@@ -176,7 +177,8 @@ function FeeForm({ row, settings, busy, error, run }: FormProps & { row: MethodS
       <Field label="Fixa por transação (R$)" value={fixed} placeholder="0,00" input={{ inputMode: "decimal", maxLength: 8 }} error={fixedUnits === null} onChange={e => setFixed(e.target.value)} />
     </div>
     <div className={formRow}>
-      <Field label="Prazo do repasse (dias)" value={delay} input={{ inputMode: "numeric", maxLength: 3 }} error={settlementDays === null} onChange={e => setDelay(e.target.value)} />
+      <div className="grid min-w-0 content-start gap-2"><Field label="Prazo do repasse (dias)" value={delay} input={{ inputMode: "numeric", maxLength: 3 }} error={settlementDays === null} onChange={e => setDelay(e.target.value)} />
+        <QuickFill label="Preencher repasse" options={[["0", "Na hora"], ["1", "1 dia"], ["14", "14 dias"], ["30", "30 dias"]]} value={delay} choose={setDelay} /></div>
       <ChoiceGroup label="Contar" value={business ? "business" : "calendar"} change={value => setBusiness(value === "business")} options={[["business", "Dias úteis"], ["calendar", "Dias corridos"]]} />
     </div>
     <Field type="date" label="Começa em" value={from} input={{ min: today, max: addDays(today, 730) }} error={from < today} onChange={e => setFrom(e.target.value)} />

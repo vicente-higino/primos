@@ -108,7 +108,7 @@ function LoyaltyPanel({ profile: p, edit, open }: { profile: ProfileData; edit: 
       <progress aria-label={c.name} className="h-3 w-full accent-[var(--color-ok)]" max={c.needed} value={Math.min(c.stamps, c.needed)} /><small>{c.reward}</small></div>)}
     {l.grants.map(g => <div key={g.id} className={managementRow}><div><b>{g.name}</b><small>{g.source}{g.expiresOn && " · até " + dateLabel(g.expiresOn)}</small></div>
       {access["rewards.issue"] && canceling !== g.id && <Button onClick={() => setCanceling(g.id)}>Cancelar recompensa</Button>}
-      {canceling === g.id && <div className="w-full"><ReasonForm action="Cancelar recompensa" busy={false} blocked={blocked} error={error} back={() => setCanceling(undefined)} send={reason => void send("cancelReward", { id: g.id, reason }, () => setCanceling(undefined), "Recompensa cancelada.")} /></div>}</div>)}
+      {canceling === g.id && <div className="w-full"><ReasonForm reasons={["Dada por engano", "Cliente desistiu", "Fora da regra"]} action="Cancelar recompensa" busy={false} blocked={blocked} error={error} back={() => setCanceling(undefined)} send={reason => void send("cancelReward", { id: g.id, reason }, () => setCanceling(undefined), "Recompensa cancelada.")} /></div>}</div>)}
     {p.coupons.filter(c => c.status === "active" || c.status === "scheduled").map(c => <Line key={c.id} label={<>Cupom <b>{c.code}</b> · {c.offer}</>} value={c.endsOn ? "até " + dateLabel(c.endsOn) : "Sem vencimento"} />)}
     {l.referralCode && <Line label="Código de indicação" value={l.referralCode} />}
     {error && canceling === undefined && <p role="alert" className="text-danger!">{error}</p>}

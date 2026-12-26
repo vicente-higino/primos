@@ -271,7 +271,7 @@ const list = [
     "Toque em **Nova despesa**.",
     "Informe a descrição e o valor.",
     "Se aparecer **Pagamento**, escolha **Já paguei** ou **Pagar depois**.",
-    "Escolha a conta ou o vencimento e toque em **Registrar**.",
+    "Escolha a conta e o dia. Para parcelar, toque no número de parcelas. Depois toque em **Registrar**.",
     "No dia de pagar, abra a conta em **A pagar** e toque em **Pagar**.",
   ], wrong: "Para uma conta que se repete, escolha em **Repete** de quanto em quanto tempo." },
   { id: "new-customer", title: "Cadastrar um cliente", at: ["customers/people"], any: ["customers.edit"], words: "telefone endereço", steps: [

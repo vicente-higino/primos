@@ -1,7 +1,8 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
-import QuickFill from "../QuickFill"
+import QuickFill, { UntilDays } from "../QuickFill"
+import ReasonField from "../ReasonField"
 import { freeLabels, fullPhone, nextLabel, type Address } from "../customers"
 import { Dialog, Money, read, Submit } from "../financial/parts"
 import { checkLabel, formRow } from "../styles"
@@ -100,6 +101,7 @@ export function AddressForm({ profile, index, close }: { profile: Profile; index
 }
 
 type Side = "add" | "take"
+const adjustReasons = { add: ["Desculpas por um erro", "Compra não contada", "Saldo antigo"], take: ["Lançado por engano", "Compra cancelada"] }
 export function AdjustForm({ profile, close }: { profile: Profile; close: () => void }) {
   const { access } = useCrm(), { busy, blocked, error, send } = useCommand(), { programs, cards } = profile.loyalty
   const kinds = [...(access["loyalty.adjust"] && programs.points ? [["points", "Pontos"] as const] : []), ...(access["loyalty.adjust"] && cards.length ? [["stamps", "Selos"] as const] : []), ...(access["cashback.adjust"] && programs.cashback ? [["cashback", "Cashback"] as const] : [])]
@@ -111,10 +113,10 @@ export function AdjustForm({ profile, close }: { profile: Profile; close: () => 
   }}>
     <ChoiceGroup label="Saldo" value={currency} change={v => { setCurrency(v); setValue("") }} options={kinds} />
     {currency === "stamps" && <ChoiceGroup label="Cartão" maxButtons={6} value={cardId} change={setCard} options={cards.map(c => [String(c.offerId), c.name] as const)} />}
-    <ChoiceGroup label="Operação" value={side} change={setSide} options={[["add", "Somar"], ["take", "Retirar", { tone: "danger" }]]} />
+    <ChoiceGroup label="Operação" value={side} change={next => { setSide(next); if (adjustReasons[side].includes(reason)) setReason("") }} options={[["add", "Somar"], ["take", "Retirar", { tone: "danger" }]]} />
     {currency === "cashback" ? <Money label="Valor (R$)" value={value} change={setValue} /> : <Field label="Quantidade" required value={value} input={{ inputMode: "numeric", maxLength: 8 }} onChange={e => setValue(e.target.value.replace(/\D/g, ""))} />}
     {side === "add" && <label className={checkLabel}><Checkbox color="success" checked={opening} onChange={e => setOpening(e.target.checked)} />É saldo trazido de um controle anterior</label>}
-    <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+    <ReasonField reasons={adjustReasons[side]} value={reason} change={setReason} />
     <Submit error={error} busy={busy} disabled={blocked || amount <= 0 || !reason.trim()} danger={side === "take"} back={close}>{side === "add" ? "Somar" : "Retirar"}</Submit>
   </form></Dialog>
 }
@@ -124,7 +126,8 @@ export function TierForm({ profile, close }: { profile: Profile; close: () => vo
   return <Dialog title="Definir nível" busy={busy} close={close}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); void send("setTier", { customerId: profile.id, tier: tier === "none" ? null : tier, until: until || null, reason }, close, "Nível definido.") }}>
     <ChoiceGroup label="Nível" value={tier} change={setTier} options={[["none", "Sem nível"], ...lists.tiers.map(t => [t.id, t.name] as const)]} />
     <Field type="date" label="Manter até (opcional)" value={until} input={{ min: lists.today }} onChange={e => setUntil(e.target.value)} />
-    <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+    <UntilDays today={lists.today} value={until} choose={setUntil} />
+    <ReasonField reasons={["Cliente fiel", "Acordo da gerência", "Correção"]} value={reason} change={setReason} />
     <Submit error={error} busy={busy} disabled={blocked || !reason.trim()} back={close}>Definir nível</Submit>
   </form></Dialog>
 }
@@ -134,7 +137,8 @@ export function RewardForm({ profile, close }: { profile: Profile; close: () => 
   return <Dialog title="Dar recompensa" busy={busy} close={close}>{rewards.length ? <form className="grid gap-4" onSubmit={e => { e.preventDefault(); void send("issueReward", { customerId: profile.id, offerId: Number(offerId), reason, expiresOn: until || null }, close, "Recompensa entregue.") }}>
     <ChoiceGroup label="Recompensa" maxButtons={6} value={offerId} change={setOffer} placeholder="Escolha a recompensa" options={rewards.map(r => [String(r.id), r.name] as const)} />
     <Field type="date" label="Válida até (opcional)" value={until} input={{ min: lists.today }} onChange={e => setUntil(e.target.value)} />
-    <Field label="Motivo" required value={reason} input={{ maxLength: 240 }} onChange={e => setReason(e.target.value)} />
+    <UntilDays today={lists.today} value={until} choose={setUntil} />
+    <ReasonField reasons={["Desculpas por um erro", "Aniversário", "Cliente fiel"]} value={reason} change={setReason} />
     <Submit error={error} busy={busy} disabled={blocked || !offerId || !reason.trim()} back={close}>Dar recompensa</Submit>
   </form> : <p>Nenhuma recompensa ativa.</p>}</Dialog>
 }

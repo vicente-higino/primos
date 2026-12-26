@@ -8,6 +8,7 @@ import { priceTargets, type BulkEdit, type MenuReview, type PriceEdit, type Pric
 import { MenuDialog, MenuReviewList } from "./MenuReviewDialog"
 import { Notice } from "./Shell"
 import { availabilityChoices } from "./styles"
+import QuickFill from "./QuickFill"
 import { ChoiceGroup, Field, FilterButton, FilterGroup } from "./ui"
 import { useStations } from "./useStations"
 
@@ -75,6 +76,7 @@ export default function MenuBulk({ products, items, online, close }: { products:
     <div>
       <Field label="Categoria" value={category} placeholder="Não mudar" input={{ maxLength: 100, list: "bulk-categories" }} onChange={event => setCategory(event.target.value)} />
       <datalist id="bulk-categories">{[...new Set(items.map(item => item.category))].map(name => <option key={name} value={name} />)}</datalist>
+      <QuickFill label="Usar do cardápio" className="mt-2 [&>button]:flex-[0_1_auto]! [&>button]:px-3!" options={[...new Set(items.map(item => item.category))].map(name => [name, name] as const)} value={category} choose={next => setCategory(next === category ? "" : next)} />
     </div>
     <ChoiceGroup<string> label="Estação de preparo" value={station} change={setStation} maxButtons={7} options={[keep, ...stations.map(id => [id, stationName(id)] as const)]} />
     <ChoiceGroup<"" | "active" | "soldOut"> label="Disponibilidade" value={availability} change={setAvailability} options={[keep, ...availabilityChoices]} />
