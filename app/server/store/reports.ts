@@ -21,7 +21,7 @@ export const neverPaid = Prisma.sql`(o.state = 'paying' OR (o.state IN ('expired
 /** Requests are what customers sent. Sales are accepted orders, not canceled, already paid in the Caixa. */
 export async function indicators(from: string, to: string) {
   const start = new Date(midnight(from)), end = new Date(midnight(plusDays(to, 1))), days = { gte: new Date(from), lte: new Date(to) }
-  const inside = Prisma.sql`o."createdAt" >= ${start} AND o."createdAt" < ${end}`, local = Prisma.sql`(o."createdAt" AT TIME ZONE 'America/Sao_Paulo')`
+  const inside = Prisma.sql`NOT o.totem AND o."createdAt" >= ${start} AND o."createdAt" < ${end}`, local = Prisma.sql`(o."createdAt" AT TIME ZONE 'America/Sao_Paulo')`
   const counted = await db.storeCount.groupBy({ by: ["kind"], where: { day: days }, _sum: { count: true } }), of = (kind: EventKind) => counted.find(c => c.kind === kind)?._sum.count ?? 0
   const top = async (kind: EventKind, take = 20) => (await db.storeCount.groupBy({ by: ["key"], where: { day: days, kind, key: { not: "" } }, _sum: { count: true }, orderBy: [{ _sum: { count: "desc" } }, { key: "asc" }], take })).map(r => ({ key: r.key, count: r._sum.count ?? 0 }))
   const [requests] = await db.$queryRaw<Record<string, unknown>[]>`SELECT count(*)::int AS sent, count(*) FILTER (WHERE o.state = 'accepted')::int AS accepted, count(*) FILTER (WHERE o.state = 'rejected')::int AS rejected, count(*) FILTER (WHERE o.state = 'expired')::int AS expired,

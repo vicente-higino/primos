@@ -3,8 +3,8 @@ import type { OrderKind, StoreConfig } from "../../src/store/config.ts"
 import type { db } from "../db.ts"
 import type { Tx } from "./state.ts"
 
-/** Requests waiting and orders in progress. Refused, expired and canceled ones give their place back. */
-const live = Prisma.sql`(o.state = 'submitted' OR (o.state = 'paying' AND o."payBy" > now()) OR (o.state = 'accepted' AND l."canceledAt" IS NULL))`
+/** Requests of the store waiting and orders in progress. Refused, expired and canceled ones give their place back. */
+const live = Prisma.sql`NOT o.totem AND (o.state = 'submitted' OR (o.state = 'paying' AND o."payBy" > now()) OR (o.state = 'accepted' AND l."canceledAt" IS NULL))`
 type Counts = { active: number; delivery: number; pickup: number; recent: number }
 
 /** Whether each kind of order has reached a limit for now. Booked orders count only in their own window, and one that waits for its Pix keeps its place while it can still be paid. */

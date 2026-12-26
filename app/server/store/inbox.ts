@@ -32,7 +32,7 @@ export async function inbox(older = false, refunds = false): Promise<OnlineInbox
   // What nobody paid never reached the restaurant.
   const unpaid = (await db.$queryRaw<{ id: string }[]>`SELECT o.id FROM "OnlineOrder" o WHERE o."createdAt" >= ${new Date(now - 30 * 86_400_000)} AND ${neverPaid}`).map(r => r.id)
   const rows = await db.onlineOrder.findMany({ orderBy: { createdAt: "desc" }, take: older ? 300 : 120, include,
-    where: { id: { notIn: unpaid }, state: { not: "paying" }, ...(older ? { createdAt: { gte: new Date(now - 30 * 86_400_000) } } : { OR: [{ state: "submitted" }, { createdAt: { gte: new Date(now - 86_400_000) } }, { cancelAskedAt: { not: null }, order: { canceledAt: null, status: { not: "completed" } } }, { order: { heldUntil: { not: null }, canceledAt: null } }] }) } })
+    where: { totem: false, id: { notIn: unpaid }, state: { not: "paying" }, ...(older ? { createdAt: { gte: new Date(now - 30 * 86_400_000) } } : { OR: [{ state: "submitted" }, { createdAt: { gte: new Date(now - 86_400_000) } }, { cancelAskedAt: { not: null }, order: { canceledAt: null, status: { not: "completed" } } }, { order: { heldUntil: { not: null }, canceledAt: null } }] }) } })
   const waiting = rows.filter(r => r.state === "submitted"), today = waiting.length ? await stockMenu() : null, out = waiting.length ? await unavailableIngredients() : new Set<number>()
   const phones = [...new Set(waiting.map(r => detailsOf(r).phone).filter(Boolean))], people = phones.length ? await db.customer.findMany({ where: { ...listed, phone: { in: phones } }, select: { id: true, name: true, phone: true }, orderBy: { id: "asc" } }) : []
   const names = new Map<number, Map<string, string>>()
@@ -48,7 +48,7 @@ export async function inbox(older = false, refunds = false): Promise<OnlineInbox
       order: r.order && { id: r.order.id, number: r.order.number, status: r.order.status, canceled: !!r.order.canceledAt, heldUntil: r.order.heldUntil?.toISOString() ?? null, revision: r.order.revision, pix: r.order.awaitingPix && !r.order.canceledAt && r.payBy ? { payBy: r.payBy.toISOString(), saidAt: r.pixSaidAt?.toISOString() ?? null } : null }, events: r.events.map(e => ({ action: e.action, detail: e.detail, actor: e.actor, at: e.createdAt.toISOString() })) } }) }
 }
 export async function onlineSummary(): Promise<OnlineSummary> {
-  const waiting = await db.onlineOrder.aggregate({ where: { state: "submitted", deadline: { gt: new Date() } }, _count: true, _min: { deadline: true } })
+  const waiting = await db.onlineOrder.aggregate({ where: { totem: false, state: "submitted", deadline: { gt: new Date() } }, _count: true, _min: { deadline: true } })
   const issues = await db.onlineOrder.count({ where: { cancelAskedAt: { not: null }, order: { canceledAt: null, status: { not: "completed" } } } })
   return { on: (await readState()).published !== null, waiting: waiting._count, deadline: waiting._min.deadline?.toISOString() ?? null, issues, calls: await openCalls(), returns: await pixReturnCount() }
 }

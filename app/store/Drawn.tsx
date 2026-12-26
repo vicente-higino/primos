@@ -66,7 +66,7 @@ export function Picture({ item, sizes, eager, changes, room }: { item: StoreItem
 
 /** One tap puts the product in the cart as it comes. What needs a choice opens instead. */
 export function QuickAdd({ item, children }: { item: StoreItem; children?: ReactNode }) {
-  const { view, cart, now, kind, add, say, change } = useStore(), units = cart.lines.reduce((n, l) => n + (l.productId === item.id ? l.quantity : 0), 0)
+  const { view, cart, now, kind, add, say, change, totem } = useStore(), units = cart.lines.reduce((n, l) => n + (l.productId === item.id ? l.quantity : 0), 0)
   if (outOfStock(item) || !servedNow(item, now) || (kind && item.not?.includes(kind))) return null
   const changes = { ...initialChoices(item, view.items), ...Object.fromEntries((item.missing ?? []).map(n => ["-" + n, "remove"])) }
   const ready = (() => { try { return !prepare(item, changes, true, view.items).missing.length } catch { return false } })()
@@ -75,7 +75,7 @@ export function QuickAdd({ item, children }: { item: StoreItem; children?: React
     if (cents === null) return go("/p/" + item.id)
     const id = newId(), before = cart.lines
     add({ id, productId: item.id, name: item.name, quantity: 1, changes, notes: "", cents }); tally("add", item.id)
-    say(item.name + " no carrinho", () => change({ lines: before }))
+    say(item.name + (totem ? " no pedido" : " no carrinho"), () => change({ lines: before }))
   }
   return <button type="button" className={children ? "button primary" : "plus"} data-has={units > 0 || undefined} aria-label={(ready ? "Colocar " : "Escolher ") + item.name + (ready ? " no carrinho" : "") + (units ? `, ${units} no carrinho` : "")} onClick={put}>{children ?? <span aria-hidden="true">{units || "+"}</span>}</button>
 }

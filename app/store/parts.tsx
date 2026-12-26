@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, type AnchorHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react"
 import type { Picture } from "../src/store/config.ts"
-import { pictureUrl, preview } from "./api.ts"
+import { embedded, pictureUrl } from "./api.ts"
 import { back, go } from "./route.ts"
 import { round, type Spot } from "./spot.ts"
 
 /** A real address, so it opens in a new tab and can be shared, handled without reloading the page. */
 export function Link({ to, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
-  return <a {...props} href={preview ? undefined : to} role={preview ? "link" : undefined} tabIndex={preview ? 0 : undefined} onClick={event => {
+  return <a {...props} href={embedded ? undefined : to} role={embedded ? "link" : undefined} tabIndex={embedded ? 0 : undefined} onKeyDown={embedded ? event => { if (event.key === "Enter") event.currentTarget.click() } : undefined} onClick={event => {
     props.onClick?.(event)
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey) return
     event.preventDefault()
@@ -15,7 +15,7 @@ export function Link({ to, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> &
 }
 export function Photo({ picture, sizes, eager, className = "" }: { picture: Picture; sizes: string; eager?: boolean; className?: string }) {
   const url = pictureUrl(picture.id, 640)
-  return url ? <img className={"photo " + className} src={url} srcSet={preview ? undefined : [320, 640, 1280].map(w => `${pictureUrl(picture.id, w)} ${w}w`).join(", ")} sizes={sizes} alt={picture.alt} loading={eager ? "eager" : "lazy"} decoding="async" style={{ objectPosition: `${picture.x}% ${picture.y}%` }} /> : null
+  return url ? <img className={"photo " + className} src={url} srcSet={embedded ? undefined : [320, 640, 1280].map(w => `${pictureUrl(picture.id, w)} ${w}w`).join(", ")} sizes={sizes} alt={picture.alt} loading={eager ? "eager" : "lazy"} decoding="async" style={{ objectPosition: `${picture.x}% ${picture.y}%` }} /> : null
 }
 export function Top({ title, fallback = "/", children }: { title: string; fallback?: string; children?: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null)

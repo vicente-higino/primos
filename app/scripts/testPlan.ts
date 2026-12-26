@@ -64,7 +64,7 @@ export const subjects = {
   customers: "crm-access crm-people customers remember live:customers-crm script:customers",
   crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
-  store: "store-cards store-charges store-copy store-email store-orders store-pix store-push store-security store-tunnel store:*",
+  store: "store-cards store-charges store-copy store-email store-orders store-pix store-push store-security store-totem store-tunnel store:*",
   messaging: "ai guide messaging notices relay live:messaging",
   management: "fixtures live:data live:feature-search live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
   // Most screens of the staff's app once, without the longest suites.
@@ -88,7 +88,9 @@ const areas: { files: RegExp; suites: RegExp }[] = [
     suites: /^(package|package-recovery|update-recovery|health|live:(data|health|loading))$/ },
   { files: /^app\/(src\/(updates\.ts|UpdatePanel\.tsx))$/, suites: /^(fixtures|update-recovery|live:(data|health|loading))$/ },
   // The online store's own pages. Its server side takes part in orders, so it is not here.
-  { files: /^app\/store\//, suites: /^(store:.*|store-security)$/ },
+  { files: /^app\/store\//, suites: /^(store:.*|store-security|live:totem)$/ },
+  // The Totem, made of the store's pages.
+  { files: /^app\/(src\/totem\/|src\/Kiosk\.tsx$|server\/http\/totem\.ts$)/, suites: /^(store-(totem|security)|crm-totem|hono|http|store:totem|live:(totem|keyboard|health|loading))$/ },
   { files: /^app\/(server\/(maps|geocoder)\.ts|server\/http\/maps\.ts|src\/(AddressEditor|AreaManager|AreaOutline|AreaPicker|LocalMap|VectorMap)\.tsx|src\/(mapStyle|mapView)\.ts)$/,
     suites: /^(fixtures|areas|pins|hono|script:(maps|areas|area-points|entrances|customers|details)|remember|customers|store-orders|store-security|live:(order-entry|drafts|interface|entregas|couriers|courier-offline|delivery-payments|settings)|store:(customer|sizes))$/ },
   // server/printing itself takes part in orders and the Caixa.
@@ -137,7 +139,7 @@ const shared: typeof areas = [
   { files: /^app\/src\/help\/(guides|office)\.ts$/, suites: /^(unit|live:help)$/ },
   // Orders and what they are made of.
   { files: /^app\/(server\/(orders|receipts|drafts)\.ts|server\/http\/(orders|queue|drafts)\.ts|src\/(domain|drafts|orderDetails|orderQueue|review|sale|ticketLabels|recipes|useDrafts)\.ts)$/, suites: need(["core", "orders"], "areas courier-actions couriers crm-review forecast menu-sheet packing partial payment-credit payment-split pizza-drinks stations times fixtures live:interface live:packing") },
-  { files: /^app\/src\/(DraftNotice|LeftoverBox|OrderCorrection|OrdersBoard|MenuPicker|Kiosk|ShortcutCards|Ingredients)\.tsx$|^app\/src\/(cart|productSearch|shortcuts|useCustomerOrders)\.ts$/, suites: need(["core"], "fixtures drafts frequent shortcuts live:benefits live:combinations live:drafts live:handoff live:history live:interface live:packing live:payment-taps script:corrections script:customers script:details script:editing script:ingredients script:quantities") },
+  { files: /^app\/src\/(DraftNotice|LeftoverBox|OrderCorrection|OrdersBoard|MenuPicker|ShortcutCards|Ingredients)\.tsx$|^app\/src\/(cart|productSearch|shortcuts|useCustomerOrders)\.ts$/, suites: need(["core"], "fixtures drafts frequent shortcuts live:benefits live:combinations live:drafts live:handoff live:history live:interface live:packing live:payment-taps script:corrections script:customers script:details script:editing script:ingredients script:quantities") },
   { files: /^app\/(server\/(stations|times|load)\.ts|server\/http\/stations\.ts|src\/(KitchenBoard|KitchenDisplay|KitchenIngredients|MeasuredHint|StationsPanel|orderSound)\.tsx|src\/(kitchen|measuredTimes|queuePicks|stations|times|useStations)\.ts)$/, suites: need(["core", "kitchen"], "menu-sheet store-pix live:health") },
   { files: /^app\/(server\/(menu|menuSheet|shortcuts|copyIds)\.ts|server\/http\/catalog\.ts|src\/(ExtrasEditor|FlavourEditor|FlavourJoin|GroupBoard|GroupEditor|IngredientBoard|MenuBulk|MenuComposition|MenuManager|MenuReviewDialog|MenuSheets|OptionBulk|PackagingEditor|PartFields|SourcePicker)\.tsx|src\/(catalog|csv|flavours|groupRules|menuChanges|menuGroups)\.ts)$/, suites: need(["core", "menu"], "fixtures financial-purchases ifood partial profit setup times live:interface live:order-entry store:customer") },
   { files: /^app\/(server\/(inventory|losses|packaging|production|stock|stockCount)\.ts|src\/(ExpiryDialog|KitchenLoss|StockBoard|StockCosts|StockCounting|StockDialog|StockProduction|ProduceForm)\.tsx|src\/(stock|useStockSave)\.ts)$/, suites: need(["core", "stock"], "ai details live:interface live:loading") },

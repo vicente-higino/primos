@@ -57,6 +57,18 @@ Staff app ── /api/online/* on the existing listeners, behind staff login
 | The menu while the computer is off | `server/store/copy.ts` sends the public copy, `edge.js` runs in Cloudflare and answers with it. Off by default |
 | Payment provider callbacks | `POST /api/store/notices/mercado-pago` in `public.ts`. Its signature only says which charge to look up; `server/store/charges.ts` asks Mercado Pago and decides |
 
+## The Totem
+
+The dedicated Totem shows the store's own pages (`store/Home.tsx`, `Product.tsx`, `Drawn.tsx` and `store.css`) inside the staff app, so a change to the store's look reaches both. `src/Kiosk.tsx` adds the stylesheet only while the Totem is on screen. `totem` in `store/api.ts` is decided by each build: there the pages keep their steps in memory, store nothing in the browser and send no counts. The flow, the cart and the payment screen are in `src/totem/`.
+
+`server/store/totem.ts` answers `/api/totem` on the staff listener, only to a dedicated Totem. The menu is `storeItems` with the Totem's prices, and photos are fetched with the device's credential. Paying by QR code writes an `OnlineOrder` with `totem` set and follows the steps of [paid first](#the-life-of-an-order), with these differences:
+
+- The order is accepted by itself the moment the money is confirmed, whatever the store's acceptance rule, and becomes an order of the Totem. If it cannot be made, it is refused and refunded at once.
+- A Pix whose code cannot be made never goes on to the restaurant's own key. The customer chooses another way.
+- The card's QR code opens Mercado Pago's page on the customer's phone, which does not go on to the store afterwards.
+- While the code is on screen the provider is asked every few seconds. Going back asks once more before giving up.
+- It stays out of Pedidos online, the store's indicators and its limits.
+
 ## Why a listener here and not a relay
 
 A hosted relay would keep the store's pages up while the restaurant is offline. It would also hold customer data outside the restaurant, need hosting and credentials, and create a second place where an order can be waiting. The default for a restaurant that cannot be reached is to refuse new orders, so a relay would add risk without adding sales.

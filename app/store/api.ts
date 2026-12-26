@@ -7,8 +7,12 @@ export class ApiError extends Error {
 }
 /** Inside Gestão the page is only a preview: nothing is sent and the photos come from there. */
 export const preview = location.pathname.startsWith("/loja/")
+/** The Totem uses these pages inside the staff's app, whose build has another address. Decided when each is built. */
+export const totem = import.meta.env.BASE_URL !== "/loja/"
+/** No addresses of its own, nothing kept in the browser, and photos that came another way. */
+export const embedded = preview || totem
 export const previewPictures = new Map<string, string>()
-export const pictureUrl = (id: string, width: number) => preview ? previewPictures.get(id) ?? "" : `/api/store/images/${id}?w=${width}`
+export const pictureUrl = (id: string, width: number) => embedded ? previewPictures.get(id) ?? "" : `/api/store/images/${id}?w=${width}`
 
 export async function api<T>(path: string, body?: unknown, headers: Record<string, string> = {}, timeout = 20_000): Promise<T> {
   if (preview) throw new ApiError("Esta é só uma prévia. Nada é enviado.", 0, "preview")
@@ -40,7 +44,7 @@ export function noteCampaign() {
 }
 /** Adds one to a counter. No visitor id goes with it, and a failure is nobody's problem. */
 export function tally(kind: EventKind, key = "", once = false) {
-  if (preview) return
+  if (embedded) return
   const mark = "loja-visto-" + kind + key
   if (once) { if (session(mark)) return; try { sessionStorage.setItem(mark, "1") } catch { /* Counted again on reload. */ } }
   void fetch("/api/store/count", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, key: key.slice(0, 60), link: campaign() }), keepalive: true }).catch(() => {})

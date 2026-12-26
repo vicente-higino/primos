@@ -231,7 +231,7 @@ function LineSummary({ line, parts }: { line: Draft; parts: ReturnType<typeof pr
 
 type Page = "menu" | "cart" | "details" | "checkout"
 
-export function MenuPicker({ packed, note, title, submitLabel, lines, update, newId, menuItems, kiosk, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, benefits, combinations }: {
+export function MenuPicker({ packed, note, title, submitLabel, lines, update, newId, menuItems, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, benefits, combinations }: {
   /** Combinations offered above Mais pedidos. add puts one in the order and returns its first line. */
   combinations?: { list: ReadyShortcut[]; add: (shortcut: ReadyShortcut) => string
     /** Menu editors only: pin the items of this order, or order, rename and remove pins. */
@@ -258,7 +258,6 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   lines: Draft[]
   update: (lines: Draft[]) => void
   newId: () => string
-  kiosk?: boolean
   startDetails?: boolean | "always"
   children: ReactNode
   close: () => void
@@ -302,11 +301,11 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   const searchField = useRef<HTMLDivElement>(null)
   const footer = useRef<HTMLDivElement>(null)
   const focusSearch = () => searchField.current?.querySelector("input")?.focus()
-  const opened = useEffectEvent(() => { if (keyboard && !kiosk && page === "menu") focusSearch() })
+  const opened = useEffectEvent(() => { if (keyboard && page === "menu") focusSearch() })
   useEffect(() => opened(), [])
   // Staff shortcuts: / goes to the search and Ctrl+Enter presses the main button. Repeats of a held key are ignored.
   const shortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    if (kiosk || saving || event.repeat || event.defaultPrevented) return
+    if (saving || event.repeat || event.defaultPrevented) return
     if (event.key === "/" && !(event.target as Element).closest("input, textarea, select")) {
       event.preventDefault()
       // On a narrow window the menu may be behind the cart.
@@ -414,20 +413,20 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   const sticky = categories.length + (favourites ? 1 : 0) <= 9
   // The scrollbar keeps its space, so opening an item does not move the controls sideways.
   const section = "min-w-0 overflow-y-auto [scrollbar-gutter:stable] overscroll-contain p-[var(--space)] scroll-p-[var(--space)]"
-  const heading = `${pressed} max-[759px]:flex-auto max-[759px]:px-[5px] ${kiosk ? "max-[759px]:text-[.86rem]" : "max-[759px]:text-[.92rem]"}`
+  const heading = `${pressed} max-[759px]:flex-auto max-[759px]:px-[5px] max-[759px]:text-[.92rem]`
   return <>
     <header className="flex items-center justify-between gap-2.5 border-0 border-b border-solid border-rule px-[var(--space)] py-2.5 max-[759px]:gap-1.5 max-[759px]:p-2 short:py-1">
-      <Typography variant="h2" id="new-title" className="mr-auto max-[759px]:sr-only">{kiosk ? "Seu pedido" : title ?? "Novo pedido"}</Typography>
+      <Typography variant="h2" id="new-title" className="mr-auto max-[759px]:sr-only">{title ?? "Novo pedido"}</Typography>
       <Button type="button" className={`${heading} hidden max-[759px]:inline-flex`} aria-pressed={page === "menu"} onClick={() => setPage("menu")}>Cardápio</Button>
-      <Button type="button" className={heading} aria-pressed={page === "details"} onClick={() => setPage("details")}>{kiosk ? "Local" : "Dados"}</Button>
+      <Button type="button" className={heading} aria-pressed={page === "details"} onClick={() => setPage("details")}>Dados</Button>
       <Button type="button" className={heading} aria-pressed={page === "cart"} onClick={() => setPage("cart")}>Pedido ({count})</Button>
-      <Button type="button" className={kiosk ? "text-base text-accent" : "text-[1.4rem] leading-none"} aria-label={kiosk ? "Cancelar pedido" : "Fechar"} disabled={saving} onClick={close}>{kiosk ? "Cancelar" : "×"}</Button>
+      <Button type="button" className="text-[1.4rem] leading-none" aria-label="Fechar" disabled={saving} onClick={close}>×</Button>
     </header>
     <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_clamp(380px,40%,560px)] max-[759px]:grid-cols-[minmax(0,1fr)]" inert={saving || unconfirmed}>
       <section ref={menuArea} className={`${section} ${sticky ? "scroll-pt-[190px] short:scroll-pt-[var(--space)]" : ""} border-0 border-r border-solid border-rule bg-[#f5f6f3] ${page === "menu" ? "" : "max-[759px]:hidden"}`} aria-label="Cardápio">
         {/* Search and categories stay in reach while the products scroll. */}
         <div className={`-mx-[var(--space)] -mt-[var(--space)] mb-2 grid gap-2.5 bg-[#f5f6f3] px-[var(--space)] pt-[var(--space)] pb-2 max-[759px]:gap-2 ${sticky ? "sticky -top-[var(--space)] z-10 short:static" : ""}`}>
-          <SearchField field={searchField} label="Buscar produto" placeholder={keyboard && !kiosk ? "Buscar no cardápio (tecla /)" : "Buscar no cardápio"} value={search} update={setSearch} onKey={searchKey} />
+          <SearchField field={searchField} label="Buscar produto" placeholder={keyboard ? "Buscar no cardápio (tecla /)" : "Buscar no cardápio"} value={search} update={setSearch} onKey={searchKey} />
           <FilterGroup label="Categorias" className={`max-[759px]:grid max-[759px]:grid-cols-3 max-[340px]:grid-cols-2 ${query ? "max-[759px]:hidden short:hidden" : ""}`}>
             {(favourites ? ["", ...categories] : categories).map(name =>
               <FilterButton type="button" key={name} className="min-w-0 grow px-[9px] text-[.92rem] leading-tight max-[759px]:px-1" pressed={!query && name === category}
@@ -456,11 +455,11 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
           return <Button type="button" key={item.id} aria-label={(same ? "Adicionar mais um " : "Adicionar ") + item.name + (choice?.set ? " · " + choice.label : "")} disabled={unpacked || (!same && lines.length >= lineLimit)} onClick={() => add(item, changes, same)}
             className={`grid grid-rows-[auto_1fr_auto_auto] items-start justify-start justify-items-start gap-1 p-3.5 text-left leading-tight max-[759px]:p-2.5 ${next ? "border-pressed shadow-[inset_0_0_0_1px_var(--color-pressed)]" : ""}`}>
             <strong>{item.name}{choice && <span className="block font-semibold text-ok">{choice.group} · {choice.label}</span>}</strong>
-            <small className="font-normal text-muted">{!kiosk && stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationName(s)).join(" + ")}</small>
+            <small className="font-normal text-muted">{stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationName(s)).join(" + ")}</small>
             <span className="mt-2.5">{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)
               || (group.extraPrice !== undefined && (group.max ?? 1) > (group.min ?? 1) && (group.extraPrice || group.options[0].price))) && "A partir de "}
               {money(price)}</span>
-            <small className={unpacked ? "font-[650] text-warning" : "font-[650] text-ok"}>{unpacked ? kiosk ? "Só para comer aqui" : "Sem embalagem" : same ? `+ Mais um · ${same.quantity} no pedido`
+            <small className={unpacked ? "font-[650] text-warning" : "font-[650] text-ok"}>{unpacked ? "Sem embalagem" : same ? `+ Mais um · ${same.quantity} no pedido`
               : lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}{next && !unpacked && " · Enter"}</small>
           </Button>
         })}</div></div>)}
@@ -478,7 +477,7 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
       </section>}
       <section className={`${section} ${page === "details" || (page === "checkout" && checkout) ? "hidden" : page === "menu" ? "max-[759px]:hidden" : ""}`} aria-label="Itens do pedido">
         <Button type="button" variant="text" className="mb-4 flex w-full items-center justify-between gap-2.5 text-left" onClick={() => setPage("details")}>
-          {summary} <small className="shrink-0 font-[650] text-ok">{kiosk ? "Alterar" : "Editar dados"}</small>
+          {summary} <small className="shrink-0 font-[650] text-ok">Editar dados</small>
         </Button>
         {cartNotice}
         {!lines.length && suggestion}
@@ -492,25 +491,25 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
               <Button variant="text" className="block flex-[1_1_110px] px-0 py-1 text-left" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
                 {line.name}<small className={hint}>{/* Left out while open: it would wrap on phones and move the controls below. */ missing.length && !open ? "A partir de " : ""}{money(price * line.quantity)} · {open ? "Recolher" : "Personalizar"}</small>
               </Button>
-              {!kiosk && <Button type="button" variant="text" className="min-w-14 flex-col gap-0.5 px-1 text-[.8rem]" disabled={lines.length >= lineLimit}
+              <Button type="button" variant="text" className="min-w-14 flex-col gap-0.5 px-1 text-[.8rem]" disabled={lines.length >= lineLimit}
                 aria-label={"Duplicar " + line.name} onClick={() => duplicate(line)}>
                 <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></svg>
                 Duplicar
-              </Button>}
+              </Button>
               <Stepper className="gap-1.5" value={line.quantity} name={line.name} decreaseLabel={"Remover " + line.name} canIncrease={line.quantity < 1000}
                 decrease={() => replace({ ...line, quantity: line.quantity - 1 })} increase={() => replace({ ...line, quantity: line.quantity + 1 })} />
             </div>
             {warning && <p className="mb-1 rounded-md bg-[#fff0e8] px-2 py-1.5 font-semibold text-danger">Confira · {warning}</p>}
             {!open && <LineSummary line={line} parts={parts} />}
             {!open && missing.length > 0 && <Button variant="text" color="error" className="block px-0 py-1 text-left" type="button" onClick={() => complete(line.id)}>Escolha: {missing.join(", ")}</Button>}
-            {open && <Options expanded={!kiosk} flag={flag} menuItems={menuItems} line={line} update={replace} />}
+            {open && <Options expanded flag={flag} menuItems={menuItems} line={line} update={replace} />}
           </section>
         })}
         {note && lines.length > 0 && <Field className="border-0 border-t-2 border-solid border-ok pt-3" multiline minRows={2} maxRows={4}
           label={<span className="flex items-baseline justify-between gap-2">Observação do pedido
             {note.value && <small className="font-normal tabular-nums text-muted">{note.value.length}/200</small>}</span>}
           input={{ maxLength: 200, enterKeyHint: "done" }} value={note.value} onChange={event => note.change(event.target.value)} />}
-        {note && lines.length > 0 && !kiosk && <div className="mt-2"><Phrases label="Frases para o pedido" phrases={orderPhrases} limit={200} value={note.value} change={note.change} /></div>}
+        {note && lines.length > 0 && <div className="mt-2"><Phrases label="Frases para o pedido" phrases={orderPhrases} limit={200} value={note.value} change={note.change} /></div>}
         {lines.length > 0 && benefits}
         {/* Keeps the space of Fixar combinação while it does not apply, so a first choice near the end never moves the list. */}
         <div className={`mt-3 flex flex-wrap items-center justify-between gap-2 empty:hidden ${combinations?.pin && lines.length ? "min-h-12" : ""}`}>
@@ -528,11 +527,9 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
       </div>}
       <div className={`flex items-center justify-end gap-6 max-[759px]:justify-between max-[759px]:gap-2 [&_button]:min-h-[54px] [&_button]:min-w-[200px] max-[759px]:[&_button]:min-w-0 max-[759px]:[&_button]:px-2.5 short:[&_button]:min-h-12
         ${receiveLabel ? "flex-wrap max-[759px]:[&>div:first-child]:basis-full max-[759px]:[&_button]:flex-1" : "max-[759px]:[&_button]:max-w-[52%]"}`}>
-        {kiosk && <span className="mr-auto text-muted max-[759px]:hidden">Pague no caixa</span>}
         <div className="grid leading-tight" aria-live="polite">
           <small className="text-sm font-normal text-muted">{missingLine ? "A partir de" : "Total"}{fee !== null && " · inclui " + money(fee) + " de entrega"}</small>
           <strong className="text-[1.35rem] max-[759px]:text-[1.15rem]">{money(total)}</strong>
-          {kiosk && <small className="hidden text-[.85rem] max-[759px]:block">Pague no caixa</small>}
         </div>
         {unconfirmed ? <Button key="again" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving}>{saving ? "Salvando…" : "Tentar novamente"}</Button>
           : page === "details" && detailsOnly ? <Button key="review-details" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving || !!issue}>{submitLabel}</Button>
@@ -549,7 +546,7 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
             {receiveLabel ? <Button key="receive" data-next type="submit" name="receive" variant="contained" color="success" disabled={blocked || saving || !lines.length}>
               {saving ? "Salvando…" : receiveLabel}
             </Button> : <Button key="submit" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving || !lines.length || !!checkout?.issue}>
-              {saving ? "Salvando…" : kiosk ? "Confirmar pedido" : submitLabel ?? "Adicionar à fila"}
+              {saving ? "Salvando…" : submitLabel ?? "Adicionar à fila"}
             </Button>}
           </>}
       </div>
