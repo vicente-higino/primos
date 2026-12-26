@@ -74,7 +74,7 @@ The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
-## Style "Forno" for the store's drawings, unreleased
+## Style "Forno" for the store's drawings, in 0.9.17
 
 Built 2026-12-26 (owner decision: direction A of the proposal by Codex, over the drawings that already worked). Every drawing has volume and baked colours, with shades worked out in `app/src/store/art.tsx` from each ingredient's own colour. The patterns, half and half, add-ons, sizes and the choices in **Desenhos** are the same. New figure: **Bolo**. No migration.
 
@@ -83,7 +83,7 @@ Built 2026-12-26 (owner decision: direction A of the proposal by Codex, over the
 
 Checked with fictional data, with mouse and emulated touch. **Not checked:** the restaurant's own menu and real phones or tablets.
 
-## More detail in the store's drawings, unreleased
+## More detail in the store's drawings, in 0.9.17
 
 Built 2026-12-26 (owner request, the rest of a list of ideas). No migration.
 
@@ -95,7 +95,7 @@ Built 2026-12-26 (owner request, the rest of a list of ideas). No migration.
 
 Checked with fictional data, with mouse and emulated touch. **Not checked:** the restaurant's own menu and real phones or tablets.
 
-## Detailed pizzas in the online store, unreleased
+## Detailed pizzas in the online store, in 0.9.17
 
 Built 2026-12-26 (owner request, chosen from samples). Pizzas have a baked crust, sauce, melted cheese, slice lines and a shape for each topping. Add-ons appear on the half or the whole they were asked for. The smallest pictures leave out the finest details.
 
@@ -104,7 +104,7 @@ Built 2026-12-26 (owner request, chosen from samples). Pizzas have a baked crust
 
 Checked with fictional data, with mouse and emulated touch. **Not checked:** the restaurant's own flavours and real phones or tablets.
 
-## Chosen patties in the sandwich's pattern, unreleased
+## Chosen patties in the sandwich's pattern, in 0.9.17
 
 Built 2026-12-26 (owner request). Patties chosen in a group were drawn together at the bottom. Now each goes under its own repeat of the recipe: patty, cheese, ham, bacon, then again. With nothing repeated in the recipe they stay together at the bottom.
 
