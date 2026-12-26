@@ -1,3 +1,4 @@
+import type { Rehearsal } from "./backups.ts"
 import type { Station } from "./domain.ts"
 import type { TunnelStatus } from "./network.ts"
 import type { Terminal } from "./terminals.ts"
@@ -33,6 +34,7 @@ export type PrinterHealth = {
 }
 export type AgentHealth = { id: number; name: string; installed: boolean; state: Connection; lastSeenAt: string | null }
 export type BackupHealth = {
+  rehearsal?: Rehearsal
   latest: string | null; daily: boolean; dailyFailed: boolean; overdue: boolean
   outside: { sentAt: string | null; failed: boolean; late: boolean } | null
 }
@@ -70,6 +72,9 @@ export function healthWarnings({ devices, printing, data, store }: HealthView): 
     const { backups, disk, update } = data
     if (backups === "unavailable") add("Dados", "error", "Não foi possível ler as cópias")
     else {
+      const test = backups.rehearsal
+      if (test && test.result !== "passed" && test.result !== "running")
+        add("Dados", "error", test.result === "space" ? "Sem espaço para o ensaio de restauração" : "Ensaio de restauração não concluído")
       if (backups.dailyFailed) add("Dados", "error", "Falha na cópia diária")
       else if (backups.overdue) add("Dados", "error", "Cópia diária atrasada")
       if (backups.outside?.failed) add("Dados", "error", "Falha na cópia externa")

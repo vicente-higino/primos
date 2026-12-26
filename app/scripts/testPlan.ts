@@ -97,7 +97,7 @@ const areas: { files: RegExp; suites: RegExp }[] = [
   { files: /^app\/(server\/http\/ifood\.ts|src\/IfoodBoard\.tsx)$/, suites: /^(fixtures|ifood|hono|live:(ifood|loading))$/ },
   { files: /^app\/(server\/http\/(messaging|relay)\.ts|src\/(MessageAssist|AiDashboard)\.tsx)$/, suites: /^(messaging|relay|ai|guide|hono|live:(messaging|settings|loading|order-entry))$/ },
   { files: /^app\/(server\/(tunnel|managerTunnel|cloudflareAccess|tunnelEngine|network|cloudflare)\.ts|src\/network\.ts)$/, suites: /^(tunnel|manager-tunnel|store-(copy|tunnel|security|email)|network|settings|hono|print-.*|package-recovery|live:(settings|loading))$/ },
-  { files: /^app\/(server\/(backups|restore|partial|outside|copyData)\.ts|server\/http\/data\.ts|src\/(DataPanel\.tsx|backups\.ts))$/,
+  { files: /^app\/(server\/(backups|restore|partial|outside|copyData|rehearsal)\.ts|server\/http\/data\.ts|src\/(DataPanel\.tsx|backups\.ts))$/,
     suites: /^(data|partial|health|hono|financial-backup|crm-(access|people)|store-(charges|email|pix|security)|package|package-recovery|update-recovery|live:(data|health|loading|settings))$/ },
   { files: /^app\/src\/TimesPanel\.tsx$/, suites: /^(times|live:(times|loading))$/ },
   { files: /^app\/(server\/forecast\.ts|src\/(forecast\.ts|BuySoon\.tsx))$/, suites: /^(fixtures|forecast|inventory|production|financial-purchases|script:inventory|live:(forecast|production|finance|financeiro|loading))$/ },

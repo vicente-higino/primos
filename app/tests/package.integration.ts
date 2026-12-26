@@ -90,6 +90,14 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
       const made = await fetch(url("/api/setup"), { method: "POST", body: JSON.stringify({ login: "ana", secret: "senha de teste" }) })
       assert.equal(made.status, 201)
     })
+    await t.test("the bundled tools can rehearse without an installed PostgreSQL", async () => {
+      const session = await (await fetch(url("/api/session"), { method: "POST", body: JSON.stringify({ login: "ana", secret: "senha de teste" }) })).json()
+      const headers = { authorization: "Bearer " + session.deviceToken, "x-staff-session": session.token }
+      const response = await fetch(url("/api/data/backup/rehearse"), { method: "POST", headers, body: "{}" })
+      assert.equal(response.status, 200)
+      assert.equal((await response.json()).rehearsal.result, "passed")
+      assert.equal((await get("/api/health")).ok, true)
+    })
     await t.test("a second start is refused and leaves the first alone", async () => {
       const second = await finish(launch())
       assert.equal(second.code, 1)

@@ -10,6 +10,7 @@ import { db } from "../db.ts"
 import { exportCsv, importCustomers } from "../exports.ts"
 import { refuseWhileCounting } from "../cash.ts"
 import { isEncrypted, outsideView, removeOutside, sendOutside, setOutside, unlockUpload } from "../outside.ts"
+import { rehearse, rehearsalStatus } from "../rehearsal.ts"
 import { dailyFailed, exclusive, previewRestore, restoreBackup, type Workers } from "../restore.ts"
 import { importFrom, previewParts } from "../partial.ts"
 import { checkUpdates, startUpdate, updateView } from "../updates.ts"
@@ -34,7 +35,7 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
   const audit = (by: { actor: string; deviceId: string }, action: string, target: string, detail = "") =>
     db.managementEvent.create({ data: { ...by, action, target, detail } })
   const view = async (c: RequestContext): Promise<BackupsView> =>
-    ({ local: trusted(c), remote: !!outside(c), copies: listBackups(), daily: !demo, dailyFailed: dailyFailed(), outside: await outsideView() })
+    ({ local: trusted(c), remote: !!outside(c), copies: listBackups(), rehearsal: rehearsalStatus(), daily: !demo, dailyFailed: dailyFailed(), outside: await outsideView() })
 
   app.get("/api/data", async c => {
     operator(c, "data.manage", true)
@@ -61,6 +62,18 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
     const { name } = await exclusive(() => createBackup())
     await audit(by, "Cópia de segurança salva", name)
     // A failure outside shows in the view. The local copy is done either way.
+    await sendOutside().catch(() => {})
+    return c.json(await view(c))
+  })
+  app.post("/api/data/backup/rehearse", async c => {
+    const by = localOperator(c)
+    parse(z.strictObject({}), await readJson(c))
+    const { name, result } = await exclusive(async () => {
+      const copy = await createBackup()
+      await rehearse(copy.file)
+      return { name: copy.name, result: rehearsalStatus()?.result }
+    })
+    await audit(by, "Ensaio de restauração", name, result === "passed" ? "Concluído" : "Não concluído")
     await sendOutside().catch(() => {})
     return c.json(await view(c))
   })

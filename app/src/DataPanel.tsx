@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { download, request, signInAfterRestore } from "./api"
-import { encryptedMark, exportNames, exportsList, importParts, outsidePassword, partNames, type BackupCopy, type BackupKind, type BackupsView, type CustomerImport, type ExportName, type ImportPart, type PartsPreview, type RestorePreview } from "./backups"
+import { rehearsalLabels, encryptedMark, exportNames, exportsList, importParts, outsidePassword, partNames, type BackupCopy, type BackupKind, type BackupsView, type CustomerImport, type ExportName, type ImportPart, type PartsPreview, type RestorePreview } from "./backups"
 import { financialDate, validPeriod } from "./finance"
 import FileButton from "./FileButton"
 import { useLive } from "./live"
@@ -206,6 +206,7 @@ function Outside({ view, locked, update }: { view: BackupsView; locked: boolean;
 
 function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; update: (view: BackupsView) => void }) {
   const { busy, run, notice } = useAction()
+  const [testing, setTesting] = useState(false)
   const [all, setAll] = useState(false)
   const [restoring, setRestoring] = useState<{ copy: BackupCopy; preview: RestorePreview }>()
   const off = locked || busy
@@ -228,6 +229,7 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
   return <section aria-label="Cópias de segurança" className={managementPanel}>
     <div className={stack}>
       <Typography variant="h2">Cópias de segurança</Typography>
+      <small>O Primos lê a cópia inteira antes de salvar. Para testar a recuperação, faça um ensaio com uma nova cópia.</small>
       {view.dailyFailed && <Notice severity="error">A cópia automática falhou.</Notice>}
       <div className={rowActions}>
         <Button type="button" variant="contained" color="primary" disabled={off} onClick={() => void run(async () => {
@@ -237,6 +239,27 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
         <FileButton accept=".dump,.primos" disabled={off} pick={upload}>Importar cópia</FileButton>
       </div>
       {notice}
+      <div className="border-0 border-y border-solid border-rule py-3">
+        <div className={managementRow}>
+          <div><b>Ensaio de restauração</b><small>{view.daily ? "Semanal, com a cópia diária." : "Só manual na demonstração."} Usa uma base separada e mantém os dados atuais.</small></div>
+          <Button type="button" disabled={off} onClick={() => void run(async () => {
+            setTesting(true)
+            try {
+              update(await request<BackupsView>(endpoint + "/backup/rehearse", { method: "POST", body: "{}" }))
+            } finally { setTesting(false) }
+          })}>Salvar e testar cópia</Button>
+        </div>
+        <div role="status" className="mt-2">
+          <b className={testing || !view.rehearsal || view.rehearsal.result === "running" ? "" : view.rehearsal.result === "passed" ? "text-ok" : "text-danger"}>
+            {testing ? "Salvando e testando…" : view.rehearsal ? rehearsalLabels[view.rehearsal.result] : "Ainda não realizado"}
+          </b>
+          {!testing && view.rehearsal?.at && " · " + when(view.rehearsal.at)}
+          {view.rehearsal?.lastSuccess && view.rehearsal.result !== "passed" && <small>Último sucesso em {when(view.rehearsal.lastSuccess)}</small>}
+          {!testing && view.rehearsal?.result === "running" && <small>Toque em Atualizar para ver o resultado.</small>}
+          {!testing && view.rehearsal?.result === "failed" && <small>Mantenha as cópias anteriores. Confira o espaço e as ferramentas do PostgreSQL antes de tentar de novo.</small>}
+        </div>
+        <small>O ensaio local não testa a senha nem a recuperação da cópia externa em outro computador.</small>
+      </div>
       <div>
         <div className={managementRow}><span>Cópia automática</span><b>{view.daily ? "Todos os dias" : "Desligada na demonstração"}</b></div>
         {!view.copies.length && <div className={managementRow} role="status">Nenhuma cópia salva.</div>}

@@ -11,6 +11,7 @@ import { dataDirectory, version } from "../paths.ts"
 import { lastSeen } from "../presence.ts"
 import { agentOnline, agentsSeen } from "../printing/agents.ts"
 import { pendingStates } from "../printing/worker.ts"
+import { rehearsalStatus } from "../rehearsal.ts"
 import { dailyFailed } from "../restore.ts"
 import { cardsReady, pixReady } from "../store/ahead.ts"
 import { storeDoor } from "../store/door.ts"
@@ -91,7 +92,7 @@ function backups(now: number, demo: boolean): BackupHealth | "unavailable" {
     const automatic = copies.find(copy => copy.kind === "automatic")
     // The first check runs a minute after starting, then every half hour.
     const overdue = !demo && process.uptime() > 600 && (!automatic || now - Date.parse(automatic.createdAt) > 25 * 3600_000)
-    return { latest: copies.find(copy => copy.kind !== "imported")?.createdAt ?? null, daily: !demo, dailyFailed: dailyFailed(), overdue, outside: outsideStatus(now) }
+    return { rehearsal: rehearsalStatus(), latest: copies.find(copy => copy.kind !== "imported")?.createdAt ?? null, daily: !demo, dailyFailed: dailyFailed(), overdue, outside: outsideStatus(now) }
   } catch { return "unavailable" }
 }
 

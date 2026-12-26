@@ -35,11 +35,13 @@ test("the ? opens the guides of the screen and keeps what was typed", async ({ p
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Caixa")
   if (closed) await expect(opening).toHaveValue("123,45")
 
-  // A section with a single guide opens it at once.
+  // Dados offers both the save and recovery guides.
   await openView(page, "Gestão", press)
   await openSection(page, "Dados", press)
-  await press(page.getByRole("button", { name: "Ajuda: Salvar uma cópia dos dados" }))
-  await expect(guide(page, "Salvar uma cópia dos dados")).toBeVisible()
+  await press(mark(page))
+  await expect(here.getByRole("button", { name: "Salvar uma cópia dos dados" })).toBeVisible()
+  await press(here.getByRole("button", { name: "Testar a recuperação dos dados" }))
+  await expect(guide(page, "Testar a recuperação dos dados")).toContainText("Salvar e testar cópia")
   await page.keyboard.press("Escape")
   // Fixed screens and the demonstration aside, no section is left without one: here, one of Financeiro and one of Clientes.
   for (const [view, place, title] of [["Financeiro", "A receber", "Registrar uma receita fora do caixa"], ["Clientes", "Segmentos", "Separar clientes em grupos"]]) {

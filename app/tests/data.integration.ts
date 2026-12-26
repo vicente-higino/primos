@@ -47,8 +47,10 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       const cashier = await login("caixa", account.secret)
       assert.equal((await get("data", cashier)).status, 403)
       assert.equal((await post("data/backup", cashier)).status, 403)
+      assert.equal((await post("data/backup/rehearse", cashier, "{}")).status, 403)
+      assert.equal((await post("data/backup/rehearse", staff, '{"name":"other.dump"}')).status, 400)
       assert.equal((await (await get("data", staff, "192.168.1.20")).json()).local, false)
-      for (const path of ["data/backup", "data/outside", "data/outside/send", "data/outside/remove", "data/backup/import", "data/restore", "data/customers"])
+      for (const path of ["data/backup", "data/backup/rehearse", "data/outside", "data/outside/send", "data/outside/remove", "data/backup/import", "data/restore", "data/customers"])
         assert.equal((await post(path, staff, "{}", "192.168.1.20")).status, 403, path)
       for (const path of ["data/backup/file?name=x", "data/restore?name=x", "data/export?name=menu&from=2026-01-01&to=2026-01-01"])
         assert.equal((await get(path, staff, "192.168.1.20")).status, 403, path)
@@ -66,6 +68,32 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
     const [copy] = (await reply(await post("data/backup", staff), 200)).copies
     const orders = await db.order.count()
     const by = { actor: "gerente", deviceId: "x" }
+
+    await t.test("a rehearsal verifies a fresh copy and never replaces live orders, sessions or print jobs", async () => {
+      const before = await db.printJob.findMany({ orderBy: { id: "asc" } })
+      const view = await reply(await post("data/backup/rehearse", staff, "{}"), 200)
+      assert.equal(view.rehearsal.result, "passed")
+      assert.equal(view.rehearsal.lastSuccess, view.rehearsal.at)
+      assert.equal((await reply(await get("data", staff), 200)).rehearsal.lastSuccess, view.rehearsal.at)
+      assert.equal(await db.order.count(), orders)
+      assert.deepEqual(await db.printJob.findMany({ orderBy: { id: "asc" } }), before)
+      assert.ok(!readdirSync(join(home, "backups")).some(name => name.startsWith("ensaio-")))
+      const { rehearsalDue, rehearsalStatus, rehearse, clearRehearsals } = await import("../server/rehearsal.ts")
+      assert.equal(rehearsalDue(Date.now()), false)
+      assert.equal(rehearsalDue(Date.now() + 8 * 86_400_000), true)
+      await rehearse(join(home, "missing.dump"))
+      assert.equal(rehearsalStatus()?.result, "failed")
+      assert.equal(rehearsalStatus()?.lastSuccess, view.rehearsal.at)
+      assert.equal(rehearsalDue(Date.now()), true)
+      const prefix = join(home, "backups", "ensaio-" + copy.name.replace(/\d{8}-\d{6}\.dump$/, ""))
+      const interrupted = mkdtempSync(prefix), unrelated = mkdtempSync(prefix)
+      writeFileSync(join(interrupted, ".primos-rehearsal"), "")
+      writeFileSync(join(interrupted, "password"), "teste")
+      await clearRehearsals()
+      assert.equal(existsSync(interrupted), false)
+      assert.equal(existsSync(unrelated), true)
+      rmdirSync(unrelated)
+    })
 
     await t.test("a restore keeps this computer's address and keys, and never takes an address from the copy", async () => {
       const again = async (name: string) => {
@@ -131,6 +159,8 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       const file = await get("data/backup/file?" + new URLSearchParams({ name: copy.name }), staff)
       const bytes = Buffer.from(await file.arrayBuffer())
       assert.deepEqual(bytes, readFileSync(join(home, "backups", copy.name)))
+      const saved = await inspectBackup(join(home, "backups", copy.name))
+      assert.ok(saved.savedAt, "read pg_restore's archive timestamp instead of dating the backup at import time")
       const imported = await reply(await post("data/backup/import", staff, bytes), 200)
       const entry = imported.copies.find((item: { name: string }) => item.name === imported.name)
       assert.equal(entry.kind, "imported")
