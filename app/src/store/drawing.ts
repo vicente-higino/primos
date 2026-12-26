@@ -103,6 +103,18 @@ export function layersOf(item: Pick<Drawable, "parts" | "removable">, config: Dr
   return [...placed, ...left].sort((a, b) => a.level - b.level)
 }
 /**
+ * A sandwich with what was chosen in its groups, usually the patties, from the bottom up. `chosen` has the choices of each
+ * group, one for each unit. The first goes at the bottom and each other one under the next repeat of the recipe's layers, so
+ * two patties with cheese and ham twice are patty, cheese, ham, patty, cheese, ham. The ones left over go after the repeats.
+ */
+export function withChosen(own: readonly Piece[], chosen: readonly (readonly (readonly Piece[])[])[]): Piece[] {
+  const inner = own.filter(p => isLayer(p.as) && !isBread(p.as)), kinds = inner.map(p => p.as + p.color), repeats = (k: string) => kinds.indexOf(k) !== kinds.lastIndexOf(k)
+  const first = kinds.find(repeats), starts = kinds.flatMap((k, i) => k === first ? [i] : []), end = kinds.findLastIndex(repeats) + 1
+  const places = new Map<number, Piece[]>(), most = Math.max(0, ...chosen.map(units => units.length))
+  for (let i = 0; i < most; i++) { const at = i ? starts[i] ?? end : 0; places.set(at, [...places.get(at) ?? [], ...chosen.flatMap(units => units[i] ?? [])]) }
+  return [...own.filter(p => isBread(p.as)), ...[...inner, undefined].flatMap((p, i) => [...places.get(i) ?? [], ...(p ? [p] : [])]), ...own.filter(p => !isLayer(p.as))]
+}
+/**
  * A sandwich with what the customer added, from the bottom up. Another patty and another cheese repeat the pattern instead of
  * piling up on top: each goes after what it already follows, away from its equal when it can. An ingredient the sandwich did
  * not have goes over each repeated layer, or on top when nothing repeats. What was there keeps its order.
