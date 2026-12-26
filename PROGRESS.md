@@ -20,6 +20,16 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Order of the drawing's layers in the online store, unreleased
+
+Built 2026-12-25 (owner request). **Loja online → Produtos → Editar** lists the layers of a sandwich or hot dog, with ↑ and ↓ beside the drawing, and **Usar a ordem automática** to undo. No migration: the order is in the product's published configuration, as ingredient ids that customers never receive. What the customer chooses in a group stays at the bottom. Pizzas have no order.
+
+Add-ons in a sandwich follow its pattern (owner request): one more patty and one more cheese make patty, cheese, patty, cheese, and so for any layer. Mine, not the owner's: an ingredient the sandwich did not have goes over each repeated layer, or on top when nothing repeats.
+
+Hot dogs are longer and follow the restaurant's (owner request): two short sausages end to end, one long linguiça, or half of each. The new look **Salsicha** is the start for that name. A salsicha someone already edited keeps **Carne**, a long one, until changed in **Desenhos**.
+
+Checked with fictional data: the suites `changed` picks, with mouse and emulated touch. **Not checked:** the restaurant's own menu and real phones or tablets.
+
 ## Payment choice and empty pages in the online store, unreleased
 
 Built 2026-12-25 (owner request). The ways to pay are tap buttons side by side, under **Pagar agora** and **Pagar na entrega** or **na retirada** when both exist. The change for cash uses the same buttons. An empty cart, no orders and a product no longer sold show a centred message with **Ver o cardápio**. On wide screens the title and the bottom bar line up with the page.

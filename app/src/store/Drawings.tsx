@@ -5,23 +5,36 @@ import { matchesAll, searchTerms } from "../search"
 import { managementRow, rowActions } from "../styles"
 import { ChoiceGroup, Empty, Field } from "../ui"
 import { Drawing, HotDog, Icon, Stack } from "./Sketch"
-import { colourless, drawingOf, figures, isBread, isLayer, layers, lookOf, marks, suggestedFigure, type Drawable, type DrawingConfig, type Figure, type FigureChoice, type Look, fromRecipe } from "./drawing"
+import { colourless, drawingOf, figures, isBread, isLayer, layers, layersOf, lookOf, marks, suggestedFigure, type Drawable, type DrawingConfig, type Figure, type FigureChoice, type Look, fromRecipe } from "./drawing"
 import { SaveBar, Tick, useEdit, type SectionProps } from "./StorePanel"
 
 const Color = ({ label, value, change }: { label: string; value: string; change: (c: string) => void }) => <label className="grid gap-1 font-semibold">{label}<input type="color" className="h-12 w-24 cursor-pointer rounded-md border border-solid border-rule bg-white p-1" value={value} onChange={e => change(e.target.value)} /></label>
 const tile = "flex h-36 w-36 shrink-0 items-end justify-center overflow-hidden [&>svg]:h-full [&>svg]:w-full rounded-xl border-0 border-b-8 border-solid border-ink bg-[#dcebf5] px-3 pt-3"
 
 /** The product as the store would draw it with what is on screen now, saved or not. */
-export function FigurePreview({ item, config, chosen }: { item: Drawable; config: DrawingConfig; chosen: FigureChoice | undefined }) {
-  const drawing = drawingOf(item, { ...config, on: true }, chosen)
+export function FigurePreview({ item, config, chosen, order }: { item: Drawable; config: DrawingConfig; chosen: FigureChoice | undefined; order?: readonly number[] }) {
+  const drawing = drawingOf(item, { ...config, on: true }, chosen, 0, order)
   return <div className={tile} role="img" aria-label={drawing ? "Desenho de " + item.name : "Sem desenho"}>{drawing ? <Drawing drawing={drawing} /> : null}</div>
 }
+/** Every layer as it is drawn, the highest first. */
+function LayerOrder({ item, config, figure, order, change }: { item: Drawable; config: DrawingConfig; figure: Figure; order: number[] | undefined; change: (order: number[] | undefined) => void }) {
+  const rows = layersOf(item, config, figure, order).toReversed(), seen = new Map<number, number>()
+  // Two equal layers side by side have nothing to change.
+  const can = (i: number, by: number) => rows[i + by]?.level === rows[i].level && rows[i + by].id !== rows[i].id
+  if (rows.length < 2) return null
+  const swap = (i: number, by: number) => { const next = [...rows]; [next[i], next[i + by]] = [next[i + by], next[i]]; change(next.toReversed().map(r => r.id).filter(id => id > 0)) }
+  return <section aria-label="Ordem das camadas" className="grid min-w-0 flex-1 basis-72 gap-2"><b>Camadas, de cima para baixo</b>
+    <ol className="m-0 list-none p-0">{rows.map((r, i) => { const nth = (seen.get(r.id) ?? 0) + 1, name = rows.filter(x => x.id === r.id).length > 1 ? `${r.name} ${nth}` : r.name; seen.set(r.id, nth)
+      return <li key={r.id + ":" + nth} className={managementRow}><span className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#dcebf5]"><Icon look={r.piece} /></span><b className="min-w-0 break-words">{name}</b></span>
+        <span className="flex gap-2"><Button className="min-h-12 min-w-12" aria-label={"Subir " + name} disabled={!can(i, -1)} onClick={() => swap(i, -1)}>↑</Button><Button className="min-h-12 min-w-12" aria-label={"Descer " + name} disabled={!can(i, 1)} onClick={() => swap(i, 1)}>↓</Button></span></li> })}</ol>
+    {!!order?.length && <div><Button onClick={() => change(undefined)}>Usar a ordem automática</Button></div>}</section>
+}
 /** The kind of drawing of a product or a category. Automatic keeps following the recipe. */
-export function FigureField({ item, config, value, inherited, change }: { item?: Drawable; config: DrawingConfig; value: FigureChoice | undefined; /** What the category says. */ inherited?: FigureChoice; change: (next: FigureChoice | undefined) => void }) {
-  const usual = item ? inherited ?? suggestedFigure(item, config) : undefined, plain = value && !colourless(value.figure)
+export function FigureField({ item, config, value, inherited, change, order, reorder }: { order?: number[]; /** Only for a product: its layers can change places. */ reorder?: (order: number[] | undefined) => void; item?: Drawable; config: DrawingConfig; value: FigureChoice | undefined; /** What the category says. */ inherited?: FigureChoice; change: (next: FigureChoice | undefined) => void }) {
+  const usual = item ? inherited ?? suggestedFigure(item, config) : undefined, plain = value && !colourless(value.figure), figure = value?.figure ?? usual?.figure
   return <section className="grid gap-3"><ChoiceGroup label="Desenho" value={value?.figure ?? "auto"} change={(f: Figure | "auto") => change(f === "auto" ? undefined : { figure: f, ...(colourless(f) ? {} : { color: value?.color ?? (usual && "color" in usual ? usual.color : undefined) ?? "#c3261b" }) })}
     options={[["auto", "Automático", usual ? { detail: figures[usual.figure] } : undefined], ...(Object.keys(figures) as Figure[]).map(f => [f, figures[f]] as const)]} />
-    <div className="flex flex-wrap items-end gap-4">{item && <FigurePreview item={item} config={config} chosen={value ?? inherited} />}{plain && <Color label="Cor" value={value.color ?? "#c3261b"} change={color => change({ ...value, color })} />}</div></section>
+    <div className="flex flex-wrap items-start gap-4">{item && <FigurePreview item={item} config={config} chosen={value ?? inherited} order={order} />}{item && reorder && figure && fromRecipe(figure) && <LayerOrder item={item} config={config} figure={figure} order={order} change={reorder} />}{plain && <Color label="Cor" value={value.color ?? "#c3261b"} change={color => change({ ...value, color })} />}</div></section>
 }
 
 function LookForm({ name, start, usual, save, close }: { name: string; start: Look | undefined; usual: Look; save: (look: Look | undefined) => void; close: () => void }) {
@@ -30,7 +43,7 @@ function LookForm({ name, start, usual, save, close }: { name: string; start: Lo
     <ChoiceGroup label="No sanduíche, como camada" compact value={isLayer(look.as) ? look.as : ""} change={as => set({ as })} options={(Object.keys(layers) as (keyof typeof layers)[]).map(k => [k, layers[k]] as const)} />
     <ChoiceGroup label="Ao lado, como ícone" compact value={look.as in marks ? look.as as keyof typeof marks : ""} change={as => set({ as })} options={(Object.keys(marks) as (keyof typeof marks)[]).map(k => [k, marks[k]] as const)} />
     <ChoiceGroup label="Na loja" value={look.as === "none" ? "none" : "shown"} change={v => set({ as: v === "none" ? "none" : usual.as === "none" ? "dot" : usual.as })} options={[["shown", "Aparece"], ["none", "Não aparece"]]} />
-    <div className="flex flex-wrap items-end gap-4"><div className={tile} aria-hidden="true">{look.as === "long" ? <HotDog color={look.color} pieces={[look, { as: "thick", color: "#c9583f" }]} /> : isLayer(look.as) ? <Stack color="#d98e3a" room={70} pieces={isBread(look.as) ? [look] : [look, look]} /> : <span className="grid h-full w-full place-items-center [&_svg]:h-16 [&_svg]:w-16"><Icon look={look} /></span>}</div><Color label="Cor" value={look.color} change={color => set({ color })} /></div>
+    <div className="flex flex-wrap items-end gap-4"><div className={tile} aria-hidden="true">{look.as === "long" ? <HotDog color={look.color} pieces={[look, { as: "links", color: "#c9583f" }]} /> : isLayer(look.as) ? <Stack color="#d98e3a" room={70} pieces={isBread(look.as) ? [look] : [look, look]} /> : <span className="grid h-full w-full place-items-center [&_svg]:h-16 [&_svg]:w-16"><Icon look={look} /></span>}</div><Color label="Cor" value={look.color} change={color => set({ color })} /></div>
     <div className={rowActions}><Button onClick={close}>Voltar</Button>{own && <Button onClick={() => setOwn(undefined)}>Usar o automático</Button>}<Button variant="contained" color="primary" onClick={() => save(own)}>Aplicar</Button></div></div></Dialog>
 }
 export function DrawingsPanel({ data, save, busy, error }: SectionProps) {
@@ -39,7 +52,7 @@ export function DrawingsPanel({ data, save, busy, error }: SectionProps) {
   const samples = data.products.filter(p => p.availability !== "archived" && fromRecipe((data.draft.products[p.id]?.drawing ?? suggestedFigure(p, drawings)).figure)).sort((a, b) => b.parts.length - a.parts.length).slice(0, 4)
   const use = (id: number, look: Look | undefined) => { const looks = { ...drawings.looks }; if (look) looks[id] = look; else delete looks[id]; put({ looks }) }
   return <Panel title="Desenhos"><div className="grid gap-5"><Tick label="Desenhar os produtos sem foto" on={drawings.on} change={on => put({ on })} />
-    {drawings.on && <>{samples.length > 0 && <div className="flex flex-wrap gap-3">{samples.map(p => <figure key={p.id} className="m-0 grid gap-1"><FigurePreview item={p} config={drawings} chosen={data.draft.products[p.id]?.drawing} /><figcaption className="max-w-36 font-semibold">{p.name}</figcaption></figure>)}</div>}
+    {drawings.on && <>{samples.length > 0 && <div className="flex flex-wrap gap-3">{samples.map(p => <figure key={p.id} className="m-0 grid gap-1"><FigurePreview item={p} config={drawings} chosen={data.draft.products[p.id]?.drawing} order={data.draft.products[p.id]?.layers} /><figcaption className="max-w-36 font-semibold">{p.name}</figcaption></figure>)}</div>}
       <section aria-label="Ingredientes" className="grid gap-2"><Field label="Buscar ingrediente" type="search" value={query} onChange={e => setQuery(e.target.value)} />
         {!rows.length && <Empty>Nenhum ingrediente encontrado.</Empty>}
         <div>{rows.map(i => { const look = of(i), own = drawings.looks[i.id]; return <div key={i.id} className={managementRow}><span className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#dcebf5]"><Icon look={look} /></span><span><b>{i.name}</b><small className="block">{look.as === "none" ? "Não aparece" : isLayer(look.as) ? "Camada · " + layers[look.as] : "Ícone · " + marks[look.as as keyof typeof marks]}{!own && " · automático"}</small></span></span><Button aria-label={"Editar " + i.name} onClick={() => setEditing(i)}>Editar</Button></div> })}</div></section></>}</div>

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { halfKeys, initialChoices, prepare, type Choices } from "../src/recipes.ts"
 import { Drawing } from "../src/store/Sketch.tsx"
-import { fromRecipe, isBread, isLayer, type Look, type Piece } from "../src/store/drawing.ts"
+import { fromRecipe, isBread, isLayer, withAdded, type Look, type Piece } from "../src/store/drawing.ts"
 import type { DrawnOption, StoreItem } from "../src/store/model.ts"
 import { tally } from "./api.ts"
 import { outOfStock, servedNow } from "./menu.ts"
@@ -22,7 +22,8 @@ export function piecesFor(item: StoreItem, changes: Choices): Piece[] {
   const own = (item.drawing?.pieces ?? []).filter(p => !p.name || !gone.has(p.name)), first = own.filter(p => isBread(p.as)), rest = own.filter(p => !isBread(p.as))
   const groups = item.groups.filter(g => !g.halves).flatMap(g => chosen(g, changes)).flatMap(look)
   const extras = item.extras.flatMap(e => { const n = Number(changes["+" + e.label] ?? 0); return Array.from({ length: Number.isInteger(n) ? Math.min(6, n) : 0 }, () => look(e)).flat() })
-  return [...first, ...groups, ...rest, ...extras]
+  const asked = [...first, ...groups, ...rest]
+  return item.drawing?.figure === "stack" ? withAdded(asked, extras) : [...asked, ...extras]
 }
 /** What sets an option apart comes first: cheese is in nearly every pizza, and says nothing about this one. */
 export function telling(options: readonly DrawnOption[], option: DrawnOption): Look[] {

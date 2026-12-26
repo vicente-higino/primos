@@ -31,7 +31,7 @@ export const drawable = (item: MenuItem): Drawable => ({ id: item.id, name: item
 
 /** The product without recipe, stock, station, preparation time or the prices of other channels. */
 export function storeItem(item: MenuItem, config: StoreConfig, inside = false, largest = 0): StoreItem {
-  const { hidden: _h, position: _p, drawing: own, ...show } = config.products[item.id] ?? {}, drawing = drawingOf(drawable(item), config.drawings, own ?? config.categories.find(c => c.name === item.category)?.drawing, largest)
+  const { hidden: _h, position: _p, drawing: own, layers, ...show } = config.products[item.id] ?? {}, drawing = drawingOf(drawable(item), config.drawings, own ?? config.categories.find(c => c.name === item.category)?.drawing, largest, layers)
   return { ...show, id: item.id, name: item.name, category: item.category, availability: item.availability, base: item.prices.Online ?? item.base, prices: {}, minutes: null, station: "",
     parts: item.parts.filter(p => item.removable.includes(p.name)).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "" })), removable: item.removable, limit: item.limit,
     groups: item.groups.map(({ min, max, label, options, defaultLabel, extraPrice, halves }) => ({ label, options: options.map(o => cleanOption(o, config.drawings)),
