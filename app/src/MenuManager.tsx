@@ -203,7 +203,20 @@ export default function MenuManager({ menu, start = "Produtos" }: { menu: Menu; 
   const [category, setCategory] = useState("")
   const categories = [...new Set(menu.items.map(item => item.category))]
   const terms = searchTerms(search)
-  const results = menu.items.filter(item => (!category || category === item.category) && matchesProduct(item, menu.items, terms, stationName))
+  const [showArchived, setShowArchived] = useState(false)
+  const anyArchived = menu.items.some(item => item.availability === "archived")
+  const archived = showArchived && anyArchived
+  // Restoring the last archived product returns to the menu, and archiving another later stays there.
+  if (showArchived && !anyArchived) setShowArchived(false)
+  const matches = menu.items.filter(item => (!category || category === item.category) && matchesProduct(item, menu.items, terms, stationName))
+  const [results, others] = [archived, !archived].map(want => matches.filter(item => (item.availability === "archived") === want))
+  const total = menu.items.filter(item => (item.availability === "archived") === archived).length
+  const showList = (next: boolean) => {
+    if (next === archived) return
+    setShowArchived(next)
+    // Never leave products selected in the list that is no longer on screen.
+    if (selected) setSelected(new Set())
+  }
   const chosen = selected ? menu.items.filter(item => selected.has(item.id)) : []
   const allShown = results.length > 0 && results.every(item => selected?.has(item.id))
   return <main className="mx-auto my-7 w-[min(92%,1100px)] max-[660px]:mt-[18px]">
@@ -231,7 +244,11 @@ export default function MenuManager({ menu, start = "Produtos" }: { menu: Menu; 
         {categories.map(name => <option key={name}>{name}</option>)}
       </PlainSelect>
     </div>
-    <Summary><span role="status">{results.length} de {menu.items.length} produtos · Versão {menu.version}</span>
+    {anyArchived && <FilterGroup label="Situação" className="mt-3">
+      <FilterButton pressed={!archived} count={(archived ? others : results).length} onClick={() => showList(false)}>No cardápio</FilterButton>
+      <FilterButton pressed={archived} count={(archived ? results : others).length} onClick={() => showList(true)}>Arquivados</FilterButton>
+    </FilterGroup>}
+    <Summary><span role="status">{results.length} de {total} produtos · Versão {menu.version}</span>
       {selected && <Button type="button" className="min-h-12" disabled={!results.length} onClick={() => setSelected(current => {
         const next = new Set(current)
         for (const item of results) if (allShown) next.delete(item.id); else next.add(item.id)
