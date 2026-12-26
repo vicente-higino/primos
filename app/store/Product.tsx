@@ -129,7 +129,7 @@ export default function Product({ id, editing, saved }: { id: string; editing?: 
 function Shown({ item, changes, shot, setShot, face, setFace }: { item: StoreItem; changes: Choices; shot: number; setShot: (n: number) => void; face: "photo" | "drawing"; setFace: (f: "photo" | "drawing") => void }) {
   const photos = item.pictures ?? [], live = hasLayers(item) || !!item.components?.length, small = face === "drawing" && item.drawing?.figure === "stack" ? piecesFor(item, changes).filter(p => isMark(p.as)) : []
   const [seen, setSeen] = useState(false)
-  useEffect(() => { const later = setTimeout(() => setSeen(true), 300); return () => clearTimeout(later) }, [])
+  useEffect(() => { const later = setTimeout(() => setSeen(true)); return () => clearTimeout(later) }, [])
   return <Motion value={seen}><figure className="shown" data-live={live || undefined}>
     {face === "photo" ? <Photo picture={photos[Math.min(shot, photos.length - 1)]} sizes="(min-width: 900px) 540px, 100vw" eager /> : <div className="tile"><ItemDrawing item={item} changes={changes} />{small.length > 0 && <span className="around" aria-hidden="true">{small.slice(0, 10).map((p, i) => <Icon key={i} look={p} />)}</span>}</div>}
     <div className="faces">{photos.length > 0 && item.drawing && live && <div role="group" aria-label="Como ver">{([["photo", "Foto"], ["drawing", "Desenho"]] as const).map(([f, label]) => <button key={f} type="button" aria-pressed={face === f} onClick={() => setFace(f)}>{label}</button>)}</div>}

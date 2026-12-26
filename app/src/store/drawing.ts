@@ -14,7 +14,7 @@ export const marks = { drop: "Molho", grains: "Grãos", ring: "Rodelas", shreds:
 export type Layer = keyof typeof layers
 export type Mark = keyof typeof marks
 /** The same ingredient on a pizza, where a sausage is in slices and not a layer. */
-export const tops = { cover: "Queijo de base", sauce: "Molho de base", slices: "Rodelas", tomato: "Tomate", squares: "Fatias", egg: "Ovo", dollops: "Colheradas", swirl: "Espiral", zigzag: "Zigue-zague", strips: "Tiras", arcs: "Cebola", rings: "Pimentão", olives: "Azeitona", leaves: "Folhas", grains: "Grãos", shreds: "Desfiado", grated: "Ralado", powder: "Salpicado" } as const
+export const tops = { cover: "Queijo de base", sauce: "Molho de base", slices: "Rodelas", tomato: "Tomate", squares: "Fatias", egg: "Ovo", dollops: "Gotas", swirl: "Espiral", zigzag: "Zigue-zague", strips: "Tiras", arcs: "Cebola", rings: "Anéis", olives: "Azeitona", leaves: "Folhas", grains: "Grãos", shreds: "Desfiado", grated: "Ralado", powder: "Pitadas" } as const
 export type Top = keyof typeof tops
 /** `top` missing: suggested from the name, then from `as`. */
 export type Look = { as: Layer | Mark | "none"; color: string; top?: Top }
