@@ -98,7 +98,7 @@ export const officeGuides = [
     "Escolha o cliente.",
     "Digite o valor ou deixe em branco para receber tudo.",
     "Escolha a forma de pagamento e toque em **Registrar pagamento**.",
-  ] },
+  ], wrong: "Com o Fiado desativado, **Receber fiado** só aparece enquanto algum cliente deve." },
   { id: "account-setup", title: "Cadastrar uma conta e o saldo inicial", at: ["finance/accounts"], any: ["finance.accounts"], words: "banco cofre carteira ajustar", steps: [
     "Em **Contas financeiras**, toque em **Nova conta**. O **Caixa físico** já existe.",
     "Escolha o tipo e dê um nome.",

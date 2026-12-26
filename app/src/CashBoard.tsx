@@ -13,7 +13,7 @@ import { useHistoryState } from "./navigation"
 import { ApiError } from "./api"
 import CounterPayment, { type Submit } from "./CounterPayment"
 import CourtesyDialog from "./CourtesyDialog"
-import { RepaymentDialog } from "./CreditPanel"
+import { RepaymentButton, RepaymentDialog } from "./CreditPanel"
 import { TerminalChoice, withTerminal } from "./PaymentFields"
 import { usePayments } from "./usePayments"
 import PendingPayment from "./PendingPayment"
@@ -382,7 +382,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
   const [part, setPart] = useState("")
   const [repaying, setRepaying] = useState(false)
   const [gift, setGift] = useState<RestaurantOrder>()
-  const { config, methodName } = usePayments()
+  const { methodName } = usePayments()
   // The order just paid, so its receipt can be printed once the live list shows the payment.
   const [paidId, setPaidId] = useState("")
   const settled = [...orders, ...finished].find(order => order.id === paidId && order.paid)
@@ -542,7 +542,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
                     </div>
                   </Modal>}
                 </>}
-                {access["credit.view"] && config.methods.some(m => m.category === "customerCredit") && <Button type="button" className="justify-self-start" onClick={() => { setRepaying(true); setNotice(""); setError("") }}>Receber fiado</Button>}
+                {access["credit.view"] && <RepaymentButton open={() => { setRepaying(true); setNotice(""); setError("") }} />}
               </> : <p>Peça a {active.openedBy} ou a um gerente para registrar o pagamento.</p>}
           </>}
           {otherOrders.length > 0 && <>

@@ -26,6 +26,10 @@ The restaurant still runs the source copy over plain HTTP.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Receber fiado with Fiado off, unreleased
+
+The Caixa showed **Receber fiado** even with Fiado off. It now shows only while Fiado is on, someone still owes, or the debts could not be checked. The notice in **Fiado** says the same.
+
 ## Order of the drawing's layers in the online store, unreleased
 
 Built 2026-12-25 (owner request). **Loja online → Produtos → Editar** lists the layers of a sandwich or hot dog, with ↑ and ↓ beside the drawing, and **Usar a ordem automática** to undo. No migration: the order is in the product's published configuration, as ingredient ids that customers never receive. What the customer chooses in a group stays at the bottom. Pizzas have no order.
