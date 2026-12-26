@@ -280,7 +280,7 @@ function Workspace() {
     window.scrollTo({ top: 0 })
   }
 
-  if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} newId={createLocalId} offers={!!programs?.offers} />
+  if (terminal === "Kiosk" && menu) return <Kiosk menu={menu} offers={!!programs?.offers} />
   if (!staff) return <ScreenCard><Loading>Carregando acesso…</Loading></ScreenCard>
   const access = permissions(staff)
   const cashier = access["cash.operate"] || access["cash.allShifts"]

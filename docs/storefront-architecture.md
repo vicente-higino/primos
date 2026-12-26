@@ -69,6 +69,8 @@ The dedicated Totem shows the store's own pages (`store/Home.tsx`, `Product.tsx`
 - While the code is on screen the provider is asked every few seconds. Going back asks once more before giving up.
 - It stays out of Pedidos online, the store's indicators and its limits.
 
+The last screen has a QR code of `/pedido#…` while `publicOrigin()` has an address. The secret is derived from the Totem and the order's random id, so a repeated request gives the same page. For an order to be paid at the counter, `saveTotemOrder` writes the order and an accepted `OnlineOrder` in one transaction. The page shows the order's number as its code, and cannot cancel, rate or repeat.
+
 ## Why a listener here and not a relay
 
 A hosted relay would keep the store's pages up while the restaurant is offline. It would also hold customer data outside the restaurant, need hosting and credentials, and create a second place where an order can be waiting. The default for a restaurant that cannot be reached is to refuse new orders, so a relay would add risk without adding sales.

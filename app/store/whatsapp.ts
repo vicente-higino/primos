@@ -27,7 +27,7 @@ const when = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", d
 /** The message with the order. It leaves out the address, the name and the secret of this page: the restaurant finds them by the code. */
 export function helpText(track: Track, topic: Topic) {
   const { lines } = track, rest = lines.length - most
-  return [`Olá! ${topic.says}`, "", `*Pedido ${track.code}*${track.number ? " · número " + track.number : ""}`, "Feito em " + when.format(new Date(track.createdAt)).replace(", ", " às "),
+  return [`Olá! ${topic.says}`, "", `*Pedido ${track.code}*${track.number && !track.totem ? " · número " + track.number : ""}`, "Feito em " + when.format(new Date(track.createdAt)).replace(", ", " às "),
     `${track.kind === "table" && track.table ? "Mesa " + track.table : kinds[track.kind]} · ${track.title}`, "",
     ...lines.slice(0, most).map(l => `${l.quantity}× ${l.name}${l.about.length ? ` (${l.about.join(", ")})` : ""}`), ...(rest > 0 ? [`e mais ${rest} ${rest === 1 ? "item" : "itens"}`] : []), "",
     `Total: ${money(track.totalCents)} · ${track.payment}`, ...(topic.asks ? ["", topic.asks + ": "] : [])].join("\n")

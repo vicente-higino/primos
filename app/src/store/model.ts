@@ -91,6 +91,7 @@ export type SubmitInput = CheckInput & {
 
 export type Step = "sent" | "confirmed" | "paid" | "scheduled" | "preparing" | "ready" | "dispatched" | "done"
 export type Track = {
+  /** Made at the restaurant's Totem: its code is the order's number, and the counter answers for it. */ totem?: true
   code: string; kind: OrderKind; state: /** Not paid yet, and unknown to the restaurant. */ "paying" | "submitted" | "accepted" | "rejected" | "expired" | "canceled" | "failed" | "returned"
   steps: { key: Step; label: string; at: string | null; done: boolean }[]
   /** What the customer reads first. */

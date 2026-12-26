@@ -1,6 +1,7 @@
-import { randomInt } from "node:crypto"
+import { createHash, randomInt } from "node:crypto"
 import type { Prisma } from "../../generated/prisma/client.ts"
 import type { MenuItem } from "../../src/catalog.ts"
+import type { NewRestaurantOrder } from "../../src/domain.ts"
 import { noAsk } from "../../src/crm/quoteBody.ts"
 import { ticketStations } from "../../src/kitchen.ts"
 import { prepare, prepMinutes } from "../../src/recipes.ts"
@@ -10,17 +11,19 @@ import { dayOf } from "../../src/store/hours.ts"
 import { codeLetters, type CheckedLine, type Details, type KindState, type StoreMethod, type StoreView } from "../../src/store/model.ts"
 import { pixProblem } from "../../src/store/pix.ts"
 import { kitchenDelay } from "../../src/times.ts"
-import type { TotemPayInput, TotemPayment, TotemService } from "../../src/totem/model.ts"
+import { cleanName, recentMinutes, type TotemPayInput, type TotemPayment, type TotemRecent, type TotemService } from "../../src/totem/model.ts"
 import { pricedLines, priceSale } from "../crm/pricing.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { kitchenLoad, readyLoad } from "../load.ts"
+import { createOrder } from "../orders.ts"
 import { stockMenu, unavailableIngredients } from "../stock.ts"
 import { cardsReady, pixReady } from "./ahead.ts"
 import { announced, rankings, shelves, storeItems, withSuggestions } from "./catalog.ts"
 import { cameBack, hurry, openCharge, payNow, pixSoon, pixStep } from "./charges.ts"
 import { imageFile, picturesOf } from "./images.ts"
 import { detailsOf, lockRow, shortages, totem } from "./orders.ts"
+import { publicOrigin } from "./origin.ts"
 import { check, digest, offered, publishedConfig, readState, StoreError } from "./state.ts"
 
 /*
@@ -65,22 +68,25 @@ export async function totemImage(id: string, width: number) {
 }
 
 /** Only the Totem that asked for a payment sees it. */
-const keyOf = (id: string, deviceId: string) => digest(`totem:${deviceId}:${id}`)
+const tokenOf = (id: string, deviceId: string) => createHash("sha256").update(`totem:${deviceId}:${id}`).digest("base64url"), keyOf = (id: string, deviceId: string) => digest(tokenOf(id, deviceId))
+/** The store's page of one order, or null while the store is not on the internet. The secret is after the #, which no server receives. */
+const followAt = (id: string, deviceId: string) => { const origin = publicOrigin(); return origin && origin + "/pedido#" + tokenOf(id, deviceId) || null }
 const mine = async (id: string, deviceId: string) => {
   const row = await db.onlineOrder.findUnique({ where: { id }, include: { charges: { orderBy: { createdAt: "desc" } }, order: { select: { number: true } } } })
   check(row?.totem && row.tokenHash === keyOf(id, deviceId), "Pagamento não encontrado.", "missing")
   return row
 }
 type Row = Awaited<ReturnType<typeof mine>>
-function shown(row: Row, now: number): TotemPayment {
-  const card = !!detailsOf(row).method?.card, about = { card, cents: row.totalCents, left: Math.max(0, +(row.payBy ?? 0) - now), number: row.order?.number ?? null, message: row.message ?? "", code: null }
-  if (row.state === "accepted") return { ...about, state: "paid" }
+function shown(row: Row, deviceId: string, now: number): TotemPayment {
+  const card = !!detailsOf(row).method?.card, about = { card, cents: row.totalCents, left: Math.max(0, +(row.payBy ?? 0) - now), number: row.order?.number ?? null, message: row.message ?? "", code: null, follow: null }
+  if (row.state === "accepted") return { ...about, state: "paid", follow: followAt(row.id, deviceId) }
   if (row.state === "submitted") return { ...about, state: "confirming" }
   if (row.state !== "paying") return { ...about, state: row.charges.some(c => c.state === "confirmed") ? "returned" : "canceled" }
   const pay = payNow(row, now)
   if (!pay.card) return { ...about, state: pay.code ? "open" : pay.preparing ? "preparing" : "failed", code: pay.code }
   return { ...about, state: pay.card.state === "over" ? "failed" : pay.card.state, code: pay.card.url }
 }
+const newCode = () => Array.from({ length: 5 }, () => codeLetters[randomInt(codeLetters.length)]).join("")
 const step = async () => { if (await pixStep()) ordersChanged() }
 
 /** Writes down what is being paid and asks for its code. The same id always answers about the same payment. */
@@ -110,22 +116,22 @@ export async function startPayment(input: TotemPayInput, deviceId: string, now =
     const { pricing: { priced: sum } } = await priceSale(tx, { source: "Kiosk", orderType: input.orderType, method: null, areaId: null, feeCents: 0 }, costed, null, noAsk, { at: now })
     check(sum.totalCents === input.expectedCents && sum.totalCents > 0, "O valor mudou. Confira o pedido.", "changed")
     const prep = prepMinutes(lines, menu.items) + kitchenDelay(await kitchenLoad(tx), ticketStations(stations as Parameters<typeof ticketStations>[0]))
-    const details: Details = { name: "Totem", phone: "", kind, notes: "", lines, place: null, area: null, method, tenderedCents: null, itemsCents: sum.itemsCents, discountCents: sum.discountCents, feeCents: 0, feeDiscountCents: 0, cashbackCents: 0, totalCents: sum.totalCents,
+    const details: Details = { name: cleanName(input.name) || "Totem", phone: "", kind, notes: "", lines, place: null, area: null, method, tenderedCents: null, itemsCents: sum.itemsCents, discountCents: sum.discountCents, feeCents: 0, feeDiscountCents: 0, cashbackCents: 0, totalCents: sum.totalCents,
       offers: sum.applied.map(a => ({ name: a.name, cents: a.itemCents })), asked: { codes: [], rewards: [], cashback: 0 }, prep, travel: 0, table: null }
     const payBy = new Date(now + (method.card ? Math.min(patience.card, config.card.minutes) : Math.min(patience.pix, config.pix.minutes)) * minute)
-    const made = await tx.onlineOrder.create({ data: { id: input.id, totem: true, state: "paying", payBy, deadline: payBy, tokenHash, digest: content, code: Array.from({ length: 5 }, () => codeLetters[randomInt(codeLetters.length)]).join(""),
+    const made = await tx.onlineOrder.create({ data: { id: input.id, totem: true, state: "paying", payBy, deadline: payBy, tokenHash, digest: content, code: newCode(),
       orderType: input.orderType, details: details as unknown as Prisma.InputJsonValue, totalCents: sum.totalCents, menuVersion: menu.version, storeVersion: version, promisedAt: new Date(now + prep * minute), createdAt: new Date(now),
       events: { create: { action: "Enviado", actor: totem.actor, deviceId } } } })
     await openCharge(tx, { ...made, payBy }, !!method.card, now)
   }, { timeout: 20_000, maxWait: 15_000 })
   await step()
-  return shown(await mine(input.id, deviceId), now)
+  return shown(await mine(input.id, deviceId), deviceId, now)
 }
 
 export async function paymentState(id: string, deviceId: string, now = Date.now()) {
   const row = await mine(id, deviceId)
   if (row.state === "paying") await hurry(id, now)
-  return shown(row, now)
+  return shown(row, deviceId, now)
 }
 
 /** The customer goes back, or the time ended. The provider is asked once more first, so money already sent still becomes the order. */
@@ -139,5 +145,34 @@ export async function cancelPayment(id: string, deviceId: string, now = Date.now
   })
   // The code stops working. Whoever pays it even so gets the money back.
   pixSoon()
-  return shown(await mine(id, deviceId), now)
+  return shown(await mine(id, deviceId), deviceId, now)
+}
+
+/**
+ * An order to be paid at the counter. While the store is on the internet it also gets the store's page to follow it by, in
+ * the same transaction. The page is never how the order came in: the kitchen has it already.
+ */
+export async function saveTotemOrder(sale: NewRestaurantOrder, audit: { actor?: string; deviceId: string }) {
+  const follow = followAt(sale.id, audit.deviceId)
+  return db.$transaction(async tx => {
+    const order = await createOrder(tx, sale, audit, true, undefined, undefined, "Kiosk")
+    // A repeat of the same request finds both.
+    if (!follow || await tx.onlineOrder.count({ where: { id: sale.id } })) return { ...order, follow }
+    const { version } = await shownConfig(), menu = await tx.menuRevision.findUniqueOrThrow({ where: { version: order.menuVersion! } }), totalCents = Math.round(order.total * 100)
+    const units = pricedLines(order.lines.map(l => ({ id: l.id, productId: l.productId!, name: l.name, quantity: l.quantity, changes: l.changes ?? {} })), menu.items as unknown as MenuItem[], "Kiosk")
+    const lines = order.lines.map((l): CheckedLine => ({ id: l.id, productId: l.productId!, quantity: l.quantity, changes: l.changes ?? {}, notes: l.notes ?? "", name: l.name, unitCents: units.find(u => u.id === l.id)?.unitCents ?? 0, without: [] }))
+    const itemsCents = lines.reduce((sum, l) => sum + l.unitCents * l.quantity, 0), discountCents = Math.max(0, itemsCents - totalCents)
+    const details: Details = { name: order.customer, phone: "", kind: order.orderType === "Pickup" ? "pickup" : "table", notes: "", lines, place: null, area: null, method: null, tenderedCents: null, itemsCents, discountCents, feeCents: 0, feeDiscountCents: 0, cashbackCents: 0, totalCents,
+      offers: discountCents ? [{ name: "Desconto", cents: discountCents }] : [], asked: { codes: [], rewards: [], cashback: 0 }, prep: 0, travel: 0, table: null }
+    const now = new Date(), promisedAt = new Date(order.promisedAt)
+    await tx.onlineOrder.create({ data: { id: sale.id, totem: true, state: "accepted", orderId: order.id, tokenHash: keyOf(sale.id, audit.deviceId), digest: "", code: newCode(), orderType: order.orderType, details: details as unknown as Prisma.InputJsonValue, totalCents, menuVersion: order.menuVersion!, storeVersion: version,
+      promisedAt, deadline: promisedAt, decidedAt: now, decidedBy: totem.actor, createdAt: now, events: { create: { action: "Aceito", actor: totem.actor, deviceId: audit.deviceId } } } })
+    return { ...order, follow }
+  }, { timeout: 20_000, maxWait: 15_000 })
+}
+
+/** What was ordered at the Totems lately. */
+export async function recentOrders(now = Date.now()): Promise<TotemRecent[]> {
+  const rows = await db.order.findMany({ where: { source: "Kiosk", canceledAt: null, createdAt: { gte: new Date(now - recentMinutes * minute) } }, orderBy: { createdAt: "desc" }, take: 20, select: { number: true, customer: true, createdAt: true, lines: { orderBy: { position: "asc" }, select: { name: true, quantity: true } } } })
+  return rows.map(({ number, customer, createdAt, lines: [first, ...more] }) => ({ number, name: customer === "Totem" ? "" : customer.trim().split(/\s+/)[0] ?? "", items: first ? first.quantity + "× " + first.name + (more.length ? " e mais " + more.length : "") : "", at: createdAt.toISOString() }))
 }

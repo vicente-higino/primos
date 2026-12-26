@@ -448,7 +448,7 @@ export function courierLogins(signal: AbortSignal) {
 }
 
 export function submitKioskOrder(order: NewRestaurantOrder) {
-  return request<{ number: string; total: number }>("/api/orders", {
+  return request<{ number: string; total: number; follow: string | null }>("/api/orders", {
     method: "POST", body: JSON.stringify(order), signal: AbortSignal.timeout(15_000),
   })
 }

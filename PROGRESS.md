@@ -78,6 +78,18 @@ The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## Finding the order number after the Totem, unreleased
+
+Built 2026-12-26 (owner request: a customer who closed the last screen lost the number). The owner also confirmed that payments on the Totem work.
+
+- **Como podemos te chamar?** before paying, with **Pular**. The name goes on the order, so staff can call it. The letters are on the screen, without accents, for a Totem without a keyboard.
+- **Últimos pedidos** on the first screen: number, first name, items and time of the last 15 minutes.
+- A QR code on the last screen opens the order's page of the online store, with progress and notices. Only while the store is on the internet. Canceling stays with the Caixa.
+- The last screen stays 45 seconds instead of 20, and its button is **Já anotei o número**.
+- Mine, not the owner's: the times, and showing the first name in public. No migration.
+
+Checked with fictional data, with mouse and emulated touch. **Not checked:** the page opened from a real phone through the store's address, a printed ticket (no printer at the Totem yet), and the real Totem screen.
+
 ## The online store's look and QR payment on the Totem, in 0.9.18
 
 Built 2026-12-26 (owner request). The Totem shows the store's pages, with the same photos, drawings, colour and product screens, and takes Pix and cards by a QR code on the screen. **Pagar no caixa** stays.
