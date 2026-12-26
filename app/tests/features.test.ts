@@ -10,8 +10,9 @@ const everything = list(["orders", "delivery", "cash", "menu", "stock", "finance
 const first = (query: string) => findFeatures(everything, query)[0]?.id
 
 test("offers only what the role opens", () => {
+  assert.equal(first("saúde do sistema"), "manager/Diagnóstico")
   const ids = list(["manager"], ["printers.manage"]).map(f => f.id)
-  assert.deepEqual(ids, ["manager", "manager/Impressoras", "manager/Saúde do sistema"])
+  assert.deepEqual(ids, ["manager", "manager/Impressoras", "manager/Diagnóstico"])
   const finance = list(["finance"], ["finance.view"]).map(f => f.id)
   assert.ok(finance.includes("finance/pay") && !finance.includes("finance/staff") && !finance.includes("finance/result"))
   assert.ok(!list(["delivery"], ["orders.view"]).some(f => f.tab === "Áreas"))

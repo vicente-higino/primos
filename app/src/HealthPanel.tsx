@@ -10,7 +10,7 @@ import { Loading } from "./ui"
 import { usePolling } from "./usePolling"
 import { useStations } from "./useStations"
 
-export type HealthPage = "Dispositivos" | "Impressoras" | "Dados"
+type HealthPage = "Dispositivos" | "Impressoras" | "Dados" | "Loja online" | "store/status" | "integrations/mercado-pago"
 const when = (date: string) => new Date(date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 const gigabytes = (bytes: number) => (bytes / 1024 ** 3).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " GB"
 const connections: Record<Connection, readonly [label: string, tone: string]> = {
@@ -48,11 +48,14 @@ function Devices({ devices, open }: { devices: NonNullable<HealthView["devices"]
   const current = devices.list.filter(device => device.state !== "inactive").sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))
   const dedicated = current.filter(device => device.station || device.terminal)
   const others = current.filter(device => !device.station && !device.terminal)
+  const active = others.filter(device => device.state === "active")
+  const closed = others.filter(device => device.state === "disconnected")
   const inactive = devices.list.filter(device => device.state === "inactive")
   return <Panel title="Dispositivos" action={<Button onClick={open}>Ver dispositivos</Button>}>
     <p className="!my-0 !text-current">Ativos agora · {devices.list.filter(device => device.state === "active").length}</p>
     {dedicated.length > 0 && <><h3 className="mt-5 mb-2 font-bold">Cozinha e terminais</h3>{dedicated.map(row)}</>}
-    {others.length > 0 && <><h3 className="mt-5 mb-2 font-bold">Outras telas</h3>{others.map(row)}</>}
+    {active.length > 0 && <><h3 className="mt-5 mb-2 font-bold">Outras telas</h3>{active.map(row)}</>}
+    {closed.length > 0 && <details className="mt-3"><summary className={summaryClass}>Outras telas desconectadas · {closed.length}</summary>{closed.map(row)}</details>}
     {inactive.length > 0 && <details className="mt-3"><summary className={summaryClass}>Inativos há mais de 24 h · {inactive.length}</summary>{inactive.map(row)}</details>}
     {devices.revoked.length > 0 && <details><summary className={summaryClass}>Revogados recentemente · {devices.revoked.length}</summary>
       {devices.revoked.map(device => <Row key={device.id + device.at} title={device.name} detail={"Revogado em " + when(device.at)} state="Revogado" tone="text-muted" />)}
@@ -95,6 +98,29 @@ function Stored({ data: { backups, disk, update }, version, open }: { data: NonN
   </Panel>
 }
 
+const tunnelStates = {
+  unset: "Sem endereço", off: "Desligado", working: "Conectando…", ready: "Conectado", failed: "Falhou",
+}
+
+function Services({ store, mercadoPago, section }: Pick<HealthView, "store" | "mercadoPago"> & { section: (page: HealthPage) => void }) {
+  return <>
+    {store && <Panel title="Loja online" action={<Button onClick={() => section("store/status")}>Ver situação da loja</Button>}>
+      {store === "unavailable" ? <Notice severity="warning">Sem leitura da loja.</Notice> : <>
+        <Row title="Serviço local" state={store.local === "running" ? "Em execução" : store.local === "off" ? "Desligado" : "Indisponível"}
+          tone={store.local === "running" ? "text-ok" : store.local === "off" ? "text-muted" : "text-danger"} />
+        {store.local !== "off" && <Row title="Túnel de internet" state={tunnelStates[store.tunnel]}
+          tone={store.tunnel === "failed" ? "text-danger" : store.tunnel === "ready" ? "text-ok" : "text-muted"} />}
+        <small>Para conferir se a loja aceita pedidos, veja a situação da loja.</small>
+      </>}
+    </Panel>}
+    {mercadoPago && <Panel title="Mercado Pago" action={<Button onClick={() => section("integrations/mercado-pago")}>Ver configuração</Button>}>
+      <Row title="Credenciais" state={mercadoPago.credentials ? "Configuradas" : "Incompletas ou ausentes"} />
+      <Row title="Confirmação automática do Pix" state={mercadoPago.automaticPix ? "Configurada" : "Desligada"} />
+      <small>Leitura local. A conexão com o Mercado Pago não foi testada.</small>
+    </Panel>}
+  </>
+}
+
 export default function HealthPanel({ refresh, section }: { refresh: number; section: (page: HealthPage) => void }) {
   const { online } = useLive()
   // Keeps asking while disconnected: this screen has to tell a stopped server from a stopped database. Reads again at once on reconnection.
@@ -106,20 +132,26 @@ export default function HealthPanel({ refresh, section }: { refresh: number; sec
   const current = data && !failed && online ? data : undefined
   const warnings = current ? healthWarnings(current) : []
   return <div className="grid gap-5">
-    <Panel title="Saúde do sistema">
+    <Panel title="Situação agora" action={current && <small>Leitura às {new Date(current.now).toLocaleTimeString("pt-BR")} · A cada 15 s</small>}>
+      {current && <div role="status" className={warnings.length ? "font-bold text-warning" : "font-bold text-ok"}>
+        {warnings.length ? warnings.length + (warnings.length === 1 ? " aviso" : " avisos") : "Nenhum aviso nas áreas consultadas"}
+      </div>}
+      {warnings.length > 0 && <ul aria-label="Avisos" className="m-0 mb-3 list-none p-0">
+        {warnings.map(({ text, severity, page }, index) => <li key={page + text + index} className={managementRow}>
+          <b className={severity === "error" ? "text-danger" : "text-warning"}>{text}</b>
+          <Button aria-label={`Abrir ${page} · ${text}`} onClick={() => section(page === "Loja online" ? "store/status" : page)}>Abrir {page}</Button>
+        </li>)}
+      </ul>}
       <Row title="Servidor" detail={current && "Ligado desde " + when(current.startedAt)} state={down ? "Sem conexão" : "Disponível"} tone={down ? "text-danger" : "text-ok"} />
       <Row title="Banco de dados" state={database ? "Indisponível" : down ? "Sem leitura" : "Disponível"} tone={database ? "text-danger" : down ? "text-muted" : "text-ok"} />
       {current && !current.data && <Row title="Versão" state={current.version} />}
       {!current && <Notice severity="error">{data ? "Última leitura em " + when(data.now) + ". " : ""}Tentando novamente…</Notice>}
-      {current && (warnings.length ? <ul aria-label="Avisos" className="m-0 mt-4 list-none border-0 border-t border-solid border-rule p-0 pt-3">
-        {warnings.map(({ text, severity, page }) => <li key={page + text} className={managementRow}>
-          <b className={severity === "error" ? "text-danger" : "text-warning"}>{text}</b>
-          <Button aria-label={`Abrir ${page} · ${text}`} onClick={() => section(page)}>Abrir {page}</Button>
-        </li>)}
-      </ul> : <p className="!mb-0 font-semibold !text-ok">Nenhum aviso</p>)}
     </Panel>
     {current && <div className="grid grid-cols-2 items-start gap-5 max-[960px]:grid-cols-1">
-      {current.devices && <Devices devices={current.devices} open={() => section("Dispositivos")} />}
+      {(current.devices || current.store || current.mercadoPago) && <div className="grid gap-5">
+        {current.devices && <Devices devices={current.devices} open={() => section("Dispositivos")} />}
+        <Services store={current.store} mercadoPago={current.mercadoPago} section={section} />
+      </div>}
       {(current.printing || current.data) && <div className="grid gap-5">
         {current.printing && <Printing printing={current.printing} open={() => section("Impressoras")} />}
         {current.data && <Stored data={current.data} version={current.version} open={() => section("Dados")} />}

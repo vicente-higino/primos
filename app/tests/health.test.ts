@@ -15,7 +15,7 @@ test("a screen is active only with an open stream and a recent confirmation", ()
 })
 
 const calm: HealthView = {
-  now: "", startedAt: "", version: "1.0.0",
+  store: null, mercadoPago: null, now: "", startedAt: "", version: "1.0.0",
   devices: { list: [], revoked: [{ id: "x", name: "Antiga", at: "" }] },
   printing: { printers: [], agents: [], failed: 0, uncertain: 0, retry: 1, pending: 1 },
   data: { backups: { latest: null, daily: true, dailyFailed: false, overdue: false, outside: null }, disk: { free: 1, total: 1, low: false },
@@ -29,10 +29,12 @@ test("warnings name the section that fixes them and skip normal absences", () =>
   assert.deepEqual(pages({ devices: { revoked: [], list: [screen, { ...screen, station: "Grill", name: "Chapa" }, { ...screen, station: "Grill", state: "inactive" },
     { ...screen, terminal: "Cashier", signedOut: true }, { ...screen, terminal: "Cashier", name: "Caixa" }] } }),
   ["Dispositivos: Chapa · Sem conexão", "Dispositivos: Caixa · Sem conexão"])
+  assert.deepEqual(pages({ store: { local: "off", tunnel: "failed" } }), [])
+  assert.deepEqual(pages({ store: { local: "failed", tunnel: "failed" } }), ["Loja online: Loja online indisponível no servidor"])
   const { update, backups } = calm.data!
   assert.ok(backups !== "unavailable")
   assert.deepEqual(pages({ data: { disk: { free: 1, total: 9, low: true }, update: { ...update, available: "1.1.0" },
     backups: { ...backups, dailyFailed: true, overdue: true, outside: { sentAt: null, failed: false, late: true } } } }),
   ["Dados: Falha na cópia diária", "Dados: Pouco espaço em disco", "Dados: Cópia externa atrasada", "Dados: Versão 1.1.0 disponível"])
-  assert.deepEqual(pages({ data: { disk: "unavailable", backups: "unavailable", update } }), ["Dados: Não foi possível ler as cópias"])
+  assert.deepEqual(pages({ data: { disk: "unavailable", backups: "unavailable", update } }), ["Dados: Não foi possível ler as cópias", "Dados: Não foi possível consultar o espaço em disco"])
 })
