@@ -10,7 +10,8 @@ import { ledgerLine, modalHeading } from "../styles"
 import { money } from "../ticketLabels"
 import { CloseButton, Modal, Loading } from "../ui"
 import { usePayments } from "../usePayments"
-import ApprovalFields, { type Approver } from "./ApprovalFields"
+import { permissions } from "../staff"
+import ApprovalFields, { discountNeeds, type Approver } from "./ApprovalFields"
 import OrderBenefits from "./OrderBenefits"
 import { forAnother, quoteLines, type AskedBenefits } from "./quoteBody"
 import useQuote from "./useQuote"
@@ -62,7 +63,7 @@ export default function BenefitsDialog({ order, approver, close }: { order: Rest
           {staff && <Button type="button" disabled={busy} onClick={() => setBook(true)}>{who ? "Trocar cliente" : "Identificar cliente"}</Button>}</div>
         <OrderBenefits state={state} asked={current.asked} disabled={busy} discount change={asked => setCurrent({ ...current, asked })}
           method={order.delivery ? undefined : { value: current.method ?? "", options: plansFor(order).map(m => [m.id, m.name] as const), change: method => setCurrent({ ...current, method: method || null }) }} />
-        {current.asked.manual && approval && <ApprovalFields value={approval} change={setApproval} />}
+        {current.asked.manual && approval && <ApprovalFields needs={staff ? discountNeeds(permissions(staff)) : []} value={approval} change={setApproval} />}
         <div className={ledgerLine}><span>Total agora</span><b>{money(order.total)}</b></div>
         <div className={ledgerLine}><b>Novo total</b><strong className="text-[1.5rem]!">{total === undefined ? "…" : money(total / 100)}</strong></div>
       </>}

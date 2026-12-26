@@ -316,11 +316,14 @@ test.describe("roles, approvals and sessions", () => {
     await tap(button(review, "Cliente desistiu"))
     await expect(approve).toBeDisabled()
     async function attempt(login: string, pin: string) {
-      await review.getByLabel("Usuário de quem aprova").fill(login)
+      await tap(button(review, login))
       await review.getByLabel("PIN", { exact: true }).fill(pin)
       await tap(approve)
     }
-    await review.getByLabel("Usuário de quem aprova").fill(approver)
+    // Who asks is never offered, nor who has no PIN.
+    await expect(button(review, clerk)).toHaveCount(0)
+    await tap(button(review, approver))
+    await expect(button(review, approver)).toHaveAttribute("aria-pressed", "true")
     await review.getByLabel("PIN", { exact: true }).fill("0000")
     await everySize(till, info, "approval", async () => {
       await reachable(review.getByLabel("Motivo", { exact: true }))
@@ -328,8 +331,6 @@ test.describe("roles, approvals and sessions", () => {
       await reachable(approve)
     })
     await touchSized(review)
-    await attempt(clerk, "4826")
-    await expect(review.getByRole("alert")).toHaveText("Peça a outra pessoa para aprovar.")
     for (let i = 0; i < 5; i++) {
       const answer = till.waitForResponse("**/api/corrections")
       await attempt(approver, "0000")

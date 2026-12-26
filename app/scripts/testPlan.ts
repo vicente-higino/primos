@@ -126,7 +126,7 @@ const shared: typeof areas = [
   // Requests, login and what each person may do.
   { files: /^app\/server\/http\/(app|context|common)\.ts$/, suites: need(["core", "login"], "health receipts settings") },
   { files: /^app\/(server\/(access|approval|manager|terminals)\.ts|server\/http\/(access|auth|management)\.ts|src\/(permissions|staff|terminals|manager)\.ts)$/, suites: need(["core", "login"], "screen-stations live:screen-stations couriers delivery-payments health manager payment-credit prepaid receipts stations live:health live:interface") },
-  { files: /^app\/src\/(AccessPanel|DedicatedButton|PasswordDialog|PinDialog|RolesPanel|StaffLogin|ReasonField|StationChoices)\.tsx$/, suites: need(["core", "login"], "screen-stations live:screen-stations fixtures live:health live:couriers") },
+  { files: /^app\/src\/(AccessPanel|DedicatedButton|PasswordDialog|PinDialog|RolesPanel|StaffLogin|ApproverField|ReasonField|StationChoices)\.tsx$/, suites: need(["core", "login"], "screen-stations live:screen-stations fixtures live:health live:couriers") },
   { files: /^app\/server\/(once|live|presence)\.ts$/, suites: need(["core"], "additions approval courier-actions health payment-credit payment-split prepaid receipts live:health") },
   { files: /^app\/(server\/http\/health\.ts|src\/(HealthPanel\.tsx|health\.ts))$/, suites: need(["management"], "health data hono") },
   { files: /^app\/(server\/(settings\.ts|http\/settings\.ts)|src\/(settings\.ts|SettingsPanel\.tsx))$/, suites: need(["messaging"], "data hono network partial settings store-copy store-email store-tunnel manager-tunnel tunnel live:settings live:loading") },

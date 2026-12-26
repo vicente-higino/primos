@@ -78,7 +78,7 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close,
       <p>Saldo após registrar · {quantityText(round(item.onHand + quantity), item.unit)}</p>
       {costs && uncosted.length > 0 && <p className="text-warning!">Sem custo: {uncosted.join(", ")}</p>}
     </div>}
-    {signer && <ApprovalFields title="Quem produziu" who="Usuário" value={{ login: signer.login, pin }} change={next => { setPin(next.pin); if (next.login !== signer.login) signer.change(next.login) }} />}
+    {signer && <ApprovalFields title="Quem produziu" value={{ login: signer.login, pin }} change={next => { setPin(next.pin); if (next.login !== signer.login) signer.change(next.login) }} />}
   </StockForm>
 }
 
