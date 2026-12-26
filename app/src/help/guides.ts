@@ -231,11 +231,12 @@ const list = [
     "Confira a prévia do preço.",
     "Toque em **Publicar alterações**.",
   ], wrong: "Para vários produtos de uma vez, use **Selecionar** e depois **Alterar**." },
-  { id: "sold-out", title: "Tirar um produto de venda", at: ["menu/Produtos"], words: "esgotado acabou arquivar pausar", steps: [
+  { id: "sold-out", title: "Tirar um produto de venda", at: ["menu/Produtos"], words: "esgotado acabou arquivar pausar excluir remover apagar restaurar", steps: [
     "Busque o produto na lista.",
     "Se for só por um tempo, toque em **Esgotado**.",
     "Quando voltar, toque em **Disponível**.",
-    "Para tirar de vez, toque em **Editar** e em **Arquivar produto**.",
+    "Para tirar de vez, toque em **Editar**, marque **Arquivar produto** e toque em **Publicar alterações**.",
+    "Para trazer de volta, toque em **Arquivados** e, no produto, em **Disponível**.",
   ] },
   { id: "packaging", title: "Controlar caixas de pizza e outras embalagens", at: ["menu/Produtos", "stock/Saldos"], words: "embalagem caixa pote viagem retirada entrega", steps: [
     "Em **Produtos**, busque o produto e toque em **Editar**.",
