@@ -74,6 +74,18 @@ The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
+## More detail in the store's drawings, unreleased
+
+Built 2026-12-26 (owner request, the rest of a list of ideas). No migration.
+
+- Sandwich layers have textures, sauces run between them, and there are four kinds of bread.
+- What the customer chooses, such as the patties, can be moved with the other layers in **Produtos**.
+- Bottles, cans, cups and portions follow the size in their name. New figures: **Nuggets**, **Anéis de cebola**, **Suco**, **Café** and **Tigela**. What goes over a portion is drawn on it.
+- On a product's page, what is added drops into place, unless the device asks for less motion.
+- Mine, not the owner's: every shape, the suggestions by name and how much sizes differ. An ingredient already edited keeps its look, such as **Fatia** for cheese, until changed in **Desenhos**. No stuffed crust: nobody said it is sold.
+
+Checked with fictional data, with mouse and emulated touch. **Not checked:** the restaurant's own menu and real phones or tablets.
+
 ## Detailed pizzas in the online store, unreleased
 
 Built 2026-12-26 (owner request, chosen from samples). Pizzas have a baked crust, sauce, melted cheese, slice lines and a shape for each topping. Add-ons appear on the half or the whole they were asked for. The smallest pictures leave out the finest details.

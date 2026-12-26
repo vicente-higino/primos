@@ -28,6 +28,7 @@ const cleanOption = ({ id, label, price, stockOut, parts }: Option, drawings?: S
 
 export const drawable = (item: MenuItem): Drawable => ({ id: item.id, name: item.name, category: item.category, removable: item.removable, halves: item.groups.some(g => g.halves),
   parts: item.parts.map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })),
+  choices: item.groups.filter(g => !g.halves).map(g => { const usual = g.options.find(o => o.label === g.defaultLabel) ?? g.options.find(o => !o.stockOut) ?? g.options[0]; return { label: g.label, units: (g.max ?? 1) > 1 ? g.min ?? 1 : 1, parts: (usual?.parts ?? []).map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })) } }),
   ...(item.groups.some(g => g.halves) ? { sample: item.groups.find(g => g.halves)!.options.toSorted((a, b) => b.parts.length - a.parts.length)[0]?.parts.map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })) } : {}) })
 
 /** The product without recipe, stock, station, preparation time or the prices of other channels. */

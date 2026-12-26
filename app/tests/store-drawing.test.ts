@@ -4,7 +4,7 @@ import { halfPlan, type Topped } from "../src/store/toppings.ts"
 import { sausages } from "../src/store/sausages.ts"
 import type { StoreView } from "../src/store/model.ts"
 import test from "node:test"
-import { drawingOf, isLayer, layersOf, lookOf, piecesOf, shownLook, suggestedFigure, suggestedLook, topOf, toppedLook, withAdded, withChosen, type Drawable, type DrawingConfig } from "../src/store/drawing.ts"
+import { chosenId, contents, drawingOf, isLayer, layersOf, lookOf, piecesOf, shownLook, suggestedFigure, suggestedLook, topOf, toppedLook, withAdded, withChosen, type Drawable, type DrawingConfig } from "../src/store/drawing.ts"
 
 const auto: DrawingConfig = { on: true, looks: {} }
 const part = (name: string, amount = 1, ingredientId?: number, unit: "un" | "porção" = "un") => ({ name, amount, unit, ingredientId })
@@ -12,7 +12,7 @@ const item = (more: Partial<Drawable> = {}): Drawable => ({ id: "x", name: "Lanc
 const shapes = (d: ReturnType<typeof drawingOf>) => d?.pieces.map(p => p.as)
 
 test("a sandwich is drawn from its recipe, doubles repeated and single things on top", () => {
-  assert.deepEqual(shapes(drawingOf(item(), auto, undefined)), ["bread", "thick", "sheet", "thick", "sheet", "egg", "drop"])
+  assert.deepEqual(shapes(drawingOf(item(), auto, undefined)), ["bread", "thick", "melt", "thick", "melt", "egg", "drop"])
   assert.deepEqual(drawingOf(item(), auto, undefined)!.pieces.map(p => p.name), [undefined, undefined, "Queijo", undefined, "Queijo", "Ovo", "Ketchup"], "only what may be left out has a name")
   assert.equal(drawingOf(item(), { ...auto, on: false }, undefined), undefined)
   assert.equal(piecesOf([part("Pão"), part("Hambúrguer", 90)], auto, []).length, 5, "a strange amount does not make a tower")
@@ -20,12 +20,12 @@ test("a sandwich is drawn from its recipe, doubles repeated and single things on
 test("the manager's look wins, follows the ingredient's id and survives a new name", () => {
   const own: DrawingConfig = { on: true, looks: { 2: { as: "strips", color: "#112233" }, 5: { as: "none", color: "#000000" } } }
   assert.deepEqual(lookOf({ name: "Qualquer outro nome", ingredientId: 2 }, own), { as: "strips", color: "#112233" })
-  assert.deepEqual(shapes(drawingOf(item(), own, undefined)), ["bread", "strips", "sheet", "strips", "sheet", "egg"])
+  assert.deepEqual(shapes(drawingOf(item(), own, undefined)), ["bread", "strips", "melt", "strips", "melt", "egg"])
 })
 test("an unknown ingredient still has something to show", () => {
   const look = suggestedLook("Xpto especial"); assert.equal(isLayer(look.as), false); assert.equal(look.as, "dot")
   // Words inside other words do not count.
-  assert.notEqual(suggestedLook("Repolho").as, "drop"); assert.equal(suggestedLook("QUEIJO RALADO").as, "shreds"); assert.equal(suggestedLook("Pão de hambúrguer").as, "bread"); assert.equal(suggestedLook("Cebola crua").as, "sheet")
+  assert.notEqual(suggestedLook("Repolho").as, "drop"); assert.equal(suggestedLook("QUEIJO RALADO").as, "shreds"); assert.equal(suggestedLook("Pão de hambúrguer").as, "bread"); assert.equal(suggestedLook("Cebola crua").as, "rounds"); assert.equal(suggestedLook("Pão de forma integral").as, "sliced"); assert.equal(suggestedLook("Pão brioche").as, "smooth"); assert.equal(suggestedLook("Pão francês").as, "french")
 })
 test("the kind of drawing comes from flavours, then the recipe, then words, and any choice beats them", () => {
   assert.equal(suggestedFigure(item({ halves: true }), auto).figure, "disc"); assert.equal(suggestedFigure(item(), auto).figure, "stack")
@@ -35,10 +35,10 @@ test("the kind of drawing comes from flavours, then the recipe, then words, and 
 })
 test("a chosen order moves the layers, and the recipe still decides what is there", () => {
   const order = [3, 2, 4, 3, 2], own = drawingOf(item(), auto, undefined, 0, order)!
-  assert.deepEqual(shapes(own), ["bread", "sheet", "thick", "egg", "sheet", "thick", "drop"]); assert.equal(own.ordered, true)
+  assert.deepEqual(shapes(own), ["bread", "melt", "thick", "egg", "melt", "thick", "drop"]); assert.equal(own.ordered, true)
   assert.equal(drawingOf(item(), auto, undefined, 0, [])!.ordered, undefined)
   const single = item({ parts: [part("Pão", 1, 1), part("Carne", 1, 2), part("Queijo", 1, 3), part("Bacon", 1, 8)] })
-  assert.deepEqual(shapes(drawingOf(single, auto, undefined, 0, order)), ["bread", "sheet", "thick", "strips"], "what left is skipped and what is new goes on top")
+  assert.deepEqual(shapes(drawingOf(single, auto, undefined, 0, order)), ["bread", "melt", "thick", "strips"], "what left is skipped and what is new goes on top")
   assert.deepEqual(shapes(drawingOf(item(), auto, { figure: "cup" }, 0, order)), [])
 })
 test("every list of layers starts as it is drawn, and saving it as it is changes nothing", () => {
@@ -91,6 +91,23 @@ test("each half of a pizza shows all its toppings, inside itself", () => {
 test("a ready pizza is drawn from its recipe, and one with flavours is not", () => {
   const ready = item({ name: "Brotinho", removable: ["Cebola"], parts: [part("Disco 20cm"), part("Mussarela"), part("Cebola")] })
   assert.deepEqual(drawingOf(ready, auto, { figure: "disc" })!.pieces.map(p => [p.top, p.name]), [["cover", undefined], ["arcs", "Cebola"]]); assert.deepEqual(drawingOf(item({ halves: true }), auto, undefined)!.pieces, [])
+})
+test("the restaurant places what the customer chooses, and it goes there however many there are", () => {
+  const burger = item({ parts: [part("Pão", 1, 1), part("Queijo", 2, 3), part("Alface", 1, 6)], choices: [{ label: "Bebida", units: 1, parts: [part("Guaraná", 1, 20)] }, { label: "Carne", units: 2, parts: [part("Hambúrguer", 1, 2)] }] }), ids = (order?: number[]) => layersOf(burger, auto, "stack", order).map(r => r.id)
+  assert.deepEqual(ids(), [chosenId, 3, chosenId, 3, 6], "starts as the store draws it"); assert.match(layersOf(burger, auto, "stack")[0].name, /^Carne/)
+  assert.deepEqual(ids([6, 3, 3]), [chosenId, 6, 3, chosenId, 3], "an order from before still holds"); assert.deepEqual(ids([chosenId, chosenId, 3, 3, 6]), [chosenId, chosenId, 3, 3, 6]); assert.deepEqual(ids([3, chosenId, 3, 6]), [3, chosenId, chosenId, 3, 6])
+  const own = drawingOf(burger, auto, undefined, 0, [6, chosenId, 3, chosenId, 3])!.pieces, meat = { as: "thick", color: "#5b3220" } as const, drawn = (n: number) => withChosen(own, [Array.from({ length: n }, () => [meat])]).map(p => p.as)
+  assert.deepEqual(shapes(drawingOf(burger, auto, undefined, 0, [6, chosenId, 3, chosenId, 3])), ["bread", "wavy", "none", "melt", "none", "melt"])
+  assert.deepEqual(drawn(2), ["bread", "wavy", "thick", "melt", "thick", "melt"]); assert.deepEqual(drawn(1), ["bread", "wavy", "thick", "melt", "melt"]); assert.deepEqual(drawn(3), ["bread", "wavy", "thick", "melt", "thick", "melt", "thick"]); assert.deepEqual(drawn(0), ["bread", "wavy", "melt", "melt"])
+  assert.ok(!shapes(drawingOf(burger, auto, undefined))!.includes("none"))
+})
+test("drinks and portions keep their sizes, and newer figures have one that older pages know", () => {
+  const plain = (name: string, category = "Bebidas") => drawingOf(item({ name, category, parts: [] }), auto, undefined)!
+  assert.deepEqual(["Coca 2 L", "Guaraná 1,5l", "Água 500 ml", "Lata 350ml", "Batata 465g", "Halls"].map(contents), [2000, 1500, 500, 350, 465, 0])
+  const [two, one, half] = ["Guaraná 2 L", "Guaraná 1 L", "Guaraná 600 ml"].map(n => plain(n).scale); assert.ok(two === 1 && one < two && half < one && half >= .6); assert.equal(plain("Refrigerante").scale, 1)
+  assert.ok(plain("Batata pequena 145g").scale < plain("Batata grande 465g").scale)
+  assert.deepEqual(["Suco de laranja", "Café", "Açaí 500 ml", "Nuggets", "Onion rings", "Guaravita copo"].map(n => [plain(n).figure, plain(n).shape]), [["cup", "juice"], ["cup", "coffee"], ["cup", "bowl"], ["box", "nuggets"], ["box", "onions"], ["cup", undefined]])
+  assert.deepEqual(shapes(drawingOf(item({ name: "Batata com bacon", parts: [part("Batata frita", 1, 30), part("Cheddar", 1, 31, "porção"), part("Bacon", 1, 32, "porção")] }), auto, { figure: "box" })), ["melt", "strips"])
 })
 test("pizzas keep their sizes against each other", () => {
   const pizza = (name: string) => drawingOf(item({ name, halves: true }), auto, undefined, 45)!.scale

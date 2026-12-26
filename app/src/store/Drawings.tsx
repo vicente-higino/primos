@@ -5,7 +5,8 @@ import { matchesAll, searchTerms } from "../search"
 import { managementRow, rowActions } from "../styles"
 import { ChoiceGroup, Empty, Field } from "../ui"
 import { Pizza } from "./Pizza"
-import { Drawing, HotDog, Icon, Stack } from "./Sketch"
+import { Stack } from "./Sandwich"
+import { Drawing, HotDog, Icon } from "./Sketch"
 import { colourless, drawingOf, figures, isBread, isLayer, layers, layersOf, lookOf, marks, suggestedFigure, topOf, toppedLook, tops, type Drawable, type DrawingConfig, type Figure, type FigureChoice, type Look, type Top, fromRecipe } from "./drawing"
 import { SaveBar, Tick, useEdit, type SectionProps } from "./StorePanel"
 
@@ -17,7 +18,9 @@ const sampled = (parts: NonNullable<Drawable["sample"]>, config: DrawingConfig) 
 /** The product as the store would draw it with what is on screen now, saved or not. */
 export function FigurePreview({ item, config, chosen, order }: { item: Drawable; config: DrawingConfig; chosen: FigureChoice | undefined; order?: readonly number[] }) {
   const drawing = drawingOf(item, { ...config, on: true }, chosen, 0, order)
-  return <div className={tile} role="img" aria-label={drawing ? "Desenho de " + item.name : "Sem desenho"}>{drawing ? <Drawing drawing={drawing} halves={drawing.figure === "disc" && item.sample ? sampled(item.sample, config) : undefined} /> : null}</div>
+  // The store knows what the customer chose. Here the usual choice is shown in its place.
+  const pieces = drawing?.figure === "stack" && item.choices?.length ? [...drawing.pieces.filter(p => isBread(p.as) || !isLayer(p.as) && p.as !== "none"), ...layersOf(item, config, "stack", order).map(r => r.piece)] : drawing?.pieces
+  return <div className={tile} role="img" aria-label={drawing ? "Desenho de " + item.name : "Sem desenho"}>{drawing ? <Drawing drawing={drawing} pieces={pieces} halves={drawing.figure === "disc" && item.sample ? sampled(item.sample, config) : undefined} /> : null}</div>
 }
 /** Every layer as it is drawn, the highest first. */
 function LayerOrder({ item, config, figure, order, change }: { item: Drawable; config: DrawingConfig; figure: Figure; order: number[] | undefined; change: (order: number[] | undefined) => void }) {
@@ -25,7 +28,7 @@ function LayerOrder({ item, config, figure, order, change }: { item: Drawable; c
   // Two equal layers side by side have nothing to change.
   const can = (i: number, by: number) => rows[i + by]?.level === rows[i].level && rows[i + by].id !== rows[i].id
   if (rows.length < 2) return null
-  const swap = (i: number, by: number) => { const next = [...rows]; [next[i], next[i + by]] = [next[i + by], next[i]]; change(next.toReversed().map(r => r.id).filter(id => id > 0)) }
+  const swap = (i: number, by: number) => { const next = [...rows]; [next[i], next[i + by]] = [next[i + by], next[i]]; change(next.toReversed().map(r => r.id).filter(id => id >= 0)) }
   return <section aria-label="Ordem das camadas" className="grid min-w-0 flex-1 basis-72 gap-2"><b>Camadas, de cima para baixo</b>
     <ol className="m-0 list-none p-0">{rows.map((r, i) => { const nth = (seen.get(r.id) ?? 0) + 1, name = rows.filter(x => x.id === r.id).length > 1 ? `${r.name} ${nth}` : r.name; seen.set(r.id, nth)
       return <li key={r.id + ":" + nth} className={managementRow}><span className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#dcebf5]"><Icon look={r.piece} /></span><b className="min-w-0 break-words">{name}</b></span>

@@ -270,7 +270,7 @@ test("adds with one tap, and draws what was asked for", async ({ page }) => {
   await tap(page.getByRole("button", { name: "Desfazer" })); await expect(plus).toBeVisible()
   // What still needs a choice opens instead of guessing.
   await tap(page.locator(".entry").filter({ hasText: session.pizza.name }).getByRole("button", { name: "Escolher " + session.pizza.name }).first()); await expect(page).toHaveURL(new RegExp("/p/" + session.pizza.id))
-  await page.goto("/p/" + session.burger.id); const shapes = page.locator(".shown svg.drawing > *"), full = await shapes.first().waitFor({ state: "attached" }).then(() => shapes.count()), layer = session.burger.drawing!.pieces.find(p => p.name && ["sheet", "strips", "egg", "thick", "links", "crumbs"].includes(p.as))!, icon = session.burger.drawing!.pieces.find(p => p.name && ["drop", "grains", "ring", "shreds"].includes(p.as))!
+  await page.goto("/p/" + session.burger.id); const shapes = page.locator(".shown svg.drawing > *"), full = await shapes.first().waitFor({ state: "attached" }).then(() => shapes.count()), layer = session.burger.drawing!.pieces.find(p => p.name && ["sheet", "melt", "wavy", "rounds", "strips", "egg", "thick", "links", "crumbs"].includes(p.as))!, icon = session.burger.drawing!.pieces.find(p => p.name && ["drop", "grains", "ring", "shreds"].includes(p.as))!
   const without = (name: string) => page.getByRole("checkbox", { name: "Sem " + name.toLowerCase(), exact: true })
   await tap(without(layer.name!)); await expect(without(layer.name!)).toBeChecked(); await expect(shapes).toHaveCount(full - 1)
   const icons = page.locator(".around svg"), had = await icons.count(); await tap(without(icon.name!)); await expect(icons).toHaveCount(had - 1); await expect(shapes).toHaveCount(full - 1)
@@ -278,11 +278,11 @@ test("adds with one tap, and draws what was asked for", async ({ page }) => {
 })
 
 test("draws one more patty and cheese in the pattern of the sandwich", async ({ page }, info) => {
-  const tap = press(page), inner = session.burger.drawing!.pieces.filter(p => ["thick", "sheet", "strips", "egg", "crumbs"].includes(p.as)), [patty, cheese] = inner
+  const tap = press(page), inner = session.burger.drawing!.pieces.filter(p => ["thick", "sheet", "melt", "wavy", "rounds", "strips", "egg", "crumbs"].includes(p.as)), [patty, cheese] = inner
   const add = (like: typeof patty) => session.burger.extras.find(e => e.look?.length === 1 && e.look[0].as === like.as && e.look[0].color === like.color)!.label
-  await page.goto("/p/" + session.burger.id); const shapes = page.locator(".shown svg.drawing > *"), fills = () => shapes.evaluateAll(all => all.slice(1, 5).map(e => e.getAttribute("fill"))); await expect(shapes).toHaveCount(inner.length + 2)
+  await page.goto("/p/" + session.burger.id); const shapes = page.locator(".shown svg.drawing > *"), fills = () => shapes.evaluateAll(all => all.slice(1, 5).map(e => e.getAttribute("fill"))); await expect(shapes).toHaveCount(inner.length + 3)
   await tap(page.getByText("Adicionais", { exact: true })); await tap(page.getByRole("button", { name: "Mais 1 · " + add(cheese) })); await tap(page.getByRole("button", { name: "Mais 1 · " + add(patty) }))
-  await expect(shapes).toHaveCount(inner.length + 4); expect(await fills()).toEqual([patty.color, cheese.color, patty.color, cheese.color]); await page.screenshot({ path: info.outputPath("pattern.png") }); await info.attach("pattern", { path: info.outputPath("pattern.png") })
+  await expect(shapes).toHaveCount(inner.length + 5); await expect(page.locator(".shown .drops")).toHaveCount(2); expect(await fills()).toEqual([patty.color, cheese.color, patty.color, cheese.color]); await page.screenshot({ path: info.outputPath("pattern.png") }); await info.attach("pattern", { path: info.outputPath("pattern.png") })
 })
 
 test("draws the flavours of a pizza, and what is added to one half or the whole", async ({ page }, info) => {

@@ -92,3 +92,6 @@ summary { display: flex; align-items: center; justify-content: space-between; ga
 @media (max-height: 420px) { .bar, .top { position: static; } .action { position: static; margin-top: 20px; } .app { padding-bottom: 12px; } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
 main p > a, .hint a { display: inline-flex; align-items: center; min-height: 48px; min-width: 48px; }
+/* In sight of the customer, what is added drops into the drawing and the rest makes room. */
+.shown .layer { transition: transform .25s ease-out; } .drops { animation: drop .3s ease-out both; } @keyframes drop { from { transform: translateY(-16px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .shown .layer { transition: none; } .drops { animation: none; } }

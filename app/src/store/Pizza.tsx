@@ -1,4 +1,5 @@
 import type { Look } from "./drawing.ts"
+import { Drops } from "./Motion.tsx"
 import { halfPlan, melted, radius, type Bit, type Topped } from "./toppings.ts"
 
 // `fine` is left out of the smallest pictures by the page's style.
@@ -20,7 +21,7 @@ function Topping({ bit: { top, color: c, x, y, turn } }: { bit: Bit }) {
     if (top === "grated") return <g strokeLinecap="round"><path d="M-2.4 0h4.8" stroke="#6b3f00" strokeWidth="2.3" opacity=".3" /><path d="M-2.4 0h4.8" stroke={c} strokeWidth="1.5" /></g>
     return <path d="M-1.1 0h2.2" stroke={c} strokeWidth="1.2" strokeLinecap="round" />
   }
-  return <g className={top === "powder" ? "fine" : undefined} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${turn})`}>{shape()}</g>
+  return <g className={top === "powder" ? "fine" : undefined} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${turn})`}><Drops>{shape()}</Drops></g>
 }
 const disc = (r: number, side: 1 | -1) => `M0 ${-r}A${r} ${r} 0 0 ${side > 0 ? 1 : 0} 0 ${r}z`
 const blisters = [[12, 2], [57, 3], [104, 2.4], [148, 3.4], [197, 2], [236, 3], [283, 2.4], [326, 3.2]]
@@ -33,7 +34,7 @@ export function Pizza({ halves, color, scale }: { halves: readonly (readonly Loo
     {sides.map(({ side, plan }) => plan ? <g key={side}><path d={disc(radius.sauce, side)} fill={plan.sauce ?? "#fff"} opacity={plan.sauce ? 1 : .25} /><path d={melted(side)} fill={plan.cover} /><g className="fine" fill="#a85a00" opacity=".12">{[[11, 12, 4], [24, -8, 5], [15, -31, 4.5], [31, 16, 3.5], [12, 36, 4]].map(([x, y, r]) => <circle key={y} cx={x * side} cy={y * side} r={r} />)}</g></g>
       : <path key={side} d={disc(radius.sauce, side)} fill="#e9edf1" />)}
     {/* The two halves mirror each other, so a pizza of one flavour is turned a little to look less arranged. */}
-    <g transform={divided ? undefined : "rotate(24)"}>{sides.map(({ side, plan }) => plan && <g key={side}>{plan.streams.map(s => <g key={s.wide + s.color} fill="none" strokeLinecap="round" strokeLinejoin="round"><path d={s.path} stroke="#6b3f00" strokeWidth={s.wide ? 6 : 3} opacity=".16" /><path d={s.path} stroke={s.color} strokeWidth={s.wide ? 4.6 : 2} /></g>)}{plan.bits.map((bit, i) => <Topping key={i} bit={bit} />)}</g>)}</g>
+    <g transform={divided ? undefined : "rotate(24)"}>{sides.map(({ side, plan }) => plan && <g key={side}>{plan.streams.map(s => <g key={s.wide + s.color} fill="none" strokeLinecap="round" strokeLinejoin="round"><path d={s.path} stroke="#6b3f00" strokeWidth={s.wide ? 6 : 3} opacity=".16" /><path d={s.path} stroke={s.color} strokeWidth={s.wide ? 4.6 : 2} /></g>)}{plan.bits.map((bit, i) => <Topping key={bit.top + bit.color + plan.bits.slice(0, i).filter(b => b.top === bit.top && b.color === bit.color).length} bit={bit} />)}</g>)}</g>
     {sides.some(s => s.plan) && <g className="fine" stroke="#6b3f00" strokeWidth="1" opacity=".3">{[0, 45, 90, 135].map(a => <path key={a} d="M0-54V54" transform={`rotate(${a})`} />)}</g>}
     {divided && <path d="M0-49V49" stroke="#fff" strokeWidth="1.8" />}
   </g></svg>
