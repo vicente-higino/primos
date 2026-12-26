@@ -78,7 +78,7 @@ The owner confirmed the restaurant uses the installed version and HTTPS.
 
 **Checked for 0.9.12** (fictional data, 2026-12-25): the full set, `npm test -- --low`, on the released commit, on the owner's PC with Windows. All passed the first time in 46 minutes. [The release](https://github.com/vicente-higino/primos/releases/tag/v0.9.12) was published the same day, and its signature and file list were checked after downloading. `installer.ps1` and `updates.ps1` were not repeated: the installer and updater did not change. **Not checked:** updating the restaurant's PC, its two migrations on real data, and physical devices.
 
-## Finding the order number after the Totem, unreleased
+## Finding the order number after the Totem, in 0.9.19
 
 Built 2026-12-26 (owner request: a customer who closed the last screen lost the number). The owner also confirmed that payments on the Totem work.
 
@@ -90,7 +90,7 @@ Built 2026-12-26 (owner request: a customer who closed the last screen lost the 
 
 Checked with fictional data, with mouse and emulated touch. **Not checked:** the page opened from a real phone through the store's address, a printed ticket (no printer at the Totem yet), and the real Totem screen.
 
-## Hot dog from the side in the store's drawings, unreleased
+## Hot dog from the side in the store's drawings, in 0.9.19
 
 Built 2026-12-26 (owner decision, between proposals by Claude and Codex: Codex's side view with a loose pile of straw potatoes). The ten usual toppings no longer hide each other. Each has its own place, and leaving one out moves nothing else. The two sausages, the long linguiça and half and half are easy to tell apart. No migration.
 
