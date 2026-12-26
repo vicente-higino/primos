@@ -16,12 +16,19 @@ function chosen(group: StoreItem["groups"][number], changes: Choices): DrawnOpti
   const label = changes[group.label] ?? group.defaultLabel ?? ((group.min ?? 1) === 1 && group.options.length === 1 ? group.options[0].label : undefined), option = group.options.find(o => o.label === label)
   return option ? [option] : []
 }
+/** What is out today or was left out by the customer, wherever it comes from: the recipe, a choice or an add-on. */
+const goneFrom = (item: StoreItem, changes: Choices) => new Set([...item.missing ?? [], ...Object.keys(changes).filter(k => k.startsWith("-")).map(k => k.slice(1))])
+/** What an option still brings. A pizza that lost its only cheese shows the sauce under it, or the dough. */
+export function left(option: DrawnOption, gone: ReadonlySet<string>): Piece[] {
+  const stays = look(option).filter(p => !p.name || !gone.has(p.name)), covers = (list: readonly Piece[]) => list.some(p => p.top === "cover")
+  return covers(look(option)) && !covers(stays) ? [{ as: "sheet", top: "cover", color: stays.find(p => p.top === "sauce")?.color ?? "#f0c07a" }, ...stays] : stays
+}
 /** The product as this customer asked for it: what was left out is gone, and what was added is there. */
 export function piecesFor(item: StoreItem, changes: Choices): Piece[] {
-  const gone = new Set([...item.missing ?? [], ...Object.keys(changes).filter(k => k.startsWith("-")).map(k => k.slice(1))])
+  const gone = goneFrom(item, changes)
   const own = (item.drawing?.pieces ?? []).filter(p => !p.name || !gone.has(p.name)), first = own.filter(p => isBread(p.as)), rest = own.filter(p => !isBread(p.as))
-  const groups = item.groups.filter(g => !g.halves).map(g => chosen(g, changes).map(look))
-  const extras = item.extras.flatMap(e => { const n = Number(changes["+" + e.label] ?? 0); return Array.from({ length: Number.isInteger(n) ? Math.min(6, n) : 0 }, () => look(e)).flat() })
+  const groups = item.groups.filter(g => !g.halves).map(g => chosen(g, changes).map(o => left(o, gone)))
+  const extras = item.extras.flatMap(e => { const n = Number(changes["+" + e.label] ?? 0); return Array.from({ length: Number.isInteger(n) ? Math.min(6, n) : 0 }, () => left(e, gone)).flat() })
   return item.drawing?.figure === "stack" ? withAdded(withChosen(own, groups), extras) : [...first, ...groups.flat(2), ...rest, ...extras]
 }
 /** What sets an option apart comes first: cheese is in nearly every pizza, and says nothing about this one. */
@@ -31,14 +38,14 @@ export function telling(options: readonly DrawnOption[], option: DrawnOption): L
 }
 const flavours = (item: StoreItem): readonly DrawnOption[] => item.groups.find(g => g.halves)?.options ?? []
 /** What was added on this half. On a pizza an add-on is for one half or the whole. */
-const addedOn = (item: StoreItem, changes: Choices, half: string) => item.extras.flatMap(e => { const value = changes["+" + e.label]; return value && (value === half || !halfKeys.some(k => k === value)) ? look(e) : [] })
+const addedOn = (item: StoreItem, changes: Choices, half: string, gone: ReadonlySet<string>) => item.extras.flatMap(e => { const value = changes["+" + e.label]; return value && (value === half || !halfKeys.some(k => k === value)) ? left(e, gone) : [] })
 const halvesFor = (item: StoreItem, changes: Choices): (Look[] | undefined)[] => {
-  const picks = halfKeys.map(k => flavours(item).find(o => o.label === changes[k])), added = halfKeys.map(k => addedOn(item, changes, k)), halves = picks.map((o, i) => o && [...look(o), ...added[i]])
+  const gone = goneFrom(item, changes), picks = halfKeys.map(k => flavours(item).find(o => o.label === changes[k])), added = halfKeys.map(k => addedOn(item, changes, k, gone)), halves = picks.map((o, i) => o && [...left(o, gone), ...added[i]])
   // One flavour all over is one pizza, without a line in the middle.
   return picks[0] && picks[0] === picks[1] && JSON.stringify(added[0]) === JSON.stringify(added[1]) ? [halves[0], halves[0]] : halves
 }
 /** Shown before any choice: two flavours of the menu, so it reads as a pizza. */
-const sample = (item: StoreItem): Look[][] => flavours(item).filter(o => !o.stockOut).slice(0, 2).map(o => [...look(o)])
+const sample = (item: StoreItem): Look[][] => flavours(item).filter(o => !o.stockOut).slice(0, 2).map(o => left(o, new Set(item.missing)))
 /** On the menu, a choice still to be made is shown by its first option: a hot dog is never drawn without its sausage. */
 const usual = (item: StoreItem): Choices => Object.fromEntries(item.groups.filter(g => !g.halves && (g.min ?? 1) > 0 && !chosen(g, {}).length).flatMap(g => { const o = g.options.find(x => !x.stockOut) ?? g.options[0]; return o ? [[(g.max ?? 1) > 1 ? "#" + o.id : g.label, (g.max ?? 1) > 1 ? String(g.min ?? 1) : o.label]] : [] }))
 

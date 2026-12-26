@@ -66,7 +66,7 @@ function Options({ group, edit, missing, absolute }: { group: Group; edit: Edit;
 function Editor({ item, edit, lacking }: { item: StoreItem; edit: Edit; lacking: (label: string) => boolean }) {
   const { changes, change, prefix } = edit, own = Object.fromEntries(Object.entries(changes).flatMap(([k, v]) => k.startsWith(prefix) ? [[k.slice(prefix.length), v]] : []))
   const names = removableNames(item, own), halves = usesHalves(item), extras = item.extras, used = extras.reduce((n, e) => { const v = own["+" + e.label]; try { return n + (v ? extraCount(item, v) : 0) } catch { return n } }, 0)
-  const looks = new Map<string, Look>(item.drawing ? names.map(n => [n, item.drawing!.pieces.find(p => p.name === n) ?? suggestedLook(n)]) : [])
+  const looks = new Map<string, Look>(item.drawing ? names.map(n => [n, [...item.drawing!.pieces, ...[...item.groups.flatMap(g => g.options), ...item.extras].flatMap((o: DrawnOption) => o.look ?? [])].find(p => p.name === n) ?? suggestedLook(n)]) : [])
   return <>
     {item.groups.map(g => <Options key={g.label} group={g} edit={edit} missing={lacking(g.label)} absolute={!item.base && !prefix} />)}
     {names.length > 0 && <fieldset className="group-edit"><div className="legend"><h3>Vem com</h3><span>{names.some(n => own["-" + n]) ? names.filter(n => own["-" + n]).length + (names.filter(n => own["-" + n]).length === 1 ? " retirado" : " retirados") : "Toque para tirar"}</span></div>
