@@ -9,6 +9,7 @@ Built 2026-12-27 (owner request), off for every machine. A manager connects each
 
 - Mine, not the owner's: 10 minutes to pay, a lookup about every 2 seconds, 45 seconds without an answer before someone is asked to look at the machine, and refunds still made on the machine.
 - Checked with `machine-charges` and `live:machine-charges` against a stand-in written from the public documentation, with mouse and emulated touch.
+- The full set was not run for 0.9.24 (owner decision, 2026-12-27). Before merging the address fix, the 32 affected parts passed with this work included. GitHub runs only the Windows package test.
 - **Not checked:** a real machine. Mercado Pago's MCP cannot list machines, so the owner's models are still unknown. Before use, with a small real charge: whether this application's token lists the machines and changes their mode, each kind of card, Pix on a Smart, a refusal, a cancellation from the Caixa, whether an amount can still be typed in integrated mode, and the code of a busy machine's refusal.
 - Next: install the version, open the list to see the machines, connect one at the counter and make a charge of R$ 1,00.
 
