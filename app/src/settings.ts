@@ -70,6 +70,7 @@ export const settingFields = {
   WA_LIVE_SEND_KEY: { label: "Chave de envio", secret: true, pattern: /^rk_live_\S{1,400}$/, invalid: "Use uma chave restrita, que começa com rk_live_." },
   WA_LIVE_WEBHOOK_SECRET: { label: "Segredo do webhook", secret: true, pattern: /^\S{16,512}$/, invalid: "O segredo tem 16 caracteres ou mais, sem espaços." },
   WA_LIVE_DOMAIN: { label: "Endereço para os avisos", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como whatsapp.seudominio.com.br, sem https://.", inputMode: "url" },
+  WA_LIVE_ACCOUNT_KEY: { label: "Chave da Action Connect", secret: true, pattern: /^(ak|rk)_live_\S{1,400}$/, invalid: "Use a chave que começa com ak_live_." },
   WA_LIVE_NUMBER: { label: "Número conectado", pattern: /^[^\p{Cc}]{1,120}$/u, invalid: "Confira o número." },
   WA_LIVE_WEBHOOK: { label: "Webhook", pattern: /^[\w:-]{1,128}@[a-z\d.-]{4,200}$/, invalid: "Confira o webhook." },
   WA_LIVE_OPENAI_KEY: { label: "Chave da OpenAI", secret: true, pattern: /^sk-[\w-]{20,480}$/, invalid: "Use uma chave de API iniciada por sk-." },
@@ -92,9 +93,9 @@ export const connectionSettings: readonly SettingName[] = ["WA_OPENAI_KEY", "ACT
   "NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE", "STORE_LISTENER", "STORE_DOMAIN", "STORE_COPY",
   "MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET",
   // Two computers answering the same customers would be worse than none.
-  "WA_LIVE_MODE", "WA_LIVE_PHONES", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_DOMAIN", "WA_LIVE_NUMBER", "WA_LIVE_WEBHOOK", "WA_LIVE_OPENAI_KEY"]
+  "WA_LIVE_MODE", "WA_LIVE_PHONES", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_DOMAIN", "WA_LIVE_ACCOUNT_KEY", "WA_LIVE_NUMBER", "WA_LIVE_WEBHOOK", "WA_LIVE_OPENAI_KEY"]
 /** Found or made at Action Connect from the account's key, so nobody types them (owner request, 2026-12-27). */
-export const connectedFields: readonly SettingName[] = ["WA_LIVE_NUMBER", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_WEBHOOK"]
+export const connectedFields: readonly SettingName[] = ["WA_LIVE_ACCOUNT_KEY", "WA_LIVE_NUMBER", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_WEBHOOK"]
 export const settingNames = Object.keys(settingFields) as SettingName[]
 export const settingField = (name: SettingName): Field => settingFields[name]
 
@@ -120,7 +121,7 @@ export const settingAreas = [
   ] },
   { name: "WhatsApp", services: [
     { id: "whatsapp-live", title: "Atendente do WhatsApp", installed: true, fields: ["WA_LIVE_OPENAI_KEY", "WA_LIVE_PHONES", "WA_LIVE_MODE", "WA_LIVE_CONSENT", "WA_LIVE_BUDGET_USD", "WA_LIVE_DAILY_SENDS", "WA_LIVE_KEEP_DAYS",
-      "WA_LIVE_DOMAIN", "WA_LIVE_NUMBER", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_WEBHOOK"],
+      "WA_LIVE_DOMAIN", "WA_LIVE_ACCOUNT_KEY", "WA_LIVE_NUMBER", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_WEBHOOK"],
       needs: ["WA_LIVE_PHONES", "WA_LIVE_DOMAIN", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_OPENAI_KEY"] },
   ] },
   { name: "Entregas", services: [

@@ -90,7 +90,7 @@ Only the owner can do these. **Any one missing is a no-go.**
 Each step needs the owner's explicit approval.
 
 1. **Primos.** Update as usual, which saves a copy first. It is in 0.9.21. Its three migrations only add tables and columns. The tunnel exists only in the installed version, as the others.
-2. **Connect.** In **Gestão → Integrações → Atendente do WhatsApp**, paste a full key of the Action Connect account (`ak_live_`) and tap **Conectar** (owner request, 2026-12-27). Primos finds the number and its profile, registers the webhook with a secret it makes up and the events it reads, and creates a key limited to that profile. The pasted key is never saved. It asks only what it cannot tell: which number, when the account has several, and the address, when no other Primos address shows the domain. A key already limited to the one profile also works, if Action Connect lets it register webhooks.
+2. **Connect.** In **Gestão → Integrações → Atendente do WhatsApp**, paste a full key of the Action Connect account (`ak_live_`) and tap **Conectar** (owner request, 2026-12-27). Primos finds the number and its profile, registers the webhook with a secret it makes up and the events it reads, and creates a key limited to that profile. The pasted key is saved encrypted on this computer and used only for the webhook (owner decision, 2026-12-27). Messages go with the limited key. It asks only what it cannot tell: which number, when the account has several, and the address, when no other Primos address shows the domain. A key already limited to the one profile also works, if Action Connect lets it register webhooks.
 3. **Settings.** Fill in the OpenAI key and only the owner's number in **Quem é atendido**, with **Desligado**. Save and tap **Conferir conta**. No message is sent.
 4. **Turn on.** Choose **Equipe aprova cada resposta** and save. In about a minute Primos opens the tunnel, checks the webhook and asks the provider for a test event. The page then shows **Avisos chegando**. If the test does not arrive in a minute, it says so: look for an Access application or a bot challenge on that name.
 5. **Canary.** The owner's number alone. Then a week with up to five people who agreed, still approving. Then **Responde sozinho** for the same people.
@@ -104,7 +104,7 @@ From the quickest to the most complete. Orders already made stay, and none of th
 
 1. **WhatsApp → Parar atendente.** Nothing else leaves Primos, at once. Open conversations go to the team, who use the phone.
 2. **Integrações → Atendente virtual → Desligado.** Also closes the tunnel. Action Connect keeps trying for about 51 hours, and on return anything older than ten minutes goes to the team without an answer. Off for three days, the provider ends the webhook, and Primos turns it on again when the agent is back.
-3. **Without Primos:** revoke the sending key in Action Connect. No message can leave, whatever runs.
+3. **Without Primos:** revoke the “Primos · atendente do WhatsApp” key in Action Connect. No message can leave, whatever runs. If the computer was lost or stolen, revoke the account's key too.
 4. **Provider:** pause or delete the webhook. Primos does not turn it on again by itself.
 5. **Previous version of Primos:** it ignores the new tables. Turn the agent off first. No migration has to be undone.
 
@@ -130,7 +130,7 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 
 **Changing keys.** For the webhook secret and the sending key, tap **Remover** and then **Conectar** with the account's key, which makes both again and keeps the same webhook. Then revoke the old “Primos · atendente do WhatsApp” key in Action Connect. **Conectar de novo** alone keeps the ones that still work. For the OpenAI key, save the new one before revoking the old.
 
-**The webhook while it is on.** Primos looks at it every half hour. It turns it on again when the provider ended it after days of failures, and moves it when the address changes. One paused or deleted by a person stays so, with a warning. Two things are assumed, because the provider's documentation does not say: that `disabled_reason` is empty when a person paused it, and whether a key of one profile may see webhooks. When it may not, the webhook made by **Conectar** goes on working, but moving it, turning it on again and the test need the owner.
+**The webhook while it is on.** Primos looks at it every half hour. It turns it on again when the provider ended it after days of failures, and moves it when the address changes. One paused or deleted by a person stays so, with a warning. It uses the account's key, and the limited one if that was revoked. The provider's documentation does not say whether a limited key may see webhooks: if not, the webhook goes on working, but moving it or turning it on again needs **Conectar de novo**. It is also assumed that `disabled_reason` is empty when a person paused it.
 
 ## Defaults chosen here, for the owner to confirm
 
