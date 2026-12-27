@@ -46,10 +46,18 @@ if (reset > 0) {
 }
 console.log("Demonstração local · use apenas dados fictícios. Abra http://127.0.0.1:35832/#/whatsapp ou http://127.0.0.1:35832/#/ifood")
 const testReply = process.argv.includes("--test-reply")
+const aiOrder = process.argv.includes("--ai-order")
+if (process.argv.includes("--pin-ai")) {
+  const { startReceiver } = await import("../server/messaging/receiver.ts")
+  await startReceiver(false, false, true)
+  await db.$disconnect()
+  process.exit(0)
+}
+if (aiOrder && (!process.argv.includes("--relay") || testReply)) throw new Error("Use --ai-order somente com --relay.")
 if (testReply && !process.argv.includes("--relay")) throw new Error("A resposta de teste exige --relay.")
 if (process.argv.includes("--relay")) {
   const { startReceiver } = await import("../server/messaging/receiver.ts")
-  try { await startReceiver(testReply) } catch {
+  try { await startReceiver(testReply, aiOrder) } catch {
     console.error("Configuração do relay inválida. A demonstração não foi iniciada.")
     await db.$disconnect()
     process.exit(1)

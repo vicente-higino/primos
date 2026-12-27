@@ -52,6 +52,7 @@ export const settingFields = {
   PRIMOS_AI_MODE: { label: "Assistência", pattern: /^(simulated|off)$/, invalid: "Escolha uma opção.", initial: "simulated", choices: [["simulated", "Simulada"], ["off", "Desligada"]] },
   PRIMOS_AI_BUDGET_USD: { label: "Limite mensal estimado (US$)", pattern: /^(?!0+([.,]0+)?$)\d{1,3}([.,]\d{1,2})?$/, invalid: "Use um valor de 0,01 a 999,99.", initial: "10", inputMode: "decimal" },
   ACTION_CONNECT_KEY: { label: "Chave de leitura", secret: true, pattern: /^rk_(test|live)_\S{1,400}$/, invalid: "A chave começa com rk_test_ ou rk_live_." },
+  WA_OPENAI_KEY: { label: "Chave da OpenAI para o pedido de teste", secret: true, pattern: /^sk-[\w-]{20,480}$/, invalid: "Use a chave de API da OpenAI iniciada por sk-." },
   ACTION_REPLY_KEY: { label: "Chave de resposta de teste", secret: true, pattern: /^rk_(test|live)_\S{1,400}$/, invalid: "Use uma chave restrita de envio (rk_test_ ou rk_live_)." },
   ACTION_PROFILE: { label: "ID do perfil", pattern: /^[\w:-]{1,128}$/, invalid: "Confira o ID do perfil." },
   ACTION_ACCOUNT: { label: "ID da conta", pattern: /^[\w:-]{1,128}$/, invalid: "Confira o ID da conta." },
@@ -71,7 +72,7 @@ export function restaurantPoint(value?: string) {
 
 export type SettingName = keyof typeof settingFields
 /** These point the owner's domain, or the account that charges and refunds, at one computer, so a restore never takes them from a copy. */
-export const connectionSettings: readonly SettingName[] = ["ACTION_REPLY_KEY", "ACTION_TEST_PHONE", "ACTION_PROFILE", "ACTION_ACCOUNT", "ACTION_CONNECT_KEY", "ACTION_WEBHOOK_SECRET", "WA_RELAY_URL", "WA_RELAY_KEY", "WA_RELAY_TOKEN",
+export const connectionSettings: readonly SettingName[] = ["WA_OPENAI_KEY", "ACTION_REPLY_KEY", "ACTION_TEST_PHONE", "ACTION_PROFILE", "ACTION_ACCOUNT", "ACTION_CONNECT_KEY", "ACTION_WEBHOOK_SECRET", "WA_RELAY_URL", "WA_RELAY_KEY", "WA_RELAY_TOKEN",
   "NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE", "STORE_LISTENER", "STORE_DOMAIN", "STORE_COPY",
   "MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET"]
 export const settingNames = Object.keys(settingFields) as SettingName[]
@@ -105,7 +106,7 @@ export const settingAreas = [
   { name: "Testes", services: [
     { id: "ai", title: "OpenAI (simulação)", demo: true, fields: ["PRIMOS_AI_MODE", "PRIMOS_AI_BUDGET_USD"], needs: [] },
     { id: "whatsapp", title: "WhatsApp · teste de conexão", demo: true, fields: ["ACTION_CONNECT_KEY", "ACTION_PROFILE", "ACTION_ACCOUNT",
-      "ACTION_TEST_PHONE", "ACTION_WEBHOOK_SECRET", "WA_RELAY_URL", "WA_RELAY_KEY", "WA_RELAY_TOKEN", "ACTION_REPLY_KEY"], needs: ["ACTION_CONNECT_KEY", "ACTION_PROFILE", "ACTION_ACCOUNT"] },
+      "ACTION_TEST_PHONE", "ACTION_WEBHOOK_SECRET", "WA_RELAY_URL", "WA_RELAY_KEY", "WA_RELAY_TOKEN", "ACTION_REPLY_KEY", "WA_OPENAI_KEY"], needs: ["ACTION_CONNECT_KEY", "ACTION_PROFILE", "ACTION_ACCOUNT"] },
   ] },
 ] as const satisfies readonly { name: string; services: readonly Service[] }[]
 export type ServiceId = typeof settingAreas[number]["services"][number]["id"]

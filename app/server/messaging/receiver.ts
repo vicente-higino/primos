@@ -5,6 +5,7 @@ import { ordersChanged } from "../live.ts"
 import { acknowledgeTest, configuration, packet, status, type RelaySettings } from "../http/actionConnect.ts"
 import { decodeJson, parse, readBounded } from "../http/context.ts"
 import { settingValues } from "../settings.ts"
+import { armOrder, pinTester, type orderSession } from "./ai/pilot.ts"
 import { openPacket } from "./packets.ts"
 
 type Event = ReturnType<typeof openPacket>
@@ -67,7 +68,7 @@ export function testSession(config: RelaySettings, initial: Values, signal: Abor
   return { phrase, respond, config }
 }
 
-export function relayClient(config: RelaySettings, address: string, send = fetch, session?: ReturnType<typeof testSession>) {
+export function relayClient(config: RelaySettings, address: string, send = fetch, session?: ReturnType<typeof testSession> | ReturnType<typeof orderSession>) {
   if (session && session.config !== config) throw new Error("Configuração de teste divergente.")
   const url = new URL(address)
   if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash)
@@ -91,7 +92,7 @@ export function relayClient(config: RelaySettings, address: string, send = fetch
       const event = openPacket(config, key, Buffer.from(payload, "base64"))
       if (await record(event)) {
         if (session) {
-          try { await session.respond(event) }
+          try { await session.respond(event, async () => (await this.status()).pending === 1) }
           catch { console.warn("Resposta de teste não confirmada. Confira o celular. Não haverá nova tentativa.") }
         }
         if (event.message) ordersChanged()
@@ -104,16 +105,23 @@ export function relayClient(config: RelaySettings, address: string, send = fetch
   }
 }
 
-export async function startReceiver(testReply = false) {
+export async function startReceiver(testReply = false, aiOrder = false, enroll = false) {
   const [database] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`
   if (database.name !== "verify_whatsapp_demo" || process.env.PRIMOS_TEST !== "1" ||
     (await db.serviceState.findUniqueOrThrow({ where: { id: 1 } })).origin !== "demo") throw new Error("Base protegida.")
   const values = await settingValues()
   const config = configuration(values)
+  if (enroll) {
+    pinTester(config)
+    console.log("Celular autorizado para o teste de IA · final", config.ACTION_TEST_PHONE.slice(-4))
+    return
+  }
+  if (testReply && aiOrder) throw new Error("Escolha um teste por vez.")
   const controller = new AbortController()
-  const session = testReply ? testSession(config, values, controller.signal) : undefined
+  const session = aiOrder ? await armOrder(config, values, controller.signal) : testReply ? testSession(config, values, controller.signal) : undefined
   const client = relayClient(config, values.WA_RELAY_URL ?? "", fetch, session)
-  if (session) console.log("Uma resposta real. Envie do celular de teste em até 10 minutos:", session.phrase, "· Ctrl+C cancela.")
+  if (session && aiOrder) console.log("Pedido de demonstração · até 6 respostas reais em 15 minutos. Use dados fictícios. Envie antes do pedido na mesma mensagem:", session.phrase, "· PARAR cancela.")
+  else if (session) console.log("Uma resposta real. Envie do celular de teste em até 10 minutos:", session.phrase, "· Ctrl+C cancela.")
   let stopped = false
   let delay = 3000
   const stop = () => { stopped = true; controller.abort() }
@@ -122,7 +130,7 @@ export async function startReceiver(testReply = false) {
   async function poll() {
     try {
       const current = await settingValues()
-      if (!matches(config, values, current) || (session && current.ACTION_REPLY_KEY !== values.ACTION_REPLY_KEY)) {
+      if (!matches(config, values, current) || (aiOrder && current.WA_OPENAI_KEY !== values.WA_OPENAI_KEY) || (session && current.ACTION_REPLY_KEY !== values.ACTION_REPLY_KEY)) {
         stop()
         console.warn("Configuração alterada. Reinicie a demonstração para receber mensagens.")
         return
@@ -133,6 +141,7 @@ export async function startReceiver(testReply = false) {
         if (!await client.receive()) break
       delay = 3000
     } catch {
+      if (session && "cancel" in session) session.cancel()
       console.warn("Falha ao receber eventos de teste. Nova tentativa automática.")
       delay = Math.min(60000, delay * 2)
     }

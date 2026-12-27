@@ -32,7 +32,7 @@ function digest(parts: string[]) {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex")
 }
 
-type ProviderEvent = {
+export type ProviderEvent = {
   key: string; kind: string; occurredAt: Date; detail?: string | null
   message?: { origin: "customer" | "phone"; body: string; eventId: string }
 }
@@ -72,13 +72,39 @@ export const packet = z.object({ receipt: z.uuid(), key: hex, payload: z.base64(
 export const status = z.object({ pending: z.int().nonnegative(), stalled: z.int().nonnegative(), retried: z.int().nonnegative() })
 export const acknowledgment = packet.pick({ receipt: true, key: true }).strict()
 
-// Only the fixed acknowledgment can leave the demo. Never accept a recipient or text from the UI.
+// Verify the actual scope, not just the prefix of the key.
+export async function checkPilot(config: RelaySettings, token: string, send = fetch) {
+  async function get(path: string) {
+    const result = await send("https://actionconnect.com.br/v1/" + path, {
+      headers: { authorization: "Bearer " + token }, redirect: "error", signal: AbortSignal.timeout(5000),
+    })
+    if (!result.ok) throw new Error("Conta indisponível.")
+    return decodeJson(await readBounded(result.body, 65536))
+  }
+  parse(z.object({ api_key: z.object({ mode: z.literal("live"), permission: z.literal("write"),
+    scope: z.literal("profiles"), profile_ids: z.tuple([z.literal(config.ACTION_PROFILE)]) }) }), await get("me"))
+  const account = parse(z.object({ id: z.literal(config.ACTION_ACCOUNT), profile_id: z.literal(config.ACTION_PROFILE),
+    type: z.literal("whatsapp_coex"), status: z.literal("active"), webhook_routed_here: z.literal(true), phone: phone }),
+    await get("accounts/" + config.ACTION_ACCOUNT))
+  if (account.phone === config.ACTION_TEST_PHONE) forbidden()
+}
+
+// The sole recipient comes from the validated relay settings, never from model output.
+export async function sendPilotText(config: RelaySettings, token: string, eventId: string, body: string, signal: AbortSignal, send = fetch) {
+  if (!body || body.length > 3000) throw new Error("Resposta inválida.")
+  await postText(config, token, eventId, "Primos · Teste de IA\n" + body, signal, send)
+}
+
 export async function acknowledgeTest(config: RelaySettings, token: string, eventId: string, signal: AbortSignal, send = fetch) {
+  await postText(config, token, eventId, "Primos · Teste recebido. Nenhum pedido foi criado.", signal, send)
+}
+
+async function postText(config: RelaySettings, token: string, eventId: string, body: string, signal: AbortSignal, send: typeof fetch) {
   const response = await send("https://actionconnect.com.br/v1/whatsapp/messages", {
     method: "POST", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     headers: { authorization: "Bearer " + token, "content-type": "application/json", "Idempotency-Key": eventId },
     body: JSON.stringify({ account_id: config.ACTION_ACCOUNT, to: config.ACTION_TEST_PHONE, type: "text",
-      text: { body: "Primos · Teste recebido. Nenhum pedido foi criado." } }),
+      text: { body } }),
   })
   await response.body?.cancel()
   if (!response.ok) throw new Error("Envio não confirmado.")

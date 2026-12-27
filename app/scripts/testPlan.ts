@@ -163,6 +163,7 @@ const shared: typeof areas = [
   // Slips, iFood and WhatsApp, where they take part in orders.
   { files: /^app\/(server\/printing\/|src\/(ThermalPrint\.tsx|printing\.ts)$)/, suites: need(["core"], "fixtures health packing paper-kitchen live:paper-kitchen pizza-drinks print-* receipts shift stations live:health live:history live:printers") },
   { files: /^app\/(server\/ifood\/|src\/marketplace\.ts$)/, suites: need(["core"], "couriers ifood profit store-pix live:ifood") },
+  { files: /^app\/server\/messaging\/ai\/(interpret|pilot)\.ts$/, suites: need(["core", "messaging"], "live:settings") },
   { files: /^app\/(server\/messaging\/|server\/http\/(guide|actionConnect)\.ts$|src\/(GuidedOrder|Messaging|OrderNotices)\.tsx$|src\/(guide|messageSuggestions)\.ts$)/, suites: need(["core", "messaging"], "live:loading live:settings") },
 ]
 areas.push(...shared)

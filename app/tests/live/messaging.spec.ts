@@ -11,6 +11,7 @@ test("WhatsApp demo matches a customer and mirrors staff and phone replies", asy
   const profile = { name: name + " Teste", phone, addresses: [{ label: "Casa", address: "Rua de Teste, 20", reference: "" }] }
   expect((await page.request.post("/api/customers", { headers, data: { action: "save", profile } })).ok()).toBeTruthy()
   await openView(page, "WhatsApp", tap)
+  await expect(page.getByText(/o agente iniciado no terminal/)).toBeVisible()
   const start = button("Iniciar conversas de exemplo")
   await expect(start.or(page.getByRole("button", { name: /Ana Lima/ }))).toBeVisible()
   if (await start.isVisible()) await tap(start)

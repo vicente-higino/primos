@@ -389,6 +389,13 @@ export const officeGuides = [
     "Inicie a demonstração com --relay --test-reply no terminal. Do celular pessoal, envie ao restaurante a frase que aparece no terminal em até dez minutos.",
     "Confira a resposta no celular. Nenhum pedido é criado. Para cancelar antes do envio, pressione Ctrl+C no terminal. Ao terminar, toque em **Remover** na chave de resposta.",
   ] },
+  { id: "whatsapp-order-test", title: "Testar um pedido com IA pelo WhatsApp", at: ["manager/Integrações"], any: ["settings.manage"], words: "openai teste celular pessoal robô", steps: [
+    "Na demonstração, abra **Gestão → Integrações → WhatsApp · teste de conexão**. Confira o **Telefone de teste** e o relay.",
+    "Informe a **Chave da OpenAI para o pedido de teste** e a **Chave de resposta de teste**. Toque em **Salvar**. O uso das APIs pode gerar cobrança.",
+    "Com o celular autorizado neste computador, inicie o teste no terminal com --relay --ai-order. Envie a frase exibida e o pedido na mesma mensagem pelo celular pessoal.",
+    "Use só dados fictícios. O texto vai para a OpenAI. Confira o resumo e responda com o código de confirmação dele. O pedido fica só na demonstração.",
+    "Envie PARAR para encerrar. Cada teste dura até 15 minutos, com no máximo seis respostas e um pedido.",
+  ] },
   { id: "restaurant-point", title: "Marcar o restaurante para as entregas", at: ["manager/Integrações", "manager/integrations/restaurant"], any: ["settings.manage"], words: "mapa rota saída retorno coordenadas entregador", steps: [
     "Abra **Gestão → Integrações → Localização do restaurante**.",
     "Toque na entrada do restaurante no mapa ou cole a latitude e a longitude separadas por vírgula.",

@@ -21,12 +21,13 @@ type Sender = Exclude<Origin, "bot">
 type Message = {
   id: number
   body: string
-  kind: keyof typeof samples | "text" | "notice" | "guide"
+  kind: keyof typeof samples | "text" | "notice" | "guide" | "pilot"
   origin: Origin
   createdAt: string
   order: { number: string; canceledAt: string | null; status: OrderStatus } | null
 }
 function author(message: Message) {
+  if (message.kind === "pilot") return "IA · Envio aceito pelo provedor"
   if (message.kind === "guide" && message.origin === "bot") return "Pedido guiado · Simulação"
   return message.kind === "notice" ? "Aviso de pedido · Simulação" : authors[message.origin]
 }
@@ -94,7 +95,7 @@ export default function Messaging({ reply, newId, draftId, start }: Props) {
   const thread = threads?.find(t => t.id === selected)
   return <section aria-label="Atendimento simulado">
     <h1 className="text-2xl font-bold">WhatsApp · Simulação</h1>
-    <p className="mb-4 text-muted">Use dados fictícios. Nenhuma mensagem sai do Primos.</p>
+    <p className="mb-4 text-muted">Use dados fictícios. As respostas digitadas aqui são simuladas. Em Teste de conexão, o agente iniciado no terminal pode responder pelo WhatsApp.</p>
     {error && <Notice severity="error" action={<Button onClick={() => reload(n => n + 1)}>Atualizar</Button>}>{error}</Notice>}
     {failure && <Notice severity="error">{failure}</Notice>}
     {!threads && !error && <Loading page>Carregando conversas…</Loading>}
@@ -236,7 +237,7 @@ function Thread({ thread, reply, newId, disabled, submit, failure, back, start, 
       {[...messages].reverse().map(message =>
         <div key={message.id} className={`max-w-[90%] rounded-lg px-3 py-2 [overflow-wrap:anywhere] ${message.origin === "customer" ? "self-start bg-white" : "self-end bg-pressed text-white"}`}>
           <small>{author(message)} · {time.format(new Date(message.createdAt))}</small>
-          {message.kind !== "text" && message.kind !== "notice" && message.kind !== "guide" && <strong className="block text-sm">
+          {message.kind !== "text" && message.kind !== "notice" && message.kind !== "guide" && message.kind !== "pilot" && <strong className="block text-sm">
             {{ photo: "Foto", voice: "Áudio", location: "Localização" }[message.kind]} · Exemplo
           </strong>}
           <p className="whitespace-pre-wrap">{message.body}</p>
