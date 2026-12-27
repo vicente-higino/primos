@@ -12,7 +12,8 @@ import { whatsappTunnelStatus } from "./tunnel.ts"
 
 /*
  * Sets Action Connect up from one key (owner request, 2026-12-27): finds the number, registers the webhook and makes a key
- * that reaches only this number's profile. The key the owner types is used here and never saved.
+ * that reaches only this number's profile. The key the owner types is saved to look after the webhook (owner decision,
+ * 2026-12-27). It is used only in this file: messages always go with the limited key.
  */
 type Values = Partial<Record<SettingName, string>>
 /** Everything Primos reads. Nothing else is asked for. */
@@ -25,14 +26,15 @@ const denied = new Set(["insufficient_scope", "resource_group_blocked", "read_on
 
 class Refused extends Error {
   code: string
-  constructor(code: string, message: string) { super(message); this.code = code }
+  status: number
+  constructor(code: string, status: number, message: string) { super(message); this.code = code; this.status = status }
 }
 async function ask<T>(key: string, path: string, shape: z.ZodType<T>, signal: AbortSignal, send: typeof fetch, method = "GET", body?: object): Promise<T> {
   const { status, code, body: answer } = await call(key, path, signal, send, method, body)
-  if (status < 200 || status > 299) throw new Refused(code, status === 401 ? code === "api_key_expired" ? "A chave da Action Connect venceu" : "A Action Connect recusou a chave"
+  if (status < 200 || status > 299) throw new Refused(code, status, status === 401 ? code === "api_key_expired" ? "A chave da Action Connect venceu" : "A Action Connect recusou a chave"
     : blocked[code] ?? (status >= 400 && status < 500 && ![408, 429].includes(status) ? "A Action Connect não aceitou o pedido" : silent))
   const read = shape.safeParse(answer)
-  if (!read.success) throw new Refused("", silent)
+  if (!read.success) throw new Refused("", status, silent)
   return read.data
 }
 
@@ -99,7 +101,9 @@ export async function connectAccount({ key, account, domain }: { key: string; ac
     const webhook = await register(key, target, savedHook(values)?.id, signal, send)
     own ??= (await get("api-keys", z.object({ key: z.string().regex(settingField("WA_LIVE_SEND_KEY").pattern) }), "POST",
       { name: "Primos · atendente do WhatsApp", mode: "live", scope: "profiles", profile_ids: [target.profile], permission: "write", blocked_groups: unused })).key
-    return { ask: null, changes: { WA_LIVE_PROFILE: target.profile, WA_LIVE_ACCOUNT: target.account, WA_LIVE_SEND_KEY: own, WA_LIVE_WEBHOOK_SECRET: target.secret, WA_LIVE_DOMAIN: host, WA_LIVE_WEBHOOK: webhook,
+    // A limited key says nothing about the saved one, which goes on only while it is for the same number.
+    const keeps = own !== key ? { WA_LIVE_ACCOUNT_KEY: key } : values.WA_LIVE_ACCOUNT_KEY && values.WA_LIVE_ACCOUNT !== chosen.id ? { WA_LIVE_ACCOUNT_KEY: null } : {}
+    return { ask: null, changes: { ...keeps, WA_LIVE_PROFILE: target.profile, WA_LIVE_ACCOUNT: target.account, WA_LIVE_SEND_KEY: own, WA_LIVE_WEBHOOK_SECRET: target.secret, WA_LIVE_DOMAIN: host, WA_LIVE_WEBHOOK: webhook,
       WA_LIVE_NUMBER: [chosen.phone, chosen.display_name?.replace(/\p{Cc}/gu, " ").trim()].filter(Boolean).join(" · ").slice(0, 120) } }
   } catch (error) {
     if (!(error instanceof Refused)) throw error
@@ -117,31 +121,35 @@ const patience = 60_000
  */
 export async function keepWebhook(config: LiveConfig | null, signal: AbortSignal, send: typeof fetch, now: number, origin = whatsappTunnelStatus().origin) {
   if (!config || !origin) { checked = { mark: "", next: 0, ready: false, problem: "", testedAt: 0 }; return }
-  const host = new URL(origin).host, mark = [host, config.account, config.sendKey, config.secret].join(" ")
+  const values = await settingValues(), account = values.WA_LIVE_ACCOUNT_KEY, host = new URL(origin).host, mark = [host, config.account, config.sendKey, config.secret, account].join(" ")
   if (checked.mark === mark && now < checked.next) return
   const before = checked.mark === mark ? checked : { mark, next: 0, ready: false, problem: "", testedAt: 0 }
-  const own = savedHook(await settingValues()), target = { host, secret: config.secret, profile: config.profile, account: config.account }
-  let problem = "", hook = own?.id
+  const own = savedHook(values), target = { host, secret: config.secret, profile: config.profile, account: config.account }
+  let problem = "", hook = own?.id, key = account || config.sendKey
   try {
-    const { data } = await ask(config.sendKey, "webhooks", hooksShape, signal, send), row = data.find(item => item.id === own?.id)
+    // Revoked or expired there: the limited key may still be allowed.
+    const { data } = await ask(key, "webhooks", hooksShape, signal, send).catch(error => {
+      if (!(error instanceof Refused) || key === config.sendKey || !(error.status === 401 || denied.has(error.code))) throw error
+      return ask(key = config.sendKey, "webhooks", hooksShape, signal, send)
+    }), row = data.find(item => item.id === own?.id)
     if (own && !row) problem = "O webhook foi excluído na Action Connect. Conecte a conta de novo"
     else if (!row || row.url !== urlOf(host) || !row.account_ids?.includes(config.account)) {
-      const made = await register(config.sendKey, target, own?.id, signal, send)
+      const made = await register(key, target, own?.id, signal, send)
       hook = made.split("@")[0]
       await saveSettings({ WA_LIVE_WEBHOOK: made }, { actor: "Servidor" })
     } else if (!row.active) {
-      if (row.disabled_reason) await ask(config.sendKey, "webhooks/" + encodeURIComponent(row.id), z.object({ id }), signal, send, "PATCH", { active: true })
+      if (row.disabled_reason) await ask(key, "webhooks/" + encodeURIComponent(row.id), z.object({ id }), signal, send, "PATCH", { active: true })
       else problem = "O webhook está pausado na Action Connect. Reative lá ou conecte a conta de novo"
     }
   } catch (error) {
     if (!(error instanceof Refused)) throw error
-    // The provider does not say whether a key of one profile may see webhooks. The owner's key already registered this one.
+    // Without the account's key, the provider does not say whether one of a single profile may see webhooks. This one is already registered.
     if (!denied.has(error.code)) problem = error.message
     else if (own?.host !== host) problem = "Conecte a conta de novo para mudar o endereço dos avisos"
   }
   // Its own test proves the whole way here, Cloudflare included. Without permission to ask, the first message tells.
   let { testedAt } = before
-  if (!problem && hook && !testedAt) testedAt = await ask(config.sendKey, "webhooks/test", z.unknown(), signal, send, "POST", { webhook_id: hook }).then(() => now, () => 0)
+  if (!problem && hook && !testedAt) testedAt = await ask(key, "webhooks/test", z.unknown(), signal, send, "POST", { webhook_id: hook }).then(() => now, () => 0)
   checked = { mark, next: now + (problem ? 60_000 : 30 * 60_000), ready: !problem, problem, testedAt }
 }
 

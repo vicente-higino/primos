@@ -77,7 +77,7 @@ test("one key sets the WhatsApp agent up", { skip: !isolated }, async t => {
     assert.equal(api.keys.length, 1); assert.equal(api.hooks.length, 1); assert.deepEqual(await settingValues(), {})
   })
 
-  await t.test("the key alone is enough, and is not kept", async () => {
+  await t.test("the key alone is enough, and only looks after the webhook", async () => {
     await save({ COURIER_DOMAIN: "entregas.exemplo-primos.com.br" })
     api.breakKeys = true
     assert.equal((await connect({ key: full })).status, 409); assert.equal((await settingValues()).WA_LIVE_ACCOUNT, undefined)
@@ -89,7 +89,8 @@ test("one key sets the WhatsApp agent up", { skip: !isolated }, async t => {
     assert.ok(hook().events.includes("message.received") && hook().events.includes("message.echo"))
     assert.deepEqual([values.WA_LIVE_PROFILE, values.WA_LIVE_ACCOUNT, values.WA_LIVE_DOMAIN, values.WA_LIVE_NUMBER], ["p1", "n1", "whatsapp.exemplo-primos.com.br", "+5511900000100 · Loja n1"])
     assert.deepEqual([api.keys[1].key, api.keys[1].scope, api.keys[1].profile_ids, api.keys[1].permission], [values.WA_LIVE_SEND_KEY, "profiles", ["p1"], "write"])
-    assert.ok(!Object.values(values).includes(full), "the account's key was saved")
+    assert.equal(values.WA_LIVE_ACCOUNT_KEY, full); assert.notEqual(values.WA_LIVE_SEND_KEY, full, "messages go with the limited key")
+    assert.ok(!JSON.stringify(await db.setting.findMany()).includes(full), "saved in the clear")
     for (const hidden of [full, values.WA_LIVE_SEND_KEY!, values.WA_LIVE_WEBHOOK_SECRET!]) assert.ok(!text.includes(hidden))
     assert.ok(!JSON.stringify(await db.managementEvent.findMany()).includes("_live_"))
     assert.equal(view.fields.WA_LIVE_NUMBER?.value, "+5511900000100 · Loja n1"); assert.equal(values.WA_LIVE_MODE, undefined, "connecting turns nothing on")
@@ -133,7 +134,11 @@ test("one key sets the WhatsApp agent up", { skip: !isolated }, async t => {
     const moved = "https://zap.exemplo-primos.com.br"
     await keep(moved); assert.equal(hook().url, moved + "/action-connect"); assert.equal((await settingValues()).WA_LIVE_WEBHOOK, "h1@zap.exemplo-primos.com.br")
     // A provider that hides webhooks from this key: what is registered goes on, and nothing breaks.
-    api.scoped = false; const calls = hook().url; await keep(moved); await keep(origin); assert.equal(hook().url, calls); api.scoped = true
+    api.scoped = false; await keep(origin); assert.equal(hook().url, origin + "/action-connect", "the account's key moves it"); await keep(moved)
+    const [account] = api.keys.splice(0, 1), calls = hook().url
+    await keep(moved); await keep(origin); assert.equal(hook().url, calls, "revoked, and the limited key may not")
+    api.scoped = true; await keep(origin); assert.equal(hook().url, origin + "/action-connect", "the limited key takes over when it may")
+    api.keys.unshift(account); await keep(moved)
     const kept = api.hooks.splice(1, 1); await keep(moved); assert.equal(api.hooks.length, 1, "deleted by a person"); api.hooks.push(...kept)
     const count = api.calls.length; await keepWebhook(null, signal, fake, now, origin); assert.equal(api.calls.length, count, "off asks nothing")
   })

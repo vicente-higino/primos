@@ -58,7 +58,7 @@ export function WhatsappConnection({ view, online, update }: { view: SettingsVie
         options={numbers.map(({ id, phone, name }) => [id, phone, name ? { detail: name } : undefined] as const)} change={value => { setAccount(value); setErrors({}) }} />}
       {naming && <Field label="Endereço para os avisos" disabled={locked} error={!!errors.domain} hint={errors.domain ?? "Um nome no seu domínio da Cloudflare, como whatsapp.seudominio.com.br."}
         input={{ inputMode: "url", maxLength: 200, autoCapitalize: "none", spellCheck: false }} value={domain} onChange={event => { setDomain(event.target.value); setErrors({}) }} />}
-      <span>O Primos cadastra o webhook e cria na sua conta uma chave só para este número. A chave que você digitar não fica salva.</span>
+      <span>O Primos cadastra o webhook e cria na sua conta uma chave só para este número. A chave da conta fica salva neste computador, só para cuidar do webhook.</span>
       <div className="flex flex-wrap gap-3 max-[760px]:[&_button]:flex-1">
         <Button type="submit" variant="contained" disabled={locked || !key.trim()}>{busy ? "Conectando…" : "Conectar"}</Button>
         {changing && <Button type="button" disabled={busy} onClick={() => { forget(); setResult(undefined) }}>Cancelar</Button>}

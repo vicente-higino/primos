@@ -113,7 +113,7 @@ export function registerSettings(app: Api, demo: boolean) {
     if (account.site_id && account.site_id !== "MLB") throw new InputError("Esta conta do Mercado Pago não é do Brasil.", 409)
     return c.json({ name: account.nickname ?? "" })
   })
-  // Prepares Action Connect with the account's key, which is never saved, logged or returned.
+  // Prepares Action Connect with the account's key, which is saved encrypted and never logged or returned.
   app.post("/api/settings/whatsapp-live/connect", async c => {
     const by = localOperator(c)
     if (demo) throw new InputError("Esta base é de demonstração e não atende clientes reais.", 409)
