@@ -70,6 +70,8 @@ export const words = {
   edit: "O que você quer mudar? É só escrever, como \"tira a cebola\" ou \"mais uma Coca\".",
   old: "Esse resumo ficou para trás. Este é o pedido como está agora.",
   repriced: "Alguma coisa mudou desde o resumo. Confira de novo antes de confirmar.",
+  ready: (number: string) => `Seu pedido #${number} está pronto para retirar!`,
+  departed: (number: string) => `Seu pedido #${number} saiu para entrega!`,
   ordered: (number: string, total: number, when: number, delivery: boolean, pay: string) =>
     `Pedido confirmado! O número é *#${number}*.\nTotal: ${reais(total)}\n${delivery ? "Previsão de entrega" : "Previsão para retirar"}: ${timeText(when)}\n${pay}\n\nPara mudar ou cancelar, fale com a equipe.`,
 }

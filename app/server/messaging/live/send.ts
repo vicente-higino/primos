@@ -4,6 +4,7 @@ import type { Deps } from "./agent.ts"
 import type { LiveConfig } from "./config.ts"
 import { expireApprovals, readStopped, settle, undelivered } from "./inbox.ts"
 import { checkAccount, lookupMessage, sendMessage } from "./provider.ts"
+import { stillTrue } from "./orderNotices.ts"
 import type { Choice } from "./words.ts"
 
 const minute = 60_000
@@ -39,6 +40,7 @@ function claim(config: LiveConfig, now: number) {
     // The customer asked for silence, or somebody of the team is talking. A second try is still a message.
     const quiet = chat.withdrawnAt && row.kind !== "staff" ? "O cliente pediu para parar" : (row.kind === "agent" && chat.state !== "agent") || (row.kind === "handoff" && chat.state === "human") ? "Atendimento passou para a equipe" : ""
     if (quiet) return end(tried ? "uncertain" : "canceled", tried ? quiet + ". Confira no celular se chegou." : quiet)
+    if (!tried && row.kind === "notice" && !await stillTrue(tx, row.key)) return end("canceled", "O pedido mudou antes do aviso")
     if (tried && (now > +row.firstTryAt! + sameKeyFor || row.attempts > waits.length || (now > +row.expiresAt && row.kind !== "order"))) return end("uncertain", "Sem confirmação. Confira no celular se chegou.")
     if (!tried && now > +row.expiresAt) return end("failed", "Venceu antes de ser enviada")
     if (config.phones && !config.phones.has(chat.phone)) return end("canceled", "Número fora dos atendidos")

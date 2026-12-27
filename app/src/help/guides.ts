@@ -108,6 +108,12 @@ const list = [
     "Quando estiver resolvido, toque em **Retomar atendente**.",
     "Devolva cada conversa com **Voltar ao atendente virtual**. As que você não devolver ficam com a equipe.",
   ] },
+  { id: "whatsapp-notices", title: "Avisar pelo WhatsApp que o pedido está pronto ou saiu", at: ["messaging", "orders", "delivery"], any: ["messaging.view"], words: "notificação aviso cliente retirada entrega saiu pronto", steps: [
+    "Vale só para pedidos feitos pelo atendente do **WhatsApp**. O aviso sai sozinho, uma vez.",
+    "Na retirada, ele sai quando o pedido fica pronto: pelas estações da **Cozinha** ou por **Pronto**.",
+    "Na entrega, ele sai quando você registra a saída do entregador em **Entregas**.",
+    "Tocou por engano? Desfaça a saída em 20 segundos, e o cliente não recebe nada.",
+  ], wrong: "Sem o toque da equipe, nenhum aviso sai. Se o envio falhar, a conversa aparece em **Precisam da equipe**." },
   { id: "whatsapp-erase", title: "Apagar uma conversa do WhatsApp", at: ["messaging"], any: ["customers.consent"], words: "lgpd excluir dados privacidade mensagens", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Registro de atendimento**.",
     "Toque em **Apagar conversa**. Os pedidos do cliente ficam.",
