@@ -4,6 +4,7 @@ import { check, family, lockCrm, record, type Operator, type Tx } from "./common
 import { consentsOf, readFull, fieldsOf } from "./profiles.ts"
 import { debtsOf, give, lotsOf, take } from "./wallet.ts"
 import { eraseOnline, onlineCopy } from "../store/personal.ts"
+import { eraseWhatsapp, phonesOf, whatsappCopy } from "../messaging/live/privacy.ts"
 
 /** Everything kept about one customer, for the person who asked for it. Notes staff wrote about them are part of it. */
 export async function customerCopy(tx: Tx, who: Operator, id: number) {
@@ -14,10 +15,10 @@ export async function customerCopy(tx: Tx, who: Operator, id: number) {
   const wallet = await tx.walletEntry.findMany({ where: own, orderBy: { id: "asc" }, select: { currency: true, kind: true, amount: true, createdAt: true, expiresOn: true } })
   const history = await tx.consent.findMany({ where: own, orderBy: { id: "asc" } }), tags = await tx.tag.findMany({ where: { id: { in: row.tags.map(t => t.tagId) } }, select: { name: true } })
   const notes = await tx.customerNote.findMany({ where: { ...own, removedAt: null }, orderBy: { id: "asc" }, select: { body: true, createdAt: true } }), credit = await tx.creditEntry.findMany({ where: own, orderBy: { id: "asc" }, select: { kind: true, amount: true, createdAt: true } })
-  const lojaOnline = await onlineCopy(tx, ids)
+  const lojaOnline = await onlineCopy(tx, ids), whatsapp = await whatsappCopy(tx, ids)
   await record(tx, who, "Dados do cliente exportados", "Cliente #" + id, "", { customerId: id })
   const { tagIds: _, ...fields } = fieldsOf(row)
-  return { geradoEm: new Date().toISOString(), lojaOnline, cadastro: fields, registradoEm: row.registeredAt, etiquetas: tags.map(t => t.name), observacoes: notes,
+  return { geradoEm: new Date().toISOString(), lojaOnline, whatsapp, cadastro: fields, registradoEm: row.registeredAt, etiquetas: tags.map(t => t.name), observacoes: notes,
     permissoes: history.map(c => ({ canal: channels[c.channel as Channel], permitiu: c.granted, origem: consentSources[c.source as keyof typeof consentSources] ?? c.source, em: c.createdAt })),
     pedidos: orders.map(o => ({ numero: o.number, em: o.createdAt, total: o.total, cancelado: !!o.canceledAt, observacao: o.notes, itens: o.lines, entrega: o.delivery, beneficios: o.benefits.map(b => b.name) })), saldos: wallet, fiado: credit }
 }
@@ -40,6 +41,7 @@ export async function anonymize(tx: Tx, who: Operator, body: { customerId: numbe
   const { problems } = await anonymizeCheck(tx, row.id)
   check(!problems.length, problems.join(" "))
   const ids = await family(tx, row.id), orders = (await tx.order.findMany({ where: { customerId: { in: ids } }, select: { id: true } })).map(o => o.id)
+  const phones = await phonesOf(tx, ids)
   const names = (await tx.customer.findMany({ where: { id: { in: ids } }, select: { name: true } })).map(c => c.name)
   for (const c of await consentsOf(tx, row.id)) if (c.granted) await tx.consent.create({ data: { customerId: row.id, channel: c.channel, granted: false, source: "anonymized", policy: "", actor: who.actor } })
   await tx.customer.updateMany({ where: { id: { in: ids } }, data: { name: "Cliente removido", searchName: "", shared: true, phone: "", addresses: [], preferredName: null, whatsapp: null, email: null, birthDay: null, birthMonth: null, birthYear: null, document: null, origin: null, preferences: [], referralCode: null, enrolledAt: null, status: "archived", anonymizedAt: new Date(), version: { increment: 1 } } })
@@ -47,6 +49,8 @@ export async function anonymize(tx: Tx, who: Operator, body: { customerId: numbe
     for (const lot of await lotsOf(tx, id, currency)) await take(tx, { customerId: id, currency, offerId: lot.offerId, offerVersion: lot.offerVersion, kind: "expire", amount: lot.left, lotId: lot.id, reason: "Cliente anonimizado", key: "removed:" + lot.id }, who)
     for (const debt of await debtsOf(tx, id, currency)) await give(tx, { customerId: id, currency, offerId: debt.offerId, offerVersion: debt.offerVersion, kind: "adjustment", amount: debt.open, reason: "Cliente anonimizado", key: "removed:" + debt.id }, who)
   }
+  // While the numbers are still known.
+  await eraseWhatsapp(tx, phones, orders)
   await tx.customerPhone.deleteMany({ where: { customerId: { in: ids } } })
   await tx.customerTag.deleteMany({ where: { customerId: { in: ids } } })
   await tx.segmentMember.deleteMany({ where: { customerId: { in: ids } } })

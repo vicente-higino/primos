@@ -1,0 +1,76 @@
+import type { Prisma } from "../../../generated/prisma/client.ts"
+import { settingField } from "../../../src/settings.ts"
+import { outboundOf, whatsappWarnings, type ChatRow, type ChatView, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
+import { db } from "../../db.ts"
+import { settingValues } from "../../settings.ts"
+import { localMonth } from "../ai/provider.ts"
+import type { LiveCart } from "./cart.ts"
+import { liveProblem } from "./config.ts"
+import { eligible, windowMs } from "./inbox.ts"
+
+const iso = (at: Date | null) => at?.toISOString() ?? null
+const attention = ["uncertain", "failed"]
+const open = { state: { in: attention }, due: null } satisfies Prisma.WaOutboundWhereInput
+/** Looked at once a day has passed, a failure is history. */
+const recent = () => new Date(Date.now() - 24 * 3_600_000)
+
+export async function health(demo: boolean): Promise<WhatsappHealth> {
+  const values = await settingValues(), state = await db.waState.findUniqueOrThrow({ where: { id: 1 } }), mode = (values.WA_LIVE_MODE || "off") as Mode
+  const limit = (name: "WA_LIVE_BUDGET_USD" | "WA_LIVE_DAILY_SENDS") => Number((values[name] ?? settingField(name).initial ?? "0").replace(",", ".")) || 0
+  return { mode: demo ? "off" : mode, demo, everyone: values.WA_LIVE_PHONES === "todos", problem: mode === "off" ? null : liveProblem(values),
+    stopped: state.stopped ? { by: state.stoppedBy, at: iso(state.stoppedAt)! } : null,
+    pulledAt: iso(state.pulledAt), pullProblem: state.pullProblem, sendProblem: state.sendProblem, aiProblem: state.aiProblem, account: state.account, quality: state.quality, pending: state.pending, stalled: state.stalled,
+    spentMicroUsd: (await db.waUsage.aggregate({ where: { month: localMonth(new Date()) }, _sum: { microUsd: true } }))._sum.microUsd ?? 0, budgetMicroUsd: Math.round(limit("WA_LIVE_BUDGET_USD") * 1_000_000),
+    sends: await db.waOutbound.count({ where: { firstTryAt: { gt: recent() } } }), sendLimit: limit("WA_LIVE_DAILY_SENDS") }
+}
+
+const shape = { id: true, phone: true, name: true, state: true, reason: true, assignee: true, version: true, withdrawnAt: true, inboundAt: true } satisfies Prisma.WaChatSelect
+type Row = Prisma.WaChatGetPayload<{ select: typeof shape }>
+async function rowsOf(chats: Row[]): Promise<ChatRow[]> {
+  const ids = chats.map(c => c.id)
+  const said = await db.waMessage.findMany({ where: { chatId: { in: ids } }, distinct: ["chatId"], orderBy: { id: "desc" }, select: { chatId: true, body: true, origin: true, createdAt: true } })
+  const sent = await db.waOutbound.findMany({ where: { chatId: { in: ids }, state: { not: "canceled" } }, distinct: ["chatId"], orderBy: { id: "desc" }, select: { chatId: true, body: true, createdAt: true } })
+  const problems = await db.waOutbound.groupBy({ by: ["chatId"], where: { chatId: { in: ids }, createdAt: { gt: recent() }, ...open }, _count: true })
+  const approvals = await db.waOutbound.groupBy({ by: ["chatId"], where: { chatId: { in: ids }, state: "approval" }, _count: true })
+  const count = (list: { chatId: number; _count: number }[], id: number) => list.find(p => p.chatId === id)?._count ?? 0
+  return chats.map(({ withdrawnAt, inboundAt: _, ...chat }) => {
+    const theirs = said.find(m => m.chatId === chat.id), ours = sent.find(m => m.chatId === chat.id), mine = !!ours && (!theirs || ours.createdAt > theirs.createdAt), last = mine ? ours : theirs
+    return { ...chat, withdrawn: !!withdrawnAt, last: last ? { text: last.body.slice(0, 140), mine: mine || theirs?.origin === "phone", at: last.createdAt.toISOString() } : null,
+      problems: count(problems, chat.id), approvals: count(approvals, chat.id) }
+  })
+}
+
+export async function inbox(demo: boolean, assign: boolean): Promise<WhatsappView> {
+  const chats = await db.waChat.findMany({ where: { messages: { some: {} } }, orderBy: [{ inboundAt: { sort: "desc", nulls: "last" } }], take: 150, select: shape })
+  const agents = assign ? (await db.staff.findMany({ where: eligible, select: { login: true }, orderBy: { login: "asc" } })).map(s => s.login) : []
+  return { health: await health(demo), chats: await rowsOf(chats), agents }
+}
+
+const page = 60
+export async function conversation(id: number, before?: Date): Promise<ChatView | null> {
+  const chat = await db.waChat.findUnique({ where: { id }, select: { ...shape, cart: true } })
+  if (!chat) return null
+  const { cart, ...row } = chat, until = +(chat.inboundAt ?? 0) + windowMs, where = { chatId: id, ...(before ? { createdAt: { lt: before } } : {}) }
+  const said = await db.waMessage.findMany({ where, orderBy: { createdAt: "desc" }, take: page + 1 })
+  const sent = await db.waOutbound.findMany({ where, orderBy: { createdAt: "desc" }, take: page + 1 })
+  const entries: Entry[] = [
+    ...said.map(m => ({ id: "m" + m.id, at: m.createdAt.toISOString(), body: m.body, from: m.origin === "phone" ? "phone" as const : "customer" as const, ...(m.latitude !== null && m.longitude !== null ? { location: { lat: m.latitude, lng: m.longitude } } : {}) })),
+    ...sent.map(m => ({ id: "s" + m.id, at: m.createdAt.toISOString(), body: m.body, from: m.kind === "staff" ? "staff" as const : "agent" as const, outboundId: m.id, state: outboundOf(m.state), problem: m.problem, actor: m.actor, canResolve: attention.includes(m.state) && m.due === null })),
+  ].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+  const quote = await db.waQuote.findFirst({ where: { chatId: id, state: "open", expiresAt: { gt: new Date() } } })
+  const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
+  const [summary] = await rowsOf([row])
+  return { ...summary, openUntil: until > Date.now() ? new Date(until).toISOString() : null,
+    cart: ((cart as LiveCart | null)?.lines ?? []).map(l => [l.quantity + "× " + l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? "sem " + k.slice(1).toLowerCase() : k.startsWith("+") ? "+ " + k.slice(1) : k.startsWith("#") ? "" : v), l.notes].filter(Boolean).join(" · ")),
+    quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString() }, order, entries: entries.slice(-page), more: entries.length > page,
+    audit: (await db.waAudit.findMany({ where: { chatId: id }, orderBy: { id: "desc" }, take: 30 })).map(a => ({ id: a.id, actor: a.actor, action: a.action, at: a.createdAt.toISOString() })) }
+}
+
+/** Read with every refresh of the queue, so it is a few counts and nothing about anybody. */
+export async function whatsappSummary(): Promise<WhatsappSummary> {
+  const mode = (await settingValues()).WA_LIVE_MODE ?? "off", chats = await db.waChat.count()
+  if (mode === "off") return { on: chats > 0, waiting: 0, approvals: 0, problems: 0, alert: "" }
+  const h = await health(false)
+  return { on: true, waiting: await db.waChat.count({ where: { state: "waiting", assignee: null, inboundAt: { gt: recent() } } }), approvals: await db.waOutbound.count({ where: { state: "approval", expiresAt: { gt: new Date() } } }),
+    problems: await db.waOutbound.count({ where: { createdAt: { gt: recent() }, ...open } }), alert: h.stopped ? "Atendente parado por " + h.stopped.by : whatsappWarnings(h, Date.now())[0] ?? "" }
+}

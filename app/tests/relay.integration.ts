@@ -6,7 +6,7 @@ import { serve } from "@hono/node-server"
 import { db } from "../server/db.ts"
 import { simulate } from "../server/messaging/simulator.ts"
 import { orderSession, PilotBlocked, preparePilotChat } from "../server/messaging/ai/pilot.ts"
-import { checkConnection, checkPilot, configuration } from "../server/http/actionConnect.ts"
+import { checkConnection, checkPilot, configuration, verifiedEvent } from "../server/http/actionConnect.ts"
 import { createRelay, expirePackets, retryStalled } from "../server/http/relay.ts"
 import { relayClient, startReceiver, testSession } from "../server/messaging/receiver.ts"
 import { isolated, setup } from "./operations.ts"
@@ -37,7 +37,7 @@ test("signed inbox, encrypted queue, commit before ack and retry recovery", { sk
   t.after(() => db.$disconnect())
   await setup()
   await assert.rejects(startReceiver(), /Base protegida/)
-  const app = createRelay(config)
+  const app = createRelay(config, verifiedEvent)
   const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 })
   t.after(() => { server.close() })
   await once(server, "listening")
@@ -68,6 +68,12 @@ test("signed inbox, encrypted queue, commit before ack and retry recovery", { sk
   assert.equal(await webhook({ ...incoming, data: { ...data, from: "+5511900000123" } }), 204)
   assert.equal(await webhook({ ...incoming, data: { ...data, message: null } }), 400)
   assert.equal(await webhook("x".repeat(66000)), 400)
+  // The provider names the account differently here. A 400 hid the disconnection and would end the webhook in three days.
+  assert.equal(await webhook({ ...incoming, id: "lost", event: "account.disconnected", data: { account: { id: "other", status: "disconnected" } } }), 403)
+  assert.equal(await webhook({ ...incoming, id: "lost", event: "account.disconnected", data: { account: { id: "trial", status: "disconnected" }, reason: "api_request" } }), 204)
+  assert.ok(await client.receive())
+  assert.equal(await db.messagingReceipt.count({ where: { kind: "account.disconnected" } }), 1)
+  await db.messagingReceipt.deleteMany()
   assert.equal(await client.receive(), false)
   assert.deepEqual(await Promise.all([webhook(incoming), webhook(incoming)]), [204, 204])
   const row = await db.relayPacket.findFirstOrThrow()

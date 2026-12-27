@@ -17,6 +17,7 @@ import { adoptSettings, keepSettings } from "./settings.ts"
 import { screenStations } from "../src/stations.ts"
 import { activeStations } from "./stations.ts"
 import { keepWithdrawals, withdrawals } from "./crm/privacy.ts"
+import { keepRefusals, refusals as whatsappRefusals } from "./messaging/live/privacy.ts"
 import { doors, keepClosed } from "./store/personal.ts"
 
 let working = false
@@ -108,6 +109,14 @@ DO $$ BEGIN
       AND to_jsonb(o)->>'awaitingPix' IS DISTINCT FROM 'true'; END IF;
   -- A refund on its way in the copy may have arrived since. Someone looks before it is sent.
   IF to_regclass('public."PixRefund"') IS NOT NULL THEN UPDATE public."PixRefund" SET state = 'review', "checkAt" = NULL WHERE state = 'pending'; END IF;
+  -- Nobody is answered from an old copy. What it was about to send is dropped, its summaries end, and every chat waits for the team.
+  IF to_regclass('public."WaChat"') IS NOT NULL THEN
+    UPDATE public."WaOutbound" SET state = 'canceled', problem = 'Dados restaurados', due = NULL WHERE state IN ('queued', 'approval', 'sending', 'uncertain');
+    UPDATE public."WaOutbound" SET due = NULL WHERE due IS NOT NULL;
+    UPDATE public."WaQuote" SET state = 'void' WHERE state = 'open';
+    UPDATE public."WaMessage" SET "handledAt" = now() WHERE "handledAt" IS NULL;
+    UPDATE public."WaChat" SET state = 'waiting', reason = 'Dados restaurados', assignee = NULL, "leaseId" = NULL, "leaseUntil" = NULL, version = version + 1;
+    UPDATE public."WaState" SET stopped = true, "stoppedBy" = 'restauração', "stoppedAt" = now(), "pullProblem" = '', "sendProblem" = '', "aiProblem" = ''; END IF;
   IF to_regclass('public."PrintJob"') IS NOT NULL THEN
     UPDATE public."PrintJob" SET status = 'uncertain', note = 'Dados restaurados. Confira o papel.'
       WHERE status IN ('pending', 'retry', 'sending'); END IF;
@@ -157,7 +166,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
   try {
     await othersFinished()
     const safety = await createBackup(labels.safety)
-    const [devices, agents, settings, refusals] = [await db.device.findMany(), await db.printAgent.findMany(), await db.setting.findMany(), await withdrawals()], closed = await doors()
+    const [devices, agents, settings, refusals] = [await db.device.findMany(), await db.printAgent.findMany(), await db.setting.findMany(), await withdrawals()], closed = await doors(), silent = await whatsappRefusals()
     try { await replaceData(file, true) } catch (error) {
       console.error("Restore not applied:", error instanceof Error ? error.message : error)
       throw error instanceof BackupError ? error : new BackupError("Não foi possível restaurar. Nada foi alterado.")
@@ -177,6 +186,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
         await keepSettings(tx, settings)
         await keepWithdrawals(tx, refusals, by)
         await keepClosed(tx, closed)
+        await keepRefusals(tx, silent)
         await tx.managementEvent.create({ data: { ...by, action: "Dados restaurados", target: name, detail: "Cópia anterior: " + safety.name } })
       })
       await ensureMenu()
