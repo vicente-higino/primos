@@ -2,6 +2,8 @@
 
 Use fictional content only. The default simulation connects to no external account.
 
+See the [personal pilot results and production limits](whatsapp-pilot.md) and [Claude Code handoff](whatsapp-production-prompt.md).
+
 ## Simulated WhatsApp inbox
 
 For the optional Action Connect trial (receive-only by default, with a separately armed [single test reply](../app/server/messaging/README.md#optional-one-reply-check-from-a-personal-phone)) see the [isolated relay runbook](../app/server/messaging/README.md). The normal demo needs no provider or network access to WhatsApp. The separately armed [one-order AI pilot](../app/server/messaging/README.md#one-autonomous-order-on-the-personal-phone) can use paid APIs for the verified personal phone only.
