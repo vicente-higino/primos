@@ -46,7 +46,7 @@ export type WhatsappHealth = {
 export type WebhookStatus = { phase: "off" | "working" | "ready" | "failed"; problem: string; heardAt: string | null }
 export type WhatsappNumber = { id: string; phone: string; name: string }
 /** ask: what only the owner can tell. Nothing was changed yet. */
-export type ConnectAnswer = { ask: "number"; numbers: WhatsappNumber[] } | { ask: "domain" } | { ask: null; view: SettingsView }
+export type ConnectAnswer = { ask: "number"; numbers: WhatsappNumber[] } | { ask: "domain"; hosts: string[] } | { ask: null; view: SettingsView }
 export const accountKey = /^(ak|rk)_live_\S{1,400}$/
 
 export type WhatsappView = { health: WhatsappHealth; chats: ChatRow[]; agents: string[] }
