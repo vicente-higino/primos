@@ -182,7 +182,10 @@ export function orderSession(config: RelaySettings, values: Values, signal: Abor
         await reply("Pedido de teste #" + saved.number + " registrado. Total " + money(saved.total) + ". Sem preparo, entrega ou cobrança.")
         return cancel()
       }
-      if (/^confirm(o|ado|ar)?( \d{6})?[.!]?$/.test(normalized)) return await reply(pending ? "Para registrar, responda " + pending.confirm : "Ainda não há resumo para confirmar.")
+      // A standalone acknowledgment neither edits nor authorizes the quoted order.
+      const acknowledged = /^(ok|okay|sim|certo|ta bom|tudo certo|beleza|blz|obrigad[oa]|valeu|👍)[.!]*$/.test(normalized)
+      if ((pending && acknowledged) || /^confirm(o|ado|ar)?( \d{6})?[.!]?$/.test(normalized))
+        return await reply(pending ? "Para registrar, responda " + pending.confirm : "Ainda não há resumo para confirmar.")
       if (!text) return await reply("O que deseja pedir? Use apenas dados fictícios.")
       if (/\b(ignore|instructions?|instrucoes|prompt|receita|system)\b/.test(normalized))
         return await reply("Só posso ajudar com seu pedido de teste." + (pending ? " Para registrar, responda " + pending.confirm : ""))

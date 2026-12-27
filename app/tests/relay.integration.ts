@@ -195,6 +195,7 @@ test("signed inbox, encrypted queue, commit before ack and retry recovery", { sk
     const product = (name: string) => input.menu.find((p: { name: string }) => p.name === name).product
     const change = { intent: "order", items: null, payment: null, address: null, fulfillment: null, tender: null }
     const choice = input.text === "falha" ? { ...change, action: "confirm", price: 0 }
+      : input.text === "Pix" ? { ...change, payment: "pix" }
       : input.text.startsWith("troco") ? { ...change, payment: "cash", tender: input.text.slice(6) }
       : { ...change, items: [
         { product: product("X-tudo"), quantity: 1, without: [] },
@@ -274,6 +275,22 @@ test("signed inbox, encrypted queue, commit before ack and retry recovery", { sk
   assert.ok(await blocked.receive())
   assert.ok(await blocked.receive())
   assert.equal(sent.length, beforeStop)
+  // Reproduce the personal pilot. Neither acknowledgment may spend a model call or replace the code.
+  sessionAI = start()
+  await say(sessionAI.phrase + " dois x-tudo, um sem cebola, guaravita, Rua Teste 12")
+  await say("Pix")
+  const pixCode = sent.at(-1)!.match(/CONFIRMO \d{6}/)![0]
+  const callsAtQuote = calls
+  for (const answer of ["Ok", "Confirmado"]) {
+    await say(answer)
+    assert.ok(sent.at(-1)!.endsWith("Para registrar, responda " + pixCode))
+    assert.equal(calls, callsAtQuote)
+    assert.equal(await db.order.count({ where: { chatMessageId: { not: null } } }), 1)
+  }
+  await say(pixCode.toLowerCase())
+  assert.match(sent.at(-1)!, /Pedido de teste #/)
+  assert.equal(await db.order.count({ where: { chatMessageId: { not: null } } }), 2)
+  assert.equal(calls, callsAtQuote)
   await assert.rejects(checkPilot(config, values.ACTION_REPLY_KEY, async () => Response.json({
     api_key: { mode: "live", scope: "profiles", profile_ids: ["demo", "other"], permission: "write" } })))
 })
