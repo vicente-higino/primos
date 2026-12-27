@@ -198,6 +198,13 @@ const list = [
     "Para mais de uma forma, toque em **Dividir pagamento** e registre uma parte de cada vez.",
     "Toque em registrar.",
   ], wrong: "Se aparecer que o pagamento não foi confirmado, não cobre de novo. Toque em **Verificar agora**." },
+  { id: "machine-charge", title: "Cobrar na maquininha pelo Caixa", at: ["cash", "delivery"], any: ["cash.operate", "cash.allShifts"], words: "cartão crédito débito point mercado pago automático", steps: [
+    "Toque no pedido e escolha a forma, como Crédito ou Débito.",
+    "Confira a maquininha no botão vermelho e toque nele. O valor aparece nela.",
+    "O cliente paga. O Caixa registra sozinho quando o pagamento é aprovado.",
+    "Se recusar, cobre de novo ou escolha outra forma. Para desistir, toque em **Cancelar cobrança**.",
+    "Se aparecer para olhar a maquininha, veja o resultado nela e toque em **Aprovado na maquininha** ou **Não foi aprovado**.",
+  ], wrong: "Sem internet, cobre digitando em uma maquininha que não esteja ligada ao Caixa e toque em **Já cobrei: só registrar**. Nunca cobre de novo sem olhar a maquininha." },
   { id: "settle", title: "Acertar com o entregador", at: ["cash", "delivery/Para acerto", "delivery/Entregadores"], any: ["cash.operate", "cash.allShifts"], words: "motoboy entregador prestação contas dinheiro troco", steps: [
     "No Caixa, toque no entregador em **Acertos pendentes**. Em Entregas, use **Para acerto**.",
     "Confira as entregas da lista.",

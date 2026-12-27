@@ -357,6 +357,13 @@ export const officeGuides = [
     "Em **Maquininhas**, cadastre cada aparelho.",
     "Em **Taxas**, informe quanto a operadora cobra e em quantos dias paga.",
   ], wrong: "Para tirar uma forma do caixa, use **Desativar**. Os recebimentos antigos continuam nos relatórios." },
+  { id: "machine-connect", title: "Ligar a maquininha ao Caixa", at: ["manager/Formas de pagamento"], words: "cobrança automática point mercado pago integrar cartão", steps: [
+    "Salve o access token do Mercado Pago em **Integrações**, se ainda não estiver salvo.",
+    "Em **Formas de pagamento**, abra **Maquininhas**. Cadastre a maquininha e marque as formas que ela aceita.",
+    "Toque em **Cobrança automática** e escolha a máquina pelo número de série da etiqueta.",
+    "Toque em **Ligar cobrança automática** e confirme.",
+    "Desligue e ligue a maquininha. Faça uma cobrança pequena para testar.",
+  ], wrong: "Não ligue a maquininha que o entregador leva. Para voltar a digitar valores, use **Desligar cobrança automática** e reinicie a maquininha." },
   { id: "role", title: "Definir o que cada função pode fazer", at: ["manager/Funções"], words: "permissão cargo acesso", steps: [
     "Em **Funções**, toque em **Nova função**. Para partir de uma pronta, use **Duplicar**.",
     "Dê um nome e marque só o necessário. **Buscar permissão** acha pelo nome ou pelo que ela faz.",

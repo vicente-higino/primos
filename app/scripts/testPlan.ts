@@ -55,7 +55,7 @@ export const subjects = {
   // The short check of orders, payments and login that every shared file gets.
   core: "http hono access payments corrections inventory store-orders live:access live:order-entry live:payments",
   orders: "additions packaging live:packaging approval catalog corrections crm-loyalty crm-orders customers details drafts extras financial-purchases frequent guide halves history ifood links messaging notices order-notes pins prepaid print-events profit remember returns shift shortcuts store-cards store-charges store-pix live:combinations live:drafts live:entregas live:handoff live:history live:payment-taps script:corrections script:details script:editing",
-  money: "approval crm-orders delivery-payments financial-access financial-ledger manager payment-* prepaid profit receipts shift shift-follow store-cards store-charges store-pix live:benefits live:delivery-payments live:finance live:payment-methods live:payment-taps",
+  money: "approval crm-orders delivery-payments financial-access financial-ledger manager payment-* prepaid profit receipts shift shift-follow store-cards store-charges store-pix live:benefits live:delivery-payments live:finance live:payment-methods live:payment-taps machine-charges live:machine-charges",
   login: "approval courier-actions crm-access financial-access manager-tunnel password print-agent roles setup store-security tunnel live:password live:roles live:setup",
   kitchen: "fixtures order-notes packing paper-kitchen live:paper-kitchen pizza-drinks print-events screen-stations stations times live:handoff live:interface live:packing live:screen-stations live:stations live:times script:ingredients script:quantities",
   delivery: "fixtures areas courier-actions couriers delivery-payments ifood notices pins prepaid remember tunnel live:courier-offline live:couriers live:delivery-payments live:entregas script:areas",
@@ -117,7 +117,7 @@ const shared: typeof areas = [
   { files: /^app\/tests\/payment-tools\.ts$/, suites: /^payment-/ },
   { files: /^app\/tests\/financial-tools\.ts$/, suites: /^financial-(?!performance)/ },
   { files: /^app\/tests\/crm-tools\.ts$/, suites: /^crm-(?!performance)/ },
-  { files: /^app\/tests\/(store-tools|fake-mercado-pago)\.ts$/, suites: /^store-(?!performance)/ },
+  { files: /^app\/tests\/(store-tools|fake-mercado-pago)\.ts$/, suites: /^(store-(?!performance).*|machine-charges|live:machine-charges)$/ },
   { files: /^app\/(scripts\/(test|testPlan|store-demo|whatsapp-demo|whatsapp-eval|whatsapp-model|build-addresses|build-tiles|extract-map|maps|phone|local-db)\.\w+|tests\/(whatsapp-cases\.ts|whatsapp-eval\.integration\.ts)|src\/assets\/.*)$/, suites: /^unit$/ },
   { files: /^app\/scripts\/db-(backup|restore)\.ts$/, suites: /^(data|partial|package-recovery)$/ },
   { files: /^app\/shared\//, suites: need(["core"], "fixtures") },
@@ -147,8 +147,8 @@ const shared: typeof areas = [
   { files: /^app\/src\/(CashInput|ReasonField)\.tsx$/, suites: need(["core", "delivery"], "fixtures live:benefits live:handoff live:interface live:payment-methods live:payment-taps live:printers live:roles script:corrections script:details script:editing") },
   { files: /^app\/src\/(QuickFill\.tsx|phrases\.ts)$/, suites: need(["core", "stock"], "fixtures live:drafts live:financeiro live:payment-methods live:crm-forms live:production live:screen-production script:customers script:corrections") },
   // Money.
-  { files: /^app\/(server\/(cash|balance|finance|profit|peaks)\.ts|server\/payments\/|server\/http\/(payments|settlement)\.ts|src\/(cash|credit|finance|payments|pendingCash|receivables|usePayments|analysis)\.ts)/, suites: need(["core", "money", "finance"], "additions courier-actions couriers crm-loyalty crm-people details financial-simulation ifood notices print-events times live:entregas script:editing") },
-  { files: /^app\/src\/(CashBoard|CashInput|CounterPayment|CourtesyDialog|CreditPanel|FinancePanel|PaymentFields|PaymentIcon|PaymentsPanel|PeakPanel|PendingPayment|ProductPanel|ReceivablesPanel|ShiftStatement)\.tsx$/, suites: need(["core"], "fixtures payment-credit payment-split receipts shift live:benefits live:delivery-payments live:finance live:financeiro live:payment-methods live:payment-taps live:settings script:editing") },
+  { files: /^app\/(server\/(cash|balance|finance|profit|peaks)\.ts|server\/payments\/|server\/http\/(payments|settlement)\.ts|src\/(cash|credit|finance|machineCharge|payments|pendingCash|receivables|usePayments|analysis)\.ts)/, suites: need(["core", "money", "finance"], "additions courier-actions couriers crm-loyalty crm-people details financial-simulation ifood notices print-events times live:entregas script:editing") },
+  { files: /^app\/src\/(CashBoard|CashInput|CounterPayment|CourtesyDialog|CreditPanel|FinancePanel|PaymentFields|PaymentIcon|PaymentsPanel|PeakPanel|PendingPayment|ProductPanel|ReceivablesPanel|ShiftStatement|MachineCharging|MachineConnect)\.tsx$/, suites: need(["core"], "fixtures payment-credit payment-split receipts shift live:benefits live:delivery-payments live:finance live:financeiro live:payment-methods live:payment-taps live:settings script:editing") },
   { files: /^app\/(server\/financial\/|server\/http\/financial\.ts$|src\/financial\/)/, suites: need(["core", "finance"], "live:crm-forms live:interface") },
   { files: /^app\/(server\/financial\/|src\/financial\/\w+\.ts$)/, suites: /^financial-/ },
   // Deliveries and customers.

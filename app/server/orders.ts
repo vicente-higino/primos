@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto"
 import { balance } from "./balance.ts"
 import { cents, refundParts } from "../src/cash.ts"
 import { activeCourtesies, activeReceipts, courtesyTotal, fullyPaid, receiptSummary, settled } from "./receipts.ts"
+import { refuseWhileCharging } from "./payments/charging.ts"
 import { chooseMethod, recordPayment, refundEffects, reversePayment } from "./payments/record.ts"
 import { paymentConfig, PaymentError } from "./payments/config.ts"
 import { fits, plannable, type Sale } from "../src/payments.ts"
@@ -648,6 +649,7 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
     if (action !== "refund") await lockStock(tx)
     if (typeof shiftId === "number") await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${shiftId} FOR UPDATE`
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
+    await refuseWhileCharging(tx, orderId)
     const saved = await tx.order.findUnique({ where: { id: orderId }, include })
     const row = saved && { ...saved, delivery: await tx.delivery.findUnique({ where: { orderId } }) }
     const receipts = await tx.payment.findMany({ ...activeReceipts, where: { orderId, reversedAt: null } })

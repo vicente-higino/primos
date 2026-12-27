@@ -4,6 +4,7 @@ import { cents } from "../../src/cash.ts"
 import { financialDate } from "../../src/finance.ts"
 import { categories, external, percentUnits, placeList, places, ruleInForce, usesTerminal,
   type FeeRow, type PaymentCommand, type PaymentConfig, type PaymentSettings, type State } from "../../src/payments.ts"
+import { openStates } from "../../src/machineCharge.ts"
 import { normalize } from "../../src/search.ts"
 import { db } from "../db.ts"
 
@@ -43,7 +44,7 @@ export async function paymentConfig(tx: Tx | typeof db = db): Promise<PaymentCon
     return { ...Object.fromEntries(placeList.map(p => [p, m[p]])) as Record<typeof placeList[number], boolean>,
       id: m.id, name: m.name, receiptName: m.receiptName, icon: m.icon, category: m.category,
       active: m.active && !m.archivedAt, version: m.version, confirm: m.confirm, roleIds: m.roleIds,
-      pickTerminal: m.terminalRequired || (usable.length > 1 && outcomes.size > 1), terminals: usable.map(({ id, name }) => ({ id, name })) }
+      pickTerminal: m.terminalRequired || (usable.length > 1 && outcomes.size > 1), terminals: usable.map(({ id, name, machineId }) => ({ id, name, ...(machineId ? { charges: true } : {}) })) }
   }) }
 }
 
@@ -88,6 +89,10 @@ export async function changePayments(command: PaymentCommand, audit: { actor: st
     const account = (id: string | null) => {
       if (id && accounts.find(a => a.id === id && !a.archivedAt) === undefined) throw new PaymentError("Escolha uma conta em uso.")
       return id
+    }
+    // What the customer is paying there will be recorded with these settings.
+    const idle = async (terminalId: string) => {
+      if (await tx.machineCharge.count({ where: { terminalId, state: { in: [...openStates] } } })) throw new PaymentError("Há uma cobrança aberta nesta maquininha. Aguarde o fim.")
     }
     // Staff must always have some way to receive an order now.
     const keepOne = (closing: string[]) => {
@@ -188,6 +193,7 @@ export async function changePayments(command: PaymentCommand, audit: { actor: st
           const method = current(methods, id)
           if (!usesTerminal(method.category)) throw new PaymentError(method.name + " não usa maquininha.")
         }
+        if (row) await idle(row.id)
         const id = row?.id ?? newId("pt")
         if (row) await tx.paymentTerminal.update({ where: { id }, data: { ...fields, version: { increment: 1 } } })
         else await tx.paymentTerminal.create({ data: { ...fields, id, position: next(terminals) } })
@@ -201,6 +207,8 @@ export async function changePayments(command: PaymentCommand, audit: { actor: st
       }
       case "terminalState": {
         const row = current(terminals, command.id, command.version)
+        await idle(row.id)
+        if (command.state === "archived" && row.machineId) throw new PaymentError("Desligue a cobrança automática antes de arquivar.")
         await tx.paymentTerminal.update({ where: { id: row.id }, data: stateData(command.state) })
         await record("Maquininha " + stateLabels[command.state], row.name)
         break

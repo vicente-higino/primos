@@ -12,6 +12,8 @@ import { useState, type FormEvent } from "react"
 import { useHistoryState } from "./navigation"
 import { ApiError } from "./api"
 import CounterPayment, { type Submit } from "./CounterPayment"
+import { chargeSummary, MachineCharging, MachineList, useMachineCharges, type Charge } from "./MachineCharging"
+import type { MachineCharge } from "./machineCharge"
 import CourtesyDialog from "./CourtesyDialog"
 import { RepaymentButton, RepaymentDialog } from "./CreditPanel"
 import { TerminalChoice, withTerminal } from "./PaymentFields"
@@ -46,11 +48,11 @@ function plannedTotals(batch: RestaurantOrder[], methodName: (id: string) => str
   return [...sums].map(([method, total]) => ({ method, total, name: methodName(method) }))
 }
 
-function Payment({ order, shiftId, submit, couriers, finishing, unpaid }: { couriers: Courier[]; order: RestaurantOrder; shiftId: number; submit: Submit; finishing?: boolean; unpaid: RestaurantOrder[] }) {
+function Payment({ order, shiftId, submit, charge, retry, couriers, finishing, unpaid }: { charge: Charge; retry?: MachineCharge; couriers: Courier[]; order: RestaurantOrder; shiftId: number; submit: Submit; finishing?: boolean; unpaid: RestaurantOrder[] }) {
   const job = order.delivery
   if (job && job.collection !== "prepaid" && job.state === "delivered" && job.courierId)
     return <CourierPayment order={order} job={job} courierId={job.courierId} shiftId={shiftId} submit={submit} couriers={couriers} unpaid={unpaid} />
-  return <CounterPayment order={order} shiftId={shiftId} submit={submit} finishing={finishing} />
+  return <CounterPayment order={order} shiftId={shiftId} submit={submit} charge={charge} retry={retry} finishing={finishing} />
 }
 
 function CourierPayment({ order, job, courierId, shiftId, submit, couriers, unpaid, choose }: {
@@ -311,12 +313,14 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
   close: () => void; done: (message: string) => void
 }) {
   const { online } = useLive()
-  const { busy, error, send } = useCashSubmit(staff.login, online)
+  const { busy: sending, error, setError, send } = useCashSubmit(staff.login, online)
   const pending = usePendingCash(staff.login)
   const active = drawer && !drawer.closedAt ? drawer : null
   const unpaid = orders.filter(o => !o.paid && canCollect(o.delivery))
   const current = unpaid.find(o => o.id === order.id)
   const [partNotice, setPartNotice] = useState("")
+  const machines = useMachineCharges({ online, orderId: order.id, failed: setError, paid: c => c.part && current ? setPartNotice("Parte registrada · " + chargeSummary(c)) : done("Pagamento registrado · " + chargeSummary(c)) })
+  const busy = sending || machines.busy
   const submit: Submit = async (command, summary) => {
     const result = await send(command, summary)
     // A part leaves a balance, so the order stays open for the next one.
@@ -334,14 +338,15 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
       {pending && pending.state !== "sending" ? <PendingPayment login={staff.login} /> : busy && !current ? <Loading>Registrando o pagamento…</Loading>
         : !active ? <p role="alert">Caixa fechado. Abra o caixa antes de receber.</p>
         : !canReceive(staff, active.openedBy, "Delivery") ? <p role="alert">Sua função não permite receber pagamentos.</p>
-        : !current ? <Overtaken order={order} />
+        : !current ? machines.following ? <Loading>Registrando o pagamento…</Loading> : <Overtaken order={order} />
+        : machines.current ? <MachineCharging charge={machines.current} busy={busy || !online} decide={machines.decide} />
         : <>
           <Items order={current} />
           {current.pix && <PixCheck order={current} changed={done} />}
           {partNotice && <p role="status" className="text-ok">{partNotice}</p>}
           <fieldset className={stack} disabled={!online || busy}>
             <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision + ":" + amountDue(current)}
-              order={current} shiftId={active.id} submit={submit} />
+              order={current} shiftId={active.id} submit={submit} charge={machines.charge} retry={machines.retry} />
           </fieldset>
           <ThermalPrint order={current} />
           <small className="text-muted">Caixa aberto · {active.openedBy}</small>
@@ -375,7 +380,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
   const [settling, setSettling] = useState<number>()
   /** The shift just closed, whose difference and remaining cash are asked about. */
   const [following, setFollowing] = useState<number>()
-  const { busy, error, setError, send } = useCashSubmit(staff.login, online)
+  const { busy: sending, error, setError, send } = useCashSubmit(staff.login, online)
   const waiting = unresolved(usePendingCash(staff.login))
   const [notice, setNotice] = useState("")
   // The last part recorded for the order still open.
@@ -388,10 +393,15 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
   const settled = [...orders, ...finished].find(order => order.id === paidId && order.paid)
   const unpaid = orders.filter(order => !order.paid && canCollect(order.delivery))
   const current = unpaid.find(order => order.id === selected)
+  const machines = useMachineCharges({ online, orderId: current?.id, failed: setError, paid: c => {
+    if (c.part) return void setPart("Parte registrada · " + chargeSummary(c))
+    void received(c.orderId, chargeSummary(c))
+  } })
+  const busy = sending || machines.busy
   // An order that was open for payment here and no longer is, unless this screen is the one recording it.
   const [collecting, setCollecting] = useState("")
   if (current && collecting !== current.id) setCollecting(current.id)
-  const overtaken = !current && !busy && !waiting && !!selected && collecting === selected
+  const overtaken = !current && !busy && !waiting && !machines.following && !!selected && collecting === selected
   const pending = pendingSettlements(unpaid, couriers)
   const wanted = (text: string) => normalize(text).includes(normalize(search))
   const found = (order: RestaurantOrder) => wanted("#" + order.number + " " + order.customer)
@@ -412,6 +422,16 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
   const choose = (id: string) => { clear(); setSettling(undefined); setOtherId(""); setSelected(id) }
   const canFollow = !!drawer?.closedAt && canOperateShift(staff, drawer.openedBy)
   const canMove = active && canOperate && access["cash.correct"]
+  async function received(orderId: string, summary: string) {
+    const order = orders.find(o => o.id === orderId)
+    setNotice("Pagamento registrado · " + summary)
+    setPaidId(orderId)
+    setSearch("")
+    // Another order may be open by now, when the money came from a machine.
+    setSelected(open => open === orderId ? "" : open)
+    // Back to Pedidos. If completing fails, App shows the error and the row keeps Finalizar pedido.
+    if (paid && order && orderId === afterPay?.id) await paid(orderId, afterPay.finish && finishable(order, paper), summary)
+  }
   const submit: Submit = async (command, summary) => {
     setNotice("")
     setPart("")
@@ -433,12 +453,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
       setRepaying(false)
       setNotice("Fiado recebido · " + summary)
     } else if (command.action === "pay") {
-      setNotice("Pagamento registrado · " + summary)
-      setPaidId(command.orderId)
-      setSearch("")
-      setSelected("")
-      // Back to Pedidos. If completing fails, App shows the error and the row keeps Finalizar pedido.
-      if (paid && current && command.orderId === afterPay?.id) await paid(current.id, afterPay.finish && finishable(current, paper), summary)
+      await received(command.orderId, summary)
     } else if (command.action === "reverse") setNotice("Estorno registrado · " + summary)
     else if (command.action === "replace") setNotice("Pagamento corrigido · " + summary)
     else if (command.action === "move") setNotice(summary.replace(" · ", " registrad" + (command.kind === "withdrawal" ? "a" : "o") + " · "))
@@ -468,6 +483,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
       {active && canOperate && <Button color="error" className="ml-4" disabled={locked} onClick={() => { clear(); setSelected(""); setClosing(active.id) }}>Fechar caixa</Button>}
     </PageHeading>
     <PendingPayment login={staff.login} />
+    {active && canOperate && <MachineList charges={machines} disabled={!online} choose={choose} />}
     {notice && <div key={notice} ref={showNotice} className="clear-both mb-4 flex scroll-mt-3 flex-wrap items-center justify-between gap-3 border-0 border-s-4 border-solid border-ok bg-green-50 p-3.5 [overflow-wrap:anywhere]">
       <strong role="status">{notice}</strong>
       {settled && <ThermalPrint order={settled} />}
@@ -534,11 +550,12 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
                       <Items order={current} />
                       {part && <p role="status" className="text-ok">{part}</p>}
                       {current.pix && <PixCheck order={current} changed={message => { setSelected(""); setNotice(message) }} />}
-                      <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision + ":" + amountDue(current)} order={current} shiftId={active.id} submit={submit}
-                        finishing={!!afterPay?.finish && current.id === afterPay.id && finishable(current, paper)} />
+                      {machines.current ? <MachineCharging charge={machines.current} busy={busy} decide={machines.decide} />
+                        : <Payment unpaid={unpaid} couriers={couriers} key={active.id + ":" + current.id + ":" + current.revision + ":" + amountDue(current)} order={current} shiftId={active.id} submit={submit} charge={machines.charge} retry={machines.retry}
+                          finishing={!!afterPay?.finish && current.id === afterPay.id && finishable(current, paper)} />}
                       {error && <p className="text-danger" role="alert">{error}</p>}
                       <ThermalPrint order={current} />
-                      <OrderActions order={current} access={access} disabled={busy} benefits={benefits && (() => { setSelected(""); benefits(current) })} courtesy={() => { setSelected(""); setGift(current) }} open={action => { setSelected(""); correct(current, action) }} />
+                      <OrderActions order={current} access={access} disabled={busy || !!machines.current} benefits={benefits && (() => { setSelected(""); benefits(current) })} courtesy={() => { setSelected(""); setGift(current) }} open={action => { setSelected(""); correct(current, action) }} />
                     </div>
                   </Modal>}
                 </>}
@@ -566,7 +583,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
         {repaying && active && <RepaymentDialog shiftId={active.id} submit={submit} busy={busy} error={error} close={() => setRepaying(false)} />}
         {gift && <CourtesyDialog order={gift} allowed={access["orders.courtesy"]} close={message => { setGift(undefined); if (message) setNotice(message) }} />}
         {error && <p className="mt-2.5 text-danger" role="alert">{error}</p>}
-        <small className="mt-5 block text-muted">Registro manual. Sem cobrança automática ou emissão fiscal.</small>
+        <small className="mt-5 block text-muted">Sem emissão fiscal. Só as maquininhas ligadas em Gestão são cobradas daqui.</small>
       </section>
       {drawer && <Statement key={drawer.id + ":" + drawer.correctionCount + ":" + waiting} drawer={drawer} orders={[...orders, ...finished]} blind={!access["cash.allShifts"] || closing === active?.id}
         move={canMove ? () => { clear(); setMoving(true) } : undefined} follow={canFollow && !locked ? () => { clear(); setFollowing(drawer.id) } : undefined}

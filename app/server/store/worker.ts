@@ -1,6 +1,7 @@
 import { db } from "../db.ts"
 import { release } from "../ifood/intake.ts"
 import { ordersChanged } from "../live.ts"
+import { startMachines, stopMachines } from "../payments/machines.ts"
 import { defaultConfig } from "../../src/store/config.ts"
 import { clearCodes } from "./emailCodes.ts"
 import { forgetOld } from "./personal.ts"
@@ -43,6 +44,6 @@ const step = () => {
 }
 // Apart from the rest, since a slow provider must not hold a booked order.
 let pix: NodeJS.Timeout | undefined
-export function startStoreWorker() { timer ??= setInterval(step, 5_000).unref(); pix ??= setInterval(pixSoon, 5_000).unref(); step(); pixSoon(); startNotices() }
-export function stopStoreWorker() { clearInterval(timer); clearInterval(pix); stopNotices(); timer = pix = undefined }
+export function startStoreWorker() { timer ??= setInterval(step, 5_000).unref(); pix ??= setInterval(pixSoon, 5_000).unref(); step(); pixSoon(); startMachines(); startNotices() }
+export function stopStoreWorker() { clearInterval(timer); clearInterval(pix); stopMachines(); stopNotices(); timer = pix = undefined }
 export const startStore = () => { startStoreWorker(); startStoreDoor() }

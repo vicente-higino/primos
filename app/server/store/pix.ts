@@ -4,6 +4,7 @@ import { pixCode, pixKey } from "../../src/store/pix.ts"
 import type { Prisma } from "../../generated/prisma/client.ts"
 import { db } from "../db.ts"
 import { printableOrder } from "../orders.ts"
+import { refuseWhileCharging } from "../payments/charging.ts"
 import { kitchenTickets } from "../printing/tickets.ts"
 import { activeCourtesies, activeReceipts, courtesyTotal, fullyPaid, receiptSummary } from "../receipts.ts"
 import { check, liveConfig, type By, type Tx } from "./state.ts"
@@ -49,6 +50,7 @@ export async function awaitRest(tx: Tx, orderId: string, now = Date.now()) {
 export async function chargeLater(orderId: string, revision: number, who: By, deliveryOnly = false) {
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
+    await refuseWhileCharging(tx, orderId)
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { delivery: true, payments: activeReceipts } })
     check(order?.awaitingPix && !order.canceledAt && order.revision === revision, "Este pedido mudou. Atualize a lista.")
     check(!order.payments.length, "Parte deste pedido já foi recebida. Receba o restante no Caixa.")

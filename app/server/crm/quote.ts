@@ -14,6 +14,7 @@ import { loyaltyOf } from "./profiles.ts"
 import { syncOrder } from "./settle.ts"
 import { feeOf, ruleInForce } from "../../src/payments.ts"
 import { feeRow } from "../payments/config.ts"
+import { refuseWhileCharging } from "../payments/charging.ts"
 
 export type QuoteInput = { source: OrderSource; orderType: RestaurantOrder["orderType"]; method: string | null; areaId: string | null; feeCents: number; customerId: number | null; newCustomer: boolean
   lines: Pick<OrderLine, "id" | "productId" | "name" | "quantity" | "changes">[]; asked: Omit<BenefitRequest, "expectedCents">
@@ -94,6 +95,7 @@ export type BenefitChange = { orderId: string; revision: number; method: string 
  */
 export async function changeBenefits(tx: Tx, who: By, body: BenefitChange) {
   await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${body.orderId} FOR UPDATE`
+  await refuseWhileCharging(tx, body.orderId)
   const order = await tx.order.findUnique({ where: { id: body.orderId }, include: { lines: { orderBy: { position: "asc" } }, delivery: true, pricing: true, payments: activeReceipts, courtesies: { where: { revokedAt: null } } } })
   check(order && !order.canceledAt && order.status !== "completed" && order.revision === body.revision, "O pedido mudou. Confira antes de continuar.")
   check(!order.payments.length, "Pedido com pagamento registrado. Estorne antes de mudar os benefícios.")

@@ -11,7 +11,7 @@ const home = "https://api.mercadopago.com"
 /** Tests answer from a server of their own, and never reach the provider. */
 const base = () => process.env.PRIMOS_TEST === "1" ? process.env.PRIMOS_MERCADO_PAGO_URL ?? "http://127.0.0.1:9" : home
 
-const cents = z.union([z.string().regex(/^\d{1,9}(\.\d{1,2})?$/), z.number().nonnegative()]).transform(value => Math.round(Number(value) * 100))
+export const cents = z.union([z.string().regex(/^\d{1,9}(\.\d{1,2})?$/), z.number().nonnegative()]).transform(value => Math.round(Number(value) * 100))
 const date = z.iso.datetime({ offset: true })
 const order = z.object({
   id: z.string().min(1).max(100), external_reference: z.string(), status: z.string(), status_detail: z.string().nullish(), total_amount: cents,
@@ -49,23 +49,25 @@ function why(body: unknown) {
   return data ? (": " + data.errors.map(e => [e.code, ...(e.details ?? [])].join(" ")).join("; ")).replace(/[^\s"'<>]+@[^\s"'<>]+/g, "[e-mail]").replace(/[\r\n]+/g, " ").slice(0, 500) : ""
 }
 
-export function mercadoPago({ token, email, secret }: { token: string; email: string; secret?: string }): PaymentProvider {
-  /** A clear refusal is ProviderDeclined. Anything else, such as no internet, a wrong key or a busy provider, leaves the result unknown. */
-  async function call(method: "GET" | "POST", path: string, key?: string, body?: object): Promise<unknown> {
-    const ask = () => fetch(base() + path, { method, redirect: "error", signal: AbortSignal.timeout(8_000),
-      headers: { authorization: "Bearer " + token, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}), ...(key ? { "x-idempotency-key": key } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
-    // A connection left open since the last question may be gone. Asking again changes nothing, sending again might.
-    const response = await (method === "GET" ? ask().catch(ask) : ask())
-    if (!response.ok) {
-      const text = "Mercado Pago answered " + response.status + why(await response.json().catch(() => null))
-      // 402: the operation was made and failed, so nobody can pay it.
-      if (![400, 402, 404, 422].includes(response.status)) throw new Error(text)
-      // Written here, since whoever asked only learns that it was refused.
-      console.error(`${text} (${method} ${path.split("?")[0]})`)
-      throw new ProviderDeclined(text)
-    }
-    return response.json()
+/** A clear refusal is ProviderDeclined. Anything else, such as no internet, a wrong key or a busy provider, leaves the result unknown. */
+export const caller = (token: string) => async (method: "GET" | "POST" | "PATCH", path: string, key?: string, body?: object, headers?: Record<string, string>): Promise<unknown> => {
+  const ask = () => fetch(base() + path, { method, redirect: "error", signal: AbortSignal.timeout(8_000),
+    headers: { authorization: "Bearer " + token, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}), ...(key ? { "x-idempotency-key": key } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  // A connection left open since the last question may be gone. Asking again changes nothing, sending again might.
+  const response = await (method === "GET" ? ask().catch(ask) : ask())
+  if (!response.ok) {
+    const text = "Mercado Pago answered " + response.status + why(await response.json().catch(() => null))
+    // 402: the operation was made and failed, so nobody can pay it.
+    if (![400, 402, 404, 422].includes(response.status)) throw new Error(text)
+    // Written here, since whoever asked only learns that it was refused.
+    console.error(`${text} (${method} ${path.split("?")[0]})`)
+    throw new ProviderDeclined(text)
   }
+  return response.json()
+}
+
+export function mercadoPago({ token, email, secret }: { token: string; email: string; secret?: string }): PaymentProvider {
+  const call = caller(token)
   const one = async (id: string) => read(order.parse(await call("GET", "/v1/orders/" + encodeURIComponent(id))))
   /** The number may never have arrived, so it is searched by the reference made here. */
   async function find(key: string, id?: string) {

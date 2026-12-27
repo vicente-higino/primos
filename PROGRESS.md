@@ -2,6 +2,16 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+
+## Charging on Mercado Pago machines
+
+Built 2026-12-27 (owner request), unreleased and off for every machine. A manager connects each one in **Gestão → Pagamentos → Maquininhas → Cobrança automática**. The Caixa then sends the amount and records the payment once Mercado Pago confirms it. Migration `202612270030_machine_charges` only adds a table and a column. See [payments](docs/payments.md#charging-on-the-machine).
+
+- Mine, not the owner's: 10 minutes to pay, a lookup about every 2 seconds, 45 seconds without an answer before someone is asked to look at the machine, and refunds still made on the machine.
+- Checked with `machine-charges` and `live:machine-charges` against a stand-in written from the public documentation, with mouse and emulated touch.
+- **Not checked:** a real machine. Mercado Pago's MCP cannot list machines, so the owner's models are still unknown. Before use, with a small real charge: whether this application's token lists the machines and changes their mode, each kind of card, Pix on a Smart, a refusal, a cancellation from the Caixa, whether an amount can still be typed in integrated mode, and the code of a busy machine's refusal.
+- Next: install the version, open the list to see the machines, connect one at the counter and make a charge of R$ 1,00.
+
 ## WhatsApp ordering for real customers, in 0.9.21 and off
 
 Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). A release candidate apart from the simulation and the personal pilot: signed webhook through a Cloudflare tunnel of its own, durable inbox and outbox, a model that only fills a checked form, orders saved in the same transaction as their message, a screen for the team and an emergency stop. **No real customer or provider has been contacted.** The real model read 14 fictional messages. See [the runbook and checklist](docs/whatsapp-production.md).
@@ -401,7 +411,7 @@ First contact with the real service, 2026-12-24, with charges of R$ 1,00 (owner'
 
 The owner reported on 2026-12-25 that Pix and card payments work with the real Mercado Pago, and so do refunds, both made by hand and automatic. The Pix refusal above ended with the real account and a Pix key registered in it.
 
-Charging on the Point machines from the Caixa is left for the future (owner decision, 2026-12-24). Before that, confirm the machine models, and with Mercado Pago whether an amount can still be typed by hand in integrated mode.
+Charging on the Point machines from the Caixa was built on 2026-12-27; see [its section](#charging-on-mercado-pago-machines).
 
 ## Estoque improvements, in 0.9.7
 
