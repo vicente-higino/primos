@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { addressIndex, nearest } from "../server/maps.ts"
+import { addressIndex, metresBetween, nearest, streetsWithin } from "../server/maps.ts"
 import { addressText, savedDraft } from "../src/addresses.ts"
 import { terminalAllows } from "../server/terminals.ts"
 
@@ -24,6 +24,16 @@ test("accent-insensitive localities and house numbers stay scoped to their stree
   assert.equal(draft.number,"42")
   assert.equal(draft.extra,"Apto 10, bloco 2")
   assert.equal(savedDraft("Rua antiga, 3",point).text,"Rua antiga, 3")
+})
+
+test("streets around a point are measured to their closest stretch", async t => {
+  const wilman = { lat: -22.7503265, lng: -43.4511757 }, near = await streetsWithin(wilman, 500)
+  if (!near.size) return t.skip("no local map")
+  assert.ok(near.has("Rua Antônio Wilman"))
+  assert.ok(!(await streetsWithin({ lat: -22.7410067, lng: -43.4790166 }, 500)).has("Rua Antônio Wilman"))
+  // The sea has none, and a cell without a file is no failure.
+  assert.equal((await streetsWithin({ lat: -25, lng: -40 }, 500)).size, 0)
+  assert.equal(Math.round(metresBetween(wilman, { lat: wilman.lat + 0.001, lng: wilman.lng })), 111)
 })
 
 test("reverse lookup measures road segments, keeps the tapped point and never interpolates a number", () => {

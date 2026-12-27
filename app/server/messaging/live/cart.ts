@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { WaChat } from "../../../generated/prisma/client.ts"
-import { locate, type Point } from "../../../src/areas.ts"
+import { locate, type DeliveryPlan, type Point } from "../../../src/areas.ts"
 import { cents } from "../../../src/cash.ts"
 import type { MenuItem } from "../../../src/catalog.ts"
 import { phoneKey } from "../../../src/customers.ts"
@@ -15,7 +15,7 @@ import { pricedLines, priceSale } from "../../crm/pricing.ts"
 import { deliveryData } from "../../delivery.ts"
 import { confirmed } from "../../entrances.ts"
 import { kitchenLoad } from "../../load.ts"
-import { lookup } from "../../maps.ts"
+import { lookup, metresBetween, streetsWithin } from "../../maps.ts"
 import { MenuInvalid } from "../../menu.ts"
 import { priceOrder, type Agreed } from "../../orders.ts"
 import { checkDraftStock, stockMenu, unavailableIngredients, type Tx } from "../../stock.ts"
@@ -28,10 +28,14 @@ import { reais, taps, words, type Choice } from "./words.ts"
 
 export type LiveLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
 export type LiveAddress = { street: string; number: string; complement: string; district: string; reference: string; city: string }
-export type Asked = "items" | "type" | "address" | "number" | "district" | "pin" | "payment" | "change" | "name" | "choice" | "line"
+export type Asked = "items" | "type" | "address" | "number" | "district" | "pin" | "near" | "where" | "payment" | "change" | "name" | "choice" | "line"
 /** Only what the customer chose. Prices, fees and totals are worked out again every time. */
 export type LiveCart = {
   lines: LiveLine[]; type?: "Delivery" | "Pickup"; address?: LiveAddress; point?: Point
+  /** The point is a location they sent. `sure` once they said to deliver there, whatever the address looks like. */
+  pin?: "said" | "sure"
+  /** The street found at that location, until they say it is theirs. Null when it is not. */
+  near?: Pick<LiveAddress, "street" | "district" | "city"> | null
   method?: string; tender?: number | "exact"; name?: string; asked?: Asked
   /** They asked what the delivery costs, and it depends on an address still to come. */
   fee?: true
@@ -40,6 +44,14 @@ export type LiveCart = {
 }
 export const emptyCart = (): LiveCart => ({ lines: [] })
 export const cartOf = (chat: Pick<WaChat, "cart">) => (chat.cart as LiveCart | null) ?? emptyCart()
+
+export const dropPoint = (cart: LiveCart) => { delete cart.point; delete cart.pin; delete cart.near }
+export const dropPlace = (cart: LiveCart) => { delete cart.address; dropPoint(cart) }
+/** Which location a button is about. */
+export const pinKey = ({ point }: LiveCart) => point ? point.lat.toFixed(6) + "," + point.lng.toFixed(6) : ""
+export const nearAddress = (cart: LiveCart, number = ""): LiveAddress | undefined => cart.near ? { ...cart.near, number, complement: "", reference: "" } : undefined
+/** Questions about where to deliver. Once one is asked, the next comes before the items. */
+export const placeAsks = new Set<Asked | undefined>(["address", "number", "district", "pin", "near", "where"])
 
 /** `hand`: only a person can go on. */
 export type Answer = { body: string; hand?: string; asked?: Asked; choices?: Choice[] }
@@ -132,18 +144,22 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
   next.lines = next.lines.filter(l => !removed.has(l.id))
   if (d.type && d.type !== next.type) {
     next.type = d.type
-    if (d.type === "Pickup") { delete next.address; delete next.point }
+    if (d.type === "Pickup") dropPlace(next)
   }
   const { address } = d
   if (address && next.type !== "Pickup") {
     const said = (key: keyof typeof address, size: number) => wrote(text, address[key]) ? tidy(address[key], size) : undefined
-    const street = said("street", 90), before = street ? undefined : next.address
+    const street = said("street", 90), old = next.address
+    // "12, casa 2" under "É nessa rua?" says that it is. "Não, é outra, 12" does not.
+    const before = street ? undefined : old ?? (cart.asked === "near" && !/\b(nao|outr[ao])\b/.test(normalize(text)) ? nearAddress(next) : undefined)
     const number = said("number", 12) ?? (/\b(s\/?n|sem numero)\b/.test(normalize(text)) ? "S/N" : undefined)
     if (street || before) {
       // Another street makes the old number, district and position wrong.
       next.address = { street: street ?? before!.street, number: number ?? before?.number ?? "", district: said("district", 60) ?? before?.district ?? "",
         complement: said("complement", 60) ?? before?.complement ?? "", reference: said("reference", 120) ?? before?.reference ?? "", city: before?.city ?? "" }
-      if (street || number || said("district", 60)) delete next.point
+      // A location sent before the address stays with it. Another street is another place.
+      if (street && old?.street && bare(street) !== bare(old.street)) dropPoint(next)
+      else if (!next.pin && (street || number || said("district", 60))) delete next.point
       // Giving an address is asking for a delivery.
       next.type ??= "Delivery"
     }
@@ -203,17 +219,42 @@ function itemsAnswer(cart: LiveCart, { menu, products }: Sale): Answer | null {
   return null
 }
 
+const bare = (street: string) => plain(street).replace(/^(rua|r|avenida|av|travessa|tv|estrada|est) /, "")
+/** A phone may be off by a street or two, and a number on the map is often an estimate. */
+const farMetres = 500
+/** Whether the map knows the written address and it is nowhere near the location. What the map does not know proves nothing. */
+async function farApart(point: Point, address: LiveAddress) {
+  const street = bare(address.street), find = async (query: string) => (await lookup({ action: "search", query, number: address.number }) ?? []).filter(r => bare(r.street) === street)
+  const exact = await find(address.street + " " + address.district), doors = address.number === "S/N" ? [] : (await confirmed(exact, address.number)).filter(r => r.number && r.source !== "ambiguous")
+  if (doors.some(d => metresBetween(d.point, point) <= farMetres)) return false
+  if ([...await streetsWithin(point, farMetres)].some(name => bare(name) === street)) return doors.length === 1
+  return exact.length > 0 || (await find(address.street)).length > 0
+}
+
 /** Finds the door in the local index, before any transaction: it reads files and other tables. Never the remote geocoder: nothing about the customer leaves this computer. */
 export async function resolvePlace(cart: LiveCart): Promise<Answer | null> {
   if (cart.type !== "Delivery") return null
   const plan = await deliveryPlan(), address = cart.address
   if (!plan.version) return { body: words.lost, hand: "Entrega sem áreas configuradas" }
+  if (cart.pin && cart.point) {
+    if (cart.pin === "said" && address?.street && address.number && await farApart(cart.point, address)) return { body: words.where(address.street + ", " + address.number), asked: "where", choices: taps.where(pinKey(cart)) }
+    if (!address?.street) {
+      const problem = outOfReach(plan, cart)
+      if (problem) return problem
+      if (cart.near === undefined) {
+        const [found] = await lookup({ action: "reverse", point: cart.point }) ?? []
+        if (!found?.street) return { body: words.located, asked: "address" }
+        cart.near = { street: found.street, district: found.district, city: found.city }
+      }
+      if (cart.near) return { body: words.near(cart.near.street, cart.near.district), asked: "near", choices: taps.near(pinKey(cart)) }
+    }
+  }
   if (!address?.street) return { body: words.street, asked: "address" }
   if (!address.number) return { body: words.number(address.street), asked: "number", choices: taps.say(["Sem número"]) }
   if (!plan.areas.some(a => a.active)) return address.district ? null : { body: words.street, asked: "address" }
   if (!cart.point) {
     const rows = address.number === "S/N" ? [] : await lookup({ action: "search", query: address.street + " " + address.district, number: address.number }) ?? []
-    const street = plain(address.street).replace(/^(rua|r|avenida|av|travessa|tv|estrada|est) /, ""), named = rows.filter(r => plain(r.street).replace(/^(rua|avenida|travessa|estrada) /, "") === street)
+    const street = bare(address.street), named = rows.filter(r => bare(r.street) === street)
     const doors = (await confirmed(named, address.number)).filter(r => r.number && r.source !== "ambiguous")
     const districts = [...new Set(named.map(r => r.district + " · " + r.city))]
     if (districts.length > 1) return { body: words.district(address.street, [...new Set(named.map(r => r.district))].slice(0, 4)), asked: "district", choices: taps.say([...new Set(named.map(r => r.district))].slice(0, 4)) }
@@ -221,11 +262,15 @@ export async function resolvePlace(cart: LiveCart): Promise<Answer | null> {
     cart.point = doors[0].point
     cart.address = { ...address, street: doors[0].street, district: doors[0].district, city: doors[0].city }
   }
-  const place = areaAt(plan, { areas: {} }, cart.point)
+  return outOfReach(plan, cart)
+}
+
+/** Null when the point is in exactly one area. */
+function outOfReach(plan: DeliveryPlan, cart: LiveCart): Answer | null {
+  const place = areaAt(plan, { areas: {} }, cart.point ?? null)
   if ("area" in place) return null
   if (place.problem.includes("limite")) return { body: words.borderline, hand: "Endereço no limite entre duas áreas" }
-  delete cart.address
-  delete cart.point
+  dropPlace(cart)
   delete cart.type
   return { body: words.outside, asked: "address", choices: [{ ...taps.pickup, title: "Quero retirar" }, taps.human] }
 }

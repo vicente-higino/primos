@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { recordCash } from "../server/cash.ts"
 import { publishAreas } from "../server/areas.ts"
+import { lookup } from "../server/maps.ts"
 import { db } from "../server/db.ts"
 import { simulateAssistance } from "../server/messaging/ai/assist.ts"
 import { sellable } from "../server/messaging/live/model.ts"
@@ -251,6 +252,90 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     assert.equal(await db.waQuote.count({ where: { chatId: chat.id, state: "open" } }), 0)
     assert.match(await w.say("pra retirar então", rui), /./)
     await w.say("cancelar pedido", rui)
+  })
+
+  await t.test("a location sent before the address, and one far from it", { skip: !await lookup({ action: "search", query: "Rua Antônio Wilman" }) && "no local map" }, async () => {
+    const home = { lat: -22.7503265, lng: -43.4511757 }, work = { lat: -22.7410067, lng: -43.4790166 }
+    const pin = async ({ lat, lng }: { lat: number; lng: number }, ...more: string[]) => {
+      const before = state.phone.length
+      await w.webhook(w.event("message.received", { from: rui, message_id: crypto.randomUUID(), type: "location", message: { from: rui.slice(1), type: "location", location: { latitude: lat, longitude: lng } } }))
+      for (const body of more) await w.webhook(w.wrapped(body, rui))
+      await w.step()
+      return state.phone.slice(before).map(p => p.body).join("\n")
+    }
+    const cart = async () => (await w.chat(rui)).cart as { address?: { street: string; number: string; district: string; complement: string }; point?: typeof home; type?: string } | null
+    const reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.waChat.update({ where: { id: (await w.chat(rui)).id }, data: { cart: { lines: [] }, state: "agent", misses: 0 } }) }
+    const typed = (street: string, number: string) => ({ address: { street, number, complement: null, district: null, reference: null } })
+    await reset()
+
+    // Its street is suggested at once, and the number alone answers. None of it reaches the model.
+    const calls = state.calls, first = await pin(home)
+    assert.match(first, /Recebi a sua localização, perto de .+\. É nessa rua\? Se for, me diz só o número\./)
+    const near = /perto de (.+?), /.exec(first)![1]
+    assert.match(await w.say("230", rui), /O que você vai querer/)
+    assert.deepEqual((await cart())!.point, home); assert.equal((await cart())!.address!.street, near); assert.equal((await cart())!.address!.number, "230")
+    // By the button, and written.
+    for (const yes of ["button", "sim", "é nessa"]) {
+      await reset(); const asked = await pin(home)
+      assert.match(await w.say(yes === "button" ? button(asked, "Sim, é nessa rua") : yes, rui), /Qual é o número na /, yes)
+    }
+    assert.match(await w.say("230", rui), /O que você vai querer/)
+    assert.equal(state.calls, calls, "no model")
+
+    // Another street, which the map does not know: the location is kept, and is not asked for again.
+    await reset(); const other = await pin(home)
+    assert.match(await w.say(button(other, "É outra rua"), rui), /Qual é o endereço/)
+    state.script = () => typed("Rua Que Não Existe", "12")
+    assert.match(await w.say("Rua Que Não Existe 12", rui), /O que você vai querer/)
+    assert.deepEqual((await cart())!.point, home)
+    // Moving to another street afterwards is another place.
+    state.script = () => typed("Rua Também Não Existe", "9")
+    await w.say("na verdade é Rua Também Não Existe 9", rui); assert.equal((await cart())!.point, undefined)
+    // A button under an older location decides nothing.
+    await reset(); const old = await pin(work); await pin(home)
+    assert.match(await w.say(button(old, "Sim, é nessa rua"), rui), /É nessa rua/)
+    // The number with more of the address says yes to the street. A "não" with a number does not.
+    state.script = () => ({ address: { street: null, number: "230", complement: "casa 2", district: null, reference: null } })
+    await w.say("230, casa 2", rui); assert.equal((await cart())!.address!.street, near); assert.equal((await cart())!.address!.complement, "casa 2")
+    await reset(); await pin(home); await w.say("não, é outra, 230 casa 2", rui); assert.equal((await cart())!.address, undefined)
+
+    // Written for one place and sent from another: they choose.
+    const conflict = async () => { await reset(); state.script = () => typed("Rua Antônio Wilman", "230"); await pin(work); return w.say("Rua Antônio Wilman 230", rui) }
+    const apart = await conflict()
+    assert.match(apart, /fica longe de Rua Antônio Wilman, 230\. Onde eu entrego\?/)
+    assert.match(await w.say(button(apart, "No endereço escrito"), rui), /O que você vai querer/)
+    assert.deepEqual((await cart())!.point, home)
+    const again = await conflict(), here = await w.say(button(again, "Na localização"), rui)
+    assert.match(here, /É nessa rua/); assert.equal((await cart())!.address, undefined, "the slip never shows a street of another place")
+    // They insist, so it is not asked twice.
+    assert.match(await w.say("Rua Antônio Wilman 230", rui), /O que você vai querer/); assert.deepEqual((await cart())!.point, work)
+    await conflict(); assert.match(await w.say("no endereço", rui), /O que você vai querer/); assert.deepEqual((await cart())!.point, home)
+    // The address first, then the location.
+    await reset(); state.script = () => typed("Rua Antônio Wilman", "230"); await w.say("Rua Antônio Wilman 230", rui)
+    assert.match(await pin(work), /Onde eu entrego/)
+    await reset(); await w.say("Rua Antônio Wilman 230", rui); assert.match(await pin({ lat: home.lat + 0.001, lng: home.lng }), /O que você vai querer/)
+
+    // With other words in the same breath, it is not lost.
+    await reset(); assert.match(await pin(home, "oi"), /É nessa rua/)
+    await reset(); const fee = await pin(home, "quanto fica a entrega aqui?")
+    assert.match(fee, /^A entrega até a sua localização custa R\$ 5,00\.\n\nRecebi a sua localização/)
+    // Nobody delivers there, said before anything else is asked.
+    await reset(); assert.match(await pin({ lat: -23.9, lng: -45 }), /Ainda não entregamos/)
+
+    // A whole order: the slip has the street they confirmed and the position they sent.
+    await reset(); await pin(home); await w.say("230", rui)
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"))], payment: 2 })
+    const summary = await w.say("um x-tudo no pix", rui); assert.match(summary, new RegExp("Entregar em: " + near + ", 230"))
+    assert.match(summary, /Entrega: R\$ 5,00/)
+    await w.say("cancelar pedido", rui)
+
+    // Sent before they agree to the AI, it is still there afterwards.
+    const id = (await w.chat(rui)).id
+    await reset(); await db.waChat.update({ where: { id }, data: { consentAt: null } }); w.values.WA_LIVE_CONSENT = "ask"
+    try {
+      const ask = await pin(home); assert.match(ask, /inteligência artificial/)
+      assert.match(await w.say(button(ask, "Sim, pode anotar"), rui), /Recebi a sua localização/); assert.deepEqual((await cart())!.point, home)
+    } finally { w.values.WA_LIVE_CONSENT = "notice"; await reset() }
   })
 
   await t.test("what the recipe already has is never charged without being asked for", async () => {

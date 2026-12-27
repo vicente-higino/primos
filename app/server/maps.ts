@@ -60,29 +60,35 @@ function refine(row: Street, number = ""): AddressMatch {
   return match(row)
 }
 
+/** Metres from a point to the closest part of a path. */
+function distanceTo(point: Point, path: [number, number][]) {
+  const dx = 111320 * Math.cos(point.lat * Math.PI / 180)
+  let [x, y] = path[0], best = Infinity
+  for (const [lng, lat] of path) {
+    const a = (x-point.lng)*dx, b = (y-point.lat)*111320
+    const u = (lng-x)*dx, v = (lat-y)*111320
+    const t = Math.max(0, Math.min(1, -(a*u+b*v)/(u*u+v*v || 1)))
+    best = Math.min(best, Math.hypot(a+t*u, b+t*v))
+    x = lng
+    y = lat
+  }
+  return best
+}
+
 // Project the tap onto each nearby segment in metres. A tagged house within
 // 15 m is a suggestion only. Never extrapolate house numbers along a road.
 export function nearest(point: Point, cells: Cell, rows: Street[]) {
-  const dx = 111320 * Math.cos(point.lat * Math.PI / 180)
   let house: AddressMatch | undefined, road: AddressMatch | undefined
   let bestHouse = 15, bestRoad = 120
   for (const [id, number, path] of cells) {
     if (!rows[id]) continue
-    let [x, y] = path[0]
-    for (const [lng, lat] of path) {
-      const a = (x-point.lng)*dx, b = (y-point.lat)*111320
-      const u = (lng-x)*dx, v = (lat-y)*111320
-      const t = Math.max(0, Math.min(1, -(a*u+b*v)/(u*u+v*v || 1)))
-      const distance = Math.hypot(a+t*u, b+t*v)
-      if (number && distance < bestHouse) {
-        bestHouse = distance
-        house = match(rows[id], number, point)
-      } else if (!number && distance < bestRoad) {
-        bestRoad = distance
-        road = match(rows[id], "", point)
-      }
-      x = lng
-      y = lat
+    const distance = distanceTo(point, path)
+    if (number && distance < bestHouse) {
+      bestHouse = distance
+      house = match(rows[id], number, point)
+    } else if (!number && distance < bestRoad) {
+      bestRoad = distance
+      road = match(rows[id], "", point)
     }
   }
   return house ?? road
@@ -121,9 +127,28 @@ export function addressIndex(rows: Street[]) {
   }
 }
 
-let index: Promise<ReturnType<typeof addressIndex> | null> | undefined
+let index: Promise<{ rows: Street[]; search: ReturnType<typeof addressIndex> } | null> | undefined
+const loaded = () => index ??= mapFile("streets.json").then(bytes => {
+  if (!bytes) return null
+  const rows: Street[] = JSON.parse(bytes.toString())
+  return { rows, search: addressIndex(rows) }
+})
 export async function lookup(input: AddressRequest) {
-  index ??= mapFile("streets.json").then(bytes => bytes && addressIndex(JSON.parse(bytes.toString())))
-  const search = await index
-  return search ? search(input) : null
+  const map = await loaded()
+  return map ? map.search(input) : null
+}
+
+export const metresBetween = (a: Point, b: Point) => Math.hypot((a.lng - b.lng) * Math.cos(a.lat * Math.PI / 180), a.lat - b.lat) * 111320
+/** Names of the streets with any stretch this close to a point. The distance must be smaller than a cell. */
+export async function streetsWithin(point: Point, metres: number) {
+  const map = await loaded(), names = new Set<string>()
+  if (!map) return names
+  const dy = metres / 111320, dx = dy / Math.cos(point.lat * Math.PI / 180)
+  const files = new Set([-dx, dx].flatMap(x => [-dy, dy].map(y => Math.floor((point.lng + x) * 50) + "_" + Math.floor((point.lat + y) * 50))))
+  for (const file of files) {
+    const bytes = await mapFile("cells/" + file + ".json")
+    for (const [id, number, path] of bytes ? JSON.parse(bytes.toString()) as Cell : [])
+      if (!number && map.rows[id] && !names.has(map.rows[id].street) && distanceTo(point, path) <= metres) names.add(map.rows[id].street)
+  }
+  return names
 }
