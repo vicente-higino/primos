@@ -3,12 +3,13 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
-## Charging on Mercado Pago machines
+## Charging on Mercado Pago machines, in 0.9.24
 
-Built 2026-12-27 (owner request), unreleased and off for every machine. A manager connects each one in **Gestão → Pagamentos → Maquininhas → Cobrança automática**. The Caixa then sends the amount and records the payment once Mercado Pago confirms it. Migration `202612270030_machine_charges` only adds a table and a column. See [payments](docs/payments.md#charging-on-the-machine).
+Built 2026-12-27 (owner request), off for every machine. A manager connects each one in **Gestão → Pagamentos → Maquininhas → Cobrança automática**. The Caixa then sends the amount and records the payment once Mercado Pago confirms it. Migration `202612270030_machine_charges` only adds a table and a column. See [payments](docs/payments.md#charging-on-the-machine).
 
 - Mine, not the owner's: 10 minutes to pay, a lookup about every 2 seconds, 45 seconds without an answer before someone is asked to look at the machine, and refunds still made on the machine.
 - Checked with `machine-charges` and `live:machine-charges` against a stand-in written from the public documentation, with mouse and emulated touch.
+- The full set was not run for 0.9.24 (owner decision, 2026-12-27). Before merging the address fix, the 32 affected parts passed with this work included. GitHub runs only the Windows package test.
 - **Not checked:** a real machine. Mercado Pago's MCP cannot list machines, so the owner's models are still unknown. Before use, with a small real charge: whether this application's token lists the machines and changes their mode, each kind of card, Pix on a Smart, a refusal, a cancellation from the Caixa, whether an amount can still be typed in integrated mode, and the code of a busy machine's refusal.
 - Next: install the version, open the list to see the machines, connect one at the counter and make a charge of R$ 1,00.
 
@@ -23,7 +24,7 @@ Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). 
 - Asking for the menu sends the link of the online store, and asking about up to six products gives their prices (owner requests, 2026-12-27), in 0.9.22. An add-on the recipe or the flavour already has is never charged unless more of it was asked for. The real model told price questions from orders in 8 of 8 fictional messages. What it showed was fixed the same day: the delivery fee is told without the model, and a flavour or add-on counts in the price. Without a published store on the internet, the menu goes as text as before.
 - A location may come first (owner request, 2026-12-27), in 0.9.23. The agent suggests the nearest street from the local map, keeps the location with the address typed afterwards, tells the fee from it, and asks which one is right when they are far apart. It also survives the question about AI. Locations never leave this computer. Mine: 500 metres and the words. Checked with `npm test -- changed --low`: all passed except `entregas`, whose test failed after `courier-offline` left a courier busy, and passed in the same grouping once the test was corrected. No real location was sent yet.
 - Setting it up needs only the key of the Action Connect account (owner request, 2026-12-27), in 0.9.23. **Conectar** finds the number, registers the webhook and makes a key limited to that number's profile. The account's key is saved encrypted and used only for the webhook (owner decision, 2026-12-27). The page says when notices really arrive. Mine: the name `whatsapp.` in the domain already used, and leaving alone a webhook somebody paused. Checked against a stand-in written from the provider's OpenAPI file, never the real account. All 39 parts of `npm test -- changed` passed the first time, with desktop mouse and emulated phone touch. The full set of 0.9.23 passed on 2026-12-27, all 139 parts. `package`, `live desktop 1` and `live desktop 3` failed first with little memory free and passed alone: the package took 129 of its 180 seconds to start, a copy took over 5 seconds, and a payment arrived during the count in `payment-taps`.
-- Fixed after 0.9.23 and unreleased: the suggested address could end in a domain that is not the owner's, such as whatsapp.com.br, when the screens use the bare domain. It now comes from the domains of the Cloudflare account, and **Conectar de novo** replaces a wrong one.
+- Fixed in 0.9.24: the suggested address could end in a domain that is not the owner's, such as whatsapp.com.br, when the screens use the bare domain. It now comes from the domains of the Cloudflare account, and **Conectar de novo** replaces a wrong one.
 - No Docker and no relay (owner decision, 2026-12-27). While the computer is off, Action Connect keeps the messages and tries for about 51 hours.
 - One migration, `202612260030_whatsapp_live`, which only adds tables.
 - Fixed on the way: the pilot's relay answered 400 to `account.connected` and `account.disconnected`, so a disconnection never arrived and the provider would have ended the webhook. The PostgreSQL warning of the pilot comes from Prisma and is harmless with `pg` 8.
@@ -412,7 +413,7 @@ First contact with the real service, 2026-12-24, with charges of R$ 1,00 (owner'
 
 The owner reported on 2026-12-25 that Pix and card payments work with the real Mercado Pago, and so do refunds, both made by hand and automatic. The Pix refusal above ended with the real account and a Pix key registered in it.
 
-Charging on the Point machines from the Caixa was built on 2026-12-27; see [its section](#charging-on-mercado-pago-machines).
+Charging on the Point machines from the Caixa was built on 2026-12-27; see [its section](#charging-on-mercado-pago-machines-in-0924).
 
 ## Estoque improvements, in 0.9.7
 

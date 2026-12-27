@@ -1,7 +1,7 @@
 {
   "name": "app",
   "private": true,
-  "version": "0.9.23",
+  "version": "0.9.24",
   "type": "module",
   "overrides": {
     "@prisma/config": {
