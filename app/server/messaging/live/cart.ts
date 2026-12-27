@@ -69,6 +69,11 @@ function wrote(text: string, part: string | null | undefined): part is string {
   const words = plain(part ?? "")
   return !!words && (" " + plain(text) + " ").includes(" " + words + " ")
 }
+/** Whether these words may ask for one more of a product: a quantity, "mais", "outro", or its name. */
+function asksFor(text: string, name: string) {
+  const said = plain(text).split(" "), named = new Set(plain(name).split(" ").filter(w => w.length > 2))
+  return said.some(w => named.has(w) || /^(\d+x?|x\d+|um|uma|uns|umas|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|duzia|par|mais|outr[ao]s?|tambem|tb|tbm|igual|iguais|mesm[ao]s?|repete|dobra|metade)$/.test(w))
+}
 const tidy = (text: string, size: number) => text.replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, size)
 /** Things that cost money or safety are never a note to the kitchen. */
 const notNote = /\b(extra|adicion\w*|acrescent\w*|mais|dobr\w*|com|sem|tira\w*|troc\w*|alerg\w*|gratis|brinde|desconto)\b/
@@ -125,7 +130,7 @@ export function tenderOf(text: string): number | "exact" | null {
  * Applies what the model understood, checking each part against the menu and the customer's own words. Everything is
  * applied or nothing: an answer means the cart stays as it was, apart from what does not depend on the question.
  */
-export function applyDecision(cart: LiveCart, d: Decision, text: string, { products }: Sale, methods: Pick<PayOption, "id" | "name" | "category" | "ahead">[]): { cart: LiveCart; answer?: Answer; /** To be told with the next question. */ lead?: string } {
+export function applyDecision(cart: LiveCart, d: Decision, text: string, { products }: Sale, methods: Pick<PayOption, "id" | "name" | "category" | "ahead">[], /** What the customer wrote a moment ago, already read. */ recent = ""): { cart: LiveCart; answer?: Answer; /** To be told with the next question. */ lead?: string } {
   const next: LiveCart = { ...cart, lines: [...cart.lines] }
   delete next.asked
   const later: Answer[] = [], leads: string[] = []
@@ -136,6 +141,8 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     if (edit.op === "remove") { removed.add(old!.id); continue }
     const product = edit.product === null ? undefined : products[edit.product - 1]
     if (!product || edit.quantity === null) { later.push({ body: product ? words.quantity : words.items, asked: "items" }); continue }
+    // Heard again from the conversation, not asked for again.
+    if (edit.op === "add" && cart.lines.some(l => l.productId === product.id) && !d.edits.some(e => e.op === "set") && !asksFor(text, product.name)) continue
     const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads)
     if ("body" in line) { later.push(line); continue }
     if (old) next.lines = next.lines.map(l => l.id === old.id ? { ...line, id: old.id } : l)
@@ -148,8 +155,11 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
   }
   const { address } = d
   if (address && next.type !== "Pickup") {
-    const said = (key: keyof typeof address, size: number) => wrote(text, address[key]) ? tidy(address[key], size) : undefined
-    const street = said("street", 90), old = next.address
+    const old = next.address
+    // "No endereço que eu falei": from what they wrote before, as one piece. Never over an address or a location in use.
+    const from = !old?.street && !next.pin && !wrote(text, address.street) && wrote(recent, address.street) ? recent + "\n" + text : text
+    const said = (key: keyof typeof address, size: number) => wrote(from, address[key]) ? tidy(address[key], size) : undefined
+    const street = said("street", 90)
     // "12, casa 2" under "É nessa rua?" says that it is. "Não, é outra, 12" does not.
     const before = street ? undefined : old ?? (cart.asked === "near" && !/\b(nao|outr[ao])\b/.test(normalize(text)) ? nearAddress(next) : undefined)
     const number = said("number", 12) ?? (/\b(s\/?n|sem numero)\b/.test(normalize(text)) ? "S/N" : undefined)
@@ -175,7 +185,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     const given = wrote(text, d.change) || d.change === "exato" ? tenderOf(d.change) : null, cash = methods.find(m => m.category === "cash")
     if (given !== null && cash) { next.tender = given; next.method = cash.id }
   }
-  if (wrote(text, d.name) && /^[\p{L} .'-]{2,40}$/u.test(tidy(d.name, 40))) next.name = tidy(d.name, 40)
+  if ((wrote(text, d.name) || (!next.name && wrote(recent, d.name))) && /^[\p{L} .'-]{2,40}$/u.test(tidy(d.name, 40))) next.name = tidy(d.name, 40)
   if (d.doubt) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && some.length > 1) later.push({ body: words.which([...new Set(some.map(p => p.name))]), asked: "choice", choices: taps.say([...new Set(some.map(p => p.name))]) })

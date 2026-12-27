@@ -20,7 +20,8 @@ import { localMonth } from "../ai/provider.ts"
 import { cameBack, pixSoon } from "../../store/charges.ts"
 import { applyDecision, askedAbout, cartOf, dropPlace, dropPoint, nearAddress, nextStep, payQuestion, pinKey, placeAsks, resolvePlace, sale, tenderOf, type Answer, type LiveCart, type Priced } from "./cart.ts"
 import type { LiveConfig } from "./config.ts"
-import { lateAfter, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
+import { recentTurns, type Turn } from "./history.ts"
+import { lateAfter, left, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
 import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type Paying } from "./payments.ts"
 import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
 import { priceOf, quoted } from "./prices.ts"
@@ -62,6 +63,7 @@ export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: 
 const simple = (text: string) => normalize(text).replace(/[\s.,!?…]+$/g, "").replace(/\s+/g, " ").trim()
 const isAck = (text: string) => /^(ok(ay)?|sim|s|isso( mesmo)?|certo|ta( bom)?|esta certo|tudo certo|beleza|blz|combinado|perfeito|pode ser|(muito )?obrigad[oa]|valeu|vlw|👍+|🙏+|👌+)$/u.test(simple(text))
 const isThanks = (text: string) => /^((muito )?obrigad[oa]|valeu|vlw|🙏+|👍+)$/u.test(simple(text))
+const isDone = (text: string) => /^((nao|ok|certo|beleza|por enquanto)[ ,]+)?((e |era )?(so|somente|apenas)( isso| isso ai| esse| esses| essas?)?( mesmo| por enquanto| por hoje)?|(mais nada|nada mais)|acho que e (so )?isso|pode fechar|fecha( o pedido)?)([ ,]+((muito )?obrigad[oa]|valeu|por favor))?$/.test(simple(text))
 const isConfirm = (text: string) => /^confirm(o|ado|ar|a|ei)?( (o )?pedido)?$/.test(simple(text))
 /** A clear yes to "Posso confirmar?". An "ok" may only mean that they read it. */
 const isYes = (text: string) => isConfirm(text) || /^(sim|s|isso|pode|esta certo|tudo certo|fechado)([ ,]+(sim|pode|ser|confirma(r|do)?|mandar|fazer|mesmo|isso|por favor|pfv?|obrigad[oa]))*$/.test(simple(text))
@@ -74,8 +76,6 @@ const menuWords = new Set("oi ola opa bom boa dia tarde noite tudo bem me nos ma
 const isDiscard = (text: string) => /^(cancela(r)?( (o |meu )?pedido| tudo)?|desisto|desisti|deixa( pra la)?|esquece|nao quero mais( nada)?)$/.test(simple(text))
 const aboutOrder = (text: string) => /\b(cade|status|andamento|demora\w*|falta muito|ja saiu|saiu|esta pronto|ta pronto|quanto tempo|meu pedido)\b/.test(normalize(text))
 
-/** What certainly left for the customer. One without an answer from the provider may never have arrived. */
-const left = { in: ["accepted", "held", "sent", "delivered", "read"] }
 const states = { new: "foi recebido", preparing: "está em preparo", ready: "está pronto", completed: "foi concluído" } as const
 /** The last order this chat made that is still under way. */
 export function activeOrder(tx: Tx | typeof db, chatId: number) {
@@ -122,12 +122,12 @@ async function reserveCall(chatId: number, body: string, budget: number, now: nu
 }
 const aiProblem = (text: string, now: number) => db.waState.update({ where: { id: 1 }, data: { aiProblem: text, aiProblemAt: text ? new Date(now) : null } })
 
-async function interpret(deps: Deps, config: LiveConfig, { chat }: Claim, text: string, cart: LiveCart): Promise<Decision | { failed: string }> {
+async function interpret(deps: Deps, config: LiveConfig, { chat }: Claim, text: string, cart: LiveCart, history: Turn[]): Promise<Decision | { failed: string }> {
   const state = await db.waState.findUniqueOrThrow({ where: { id: 1 } })
   // Out of credit or with a refused key, the next call fails the same way. One in five minutes finds out when it is back.
   if (state.aiProblem && state.aiProblemAt && deps.now() - +state.aiProblemAt < 5 * minute) return { failed: state.aiProblem }
   const current = await db.$transaction(tx => sale(tx)), methods = await db.$transaction(tx => payOptions(tx, cart.type))
-  const body = requestBody({ products: current.products, categories: current.categories, payments: methods.map(m => m.name), cart, text, before: cart.before })
+  const body = requestBody({ products: current.products, categories: current.categories, payments: methods.map(m => m.name), cart, text, before: cart.before, history })
   if (Buffer.byteLength(body) > 400_000) return { failed: "O cardápio é grande demais para o atendente" }
   for (let attempt = 1; ; attempt++) {
     const room = await reserveCall(chat.id, body, config.budgetMicroUsd, deps.now())
@@ -281,7 +281,10 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     const some = askedAbout(text, await db.$transaction(tx => payOptions(tx, cart.type)))
     if (some.length > 1) return go(cart, payQuestion(some))
   }
-  const d = await interpret(deps, config, claimed, text, cart)
+  // "Só isso" ends the choosing. Read next to the conversation, it could order everything again.
+  if (cart.lines.length && isDone(text)) return go(cart)
+  const history = await recentTurns(chat, claimed.messages[0].id, deps.now())
+  const d = await interpret(deps, config, claimed, text, cart, history)
   if ("failed" in d) return { do: "hand", reason: d.failed, body: words.trouble }
   const lost = (body: string, choices?: Choice[]): Outcome => ({ do: "answer", body, choices, miss: true, keepQuote: true })
   const nothing = !d.edits.length && !d.type && !d.address && d.payment === null && d.change === null && !d.name && !d.doubt
@@ -305,7 +308,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     return "body" in step ? lost(step.body, step.choices) : lost(words.line)
   }
   const { products, methods } = await db.$transaction(async tx => ({ products: await sale(tx), methods: await payOptions(tx, cart.type) }))
-  const { cart: next, answer, lead } = applyDecision(cart, d, [cart.before, text].filter(Boolean).join("\n"), products, methods)
+  const { cart: next, answer, lead } = applyDecision(cart, d, [cart.before, text].filter(Boolean).join("\n"), products, methods, history.filter(t => t.from === "customer").map(t => t.text).join("\n"))
   if (answer && d.doubt) next.before = text.slice(0, 500)
   else delete next.before
   return go(next, answer, lead)
