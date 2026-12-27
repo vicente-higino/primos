@@ -185,8 +185,11 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
       next.type ??= "Delivery"
     }
   }
+  const ways = whenUnsaid(text, methods), chosen = d.payment === null ? undefined : methods[d.payment - 1]
+  // "No pix" may be now or at the door, and only the customer knows. What was settled before stays.
+  const unsaid = !!ways.length && (chosen ? ways.includes(chosen) && cart.method !== chosen.id : !next.method)
   if (d.payment !== null) {
-    const method = methods[d.payment - 1]
+    const method = unsaid ? undefined : chosen
     if (method) {
       next.method = method.id
       if (method.category !== "cash") delete next.tender
@@ -210,6 +213,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
       later.push(payQuestion(some.length > 1 ? some : methods))
     } else later.push(unsure())
   }
+  if (unsaid && !later.length) later.push(payQuestion(ways))
   if (next.lines.reduce((sum, l) => sum + l.quantity, 0) > unitsLimit) return { cart: next, answer: { body: words.large, hand: "Pedido grande" } }
   const lead = leads.length ? [...new Set(leads)].join("\n") : undefined
   if (!later.length) return { cart: next, lead }
@@ -308,6 +312,14 @@ const isCard = (m: Pick<PayOption, "category">) => ["credit", "debit", "card"].i
 export function askedAbout<T extends Pick<PayOption, "category" | "ahead"> & { base?: string }>(text: string, options: T[]): T[] {
   const said = normalize(text)
   return /\bpix\b/.test(said) ? options.filter(m => m.category === "pix") : /\b(cartao|credito|debito)\b/.test(said) ? options.filter(m => m.ahead === "card" || (isCard(m) && (/\bcartao\b/.test(said) || !m.base || said.includes(normalize(m.base))))) : options
+}
+
+/** The same Pix or card both now and at the door, when they did not say which. */
+function whenUnsaid<T extends Pick<PayOption, "category" | "ahead"> & { base?: string }>(text: string, options: T[]): T[] {
+  const said = normalize(text)
+  if (!/\b(pix|cartao|credito|debito)\b/.test(said) || /\b(agora|ja|adiantado|antes|online|link|quando|cheg\w*|receb\w*|na hora|no local|na (entrega|retirada)|la|ai na)\b/.test(said)) return []
+  const some = askedAbout(text, options)
+  return some.some(m => m.ahead) && some.some(m => !m.ahead) ? some : []
 }
 
 export const payQuestion = (options: Pick<PayOption, "id" | "name" | "category" | "ahead">[]): Answer => ({ asked: "payment", choices: taps.pay(options),
