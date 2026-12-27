@@ -19,6 +19,8 @@ test("orders from real conversations", { skip: !isolated }, async t => {
   const w = await world(), { state } = w
   const area = (id: string, name: string, west: number, feeCents: number) => ({ id, name, active: true, feeCents, minutes: 20, points: [{ lat: -22.7, lng: west }, { lat: -22.7, lng: west + 0.1 }, { lat: -22.8, lng: west + 0.1 }, { lat: -22.8, lng: west }] })
   await publishAreas({ version: 0, feeCents: 0, minutes: 30, areas: [] }, audit)
+  // One customer goes through every scenario here, far past what the agent allows in an hour.
+  t.afterEach(async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }) })
   const finish = async (id: string) => { await db.order.update({ where: { id }, data: { status: "completed" } }) }
 
   await t.test("the pilot's R$ 46 order: one question at a time, Ok keeps the summary, a tap makes one order", async () => {
