@@ -164,6 +164,7 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     assert.equal((await w.orders()).length, before)
     const bacon = await db.ingredient.findFirstOrThrow({ where: { name: "Hambúrguer" } })
     await setIngredientAvailability(bacon.id, false, audit)
+    const script = state.script; state.script = () => ({ intent: "menu" }); assert.match(await w.say("quanto custa o x-bacon?"), /^X-bacon · em falta agora[^]*outra opção/); state.script = script
     const gone = await w.say(codeOf(repriced))
     assert.match(gone, /X-bacon não está mais disponível/)
     assert.equal((await w.orders()).length, before)
@@ -264,6 +265,14 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     assert.match(await w.say("cardápio"), link)
     assert.match(await w.say(button(type, "Retirada")), /Como vai pagar/)
     state.script = () => ({ intent: "menu", category: 1 }); assert.match(await w.say("quanto custam os lanches?"), link)
+    // One product, or a few: the price itself, from the server, and what was already chosen stays.
+    state.script = () => ({ intent: "menu" })
+    const price = await w.say("quanto custa o x tudo?"); assert.match(price, /^X-tudo · R\$ 21,00\n\nQuer pedir\?/); assert.match(price, link)
+    const both = await w.say("qual o valor do X-bacon e da guaravita"); assert.match(both, /X-bacon · R\$/); assert.match(both, /Guaravita · R\$ 4,00/); assert.doesNotMatch(both, /X-tudo/)
+    assert.match(await w.say("quanto é a pizza média?"), /^Pizza Média 30cm · a partir de R\$ 38,50\n\n/)
+    state.script = (_, at) => ({ intent: "menu", doubt: { about: "product", products: [at("Pizza Média 30cm")], text: null } }); assert.match(await w.say("quanto tá a pizza?"), /Gigante[^]*Família[^]*Média/)
+    state.script = () => ({ intent: "menu" })
+    assert.equal((((await w.chat()).cart as { lines: unknown[] }).lines).length, 1)
     await w.say("cancelar pedido")
 
     // Somebody new, with the question about AI on: the link comes first, and an order written before it is not lost.
@@ -281,6 +290,7 @@ test("orders from real conversations", { skip: !isolated }, async t => {
 
     // The store went off: the menu goes as text again, as before.
     state.store = null; state.script = () => ({ intent: "menu" })
+    const alone = await w.say("quanto custa o x-tudo?"); assert.match(alone, /^X-tudo · R\$ 21,00/); assert.doesNotMatch(alone, /http/); button(alone, "Ver cardápio")
     assert.match(await w.say("cardápio"), /Hoje temos:/)
   })
 

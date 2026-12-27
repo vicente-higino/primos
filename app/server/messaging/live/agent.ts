@@ -3,7 +3,7 @@ import { Prisma, type WaChat, type WaMessage } from "../../../generated/prisma/c
 import { normalize } from "../../../src/search.ts"
 import { hoursOf } from "../../../src/store/config.ts"
 import { nextOpening, openWindow, whenText } from "../../../src/store/hours.ts"
-import { available, prepare } from "../../../src/recipes.ts"
+import { available } from "../../../src/recipes.ts"
 import { db } from "../../db.ts"
 import { DeliveryError } from "../../delivery.ts"
 import { ordersChanged } from "../../live.ts"
@@ -20,6 +20,7 @@ import { applyDecision, askedAbout, cartOf, nextStep, payQuestion, resolvePlace,
 import type { LiveConfig } from "./config.ts"
 import { lateAfter, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
 import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type Paying } from "./payments.ts"
+import { namedIn, priceOf } from "./prices.ts"
 import { askModel, cost, ModelError, requestBody, worstCost, type Decision } from "./model.ts"
 import { taps, words, type Choice } from "./words.ts"
 
@@ -258,6 +259,11 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   const nothing = !d.edits.length && !d.type && !d.address && d.payment === null && d.change === null && !d.name && !d.doubt
   if (d.intent === "human") return { do: "hand", reason: reasons.human, body: words.handoff }
   if (d.intent === "discard") return cart.lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
+  // "Quanto custa a pizza?" may come back with a doubt about the size, but nobody ordered anything yet.
+  if (d.intent === "menu" && !d.edits.length && (nothing || d.doubt?.about === "product")) {
+    const { menu } = await db.$transaction(tx => sale(tx)), named = namedIn(text, menu.items)
+    if (named.length) { const link = await deps.menuLink(); return { do: "answer", body: words.asked(named.map(i => priceOf(i, menu.items)), link), ...link ? {} : { choices: [taps.menu] }, keepQuote: true } }
+  }
   if (nothing) {
     if (d.intent === "hours") return { do: "answer", body: words.open(claimed.open.open ? claimed.open.until : null), keepQuote: true }
     if (d.intent === "status") return { do: "answer", body: words.noOrder, choices: [taps.menu, taps.human], miss: true }
@@ -311,10 +317,7 @@ async function menuText(link: string | null, category: number | string | null): 
   if (link) return { body: words.store(link) }
   const { menu, products, categories } = await db.$transaction(tx => sale(tx)), name = typeof category === "string" ? categories.find(c => c === category) : category === null ? undefined : categories[category - 1]
   if (!name) return { body: words.menu(categories.map(c => ({ name: c, items: products.filter(p => p.category === c).map(p => p.name) }))), choices: taps.category(categories) }
-  return { choices: [{ ...taps.menu, title: "Ver outras opções" }], body: words.prices(name, products.filter(p => p.category === name && available(p, menu.items)).slice(0, 25).map(item => {
-    const plain = prepare({ ...item, base: item.prices.WhatsApp ?? item.base }, {}, true, menu.items)
-    return { name: item.name, cents: Math.round(plain.price * 100), from: plain.missing.length > 0 }
-  })) }
+  return { choices: [{ ...taps.menu, title: "Ver outras opções" }], body: words.prices(name, products.filter(p => p.category === name && available(p, menu.items)).slice(0, 25).map(item => priceOf(item, menu.items))) }
 }
 
 const explained = (error: unknown) => error instanceof MenuInvalid || error instanceof CrmError || error instanceof PaymentError || error instanceof DeliveryError

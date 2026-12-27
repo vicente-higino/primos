@@ -64,6 +64,8 @@ export const words = {
   refusedItem: (reason: string) => `${reason} O que prefere mudar?`,
   large: "Para um pedido desse tamanho, quem combina é a equipe. Já estou chamando.",
   menu: (groups: { name: string; items: string[] }[]) => "Hoje temos:\n" + groups.map(g => `*${g.name}*: ${some(g.items, 14)}`).join("\n") + "\n\nO que você vai querer?",
+  asked: (items: { name: string; cents: number; from: boolean; out: boolean }[], url: string | null) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}`).join("\n")
+    + (items.every(i => i.out) ? "\n\nQuer escolher outra opção?" : "\n\nQuer pedir? É só escrever o item e a quantidade.") + (url ? `\nO cardápio completo está aqui:\n${url}` : ""),
   store: (url: string) => `Nosso cardápio, com os preços, está aqui:\n${url}\n\nDepois é só escrever aqui o que você vai querer.`,
   storeClosed: (url: string) => `Enquanto isso, veja o nosso cardápio:\n${url}`,
   prices: (name: string, items: { name: string; cents: number; from: boolean }[]) => `*${name}*\n` + items.map(i => `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}`).join("\n") + "\n\nO que você vai querer?",
