@@ -86,7 +86,7 @@ const list = [
   { id: "whatsapp-answer", title: "Responder um cliente no WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "conversa atendente humano alergia fila assumir", steps: [
     "Em **WhatsApp**, comece por **Precisam da equipe**. A linha em vermelho diz o que falta.",
     "Abra a conversa e toque em **Assumir atendimento**. O atendente virtual para de responder nela.",
-    "Escreva em **Resposta** e toque em **Enviar**. Se responder pelo celular, ele também para sozinho.",
+    "Escreva em **Resposta** e toque em **Enviar** ou aperte Enter. Para pular uma linha, use Shift+Enter. Se responder pelo celular, ele também para sozinho.",
     "Para anotar um pedido, faça pela tela **Pedidos**. O que o cliente já escolheu está em **Pedido sendo montado**.",
     "Ao terminar, toque em **Voltar ao atendente virtual**. Sem isso, ele volta sozinho 2 horas depois da última resposta da equipe. Para outra pessoa continuar, toque em **Devolver à fila**.",
   ], wrong: "Passadas 24 horas da última mensagem do cliente, o WhatsApp não aceita a resposta. Ligue para o número no alto da conversa." },

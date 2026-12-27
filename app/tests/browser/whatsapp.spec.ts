@@ -162,6 +162,24 @@ test("a supplier is never answered, and can be served again", async ({ page, has
   await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "unmute", chatId: 6, version: 3 })
 })
 
+test("Enter sends the answer once and keeps the field ready, and Shift+Enter starts a line", async ({ page, hasTouch }) => {
+  const { calls, state } = await open(page), field = page.getByLabel("Resposta", { exact: true }), row = page.getByRole("button", { name: /Rui Fictício/ })
+  await (hasTouch ? row.tap() : row.click())
+  await field.focus()
+  // Nothing to send yet.
+  await page.keyboard.press("Enter"); await expect(field).toHaveValue(""); expect(calls).toHaveLength(0)
+  await page.keyboard.type("Oi!"); await page.keyboard.press("Shift+Enter"); await page.keyboard.type("Qual é a alergia?")
+  await expect(field).toHaveValue("Oi!\nQual é a alergia?"); expect(calls).toHaveLength(0)
+  // Refused, the text stays without a line added.
+  state.refuse = "Conversa com ana. Peça para devolver."
+  await page.keyboard.press("Enter"); await expect(page.getByText(state.refuse)).toBeVisible(); await expect(field).toHaveValue("Oi!\nQual é a alergia?")
+  state.refuse = ""
+  await page.keyboard.down("Enter"); await page.keyboard.down("Enter"); await page.keyboard.up("Enter")
+  await expect(field).toHaveValue("")
+  expect(calls).toHaveLength(1); expect(calls[0].body).toMatchObject({ action: "reply", chatId: 2, body: "Oi!\nQual é a alergia?" })
+  await expect(field).toBeFocused()
+})
+
 test("works by keyboard alone", async ({ page, hasTouch }) => {
   test.skip(hasTouch, "Keyboard on the cashier screen")
   await open(page)
