@@ -3,6 +3,7 @@ import { money } from "../../../src/ticketLabels.ts"
 
 export const reais = (cents: number) => money(cents / 100).replace(/\u00a0/g, " ")
 const list = (items: string[]) => items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " ou " + items.at(-1)
+const each = (items: string[]) => items.map(i => i.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " e $1")
 const both = (items: string[]) => items.map(i => i.toLowerCase()).join(" e ")
 const some = (items: string[], max = 12) => items.slice(0, max).join(", ") + (items.length > max ? " e outros" : "")
 
@@ -86,6 +87,8 @@ export const words = {
   feeWhere: "Me diz a rua, o número e o bairro que eu vejo o valor certo.",
   asked: (items: { name: string; cents: number; from: boolean; out: boolean; included?: string[] }[], url: string | null, closed = false) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}${i.included ? ` (já vem com ${both(i.included)})` : ""}`).join("\n")
     + (closed ? "" : items.every(i => i.out) ? "\n\nQuer escolher outra opção?" : "\n\nQuer pedir? É só escrever o item e a quantidade.") + (url ? `\nO cardápio completo está aqui:\n${url}` : ""),
+  only: (product: string, kept: string[]) => `${product} só com ${each(kept)}. Se quiser completo, escreva "completo".`,
+  onlyOrAll: (product: string, kept: string[]) => `${product}: só com ${each(kept)} ou completo?`,
   included: (product: string, part: string) => `${product} já vem com ${part.toLowerCase()}. Se quiser mais, escreva "${part.toLowerCase()} extra".`,
   topped: (product: string, part: string, own: number, paid: number) => `${product} já vem com ${own} de ${part.toLowerCase()}, então somei mais ${paid}.`,
   store: (url: string) => `Nosso cardápio, com os preços, está aqui:\n${url}\n\nDepois é só escrever aqui o que você vai querer.`,

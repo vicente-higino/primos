@@ -23,12 +23,13 @@ import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
+import { listed, mentioned, parts, takesOff } from "./listing.ts"
 import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
 export type LiveLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
 export type LiveAddress = { street: string; number: string; complement: string; district: string; reference: string; city: string }
-export type Asked = "items" | "type" | "address" | "number" | "district" | "pin" | "near" | "where" | "payment" | "change" | "name" | "choice" | "line"
+export type Asked = "items" | "type" | "address" | "number" | "district" | "pin" | "near" | "where" | "only" | "payment" | "change" | "name" | "choice" | "line"
 /** Only what the customer chose. Prices, fees and totals are worked out again every time. */
 export type LiveCart = {
   lines: LiveLine[]; type?: "Delivery" | "Pickup"; address?: LiveAddress; point?: Point
@@ -37,6 +38,8 @@ export type LiveCart = {
   /** The street found at that location, until they say it is theirs. Null when it is not. */
   near?: Pick<LiveAddress, "street" | "district" | "city"> | null
   method?: string; tender?: number | "exact"; name?: string; asked?: Asked
+  /** What to take off a line, should they want only what they named. */
+  only?: { line: string; remove: string[] }
   /** They asked what the delivery costs, and it depends on an address still to come. */
   fee?: true
   /** What the customer had written when the question was asked, so "a grande" makes sense. */
@@ -87,10 +90,12 @@ function asWritten<T extends { label: string }>(option: T, options: T[], text: s
 }
 
 /** `kept` is what the line already had, and `leads` gets what the customer should know. */
-function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[]): LiveLine | Answer {
+function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>): LiveLine | Answer {
   const changes: Record<string, string> = {}, units = new Map<string, number>()
   const removable = new Set([...product.removable, ...[...product.groups.flatMap(g => g.options), ...product.extras].flatMap(o => o.parts.filter(p => p.removable).map(p => p.name))])
   for (const name of edit.without) {
+    // Nobody asked to leave anything out.
+    if (!kept["-" + name] && !takesOff(heard)) continue
     if (!removable.has(name)) return { body: words.without(product.name, [...removable]), asked: "choice" }
     changes["-" + name] = "remove"
   }
@@ -114,6 +119,8 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
   const addons = () => ({ body: words.addon(product.name, product.extras.filter(e => !e.stockOut).map(e => e.label)), asked: "choice" as const })
   for (const pick of edit.extras) {
     const extra = product.extras[pick.extra - 1]
+    // Never on the bill without a word of the customer about it.
+    if (extra && !kept["+" + extra.label] && !has.has("+" + extra.label) && !mentioned(product, extra.label, heard)) continue
     if (!extra || extra.stockOut || changes["+" + extra.label]) return addons()
     // One more of what the recipe has is charged only when asked for. What was accepted before stays.
     const { paid, own } = kept["+" + extra.label] ? { paid: pick.quantity, own: 0 } : paidExtra(product, extra, changes, text, pick.quantity, pick.half)
@@ -141,11 +148,13 @@ export function tenderOf(text: string): number | "exact" | null {
 export function applyDecision(cart: LiveCart, d: Decision, text: string, { products }: Sale, methods: Pick<PayOption, "id" | "name" | "category" | "ahead">[], /** What the customer wrote a moment ago, already read. */ recent = ""): { cart: LiveCart; answer?: Answer; /** To be told with the next question. */ lead?: string } {
   const next: LiveCart = { ...cart, lines: [...cart.lines] }
   delete next.asked
+  delete next.only
   const later: Answer[] = [], leads: string[] = []
   const removed = new Set<string>()
   const which = (names: string[]): Answer => ({ body: words.which(names), asked: "choice", choices: taps.say(names) })
   /** "Uma pizza" without a size names several products. Asking which is better than asking for everything again. */
   const unsure = (): Answer => { const names = [...new Set(namedIn(text, products).map(p => p.name))]; return names.length > 1 && names.length <= 8 ? which(names) : { body: words.items, asked: "items" } }
+  const adds = d.edits.filter(e => e.op === "add"), spoke = parts(text, adds.length), heard = recent + "\n" + text
   for (const edit of d.edits) {
     const old = edit.line === null ? undefined : cart.lines[edit.line - 1]
     if (edit.op !== "add" && !old) { later.push({ body: words.line, asked: "line" }); continue }
@@ -154,8 +163,16 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     if (!product || edit.quantity === null) { later.push(product ? { body: words.quantity, asked: "items" } : unsure()); continue }
     // Heard again from the conversation, not asked for again.
     if (edit.op === "add" && cart.lines.some(l => l.productId === product.id) && !d.edits.some(e => e.op === "set") && !asksFor(text, product.name)) continue
-    const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads)
+    const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads, heard, new Set(cart.lines.filter(l => l.productId === product.id).flatMap(l => Object.keys(l.changes))))
     if ("body" in line) { later.push(line); continue }
+    const list = edit.op === "add" && spoke ? listed(product, spoke[adds.indexOf(edit)]) : null
+    if (list?.sure) {
+      for (const name of list.remove) line.changes["-" + name] = "remove"
+      leads.push(words.only(product.name, list.keep.filter(name => !line.changes["-" + name])))
+    } else if (list && !next.only) {
+      next.only = { line: line.id, remove: list.remove }
+      later.push({ body: words.onlyOrAll(product.name, list.keep), asked: "only", choices: taps.say(["Só com " + list.keep.map(k => k.toLowerCase()).join(" e "), "Completo"].map(t => t.slice(0, 60))) })
+    }
     if (old) next.lines = next.lines.map(l => l.id === old.id ? { ...line, id: old.id } : l)
     else next.lines.push(line)
   }
