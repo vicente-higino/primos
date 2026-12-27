@@ -11,6 +11,21 @@
 | POST /queue/ack | Relay bearer token and matching key and receipt (512 bytes max) | Idempotent 204 |
 | POST /queue/status | Relay bearer token | Pending, retried and stalled counts |
 
+## WhatsApp with real customers
+
+[Architecture and runbook](../../../docs/whatsapp-production.md). The production relay (`relayServer.ts --live`) has the four paths above, with its own verifier and database, and `GET /health` (204). Event handling and sending have no route.
+
+| Endpoint under /api/whatsapp | Permission, all with orders.view and messaging.view on a general screen |
+| --- | --- |
+| GET / | Chats, health and, with messaging.assign, who may answer |
+| GET chat?id=&before= | One conversation, 60 entries a page |
+| POST / take, release, reply, discard | messaging.reply. Someone else's chat also needs messaging.assign |
+| POST / assign; resume; approve; arrived, resend; erase | messaging.assign; messaging.automate; orders.create; messaging.recover; customers.consent |
+| POST stop | messaging.reply or messaging.automate to stop, messaging.automate to start again |
+| POST /api/settings/whatsapp-live/check | settings.manage where `trusted`. Reads the provider's account, sends nothing |
+
+POST is refused on a demonstration. GET /api/queue adds `whatsapp` with counts and one warning, never a name or text.
+
 ## Online store
 
 Two separate surfaces. [Security notes](../../../docs/storefront-security.md).

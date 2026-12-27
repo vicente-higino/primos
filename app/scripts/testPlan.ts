@@ -118,7 +118,7 @@ const shared: typeof areas = [
   { files: /^app\/tests\/financial-tools\.ts$/, suites: /^financial-(?!performance)/ },
   { files: /^app\/tests\/crm-tools\.ts$/, suites: /^crm-(?!performance)/ },
   { files: /^app\/tests\/(store-tools|fake-mercado-pago)\.ts$/, suites: /^store-(?!performance)/ },
-  { files: /^app\/(scripts\/(test|testPlan|store-demo|whatsapp-demo|whatsapp-eval|build-addresses|build-tiles|extract-map|maps|phone|local-db)\.\w+|tests\/(whatsapp-cases\.ts|whatsapp-eval\.integration\.ts)|src\/assets\/.*)$/, suites: /^unit$/ },
+  { files: /^app\/(scripts\/(test|testPlan|store-demo|whatsapp-demo|whatsapp-eval|whatsapp-model|build-addresses|build-tiles|extract-map|maps|phone|local-db)\.\w+|tests\/(whatsapp-cases\.ts|whatsapp-eval\.integration\.ts)|src\/assets\/.*)$/, suites: /^unit$/ },
   { files: /^app\/scripts\/db-(backup|restore)\.ts$/, suites: /^(data|partial|package-recovery)$/ },
   { files: /^app\/shared\//, suites: need(["core"], "fixtures") },
   { files: /^app\/public\//, suites: /^(live:(courier-offline|access|loading))$/ },

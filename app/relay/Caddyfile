@@ -1,0 +1,31 @@
+{
+	# Access logs would keep addresses and headers of every message.
+	admin off
+}
+{$LIVE_DOMAIN} {
+	header -Server
+	@open {
+		method POST
+		path /action-connect /queue/next /queue/ack /queue/status
+	}
+	@health {
+		method GET
+		path /health
+	}
+	handle @open {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy relay:35833 {
+			transport http {
+				response_header_timeout 4s
+			}
+		}
+	}
+	handle @health {
+		reverse_proxy relay:35833
+	}
+	handle {
+		respond 404
+	}
+}

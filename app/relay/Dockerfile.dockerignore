@@ -1,0 +1,10 @@
+*
+!package.json
+!package-lock.json
+!prisma.config.ts
+!prisma
+!server
+!src
+!shared
+**/*.pin
+**/.env*

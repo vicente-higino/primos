@@ -40,7 +40,7 @@ function Status({ health, access, call }: { health: WhatsappHealth; access: Acce
         <strong className={health.stopped ? "text-danger" : warnings.length ? "text-warning" : "text-ok"}>{health.stopped ? "Atendente parado" : "Atendente ligado"}</strong>
         <p className="text-sm">{health.stopped ? `Por ${health.stopped.by} em ${at(health.stopped.at)}` : `${mode} · ${health.everyone ? "Todos os clientes" : "Só números escolhidos"}`}</p>
       </div>
-      {health.stopped ? access["messaging.automate"] && <Button variant="contained" disabled={call.blocked} onClick={() => void call.stop(false)}>Retomar atendente</Button>
+      {health.stopped ? access["messaging.automate"] && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.stop(false)}>Retomar atendente</Button>
         : (access["messaging.reply"] || access["messaging.automate"]) && <Button variant="outlined" color="error" disabled={call.blocked} onClick={() => setAsking(true)}>Parar atendente</Button>}
     </div>
     {warnings.length > 0 && <Notice severity="warning">{warnings.join(" · ")}</Notice>}
@@ -70,10 +70,10 @@ function Bubble({ entry, access, call, chatId, resend }: { entry: Entry; access:
   return <div className={`grid max-w-[min(90%,38rem)] gap-1 rounded-lg border border-solid px-3 py-2 [overflow-wrap:anywhere] ${theirs ? "self-start border-rule bg-white" : "self-end border-transparent bg-[#e5f4e9]"}`}>
     <small>{author} · {at(entry.at)}</small>
     <p className="m-0 whitespace-pre-wrap">{entry.body}</p>
-    {"location" in entry && entry.location && <a className="inline-flex min-h-12 items-center" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${entry.location.lat},${entry.location.lng}`}>Abrir no mapa</a>}
+    {"location" in entry && entry.location && <a className="inline-flex min-h-12 items-center font-semibold text-ok underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${entry.location.lat},${entry.location.lng}`}>Abrir no mapa</a>}
     {sent && <small className={tones[sent.state] ?? ""}><b>{outboundStates[sent.state]}</b>{sent.problem && " · " + sent.problem}</small>}
     {sent?.state === "approval" && access["messaging.reply"] && <div className="mt-1 flex flex-wrap gap-4">
-      {access["orders.create"] && <Button variant="contained" disabled={call.blocked} onClick={() => void call.command({ action: "approve", chatId, outboundId: sent.outboundId })}>Enviar resposta</Button>}
+      {access["orders.create"] && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.command({ action: "approve", chatId, outboundId: sent.outboundId })}>Enviar resposta</Button>}
       <Button color="error" disabled={call.blocked} onClick={() => void call.command({ action: "discard", chatId, outboundId: sent.outboundId })}>Descartar e assumir</Button>
     </div>}
     {sent?.canResolve && access["messaging.reply"] && access["messaging.recover"] && <div className="mt-1 flex flex-wrap gap-4">
@@ -108,7 +108,7 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
     <div className="flex flex-wrap items-center gap-3 border-0 border-t border-solid border-rule p-3">
       <div role="status" className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]"><strong>{chatStates[chat.state]}{chat.assignee && " · " + chat.assignee}</strong>{chat.reason && <p className="m-0">{chat.reason}</p>}{chat.withdrawn && <p className="m-0">Só volta ao atendente virtual se o cliente escrever “Autorizo o uso de IA”.</p>}</div>
       {may && <>
-        {!mine && <Button variant="contained" disabled={call.blocked} onClick={() => void call.command({ action: "take", ...base })}>Assumir atendimento</Button>}
+        {!mine && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.command({ action: "take", ...base })}>Assumir atendimento</Button>}
         {chat.state === "human" && <Button disabled={call.blocked} onClick={() => void call.command({ action: "release", ...base })}>Devolver à fila</Button>}
         {chat.state !== "agent" && !chat.withdrawn && on && access["messaging.automate"] && <Button variant="outlined" disabled={call.blocked} onClick={() => void call.command({ action: "resume", ...base })}>Voltar ao atendente virtual</Button>}
       </>}
@@ -116,7 +116,7 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
     {call.error && !ask && <Notice severity="error">{call.error}</Notice>}
     {(chat.quote || chat.cart.length > 0) && <details className="border-0 border-t border-solid border-rule px-3">
       <summary className={summaryClass}>{chat.quote ? "Resumo esperando o cliente confirmar" : "Pedido sendo montado"}</summary>
-      {chat.quote ? <p className="mt-0 whitespace-pre-wrap">{chat.quote.text}</p> : <ul className="mt-0">{chat.cart.map((line, i) => <li key={i}>{line}</li>)}</ul>}
+      {chat.quote ? <p className="mt-0 mb-3 whitespace-pre-wrap">{chat.quote.text}</p> : <ul className="mt-0 mb-3 list-disc pl-5">{chat.cart.map((line, i) => <li key={i}>{line}</li>)}</ul>}
     </details>}
     {(chat.more || before) && <div className="flex flex-wrap gap-3 p-3">{chat.more && <Button onClick={() => setBefore(chat.entries[0].at)}>Mensagens anteriores</Button>}{before && <Button onClick={() => setBefore("")}>Voltar às recentes</Button>}</div>}
     <div ref={log} role="log" aria-label="Mensagens" tabIndex={0} className="flex h-[clamp(14rem,46dvh,36rem)] flex-col gap-3 overflow-y-auto border-0 border-y border-solid border-rule bg-canvas p-3">
@@ -125,7 +125,7 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
     </div>
     {may && (why ? <p className="m-0 p-3">{why}</p> : <form onSubmit={reply} className="grid gap-3 p-3">
       <Field label="Resposta" value={body} input={{ maxLength: 1000, enterKeyHint: "send" }} multiline maxRows={5} disabled={call.busy} onChange={event => { draft.current = ""; setBody(event.target.value) }}
-        action={<Button type="submit" variant="contained" disabled={call.blocked || !body.trim()}>Enviar</Button>} />
+        action={<Button type="submit" variant="contained" color="primary" disabled={call.blocked || !body.trim()}>Enviar</Button>} />
       {chat.state !== "human" && <small>Ao enviar, você assume o atendimento.</small>}
     </form>)}
     <div className="border-0 border-t border-solid border-rule px-3">
