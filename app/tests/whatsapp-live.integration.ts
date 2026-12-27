@@ -172,6 +172,7 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     const shift = await db.cashShift.findFirstOrThrow({ where: { closedAt: null } }), closed = { closedAt: new Date(), closedBy: "gerente", expected: 100, counted: 100 }
     await db.cashShift.updateMany({ where: { id: shift.id }, data: closed })
     assert.match(await w.say(codeOf(again)), /Estamos fechados/)
+    state.store = "https://pedidos.exemplo-primos.com.br"; assert.match(await w.say("me manda o cardápio"), /Estamos fechados[^]*Enquanto isso[^]*pedidos\.exemplo/); state.store = null
     assert.equal((await w.orders()).length, before)
     await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: null, closedBy: null, expected: null, counted: null } })
     assert.match(await w.say("cancelar pedido"), /descartei/)
@@ -249,6 +250,38 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     assert.equal(await db.waQuote.count({ where: { chatId: chat.id, state: "open" } }), 0)
     assert.match(await w.say("pra retirar então", rui), /./)
     await w.say("cancelar pedido", rui)
+  })
+
+  await t.test("the menu is the online store while customers can open it, and never waits for the question about AI", async () => {
+    state.store = "https://pedidos.exemplo-primos.com.br"
+    const calls = state.calls, link = /https:\/\/pedidos\.exemplo-primos\.com\.br/
+    for (const text of ["me manda o cardápio", "Oi, boa noite! Pode me mandar o cardápio, por favor?", "cardápio", "tem menu?"]) assert.match(await w.say(text), link, text)
+    assert.equal(state.calls, calls, "no model for the menu alone")
+    // About a product, it is still read.
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"))] })
+    const type = await w.say("quero um x-tudo do cardápio"); assert.match(type, /entrega ou retirada/); assert.equal(state.calls, calls + 1)
+    // Looking at the menu keeps what was already chosen.
+    assert.match(await w.say("cardápio"), link)
+    assert.match(await w.say(button(type, "Retirada")), /Como vai pagar/)
+    state.script = () => ({ intent: "menu", category: 1 }); assert.match(await w.say("quanto custam os lanches?"), link)
+    await w.say("cancelar pedido")
+
+    // Somebody new, with the question about AI on: the link comes first, and an order written before it is not lost.
+    const { id } = await w.chat(), had = await db.waChat.findUniqueOrThrow({ where: { id } })
+    w.values.WA_LIVE_CONSENT = "ask"; await db.waChat.update({ where: { id }, data: { consentAt: null } })
+    try {
+      state.script = (_, at) => ({ edits: [item(at("X-tudo"))] })
+      assert.match(await w.say("oi, me manda o cardápio"), link)
+      const ask = await w.say("um x-tudo"); assert.match(ask, /inteligência artificial/)
+      assert.match(await w.say("cardápio"), link)
+      state.script = (input, at) => { assert.equal(input.text, "um x-tudo"); return { edits: [item(at("X-tudo"))] } }
+      assert.match(await w.say(button(ask, "Sim, pode anotar")), /entrega ou retirada/)
+    } finally { w.values.WA_LIVE_CONSENT = "notice"; await db.waChat.update({ where: { id }, data: { consentAt: had.consentAt } }) }
+    await w.say("cancelar pedido")
+
+    // The store went off: the menu goes as text again, as before.
+    state.store = null; state.script = () => ({ intent: "menu" })
+    assert.match(await w.say("cardápio"), /Hoje temos:/)
   })
 
   await t.test("menu, hours, audio, files and answers that lead nowhere", async () => {

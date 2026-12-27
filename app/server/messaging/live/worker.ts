@@ -1,5 +1,7 @@
 import { ordersChanged } from "../../live.ts"
 import { settingValues } from "../../settings.ts"
+import { readState } from "../../store/state.ts"
+import { storeTunnelStatus } from "../../store/tunnel.ts"
 import { turn, waitingChats, type Deps } from "./agent.ts"
 import { keepDays, readConfig } from "./config.ts"
 import { forgetConversations } from "./inbox.ts"
@@ -13,12 +15,18 @@ export async function answer(deps: Deps, settle?: number) {
   if (config) for (const id of await waitingChats(config.account)) if (!deps.signal.aborted) await turn(id, deps, settle)
 }
 
+/** The online store, only while customers can really open it. */
+async function menuLink() {
+  const { origin } = storeTunnelStatus()
+  return origin && (await readState()).published !== null ? origin : null
+}
+
 /** Never in a demonstration: its data is fictional, and the people who write are not. */
 export function startWhatsapp() {
   const begun = beginRun()
   if (!begun) return
   const signal: AbortSignal = begun
-  const deps: Deps = { read: readConfig, fetch, signal, now: Date.now }
+  const deps: Deps = { read: readConfig, fetch, signal, now: Date.now, menuLink }
   function loop(every: number, work: () => Promise<unknown>) {
     let failures = 0
     const step = async () => {

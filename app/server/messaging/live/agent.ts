@@ -33,7 +33,8 @@ export const hourly = { calls: 40, answers: 40 }
 /** Answers in a row that led nowhere. */
 const patience = 3
 
-export type Deps = { read: () => Promise<LiveConfig | null>; fetch: typeof fetch; signal: AbortSignal; now: () => number }
+export type Deps = { read: () => Promise<LiveConfig | null>; fetch: typeof fetch; signal: AbortSignal; now: () => number
+  /** Where customers see the menu (owner request, 2026-12-27). Null while the online store cannot be opened, and then the menu goes as text. */ menuLink: () => Promise<string | null> }
 
 /** Whether orders can be made now: the published hours of the store, and an open drawer, since somebody has to cook. */
 export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: true; until: number | null } | { open: false; when: string | null }> {
@@ -57,6 +58,9 @@ const isYes = (text: string) => isConfirm(text) || /^(sim|s|isso|pode|esta certo
 /** A "sim" written before the summary reached the phone answers something else. */
 const readingMs = 3_000
 const isGreeting = (text: string) => /^((oi+|ola|opa|e ai|alo|bom dia|boa tarde|boa noite|tudo bem|td bem)[ ,!]*)+$/.test(simple(text))
+/** Only the menu, whatever the courtesy around it. Anything about a product goes on to be read. */
+const isMenuAsk = (text: string) => { const said = simple(text).split(/[^\p{L}]+/u).filter(Boolean); return said.some(w => /^(cardapios?|menu)$/.test(w)) && said.every(w => menuWords.has(w)) }
+const menuWords = new Set("oi ola opa bom boa dia tarde noite tudo bem me nos manda mande mandar envia envie enviar passa passar mostra mostrar ver veja pode poderia consegue quero queria gostaria tem teria de do da dos o a um uma seu voces vcs ai aqui por favor pf pfv pfvr qual e cardapio cardapios menu completo online link hoje".split(" "))
 const isDiscard = (text: string) => /^(cancela(r)?( (o |meu )?pedido| tudo)?|desisto|desisti|deixa( pra la)?|esquece|nao quero mais( nada)?)$/.test(simple(text))
 const aboutOrder = (text: string) => /\b(cade|status|andamento|demora\w*|falta muito|ja saiu|saiu|esta pronto|ta pronto|quanto tempo|meu pedido)\b/.test(normalize(text))
 
@@ -137,6 +141,10 @@ async function interpret(deps: Deps, config: LiveConfig, { chat }: Claim, text: 
 async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<Outcome> {
   const { chat, messages, order, open } = claimed, last = messages.at(-1)!, now = deps.now()
   let { text } = claimed
+  const link = await deps.menuLink(), menuTap = (m: WaMessage) => !!m.choice?.startsWith("menu:")
+  // Nothing here needs the model, so it does not wait for the question about AI either.
+  if (link && messages.every(m => m.kind === "text" && (menuTap(m) || (!m.choice && (isMenuAsk(m.body) || isGreeting(m.body))))) && messages.some(m => menuTap(m) || isMenuAsk(m.body)) && !await payingOf(chat.id))
+    return { do: "answer", body: open.open ? words.store(link) : words.closed(open.when) + "\n\n" + words.storeClosed(link), keepQuote: true }
   if (config.askConsent && !chat.consentAt) {
     const agreed = last.choice ? null : /^sim[\s,.!]+(.{3,})$/is.exec(last.body.trim())
     // A "sim" to a question that never reached them agrees to nothing.
@@ -145,9 +153,9 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     if (!asked) return { do: "answer", body: words.consent, choices: ask }
     if (agreed || last.choice === taps.agree.id || /^(sim|s|pode( ser| sim)?|ok(ay)?|claro( que sim)?|autorizo|aceito|continuar?|isso|beleza|blz|👍+)$/u.test(simple(last.body))) {
       // The order they had already written is not asked for again.
-      const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, body: { notIn: [words.consent, words.consentAgain] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
+      const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, body: { notIn: [words.consent, words.consentAgain, ...link ? [words.store(link)] : []] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
       const before = (await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: "text", id: { lt: last.id }, createdAt: { gt: new Date(Math.max(now - 30 * minute, +(other?.createdAt ?? 0))) } }, orderBy: { id: "desc" }, take: 10 })).reverse()
-      text = [...before.map(m => m.body), agreed?.[1] ?? ""].filter(body => !!body).filter(body => !isGreeting(body) && !isAck(body)).join("\n")
+      text = [...before.map(m => m.body), agreed?.[1] ?? ""].filter(body => !!body).filter(body => !isGreeting(body) && !isAck(body) && !(link && isMenuAsk(body))).join("\n")
       if (!open.open) return { do: "answer", body: words.closed(open.when), consent: true }
       if (!text) return { do: "answer", body: words.consentThanks, choices: [taps.menu], consent: true }
       const next = await takeOrder(deps, config, claimed, text)
@@ -200,7 +208,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   if (!open.open) return { do: "answer", body: words.closed(open.when) }
   if (!said.length && /^(edit|stop):/.test(other.at(-1)?.choice ?? "") && cartOf(chat).lines.length) return { do: "answer", body: words.edit, cart: { ...cartOf(chat), asked: "line" } }
   const look = other.at(-1)?.choice
-  if (!said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(look.slice(5)), keepQuote: true }
+  if (!said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(link, look.slice(5)), keepQuote: true }
   if (isGreeting(text) && !cartOf(chat).lines.length) return { do: "answer", choices: [taps.menu, taps.human], body: chat.consentAt || await db.waOutbound.count({ where: { chatId: chat.id } }) ? words.greeting : words.greeting + "\n\n" + words.notice }
   return takeOrder(deps, config, claimed, other.length && !said.length ? "" : text, pin ?? undefined, other.map(m => m.choice!))
 }
@@ -253,7 +261,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   if (nothing) {
     if (d.intent === "hours") return { do: "answer", body: words.open(claimed.open.open ? claimed.open.until : null), keepQuote: true }
     if (d.intent === "status") return { do: "answer", body: words.noOrder, choices: [taps.menu, taps.human], miss: true }
-    if (d.intent === "menu") return { do: "answer", ...await menuText(d.category), keepQuote: true }
+    if (d.intent === "menu") return { do: "answer", ...await menuText(await deps.menuLink(), d.category), keepQuote: true }
     if (d.intent === "unrelated") return lost(words.onlyOrders, [taps.menu, taps.human])
     // Nothing understood: the exact question again, never a generic sentence.
     const step = await db.$transaction(tx => nextStep(tx, chat, structuredClone(cart), deps.now()))
@@ -299,7 +307,8 @@ async function local(cart: LiveCart, text: string): Promise<LiveCart | null> {
   return null
 }
 
-async function menuText(category: number | string | null): Promise<{ body: string; choices?: Choice[] }> {
+async function menuText(link: string | null, category: number | string | null): Promise<{ body: string; choices?: Choice[] }> {
+  if (link) return { body: words.store(link) }
   const { menu, products, categories } = await db.$transaction(tx => sale(tx)), name = typeof category === "string" ? categories.find(c => c === category) : category === null ? undefined : categories[category - 1]
   if (!name) return { body: words.menu(categories.map(c => ({ name: c, items: products.filter(p => p.category === c).map(p => p.name) }))), choices: taps.category(categories) }
   return { choices: [{ ...taps.menu, title: "Ver outras opções" }], body: words.prices(name, products.filter(p => p.category === name && available(p, menu.items)).slice(0, 25).map(item => {
