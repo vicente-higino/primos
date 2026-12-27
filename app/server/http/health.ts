@@ -17,6 +17,8 @@ import { cardsReady, pixReady } from "../store/ahead.ts"
 import { storeDoor } from "../store/door.ts"
 import { storeTunnelStatus } from "../store/tunnel.ts"
 import { updateView } from "../updates.ts"
+import { health as whatsappHealth } from "../messaging/live/view.ts"
+import { whatsappWarnings } from "../../src/whatsapp/model.ts"
 import { operator, type Api } from "./context.ts"
 import { printAgents } from "./printAgents.ts"
 
@@ -126,7 +128,12 @@ export async function healthView(access: Access, demo: boolean): Promise<HealthV
     access["store.publish"] ? storeHealth() : null,
   ])
   const mercadoPago = access["settings.manage"] ? { credentials: cardsReady(), automaticPix: pixReady() } : null
-  return { store, mercadoPago, now: iso(now)!, startedAt: iso(now - Math.round(process.uptime() * 1000))!, version, devices: screens, printing: print, data: stored }
+  let whatsapp: HealthView["whatsapp"] = null
+  if (access["settings.manage"] && !demo) {
+    const state = await whatsappHealth(demo)
+    if (state.mode !== "off") whatsapp = { stopped: !!state.stopped, warnings: whatsappWarnings(state), heardAt: state.heardAt }
+  }
+  return { store, mercadoPago, whatsapp, now: iso(now)!, startedAt: iso(now - Math.round(process.uptime() * 1000))!, version, devices: screens, printing: print, data: stored }
 }
 
 export function registerHealth(app: Api, demo: boolean) {

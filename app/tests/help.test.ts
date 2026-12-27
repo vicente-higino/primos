@@ -24,7 +24,7 @@ test("every guide belongs to a place that exists", () => {
 test("every section has a guide", () => {
   const list = openGuides(everywhere, all, true)
   // Only in the demonstration, or only the choice of a screen.
-  const without = ["screens", "ifood", "messaging"]
+  const without = ["screens", "ifood"]
   const missing = listFeatures(everywhere, all).map(f => f.id).filter(id => !without.includes(id) && !guidesAt(list, id).length)
   assert.deepEqual(missing, [], "Write the guide of the new section in src/help/")
 })

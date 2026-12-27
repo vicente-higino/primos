@@ -1,0 +1,62 @@
+/** What the WhatsApp screen and the server exchange about real customers. The simulation has its own shapes. */
+export type ChatState = "agent" | "waiting" | "human"
+export const chatStates: Record<ChatState, string> = { agent: "Atendente virtual", waiting: "Espera a equipe", human: "Com a equipe" }
+
+export type OutboundState = "approval" | "queued" | "sending" | "uncertain" | "accepted" | "held" | "sent" | "delivered" | "read" | "failed" | "canceled"
+/** Accepted by the provider says nothing about the customer's phone, so it never reads as delivered. */
+export const outboundStates: Record<OutboundState, string> = {
+  approval: "Espera aprovação", queued: "Na fila", sending: "Enviando", uncertain: "Sem confirmação", accepted: "Aceita, entrega não confirmada", held: "Retida pelo WhatsApp",
+  sent: "Enviada", delivered: "Entregue", read: "Lida", failed: "Não entregue", canceled: "Não enviada",
+}
+export const outboundOf = (state: string): OutboundState => state in outboundStates ? state as OutboundState : "uncertain"
+
+export type ChatRow = {
+  id: number; phone: string; name: string; state: ChatState; reason: string; assignee: string | null; version: number
+  /** Asked not to be served by AI. */
+  withdrawn: boolean
+  last: { text: string; mine: boolean; at: string } | null
+  /** Sendings somebody has to look at, and answers waiting for approval. */
+  problems: number; approvals: number
+}
+export type Entry = { id: string; at: string; body: string } & (
+  | { from: "customer" | "phone"; location?: { lat: number; lng: number } }
+  | { from: "agent" | "staff"; outboundId: number; state: OutboundState; problem: string; actor: string; canResolve: boolean })
+export type ChatView = ChatRow & {
+  /** Until when free text may be sent, or null when it may not. */
+  openUntil: string | null
+  cart: string[]
+  quote: { text: string; expiresAt: string } | null
+  order: { id: string; number: string } | null
+  entries: Entry[]; more: boolean
+  audit: { id: number; actor: string; action: string; at: string }[]
+}
+export type Mode = "off" | "review" | "on"
+export type WhatsappHealth = {
+  mode: Mode; everyone: boolean; problem: string | null; demo: boolean
+  stopped: { by: string; at: string } | null
+  /** Whether the provider reaches this computer, and when it last did. */
+  link: { phase: "off" | "working" | "ready" | "failed"; problem: string }; heardAt: string | null; sendProblem: string; aiProblem: string; account: string; quality: string
+  spentMicroUsd: number; budgetMicroUsd: number; sends: number; sendLimit: number
+}
+export type WhatsappView = { health: WhatsappHealth; chats: ChatRow[]; agents: string[] }
+/** For the menu and the alert of every general screen. */
+export type WhatsappSummary = { on: boolean; waiting: number; approvals: number; problems: number; alert: string }
+
+export type WhatsappCommand = { chatId: number } & (
+  | { action: "take" | "release" | "resume"; version: number }
+  | { action: "assign"; version: number; login: string }
+  | { action: "reply"; id: string; body: string }
+  | { action: "approve" | "discard" | "arrived" | "resend"; outboundId: number }
+  | { action: "erase"; version: number })
+
+const accounts: Record<string, string> = { disconnected: "Número desconectado do WhatsApp", token: "O WhatsApp recusou o acesso ao número", restricted: "Número restrito pelo WhatsApp", alert: "Alerta do WhatsApp sobre a conta" }
+/** What someone has to act on, the most serious first. */
+export function whatsappWarnings(h: WhatsappHealth): string[] {
+  if (h.mode === "off") return []
+  const list = [h.problem, accounts[h.account], h.sendProblem, h.aiProblem,
+    h.link.phase === "failed" ? "As mensagens não chegam: " + (h.link.problem || "sem conexão com a Cloudflare") : h.link.problem,
+    h.quality === "RED" && "Qualidade do número: baixa", h.quality === "YELLOW" && "Qualidade do número: média",
+    h.budgetMicroUsd > 0 && h.spentMicroUsd >= h.budgetMicroUsd ? "Limite mensal da OpenAI atingido" : h.budgetMicroUsd > 0 && h.spentMicroUsd >= h.budgetMicroUsd * 0.8 && "OpenAI acima de 80% do limite mensal",
+    h.sendLimit > 0 && h.sends >= h.sendLimit && "Limite de envios em 24 horas atingido"]
+  return list.filter(text => !!text) as string[]
+}

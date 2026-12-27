@@ -44,15 +44,17 @@ export type UpdateHealth = { supported: boolean; available: string | null; check
 export type HealthView = {
   store: { local: "off" | "running" | "failed"; tunnel: TunnelStatus["phase"] | "unset" } | "unavailable" | null
   mercadoPago: { automaticPix: boolean; credentials: boolean } | null
+  /** What someone has to act on, or null while it is off. */
+  whatsapp?: { stopped: boolean; warnings: string[]; heardAt: string | null } | null
   now: string; startedAt: string; version: string
   devices: { list: DeviceHealth[]; revoked: { id: string; name: string; at: string }[] } | null
   printing: { printers: PrinterHealth[]; agents: AgentHealth[]; failed: number; uncertain: number; retry: number; pending: number } | null
   data: { backups: BackupHealth | "unavailable"; update: UpdateHealth; disk: { free: number; total: number; low: boolean } | "unavailable" } | null
 }
 
-export type HealthWarning = { text: string; severity: "error" | "warning"; page: "Dispositivos" | "Impressoras" | "Dados" | "Loja online" }
+export type HealthWarning = { text: string; severity: "error" | "warning"; page: "Dispositivos" | "Impressoras" | "Dados" | "Loja online" | "Integrações" }
 
-export function healthWarnings({ devices, printing, data, store }: HealthView): HealthWarning[] {
+export function healthWarnings({ devices, printing, data, store, whatsapp }: HealthView): HealthWarning[] {
   const list: HealthWarning[] = []
   const add = (page: HealthWarning["page"], severity: HealthWarning["severity"], text: string) => list.push({ page, severity, text })
   // Closing a browser tab or signing out of a till is normal. A dedicated screen that vanished is not.
@@ -68,6 +70,7 @@ export function healthWarnings({ devices, printing, data, store }: HealthView): 
   if (store === "unavailable") add("Loja online", "warning", "Não foi possível consultar a loja")
   else if (store?.local === "failed") add("Loja online", "error", "Loja online indisponível no servidor")
   else if (store?.local === "running" && store.tunnel === "failed") add("Loja online", "error", "Falha na conexão da loja com a internet")
+  for (const text of whatsapp?.warnings ?? []) add("Integrações", "error", "WhatsApp · " + text)
   if (data) {
     const { backups, disk, update } = data
     if (backups === "unavailable") add("Dados", "error", "Não foi possível ler as cópias")

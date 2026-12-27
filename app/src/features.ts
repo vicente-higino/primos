@@ -39,14 +39,14 @@ export type Feature = {
 const viewWords: Partial<Record<View, string>> = {
   orders: "comandas fila venda", online: "loja site", kitchen: "kds preparo produção", delivery: "entregador motoboy despacho",
   cash: "receber pagamento sangria suprimento abrir fechar turno", menu: "preço produto pizza sabor adicional combo", stock: "ingrediente inventário",
-  finance: "dinheiro despesa", customers: "crm cadastro", promotions: "oferta desconto", manager: "configurações administração painel gerente",
+  messaging: "conversas mensagens atendente virtual robô ia clientes", finance: "dinheiro despesa", customers: "crm cadastro", promotions: "oferta desconto", manager: "configurações administração painel gerente",
 }
 const pageWords: Record<ManagementPage, string> = {
   Hoje: "resumo do dia painel", Vendas: "relatório faturamento produtos mais vendidos pico horário", Turnos: "caixa fechamento histórico sangria", Tempos: "atraso prazo preparo demora",
   "Loja online": "site delivery", "Formas de pagamento": "pix cartão crédito débito dinheiro vale taxa maquininha conta cortesia", Repasses: "cartão depósito operadora conciliar",
   Fiado: "dívida conta cliente limite", Equipe: "funcionário usuário senha login conta pin", Funções: "permissão cargo acesso", Dispositivos: "aprovar telefone fora remoto tela tablet celular computador revogar kds totem terminal",
   Registro: "auditoria histórico alterações", Estações: "cozinha forno chapa kds", Impressoras: "imprimir via cupom térmica usb",
-  Integrações: "remoto fora casa chave api google mapa cloudflare domínio rede https e-mail resend whatsapp openai endereço internet", Dados: "backup cópia restaurar importar exportar planilha", Diagnóstico: "saúde do sistema servidor banco de dados falha conexão disco atualização versão erro aviso problema",
+  Integrações: "remoto fora casa chave api google mapa cloudflare domínio rede https e-mail resend whatsapp atendente virtual robô ia openai endereço internet", Dados: "backup cópia restaurar importar exportar planilha", Diagnóstico: "saúde do sistema servidor banco de dados falha conexão disco atualização versão erro aviso problema",
 }
 const storeWords: Partial<Record<StoreTab, string>> = {
   status: "abrir fechar publicar pausar", identity: "nome logo cor telefone", content: "banner aviso texto perguntas", photos: "imagem", drawings: "ingrediente camada ordem ícone sanduíche pizza cor visual", products: "cardápio destaque descrição",

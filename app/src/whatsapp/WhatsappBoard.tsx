@@ -1,0 +1,189 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import Button from "@mui/material/Button"
+import { ApiError, request } from "../api"
+import { Dialog, Submit } from "../financial/parts"
+import { HelpButton } from "../help/Help"
+import { useLive } from "../live"
+import type { Access } from "../permissions"
+import { Notice } from "../Shell"
+import { summaryClass } from "../styles"
+import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, Loading, PageHeading } from "../ui"
+import { useReport } from "../useReport"
+import { chatStates, outboundStates, whatsappWarnings, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView } from "./model"
+
+const stamp = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), at = (time: string) => stamp.format(new Date(time))
+const phoneText = (phone: string) => phone.replace(/^\+55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3")
+const nameOf = (chat: Pick<ChatRow, "name" | "phone">) => chat.name || phoneText(chat.phone)
+/** What the row asks of whoever reads it, before anything else. */
+const needs = (chat: ChatRow) => chat.approvals > 0 || chat.problems > 0 || chat.state === "waiting"
+const tones: Partial<Record<OutboundState, string>> = { failed: "text-danger", uncertain: "text-danger", approval: "text-warning" }
+
+function useCommand(done: () => void) {
+  const { online } = useLive(), [busy, setBusy] = useState(false), [error, setError] = useState("")
+  async function send(path: string, body: object) {
+    setBusy(true); setError("")
+    try { await request(path, { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) }); return true }
+    catch (reason) { setError(reason instanceof ApiError ? reason.message : "Sem resposta do servidor. Confira a conversa antes de repetir."); return false }
+    finally { setBusy(false); done() }
+  }
+  return { busy, blocked: busy || !online, error, setError, command: (body: WhatsappCommand) => send("/api/whatsapp", body), stop: (stopped: boolean) => send("/api/whatsapp/stop", { stopped }) }
+}
+type Call = ReturnType<typeof useCommand>
+
+function Status({ health, access, call }: { health: WhatsappHealth; access: Access; call: Call }) {
+  const [asking, setAsking] = useState(false), warnings = whatsappWarnings(health)
+  const mode = health.mode === "on" ? "Responde sozinho" : "A equipe aprova cada resposta"
+  if (health.mode === "off") return <Notice severity="info">Atendente virtual desligado. {health.demo ? "Esta base é de demonstração." : "Responda pelo celular."}</Notice>
+  return <section aria-label="Situação do atendente" className="mb-4 grid gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-solid border-rule bg-white p-3">
+      <div role="status" className="min-w-0 [overflow-wrap:anywhere]">
+        <strong className={health.stopped ? "text-danger" : warnings.length ? "text-warning" : "text-ok"}>{health.stopped ? "Atendente parado" : "Atendente ligado"}</strong>
+        <p className="text-sm">{health.stopped ? `Por ${health.stopped.by} em ${at(health.stopped.at)}` : `${mode} · ${health.everyone ? "Todos os clientes" : "Só números escolhidos"}`}</p>
+      </div>
+      {health.stopped ? access["messaging.automate"] && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.stop(false)}>Retomar atendente</Button>
+        : (access["messaging.reply"] || access["messaging.automate"]) && <Button variant="outlined" color="error" disabled={call.blocked} onClick={() => setAsking(true)}>Parar atendente</Button>}
+    </div>
+    {warnings.length > 0 && <Notice severity="warning">{warnings.join(" · ")}</Notice>}
+    {asking && <Dialog title="Parar o atendente do WhatsApp?" busy={call.busy} close={() => setAsking(false)}>
+      <form onSubmit={event => { event.preventDefault(); void call.stop(true).then(ok => { if (ok) setAsking(false) }) }}>
+        <p>Nenhuma resposta sai mais do Primos. As conversas em andamento passam para a equipe, que continua pelo celular. Os pedidos já feitos não mudam.</p>
+        <Submit danger busy={call.busy} disabled={call.blocked} error={call.error} back={() => setAsking(false)}>Parar agora</Submit>
+      </form>
+    </Dialog>}
+  </section>
+}
+
+function Row({ chat, selected, open }: { chat: ChatRow; selected: boolean; open: () => void }) {
+  const tasks = [chat.approvals > 0 && "Resposta para aprovar", chat.problems > 0 && "Envio para conferir"].filter(Boolean)
+  return <button type="button" onClick={open} aria-pressed={selected}
+    className="grid w-full cursor-pointer gap-1 border-0 border-b border-solid border-rule bg-white p-4 text-left hover:bg-chip focus-visible:outline-2 focus-visible:-outline-offset-2 aria-pressed:bg-pressed aria-pressed:text-white [overflow-wrap:anywhere]">
+    <span className="flex flex-wrap justify-between gap-x-3"><strong>{nameOf(chat)}</strong>{chat.last && <small>{at(chat.last.at)}</small>}</span>
+    <span className={needs(chat) && !selected ? "font-semibold text-danger" : ""}>{[...tasks, chatStates[chat.state] + (chat.assignee ? " · " + chat.assignee : "")].join(" · ")}</span>
+    {chat.reason && chat.state === "waiting" && <span>{chat.reason}</span>}
+    {chat.last && <span className="truncate">{chat.last.mine ? "Restaurante: " : ""}{chat.last.text}</span>}
+  </button>
+}
+
+function Bubble({ entry, access, call, chatId, resend }: { entry: Entry; access: Access; call: Call; chatId: number; resend: (entry: Entry & { from: "agent" | "staff" }) => void }) {
+  const theirs = entry.from === "customer", sent = entry.from === "agent" || entry.from === "staff" ? entry : undefined
+  const author = { customer: "Cliente", phone: "Equipe · Celular", agent: "Atendente virtual", staff: "Equipe" + (sent?.actor ? " · " + sent.actor : "") }[entry.from]
+  return <div className={`grid max-w-[min(90%,38rem)] gap-1 rounded-lg border border-solid px-3 py-2 [overflow-wrap:anywhere] ${theirs ? "self-start border-rule bg-white" : "self-end border-transparent bg-[#e5f4e9]"}`}>
+    <small>{author} · {at(entry.at)}</small>
+    <p className="m-0 whitespace-pre-wrap">{entry.body}</p>
+    {"location" in entry && entry.location && <a className="inline-flex min-h-12 items-center font-semibold text-ok underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${entry.location.lat},${entry.location.lng}`}>Abrir no mapa</a>}
+    {sent && <small className={tones[sent.state] ?? ""}><b>{outboundStates[sent.state]}</b>{sent.problem && " · " + sent.problem}</small>}
+    {sent?.state === "approval" && access["messaging.reply"] && <div className="mt-1 flex flex-wrap gap-4">
+      {access["orders.create"] && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.command({ action: "approve", chatId, outboundId: sent.outboundId })}>Enviar resposta</Button>}
+      <Button color="error" disabled={call.blocked} onClick={() => void call.command({ action: "discard", chatId, outboundId: sent.outboundId })}>Descartar e assumir</Button>
+    </div>}
+    {sent?.canResolve && access["messaging.reply"] && access["messaging.recover"] && <div className="mt-1 flex flex-wrap gap-4">
+      <Button variant="outlined" disabled={call.blocked} onClick={() => void call.command({ action: "arrived", chatId, outboundId: sent.outboundId })}>Chegou no celular</Button>
+      <Button disabled={call.blocked} onClick={() => resend(sent)}>Enviar de novo</Button>
+    </div>}
+  </div>
+}
+
+function Thread({ id, health, agents, access, call, refresh, back, openOrder }: { id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; openOrder: (order: { id: string; number: string }) => void }) {
+  const { orders, staff, clock } = useLive(), [before, setBefore] = useState(""), [body, setBody] = useState(""), [login, setLogin] = useState(""), [ask, setAsk] = useState<"erase" | (Entry & { from: "agent" | "staff" })>()
+  const { data: chat, failed } = useReport<ChatView>(`/api/whatsapp/chat?id=${id}${before ? "&before=" + encodeURIComponent(before) : ""}`, true, refresh, orders)
+  const log = useRef<HTMLDivElement>(null), draft = useRef(""), last = chat?.entries.at(-1)?.id
+  useEffect(() => { if (log.current && !before) log.current.scrollTop = log.current.scrollHeight }, [last, before])
+  if (!chat) return failed ? <div className="p-4"><Button onClick={back}>Voltar</Button><Notice severity="error">Não foi possível abrir a conversa.</Notice></div> : <Loading>Abrindo a conversa…</Loading>
+  const mine = chat.assignee === staff?.login, others = !!chat.assignee && !mine, may = access["messaging.reply"] && (!others || access["messaging.assign"]), on = health.mode !== "off" && !health.stopped
+  const open = !!chat.openUntil && Date.parse(chat.openUntil) > clock, base = { chatId: chat.id, version: chat.version }
+  const why = !on ? "Responda pelo celular: o envio pelo Primos está parado." : !open ? "Passaram 24 horas da última mensagem do cliente. O WhatsApp não aceita esta resposta." : ""
+  async function reply(event: FormEvent) {
+    event.preventDefault()
+    if (!body.trim() || call.blocked) return
+    // Kept until the server answers, so a second tap after a lost answer sends nothing twice.
+    draft.current ||= crypto.randomUUID()
+    if (await call.command({ action: "reply", chatId: chat!.id, id: draft.current, body })) { setBody(""); draft.current = "" }
+  }
+  return <div className="grid min-w-0 content-start">
+    <header className="flex flex-wrap items-center gap-3 p-3">
+      <Button className="min-[800px]:hidden" onClick={back}>Voltar</Button>
+      <div className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]"><h2 className="font-bold">{nameOf(chat)}</h2><a className="inline-flex min-h-12 items-center" href={"tel:" + chat.phone}>{phoneText(chat.phone)}</a></div>
+      {chat.order && <Button variant="outlined" onClick={() => openOrder(chat.order!)}>Abrir pedido #{chat.order.number}</Button>}
+    </header>
+    <div className="flex flex-wrap items-center gap-3 border-0 border-t border-solid border-rule p-3">
+      <div role="status" className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]"><strong>{chatStates[chat.state]}{chat.assignee && " · " + chat.assignee}</strong>{chat.reason && <p className="m-0">{chat.reason}</p>}{chat.withdrawn && <p className="m-0">Só volta ao atendente virtual se o cliente escrever “Autorizo o uso de IA”.</p>}</div>
+      {may && <>
+        {!mine && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.command({ action: "take", ...base })}>Assumir atendimento</Button>}
+        {chat.state === "human" && <Button disabled={call.blocked} onClick={() => void call.command({ action: "release", ...base })}>Devolver à fila</Button>}
+        {chat.state !== "agent" && !chat.withdrawn && on && access["messaging.automate"] && <Button variant="outlined" disabled={call.blocked} onClick={() => void call.command({ action: "resume", ...base })}>Voltar ao atendente virtual</Button>}
+      </>}
+    </div>
+    {call.error && !ask && <Notice severity="error">{call.error}</Notice>}
+    {(chat.quote || chat.cart.length > 0) && <details className="border-0 border-t border-solid border-rule px-3">
+      <summary className={summaryClass}>{chat.quote ? "Resumo esperando o cliente confirmar" : "Pedido sendo montado"}</summary>
+      {chat.quote ? <p className="mt-0 mb-3 whitespace-pre-wrap">{chat.quote.text}</p> : <ul className="mt-0 mb-3 list-disc pl-5">{chat.cart.map((line, i) => <li key={i}>{line}</li>)}</ul>}
+    </details>}
+    {(chat.more || before) && <div className="flex flex-wrap gap-3 p-3">{chat.more && <Button onClick={() => setBefore(chat.entries[0].at)}>Mensagens anteriores</Button>}{before && <Button onClick={() => setBefore("")}>Voltar às recentes</Button>}</div>}
+    <div ref={log} role="log" aria-label="Mensagens" tabIndex={0} className="flex h-[clamp(14rem,46dvh,36rem)] flex-col gap-3 overflow-y-auto border-0 border-y border-solid border-rule bg-canvas p-3">
+      {chat.entries.map(entry => <Bubble key={entry.id} entry={entry} access={access} call={call} chatId={chat.id} resend={setAsk} />)}
+      {!chat.entries.length && <Empty>As mensagens desta conversa já foram apagadas.</Empty>}
+    </div>
+    {may && (why ? <p className="m-0 p-3">{why}</p> : <form onSubmit={reply} className="grid gap-3 p-3">
+      <Field label="Resposta" value={body} input={{ maxLength: 1000, enterKeyHint: "send" }} multiline maxRows={5} disabled={call.busy} onChange={event => { draft.current = ""; setBody(event.target.value) }}
+        action={<Button type="submit" variant="contained" color="primary" disabled={call.blocked || !body.trim()}>Enviar</Button>} />
+      {chat.state !== "human" && <small>Ao enviar, você assume o atendimento.</small>}
+    </form>)}
+    <div className="border-0 border-t border-solid border-rule px-3">
+      {access["messaging.assign"] && access["messaging.reply"] && agents.length > 1 && <details>
+        <summary className={summaryClass}>Passar para outra pessoa</summary>
+        <div className="grid gap-3 pb-3"><ChoiceGroup label="Quem atende" maxButtons={6} options={agents.filter(a => a !== chat.assignee).map(a => [a, a] as const)} value={login} change={setLogin} />
+          <Button variant="outlined" className="justify-self-start" disabled={call.blocked || !login} onClick={() => void call.command({ action: "assign", ...base, login }).then(ok => { if (ok) setLogin("") })}>Passar atendimento</Button></div>
+      </details>}
+      <details>
+        <summary className={summaryClass}>Registro de atendimento</summary>
+        <ol className="mt-0 pb-3 pl-5 [overflow-wrap:anywhere]">{chat.audit.map(a => <li key={a.id}>{at(a.at)} · {a.actor} · {a.action}</li>)}</ol>
+        {access["customers.consent"] && access["messaging.reply"] && !health.demo && <Button color="error" className="mb-3" disabled={call.blocked} onClick={() => setAsk("erase")}>Apagar conversa</Button>}
+      </details>
+    </div>
+    {ask === "erase" && <Dialog title="Apagar esta conversa?" busy={call.busy} close={() => setAsk(undefined)}>
+      <form onSubmit={event => { event.preventDefault(); void call.command({ action: "erase", ...base }).then(ok => { if (ok) { setAsk(undefined); back() } }) }}>
+        <p>As mensagens saem do Primos e não voltam. Os pedidos ficam. No celular e na Action Connect, a conversa continua.</p>
+        <Submit danger busy={call.busy} disabled={call.blocked} error={call.error} back={() => setAsk(undefined)}>Apagar para sempre</Submit>
+      </form>
+    </Dialog>}
+    {ask && ask !== "erase" && <Dialog title="Enviar esta mensagem de novo?" busy={call.busy} close={() => setAsk(undefined)}>
+      <form onSubmit={event => { event.preventDefault(); void call.command({ action: "resend", chatId: chat.id, outboundId: ask.outboundId }).then(ok => { if (ok) setAsk(undefined) }) }}>
+        <p>Confira antes no celular do restaurante. Se a mensagem estiver lá, o cliente vai receber duas.</p>
+        <p className="rounded-md border border-solid border-rule p-3 whitespace-pre-wrap">{ask.body}</p>
+        <Submit busy={call.busy} disabled={call.blocked} error={call.error} back={() => setAsk(undefined)}>Não está no celular, enviar</Submit>
+      </form>
+    </Dialog>}
+  </div>
+}
+
+type Filter = "needs" | "all"
+/** Conversations with real customers. The simulation of the demonstration is Messaging.tsx. */
+export default function WhatsappBoard({ access, order }: { access: Access; order: (opened: { id: string; number: string }, close: () => void) => ReactNode }) {
+  const { orders } = useLive(), [refresh, setRefresh] = useState(0), [selected, select] = useState<number>(), [filter, setFilter] = useState<Filter>("needs"), [opened, setOpened] = useState<{ id: string; number: string }>()
+  const { data, failed } = useReport<WhatsappView>("/api/whatsapp", true, refresh, orders), call = useCommand(() => setRefresh(n => n + 1))
+  const chats = data?.chats ?? [], asking = chats.filter(needs), shown = (filter === "needs" ? asking : chats).toSorted((a, b) => Number(needs(b)) - Number(needs(a)))
+  // The open conversation stays in the list, or answering it would make it vanish.
+  const current = chats.find(c => c.id === selected), list = current && !shown.includes(current) ? [current, ...shown] : shown
+  return <section aria-label="WhatsApp">
+    <PageHeading title="WhatsApp" help={<HelpButton place="messaging" />} />
+    {failed && <Notice severity="error" action={<Button onClick={() => setRefresh(n => n + 1)}>Atualizar</Button>}>Não foi possível atualizar as conversas.</Notice>}
+    {!data && !failed && <Loading page>Carregando conversas…</Loading>}
+    {data && <>
+      <Status health={data.health} access={access} call={call} />
+      {call.error && !current && <Notice severity="error">{call.error}</Notice>}
+      <FilterGroup label="Conversas" className={`mb-3 ${current ? "max-[799px]:hidden" : ""}`}>
+        <FilterButton pressed={filter === "needs"} count={asking.length} onClick={() => setFilter("needs")}>Precisam da equipe</FilterButton>
+        <FilterButton pressed={filter === "all"} count={chats.length} onClick={() => setFilter("all")}>Todas</FilterButton>
+      </FilterGroup>
+      <div className="grid overflow-hidden rounded-lg border border-solid border-rule bg-white min-[800px]:grid-cols-[minmax(16rem,32%)_minmax(0,1fr)]">
+        <div className={`min-w-0 border-0 border-solid border-rule min-[800px]:border-r ${current ? "max-[799px]:hidden" : ""}`}>
+          {list.map(chat => <Row key={chat.id} chat={chat} selected={chat.id === selected} open={() => { call.setError(""); select(chat.id) }} />)}
+          {!list.length && <Empty>{filter === "needs" ? "Ninguém espera a equipe agora." : "Nenhuma conversa ainda."}</Empty>}
+        </div>
+        {current ? <Thread key={current.id} id={current.id} health={data.health} agents={data.agents} access={access} call={call} refresh={refresh} back={() => { call.setError(""); select(undefined) }} openOrder={setOpened} />
+          : list.length > 0 && <p className="m-auto p-6 max-[799px]:hidden">Escolha uma conversa.</p>}
+      </div>
+    </>}
+    {opened && order(opened, () => setOpened(undefined))}
+  </section>
+}

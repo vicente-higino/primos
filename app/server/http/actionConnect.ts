@@ -19,7 +19,9 @@ export function configuration(env: NodeJS.ProcessEnv) {
 const envelope = z.object({
   id, timestamp: z.iso.datetime({ offset: true }), event: z.string().min(1).max(100),
   profiles: z.array(z.object({ id })).min(1).max(20),
-  data: z.looseObject({ account_id: id }),
+  // account.connected and account.disconnected describe the account instead of naming it.
+  data: z.looseObject({ account_id: id.optional(), account: z.looseObject({ id }).optional() })
+    .refine(data => data.account_id || data.account),
 })
 const text = z.object({ type: z.literal("text"), message_id: id,
   message: z.object({ text: z.object({ body: z.string().trim().min(1).max(4096).refine(s => !s.includes("\0") && Buffer.from(s).toString("utf8") === s) }) }),
@@ -42,7 +44,7 @@ export function verifiedEvent(config: RelaySettings, bytes: Buffer, signature: s
   const raw = decodeJson(bytes)
   if (z.object({ event: z.literal("webhook.test") }).safeParse(raw).success) return null
   const { id, event, timestamp, profiles, data } = parse(envelope, raw)
-  if (data.account_id !== config.ACTION_ACCOUNT || !profiles.some(p => p.id === config.ACTION_PROFILE)) forbidden()
+  if ((data.account_id ?? data.account?.id) !== config.ACTION_ACCOUNT || !profiles.some(p => p.id === config.ACTION_PROFILE)) forbidden()
   const scope = [config.ACTION_PROFILE, config.ACTION_ACCOUNT]
   const base = { key: digest([...scope, id]), kind: event, occurredAt: new Date(timestamp) }
   if (event === "message.received" || event === "message.echo") {

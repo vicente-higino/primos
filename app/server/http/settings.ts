@@ -14,6 +14,9 @@ import { removeReview, reviewPage, usageReport } from "../messaging/ai/review.ts
 import { key } from "./common.ts"
 import { inboxAccess } from "./messaging.ts"
 import { checkConnection } from "./actionConnect.ts"
+import { liveConfig, liveProblem } from "../messaging/live/config.ts"
+import { checkAccount as checkWhatsapp } from "../messaging/live/provider.ts"
+import { syncWhatsappTunnel, whatsappTunnelStatus } from "../messaging/live/tunnel.ts"
 import { InputError, operator, outside, parse, readJson, trusted, type Api, type RequestContext } from "./context.ts"
 
 const changes = z.strictObject({
@@ -29,7 +32,7 @@ function localOperator(c: RequestContext) {
 }
 
 export function registerSettings(app: Api, demo: boolean) {
-  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: trusted(c), remote: !!outside(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), managerTunnel: managerTunnelStatus(), storeTunnel: storeTunnelStatus(), storeCopy: storeCopyStatus() })
+  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: trusted(c), remote: !!outside(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), managerTunnel: managerTunnelStatus(), storeTunnel: storeTunnelStatus(), storeCopy: storeCopyStatus(), whatsappTunnel: whatsappTunnelStatus() })
   app.get("/api/settings", async c => {
     operator(c, "settings.manage", true)
     return c.json(await view(c))
@@ -52,12 +55,21 @@ export function registerSettings(app: Api, demo: boolean) {
         throw new InputError(settingField(name).label + ": " + settingField(name).invalid)
     }
     // One name leads to one place. A second use would take the DNS record of the first.
-    const names = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN"] as const, now = await settingValues()
+    const names = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN", "WA_LIVE_DOMAIN"] as const, now = await settingValues()
     const used = names.map(name => values[name] === undefined ? now[name] : values[name]).filter(Boolean)
     if (names.some(name => values[name]) && new Set(used).size < used.length) throw new InputError("Este nome já é usado por outro endereço do Primos. Escolha outro.")
     // The store's map key is sent to every visitor. The one of the address search must never be.
     const [open, own] = (["STORE_MAPS_KEY", "GOOGLE_MAPS_API_KEY"] as const).map(name => values[name] === undefined ? now[name] : values[name])
     if (open && open === own) throw new InputError("O mapa da loja precisa de uma chave só dele. A da busca de endereços não pode aparecer na internet.")
+    // Anything missing keeps it off, and a value taken away while it is on turns it off by itself.
+    const mode = values.WA_LIVE_MODE ?? now.WA_LIVE_MODE
+    if (values.WA_LIVE_MODE && values.WA_LIVE_MODE !== "off") {
+      if (demo) throw new InputError("Esta base é de demonstração e não atende clientes reais.", 409)
+      const problem = liveProblem(Object.fromEntries(settingNames.map(name => [name, (values[name] === undefined ? now[name] : values[name]) ?? undefined])))
+      if (problem) throw new InputError("Para ligar o atendente, complete a configuração. " + problem)
+    }
+    if (values.WA_LIVE_PHONES === "todos" && mode && mode !== "off" && now.WA_LIVE_PHONES !== "todos" && values.WA_LIVE_MODE === undefined)
+      throw new InputError("Desligue o atendente antes de abrir para todos, e ligue de novo quando a equipe estiver pronta.")
     if (values.MERCADO_PAGO_PIX === "on" || now.MERCADO_PAGO_PIX === "on") {
       const missing = (["MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL"] as const).some(name => !(values[name] === undefined ? now[name] : values[name]))
       if (missing && (values.MERCADO_PAGO_PIX ?? now.MERCADO_PAGO_PIX) === "on") throw new InputError("Para ligar, salve o access token e o e-mail do restaurante. Para remover, desligue antes.")
@@ -69,6 +81,7 @@ export function registerSettings(app: Api, demo: boolean) {
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values) await syncStoreDoor()
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncStoreTunnel()
     if (["STORE_COPY", "STORE_LISTENER", "STORE_DOMAIN", "CLOUDFLARE_TOKEN"].some(name => name in values)) void syncStoreCopy()
+    if (Object.keys(values).some(name => name.startsWith("WA_LIVE_") || name === "CLOUDFLARE_TOKEN")) void syncWhatsappTunnel()
     if (Object.keys(values).some(name => name.startsWith("MERCADO_PAGO"))) await syncProvider()
     ordersChanged()
     return c.json(await view(c))
@@ -80,6 +93,7 @@ export function registerSettings(app: Api, demo: boolean) {
     void syncManagerTunnel()
     void syncStoreTunnel()
     void syncStoreCopy()
+    void syncWhatsappTunnel()
     return c.json(await view(c))
   })
   // Reads the account of the saved key. Runs only when the operator asks.
@@ -91,6 +105,16 @@ export function registerSettings(app: Api, demo: boolean) {
     try { account = await checkAccount(token) } catch { throw new InputError("O Mercado Pago não respondeu ou recusou o access token.", 409) }
     if (account.site_id && account.site_id !== "MLB") throw new InputError("Esta conta do Mercado Pago não é do Brasil.", 409)
     return c.json({ name: account.nickname ?? "" })
+  })
+  // Asks Action Connect about the saved account. Sends nothing, and works while the agent is off.
+  app.post("/api/settings/whatsapp-live/check", async c => {
+    localOperator(c)
+    if (demo) throw new InputError("Esta base é de demonstração e não atende clientes reais.", 409)
+    const values = await settingValues(), problem = liveProblem(values)
+    if (problem) throw new InputError(problem)
+    const result = await checkWhatsapp(liveConfig({ ...values, WA_LIVE_MODE: "review" })!, AbortSignal.timeout(15_000), fetch)
+    if (!result.ok) throw new InputError(result.problem + ".", 409)
+    return c.json({ ok: true })
   })
   if (demo) {
     app.get("/api/settings/ai/usage", async c => {

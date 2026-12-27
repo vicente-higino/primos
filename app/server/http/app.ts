@@ -46,6 +46,8 @@ import { registerAgentAccess, registerPrintAgents } from "./printAgents.ts"
 import { registerPrinters } from "./printers.ts"
 import { registerQueue } from "./queue.ts"
 import { registerSettings } from "./settings.ts"
+import { registerWhatsapp } from "./whatsapp.ts"
+import { startWhatsapp, stopWhatsapp } from "../messaging/live/worker.ts"
 import { registerSettlement } from "./settlement.ts"
 import { registerStations } from "./stations.ts"
 import { registerStore } from "./store.ts"
@@ -90,13 +92,14 @@ export function createApp(options: {
       if (options.demo) {
         startMarketplace(simulator)
         startReplies()
-      }
+      } else startWhatsapp()
     },
     stop() {
       stopPrinting()
       stopStoreWorker()
       stopMarketplace()
       stopReplies()
+      stopWhatsapp()
     },
   }
   workers.start()
@@ -175,6 +178,7 @@ export function createApp(options: {
     registerGuide(app)
     registerMarketplace(app)
   }
+  registerWhatsapp(app, options.demo)
   registerOrders(app, options.demo)
   registerDrafts(app, options.demo)
   registerSettlement(app)

@@ -83,6 +83,36 @@ const list = [
   ], wrong: "O Primos só registra: Pix e cartão são devolvidos no banco ou na maquininha. A exceção são os pagamentos da loja online pelo Mercado Pago, que têm **Devolver pelo Mercado Pago**." },
 
   // Pedidos online
+  { id: "whatsapp-answer", title: "Responder um cliente no WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "conversa atendente humano alergia fila assumir", steps: [
+    "Em **WhatsApp**, comece por **Precisam da equipe**. A linha em vermelho diz o que falta.",
+    "Abra a conversa e toque em **Assumir atendimento**. O atendente virtual para de responder nela.",
+    "Escreva em **Resposta** e toque em **Enviar**. Se responder pelo celular, ele também para sozinho.",
+    "Para anotar um pedido, faça pela tela **Pedidos**. O que o cliente já escolheu está em **Pedido sendo montado**.",
+    "Ao terminar, toque em **Devolver à fila** ou em **Voltar ao atendente virtual**.",
+  ], wrong: "Passadas 24 horas da última mensagem do cliente, o WhatsApp não aceita a resposta. Ligue para o número no alto da conversa." },
+  { id: "whatsapp-approve", title: "Aprovar respostas do atendente virtual", at: ["messaging"], any: ["messaging.reply"], words: "revisar robô ia descartar", steps: [
+    "Em **WhatsApp**, abra a conversa com **Resposta para aprovar**.",
+    "Leia o que o cliente escreveu e confira itens, endereço e total.",
+    "Se estiver certo, toque em **Enviar resposta**. Ela vence em 15 minutos.",
+    "Se estiver errado, toque em **Descartar e assumir** e responda você.",
+  ] },
+  { id: "whatsapp-uncertain", title: "Resolver um envio sem confirmação no WhatsApp", at: ["messaging"], any: ["messaging.recover"], words: "não entregue falhou repetir duplicada", steps: [
+    "Em **WhatsApp**, abra a conversa com **Envio para conferir**.",
+    "Procure a mensagem na mesma conversa, no celular do restaurante.",
+    "Se ela estiver lá, toque em **Chegou no celular**.",
+    "Se não estiver, toque em **Enviar de novo** e confirme.",
+  ], wrong: "Se estiver em dúvida, responda pelo celular. Enviar de novo sem conferir pode mandar a mesma mensagem duas vezes." },
+  { id: "whatsapp-stop", title: "Parar o atendente virtual do WhatsApp", at: ["messaging"], any: ["messaging.reply", "messaging.automate"], words: "emergência desligar pausar robô errado", steps: [
+    "Em **WhatsApp**, toque em **Parar atendente** e depois em **Parar agora**. Nada mais sai do Primos.",
+    "Responda pelo celular do restaurante. As conversas em andamento ficam em **Precisam da equipe**.",
+    "Quando estiver resolvido, toque em **Retomar atendente**.",
+    "Devolva cada conversa com **Voltar ao atendente virtual**. As que você não devolver ficam com a equipe.",
+  ] },
+  { id: "whatsapp-erase", title: "Apagar uma conversa do WhatsApp", at: ["messaging"], any: ["customers.consent"], words: "lgpd excluir dados privacidade mensagens", steps: [
+    "Em **WhatsApp**, abra a conversa e toque em **Registro de atendimento**.",
+    "Toque em **Apagar conversa**. Os pedidos do cliente ficam.",
+    "Confirme em **Apagar para sempre**. Não dá para desfazer.",
+  ], wrong: "No celular do restaurante e na Action Connect a conversa continua. Apague lá também, se o cliente pediu." },
   { id: "online-order", title: "Aceitar pedidos da loja online", at: ["online"], any: ["online.accept", "online.reject"], words: "recusar site", steps: [
     "Os pedidos novos ficam em **Esperam resposta**.",
     "Confira os itens, o endereço e o pagamento.",

@@ -1,0 +1,119 @@
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import type { ChatRow, ChatView, Entry, WhatsappCommand, WhatsappHealth } from "../../src/whatsapp/model"
+
+const now = Date.now(), at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
+const row = (id: number, extra: Partial<ChatRow>): ChatRow => ({ id, phone: "+551190000020" + id, name: "", state: "agent", reason: "", assignee: null, version: 3, withdrawn: false, last: { text: "Oi", mine: false, at: at(-id) }, problems: 0, approvals: 0, ...extra })
+const rows = [row(1, { name: "Ana Fictícia" }), row(2, { name: "Rui Fictício", state: "waiting", reason: "Alergia ou restrição alimentar" }), row(3, { name: "Bia Fictícia", approvals: 1 }), row(4, { problems: 1, state: "waiting", reason: "O cliente não recebeu a resposta" }), row(5, { name: "Um nome fictício bem comprido para caber na tela pequena", state: "human", assignee: "gerente" })]
+const sent = (id: number, extra: Partial<Extract<Entry, { from: "agent" | "staff" }>>): Entry => ({ id: "s" + id, at: at(-1), body: "Confira o seu pedido:\n• 1× X-tudo · R$ 21,00\n\n*Total: R$ 21,00*", from: "agent", outboundId: id, state: "accepted", problem: "", actor: "", canResolve: false, ...extra })
+const entries: Record<number, Entry[]> = {
+  1: [{ id: "m1", at: at(-3), body: "Um x-tudo pra retirar", from: "customer" }, sent(1, { state: "accepted" }), sent(2, { state: "read" })],
+  2: [{ id: "m2", at: at(-2), body: "Tenho alergia a leite", from: "customer" }, { id: "m3", at: at(-1), body: "Localização", from: "customer", location: { lat: -22.8, lng: -43.3 } }],
+  3: [{ id: "m4", at: at(-2), body: "Um x-tudo", from: "customer" }, sent(5, { state: "approval" })], 4: [sent(6, { state: "uncertain", problem: "Sem confirmação. Confira no celular se chegou.", canResolve: true })], 5: [],
+}
+
+async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "") {
+  const calls: { path: string; body: WhatsappCommand | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "" }
+  await page.route("**/api/whatsapp**", async route => {
+    const url = new URL(route.request().url())
+    if (route.request().method() === "POST") {
+      if (state.refuse) return route.fulfill({ status: 409, json: { error: state.refuse } })
+      const body = route.request().postDataJSON()
+      calls.push({ path: url.pathname, body })
+      if ("stopped" in body) state.stopped = body.stopped ? { by: "gerente", at: at(0) } : null
+      return route.fulfill({ json: { ok: true } })
+    }
+    if (url.pathname.endsWith("/chat")) {
+      const chat = rows.find(r => r.id === Number(url.searchParams.get("id")))!
+      const view: ChatView = { ...chat, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: entries[chat.id], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
+      return route.fulfill({ json: view })
+    }
+    return route.fulfill({ json: { chats: rows, agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
+  })
+  await page.goto("/tests/browser/whatsapp.html" + (only && "?only=" + only))
+  return { calls, state }
+}
+
+test("the team finds who waits, answers, approves, resolves and stops", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
+  const back = async () => { if (hasTouch) await tap(button("Voltar")) }
+  const { calls, state } = await open(page, { aiProblem: "Os créditos ou o limite da OpenAI acabaram" })
+  await expect(page.getByRole("alert")).toContainText("1 cliente espera a equipe")
+  await expect(page.getByText("Só números escolhidos")).toBeVisible()
+  await expect(button(/^Precisam da equipe/)).toHaveAttribute("aria-pressed", "true")
+  await expect(button(/Ana Fictícia/)).toHaveCount(0)
+  await tap(button(/Rui Fictício/))
+  const log = page.getByRole("log", { name: "Mensagens" })
+  await expect(log).toContainText("Tenho alergia a leite")
+  await expect(page.getByRole("status").filter({ hasText: "Alergia ou restrição alimentar" })).toBeVisible()
+  await expect(log.getByRole("link", { name: "Abrir no mapa" })).toHaveAttribute("rel", "noreferrer")
+  await tap(page.getByText("Pedido sendo montado"))
+  await expect(page.getByText("1× X-tudo · sem cebola crua")).toBeVisible()
+  await tap(button("Assumir atendimento"))
+  await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "take", chatId: 2, version: 3 })
+  await page.getByLabel("Resposta", { exact: true }).fill("Oi! Qual é a alergia?")
+  state.refuse = "Conversa com ana. Peça para devolver."
+  await tap(button("Enviar"))
+  await expect(page.getByText(state.refuse)).toBeVisible()
+  await expect(page.getByLabel("Resposta", { exact: true })).toHaveValue("Oi! Qual é a alergia?")
+  state.refuse = ""
+  await tap(button("Enviar"))
+  await expect(page.getByLabel("Resposta", { exact: true })).toHaveValue("")
+  expect(calls.at(-1)!.body).toMatchObject({ action: "reply", chatId: 2, body: "Oi! Qual é a alergia?" })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const target of await page.locator("button:visible, summary:visible").all()) expect((await target.boundingBox())!.height, await target.innerText()).toBeGreaterThanOrEqual(47.5)
+  await page.screenshot({ path: info.outputPath("thread.png"), fullPage: true })
+
+  await back()
+  await tap(button(/Bia Fictícia/))
+  await expect(log).toContainText("Espera aprovação")
+  await tap(button("Enviar resposta"))
+  await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "approve", chatId: 3, outboundId: 5 })
+  await back()
+  await tap(button(/\(11\) 90000-0204/))
+  await expect(log).toContainText("Sem confirmação. Confira no celular")
+  await expect(page.getByLabel("Resposta", { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/Passaram 24 horas/)).toBeVisible()
+  await tap(button("Enviar de novo"))
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("o cliente vai receber duas")
+  await tap(dialog.getByRole("button", { name: "Não está no celular, enviar" }))
+  await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "resend", chatId: 4, outboundId: 6 })
+  await expect(dialog).toHaveCount(0)
+
+  await back()
+  await tap(button(/^Todas/))
+  await expect(button(/Um nome fictício/)).toBeVisible()
+  await page.screenshot({ path: info.outputPath("list.png"), fullPage: true })
+  await tap(button(/Ana Fictícia/))
+  // What the provider took is never shown as delivered.
+  await expect(log).toContainText("Aceita, entrega não confirmada")
+  await tap(button("Abrir pedido #1057"))
+  await expect(page.getByText("Pedido aberto #1057")).toBeVisible()
+  await page.getByRole("button", { name: "Fechar" }).click()
+  await tap(button("Parar atendente"))
+  await tap(page.getByRole("dialog").getByRole("button", { name: "Parar agora" }))
+  await expect(page.getByText("Atendente parado", { exact: true })).toBeVisible()
+  await expect(page.getByText("Responda pelo celular: o envio pelo Primos está parado.")).toBeVisible()
+  await tap(button("Retomar atendente"))
+  await expect.poll(() => calls.at(-1)?.body).toEqual({ stopped: false })
+})
+
+test("whoever may only read gets no action, and off says so", async ({ page }) => {
+  await open(page, {}, "orders.view,messaging.view")
+  await page.getByRole("button", { name: /Rui Fictício/ }).click()
+  await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("Tenho alergia")
+  for (const name of ["Assumir atendimento", "Enviar", "Parar atendente", "Apagar conversa"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0)
+  await open(page, { mode: "off" })
+  await expect(page.getByText("Atendente virtual desligado.")).toBeVisible()
+})
+
+test("works by keyboard alone", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Keyboard on the cashier screen")
+  await open(page)
+  await page.getByRole("button", { name: /Rui Fictício/ }).focus()
+  await page.keyboard.press("Enter")
+  await page.getByLabel("Resposta", { exact: true }).focus()
+  await page.keyboard.type("Oi")
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("button", { name: "Enviar", exact: true })).toBeFocused()
+})

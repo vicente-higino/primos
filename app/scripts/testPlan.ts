@@ -22,7 +22,7 @@ const measured: Record<string, number> = {
   "crm-performance": 58, network: 54, "crm-access": 32, shift: 32, "financial-access": 29, "print-agent": 28, health: 23, "financial-performance": 21, "crm-loyalty": 21, "crm-people": 21,
   "store-email": 21, http: 21, "store-tunnel": 20, "manager-tunnel": 20, "crm-orders": 19, halves: 18, tunnel: 18, access: 17, approval: 17, "crm-review": 17, links: 17, "menu-sheet": 17, "financial-backup": 17,
   fixtures: 43, "script:ingredients": 37, "script:maps": 32, "script:quantities": 26, "script:editing": 24, "script:group-board": 22, "script:area-points": 21,
-  "live:access": 10, "live:benefits": 13, "live:combinations": 14, "live:courier-offline": 38, "live:crm-forms": 6, "live:crm-sizes": 11, "live:customers-crm": 13, "live:data": 39, "live:drafts": 41,
+  "whatsapp-reliability": 8, "whatsapp-live": 7, "live:access": 10, "live:benefits": 13, "live:combinations": 14, "live:courier-offline": 38, "live:crm-forms": 6, "live:crm-sizes": 11, "live:customers-crm": 13, "live:data": 39, "live:drafts": 41,
   "live:financeiro": 29, "live:health": 33, "live:ifood": 10, "live:interface": 8, "live:keyboard": 9, "live:loading": 7, "live:messaging": 36, "live:order-entry": 12, "live:payment-methods": 14,
   "live:printers": 13, "live:promotions": 13, "live:roles": 49, "live:settings": 15, "store:customer": 26, "store:sizes": 17, "store:email": 11, "store:staff": 9,
 }
@@ -65,7 +65,7 @@ export const subjects = {
   crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
   store: "store-cards store-charges store-copy store-email store-orders store-pix store-push store-security store-totem store-tunnel store:*",
-  messaging: "ai guide messaging notices relay live:messaging",
+  messaging: "ai guide messaging notices relay live:messaging whatsapp-access whatsapp-live whatsapp-reliability whatsapp-tunnel",
   management: "fixtures live:data live:feature-search live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
   // Most screens of the staff's app once, without the longest suites.
   screens: "fixtures live:benefits live:combinations live:couriers live:customers-crm live:delivery-payments live:entregas live:feature-search live:finance live:forecast live:handoff live:history live:ifood live:interface live:keyboard live:loading live:packing live:password live:payment-methods live:promotions live:settings live:stations script:dialogs store:staff",
@@ -98,7 +98,7 @@ const areas: { files: RegExp; suites: RegExp }[] = [
     suites: /^(fixtures|print-.*|stations|health|hono|shift|live:(printers|health|settings|loading))$/ },
   { files: /^app\/(server\/http\/ifood\.ts|src\/IfoodBoard\.tsx)$/, suites: /^(fixtures|ifood|hono|live:(ifood|loading))$/ },
   { files: /^app\/(server\/http\/(messaging|relay)\.ts|src\/(MessageAssist|AiDashboard)\.tsx)$/, suites: /^(messaging|relay|ai|guide|hono|live:(messaging|settings|loading|order-entry))$/ },
-  { files: /^app\/(server\/(tunnel|managerTunnel|cloudflareAccess|tunnelEngine|network|cloudflare)\.ts|src\/network\.ts)$/, suites: /^(tunnel|manager-tunnel|store-(copy|tunnel|security|email)|network|settings|hono|print-.*|package-recovery|live:(settings|loading))$/ },
+  { files: /^app\/(server\/(tunnel|managerTunnel|cloudflareAccess|tunnelEngine|network|cloudflare)\.ts|src\/network\.ts)$/, suites: /^(tunnel|manager-tunnel|whatsapp-tunnel|store-(copy|tunnel|security|email)|network|settings|hono|print-.*|package-recovery|live:(settings|loading))$/ },
   { files: /^app\/(server\/(backups|restore|partial|outside|copyData|rehearsal)\.ts|server\/http\/data\.ts|src\/(DataPanel\.tsx|backups\.ts))$/,
     suites: /^(data|partial|health|hono|financial-backup|crm-(access|people)|store-(charges|email|pix|security)|package|package-recovery|update-recovery|live:(data|health|loading|settings))$/ },
   { files: /^app\/src\/TimesPanel\.tsx$/, suites: /^(times|live:(times|loading))$/ },
@@ -118,7 +118,7 @@ const shared: typeof areas = [
   { files: /^app\/tests\/financial-tools\.ts$/, suites: /^financial-(?!performance)/ },
   { files: /^app\/tests\/crm-tools\.ts$/, suites: /^crm-(?!performance)/ },
   { files: /^app\/tests\/(store-tools|fake-mercado-pago)\.ts$/, suites: /^store-(?!performance)/ },
-  { files: /^app\/(scripts\/(test|testPlan|store-demo|whatsapp-demo|whatsapp-eval|build-addresses|build-tiles|extract-map|maps|phone|local-db)\.\w+|tests\/(whatsapp-cases\.ts|whatsapp-eval\.integration\.ts)|src\/assets\/.*)$/, suites: /^unit$/ },
+  { files: /^app\/(scripts\/(test|testPlan|store-demo|whatsapp-demo|whatsapp-eval|whatsapp-model|build-addresses|build-tiles|extract-map|maps|phone|local-db)\.\w+|tests\/(whatsapp-cases\.ts|whatsapp-eval\.integration\.ts)|src\/assets\/.*)$/, suites: /^unit$/ },
   { files: /^app\/scripts\/db-(backup|restore)\.ts$/, suites: /^(data|partial|package-recovery)$/ },
   { files: /^app\/shared\//, suites: need(["core"], "fixtures") },
   { files: /^app\/public\//, suites: /^(live:(courier-offline|access|loading))$/ },
@@ -163,6 +163,8 @@ const shared: typeof areas = [
   // Slips, iFood and WhatsApp, where they take part in orders.
   { files: /^app\/(server\/printing\/|src\/(ThermalPrint\.tsx|printing\.ts)$)/, suites: need(["core"], "fixtures health packing paper-kitchen live:paper-kitchen pizza-drinks print-* receipts shift stations live:health live:history live:printers") },
   { files: /^app\/(server\/ifood\/|src\/marketplace\.ts$)/, suites: need(["core"], "couriers ifood profit store-pix live:ifood") },
+  // Real customers. The simulation and the pilot do not use these, and orders are created by the shared code.
+  { files: /^app\/(server\/messaging\/live\/|server\/http\/whatsapp\.ts$|src\/whatsapp\/|tests\/whatsapp-live-tools\.ts$)/, suites: need(["core"], "fixtures relay whatsapp-access whatsapp-live whatsapp-reliability whatsapp-tunnel data crm-people health settings live:settings live:loading") },
   { files: /^app\/server\/messaging\/ai\/(interpret|pilot)\.ts$/, suites: need(["core", "messaging"], "live:settings") },
   { files: /^app\/(server\/messaging\/|server\/http\/(guide|actionConnect)\.ts$|src\/(GuidedOrder|Messaging|OrderNotices)\.tsx$|src\/(guide|messageSuggestions)\.ts$)/, suites: need(["core", "messaging"], "live:loading live:settings") },
 ]

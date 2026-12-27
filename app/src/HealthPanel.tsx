@@ -11,7 +11,7 @@ import { Loading } from "./ui"
 import { usePolling } from "./usePolling"
 import { useStations } from "./useStations"
 
-type HealthPage = "Dispositivos" | "Impressoras" | "Dados" | "Loja online" | "store/status" | "integrations/mercado-pago"
+type HealthPage = "Dispositivos" | "Impressoras" | "Dados" | "Loja online" | "store/status" | "integrations/mercado-pago" | "integrations/whatsapp-live"
 const when = (date: string) => new Date(date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 const gigabytes = (bytes: number) => (bytes / 1024 ** 3).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " GB"
 const connections: Record<Connection, readonly [label: string, tone: string]> = {
@@ -106,7 +106,7 @@ const tunnelStates = {
   unset: "Sem endereço", off: "Desligado", working: "Conectando…", ready: "Conectado", failed: "Falhou",
 }
 
-function Services({ store, mercadoPago, section }: Pick<HealthView, "store" | "mercadoPago"> & { section: (page: HealthPage) => void }) {
+function Services({ store, mercadoPago, whatsapp, section }: Pick<HealthView, "store" | "mercadoPago" | "whatsapp"> & { section: (page: HealthPage) => void }) {
   return <>
     {store && <Panel title="Loja online" action={<Button onClick={() => section("store/status")}>Ver situação da loja</Button>}>
       {store === "unavailable" ? <Notice severity="warning">Sem leitura da loja.</Notice> : <>
@@ -121,6 +121,10 @@ function Services({ store, mercadoPago, section }: Pick<HealthView, "store" | "m
       <Row title="Credenciais" state={mercadoPago.credentials ? "Configuradas" : "Incompletas ou ausentes"} />
       <Row title="Confirmação automática do Pix" state={mercadoPago.automaticPix ? "Configurada" : "Desligada"} />
       <small>Leitura local. A conexão com o Mercado Pago não foi testada.</small>
+    </Panel>}
+    {whatsapp && <Panel title="Atendente do WhatsApp" action={<Button onClick={() => section("integrations/whatsapp-live")}>Ver configuração</Button>}>
+      <Row title="Atendente" state={whatsapp.stopped ? "Parado" : "Ligado"} tone={whatsapp.stopped ? "text-danger" : "text-ok"} />
+      <Row title="Avisos do WhatsApp" detail={whatsapp.heardAt ? "Último em " + when(whatsapp.heardAt) : "Nenhum ainda"} state={whatsapp.warnings.length ? "Com avisos" : "Funcionando"} tone={whatsapp.warnings.length ? "text-warning" : "text-ok"} />
     </Panel>}
   </>
 }
@@ -143,7 +147,7 @@ export default function HealthPanel({ refresh, section }: { refresh: number; sec
       {warnings.length > 0 && <ul aria-label="Avisos" className="m-0 mb-3 list-none p-0">
         {warnings.map(({ text, severity, page }, index) => <li key={page + text + index} className={managementRow}>
           <b className={severity === "error" ? "text-danger" : "text-warning"}>{text}</b>
-          <Button aria-label={`Abrir ${page} · ${text}`} onClick={() => section(page === "Loja online" ? "store/status" : page)}>Abrir {page}</Button>
+          <Button aria-label={`Abrir ${page} · ${text}`} onClick={() => section(page === "Loja online" ? "store/status" : page === "Integrações" ? "integrations/whatsapp-live" : page)}>Abrir {page}</Button>
         </li>)}
       </ul>}
       <Row title="Servidor" detail={current && "Ligado desde " + when(current.startedAt)} state={down ? "Sem conexão" : "Disponível"} tone={down ? "text-danger" : "text-ok"} />
@@ -154,7 +158,7 @@ export default function HealthPanel({ refresh, section }: { refresh: number; sec
     {current && <div className="grid grid-cols-2 items-start gap-5 max-[960px]:grid-cols-1">
       {(current.devices || current.store || current.mercadoPago) && <div className="grid gap-5">
         {current.devices && <Devices devices={current.devices} open={() => section("Dispositivos")} />}
-        <Services store={current.store} mercadoPago={current.mercadoPago} section={section} />
+        <Services store={current.store} mercadoPago={current.mercadoPago} whatsapp={current.whatsapp} section={section} />
       </div>}
       {(current.printing || current.data) && <div className="grid gap-5">
         {current.printing && <Printing printing={current.printing} open={() => section("Impressoras")} />}

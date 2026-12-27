@@ -218,6 +218,7 @@ model Order {
   heldUntil DateTime? @db.Timestamptz(3)
   /// Kept from the kitchen, whatever the time, until the Caixa records its Pix.
   awaitingPix Boolean @default(false)
+  waQuote WaQuote?
   chatMessageId Int? @unique
   chatMessage ChatMessage? @relation(fields: [chatMessageId], references: [id], onDelete: Restrict)
   reservations StockReservation[]
@@ -2932,4 +2933,161 @@ model PixRefund {
 
   @@index([chargeId])
   @@index([checkAt])
+}
+
+// ---- WhatsApp with real customers. Apart from Conversation, which holds only simulations and the personal pilot.
+// See docs/whatsapp-production.md.
+
+enum WaChatState {
+  /// The agent answers.
+  agent
+  /// Paused, waiting for someone of the team.
+  waiting
+  /// Someone of the team is answering, here or on the phone.
+  human
+}
+
+/// One row: the emergency stop and what the last contact with each service said. Never holds messages or keys.
+model WaState {
+  id            Int       @id @default(1)
+  stopped       Boolean   @default(false)
+  stoppedBy     String    @default("")
+  stoppedAt     DateTime? @db.Timestamptz(3)
+  /// Last signed notice of the provider, whatever it said.
+  heardAt       DateTime? @db.Timestamptz(3)
+  sendProblem   String    @default("")
+  sendProblemAt DateTime? @db.Timestamptz(3)
+  aiProblem     String    @default("")
+  aiProblemAt   DateTime? @db.Timestamptz(3)
+  account       String    @default("")
+  quality       String    @default("")
+}
+
+model WaChat {
+  id          Int          @id @default(autoincrement())
+  /// Provider account the customer wrote to. The same phone on another account is another chat.
+  account     String
+  phone       String
+  name        String       @default("")
+  state       WaChatState  @default(agent)
+  reason      String       @default("")
+  assignee    String?
+  /// Grows with every message, pause and takeover. An answer worked out for an older version is thrown away.
+  version     Int          @default(0)
+  /// When the customer agreed to be served with AI, and whether they took it back.
+  consentAt   DateTime?    @db.Timestamptz(3)
+  withdrawnAt DateTime?    @db.Timestamptz(3)
+  cart        Json?
+  misses      Int          @default(0)
+  leaseId     String?
+  leaseUntil  DateTime?    @db.Timestamptz(3)
+  /// Last message of the customer. Free text may only be sent for 24 hours after it.
+  inboundAt   DateTime?    @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  messages    WaMessage[]
+  quotes      WaQuote[]
+  outbound    WaOutbound[]
+  audit       WaAudit[]
+
+  @@unique([account, phone])
+  @@index([state, inboundAt])
+}
+
+/// What arrived: from the customer, or typed by the team on the phone.
+model WaMessage {
+  id        Int       @id @default(autoincrement())
+  chatId    Int
+  chat      WaChat    @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  key       String    @unique
+  origin    String
+  kind      String    @default("text")
+  body      String
+  latitude  Float?
+  longitude Float?
+  at        DateTime  @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  handledAt DateTime? @db.Timestamptz(3)
+
+  @@index([chatId, id])
+  @@index([handledAt, chatId])
+  @@index([createdAt])
+}
+
+/// A summary the customer was shown. Its id becomes the order's id, so one summary can never make two orders.
+model WaQuote {
+  id         String   @id
+  chatId     Int
+  chat       WaChat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  code       String
+  cart       Json
+  summary    String
+  totalCents Int
+  state      String   @default("open")
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  orderId    String?  @unique
+  order      Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([chatId, state])
+}
+
+/// Everything to be sent, written before the provider is contacted. `key` is also its Idempotency-Key.
+model WaOutbound {
+  id         Int       @id @default(autoincrement())
+  chatId     Int
+  chat       WaChat    @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  key        String    @unique
+  kind       String
+  body       String
+  state      String    @default("queued")
+  actor      String    @default("")
+  providerId String?   @unique
+  attempts   Int       @default(0)
+  problem    String    @default("")
+  due        DateTime? @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  firstTryAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([state, due])
+  @@index([chatId, id])
+  @@index([createdAt])
+}
+
+/// Spending on the language model, reserved before each call. Holds no text.
+model WaUsage {
+  id           Int      @id @default(autoincrement())
+  month        String
+  chatId       Int?
+  microUsd     Int
+  /// reserved: the answer was lost, so the whole reservation counts.
+  state        String   @default("reserved")
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([month])
+  @@index([chatId, createdAt])
+}
+
+/// Provider events already recorded, so a repeat changes nothing.
+model WaReceipt {
+  key       String   @id
+  kind      String
+  at        DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+}
+
+model WaAudit {
+  id        Int      @id @default(autoincrement())
+  chatId    Int
+  chat      WaChat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  actor     String
+  action    String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([chatId, id])
 }
