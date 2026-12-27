@@ -396,7 +396,7 @@ test("the WhatsApp agent connects with one key, asking only what it cannot find"
   await page.route("**/api/settings/whatsapp-live/connect", async route => {
     const body = route.request().postDataJSON(); asked.push(body)
     if (!body.account) return route.fulfill({ json: { ask: "number", numbers: [{ id: "n1", phone: "+5511900000100", name: "Loja Centro" }, { id: "n2", phone: "+5511900000101", name: "Loja Norte" }] } })
-    if (!body.domain) return route.fulfill({ json: { ask: "domain" } })
+    if (!body.domain) return route.fulfill({ json: { ask: "domain", hosts: hasTouch ? ["whatsapp.exemplo-primos.com.br", "whatsapp.outro-exemplo.com"] : [] } })
     const view = await (await page.request.get("/api/settings", { headers: route.request().headers() })).json()
     Object.assign(view.fields, { WA_LIVE_PROFILE: { ...saved, value: "p2" }, WA_LIVE_ACCOUNT: { ...saved, value: "n2" }, WA_LIVE_SEND_KEY: saved, WA_LIVE_WEBHOOK_SECRET: saved,
       WA_LIVE_DOMAIN: { ...saved, value: body.domain }, WA_LIVE_NUMBER: { ...saved, value: "+5511900000101 · Loja Norte" } })
@@ -417,7 +417,9 @@ test("the WhatsApp agent connects with one key, asking only what it cannot find"
   await field.fill(key); await tap(connect)
   await tap(connect); await expect(account.getByText("Escolha o número do restaurante.")).toBeVisible()
   await tap(account.getByRole("button", { name: /Loja Norte/ })); await tap(connect)
-  await account.getByLabel("Endereço para os avisos").fill("whatsapp.exemplo-primos.com.br")
+  // Several domains are buttons. None known is typed.
+  if (hasTouch) await tap(account.getByRole("button", { name: "whatsapp.exemplo-primos.com.br", exact: true }))
+  else await account.getByLabel("Endereço para os avisos").fill("whatsapp.exemplo-primos.com.br")
   await page.screenshot({ path: info.outputPath("whatsapp-asks.png"), fullPage: true })
   await tap(connect)
   await expect(account.getByText("+5511900000101 · Loja Norte")).toBeVisible()

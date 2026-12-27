@@ -58,21 +58,25 @@ async function register(key: string, { host, secret, profile, account }: Target,
   return hook + "@" + host
 }
 
-const domains = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN"] as const
-/** A name in the domain Primos already uses, or null when only the owner can tell. */
-async function suggestHost(values: Values) {
-  const used = domains.flatMap(name => values[name] || []), free = (zone: string) => { const host = "whatsapp." + zone; return used.includes(host) || !settingField("WA_LIVE_DOMAIN").pattern.test(host) ? null : host }
-  // Every address is right below its domain.
-  const zones = new Set(used.map(name => name.split(".").slice(1).join(".")))
-  if (zones.size) return zones.size === 1 ? free([...zones][0]) : null
-  if (!values.CLOUDFLARE_TOKEN) return null
+/** The domains the Cloudflare token reaches. Null when they cannot be told. */
+async function readZones(token?: string) {
+  if (!token) return null
   try {
-    const rows = await cloud(values.CLOUDFLARE_TOKEN, "/zones", z.array(z.object({ name: z.string() })))
-    return rows.length === 1 ? free(rows[0].name) : null
+    const rows = await cloud(token, "/zones?per_page=50", z.array(z.object({ name: z.string() })))
+    return rows.length ? rows.map(row => row.name) : null
   } catch (error) { if (error instanceof NetworkError) return null; throw error }
 }
+const parent = (host: string) => host.split(".").slice(1).join(".")
+/** Names for the notices, right below the owner's own domains. One is an answer, several are a choice. */
+function hostsFor(values: Values, zones: string[] | null) {
+  const { NETWORK_DOMAIN: screens, COURIER_DOMAIN, MANAGER_DOMAIN, STORE_DOMAIN } = values, tunnels = [COURIER_DOMAIN, MANAGER_DOMAIN, STORE_DOMAIN].flatMap(host => host || [])
+  const used = [...tunnels, ...screens ? [screens] : []]
+  // Only Cloudflare knows where a domain begins: cutting seudominio.com.br would give com.br. Tunnels are always right below theirs.
+  const inUse = zones ? zones.filter(zone => used.some(host => host === zone || host.endsWith("." + zone))) : [...new Set(tunnels.map(parent))]
+  return (inUse.length ? inUse : zones ?? []).map(zone => "whatsapp." + zone).filter(host => !used.includes(host) && settingField("WA_LIVE_DOMAIN").pattern.test(host))
+}
 
-export type Connected = { ask: "number"; numbers: WhatsappNumber[] } | { ask: "domain" } | { ask: null; changes: SettingChanges }
+export type Connected = { ask: "number"; numbers: WhatsappNumber[] } | { ask: "domain"; hosts: string[] } | { ask: null; changes: SettingChanges }
 /** Finds and prepares everything at the provider. Whoever calls saves the changes. */
 export async function connectAccount({ key, account, domain }: { key: string; account?: string; domain?: string }, values: Values, signal: AbortSignal, send: typeof fetch): Promise<Connected> {
   const get = <T>(path: string, shape: z.ZodType<T>, method?: string, body?: object) => ask(key, path, shape, signal, send, method, body)
@@ -85,18 +89,22 @@ export async function connectAccount({ key, account, domain }: { key: string; ac
     if (!chosen) return { ask: "number", numbers: active.map(row => ({ id: row.id, phone: row.phone, name: row.display_name ?? "" })) }
     if ((values.WA_LIVE_MODE ?? "off") !== "off" && values.WA_LIVE_ACCOUNT && values.WA_LIVE_ACCOUNT !== chosen.id) throw new InputError("Desligue o atendente antes de trocar de número.", 409)
     if (chosen.webhook_routed_here === false) throw new InputError("O WhatsApp não está entregando as mensagens deste número à Action Connect. Conecte o número lá de novo.", 409)
-    const host = domain ?? values.WA_LIVE_DOMAIN ?? await suggestHost(values)
-    if (!host) return { ask: "domain" }
+    const zones = await readZones(values.CLOUDFLARE_TOKEN), outside = (host: string) => !!zones && !zones.includes(parent(host))
+    if (domain && outside(domain)) throw new InputError("Este endereço não está em um domínio da sua Cloudflare. Use um nome como whatsapp." + zones![0] + ".", 409)
+    // A saved address outside the owner's domains never worked, so it is replaced.
+    const saved = values.WA_LIVE_DOMAIN && !outside(values.WA_LIVE_DOMAIN) ? values.WA_LIVE_DOMAIN : null, hosts = hostsFor(values, zones)
+    const host = domain ?? saved ?? (hosts.length === 1 ? hosts[0] : null)
+    if (!host) return { ask: "domain", hosts }
 
     const fits = (row: z.infer<typeof meShape>["api_key"]) => row.mode === "live" && row.permission === "write" && row.scope === "profiles" && row.profile_ids?.length === 1 && row.profile_ids[0] === chosen.profile_id
-    const saved = values.WA_LIVE_SEND_KEY
+    const sender = values.WA_LIVE_SEND_KEY
     const target: Target = { host, profile: chosen.profile_id, account: chosen.id,
       // The same one while it works, so a second try never leaves the two sides with different secrets.
       secret: values.WA_LIVE_WEBHOOK_SECRET && !sharedKey(values, "WA_LIVE_WEBHOOK_SECRET") ? values.WA_LIVE_WEBHOOK_SECRET : randomBytes(32).toString("hex") }
     let own = fits(mine) ? key : null
     if (own && ownKeys(values).test.includes(own)) throw new InputError("Use uma chave diferente da do teste de conexão.", 409)
     // Connecting again keeps the key made before, instead of leaving one more behind each time.
-    if (!own && saved && !sharedKey(values, "WA_LIVE_SEND_KEY") && await ask(saved, "me", meShape, signal, send).then(row => fits(row.api_key), () => false)) own = saved
+    if (!own && sender && !sharedKey(values, "WA_LIVE_SEND_KEY") && await ask(sender, "me", meShape, signal, send).then(row => fits(row.api_key), () => false)) own = sender
     // First the webhook: writing it twice changes nothing, while a key made and then lost stays in the account.
     const webhook = await register(key, target, savedHook(values)?.id, signal, send)
     own ??= (await get("api-keys", z.object({ key: z.string().regex(settingField("WA_LIVE_SEND_KEY").pattern) }), "POST",

@@ -27,9 +27,10 @@ test("one key sets the WhatsApp agent up", { skip: !isolated }, async t => {
   t.after(async () => { globalThis.fetch = real; await db.$disconnect(); rmSync(home, { recursive: true, force: true }) })
   const secret = await setup(), app = createApp({ demo: false, tls: true, checkDatabase: async () => {} }), demo = createApp({ demo: true, tls: true, checkDatabase: async () => {} })
   const api = { numbers: [number("n1", "p1", "+5511900000100")], hooks: [{ id: "alheio", url: other, secret: "x", events: [], profile_ids: [], account_ids: [], active: true, disabled_reason: null }] as Hook[],
-    keys: [{ id: "k0", key: full, mode: "live", permission: "write", scope: "all", profile_ids: [] }] as Key[], calls: [] as string[], tests: 0, scoped: true, breakKeys: false }
+    keys: [{ id: "k0", key: full, mode: "live", permission: "write", scope: "all", profile_ids: [] }] as Key[], calls: [] as string[], tests: 0, scoped: true, breakKeys: false, zones: [] as string[] }
   const fake: typeof fetch = async (url, init) => {
     const target = new URL(String(url)), method = init?.method ?? "GET", path = target.pathname.replace("/v1/", ""), body = init?.body ? JSON.parse(String(init.body)) : undefined
+    if (target.hostname === "api.cloudflare.com") { assert.equal(target.pathname, "/client/v4/zones"); return Response.json({ result: api.zones.map(name => ({ name })) }) }
     assert.equal(target.origin, "https://actionconnect.com.br"); assert.equal(init?.redirect, "error"); assert.ok(!target.search.includes("live"), "a key in the address")
     const json = (value: unknown, status = 200) => Response.json(value, { status }), refuse = (status: number, code: string) => json({ error: { code, message: "" } }, status)
     const mine = api.keys.find(k => "Bearer " + k.key === new Headers(init?.headers).get("authorization"))
@@ -73,7 +74,7 @@ test("one key sets the WhatsApp agent up", { skip: !isolated }, async t => {
     api.numbers = [{ ...found, webhook_routed_here: false }]
     assert.match((await connect({ key: full })).answer.error, /não está entregando/)
     api.numbers = [found]
-    assert.deepEqual((await connect({ key: full })).answer, { ask: "domain" }, "no domain is known yet")
+    assert.deepEqual((await connect({ key: full })).answer, { ask: "domain", hosts: [] }, "no domain is known yet")
     assert.equal(api.keys.length, 1); assert.equal(api.hooks.length, 1); assert.deepEqual(await settingValues(), {})
   })
 
@@ -120,6 +121,19 @@ test("one key sets the WhatsApp agent up", { skip: !isolated }, async t => {
     assert.equal((await connect({ key: full, account: "n2" })).status, 200)
     assert.deepEqual([hook().account_ids, (await settingValues()).WA_LIVE_PROFILE, api.hooks.length], [["n2"], "p2", 2])
     assert.match((await connect({ key: full, account: "n2", domain: "entregas.exemplo-primos.com.br" })).answer.error, /já é usado/)
+  })
+
+  await t.test("the address is always in a domain of the owner's Cloudflare", async () => {
+    const host = async () => { const { answer } = await connect({ key: full, account: "n2" }); return answer.ask ? answer : (await settingValues()).WA_LIVE_DOMAIN }
+    // As 0.9.23 left it, from the bare domain of the screens.
+    await save({ CLOUDFLARE_TOKEN: "t".repeat(40), COURIER_DOMAIN: null, NETWORK_DOMAIN: "exemplo-primos.com.br", WA_LIVE_DOMAIN: "whatsapp.com.br" })
+    api.zones = ["exemplo-primos.com.br", "outro-exemplo.com"]
+    assert.equal(await host(), "whatsapp.exemplo-primos.com.br"); assert.equal(hook().url, origin + "/action-connect")
+    await save({ WA_LIVE_DOMAIN: "zap.outro-exemplo.com" }); assert.equal(await host(), "zap.outro-exemplo.com", "one the owner chose stays")
+    await save({ WA_LIVE_DOMAIN: null, NETWORK_DOMAIN: null }); assert.deepEqual(await host(), { ask: "domain", hosts: ["whatsapp.exemplo-primos.com.br", "whatsapp.outro-exemplo.com"] })
+    assert.match((await connect({ key: full, account: "n2", domain: "whatsapp.outro-exemplo.com.br" })).answer.error, /whatsapp\.exemplo-primos\.com\.br/)
+    api.zones = []; await save({ NETWORK_DOMAIN: "exemplo-primos.com.br" }); assert.deepEqual(await host(), { ask: "domain", hosts: [] }, "never guessed from the screens' address")
+    api.zones = ["exemplo-primos.com.br"]; assert.equal(await host(), "whatsapp.exemplo-primos.com.br")
   })
 
   await t.test("while on, the webhook follows the address and respects who paused it", async () => {

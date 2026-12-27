@@ -13,14 +13,14 @@ const reason = (error: unknown) => error instanceof Error ? error.message : "Nã
 /** Action Connect from one key. The number, the webhook and the agent's own key are found or made by the server. */
 export function WhatsappConnection({ view, online, update }: { view: SettingsView; online: boolean; update: (view: SettingsView) => void }) {
   const [key, setKey] = useState(""), [account, setAccount] = useState(""), [domain, setDomain] = useState("")
-  const [numbers, setNumbers] = useState<WhatsappNumber[]>([]), [naming, setNaming] = useState(false)
+  const [numbers, setNumbers] = useState<WhatsappNumber[]>([]), [naming, setNaming] = useState(false), [hosts, setHosts] = useState<string[]>([])
   const [changing, setChanging] = useState(false), [removing, setRemoving] = useState(false), [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<{ key?: string; account?: string; domain?: string }>({}), [result, setResult] = useState<{ ok: boolean; text: string }>()
   const state = (name: typeof connectedFields[number]) => view.fields[name]?.state ?? "empty"
   const connected = (["WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET"] as const).every(name => state(name) === "saved")
   const locked = busy || !online || !view.local, typing = !connected || changing
 
-  function forget() { setKey(""); setAccount(""); setDomain(""); setNumbers([]); setNaming(false); setChanging(false); setErrors({}) }
+  function forget() { setKey(""); setAccount(""); setDomain(""); setNumbers([]); setNaming(false); setHosts([]); setChanging(false); setErrors({}) }
   async function run(action: () => Promise<string>) {
     if (locked) return
     setBusy(true); setResult(undefined)
@@ -29,12 +29,12 @@ export function WhatsappConnection({ view, online, update }: { view: SettingsVie
   function connect(event: FormEvent) {
     event.preventDefault()
     const wrong = { ...(accountKey.test(key.trim()) ? {} : { key: "Use a chave que começa com ak_live_." }), ...(numbers.length && !account ? { account: "Escolha o número do restaurante." } : {}),
-      ...(naming && !settingField("WA_LIVE_DOMAIN").pattern.test(domain.trim()) ? { domain: settingField("WA_LIVE_DOMAIN").invalid } : {}) }
+      ...(naming && !settingField("WA_LIVE_DOMAIN").pattern.test(domain.trim()) ? { domain: hosts.length ? "Escolha o endereço." : settingField("WA_LIVE_DOMAIN").invalid } : {}) }
     setErrors(wrong)
     if (!Object.keys(wrong).length) void run(async () => {
       const answer = await request<ConnectAnswer>("/api/settings/whatsapp-live/connect", { method: "POST", body: JSON.stringify({ key: key.trim(), ...(account ? { account } : {}), ...(naming ? { domain: domain.trim() } : {}) }) })
       if (answer.ask === "number") { setAccount(""); setNumbers(answer.numbers); return "" }
-      if (answer.ask === "domain") { setNaming(true); return "" }
+      if (answer.ask === "domain") { setNaming(true); setHosts(answer.hosts); return "" }
       forget(); update(answer.view)
       return "Conta conectada. Nada foi enviado."
     })
@@ -56,7 +56,9 @@ export function WhatsappConnection({ view, online, update }: { view: SettingsVie
         onChange={event => { setKey(event.target.value); setNumbers([]); setAccount(""); setErrors({}); setResult(undefined) }} />
       {numbers.length > 0 && <ChoiceGroup label="Número do restaurante" maxButtons={6} disabled={locked} value={account} error={errors.account}
         options={numbers.map(({ id, phone, name }) => [id, phone, name ? { detail: name } : undefined] as const)} change={value => { setAccount(value); setErrors({}) }} />}
-      {naming && <Field label="Endereço para os avisos" disabled={locked} error={!!errors.domain} hint={errors.domain ?? "Um nome no seu domínio da Cloudflare, como whatsapp.seudominio.com.br."}
+      {naming && hosts.length > 0 && <ChoiceGroup label="Endereço para os avisos" maxButtons={6} disabled={locked} value={domain} error={errors.domain}
+        options={hosts.map(host => [host, host] as const)} change={value => { setDomain(value); setErrors({}) }} />}
+      {naming && !hosts.length && <Field label="Endereço para os avisos" disabled={locked} error={!!errors.domain} hint={errors.domain ?? "whatsapp. e o seu domínio da Cloudflare."}
         input={{ inputMode: "url", maxLength: 200, autoCapitalize: "none", spellCheck: false }} value={domain} onChange={event => { setDomain(event.target.value); setErrors({}) }} />}
       <span>O Primos cadastra o webhook e cria na sua conta uma chave só para este número. A chave da conta fica salva neste computador, só para cuidar do webhook.</span>
       <div className="flex flex-wrap gap-3 max-[760px]:[&_button]:flex-1">
