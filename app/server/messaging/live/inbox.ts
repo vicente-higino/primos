@@ -175,9 +175,11 @@ export async function setStopped(stopped: boolean, by: { actor: string; deviceId
   })
 }
 
-export function command(input: WhatsappCommand, { actor, assign }: Staff, config: LiveConfig | null, now = Date.now()) {
+export function command(input: WhatsappCommand, { actor, assign }: Staff, current: LiveConfig | null, now = Date.now()) {
   return db.$transaction(async tx => {
     const chat = await lockChat(tx, input.chatId) ?? conflict()
+    // A chat of a number used before cannot be answered from the one in use now.
+    const config = current?.account === chat.account ? current : null
     if ("version" in input && input.version !== chat.version) conflict()
     if (chat.assignee && chat.assignee !== actor && !assign) conflict("Conversa com " + chat.assignee + ". Peça para devolver.")
     const set = (data: Prisma.WaChatUpdateInput, action: string) => tx.waChat.update({ where: { id: chat.id }, data: { ...data, version: { increment: 1 }, audit: { create: { actor, action } } } })

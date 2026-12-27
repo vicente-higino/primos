@@ -10,7 +10,7 @@ For the optional Action Connect trial (receive-only by default, with a separatel
 
 For the local PostgreSQL helper, run `npm run demo:whatsapp` from `app` after `npm run db:start`. This builds the client and serves a separate loopback demo at http://127.0.0.1:35832/#/whatsapp. It creates or reuses `verify_whatsapp_demo` without changing the regular database URL. On first launch the page asks you to create the manager account. If its password is lost, run `npm run demo:whatsapp -- --reset-password <login>` to issue a new one. Without a login it resets `simulacao`, the account earlier launches created. Stop with Ctrl+C. Messages and orders persist between runs. Physical printer output and online geocoding are disabled in this launcher.
 
-On any migrated demo database, use a general screen with Gerente or grant Ver pedidos e clientes, Registrar pedidos, Ver conversas and Simular mensagens. Open **WhatsApp → Iniciar conversas de exemplo**, choose a contact and simulate a message from Equipe, Cliente, Celular, 2º celular or Web. **Novo pedido** uses the latest customer message and defaults to Levar. Confirm the profile and choose a saved address for Entrega. A saved order appears on its message. Simulate another customer message for a new order. Use only fictional data. No Action Connect account or external messages are involved.
+On any migrated demo database, use a general screen with Gerente or grant Ver pedidos e clientes, Registrar pedidos, Ver conversas and Responder conversas. Open **WhatsApp → Iniciar conversas de exemplo**, choose a contact and simulate a message from Equipe, Cliente, Celular, 2º celular or Web. **Novo pedido** uses the latest customer message and defaults to Levar. Confirm the profile and choose a saved address for Entrega. A saved order appears on its message. Simulate another customer message for a new order. Use only fictional data. No Action Connect account or external messages are involved.
 
 To exercise handoff and recovery as Gerente, try these steps in a fictional conversation.
 
@@ -29,7 +29,7 @@ In the fictional inbox, **IA pausada** shows why the simulator stopped. A staff 
 
 ### Simulated guided orders
 
-From a fictional chat on a general screen, choose **Simular pedido guiado**. Use a manager or a role with Ver pedidos e clientes, Registrar pedidos, Ver conversas and Simular mensagens. The same operator plays the customer and the staff member in this demo.
+From a fictional chat on a general screen, choose **Simular pedido guiado**. Use a manager or a role with Ver pedidos e clientes, Registrar pedidos, Ver conversas and Responder conversas. The same operator plays the customer and the staff member in this demo.
 
 1. Choose pickup or delivery. To unlock saved choices, enter the fictional customer’s name under **Nome informado pelo cliente**, check the matched phone and tap **Conferi nome e telefone**. Repeat this staff check each time you reopen a saved delivery. Select a saved address or enter a fictional one, check the local delivery area and fee, and choose a payment preference. This never records a payment.
 2. Customize items from the current menu or repeat the latest eligible order at today's WhatsApp prices. **Salvar rascunho** saves one cart per conversation across reloads. **Chamar atendente** saves the cart and puts the chat in the staff queue.
@@ -91,7 +91,7 @@ Open **Avisos de pedidos → Aceitar avisos** before creating an order from the 
 
 Under **Configurar avisos e testar falhas**, use the stage buttons to enable preparation or completion. Choose **Falha** before the next notice to try **Tentar novamente**, then simulate delivery and reading. **Limite de 15 s** delays a retry. **Sem confirmação** simulates a lost response and checks for an existing message after five seconds. After 24 hours without a customer message, notices wait for a new message or **Modelo após 24 h**, a fictional template. Unsent notices expire after 24 hours and outdated stages are skipped. The last 50 notices and their outcomes are visible in each conversation. These notices are separate from automatic chat replies and have no actual provider cost. The relay test conversation is excluded.
 
-Custom roles need Distribuir conversas, Controlar respostas automáticas or Testar recuperação for the corresponding controls in addition to inbox and reply permissions. The outage only affects the selected simulated chat. Keep the local server and browser connected.
+Custom roles need Distribuir conversas, Controlar o atendente virtual or Resolver envios sem confirmação for the corresponding controls in addition to inbox and reply permissions. The outage only affects the selected simulated chat. Keep the local server and browser connected.
 
 ## Simulated iFood orders
 

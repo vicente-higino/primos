@@ -119,6 +119,8 @@ function Group({ group, view, online, seeking, update, open }: {
       {group.id === "couriers" && <span>Nomes, telefones, endereços e valores das entregas passam pela Cloudflare.</span>}
       {group.id === "managers" && <span>Só abre depois do código por e-mail do Cloudflare Access e em telefones aprovados em <b>Dispositivos</b>. O que a pessoa vê passa pela Cloudflare. O passo a passo está na ajuda desta tela.</span>}
       {view.remote && (group.id === "managers" || group.id === "network" || group.id === "cloudflare") && <Notice severity="warning">Você está usando o endereço da gerência. Uma mudança errada aqui fecha o seu acesso, e só o computador do servidor o abre de novo.</Notice>}
+      {group.id === "whatsapp-live" && <><Notice severity="warning">Ligado, ele responde clientes de verdade, registra pedidos na cozinha e gera cobrança na OpenAI e na Action Connect. Antes, confira o relay e comece com o seu próprio número.</Notice>
+        <span>A OpenAI recebe o que o cliente escreve, inclusive nome e endereço digitados, e o cardápio sem preços. Nunca recebe o telefone.</span></>}
       {group.id === "mercado-pago" && <><span>O Mercado Pago recebe o valor, o código do pedido e o e-mail do restaurante. Nenhum dado do cliente. O cartão é digitado só na página dele, nunca no Primos.</span>
         {view.fields.STORE_DOMAIN?.value && <span className="[overflow-wrap:anywhere]">Endereço para os avisos, evento Order: <b>https://{view.fields.STORE_DOMAIN.value}/api/store/notices/mercado-pago</b></span>}</>}
       {group.id === "store" && copying && <span>O cardápio e as fotos ficam copiados na Cloudflare. Pedidos só com este computador ligado.</span>}
@@ -129,6 +131,10 @@ function Group({ group, view, online, seeking, update, open }: {
       {result?.text && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice>}
       <div className="flex flex-wrap gap-3 max-[760px]:[&_button]:flex-1">
         <Button type="submit" variant="contained" color="primary" disabled={locked || !changed}>{busy ? "Aguarde…" : "Salvar"}</Button>
+        {group.id === "whatsapp-live" && <Button type="button" disabled={locked || changed} onClick={() => void run(async () => {
+          await request(endpoint + "/whatsapp-live/check", { method: "POST", body: "{}" })
+          return "Conta conferida. Nada foi enviado."
+        })}>Conferir conta</Button>}
         {group.id === "whatsapp" && <Button type="button" disabled={locked || changed} onClick={() => void run(async () => {
           await request(endpoint + "/whatsapp/check", { method: "POST" })
           return "Chave, conta e perfil conferidos."

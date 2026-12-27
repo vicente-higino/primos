@@ -39,7 +39,7 @@ export type Feature = {
 const viewWords: Partial<Record<View, string>> = {
   orders: "comandas fila venda", online: "loja site", kitchen: "kds preparo produção", delivery: "entregador motoboy despacho",
   cash: "receber pagamento sangria suprimento abrir fechar turno", menu: "preço produto pizza sabor adicional combo", stock: "ingrediente inventário",
-  finance: "dinheiro despesa", customers: "crm cadastro", promotions: "oferta desconto", manager: "configurações administração painel gerente",
+  messaging: "conversas mensagens atendente virtual robô ia clientes", finance: "dinheiro despesa", customers: "crm cadastro", promotions: "oferta desconto", manager: "configurações administração painel gerente",
 }
 const pageWords: Record<ManagementPage, string> = {
   Hoje: "resumo do dia painel", Vendas: "relatório faturamento produtos mais vendidos pico horário", Turnos: "caixa fechamento histórico sangria", Tempos: "atraso prazo preparo demora",
@@ -54,7 +54,7 @@ const storeWords: Partial<Record<StoreTab, string>> = {
 }
 const serviceWords: Partial<Record<ServiceId, string>> = {
   restaurant: "rota entregador saída retorno mapa coordenadas endereço localização restaurante",
-  store: "site domínio ligar desligar internet", "mercado-pago": "pix cartão access token webhook cobrança", email: "resend login código", "store-map": "chave api google", google: "chave api endereço número cep",
+  "whatsapp-live": "atendente virtual robô ia openai action connect relay ligar desligar mensagens", store: "site domínio ligar desligar internet", "mercado-pago": "pix cartão access token webhook cobrança", email: "resend login código", "store-map": "chave api google", google: "chave api endereço número cep",
 }
 const financeWords: Record<string, string> = {
   pay: "despesa boleto vencida pagar", series: "aluguel mensal fixa", staff: "salário folha adiantamento funcionário entregador motoboy", loans: "financiamento parcela retirada aporte lucro", receive: "receita",

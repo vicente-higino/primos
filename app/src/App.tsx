@@ -1,6 +1,7 @@
 import Messaging from "./Messaging"
 import IfoodBoard, { MarketAlert } from "./IfoodBoard"
 import OnlineAlert from "./store/OnlineAlert"
+import WhatsappAlert from "./whatsapp/WhatsappAlert"
 import PixAlert from "./store/PixAlert"
 import CustomerBook from "./CustomerBook"
 import { OrderCorrection, type CorrectionAction, type Correct } from "./OrderCorrection"
@@ -87,6 +88,7 @@ const FinanceBoard = lazy(() => import("./financial/FinanceBoard"))
 const CustomersBoard = lazy(() => import("./crm/CustomersBoard"))
 const PromotionsBoard = lazy(() => import("./crm/PromotionsBoard"))
 const OnlineBoard = lazy(() => import("./store/OnlineBoard"))
+const WhatsappBoard = lazy(() => import("./whatsapp/WhatsappBoard"))
 
 function App() {
   const [registered, setRegistered] = useState(hasDeviceToken)
@@ -101,7 +103,7 @@ const kitchenOnly = [{ view: "kitchen", label: "Cozinha" }] as const
 const kitchenAccess = accessFrom(["kitchen.view", "kitchen.advance", "ingredients.availability", "stock.produce"])
 
 function Workspace() {
-  const { orders, station: assigned, otherStations, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load, programs, onlineOrders,
+  const { orders, station: assigned, otherStations, menu, staff, cash, couriers, terminal, notices, lowStock, plan, load, programs, onlineOrders, whatsapp,
     paper, connection, online, error: apiError, setError: setApiError, clock, demo, version, retry } = useLive()
   const { methodsFor, plansFor } = usePayments()
   const [sale, updateSale] = useReducer(saleReducer, blankSale)
@@ -289,7 +291,7 @@ function Workspace() {
     access["orders.view"] && { view: "orders", label: "Pedidos", main: true },
     !terminal && access["online.view"] && !!onlineOrders?.on && { view: "online", label: "Pedidos online" },
     demo && !terminal && access["orders.view"] && { view: "ifood", label: "iFood" },
-    demo && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp" },
+    (demo || !!whatsapp?.on) && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp" },
     !access["orders.view"] && access["delivery.own"] && { view: "courier", label: "Minhas entregas" },
     access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && { view: "kitchen", label: "Cozinha", main: true },
     access["orders.view"] && { view: "delivery", label: "Entregas", main: true },
@@ -633,6 +635,7 @@ function Workspace() {
         {!terminal && online && access["printers.manage"] && activeView !== "manager" && <PrinterAlert />}
         {!terminal && access["cash.operate"] && <PixAlert hidden={activeView === "cash"} open={() => setActiveView("cash")} />}
         {!terminal && access["online.view"] && <OnlineAlert hidden={activeView === "online"} open={() => setActiveView("online")} />}
+        {!demo && !terminal && access["orders.view"] && access["messaging.view"] && <WhatsappAlert hidden={activeView === "messaging"} open={() => setActiveView("messaging")} />}
         {demo && !terminal && activeView !== "ifood" && <MarketAlert open={() => setActiveView("ifood")} />}
         {activeView !== "manager" && stockAlert}
         {((activeView === "cash" && cashier) || activeView === "delivery") && access["orders.create"] && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
@@ -650,6 +653,7 @@ function Workspace() {
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
         <Fragment key={visit}>{activeView === "online" && !terminal ? <OnlineBoard access={access} order={(opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} />} />
+        : activeView === "messaging" && !demo && !terminal && access["messaging.view"] ? <WhatsappBoard access={access} order={(opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} />} />
         : activeView === "ifood" && demo && !terminal ? <IfoodBoard access={access} menu={menu} />
           : activeView === "messaging" && demo && !terminal && access["messaging.view"]
           ? <Messaging reply={access["messaging.reply"]} newId={createLocalId} draftId={sale.chat?.id}

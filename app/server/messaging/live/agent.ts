@@ -64,9 +64,9 @@ export function activeOrder(tx: Tx | typeof db, chatId: number) {
 
 type Claim = { chat: WaChat; lease: string; messages: WaMessage[]; text: string; open: Awaited<ReturnType<typeof openNow>>; order: Awaited<ReturnType<typeof activeOrder>> }
 /** Takes the chat for this process, or null when there is nothing to do or another one has it. */
-function claim(chatId: number, now: number, settle: number) {
+function claim(chatId: number, account: string, now: number, settle: number) {
   return db.$transaction(async (tx): Promise<Claim | null> => {
-    const [free] = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM "WaChat" WHERE id = ${chatId} AND state = 'agent' AND "withdrawnAt" IS NULL AND ("leaseUntil" IS NULL OR "leaseUntil" < ${new Date(now)}) FOR UPDATE SKIP LOCKED`
+    const [free] = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM "WaChat" WHERE id = ${chatId} AND account = ${account} AND state = 'agent' AND "withdrawnAt" IS NULL AND ("leaseUntil" IS NULL OR "leaseUntil" < ${new Date(now)}) FOR UPDATE SKIP LOCKED`
     if (!free) return null
     const messages = await tx.waMessage.findMany({ where: { chatId, handledAt: null, origin: "customer" }, orderBy: { id: "asc" } }), last = messages.at(-1)
     if (!last || +last.createdAt > now - settle) return null
@@ -129,7 +129,8 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     const agreed = /^sim[\s,.!]+(.{3,})$/is.exec(last.body.trim())
     if (agreed || /^(sim|s|pode( ser| sim)?|ok(ay)?|claro( que sim)?|autorizo|aceito|continuar?|isso|beleza|blz|👍+)$/u.test(simple(last.body))) {
       // The order they had already written is not asked for again.
-      const before = await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: "text", id: { lt: last.id }, at: { gt: new Date(now - 30 * minute) } }, orderBy: { id: "asc" }, take: 20 })
+      const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, body: { notIn: [words.consent, words.consentAgain] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
+      const before = (await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: "text", id: { lt: last.id }, createdAt: { gt: new Date(Math.max(now - 30 * minute, +(other?.createdAt ?? 0))) } }, orderBy: { id: "desc" }, take: 10 })).reverse()
       text = [...before.map(m => m.body), agreed?.[1] ?? ""].filter(body => !!body).filter(body => !isGreeting(body) && !isAck(body)).join("\n")
       if (!open.open) return { do: "answer", body: words.closed(open.when), consent: true }
       if (!text) return { do: "answer", body: words.consentThanks, consent: true }
@@ -146,7 +147,8 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
 
   const spoken = messages.filter(m => m.kind === "text").map(m => m.body), said = spoken.filter(body => !isAck(body))
   // The code alone, with nothing else said around it. "CONFIRMO 123456" and then "tira a cebola" is a change.
-  const code = said.length === 1 && !pin ? codeIn(said[0]) : undefined
+  // The same code twice is a second tap.
+  const codes = new Set(said.map(codeIn)), code = codes.size === 1 && !pin ? codeIn(said[0]) : undefined
   if (code) return open.open ? { do: "confirm", code } : { do: "answer", body: words.closed(open.when) }
   text = spoken.filter(body => codeIn(body) === undefined).join("\n")
 
@@ -339,7 +341,7 @@ export async function turn(chatId: number, deps: Deps, settle = pauseMs) {
   const config = await deps.read()
   if (!config || (await db.waState.findUniqueOrThrow({ where: { id: 1 } })).stopped) return "off"
   await readyLoad()
-  const claimed = await claim(chatId, deps.now(), settle)
+  const claimed = await claim(chatId, config.account, deps.now(), settle)
   if (!claimed) return "none"
   let result
   try {
@@ -357,4 +359,5 @@ export async function turn(chatId: number, deps: Deps, settle = pauseMs) {
   return result
 }
 
-export const waitingChats = async () => (await db.waMessage.findMany({ where: { handledAt: null, origin: "customer", chat: { state: "agent" } }, distinct: ["chatId"], orderBy: { id: "asc" }, select: { chatId: true }, take: 20 })).map(m => m.chatId)
+/** Only of the account in use: after a change of number, the old chats have nobody to be answered from. */
+export const waitingChats = async (account: string) => (await db.waMessage.findMany({ where: { handledAt: null, origin: "customer", chat: { state: "agent", account } }, distinct: ["chatId"], orderBy: { id: "asc" }, select: { chatId: true }, take: 20 })).map(m => m.chatId)

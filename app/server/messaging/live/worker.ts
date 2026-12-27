@@ -62,7 +62,8 @@ export async function pull(deps: Deps, limit = 100) {
 }
 
 export async function answer(deps: Deps, settle?: number) {
-  for (const id of await waitingChats()) if (!deps.signal.aborted) await turn(id, deps, settle)
+  const config = await deps.read()
+  if (config) for (const id of await waitingChats(config.account)) if (!deps.signal.aborted) await turn(id, deps, settle)
 }
 
 let running: AbortController | undefined
