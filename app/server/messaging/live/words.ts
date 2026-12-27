@@ -52,6 +52,12 @@ export const words = {
   near: (street: string, district: string) => `Recebi a sua localização, perto de ${street}${district ? ", " + district : ""}. É nessa rua? Se for, me diz só o número.`,
   located: "Recebi a sua localização. Falta o endereço: qual é a rua, o número e o bairro?",
   where: (address: string) => `A localização que você mandou fica longe de ${address}. Onde eu entrego?`,
+  place: (address: string, map: string) => `Ficamos em ${address.trim().replace(/[.\s]+$/, "")}.\nNo mapa: ${map}`,
+  pays: (delivery: string[], pickup: string[]) => {
+    const all = (names: string[]) => names.map(n => n.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " e $1")
+    if (!delivery.length || !pickup.length || delivery.join() === pickup.join()) return `Aceitamos ${all(delivery.length ? delivery : pickup)}.`
+    return `Na entrega, aceitamos ${all(delivery)}.\nNa retirada, ${all(pickup)}.`
+  },
   outsideNow: "Ainda não entregamos nesse endereço.",
   outside: "Ainda não entregamos nesse endereço. Quer retirar aqui? Se for outro endereço, é só escrever.",
   borderline: "Esse endereço fica no limite entre duas áreas de entrega. Vou chamar alguém da equipe para confirmar a taxa.",

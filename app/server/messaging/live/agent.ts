@@ -24,7 +24,10 @@ import { recentTurns, type Turn } from "./history.ts"
 import { lateAfter, left, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
 import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type Paying } from "./payments.ts"
 import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
+import { infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
+import { restaurantPoint } from "../../../src/settings.ts"
+import { settingValues } from "../../settings.ts"
 import { askModel, cost, ModelError, requestBody, worstCost, type Decision } from "./model.ts"
 import { taps, words, type Choice } from "./words.ts"
 
@@ -147,6 +150,22 @@ async function interpret(deps: Deps, config: LiveConfig, { chat }: Claim, text: 
   }
 }
 
+/** Where the restaurant is and how to pay, from what the online store published and Pagamentos. Null when neither is known. */
+async function infoText({ where, pay }: Info): Promise<string | null> {
+  const parts: string[] = []
+  if (where) {
+    const address = (await publishedConfig(await readState(db)))?.config.address.trim(), point = restaurantPoint((await settingValues()).RESTAURANT_POINT)
+    if (address) parts.push(words.place(address, "https://www.google.com/maps/search/?api=1&query=" + (point ? point.lat + "," + point.lng : encodeURIComponent(address))))
+  }
+  if (pay) {
+    const [delivery, pickup] = await db.$transaction(async tx => [await payOptions(tx, "Delivery"), await payOptions(tx, "Pickup")])
+    if (delivery.length || pickup.length) parts.push(words.pays(delivery.map(m => m.name), pickup.map(m => m.name)))
+  }
+  return parts.length ? parts.join("\n\n") : null
+}
+/** Said before whatever else the same message gets. */
+const after = (note: string | null, next: Outcome): Outcome => !note ? next : next.do === "order" ? { ...next, lead: [note, next.lead].filter(Boolean).join("\n\n") } : next.do === "answer" || next.do === "hand" ? { ...next, body: note + "\n\n" + next.body } : next
+
 /** What to do with everything the customer wrote since the last answer. Nothing is written here. */
 async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<Outcome> {
   const { chat, messages, order, open } = claimed, last = messages.at(-1)!, now = deps.now()
@@ -155,6 +174,13 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   // Nothing here needs the model, so it does not wait for the question about AI either.
   if (link && messages.every(m => m.kind === "text" && (menuTap(m) || (!m.choice && (isMenuAsk(m.body) || isGreeting(m.body))))) && messages.some(m => menuTap(m) || isMenuAsk(m.body)) && !await payingOf(chat.id))
     return { do: "answer", body: open.open ? words.store(link) : words.closed(open.when) + "\n\n" + words.storeClosed(link), keepQuote: true }
+  const agreedAlready = !config.askConsent || !!chat.consentAt, info = messages.every(m => m.kind === "text" && !m.choice) ? infoAsk(text, cartOf(chat).asked) : null
+  if (info && !info.rest && !(info.pay && await payingOf(chat.id))) {
+    const told = await infoText(info)
+    // In the middle of an order, its question comes again right after.
+    if (told && open.open && agreedAlready && cartOf(chat).asked && !order && !await payingOf(chat.id)) return after(told, await takeOrder(deps, config, claimed, ""))
+    if (told) return { do: "answer", body: open.open ? told : told + "\n\n" + words.closed(open.when), keepQuote: true }
+  }
   if (config.askConsent && !chat.consentAt) {
     const agreed = last.choice ? null : /^sim[\s,.!]+(.{3,})$/is.exec(last.body.trim())
     // A "sim" to a question that never reached them agrees to nothing.
@@ -168,9 +194,11 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
       const before = (await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: { in: ["text", "location"] }, id: { lt: last.id }, createdAt: { gt: new Date(Math.max(now - 30 * minute, +(other?.createdAt ?? 0))) } }, orderBy: { id: "desc" }, take: 10 })).reverse()
       const sent = before.findLast(m => m.kind === "location")
       text = [...before.filter(m => m.kind === "text").map(m => m.body), agreed?.[1] ?? ""].filter(body => !!body).filter(body => !isGreeting(body) && !isAck(body) && !(link && isMenuAsk(body))).join("\n")
-      if (!open.open) { const next = await whileClosed(deps, config, claimed, text, link, sent, true); return next.do === "answer" ? { ...next, consent: true } : next }
+      const also = infoAsk(text), known = also?.rest ? await infoText(also) : null
+      if (known) text = also!.rest
+      if (!open.open) { const next = after(known, await whileClosed(deps, config, claimed, text, link, sent, true)); return next.do === "answer" ? { ...next, consent: true } : next }
       if (!text && !sent) return { do: "answer", body: words.consentThanks, choices: [taps.menu], consent: true }
-      const next = await takeOrder(deps, config, claimed, text, sent)
+      const next = after(known, await takeOrder(deps, config, claimed, text, sent))
       return next.do === "answer" || next.do === "order" ? { ...next, consent: true } : next
     }
     if (/^(nao|n|nunca|prefiro nao)\b/.test(simple(last.body))) return { do: "hand", reason: reasons.refused, body: words.refused }
@@ -193,6 +221,9 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   // The button alone, or tapped twice. Followed by "tira a cebola" it is a change, and nothing is confirmed.
   if (yes && !said.length && !other.length && !pin) return confirmed(yes.choice!.slice(3))
   text = spoken.join("\n")
+  // Asked next to an order: told first, and the order is read without it.
+  const besides = info?.rest ? await infoText(info) : null
+  if (besides) text = info!.rest
 
   const quote = await db.waQuote.findFirst({ where: { chatId: chat.id, state: "open", expiresAt: { gt: new Date(now) } } })
   if (!pin && !other.length && !said.length) {
@@ -218,12 +249,12 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     return { do: "hand", reason: "Sobre o pedido #" + order.number + ", em andamento", body: words.handoff }
   }
   if (isDiscard(text)) return cartOf(chat).lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
-  if (!open.open) return whileClosed(deps, config, claimed, other.length && !said.length ? "" : text, link, pin, true, said.length ? undefined : other.at(-1)?.choice ?? undefined)
+  if (!open.open) return after(besides, await whileClosed(deps, config, claimed, other.length && !said.length ? "" : text, link, pin, true, said.length ? undefined : other.at(-1)?.choice ?? undefined))
   if (!pin && !said.length && /^(edit|stop):/.test(other.at(-1)?.choice ?? "") && cartOf(chat).lines.length) return { do: "answer", body: words.edit, cart: { ...cartOf(chat), asked: "line" } }
   const look = other.at(-1)?.choice
   if (!pin && !said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(link, look.slice(5)), keepQuote: true }
   if (!pin && isGreeting(text) && !cartOf(chat).lines.length) return { do: "answer", choices: [taps.menu, taps.human], body: chat.consentAt || await db.waOutbound.count({ where: { chatId: chat.id } }) ? words.greeting : words.greeting + "\n\n" + words.notice }
-  return takeOrder(deps, config, claimed, other.length && !said.length ? "" : text, pin ?? undefined, other.map(m => m.choice!))
+  return after(besides, await takeOrder(deps, config, claimed, other.length && !said.length ? "" : text, pin ?? undefined, other.map(m => m.choice!)))
 }
 
 const asksPrice = (text: string) => /\?|\b(quanto|quantos|qto|qnto|precos?|valor(es)?|custam?|tem|teria|qual|quais)\b/.test(normalize(text))
