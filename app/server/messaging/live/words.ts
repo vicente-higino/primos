@@ -10,15 +10,19 @@ export type Choice = { id: string; title: string }
 export const taps = {
   human: { id: "human", title: "Falar com atendente" }, menu: { id: "menu:", title: "Ver cardápio" }, agree: { id: "ai:yes", title: "Sim, pode anotar" },
   delivery: { id: "type:Delivery", title: "Entrega" }, pickup: { id: "type:Pickup", title: "Retirada" }, exact: { id: "change:exact", title: "Sem troco" },
-  confirm: (quote: string): Choice[] => [{ id: "ok:" + quote, title: "Confirmar pedido" }, { id: "edit:" + quote, title: "Mudar pedido" }, taps.human],
+  confirm: (quote: string, ahead = false): Choice[] => [{ id: "ok:" + quote, title: ahead ? "Confirmar e pagar" : "Confirmar pedido" }, { id: "edit:" + quote, title: "Mudar pedido" }, taps.human],
   pay: (methods: { id: string; name: string }[]): Choice[] => methods.map(m => ({ id: "pay:" + m.id, title: m.name })),
+  /** Under a code or a link to pay. The id says which request, so an old button never cancels a newer one. */
+  paying: (id: string): Choice[] => [{ id: "paid:" + id, title: "Já paguei" }, { id: "stop:" + id, title: "Mudar pedido" }, taps.human],
+  again: (id: string): Choice => ({ id: "again:" + id, title: "Tentar de novo" }), otherPay: (id: string): Choice => ({ id: "other:" + id, title: "Pagar de outro jeito" }),
   /** Reads as if the customer had written it. Too many to show stay in the text. */
   say: (texts: string[]): Choice[] | undefined => texts.length <= 10 ? texts.map(title => ({ id: "say:" + title.slice(0, 190), title })) : undefined,
   category: (names: string[]): Choice[] | undefined => names.length <= 10 ? names.map(title => ({ id: "menu:" + title.slice(0, 190), title })) : undefined,
-} satisfies Record<string, Choice | ((...args: never[]) => Choice[] | undefined)>
+} satisfies Record<string, Choice | ((...args: never[]) => Choice | Choice[] | undefined)>
 
 /** Everything the agent can say. The model never writes a word of it. */
 export const words = {
+  reais,
   notice: "Aqui é o atendente virtual do restaurante. Se preferir, chame uma pessoa da equipe quando quiser.",
   consent: "Oi! Aqui é o atendente virtual do restaurante. Anoto o seu pedido com a ajuda de uma inteligência artificial, da OpenAI, que lê o que você escreve aqui. Pode ser?",
   consentAgain: "Só preciso saber se posso anotar o pedido por aqui, com a ajuda da inteligência artificial.",
@@ -70,6 +74,19 @@ export const words = {
   edit: "O que você quer mudar? É só escrever, como \"tira a cebola\" ou \"mais uma Coca\".",
   old: "Esse resumo ficou para trás. Este é o pedido como está agora.",
   repriced: "Alguma coisa mudou desde o resumo. Confira de novo antes de confirmar.",
+  payPix: (total: number, until: number) => `Para pagar ${reais(total)}, copie o código Pix da próxima mensagem e cole no aplicativo do seu banco, em Pix copia e cola. Vale até ${timeText(until)}.\n\nAssim que o pagamento cair, confirmo o pedido por aqui. Não precisa mandar comprovante.`,
+  payCard: (total: number, url: string, until: number) => `Para pagar ${reais(total)} com cartão, abra a página segura do Mercado Pago:\n${url}\n\nVale até ${timeText(until)}. Nunca envie os dados do cartão por aqui. Assim que for aprovado, confirmo o pedido.`,
+  payWaiting: (total: number, until: number) => `Falta só o pagamento de ${reais(total)}, até ${timeText(until)}. Assim que ele cair, confirmo o pedido por aqui.`,
+  payChecking: "Acabei de conferir e o pagamento ainda não apareceu. Às vezes leva um minuto. Assim que ele cair, confirmo o pedido por aqui.",
+  payReview: "O Mercado Pago está analisando o pagamento. Assim que ele responder, eu aviso por aqui.",
+  payRefused: "O cartão não foi aprovado. Você pode tentar outro cartão no mesmo link ou pagar de outro jeito.",
+  payFailed: "Não consegui gerar o pagamento agora. Nada foi cobrado. O que você prefere?",
+  payExpired: "O tempo para pagar acabou, e o pedido não foi feito. O que você prefere?",
+  payEnded: "O código ou link de pagamento que mandei deixou de valer. Se você já pagou, está tudo certo: o pedido segue.",
+  payOther: "Quer pagar de outro jeito? O código ou link que mandei deixa de valer.",
+  payNone: "Não encontrei um pagamento aberto por aqui. Se você já pagou, a equipe confere para você.",
+  returned: "O pagamento chegou depois que o pedido já tinha sido encerrado. Devolvi o valor inteiro pelo Mercado Pago, e ele volta para a sua conta ou o seu cartão.",
+  unmade: (why: string, back: boolean) => `Não consegui fazer o pedido${why ? ": " + why.replace(/[.\s]+$/, "") : ""}.` + (back ? " O valor inteiro está sendo devolvido pelo Mercado Pago." : ""),
   ready: (number: string) => `Seu pedido #${number} está pronto para retirar!`,
   departed: (number: string) => `Seu pedido #${number} saiu para entrega!`,
   ordered: (number: string, total: number, when: number, delivery: boolean, pay: string) =>

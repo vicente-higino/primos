@@ -26,6 +26,8 @@ export type ChatView = ChatRow & {
   openUntil: string | null
   cart: string[]
   quote: { text: string; expiresAt: string } | null
+  /** Waiting for a Pix or a card before the order exists. */
+  paying: { cents: number; until: string } | null
   order: { id: string; number: string } | null
   entries: Entry[]; more: boolean
   audit: { id: number; actor: string; action: string; at: string }[]

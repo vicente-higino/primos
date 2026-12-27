@@ -1,6 +1,6 @@
 # Payments
 
-How to set up payment methods, machines, fees, Fiado and Cortesia, and how the money is counted. Staff check the money outside Primos and record it. The only connection to a provider is the online store's optional [Pix](online-ordering.md#pix-confirmed-by-mercado-pago) and [card](online-ordering.md#cartão-agora) through Mercado Pago, both off by default.
+How to set up payment methods, machines, fees, Fiado and Cortesia, and how the money is counted. Staff check the money outside Primos and record it. The only connection to a provider, also used by the Totem and the WhatsApp agent, is the online store's optional [Pix](online-ordering.md#pix-confirmed-by-mercado-pago) and [card](online-ordering.md#cartão-agora) through Mercado Pago, both off by default.
 
 ## After updating
 

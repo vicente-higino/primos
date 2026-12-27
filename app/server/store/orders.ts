@@ -32,6 +32,8 @@ import { check, digest, lockStore, offered, publishedConfig, readState, todayOf,
 
 export const machine: By = { actor: "Loja online", deviceId: "loja-online" }
 export const totem: By = { actor: "Totem", deviceId: "totem" }
+/** The agent of the WhatsApp, for what was paid in the chat. */
+const chatAgent: By = { actor: "Atendente virtual", deviceId: "whatsapp" }
 export const customerActor = "Cliente"
 const minute = 60_000
 
@@ -295,7 +297,9 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
     check(!first || received, "O pagamento não está mais disponível. Atualize a lista.")
     const prepay = ahead && !first, payBy = prepay ? new Date(now + ((await publishedConfig(await readState(tx), tx))?.config.pix.minutes ?? 15) * minute) : null
     const heldUntil = slot && start > now + minute ? new Date(start) : payBy
-    const profile = row.account?.customerId ? await tx.customer.findUnique({ where: { id: (await rootOf(tx, row.account.customerId))! }, select: { id: true, name: true, version: true, mergedIntoId: true, anonymizedAt: true } }) : null
+    // In a chat, whoever writes is known by the number alone, as for an order paid at the door.
+    const customerId = row.account?.customerId ?? (row.whatsapp ? (await tx.customer.findFirst({ where: { phone: phoneKey(d.phone), shared: false, mergedIntoId: null, anonymizedAt: null, status: { not: "archived" } }, select: { id: true } }))?.id : undefined)
+    const profile = customerId ? await tx.customer.findUnique({ where: { id: (await rootOf(tx, customerId))! }, select: { id: true, name: true, version: true, mergedIntoId: true, anonymizedAt: true } }) : null
     const known = profile && profile.mergedIntoId === null && !profile.anonymizedAt ? profile : null
     const about = [d.table && "Mesa " + d.table, slot && "Agendado para " + timeText(slot) + (dayOf(slot) === dayOf(now) ? "" : " de " + dayOf(slot).slice(8) + "/" + dayOf(slot).slice(5, 7)),
       d.kind !== "delivery" && d.tenderedCents !== null && "Troco para " + reais(d.tenderedCents), d.notes].filter(Boolean).join(" · ")
@@ -303,13 +307,14 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
     const delivery: DeliveryInput | undefined = place && d.area ? { areaId: d.area.id, areaVersion: row.areaVersion, ...(place.point ? { point: place.point } : {}), phone: d.phone,
       address: cut(addressText({ street: place.street.trim(), district: place.district.trim(), city: place.city.trim() }, place.number, place.complement, place.cep), 240), reference: cut([place.reference, place.instructions].map(t => t.trim()).filter(Boolean).join(" · "), 160),
       fee: money(d.feeCents), minutes: d.area.minutes, collection: ahead ? "prepaid" : method!, tendered: d.tenderedCents === null ? "" : money(d.tenderedCents) } : undefined
-    const sale: NewRestaurantOrder = { id: randomUUID(), source: row.totem ? "Kiosk" : "Online", orderType: kindType[d.kind], status: "new", customer: known?.name ?? (d.name || "Mesa " + d.table), ...(known ? { customerId: known.id, customerVersion: known.version } : {}),
+    const sale: NewRestaurantOrder = { id: randomUUID(), source: row.whatsapp ? "WhatsApp" : row.totem ? "Kiosk" : "Online", orderType: kindType[d.kind], status: "new", customer: known?.name ?? (d.name || "Mesa " + d.table), ...(known ? { customerId: known.id, customerVersion: known.version } : {}),
       menuVersion: menu.version, createdAt: new Date(now).toISOString(), promisedAt: new Date(readyAt).toISOString(), total: d.totalCents / 100, ...(about ? { notes: cut(about, 200) } : {}),
-      ...(delivery ? { delivery } : {}), ...(method && !row.totem && (!delivery || ahead) ? { preferredMethod: method } : {}), benefits: { ...d.asked, choices: [], expectedCents: d.totalCents },
+      ...(delivery ? { delivery } : {}), ...(method && (!row.totem || row.whatsapp) && (!delivery || ahead) ? { preferredMethod: method } : {}), benefits: { ...d.asked, choices: [], expectedCents: d.totalCents },
       lines: d.lines.map(l => ({ id: randomUUID(), productId: l.productId, name: l.name, quantity: l.quantity, changes: l.changes, ...(l.notes ? { notes: l.notes } : {}), stations: [] })) }
     const order = await createOrder(tx, sale, who, false, undefined, undefined, null, { menu, plan, at: +row.createdAt, readyAt: new Date(readyAt), arrival: delivery ? new Date(arrivalAt) : null, heldUntil, awaitingPix: prepay, contactPhone: delivery ? undefined : d.phone || undefined })
     check(Math.round(order.total * 100) === d.totalCents, "O total mudou. Recuse e peça para o cliente enviar de novo.")
     if (received) await recordAhead(tx, order, received, method!)
+    if (row.whatsapp) await tx.waQuote.updateMany({ where: { id }, data: { orderId: order.id, state: "used" } })
     await tx.onlineOrder.update({ where: { id }, data: { state: "accepted", orderId: order.id, issue: null, payBy, promisedAt: new Date(arrivalAt), decidedAt: new Date(now), decidedBy: who.actor } })
     await event(tx, id, who, "Aceito", ["#" + order.number, input.delay && `+${input.delay} min`, input.agreed && short.length && "Combinado com o cliente: " + said].filter(Boolean).join(" · "))
     return { orderId: order.id, number: order.number, held: !!heldUntil }
@@ -320,7 +325,8 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
 export const explained = (error: unknown) => error instanceof StoreError || error instanceof MenuInvalid || error instanceof CrmError || error instanceof PaymentError || error instanceof DeliveryError
 /** The automatic rule. A request it cannot accept waits for a person, with the reason. */
 export async function acceptAutomatically(id: string, now = Date.now()) {
-  if (await db.onlineOrder.count({ where: { id, totem: true } })) return acceptTotem(id, now)
+  const here = await db.onlineOrder.findFirst({ where: { id, totem: true }, select: { whatsapp: true } })
+  if (here) return acceptPaid(id, now, here.whatsapp ? chatAgent : totem)
   const state = await readState(), published = await publishedConfig(state)
   if (!published?.config.acceptance.automatic || (state.manualUntil && +state.manualUntil > now)) return false
   try { await accept(id, {}, machine, now); return true } catch (error) {
@@ -330,14 +336,14 @@ export async function acceptAutomatically(id: string, now = Date.now()) {
   }
 }
 
-/** Paid at the Totem, so it cooks at once. What cannot be made goes back whole while the customer is still there. */
-async function acceptTotem(id: string, now: number) {
-  try { await accept(id, {}, totem, now); return true } catch (error) {
+/** Paid at the Totem or in a chat, so it cooks at once. What cannot be made goes back whole while the customer is still there. */
+async function acceptPaid(id: string, now: number, who: By) {
+  try { await accept(id, {}, who, now); return true } catch (error) {
     // Tried again at the next round, until its time to be answered ends and the money goes back.
-    if (!explained(error)) { console.error("Totem order:", error instanceof Error ? error.name : ""); return false }
+    if (!explained(error)) { console.error(who.actor + ":", error instanceof Error ? error.name : ""); return false }
     if (error instanceof StoreError && error.code === "done") return false
     // Someone else may have ended it meanwhile.
-    try { await reject(id, "unavailable", (error as Error).message.slice(0, 300), "", totem); return true } catch (again) { if (again instanceof StoreError) return false; throw again }
+    try { await reject(id, "unavailable", (error as Error).message.slice(0, 300), "", who); return true } catch (again) { if (again instanceof StoreError) return false; throw again }
   }
 }
 

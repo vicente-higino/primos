@@ -4,6 +4,7 @@ import { turn, waitingChats, type Deps } from "./agent.ts"
 import { keepDays, readConfig } from "./config.ts"
 import { forgetConversations } from "./inbox.ts"
 import { tellOrders } from "./orderNotices.ts"
+import { tellPayments } from "./payments.ts"
 import { askAbout, sendDue } from "./send.ts"
 import { beginRun, endRun } from "./state.ts"
 
@@ -33,6 +34,7 @@ export function startWhatsapp() {
   loop(1_000, () => answer(deps))
   loop(1_000, () => sendDue(deps))
   loop(3_000, () => tellOrders(deps))
+  loop(1_500, () => tellPayments(deps))
   loop(20_000, () => askAbout(deps))
   loop(3_600_000, async () => forgetConversations(keepDays(await settingValues())))
 }

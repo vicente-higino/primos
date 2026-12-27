@@ -6,6 +6,7 @@ import { settingValues } from "../../settings.ts"
 import { localMonth } from "../ai/provider.ts"
 import type { LiveCart } from "./cart.ts"
 import { liveProblem } from "./config.ts"
+import { payingOf } from "./payments.ts"
 import type { Choice } from "./words.ts"
 import { eligible, windowMs } from "./inbox.ts"
 import { whatsappTunnelStatus } from "./tunnel.ts"
@@ -61,9 +62,10 @@ export async function conversation(id: number, before?: Date): Promise<ChatView 
   ].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
   const quote = await db.waQuote.findFirst({ where: { chatId: id, state: "open", expiresAt: { gt: new Date() } } })
   const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
-  const [summary] = await rowsOf([row])
+  const [summary] = await rowsOf([row]), paying = await payingOf(id)
   return { ...summary, openUntil: until > Date.now() ? new Date(until).toISOString() : null,
     cart: ((cart as LiveCart | null)?.lines ?? []).map(l => [l.quantity + "× " + l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? "sem " + k.slice(1).toLowerCase() : k.startsWith("+") ? "+ " + k.slice(1) : k.startsWith("#") ? "" : v), l.notes].filter(Boolean).join(" · ")),
+    paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
     quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString() }, order, entries: entries.slice(-page), more: entries.length > page,
     audit: (await db.waAudit.findMany({ where: { chatId: id }, orderBy: { id: "desc" }, take: 30 })).map(a => ({ id: a.id, actor: a.actor, action: a.action, at: a.createdAt.toISOString() })) }
 }
